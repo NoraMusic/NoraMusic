@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NovaMusic 原型总览</title>
+<style>
+/* ======================== 设计令牌(与 app.html 一致) ======================== */
+:root{
+  --bg:#0B0E13; --bg2:#12161D;
+  --surface:rgba(255,255,255,.04); --surface2:rgba(255,255,255,.07);
+  --surface-border:rgba(255,255,255,.06);
+  --text:#E8ECF1; --text2:#8A94A6;
+  --accent:#3B82F6; --accent2:#22D3EE;
+  --accent-grad:linear-gradient(135deg,#3B82F6,#22D3EE);
+  --glass:rgba(18,22,29,.72);
+  --glass-border:rgba(255,255,255,.08);
+  --shadow:0 8px 28px rgba(0,0,0,.28);
+  --ease:cubic-bezier(.32,.72,.24,1);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+}
+[data-theme="light"]{
+  --bg:#F7F6F3; --bg2:#EFF1F5;
+  --surface:#FFFFFF; --surface2:#EFF1F5;
+  --surface-border:rgba(0,0,0,.05);
+  --text:#1A2230; --text2:#5B6575;
+  --accent:#2563EB; --accent2:#0891B2;
+  --accent-grad:linear-gradient(135deg,#2563EB,#0891B2);
+  --glass:rgba(255,255,255,.78);
+  --glass-border:rgba(0,0,0,.06);
+  --shadow:0 8px 24px rgba(30,40,60,.10);
+}
+
+/* ======================== 基础与背景光斑 ======================== */
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font);color:var(--text);min-height:100vh;
+  background:linear-gradient(180deg,var(--bg),var(--bg2));
+  background-attachment:fixed;
+  overflow-x:hidden;
+}
+.blob{position:fixed;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0;opacity:.16;animation:drift 26s ease-in-out infinite alternate}
+.blob.b1{width:520px;height:520px;background:#3B82F6;top:-160px;left:-120px}
+.blob.b2{width:460px;height:460px;background:#22D3EE;bottom:-140px;right:-100px;animation-delay:-9s}
+.blob.b3{width:360px;height:360px;background:#60A5FA;top:38%;left:60%;opacity:.10;animation-delay:-17s}
+[data-theme="light"] .blob{opacity:.07}
+[data-theme="light"] .blob.b3{opacity:.05}
+@keyframes drift{
+  from{transform:translate(0,0) scale(1)}
+  to{transform:translate(60px,40px) scale(1.12)}
+}
+
+/* ======================== 页头 ======================== */
+.header{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:56px 28px 8px}
+.header .eyebrow{font-size:12px;letter-spacing:.22em;color:var(--accent2);font-weight:600;text-transform:uppercase;margin-bottom:10px}
+.header h1{font-size:34px;font-weight:800;letter-spacing:.01em;background:var(--accent-grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;display:inline-block}
+.header .sub{margin-top:10px;color:var(--text2);font-size:14px}
+.header .sub b{color:var(--text);font-weight:600}
+.theme-btn{
+  position:absolute;right:28px;top:56px;display:flex;align-items:center;gap:8px;
+  padding:9px 16px;border-radius:999px;border:1px solid var(--glass-border);
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  color:var(--text);font-size:13px;font-family:var(--font);cursor:pointer;
+  transition:transform .25s var(--ease),border-color .25s;
+}
+.theme-btn:hover{transform:translateY(-2px);border-color:var(--accent)}
+.theme-btn .dot{width:14px;height:14px;border-radius:50%;background:var(--accent-grad)}
+
+/* ======================== 分组导航(粘性) ======================== */
+.navbar{
+  position:sticky;top:0;z-index:20;margin-top:26px;
+  background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-top:1px solid var(--glass-border);border-bottom:1px solid var(--glass-border);
+}
+.navbar-inner{max-width:1280px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{
+  padding:7px 14px;border-radius:999px;border:1px solid var(--surface-border);
+  background:var(--surface);color:var(--text2);font-size:13px;cursor:pointer;
+  transition:all .22s var(--ease);white-space:nowrap;font-family:var(--font);
+}
+.chip:hover{color:var(--text);transform:translateY(-1px)}
+.chip.active{background:var(--accent-grad);color:#fff;border-color:transparent;font-weight:600}
+.chip .n{opacity:.65;font-size:11px;margin-left:3px}
+.filter{
+  margin-left:auto;display:flex;align-items:center;gap:8px;
+  padding:7px 14px;border-radius:999px;border:1px solid var(--surface-border);
+  background:var(--surface);min-width:200px;
+}
+.filter input{
+  background:transparent;border:none;outline:none;color:var(--text);
+  font-size:13px;font-family:var(--font);width:100%;
+}
+.filter input::placeholder{color:var(--text2)}
+
+/* ======================== 分组与卡片墙 ======================== */
+.wall{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:12px 28px 40px}
+.group{margin-top:34px;scroll-margin-top:76px}
+.group-head{display:flex;align-items:baseline;gap:10px;margin-bottom:16px}
+.group-head h2{font-size:19px;font-weight:700}
+.group-head .count{
+  font-size:12px;color:var(--accent2);font-weight:600;
+  padding:2px 10px;border-radius:999px;border:1px solid var(--glass-border);background:var(--surface);
+}
+.group-head .line{flex:1;height:1px;background:linear-gradient(90deg,var(--surface-border),transparent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:20px 16px}
+
+.card{
+  position:relative;border-radius:18px;border:1px solid var(--surface-border);
+  background:var(--surface);cursor:pointer;overflow:hidden;
+  transition:transform .3s var(--ease),box-shadow .3s,border-color .3s;
+  opacity:0;animation:rise .55s var(--ease) forwards;
+}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.card:hover{transform:translateY(-5px);border-color:rgba(59,130,246,.45);box-shadow:0 14px 34px rgba(59,130,246,.16)}
+.card.hidden{display:none}
+.thumb{position:relative;height:230px;overflow:hidden;display:flex;justify-content:center;padding-top:12px;background:rgba(0,0,0,.14)}
+[data-theme="light"] .thumb{background:rgba(0,0,0,.03)}
+.thumb-inner{position:relative;width:128px;height:285px;flex-shrink:0;border-radius:14px 14px 0 0;overflow:hidden}
+.thumb-inner iframe{
+  position:absolute;left:0;top:0;width:458px;height:1018px;border:none;
+  transform:scale(.28);transform-origin:top left;pointer-events:none;background:#0B0E13;
+}
+.thumb .veil{position:absolute;inset:0;z-index:2}
+.card .tag{
+  position:absolute;top:8px;right:8px;z-index:3;font-size:10px;font-weight:600;
+  padding:2px 8px;border-radius:999px;color:#7FB3FF;
+  background:rgba(59,130,246,.16);border:1px solid rgba(59,130,246,.32);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+[data-theme="light"] .card .tag{color:#2563EB}
+.meta{padding:10px 12px 12px;border-top:1px solid var(--surface-border)}
+.meta .t{font-size:13px;font-weight:600;line-height:1.3}
+.meta .i{font-size:11px;color:var(--text2);margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+.empty{padding:60px 0;text-align:center;color:var(--text2);font-size:14px;display:none}
+.empty.show{display:block}
+
+/* ======================== 页脚 ======================== */
+.footer{
+  position:relative;z-index:1;max-width:1280px;margin:0 auto;
+  padding:22px 28px 46px;color:var(--text2);font-size:12.5px;line-height:1.9;
+  border-top:1px solid var(--surface-border);
+}
+.footer b{color:var(--text);font-weight:600}
+.footer code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--accent2);background:var(--surface2);padding:1px 6px;border-radius:6px}
+
+@media (max-width:640px){
+  .header{padding:36px 18px 6px}
+  .header h1{font-size:26px}
+  .theme-btn{position:static;margin-top:16px}
+  .navbar-inner,.wall,.footer{padding-left:16px;padding-right:16px}
+  .filter{margin-left:0;width:100%}
+}
+</style>
+</head>
+<body>
+<div class="blob b1"></div>
+<div class="blob b2"></div>
+<div class="blob b3"></div>
+
+<header class="header">
+  <div class="eyebrow">Hi-Fi Prototype Wall</div>
+  <h1>NovaMusic 原型总览</h1>
+  <div class="sub"><b>48</b> 屏 · <b>双主题</b> · <b>交互闭环</b> —— 点击任意卡片进入 app.html 真实演示</div>
+  <button class="theme-btn" id="themeBtn"><span class="dot"></span><span id="themeLabel">深色主题</span></button>
+</header>
+
+<nav class="navbar">
+  <div class="navbar-inner" id="chips">
+    <label class="filter">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="filterInput" type="text" placeholder="按页面名 / id 筛选…" autocomplete="off">
+    </label>
+  </div>
+</nav>
+
+<main class="wall" id="wall"></main>
+<div class="empty" id="empty">没有匹配的屏幕,换个关键词试试</div>
+
+<footer class="footer">
+  <b>使用说明</b><br>
+  · 点击卡片在新标签页打开 <code>app.html#screen=&lt;id&gt;</code> 演示;页头按钮可切换深浅主题,所有缩略图同步换肤。<br>
+  · 在 app.html 内点击底部导航 / 卡片 / 列表项可继续跳转,形成完整交互闭环。<br>
+  · 路由支持 <code>#screen=&lt;id&gt;&amp;theme=dark|light</code> 参数,可直接分享带参链接。<br>
+  · 角标「规划中」表示该屏含原型占位 / 未实现功能,以 app.html 内 badge 标注为准。
+</footer>
+
+<script>
+/* ======================== 屏幕清单(硬编码自 app.html 的 50 个 section) ======================== */
+var GROUPS = ['主导航','发现','播放','音乐库','一起听','账号','设置','系统'];
+var SCREENS = [
+  {id:'discover',       title:'发现',           group:'主导航'},
+  {id:'library',        title:'音乐库',         group:'主导航'},
+  {id:'together',       title:'一起听',         group:'主导航', tag:'规划中'},
+  {id:'profile',        title:'我的',           group:'主导航', tag:'规划中'},
+
+  {id:'search',         title:'搜索',           group:'发现'},
+  {id:'pl-detail',      title:'歌单详情',       group:'发现'},
+  {id:'artist',         title:'歌手',           group:'发现'},
+  {id:'album',          title:'专辑详情',       group:'发现'},
+
+  {id:'player',         title:'正在播放',       group:'播放'},
+  {id:'drive-mode',     title:'驾驶模式',       group:'播放'},
+  {id:'song-info',      title:'歌曲信息',       group:'播放'},
+  {id:'audio-effects',  title:'音质与音效',     group:'播放'},
+  {id:'audio-output-compare', title:'输出设备对比', group:'播放', tag:'规划中'},
+
+  {id:'favorites',      title:'我的收藏',       group:'音乐库'},
+  {id:'pl-user',        title:'自建歌单',       group:'音乐库'},
+  {id:'pl-refresh',     title:'歌单更新',       group:'音乐库'},
+  {id:'local-music',    title:'本地音乐',       group:'音乐库'},
+  {id:'recent',         title:'最近播放',       group:'音乐库'},
+  {id:'downloads',      title:'下载管理',       group:'音乐库'},
+  {id:'pl-import',      title:'导入歌单',       group:'音乐库'},
+
+  {id:'lt-create',      title:'创建房间',       group:'一起听'},
+  {id:'lt-join',        title:'加入房间',       group:'一起听'},
+  {id:'lt-room',        title:'房间',           group:'一起听', tag:'规划中'},
+  {id:'lt-settings',    title:'房间设置',       group:'一起听', tag:'规划中'},
+  {id:'lt-recent',      title:'最近房间',       group:'一起听'},
+
+  {id:'account',        title:'账号',           group:'账号', tag:'规划中'},
+  {id:'account-profile',title:'个人资料',       group:'账号', tag:'规划中'},
+  {id:'cloud-server',   title:'云服务器',       group:'账号', tag:'规划中'},
+  {id:'cloud-sync',     title:'云同步',         group:'账号', tag:'规划中'},
+
+  {id:'settings',       title:'设置',           group:'设置'},
+  {id:'settings-search',title:'设置搜索',       group:'设置'},
+  {id:'nav-settings',   title:'导航与交互',     group:'设置', tag:'规划中'},
+  {id:'sources',        title:'音源管理',       group:'设置'},
+  {id:'lx-sync',        title:'LX 同步',        group:'设置', tag:'规划中'},
+  {id:'floating-lyrics',title:'悬浮歌词',       group:'设置'},
+  {id:'bt-lyrics',      title:'蓝牙歌词',       group:'设置', tag:'规划中'},
+  {id:'storage',        title:'存储与缓存',     group:'设置'},
+  {id:'update',         title:'检查更新',       group:'设置', tag:'规划中'},
+  {id:'dir-monitor',    title:'目录监听',       group:'设置', tag:'规划中'},
+
+  {id:'maintenance',    title:'维护与诊断',     group:'系统'},
+  {id:'system-access',  title:'权限与后台运行', group:'系统'},
+  {id:'share-create',   title:'分享',           group:'系统'},
+  {id:'share-poster',   title:'分享海报',       group:'系统', tag:'规划中'},
+  {id:'recognition',    title:'听歌识曲',       group:'系统', tag:'规划中'},
+  {id:'assistant',      title:'AI 助手',        group:'系统', tag:'规划中'},
+  {id:'assistant-settings', title:'AI 设置',    group:'系统'},
+  {id:'assistant-tools',title:'能力边界',       group:'系统', tag:'规划中'},
+  {id:'cast',           title:'DLNA 投屏',      group:'系统', tag:'规划中'}
+];
+
+/* ======================== 主题 ======================== */
+var theme = 'dark';
+try { theme = localStorage.getItem('nm-wall-theme') || 'dark'; } catch (e) {}
+
+function screenUrl(id) {
+  return 'app.html#screen=' + id + '&theme=' + theme;
+}
+function applyTheme(t) {
+  theme = t;
+  document.documentElement.dataset.theme = t;
+  document.getElementById('themeLabel').textContent = t === 'dark' ? '深色主题' : '浅色主题';
+  try { localStorage.setItem('nm-wall-theme', t); } catch (e) {}
+  /* 仅 hash 变化,app.html 监听 hashchange,无需整页重载 */
+  document.querySelectorAll('.thumb-inner iframe').forEach(function (f) {
+    f.src = screenUrl(f.dataset.screen);
+  });
+}
+document.getElementById('themeBtn').addEventListener('click', function () {
+  applyTheme(theme === 'dark' ? 'light' : 'dark');
+});
+
+/* ======================== 渲染 ======================== */
+var wall = document.getElementById('wall');
+var chipsBar = document.getElementById('chips');
+var filterInput = document.getElementById('filterInput');
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function build() {
+  /* 分组 chips */
+  var all = document.createElement('button');
+  all.className = 'chip active';
+  all.dataset.group = '';
+  all.innerHTML = '全部<span class="n">' + SCREENS.length + '</span>';
+  chipsBar.insertBefore(all, chipsBar.firstChild);
+  GROUPS.forEach(function (g) {
+    var n = SCREENS.filter(function (s) { return s.group === g; }).length;
+    var c = document.createElement('button');
+    c.className = 'chip';
+    c.dataset.group = g;
+    c.innerHTML = esc(g) + '<span class="n">' + n + '</span>';
+    chipsBar.insertBefore(c, chipsBar.querySelector('.filter'));
+  });
+  chipsBar.addEventListener('click', function (e) {
+    var chip = e.target.closest('.chip');
+    if (!chip) return;
+    chipsBar.querySelectorAll('.chip').forEach(function (c) { c.classList.remove('active'); });
+    chip.classList.add('active');
+    var g = chip.dataset.group;
+    var target = g ? document.getElementById('group-' + g) : document.querySelector('.header');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  /* 分组与卡片 */
+  var idx = 0;
+  GROUPS.forEach(function (g) {
+    var list = SCREENS.filter(function (s) { return s.group === g; });
+    var sec = document.createElement('section');
+    sec.className = 'group';
+    sec.id = 'group-' + g;
+    var head = '<div class="group-head"><h2>' + esc(g) + '</h2>' +
+               '<span class="count">' + list.length + ' 屏</span><span class="line"></span></div>';
+    var cards = list.map(function (s) {
+      var delay = Math.min(idx++ * 28, 900);
+      return '<div class="card" data-id="' + esc(s.id) + '" data-title="' + esc(s.title) + '" data-group="' + esc(s.group) + '" style="animation-delay:' + delay + 'ms">' +
+        (s.tag ? '<span class="tag">' + esc(s.tag) + '</span>' : '') +
+        '<div class="thumb"><div class="thumb-inner">' +
+        '<iframe loading="lazy" src="' + screenUrl(s.id) + '" data-screen="' + esc(s.id) + '" title="' + esc(s.title) + '" tabindex="-1" scrolling="no"></iframe>' +
+        '<div class="veil"></div></div></div>' +
+        '<div class="meta"><div class="t">' + esc(s.title) + '</div><div class="i">' + esc(s.id) + '</div></div>' +
+        '</div>';
+    }).join('');
+    sec.innerHTML = head + '<div class="grid">' + cards + '</div>';
+    wall.appendChild(sec);
+  });
+
+  wall.addEventListener('click', function (e) {
+    var card = e.target.closest('.card');
+    if (card) window.open(screenUrl(card.dataset.id), '_blank');
+  });
+}
+
+/* 筛选:按页面名 / id 过滤,空分组隐藏 */
+function applyFilter() {
+  var q = filterInput.value.trim().toLowerCase();
+  var visible = 0;
+  document.querySelectorAll('.card').forEach(function (card) {
+    var hit = !q || card.dataset.title.toLowerCase().indexOf(q) !== -1 || card.dataset.id.toLowerCase().indexOf(q) !== -1;
+    card.classList.toggle('hidden', !hit);
+    if (hit) visible++;
+  });
+  document.querySelectorAll('.group').forEach(function (sec) {
+    var any = sec.querySelector('.card:not(.hidden)');
+    sec.style.display = any ? '' : 'none';
+  });
+  document.getElementById('empty').classList.toggle('show', visible === 0);
+}
+filterInput.addEventListener('input', applyFilter);
+
+build();
+applyTheme(theme);
+</script>
+</body>
+</html>
