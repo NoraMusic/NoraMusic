@@ -10,12 +10,12 @@
 当前仓库中只有一个 Android 原型：
 
 ```text
-android-prototype/
+prototype/android-prototype/
 ```
 
-它是后续安卓开发的唯一行为和交互参考。`prototype/` 目录中的内容仅作为早期 HTML/视觉参考，不是 Android 原型，也不是正式业务代码。未来的生产客户端预留在 `mobile/`，目前尚未创建。
+它是后续安卓开发的唯一行为和交互参考。`prototype/html-prototype/` 目录中的内容仅作为早期 HTML/视觉参考，不是 Android 原型，也不是正式业务代码。未来的生产客户端预留在 `mobile/`，目前尚未创建。
 
-当前已存在的 `android-prototype` 是 Flutter 工程，使用本地内存数据完成页面和交互演示；它不是生产客户端，不代表后端、真实音频播放、数据库、跨设备同步或账号体系已经实现。
+当前已存在的 `prototype/android-prototype` 是 Flutter 工程，使用本地内存数据完成页面和交互演示；它不是生产客户端，不代表后端、真实音频播放、数据库、跨设备同步或账号体系已经实现。
 
 ## 2. 已确认约束
 
@@ -24,7 +24,7 @@ android-prototype/
 | 客户端平台 | Android | Android |
 | UI 技术 | Flutter + Dart | Flutter + Dart |
 | iOS | 不创建 | 不创建 |
-| 原型工程 | `android-prototype/` | 不再新增第二个 Android 原型 |
+| 原型工程 | `prototype/android-prototype/` | 不再新增第二个 Android 原型 |
 | 原型包名 | `com.noramusic.noramusic` | `top.mynora.noramusic` |
 | 原型数据 | 本地内存 Mock/样本数据 | 后端 API + 本地数据库 |
 | 原型播放 | 计时演示 | `just_audio` + `audio_service` |
@@ -59,7 +59,7 @@ mock_data.dart / real_data.dart
 
 ### 3.2 已落地的核心模型
 
-当前模型位于 `android-prototype/lib/data/models.dart`：
+当前模型位于 `prototype/android-prototype/lib/data/models.dart`：
 
 | 模型 | 作用 |
 | --- | --- |
@@ -113,7 +113,7 @@ source:remoteId
 
 ### 3.5 原型验证命令
 
-在 `android-prototype/` 目录执行：
+在 `prototype/android-prototype/` 目录执行：
 
 ```sh
 flutter test
@@ -502,11 +502,11 @@ Track 匹配结果
 当前原型的共享基础设施：
 
 ```text
-android-prototype/lib/core/
-android-prototype/lib/data/
-android-prototype/lib/state/
-android-prototype/lib/theme/
-android-prototype/lib/widgets/
+prototype/android-prototype/lib/core/
+prototype/android-prototype/lib/data/
+prototype/android-prototype/lib/state/
+prototype/android-prototype/lib/theme/
+prototype/android-prototype/lib/widgets/
 ```
 
 ## 12. 风险和规避
@@ -529,7 +529,7 @@ android-prototype/lib/widgets/
 
 ### 阶段 0：Android 行为原型，已完成
 
-- 建立唯一的 `android-prototype/` Flutter 工程。
+- 建立唯一的 `prototype/android-prototype/` Flutter 工程。
 - 完成主要页面、路由参数和本地交互。
 - 统一歌曲身份、播放上下文、歌单隔离和房间会话。
 - 增加单元测试和 Widget 流程测试。
@@ -582,7 +582,7 @@ android-prototype/lib/widgets/
 
 ## 15. 文档验收标准
 
-- 文档明确 `android-prototype/` 是唯一 Android 原型。
+- 文档明确 `prototype/android-prototype/` 是唯一 Android 原型。
 - 文档不再声称当前没有 Flutter 工程或实现代码。
 - 文档区分原型包名 `com.noramusic.noramusic` 和生产规划包名 `top.mynora.noramusic`。
 - 文档明确原型、本地状态、生产客户端、后端和部署层的边界。

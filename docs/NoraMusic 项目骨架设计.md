@@ -7,32 +7,21 @@
 当前仓库已经存在并持续维护一个 Android 原型：
 
 ```text
-android-prototype/
+prototype/android-prototype/
 ```
 
 它是唯一的 Android 原型，用于指导后续安卓开发的页面结构、交互逻辑、状态契约和数据流转。不得再创建第二个 Android 原型目录。
 
-生产版客户端预留在 `mobile/`，但目前尚未创建。`prototype/` 只保存早期 HTML/视觉参考资料，不承载 Android 行为逻辑，也不作为正式业务代码。
+生产版客户端预留在 `mobile/`，但目前尚未创建。`prototype/html-prototype/` 保存早期 HTML/视觉参考资料，不承载 Android 行为逻辑，也不作为正式业务代码。
 
 ## 2. 当前仓库结构
 
 ```text
 NoraMusic/
 ├── README.md
-├── android-prototype/              # 已存在，唯一 Android 行为原型
-│   ├── android/                    # Flutter 生成的 Android 工程
-│   ├── assets/                     # 原型图片和本地资源
-│   ├── lib/
-│   │   ├── core/
-│   │   ├── data/
-│   │   ├── screens/
-│   │   ├── state/
-│   │   ├── theme/
-│   │   └── widgets/
-│   ├── test/
-│   ├── pubspec.yaml
-│   └── README.md
-├── prototype/                      # 早期 HTML/视觉参考
+├── prototype/
+│   ├── android-prototype/          # 已存在，唯一 Android 行为原型
+│   └── html-prototype/             # 早期 HTML/视觉参考
 ├── docs/                           # 技术和骨架文档
 ├── mobile/                         # 预留，未来生产版 Flutter Android 工程
 ├── backend/                        # 预留，未来 Go API 服务
@@ -42,7 +31,7 @@ NoraMusic/
 
 ## 3. 顶层目录职责
 
-### `android-prototype/`
+### `prototype/android-prototype/`
 
 唯一的 Android 行为原型，负责：
 
@@ -55,7 +44,7 @@ NoraMusic/
 
 原型使用本地内存状态，不包含生产后端、真实音频引擎或跨设备同步。
 
-### `prototype/`
+### `prototype/html-prototype/`
 
 保存早期 HTML/视觉参考资料。它可以帮助确认视觉方向，但不应继续作为 Android 交互逻辑的修改入口。
 
@@ -65,7 +54,7 @@ NoraMusic/
 
 - 只启用 Android 平台，不生成 `ios/`。
 - applicationId 和 namespace 使用 `top.mynora.noramusic`。
-- 不把 `android-prototype` 复制成第二份原型。
+- 不把 `prototype/android-prototype` 复制成第二份原型。
 - 不把 HTML 原型直接迁移成 WebView。
 - 不把原型 Mock 数据直接作为正式数据层。
 
@@ -95,7 +84,7 @@ NoraMusic/
 ### 4.1 原型目录
 
 ```text
-android-prototype/
+prototype/android-prototype/
 ├── android/
 ├── assets/
 ├── lib/
@@ -399,7 +388,7 @@ mobile/android/app/src/main/kotlin/top/mynora/noramusic/
 当前原型的 Kotlin 入口位于：
 
 ```text
-android-prototype/android/app/src/main/kotlin/com/noramusic/noramusic/
+prototype/android-prototype/android/app/src/main/kotlin/com/noramusic/noramusic/
 ```
 
 两个路径属于不同阶段，不能混用。
@@ -565,7 +554,7 @@ Infrastructure Implementation
 
 ## 11. 推荐实施顺序
 
-1. 继续以 `android-prototype/` 作为唯一交互验收基线。
+1. 继续以 `prototype/android-prototype/` 作为唯一交互验收基线。
 2. 从原型测试中提取播放、歌曲身份、歌单隔离、路由参数和房间状态契约。
 3. 创建 `mobile/`、`backend/`、`contracts/` 的生产边界。
 4. 确定 OpenAPI、领域模型和数据库表。
@@ -580,7 +569,7 @@ Infrastructure Implementation
 
 已存在：
 
-- `android-prototype/` Flutter Android 原型。
+- `prototype/android-prototype/` Flutter Android 原型。
 - 原型页面、共享状态、路由参数和测试。
 - `docs/` 技术选型和项目骨架文档。
 
