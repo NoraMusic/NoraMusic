@@ -1,5 +1,9 @@
 # NoraMusic 项目骨架设计
 
+> 本文档是仓库骨架摘要。完整的工程目录、分层规则、领域模型、数据库、状态、路由、测试和任务执行方式以 [详细开发设计文档](详细开发设计文档/README.md) 为准。
+
+> 云端可选：目录和音频解析全部在客户端完成。P0 全部页面 -> P1 kw 目录及用户 LX 音源真实听歌 -> P2 增强和云端；不以创建 backend 或配置账号作为 P1 前置。
+
 ## 1. 文档目的和阶段划分
 
 本文档描述仓库当前结构、已落地的 Android 行为原型，以及后续生产版客户端、后端和部署层的目标骨架。
@@ -24,7 +28,7 @@ NoraMusic/
 │   └── html-prototype/             # 早期 HTML/视觉参考
 ├── docs/                           # 技术和骨架文档
 ├── mobile/                         # 预留，未来生产版 Flutter Android 工程
-├── backend/                        # 预留，未来 Go API 服务
+├── backend/                        # 预留，P2 可选 Go 云服务
 ├── contracts/                      # 预留，OpenAPI 等共享契约
 └── infra/                          # 预留，部署和备份配置
 ```
@@ -60,24 +64,24 @@ NoraMusic/
 
 ### `backend/`
 
-未来的 Go 自托管 API 服务，负责：
+未来的可选 Go + SQLite(WAL) 自托管云服务，仅负责：
 
-- 账号和认证集成。
-- 音源统一适配。
-- 搜索、歌单、专辑、歌词和播放地址接口。
-- 云歌单和备份同步。
-- 一起听房间和实时事件。
-- 分享链接。
-- AI 服务代理能力。
-- 脱敏诊断接口。
+- 账号注册、登录、退出。
+- 云歌单、云同步和冲突处理。
+- 分享链接创建和读取。
+- 云备份上传、下载和管理。
+- 一起听房间、聊天、共享队列和标准 WebSocket。
+- 远程更新检查和服务端诊断。
+
+不创建音乐目录/搜索/歌词/音频解析或 AI/识曲代理模块。客户端本地备份、下载和诊断不需服务端。
 
 ### `contracts/`
 
-保存客户端和后端共享的接口契约。未来的 `contracts/openapi/noramusic.yaml` 是 REST API 的唯一描述来源，客户端和服务端都根据它生成或校验接口模型。
+保存可选云的共享接口契约。未来 `contracts/openapi/noramusic.yaml` 描述云 REST API；音乐平台 DTO 和 LX 协议在客户端维护，不放入 Go 云音乐 API。
 
 ### `infra/`
 
-保存部署设计和环境说明。未来包含 Docker Compose、Caddy、备份策略和数据卷说明。
+保存部署设计、Nginx 子路径配置、PUBLIC_BASE_URL、备份和 SQLite 数据卷说明。`https://xx.zha.top/noramusic` 的 REST/WS/分享/更新使用统一保前缀规则，见详细设计 `15`。首版不以 PostgreSQL、Redis 为前置依赖。
 
 ## 4. Android 原型骨架
 
@@ -228,22 +232,45 @@ mobile/
 ├── lib/
 │   ├── app/
 │   ├── core/
+│   ├── routing/
+│   ├── designsystem/
+│   ├── domain/
+│   │   ├── models/
+│   │   ├── repositories/
+│   │   ├── services/
+│   │   └── usecases/
+│   ├── data/
+│   │   ├── catalog/adapters/kw/
+│   │   ├── database/
+│   │   ├── repositories/
+│   │   └── api/
 │   ├── features/
 │   │   ├── discover/
+│   │   ├── search/
 │   │   ├── player/
+│   │   ├── lyrics/
 │   │   ├── library/
+│   │   ├── local_music/
+│   │   ├── downloads/
+│   │   ├── history/
 │   │   ├── together/
 │   │   ├── account/
 │   │   ├── settings/
-│   │   └── system/
+│   │   ├── assistant/
+│   │   ├── recognition/
+│   │   ├── share/
+│   │   └── cast/
 │   ├── infrastructure/
-│   │   ├── audio/
-│   │   ├── android/
+│   │   ├── player/
+│   │   ├── lx/
+│   │   ├── native/
 │   │   ├── network/
-│   │   └── storage/
+│   │   ├── downloads/
+│   │   └── websocket/
 │   └── generated/
 ├── test/
 ├── integration_test/
+├── pigeons/
 ├── pubspec.yaml
 └── README.md
 ```
@@ -270,10 +297,11 @@ core/
   errors/
   result/
   logging/
-  routing/
-  theme/
+  cancellation/
+  ids/
+  time/
+  permissions/
   extensions/
-  widgets/
 ```
 
 `core/` 不应依赖具体业务模块。
@@ -284,8 +312,7 @@ core/
 
 依赖：
 
-- `SourceProvider`
-- `CatalogRepository`
+- `MusicCatalogRepository`（客户端目录，不依赖 activeSource）
 - `PlaybackController`
 
 ### `lib/features/player/`
@@ -295,7 +322,7 @@ core/
 核心接口：
 
 ```text
-AudioEngine
+PlaybackController
 LyricsController
 QueueController
 AudioEffectsController
@@ -346,15 +373,15 @@ CloudPlaylistRepository
 
 设置模块只保存偏好和配置，不直接操作 Android 系统 API。
 
-### `lib/features/system/`
+### 系统和智能功能
 
 对应维护与诊断、权限与后台运行、分享、分享海报、听歌识曲、AI 助手、AI 设置、AI 能力边界和 DLNA 投屏。
 
-系统能力通过 `AndroidBridge`、`AiProvider`、`RecognitionProvider` 和 `CastController` 接口访问。
+分散到 `settings`、`assistant`、`recognition`、`share`、`cast`，不再新建万能 system feature。通过 Native Gateway、AiRepository、RecognitionRepository 和 CastController 访问；第三方 AI/识曲直连，只有远端更新/诊断依赖云。
 
 ## 6. 生产版基础设施骨架
 
-### `lib/infrastructure/audio/`
+### `lib/infrastructure/player/`
 
 包含：
 
@@ -362,12 +389,12 @@ CloudPlaylistRepository
 - `audio_service` `AudioHandler`。
 - `audio_session` 配置。
 - 播放队列。
-- 播放 URL 解析。
+- 使用 TrackResolver 返回的资源，解析编排不放 Widget。
 - 播放状态转换。
 
-页面只通过 `AudioEngine` 读取或修改播放状态。
+页面通过 Notifier/UseCase 调用全局 PlaybackController，系统 AudioHandler 也走同一命令入口。
 
-### `lib/infrastructure/android/`
+### `lib/infrastructure/native/` 与 `lib/infrastructure/lx/`
 
 包含 Android 原生能力的 Dart 侧适配：
 
@@ -378,6 +405,7 @@ CloudPlaylistRepository
 - 麦克风采集。
 - 蓝牙歌词。
 - DLNA 网络发现辅助。
+- LX 类型化网关及专用运行进程、HTTP/工具桥、watchdog。具体契约见详细设计 `13`。
 
 未来生产 Kotlin 实现位于：
 
@@ -397,29 +425,27 @@ prototype/android-prototype/android/app/src/main/kotlin/com/noramusic/noramusic/
 
 包含：
 
-- Dio 配置。
-- Token 拦截器。
-- OpenAPI Client。
+- 隔离的平台/脚本/云/第三方/媒体 HTTP 配置。
+- 仅云客户端 Token 拦截器与保前缀 endpoint builder。
+- 可选云 OpenAPI Client。
 - WebSocket Client。
 - 重试和断线恢复。
 - 网络错误映射。
 
 该目录不保存业务状态。
 
-### `lib/infrastructure/storage/`
+### `lib/data/database/` 和本地 Repository
 
 包含：
 
 - Drift 数据库。
 - 数据库迁移。
 - DAO。
-- 本地文件路径。
-- 安全存储。
-- 备份导入导出。
+- 本地文件/安全存储放 infrastructure/native；备份编排放 Repository。
 
 ### `lib/generated/`
 
-只保存生成文件：
+OpenAPI 客户端等独立生成产物可放这里；其它生成文件遵守工具要求（如 Dart part 文件与源文件同目录），不为了统一目录破坏生成器约定：
 
 - OpenAPI Client。
 - Drift 生成代码。
@@ -436,14 +462,13 @@ backend/
 │   └── api/
 ├── internal/
 │   ├── auth/
-│   ├── source/
-│   ├── catalog/
-│   ├── playlist/
-│   ├── library/
-│   ├── download/
-│   ├── room/
-│   ├── share/
-│   ├── ai/
+│   ├── account/
+│   ├── playlists/
+│   ├── sync/
+│   ├── backups/
+│   ├── rooms/
+│   ├── shares/
+│   ├── updates/
 │   └── diagnostics/
 ├── migrations/
 └── tests/
@@ -455,43 +480,39 @@ backend/
 
 ### `backend/internal/auth/`
 
-负责 Logto/OIDC 集成、Token 验证、用户身份映射和权限检查。
+负责 Session/Token 验证、用户身份映射和权限检查；具体第三方身份提供商可在账号模块实施前单独决定。
 
-### `backend/internal/source/`
+### `backend/internal/account/`
 
-负责 `SourceProvider` 接口、协议适配器、搜索结果转换、播放地址解析、歌词、封面和源站错误转换。
+负责云账户资料；退出/删除云配置不删除客户端本地歌曲和脚本。
 
-### `backend/internal/catalog/`
+### `backend/internal/playlists/`
 
-负责歌曲、歌手、专辑和榜单的统一查询模型。
+负责用户云歌单及版本，不代查平台歌单。仅存歌曲身份和安全快照，不存音频 URL。
 
-### `backend/internal/playlist/`
+### `backend/internal/sync/`
 
-负责云歌单、平台歌单导入和歌单差异更新。
+负责操作幂等、增量游标和冲突检测。云歌单与本地库映射按服务器/账号隔离。
 
-### `backend/internal/library/`
+### `backend/internal/backups/`
 
-负责收藏、最近播放和用户音乐库同步。
+负责云备份文件上传/下载/版本/校验；本地文件导出导入由客户端完成。
 
-### `backend/internal/download/`
+### `backend/internal/rooms/`
 
-负责下载任务元数据、任务状态和服务端下载能力预留。手机本地下载的实际文件任务仍由 Android 客户端执行。
+负责房间、成员、共享队列、审批、控制和 WebSocket，以及 version/operationId 冲突控制；不解析音乐，每设备自行解析。
 
-### `backend/internal/room/`
+### `backend/internal/shares/`
 
-负责一起听房间生命周期、成员和角色、共享队列、审批、播放状态、WebSocket 事件以及 revision 冲突控制。
+负责分享快照、链接、有效期、撤回和访问权限；公开 URL 由 PUBLIC_BASE_URL 构建。
 
-### `backend/internal/share/`
+### `backend/internal/updates/`
 
-负责分享链接、有效期、撤回和访问权限。
-
-### `backend/internal/ai/`
-
-负责 OpenAI 兼容服务商配置、流式响应和服务端代理预留。
+负责可信更新元数据和更新资源；资源 URL 同样保留部署前缀。
 
 ### `backend/internal/diagnostics/`
 
-负责健康检查、脱敏日志和客户端诊断信息。
+负责最小 health 和授权后的服务端诊断。不自动接收客户端日志；本地诊断完全独立。
 
 ## 8. 依赖方向
 
@@ -522,29 +543,31 @@ Infrastructure Implementation
 
 ## 9. 核心接口位置
 
-接口定义放在相应 Feature 的 `domain` 或 `application` 层，具体实现放在 `infrastructure`：
+共享接口固定在 `lib/domain/repositories` 或 `services`；功能编排在 UseCase，数据实现放 data，平台设施放 infrastructure，与详细设计 `03` 一致：
 
 | 接口 | 所属能力 | 主要实现 |
 | --- | --- | --- |
-| `AudioEngine` | 播放器 | just_audio + audio_service |
-| `SourceProvider` | 音源 | 后端统一 API |
-| `LibraryRepository` | 音乐库 | Drift + API |
-| `DownloadManager` | 下载 | Kotlin WorkManager |
+| `PlaybackController` | 播放器 | just_audio + audio_service |
+| `MusicCatalogRepository` | 目录 | 客户端 Dart/Dio 平台 adapter + 缓存 |
+| `SourceRepository` / `LxRuntimeGateway` | 脚本 | 私有文件/Drift + Kotlin QuickJS 服务 |
+| `TrackResolver` | 音频解析 | 有效本地文件/下载/缓存，或客户端 LX musicUrl |
+| `LibraryRepository` | 音乐库 | 本地 Drift；可选云同步另接 |
+| `DownloadManager` | 下载 | Flutter 调度器 + Android 后台任务桥接 |
 | `RoomGateway` | 一起听 | REST + WebSocket |
 | `AiProvider` | AI 助手 | OpenAI 兼容 API |
 | `AndroidBridge` | Android 系统能力 | Kotlin Platform Channel |
-| `RecognitionProvider` | 听歌识曲 | 录音桥接 + 服务端 |
+| `RecognitionRepository` | 听歌识曲 | 录音桥接 + 用户配置第三方直连 |
 | `CastController` | DLNA 投屏 | 局域网发现 + DLNA 控制 |
 
 ## 10. 原型到生产版的迁移边界
 
 | 能力 | 当前原型 | 生产版替换方向 |
 | --- | --- | --- |
-| 播放状态 | `AppState` + `PlaybackContext` | Riverpod + `AudioEngine` |
-| 歌曲数据 | `mock_data.dart` / `real_data.dart` | Repository + Source API |
+| 播放状态 | `AppState` + `PlaybackContext` | Riverpod + PlaybackController |
+| 歌曲数据 | `mock_data.dart` / `real_data.dart` | 客户端 Catalog Repository + providerPayload |
 | 歌曲身份 | `source:remoteId` | 保持同一规则，写入数据库 |
 | 路由 | `AppRouter` + 参数对象 | `go_router` + 深链 |
-| 收藏/歌单 | 内存集合 | Drift + API 同步 |
+| 收藏/歌单 | 内存集合 | Drift + 可选云同步，不需账号即可本地使用 |
 | 房间 | `RoomSession` 本地演示 | REST 快照 + WebSocket 事件 |
 | 下载 | `DownloadTask` 演示 | 持久化任务 + WorkManager |
 | 播放引擎 | 计时器 | just_audio + audio_service |
@@ -556,14 +579,14 @@ Infrastructure Implementation
 
 1. 继续以 `prototype/android-prototype/` 作为唯一交互验收基线。
 2. 从原型测试中提取播放、歌曲身份、歌单隔离、路由参数和房间状态契约。
-3. 创建 `mobile/`、`backend/`、`contracts/` 的生产边界。
-4. 确定 OpenAPI、领域模型和数据库表。
-5. 首先完成播放器、发现、搜索和音乐库闭环。
-6. 接入 SAF、本地扫描、下载和后台播放。
-7. 实现账号、云歌单、分享和备份。
-8. 最后实现一起听、AI、识曲、蓝牙歌词和 DLNA。
+3. P0 创建 mobile 工程、设计系统、领域模型/状态和路由；先完成全部页面。
+4. P0 全页参数、状态、返回、输入/弹层验收，不假成功。
+5. P1 接 kw 目录、LX 最小导入/激活/运行时/解析、真实播放器及后台控制，无云无账号验收。
+6. P2 接 SAF、本地扫描、下载、歌词和多平台增强。
+7. P2 按需建立 backend/contracts/infra，实现账号、云歌单/同步、在线分享、云备份。
+8. P2 一起听依赖可选云；AI/识曲直连第三方、DLNA 用局域网，彼此不强制前置。
 
-所有页面路由可以在早期建立，但功能按垂直切片推进。
+全部页面必须在 P0 优先完成，功能按可验收纵向切片推进；详细任务卡以 `20` 为准。
 
 ## 12. 当前阶段边界
 
@@ -579,7 +602,42 @@ Infrastructure Implementation
 - `backend/` Go 服务实现。
 - `contracts/openapi/noramusic.yaml` 实际接口文件。
 - SQL 迁移文件。
-- Docker Compose 和 Caddy 配置。
+- Docker Compose 和 Nginx 生产配置（详细设计已有子路径示例，不代表已经部署）。
 - 生产签名和发布配置。
 
 当前文档更新不改变原型代码，也不把尚未实现的生产能力描述为已完成。
+
+## 13. 平台策略、缓存和下载骨架补充
+
+生产客户端的目录和资源相关文件按以下方式组织：
+
+```text
+mobile/lib/
+├── domain/services/
+│   ├── music_platform_strategy.dart
+│   ├── music_platform_registry.dart
+│   ├── track_matching_service.dart
+│   ├── platform_request_scheduler.dart
+│   └── platform_cache_repository.dart
+├── data/catalog/adapters/
+│   ├── kw/
+│   ├── kg/
+│   ├── tx/
+│   ├── wy/
+│   └── mg/
+└── infrastructure/downloads/
+    ├── audio_cache_store.dart
+    ├── cache_integrity_verifier_impl.dart
+    ├── download_manager.dart
+    ├── download_transfer_journal.dart
+    ├── metadata_enricher.dart
+    └── file_transfer_executor.dart
+```
+
+`MusicCatalogRepository` 是页面唯一入口，注册表选择平台策略。策略负责平台请求、分页、字段映射和能力声明；缓存 Repository 负责 30 分钟到 1 小时随机非音频缓存、条件请求和 single-flight；调度器负责每平台并发 2、启动间隔 1 秒、滚动 60 秒 30 次、全局外部 HTTP 4 和媒体 2 的保守限制。页面不能直接调用平台 Dio。
+
+P1 先完成策略、分页、调度和目录缓存；P2 再落地音频完整性、缓存提升、元数据和跨平台匹配。Android 主进程 `network/RequestBudgetHost.kt` 是唯一预算所有者，Dart 经 `pigeons/request_budget_api.dart` 调用，LX/媒体也共用；just_audio 原生媒体入口的接入门禁见详细设计 `13.13.3`，不能仅靠 Dio 拦截器宣称全面限流。
+
+`audio_cache_store` 和 `download_manager` 必须分开。播放/预加载产生的完整音频缓存不会自动出现在下载列表；只有用户点击下载，且缓存具备传输完成证据、完整字节覆盖、大小/checksum 和容器音轨验证，才允许通过 transfer journal 移动或复制为下载资产。失败、崩溃、SAF、空间不足和播放占用都必须保留可恢复阶段。
+
+自动切源由 P2 `TrackMatchingService` 和 `SourceSwitchCoordinator` 提供，默认关闭，普通播放和用户下载共用设置。候选顺序固定 `kw -> kg -> tx -> wy -> mg`，只在明确无资源时执行严格标题/艺人匹配；实际来源记录在资源和任务中，原始歌曲身份、收藏、歌单和房间队列不被改写。
