@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T23:19:47+08:00",
+  "updatedAt": "2026-09-26T02:01:48+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -664,11 +664,11 @@
       "dependencies": [
         "P0-06"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
+      "claimId": "claim-P2-06-9c08edfa",
+      "claimedAt": "2026-09-26T02:01:28+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "登录",
@@ -678,7 +678,15 @@
         "子路径部署"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P2-06-9c08edfa",
+          "ownerType": "ai",
+          "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
+          "at": "2026-09-26T02:01:28+08:00"
+        }
+      ]
     },
     {
       "taskId": "P2-07",
@@ -686,11 +694,11 @@
       "dependencies": [
         "P0-06"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
+      "claimId": "claim-P2-07-dc45bdb0",
+      "claimedAt": "2026-09-26T02:01:39+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "分享创建读取",
@@ -699,7 +707,15 @@
         "链接前缀"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P2-07-dc45bdb0",
+          "ownerType": "ai",
+          "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
+          "at": "2026-09-26T02:01:39+08:00"
+        }
+      ]
     },
     {
       "taskId": "P2-08",
@@ -729,11 +745,11 @@
       "dependencies": [
         "P0-05E"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
+      "claimId": "claim-P2-09-a14de1dc",
+      "claimedAt": "2026-09-26T02:01:48+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "第三方 AI",
@@ -743,7 +759,15 @@
         "本地诊断"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P2-09-a14de1dc",
+          "ownerType": "ai",
+          "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
+          "at": "2026-09-26T02:01:48+08:00"
+        }
+      ]
     }
   ]
 }
