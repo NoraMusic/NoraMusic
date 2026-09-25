@@ -121,18 +121,18 @@
         "P0-02",
         "P0-03"
       ],
-      "status": "待评审",
-      "ownerType": "ai",
-      "ownerId": "kimi",
-      "claimId": "claim-P0-04-ba77afe2",
-      "claimedAt": "2026-09-25T13:12:25+08:00",
-      "claimReleasedAt": null,
+      "status": "已完成",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
+      "claimReleasedAt": "2026-09-25T14:33:15+08:00",
       "acceptance": [
         "四个顶级 Tab",
         "页面 Provider 接口",
         "全局播放器入口"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P0-04-page-shell/P0-04-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
@@ -140,6 +140,14 @@
           "ownerType": "ai",
           "ownerId": "kimi",
           "at": "2026-09-25T13:12:25+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-04-ba77afe2",
+          "ownerType": "ai",
+          "ownerId": "kimi",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T14:33:15+08:00"
         }
       ]
     },
