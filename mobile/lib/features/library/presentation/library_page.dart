@@ -1,13 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
+import 'package:noramusic/routing/route_pages.dart';
+
+final class LibraryPlaylist {
+  const LibraryPlaylist({required this.id, required this.title});
+  final String id;
+  final String title;
+}
 
 class LibraryNotifier extends Notifier<PageState<void>> {
   @override
   PageState<void> build() => const PageContent(null);
+
+  final _playlists = <LibraryPlaylist>[];
+  List<LibraryPlaylist> get playlists => List.unmodifiable(_playlists);
+
+  bool createPlaylist(String title) {
+    final value = title.trim();
+    if (value.isEmpty || _playlists.any((item) => item.title == value)) {
+      return false;
+    }
+    _playlists.add(
+      LibraryPlaylist(
+        id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+        title: value,
+      ),
+    );
+    state = PageContent<void>(null);
+    return true;
+  }
+
+  void removePlaylist(String id) {
+    _playlists.removeWhere((item) => item.id == id);
+    state = PageContent<void>(null);
+  }
+
+  LibraryPlaylist? byId(String id) =>
+      _playlists.where((item) => item.id == id).firstOrNull;
 }
 
 final libraryProvider = NotifierProvider<LibraryNotifier, PageState<void>>(
@@ -19,219 +56,874 @@ class LibraryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(libraryProvider);
-    return Scaffold(
+    ref.watch(libraryProvider);
+    final favorites = ref.watch(playerProvider).favorites.length;
+    final playlists = ref.watch(libraryProvider.notifier).playlists;
+    return LibraryScaffold(
       key: const ValueKey('route-library'),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          PageHead(
+            '音乐库',
+            sub: '收藏、歌单与本地音乐',
+            trailing: _IconBox(
+              icon: Icons.add,
+              tooltip: '新建歌单',
+              onTap: () => showCreatePlaylistDialog(context, ref),
+            ),
+          ),
+          _Entry(
+            icon: Icons.favorite,
+            colors: const [Color(0xFFF43F5E), Color(0xFFEF4444)],
+            title: '我的收藏',
+            subtitle: '$favorites 首',
+            onTap: () => context.push('/library/favorites'),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _Tile('本地音乐', '未扫描', Icons.library_music, const [
+                Color(0xFF34D399),
+                Color(0xFF0EA5E9),
+              ], () => context.push('/library/local')),
+              _Tile('最近播放', '无记录', Icons.history, const [
+                Color(0xFFFBBF24),
+                Color(0xFFF97316),
+              ], () => context.push('/library/recent')),
+              _Tile('下载管理', '无任务', Icons.download, const [
+                Color(0xFF3B82F6),
+                Color(0xFF22D3EE),
+              ], () => context.push('/library/downloads')),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _Entry(
+            icon: Icons.upload,
+            colors: const [Color(0xFF0EA5E9), Color(0xFF3B82F6)],
+            title: '导入平台歌单',
+            subtitle: '粘贴链接，导入酷我 / 酷狗 / QQ / 网易 / 咪咕歌单',
+            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+            onTap: () => context.push('/library/playlists/import'),
+          ),
+          const SizedBox(height: 24),
+          SectionTitle(
+            '自建歌单',
+            trailing: TextButton(
+              onPressed: () => showCreatePlaylistDialog(context, ref),
+              child: const Text('管理 ›'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (playlists.isEmpty)
+            const _InlineEmpty(
+              icon: Icons.queue_music_outlined,
+              title: '还没有自建歌单',
+              description: '创建一个歌单，稍后可以从播放器或收藏中加入歌曲。',
+            )
+          else
+            for (final playlist in playlists)
+              _PlaylistRow(
+                playlist: playlist,
+                onTap: () => context.push(
+                  '/library/playlists/${Uri.encodeComponent(playlist.id)}',
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class FavoritesPage extends ConsumerWidget {
+  const FavoritesPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tracks = ref
+        .watch(playerProvider)
+        .favorites
+        .map(MockDiscoverData.trackById)
+        .whereType<MockTrack>()
+        .toList();
+    return LibraryScaffold(
+      title: '我的收藏',
+      trailing: const Text('多选'),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          _SummaryCard(
+            value: '${tracks.length}',
+            label: '共收藏 ${tracks.length} 首',
+            actionLabel: '整单播放',
+            onAction: tracks.isEmpty
+                ? null
+                : () => ref.read(playerProvider.notifier).playQueue(tracks),
+          ),
+          const SizedBox(height: 12),
+          if (tracks.isEmpty)
+            const _InlineEmpty(
+              icon: Icons.favorite_border,
+              title: '还没有收藏歌曲',
+              description: '在播放器或歌曲列表中点击心形按钮收藏歌曲。',
+            )
+          else
+            for (var i = 0; i < tracks.length; i++)
+              TrackRow(
+                key: ValueKey('favorite-${tracks[i].id}'),
+                title: tracks[i].title,
+                artist: tracks[i].artist,
+                album: tracks[i].album,
+                source: tracks[i].source,
+                gradientColors: tracks[i].coverGradient,
+                duration: tracks[i].durationText,
+                rank: i + 1,
+                onTap: () => ref
+                    .read(playerProvider.notifier)
+                    .playQueue(tracks, startTrack: tracks[i]),
+                onMore: () =>
+                    ref.read(playerProvider.notifier).toggleFav(tracks[i].id),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class UserPlaylistsPage extends ConsumerWidget {
+  const UserPlaylistsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(libraryProvider);
+    final playlists = ref.watch(libraryProvider.notifier).playlists;
+    return LibraryScaffold(
+      title: '我的歌单',
+      trailing: _IconBox(
+        icon: Icons.add,
+        tooltip: '新建歌单',
+        onTap: () => showCreatePlaylistDialog(context, ref),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          if (playlists.isEmpty)
+            const _InlineEmpty(
+              icon: Icons.queue_music_outlined,
+              title: '还没有自建歌单',
+              description: '创建歌单后，它只保存在当前应用会话中。',
+            )
+          else
+            for (final playlist in playlists)
+              _PlaylistRow(
+                playlist: playlist,
+                onTap: () => context.push(
+                  '/library/playlists/${Uri.encodeComponent(playlist.id)}',
+                ),
+                onDelete: () => _delete(context, ref, playlist),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    LibraryPlaylist playlist,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除歌单？'),
+        content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      ref.read(libraryProvider.notifier).removePlaylist(playlist.id);
+    }
+  }
+}
+
+class PlaylistImportPage extends StatefulWidget {
+  const PlaylistImportPage({super.key});
+
+  @override
+  State<PlaylistImportPage> createState() => _PlaylistImportPageState();
+}
+
+class _PlaylistImportPageState extends State<PlaylistImportPage> {
+  final _controller = TextEditingController();
+  String _source = 'kw';
+  bool _checking = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    if (_checking) return;
+    if (_controller.text.trim().isEmpty) {
+      setState(() => _message = '请先粘贴分享链接或输入歌单 ID。');
+      return;
+    }
+    setState(() {
+      _checking = true;
+      _message = null;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _message = '平台歌单解析尚未接入，本次不会创建歌单。';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LibraryScaffold(
+    title: '导入歌单',
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      children: [
+        Text(
+          '选择来源平台，并填写歌单链接或 ID',
+          style: TextStyle(
+            fontSize: 13,
+            color: NoraThemeExtension.of(context).textSecondary,
+          ),
+        ),
+        const SizedBox(height: 16),
+        _SourceGrid(
+          value: _source,
+          onChanged: (value) {
+            setState(() => _source = value);
+          },
+        ),
+        const SizedBox(height: 22),
+        const SectionTitle('歌单链接 / ID'),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _controller,
+          maxLines: 2,
+          decoration: InputDecoration(
+            hintText: '粘贴分享链接或输入歌单 ID',
+            suffixIcon: IconButton(
+              tooltip: '粘贴',
+              onPressed: () {},
+              icon: const Icon(Icons.content_paste),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _FormatPanel(source: _source),
+        const SizedBox(height: 14),
+        TextButton.icon(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => const AlertDialog(
+              title: Text('如何获取歌单链接'),
+              content: Text('在对应平台打开歌单，使用“分享 → 复制链接”。'),
+            ),
+          ),
+          icon: const Icon(Icons.help_outline, size: 17),
+          label: const Text('如何获取歌单链接？'),
+        ),
+        const SizedBox(height: 6),
+        FilledButton(
+          onPressed: _checking ? null : _check,
+          child: Text(_checking ? '解析中…' : '解析歌单'),
+        ),
+        if (_message != null) ...[
+          const SizedBox(height: 14),
+          _Unavailable(title: '暂不可导入', description: _message!),
+        ],
+        const SizedBox(height: 14),
+        const Center(child: Text('仅用于读取公开歌单信息，不保存你的账号密码')),
+      ],
+    ),
+  );
+}
+
+class PlaylistRefreshPage extends ConsumerWidget {
+  const PlaylistRefreshPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(libraryProvider);
+    final playlists = ref.watch(libraryProvider.notifier).playlists;
+    return LibraryScaffold(
+      title: '检查更新',
+      trailing: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          _Notice(text: playlists.isEmpty ? '暂无平台歌单可供比较' : '正在对比本地歌单与平台最新版本'),
+          Row(
+            children: [
+              _Metric('+0', '新增歌曲', NoraColors.success),
+              _Metric('-0', '下架歌曲', NoraColors.error),
+              _Metric('0', '保持不变', NoraThemeExtension.of(context).textPrimary),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const _Unavailable(
+            title: '平台刷新尚未接入',
+            description: '当前不会请求平台、比较差异或覆盖本地歌单。',
+          ),
+          if (playlists.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const SectionTitle('本地歌单'),
+            for (final playlist in playlists)
+              _PlaylistRow(playlist: playlist, onTap: () {}),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class LocalMusicPage extends StatelessWidget {
+  const LocalMusicPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => LibraryScaffold(
+    title: '本地音乐',
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      children: [
+        _ScanPanel(onScan: () {}),
+        const _Notice(text: '尚未通过 SAF 授权访问本地目录。'),
+        TextField(
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hintText: '搜索本地歌曲',
+          ),
+        ),
+        const _InlineEmpty(
+          icon: Icons.library_music_outlined,
+          title: '没有本地歌曲',
+          description: '授权目录并完成扫描后，歌曲会显示在这里。',
+        ),
+      ],
+    ),
+  );
+}
+
+class RecentPage extends StatelessWidget {
+  const RecentPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => LibraryScaffold(
+    title: '最近播放',
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      children: [
+        Row(
+          children: [
+            _Metric('0', '今日听歌', NoraThemeExtension.of(context).textPrimary),
+            _Metric('0', '本周听歌', NoraThemeExtension.of(context).textPrimary),
+            _Metric('暂无', '最常听歌手', NoraThemeExtension.of(context).textPrimary),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const _ChartPlaceholder(),
+        const SizedBox(height: 14),
+        const _ProtoSegment(items: ['最近播放', '最常播放']),
+        const _InlineEmpty(
+          icon: Icons.history,
+          title: '还没有播放历史',
+          description: '有效播放记录将在播放能力接入后显示在这里。',
+        ),
+      ],
+    ),
+  );
+}
+
+class DownloadsPage extends StatelessWidget {
+  const DownloadsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => LibraryScaffold(
+    title: '下载管理',
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      children: [
+        _DownloadToolbar(onClear: () {}),
+        const SectionTitle('下载中', trailing: Text('0')),
+        const _SectionEmpty('暂无进行中的任务'),
+        const SectionTitle('失败', trailing: Text('0')),
+        const _SectionEmpty('暂无失败任务'),
+        const SectionTitle('已完成', trailing: Text('0')),
+        const _SectionEmpty('暂无已完成下载'),
+        const SizedBox(height: 18),
+        const _SectionEmpty('暂无用户下载任务'),
+        const _Notice(text: '播放缓存不会出现在下载列表。只有用户明确点击下载才会创建任务。'),
+        const ListTile(
+          leading: Icon(Icons.cached_outlined),
+          title: Text('播放缓存'),
+          subtitle: Text('与用户下载资产分开管理。'),
+        ),
+      ],
+    ),
+  );
+}
+
+class LibraryPlaylistDetailPage extends ConsumerWidget {
+  const LibraryPlaylistDetailPage({super.key, required this.playlistId});
+  final String playlistId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playlist = ref.read(libraryProvider.notifier).byId(playlistId);
+    return LibraryScaffold(
+      title: playlist?.title ?? '自建歌单',
+      trailing: const Text('更多'),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          if (playlist == null)
+            const _InlineEmpty(
+              icon: Icons.error_outline,
+              title: '歌单不存在',
+              description: '这个本地歌单可能已被删除。',
+            )
+          else ...[
+            Row(
+              children: [
+                CoverImage(
+                  semanticLabel: '${playlist.title} 封面',
+                  size: 92,
+                  title: playlist.title,
+                  gradientColors: _gradient(playlist.title),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    '${playlist.title}\n0 首 · 仅本机会话',
+                    style: const TextStyle(fontSize: 14, height: 1.6),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('播放全部'),
+            ),
+            const _InlineEmpty(
+              icon: Icons.music_note_outlined,
+              title: '歌单还是空的',
+              description: '可以从播放器或收藏中加入歌曲。',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class LibraryScaffold extends StatelessWidget {
+  const LibraryScaffold({
+    super.key,
+    required this.child,
+    this.title,
+    this.trailing,
+  });
+  final Widget child;
+  final String? title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: NoraThemeExtension.of(context).backgroundGradient,
+            stops: dark ? const [0, 0.4, 1] : null,
+            colors: dark
+                ? const [
+                    Color(0xFF223D6A),
+                    Color(0xFF151A21),
+                    Color(0xFF135C70),
+                  ]
+                : ext.backgroundGradient,
           ),
         ),
         child: SafeArea(
-          child: switch (state) {
-            PageLoading() => const Center(child: CircularProgressIndicator()),
-            PageError(message: final message) => Center(child: Text(message)),
-            _ => const _LibraryContent(),
-          },
+          child: Column(
+            children: [
+              if (title != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                  child: Row(
+                    children: [
+                      _IconBox(
+                        icon: Icons.arrow_back,
+                        tooltip: '返回',
+                        onTap: () => routeBack(context, '/library'),
+                      ),
+                      Expanded(
+                        child: Text(
+                          title!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: ext.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 38, child: trailing),
+                    ],
+                  ),
+                ),
+              Expanded(child: child),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _LibraryContent extends StatelessWidget {
-  const _LibraryContent();
+class _Entry extends StatelessWidget {
+  const _Entry({
+    required this.icon,
+    required this.colors,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.badge,
+  });
+  final IconData icon;
+  final List<Color> colors;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
-      children: [
-        PageHead(
-          '音乐库',
-          sub: '收藏、歌单与本地音乐',
-          trailing: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
-            ),
-            child: Icon(Icons.add, color: ext.textPrimary, size: 20),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: ext.surface,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: NoraRadii.medium,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              GradientIcon(
+                colors: colors,
+                child: Icon(icon, color: Colors.white),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(child: Text(title)),
+                        if (badge != null) ...[
+                          const SizedBox(width: 7),
+                          badge!,
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: ext.textSecondary),
+            ],
           ),
         ),
-        // 我的收藏
-        _EntryRow(
-          iconBg: const [Color(0xFFF43F5E), Color(0xFFEF4444)],
-          icon: const Icon(Icons.favorite, size: 20, color: Colors.white),
-          title: '我的收藏',
-          sub: '16 首',
-          onTap: () => context.push('/library/favorites'),
+      ),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.title, this.value, this.icon, this.colors, this.onTap);
+  final String title;
+  final String value;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Expanded(
+      child: Container(
+        margin: const EdgeInsets.only(right: 10),
+        decoration: BoxDecoration(
+          color: ext.surface,
+          borderRadius: NoraRadii.medium,
+          border: Border.all(color: ext.border),
         ),
-        const SizedBox(height: 8),
-        // 3 tiles
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: NoraRadii.medium,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            child: Column(
+              children: [
+                GradientIcon(
+                  size: 42,
+                  colors: colors,
+                  child: Icon(icon, color: Colors.white, size: 19),
+                ),
+                const SizedBox(height: 8),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  value,
+                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaylistRow extends StatelessWidget {
+  const _PlaylistRow({
+    required this.playlist,
+    required this.onTap,
+    this.onDelete,
+  });
+  final LibraryPlaylist playlist;
+  final VoidCallback onTap;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: ext.surface,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          key: ValueKey('playlist-${playlist.id}'),
+          onTap: onTap,
+          leading: CoverImage(
+            semanticLabel: '${playlist.title} 封面',
+            size: 56,
+            title: playlist.title,
+            gradientColors: _gradient(playlist.title),
+            borderRadius: NoraRadii.medium,
+          ),
+          title: Text(playlist.title),
+          subtitle: const Text('0 首'),
+          trailing: onDelete == null
+              ? const Icon(Icons.chevron_right)
+              : IconButton(
+                  tooltip: '删除歌单',
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.value,
+    required this.label,
+    required this.actionLabel,
+    required this.onAction,
+  });
+  final String value;
+  final String label;
+  final String actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return _Surface(
+      child: Row(
+        children: [
+          ShaderMask(
+            shaderCallback: (rect) =>
+                LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                    .createShader(rect),
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(label, style: TextStyle(fontSize: 11, color: ext.textSecondary)),
+          const Spacer(),
+          _GradientButton(label: actionLabel, onTap: onAction),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScanPanel extends StatelessWidget {
+  const _ScanPanel({required this.onScan});
+  final VoidCallback onScan;
+
+  @override
+  Widget build(BuildContext context) => _Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Row(
           children: [
-            Expanded(
-              child: _LibTile(
-                iconBg: const [Color(0xFF34D399), Color(0xFF0EA5E9)],
-                icon: const Icon(Icons.library_music, size: 19, color: Colors.white),
-                label: '本地音乐',
-                num: '6 首',
-                onTap: () => context.push('/library/local'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _LibTile(
-                iconBg: const [Color(0xFFFBBF24), Color(0xFFF97316)],
-                icon: const Icon(Icons.history, size: 19, color: Colors.white),
-                label: '最近播放',
-                num: '86 首',
-                onTap: () => context.push('/library/recent'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _LibTile(
-                iconBg: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                icon: const Icon(Icons.download, size: 19, color: Colors.white),
-                label: '下载管理',
-                num: '4 个任务',
-                onTap: () => context.push('/library/downloads'),
-              ),
-            ),
+            const Text('扫描目录'),
+            const Spacer(),
+            const NoraBadge('未授权', kind: NoraBadgeKind.blocked),
           ],
         ),
-        const SizedBox(height: 16),
-        _EntryRow(
-          iconBg: const [Color(0xFF0EA5E9), Color(0xFF3B82F6)],
-          icon: const Icon(Icons.upload, size: 19, color: Colors.white),
-          title: '导入平台歌单',
-          badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-          sub: '粘贴链接,导入酷我 / 酷狗 / QQ / 网易 / 咪咕歌单',
-          onTap: () => context.push('/library/playlists/import'),
-        ),
-        const SizedBox(height: 24),
-        SectionTitle(
-          '自建歌单',
-          trailing: Text(
-            '管理 ›',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: ext.textSecondary,
-            ),
+        const SizedBox(height: 8),
+        Text(
+          '没有已授权目录',
+          style: TextStyle(
+            fontSize: 12,
+            color: NoraThemeExtension.of(context).textSecondary,
           ),
         ),
         const SizedBox(height: 12),
-        _UserPlaylistRow(name: '通勤路上', count: 16),
-        _UserPlaylistRow(name: '睡前安静听', count: 6),
+        _GradientButton(label: '选择目录（即将支持）', onTap: onScan),
+      ],
+    ),
+  );
+}
+
+class _DownloadToolbar extends StatelessWidget {
+  const _DownloadToolbar({required this.onClear});
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) => _Surface(
+    child: Row(
+      children: [
+        Text(
+          '并行',
+          style: TextStyle(color: NoraThemeExtension.of(context).textSecondary),
+        ),
+        const SizedBox(width: 8),
+        const _Stepper(),
+        const Spacer(),
+        TextButton(onPressed: () {}, child: const Text('音质：无损 ›')),
+        TextButton(
+          onPressed: onClear,
+          child: Text(
+            '清空',
+            style: TextStyle(color: NoraThemeExtension.of(context).error),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Stepper extends StatelessWidget {
+  const _Stepper();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    decoration: BoxDecoration(
+      color: NoraThemeExtension.of(context).surfaceVariant,
+      borderRadius: NoraRadii.small,
+    ),
+    child: const Row(
+      children: [
+        Icon(Icons.remove, size: 16),
+        Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('2')),
+        Icon(Icons.add, size: 16),
+      ],
+    ),
+  );
+}
+
+class _SourceGrid extends StatelessWidget {
+  const _SourceGrid({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const sources = [
+      ('kw', '酷我'),
+      ('kg', '酷狗'),
+      ('tx', 'QQ音乐'),
+      ('wy', '网易云'),
+      ('mg', '咪咕'),
+    ];
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final source in sources)
+          _SourceChip(
+            label: source.$2,
+            selected: source.$1 == value,
+            onTap: () => onChanged(source.$1),
+          ),
       ],
     );
   }
 }
 
-class _EntryRow extends StatelessWidget {
-  const _EntryRow({
-    required this.iconBg,
-    required this.icon,
-    required this.title,
-    this.badge,
-    this.sub,
-    required this.onTap,
-  });
-
-  final List<Color> iconBg;
-  final Widget icon;
-  final String title;
-  final Widget? badge;
-  final String? sub;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: NoraRadii.medium,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: ext.surface,
-          borderRadius: NoraRadii.medium,
-          border: Border.all(color: ext.border),
-          boxShadow: NoraColors.cardShadow,
-        ),
-        child: Row(
-          children: [
-            GradientIcon(colors: iconBg, size: 42, radius: 12, child: icon),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: ext.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (badge != null) ...[
-                        const SizedBox(width: 7),
-                        badge!,
-                      ],
-                    ],
-                  ),
-                  if (sub != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        sub!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ext.textSecondary,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: ext.textSecondary),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LibTile extends StatelessWidget {
-  const _LibTile({
-    required this.iconBg,
-    required this.icon,
+class _SourceChip extends StatelessWidget {
+  const _SourceChip({
     required this.label,
-    required this.num,
+    required this.selected,
     required this.onTap,
   });
-
-  final List<Color> iconBg;
-  final Widget icon;
   final String label;
-  final String num;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
@@ -241,108 +933,418 @@ class _LibTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: NoraRadii.medium,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+        width: 92,
+        padding: const EdgeInsets.symmetric(vertical: 13),
         decoration: BoxDecoration(
-          color: ext.surface,
+          color: selected ? ext.surfaceVariant : ext.surface,
           borderRadius: NoraRadii.medium,
-          border: Border.all(color: ext.border),
-          boxShadow: NoraColors.cardShadow,
+          border: Border.all(
+            color: selected ? ext.accent : ext.border,
+            width: selected ? 1.5 : 1,
+          ),
         ),
-        child: Column(
-          children: [
-            GradientIcon(colors: iconBg, size: 42, radius: 12, child: icon),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: ext.textPrimary,
-              ),
-            ),
-            Text(
-              num,
-              style: TextStyle(fontSize: 11, color: ext.textSecondary),
-            ),
-          ],
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ),
     );
   }
 }
 
-class _UserPlaylistRow extends StatelessWidget {
-  const _UserPlaylistRow({required this.name, required this.count});
-
-  final String name;
-  final int count;
+class _FormatPanel extends StatelessWidget {
+  const _FormatPanel({required this.source});
+  final String source;
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return InkWell(
-      onTap: () => context.push('/library/playlists'),
-      borderRadius: NoraRadii.medium,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: ext.surface,
-          borderRadius: NoraRadii.medium,
-          border: Border.all(color: ext.border),
-          boxShadow: NoraColors.cardShadow,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
+    const names = {
+      'kw': '酷我',
+      'kg': '酷狗',
+      'tx': 'QQ音乐',
+      'wy': '网易云',
+      'mg': '咪咕',
+    };
+    return _Surface(
+      color: NoraThemeExtension.of(context).surfaceVariant,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${names[source]}支持的输入格式',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          const Text('数字 ID：123456789'),
+          const Text('完整链接：对应平台的公开歌单分享链接'),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProtoSegment extends StatelessWidget {
+  const _ProtoSegment({required this.items});
+  final List<String> items;
+
+  @override
+  Widget build(BuildContext context) => _Surface(
+    padding: const EdgeInsets.all(3),
+    child: Row(
+      children: [
+        for (var i = 0; i < items.length; i++)
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
-                ),
-                borderRadius: NoraRadii.medium,
+                gradient: i == 0
+                    ? LinearGradient(
+                        colors: [
+                          NoraThemeExtension.of(context).accent,
+                          NoraThemeExtension.of(context).accentSecondary,
+                        ],
+                      )
+                    : null,
+                borderRadius: NoraRadii.small,
               ),
               alignment: Alignment.center,
               child: Text(
-                name.characters.first,
-                style: const TextStyle(
-                  fontSize: 21,
+                items[i],
+                style: TextStyle(
+                  color: i == 0
+                      ? Colors.white
+                      : NoraThemeExtension.of(context).textSecondary,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
                 ),
               ),
             ),
-            const SizedBox(width: 13),
+          ),
+      ],
+    ),
+  );
+}
+
+class _ChartPlaceholder extends StatelessWidget {
+  const _ChartPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => _Surface(
+    child: SizedBox(
+      height: 92,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final height in [0.3, 0.5, 0.4, 0.7, 0.55, 0.85, 0.45])
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: FractionallySizedBox(
+                  heightFactor: height,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: NoraThemeExtension.of(context).surfaceVariant,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(6),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$count 首',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: ext.textSecondary,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-            Icon(Icons.chevron_right, color: ext.textSecondary),
-          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric(this.value, this.label, this.color);
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: _Surface(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: NoraThemeExtension.of(context).textSecondary,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SectionEmpty extends StatelessWidget {
+  const _SectionEmpty(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        color: NoraThemeExtension.of(context).textSecondary,
+      ),
+    ),
+  );
+}
+
+class _InlineEmpty extends StatelessWidget {
+  const _InlineEmpty({
+    required this.icon,
+    required this.title,
+    required this.description,
+  });
+  final IconData icon;
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+    child: Column(
+      children: [
+        Icon(
+          icon,
+          size: 42,
+          color: NoraThemeExtension.of(context).textSecondary
+              .withValues(alpha: 0.45),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          description,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            color: NoraThemeExtension.of(context).textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Unavailable extends StatelessWidget {
+  const _Unavailable({required this.title, required this.description});
+  final String title;
+  final String description;
+  @override
+  Widget build(BuildContext context) => _Surface(
+    child: Column(
+      children: [
+        Icon(
+          Icons.info_outline,
+          size: 30,
+          color: NoraThemeExtension.of(context).textSecondary,
+        ),
+        const SizedBox(height: 8),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 5),
+        Text(
+          description,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            color: NoraThemeExtension.of(context).textSecondary,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(
+      color: NoraThemeExtension.of(context).warning.withValues(alpha: 0.08),
+      borderRadius: NoraRadii.small,
+      border: Border.all(
+        color: NoraThemeExtension.of(context).warning.withValues(alpha: 0.25),
+      ),
+    ),
+    child: Row(
+      children: [
+        Icon(
+          Icons.info_outline,
+          size: 15,
+          color: NoraThemeExtension.of(context).warning,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              color: NoraThemeExtension.of(context).textSecondary,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Surface extends StatelessWidget {
+  const _Surface({
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+    this.color,
+  });
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color ?? ext.surface,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _GradientButton extends StatelessWidget {
+  const _GradientButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Opacity(
+      opacity: onTap == null ? 0.45 : 1,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: NoraRadii.small,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [ext.accent, ext.accentSecondary]),
+            borderRadius: NoraRadii.small,
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
         ),
       ),
     );
+  }
+}
+
+class _IconBox extends StatelessWidget {
+  const _IconBox({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: NoraRadii.small,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: ext.surface,
+            borderRadius: NoraRadii.small,
+            border: Border.all(color: ext.border),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 18, color: ext.textPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+List<Color> _gradient(String title) {
+  const values = [
+    [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+    [Color(0xFF8B5CF6), Color(0xFFEC4899)],
+    [Color(0xFFF59E0B), Color(0xFFF97316)],
+    [Color(0xFF10B981), Color(0xFF06B6D4)],
+  ];
+  return values[title.runes.fold<int>(0, (sum, code) => sum + code) % 4];
+}
+
+Future<void> showCreatePlaylistDialog(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final controller = TextEditingController();
+  final result = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('新建歌单'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        maxLength: 30,
+        decoration: const InputDecoration(labelText: '歌单名称'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, controller.text),
+          child: const Text('创建'),
+        ),
+      ],
+    ),
+  );
+  await Future<void>.delayed(const Duration(milliseconds: 250));
+  controller.dispose();
+  if (result == null || !context.mounted) return;
+  if (!ref.read(libraryProvider.notifier).createPlaylist(result)) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('歌单名称不能为空或已存在')));
   }
 }

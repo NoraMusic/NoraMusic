@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T17:00:28+08:00",
+  "updatedAt": "2026-09-25T18:16:56+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -191,7 +191,7 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "进行中",
+      "status": "待评审",
       "ownerType": "human",
       "ownerId": "zhayinggang",
       "claimId": "claim-P0-05B-ff76f770",
@@ -200,7 +200,7 @@
       "acceptance": [
         "收藏/歌单/导入/刷新/本地音乐/最近播放/下载"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P0-05B-library-local-pages/P0-05B-交接.md",
       "claimHistory": [
         {
           "event": "claimed",

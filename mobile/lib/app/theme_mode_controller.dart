@@ -7,7 +7,7 @@ final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
 
 class ThemeModeController extends Notifier<ThemeMode> {
   @override
-  ThemeMode build() => ThemeMode.system;
+  ThemeMode build() => ThemeMode.dark;
 
   void toggle(Brightness current) {
     state = current == Brightness.dark ? ThemeMode.light : ThemeMode.dark;

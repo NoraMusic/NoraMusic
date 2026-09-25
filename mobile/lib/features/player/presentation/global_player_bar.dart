@@ -18,15 +18,14 @@ class GlobalPlayerBar extends ConsumerWidget {
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    if (track == null) {
-      return const SizedBox.shrink();
-    }
-
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       decoration: BoxDecoration(
-        color: isDark ? NoraColors.glassDark : NoraColors.glassLight,
+        color: isDark ? const Color(0xB812161D) : NoraColors.glassLight,
         borderRadius: NoraRadii.large,
+        border: Border.all(
+          color: isDark ? const Color(0x14FFFFFF) : ext.border,
+        ),
         boxShadow: NoraColors.cardShadow,
       ),
       child: Material(
@@ -35,14 +34,15 @@ class GlobalPlayerBar extends ConsumerWidget {
           onTap: () => context.push('/player'),
           borderRadius: NoraRadii.large,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
                 CoverImage(
-                  semanticLabel: '${track.title} 封面',
-                  size: 48,
-                  gradientColors: track.coverGradient,
-                  title: track.title,
+                  semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
+                  size: 44,
+                  gradientColors:
+                      track?.coverGradient ?? [ext.accent, ext.accentSecondary],
+                  title: track?.title ?? '♪',
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -51,7 +51,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        track.title,
+                        track?.title ?? '暂无播放',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -62,7 +62,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        track.artist,
+                        track?.artist ?? '点击任意歌曲开始播放',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -73,15 +73,10 @@ class GlobalPlayerBar extends ConsumerWidget {
                     ],
                   ),
                 ),
-                if (isPlaying)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Icon(
-                      Icons.graphic_eq,
-                      color: ext.accent,
-                      size: 20,
-                    ),
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Icon(Icons.graphic_eq, color: ext.accent, size: 20),
+                ),
                 Container(
                   width: 40,
                   height: 40,

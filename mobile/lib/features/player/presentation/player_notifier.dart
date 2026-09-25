@@ -104,10 +104,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _playRandom() {
     if (state.queue.isEmpty) return;
     final nextIndex = Random().nextInt(state.queue.length);
-    state = state.copyWith(
-      currentTrack: state.queue[nextIndex],
-      progress: 0,
-    );
+    state = state.copyWith(currentTrack: state.queue[nextIndex], progress: 0);
   }
 
   void playTrack(MockTrack track, {List<MockTrack>? queue}) {
@@ -191,7 +188,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final track = state.currentTrack;
     if (track == null) return;
     final seconds = (track.duration.inSeconds * fraction).toInt();
-    state = state.copyWith(progress: seconds.clamp(0, track.duration.inSeconds));
+    state = state.copyWith(
+      progress: seconds.clamp(0, track.duration.inSeconds),
+    );
   }
 
   void seekSeconds(int seconds) {
@@ -255,8 +254,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (trimmed.isEmpty || state.createdPlaylists.contains(trimmed)) {
       return false;
     }
-    state = state.copyWith(createdPlaylists: [...state.createdPlaylists, trimmed]);
+    state = state.copyWith(
+      createdPlaylists: [...state.createdPlaylists, trimmed],
+    );
     return true;
+  }
+
+  void removePlaylist(String name) {
+    final next = state.createdPlaylists.where((item) => item != name).toList();
+    if (next.length == state.createdPlaylists.length) return;
+    state = state.copyWith(createdPlaylists: next);
   }
 
   void addToQueue(MockTrack track) {

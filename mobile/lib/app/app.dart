@@ -66,7 +66,7 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
         debugShowCheckedModeBanner: false,
         theme: NoraTheme.light,
         darkTheme: NoraTheme.dark,
-        themeMode: ThemeMode.system,
+        themeMode: ThemeMode.dark,
         home: _StartupFailurePage(onRetry: _retry),
       );
     }

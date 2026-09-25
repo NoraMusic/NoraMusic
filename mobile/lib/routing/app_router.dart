@@ -76,9 +76,8 @@ class AppRouter {
                   AppRoutePaths.discover,
                   idParameter: 'artistId',
                   idKind: _IdKind.catalog,
-                  builder: (_, state) => ArtistPage(
-                    artistId: state.pathParameters['artistId']!,
-                  ),
+                  builder: (_, state) =>
+                      ArtistPage(artistId: state.pathParameters['artistId']!),
                 ),
                 _page(
                   '/album/:albumId',
@@ -87,9 +86,8 @@ class AppRouter {
                   AppRoutePaths.discover,
                   idParameter: 'albumId',
                   idKind: _IdKind.catalog,
-                  builder: (_, state) => AlbumPage(
-                    albumId: state.pathParameters['albumId']!,
-                  ),
+                  builder: (_, state) =>
+                      AlbumPage(albumId: state.pathParameters['albumId']!),
                 ),
                 _page(
                   '/playlist/:playlistId',
@@ -118,34 +116,60 @@ class AppRouter {
                       'favorites',
                       '收藏',
                       AppRoutePaths.library,
+                      builder: (_, _) => const FavoritesPage(),
                     ),
                     _page(
                       'playlists',
                       'userPlaylists',
                       '我的歌单',
                       AppRoutePaths.library,
+                      builder: (_, _) => const UserPlaylistsPage(),
                       routes: [
                         _page(
                           'import',
                           'playlistImport',
                           '导入歌单',
                           '/library/playlists',
+                          builder: (_, _) => const PlaylistImportPage(),
                         ),
                         _page(
                           'refresh',
                           'playlistRefresh',
                           '刷新歌单',
                           '/library/playlists',
+                          builder: (_, _) => const PlaylistRefreshPage(),
+                        ),
+                        _page(
+                          ':playlistId',
+                          'libraryPlaylist',
+                          '歌单',
+                          '/library/playlists',
+                          builder: (_, state) => LibraryPlaylistDetailPage(
+                            playlistId: state.pathParameters['playlistId']!,
+                          ),
                         ),
                       ],
                     ),
-                    _page('local', 'localMusic', '本地音乐', AppRoutePaths.library),
-                    _page('recent', 'recent', '最近播放', AppRoutePaths.library),
+                    _page(
+                      'local',
+                      'localMusic',
+                      '本地音乐',
+                      AppRoutePaths.library,
+                      builder: (_, _) => const LocalMusicPage(),
+                    ),
+                    _page(
+                      'recent',
+                      'recent',
+                      '最近播放',
+                      AppRoutePaths.library,
+                      builder: (_, _) => const RecentPage(),
+                    ),
                     _page(
                       'downloads',
                       'downloads',
                       '下载管理',
                       AppRoutePaths.library,
+                      builder: (_, _) => const DownloadsPage(),
                     ),
                   ],
                 ),
@@ -291,7 +315,8 @@ class AppRouter {
               'playerEffects',
               '音效',
               '/player',
-              builder: (_, _) => const AudioEffectsPage(backFallback: '/player'),
+              builder: (_, _) =>
+                  const AudioEffectsPage(backFallback: '/player'),
             ),
             _page('output', 'playerOutput', '音频输出设备', '/player'),
           ],
@@ -430,10 +455,13 @@ class _BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       decoration: BoxDecoration(
-        color: isDark ? NoraColors.glassDark : NoraColors.glassLight,
+        color: isDark ? const Color(0xB812161D) : NoraColors.glassLight,
         borderRadius: NoraRadii.large,
+        border: Border.all(
+          color: isDark ? const Color(0x14FFFFFF) : NoraColors.borderLight,
+        ),
         boxShadow: NoraColors.cardShadow,
       ),
       child: Padding(
