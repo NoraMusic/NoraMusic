@@ -121,6 +121,30 @@ final class MockLyricLine {
   final String text;
 }
 
+final class MockCommentReply {
+  const MockCommentReply(this.user, this.text, this.time);
+
+  final String user;
+  final String text;
+  final String time;
+}
+
+final class MockComment {
+  const MockComment({
+    required this.user,
+    required this.time,
+    required this.likes,
+    required this.text,
+    this.replies = const [],
+  });
+
+  final String user;
+  final String time;
+  final int likes;
+  final String text;
+  final List<MockCommentReply> replies;
+}
+
 abstract final class MockDiscoverData {
   static const sourceCodes = [
     ('all', '聚合'),
@@ -670,4 +694,78 @@ abstract final class MockDiscoverData {
     }
     return set.take(7).toList();
   }
+
+  static const commentAvatarGradients = [
+    [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+    [Color(0xFFF59E0B), Color(0xFFEF4444)],
+    [Color(0xFF0EA5E9), Color(0xFF34D399)],
+    [Color(0xFFF472B6), Color(0xFFEF4444)],
+    [Color(0xFF64748B), Color(0xFF334155)],
+    [Color(0xFF1D4ED8), Color(0xFF38BDF8)],
+    [Color(0xFF0F766E), Color(0xFF22D3EE)],
+    [Color(0xFF92400E), Color(0xFFF59E0B)],
+  ];
+
+  static final comments = <MockComment>[
+    const MockComment(
+      user: '老白',
+      time: '2026年8月21日 23:08',
+      likes: 389,
+      text: '十年后再听,全是青春。',
+    ),
+    const MockComment(
+      user: '风铃',
+      time: '2026年8月30日 12:46',
+      likes: 276,
+      text: '深夜emo必备曲目之一。',
+    ),
+    const MockComment(
+      user: 'Kevin',
+      time: '2026年9月2日 09:15',
+      likes: 158,
+      text: '编曲细节太丰富了,戴耳机细品。',
+    ),
+    const MockComment(
+      user: '西西里',
+      time: '2026年9月8日 20:33',
+      likes: 433,
+      text: '高音部分鸡皮疙瘩都起来了!',
+    ),
+    const MockComment(
+      user: '路人甲',
+      time: '2026年9月12日 18:02',
+      likes: 517,
+      text: '现场版比录音室版还要震撼。',
+      replies: [
+        MockCommentReply('阿澈', '+1,现场的混响和呼吸感完全不一样。', '2026年9月12日 19:20'),
+        MockCommentReply('路人甲', '回复 阿澈:对,尤其是第二段副歌起的时候。', '2026年9月12日 20:01'),
+      ],
+    ),
+    const MockComment(
+      user: 'Momo',
+      time: '2026年9月15日 22:47',
+      likes: 642,
+      text: '歌词写的就是我的故事吧。',
+      replies: [
+        MockCommentReply('深海鱼', '抱抱,有些歌就是写给特定阶段的人的。', '2026年9月16日 08:12'),
+      ],
+    ),
+    const MockComment(
+      user: '阿澈',
+      time: '2026年9月20日 01:26',
+      likes: 856,
+      text: '循环了一整晚,根本停不下来。凌晨三点把歌词抄在本子上,抄到一半发现自己在哭。有些歌就是这样,它不认识你,却比谁都懂你。第二天早上室友问我怎么眼睛肿了,我说昨晚听歌听晚了。其实我们都明白,歌里唱的不是故事,是我们自己舍不得删掉的那段日子。晚上再听一遍,还是会红了眼眶,但已经可以笑着听完了。',
+    ),
+    const MockComment(
+      user: '深海鱼',
+      time: '2026年9月22日 21:14',
+      likes: 1024,
+      text: '前奏一响,整个人就安静下来了。记得第一次听到这首歌是在大学的自习室,窗外下着小雨,我把音量调到最小,却还是被副歌击中了。后来毕业、工作、搬家,歌单换了一轮又一轮,只有这首一直留在置顶。今天加班到深夜,在回家的地铁上再次听到它,窗外是流动的灯,耳机里是熟悉的声音,突然就觉得,这一路好像也没有那么难。评论区的大家都还在,好像时间根本没走远。',
+      replies: [
+        MockCommentReply('阿澈', '同感,我的是高三晚自习的窗外。', '2026年9月22日 21:40'),
+        MockCommentReply('Momo', '看到"大家都还在"突然鼻酸。', '2026年9月22日 22:05'),
+        MockCommentReply('风铃', '置顶+1,这首歌是我的时间胶囊。', '2026年9月23日 07:58'),
+      ],
+    ),
+  ];
 }

@@ -11,6 +11,7 @@ import 'package:noramusic/features/player/presentation/player_queue_page.dart';
 import 'package:noramusic/features/playlist/presentation/playlist_detail_page.dart';
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
+import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
@@ -217,7 +218,13 @@ class AppRouter {
                     _page('permissions', 'permissions', '系统权限', '/settings'),
                     _page('maintenance', 'maintenance', '维护诊断', '/settings'),
                     _page('update', 'update', '更新', '/settings'),
-                    _page('effects', 'effects', '音效', '/settings'),
+                    _page(
+                      'effects',
+                      'effects',
+                      '音效',
+                      '/settings',
+                      builder: (_, _) => const AudioEffectsPage(),
+                    ),
                     _page('output', 'output', '音频输出设备', '/settings'),
                     _page(
                       'floating-lyrics',
@@ -279,6 +286,14 @@ class AppRouter {
               '/player',
               builder: (_, _) => const PlayerLyricsPage(),
             ),
+            _page(
+              'effects',
+              'playerEffects',
+              '音效',
+              '/player',
+              builder: (_, _) => const AudioEffectsPage(backFallback: '/player'),
+            ),
+            _page('output', 'playerOutput', '音频输出设备', '/player'),
           ],
         ),
         _page('/drive-mode', 'driveMode', '驾驶模式', AppRoutePaths.discover),

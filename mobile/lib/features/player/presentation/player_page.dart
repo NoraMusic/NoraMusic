@@ -7,6 +7,7 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 const _modeIcons = {
@@ -306,7 +307,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           ),
                         ),
                         GestureDetector(
-                          onTap: () => context.push('/player/queue'),
+                          onTap: () => showQueueSheet(context),
                           child: SizedBox(
                             width: 46,
                             height: 46,
@@ -343,21 +344,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                               .read(playerProvider.notifier)
                               .toggleFav(track.id),
                         ),
-                        const _BottomAction(
+                        _BottomAction(
                           icon: Icons.chat_bubble_outline,
                           label: '评论',
-                          count: '8',
-                          onTap: null,
+                          count: '${MockDiscoverData.comments.length}',
+                          onTap: () => showCommentsSheet(context, track),
                         ),
                         _BottomAction(
                           icon: Icons.equalizer,
                           label: '音效',
-                          onTap: () => context.push('/settings/effects'),
+                          onTap: () => context.push('/player/effects'),
                         ),
                         _BottomAction(
                           icon: Icons.share,
                           label: '分享',
-                          onTap: () {},
+                          onTap: () => showShareMenuSheet(context, track),
                         ),
                       ],
                     ),

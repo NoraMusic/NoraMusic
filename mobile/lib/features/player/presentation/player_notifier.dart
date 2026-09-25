@@ -17,6 +17,7 @@ final class PlayerState {
     this.favorites = const {},
     this.followedArtists = const {},
     this.savedCollections = const {},
+    this.createdPlaylists = const [],
   });
 
   final MockTrack? currentTrack;
@@ -28,6 +29,7 @@ final class PlayerState {
   final Set<String> favorites;
   final Set<String> followedArtists;
   final Set<String> savedCollections;
+  final List<String> createdPlaylists;
 
   PlayerState copyWith({
     MockTrack? currentTrack,
@@ -39,6 +41,7 @@ final class PlayerState {
     Set<String>? favorites,
     Set<String>? followedArtists,
     Set<String>? savedCollections,
+    List<String>? createdPlaylists,
   }) => PlayerState(
     currentTrack: currentTrack ?? this.currentTrack,
     queue: queue ?? this.queue,
@@ -49,6 +52,7 @@ final class PlayerState {
     favorites: favorites ?? this.favorites,
     followedArtists: followedArtists ?? this.followedArtists,
     savedCollections: savedCollections ?? this.savedCollections,
+    createdPlaylists: createdPlaylists ?? this.createdPlaylists,
   );
 
   bool get hasCurrentTrack => currentTrack != null;
@@ -244,6 +248,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   bool isCollectionSaved(String id) => state.savedCollections.contains(id);
+
+  /// 保存队列为自建歌单;名称为空或已存在时不重复创建,返回是否新建成功。
+  bool createPlaylist(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || state.createdPlaylists.contains(trimmed)) {
+      return false;
+    }
+    state = state.copyWith(createdPlaylists: [...state.createdPlaylists, trimmed]);
+    return true;
+  }
 
   void addToQueue(MockTrack track) {
     if (state.queue.any((t) => t.id == track.id)) return;

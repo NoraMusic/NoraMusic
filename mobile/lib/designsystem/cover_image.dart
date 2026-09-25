@@ -24,6 +24,7 @@ class CoverImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NoraThemeExtension.of(context);
+    final iconSize = size.isFinite ? size * 0.38 : 24.0;
     final fallback = Center(
       child:
           placeholder ??
@@ -36,7 +37,7 @@ class CoverImage extends StatelessWidget {
               : Icon(
                   Icons.music_note,
                   color: colors.textSecondary,
-                  size: size * 0.38,
+                  size: iconSize,
                 )),
     );
     return Semantics(
@@ -84,6 +85,7 @@ class _GradientPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fontSize = size.isFinite ? size * 0.35 : 32.0;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -96,7 +98,7 @@ class _GradientPlaceholder extends StatelessWidget {
       child: Text(
         title.characters.isEmpty ? '?' : title.characters.first,
         style: TextStyle(
-          fontSize: size * 0.35,
+          fontSize: fontSize,
           fontWeight: FontWeight.w700,
           color: Colors.white,
           shadows: const [
