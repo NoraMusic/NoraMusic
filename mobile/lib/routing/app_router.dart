@@ -421,7 +421,14 @@ class AppRouter {
               builder: (_, _) =>
                   const AudioEffectsPage(backFallback: '/player'),
             ),
-            _page('output', 'playerOutput', '音频输出设备', '/player'),
+            _page(
+              'output',
+              'playerOutput',
+              '音频输出设备',
+              '/player',
+              builder: (_, _) =>
+                  const OutputDevicesPage(backFallback: '/player'),
+            ),
           ],
         ),
         _page(

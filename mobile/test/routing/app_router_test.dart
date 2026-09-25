@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/routing/route_ids.dart';
+import 'package:noramusic/routing/route_manifest.dart';
 
 void main() {
   Future<GoRouter> mount(WidgetTester tester, String location) async {
@@ -24,83 +25,52 @@ void main() {
   testWidgets('all designed paths resolve to their route destinations', (
     tester,
   ) async {
-    final destinations = <String, String>{
-      '/discover': 'discover',
-      '/library': 'library',
-      '/together': 'together',
-      '/profile': 'profile',
-      '/search?q=anything&source=kw': 'search',
-      RouteIds.artist('kw', 'artist-42'): 'artist',
-      RouteIds.album('kw', 'album-42'): 'album',
-      RouteIds.playlist('kw:playlist-42'): 'playlist',
-      '/player': 'player',
-      '/player/queue': 'playerQueue',
-      '/player/lyrics': 'playerLyrics',
-      '/library/favorites': 'favorites',
-      '/library/playlists': 'userPlaylists',
-      '/library/playlists/import': 'playlistImport',
-      '/library/playlists/refresh': 'playlistRefresh',
-      '/library/local': 'localMusic',
-      '/library/recent': 'recent',
-      '/library/downloads': 'downloads',
-      '/together/create': 'roomCreate',
-      '/together/join': 'roomJoin',
-      '/together/recent': 'recentRooms',
-      RouteIds.room('room-42'): 'room',
-      '${RouteIds.room('room-42')}/settings': 'roomSettings',
-      '/account': 'account',
-      '/account/profile': 'accountProfile',
-      '/account/server': 'accountServer',
-      '/account/sync': 'accountSync',
-      '/settings': 'settings',
-      '/settings/search?q=audio': 'settingsSearch',
-      '/settings/navigation': 'navigationSettings',
-      '/settings/sources': 'sources',
-      '/settings/lx-sync': 'lxSync',
-      '/settings/storage': 'storage',
-      '/settings/directories': 'directories',
-      '/settings/permissions': 'permissions',
-      '/settings/maintenance': 'maintenance',
-      '/settings/update': 'update',
-      '/settings/effects': 'effects',
-      '/settings/output': 'output',
-      '/settings/floating-lyrics': 'floatingLyrics',
-      '/settings/bluetooth-lyrics': 'bluetoothLyrics',
-      '/recognition': 'recognition',
-      '/assistant': 'assistant',
-      '/assistant/settings': 'assistantSettings',
-      '/assistant/tools': 'assistantTools',
-      '/share/create': 'shareCreate',
-      RouteIds.share('share-42'): 'share',
-      '/cast': 'cast',
-      '/drive-mode': 'driveMode',
-      RouteIds.trackInfo('kw', 'track/42'): 'songInfo',
-    };
-    expect(destinations, hasLength(50));
+    expect(RouteManifest.reachableRoutes, hasLength(50));
 
-    for (final entry in destinations.entries) {
-      final router = await mount(tester, entry.key);
-      if (entry.value == 'discover') {
+    for (final entry in RouteManifest.reachableRoutes) {
+      final router = await mount(tester, entry.location);
+      if (entry.routeKey == 'discover') {
         expect(
           find.byKey(const ValueKey('route-discover')),
           findsOneWidget,
-          reason: entry.key,
+          reason: entry.location,
         );
       } else {
         expect(
-          find.byKey(ValueKey('route-${entry.value}')),
+          find.byKey(ValueKey('route-${entry.routeKey}')),
           findsOneWidget,
-          reason: entry.key,
+          reason: entry.location,
         );
       }
       expect(
         find.byKey(const ValueKey('route-error')),
         findsNothing,
-        reason: entry.key,
+        reason: entry.location,
       );
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
     }
+  });
+
+  test('prototype registry has a complete production route mapping', () {
+    final mappings = RouteManifest.prototypeMappings;
+    expect(mappings, hasLength(48));
+    expect(
+      mappings.map((mapping) => mapping.prototypeId).toSet(),
+      hasLength(mappings.length),
+    );
+    expect(
+      mappings.map((mapping) => mapping.path).toSet(),
+      hasLength(mappings.length),
+    );
+    expect(
+      mappings.map((mapping) => mapping.location).toSet(),
+      hasLength(mappings.length),
+    );
+    expect(
+      mappings.map((mapping) => mapping.routeKey).toSet(),
+      hasLength(mappings.length),
+    );
   });
 
   testWidgets('invalid IDs, invalid source and unknown paths show errors', (
@@ -232,4 +202,22 @@ void main() {
     expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     router.dispose();
   });
+
+  testWidgets(
+    'cold-start room settings and player output return to their parent',
+    (tester) async {
+      var router = await mount(tester, '/together/room/room-42/settings');
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('route-room')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      router.dispose();
+
+      router = await mount(tester, '/player/output');
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('route-player')), findsOneWidget);
+      router.dispose();
+    },
+  );
 }
