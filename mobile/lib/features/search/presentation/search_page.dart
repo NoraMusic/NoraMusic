@@ -5,6 +5,7 @@ import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/playlist_card.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
+import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -257,23 +258,30 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       } else {
         out.add(const SizedBox(height: 10));
         out.add(
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.78,
-            children: [
-              for (final pl in pls)
-                PlaylistCard(
-                  title: pl.title,
-                  playCount: pl.playCount,
-                  source: pl.source,
-                  gradient: pl.coverGradient,
-                  onTap: () => context.push('/playlist/${pl.id}'),
-                ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cellWidth = (constraints.maxWidth - 12) / 2;
+              // 方形封面 + 标题/信息行约 88dp,避免文字溢出
+              final aspect = cellWidth / (cellWidth + 88);
+              return GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: aspect,
+                children: [
+                  for (final pl in pls)
+                    PlaylistCard(
+                      title: pl.title,
+                      playCount: pl.playCount,
+                      source: pl.source,
+                      gradient: pl.coverGradient,
+                      onTap: () => context.push('/playlist/${pl.id}'),
+                    ),
+                ],
+              );
+            },
           ),
         );
       }
@@ -299,43 +307,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   void _showSourcePicker(BuildContext context) {
     final current = ref.read(searchSourceProvider);
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '选择音源',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: NoraThemeExtension.of(context).textPrimary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final s in MockDiscoverData.sourceCodes)
-                ListTile(
-                  leading: SourceChip(value: s.$1, onTap: () {}),
-                  title: Text(s.$2),
-                  trailing: current == s.$1
-                      ? Icon(
-                          Icons.check,
-                          color: NoraThemeExtension.of(context).accent,
-                        )
-                      : null,
-                  onTap: () {
-                    ref.read(searchSourceProvider.notifier).set(s.$1);
-                    Navigator.of(context).pop();
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
+    showSourcePickerSheet(
+      context,
+      sources: MockDiscoverData.sourceCodes,
+      current: current,
+      onSelect: (code) =>
+          ref.read(searchSourceProvider.notifier).set(code),
     );
   }
 }
