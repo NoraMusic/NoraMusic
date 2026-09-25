@@ -12,4 +12,8 @@ class ThemeModeController extends Notifier<ThemeMode> {
   void toggle(Brightness current) {
     state = current == Brightness.dark ? ThemeMode.light : ThemeMode.dark;
   }
+
+  void setMode(ThemeMode mode) {
+    state = mode;
+  }
 }

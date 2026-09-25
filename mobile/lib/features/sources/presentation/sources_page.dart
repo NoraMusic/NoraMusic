@@ -7,6 +7,8 @@ import 'package:noramusic/domain/models/source_record.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
+import 'package:noramusic/features/settings/presentation/settings_kit.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 /// 音源管理页：导入本地 LX 脚本、激活/停用运行时、查看握手能力。
@@ -159,6 +161,14 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 state: state,
                 onDeactivate: _deactivate,
                 onRetry: _retry,
+              ),
+              ToggleRow(
+                title: '自动换源',
+                description: '当前源播放失败时自动尝试其他平台 · 默认关闭,超时/限流不触发',
+                value: ref.watch(settingsProvider).autoSourceSwitchEnabled,
+                onChanged: ref
+                    .read(settingsProvider.notifier)
+                    .setAutoSourceSwitchEnabled,
               ),
               const SizedBox(height: 20),
               SectionTitle(

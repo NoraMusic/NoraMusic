@@ -1,0 +1,136 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+func Open(path string) (*sql.DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetConnMaxLifetime(0)
+	for _, pragma := range []string{"PRAGMA journal_mode=WAL", "PRAGMA foreign_keys=ON", "PRAGMA busy_timeout=5000"} {
+		if _, err = db.Exec(pragma); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if err = Migrate(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func Migrate(db *sql.DB) error {
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	sort.Strings(files)
+	for _, name := range files {
+		var exists int
+		err := db.QueryRow(`SELECT 1 FROM schema_migrations WHERE name=?`, name).Scan(&exists)
+		if err == nil {
+			continue
+		}
+		if err != sql.ErrNoRows {
+			return err
+		}
+		body, err := migrations.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(string(body)); err == nil {
+			_, err = tx.Exec(`INSERT INTO schema_migrations VALUES (?,?)`, name, time.Now().UnixMilli())
+		}
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err = tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func WithTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func Version(ctx context.Context, db *sql.DB) (string, error) {
+	var version string
+	err := db.QueryRowContext(ctx, `SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1`).Scan(&version)
+	return strings.TrimPrefix(version, "migrations/"), err
+}
+
+func PruneSyncChanges(ctx context.Context, db *sql.DB, cutoff time.Time) error {
+	return WithTx(ctx, db, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT user_id,MAX(sequence) FROM sync_changes WHERE created_at<? GROUP BY user_id`, cutoff.UnixMilli())
+		if err != nil {
+			return err
+		}
+		type watermark struct {
+			user string
+			seq  int64
+		}
+		var watermarks []watermark
+		for rows.Next() {
+			var value watermark
+			if err := rows.Scan(&value.user, &value.seq); err != nil {
+				rows.Close()
+				return err
+			}
+			watermarks = append(watermarks, value)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		for _, value := range watermarks {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO sync_retention(user_id,min_supported_cursor) VALUES (?,?)
+				ON CONFLICT(user_id) DO UPDATE SET min_supported_cursor=MAX(sync_retention.min_supported_cursor,excluded.min_supported_cursor)`,
+				value.user, value.seq); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM sync_changes WHERE created_at<?`, cutoff.UnixMilli())
+		return err
+	})
+}

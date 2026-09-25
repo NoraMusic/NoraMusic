@@ -13,6 +13,16 @@ import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
+import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
+import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
+import 'package:noramusic/features/settings/presentation/system_pages.dart';
+import 'package:noramusic/features/settings/presentation/cast_page.dart';
+import 'package:noramusic/features/settings/presentation/recognition_page.dart';
+import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
+import 'package:noramusic/features/settings/presentation/missing_pages.dart';
+import 'package:noramusic/features/account/presentation/account_pages.dart';
+import 'package:noramusic/features/assistant/presentation/assistant_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
@@ -219,10 +229,29 @@ class AppRouter {
                   'account',
                   '账号',
                   AppRoutePaths.profile,
+                  builder: (_, _) => const AccountPage(),
                   routes: [
-                    _page('profile', 'accountProfile', '个人资料', '/account'),
-                    _page('server', 'accountServer', '云服务器', '/account'),
-                    _page('sync', 'accountSync', '云同步', '/account'),
+                    _page(
+                      'profile',
+                      'accountProfile',
+                      '个人资料',
+                      '/account',
+                      builder: (_, _) => const AccountProfilePage(),
+                    ),
+                    _page(
+                      'server',
+                      'accountServer',
+                      '云服务器',
+                      '/account',
+                      builder: (_, _) => const CloudServerPage(),
+                    ),
+                    _page(
+                      'sync',
+                      'accountSync',
+                      '云同步',
+                      '/account',
+                      builder: (_, _) => const CloudSyncPage(),
+                    ),
                   ],
                 ),
                 _page(
@@ -230,13 +259,23 @@ class AppRouter {
                   'settings',
                   '设置',
                   AppRoutePaths.profile,
+                  builder: (_, _) => const SettingsPage(),
                   routes: [
-                    _page('search', 'settingsSearch', '设置搜索', '/settings'),
+                    _page(
+                      'search',
+                      'settingsSearch',
+                      '设置搜索',
+                      '/settings',
+                      builder: (_, state) => SettingsSearchPage(
+                        initialQuery: state.uri.queryParameters['q'] ?? '',
+                      ),
+                    ),
                     _page(
                       'navigation',
                       'navigationSettings',
                       '导航设置',
                       '/settings',
+                      builder: (_, _) => const NavSettingsPage(),
                     ),
                     _page(
                       'sources',
@@ -245,12 +284,48 @@ class AppRouter {
                       '/settings',
                       builder: (_, _) => const SourcesPage(),
                     ),
-                    _page('lx-sync', 'lxSync', 'LX 同步', '/settings'),
-                    _page('storage', 'storage', '存储', '/settings'),
-                    _page('directories', 'directories', '目录监听', '/settings'),
-                    _page('permissions', 'permissions', '系统权限', '/settings'),
-                    _page('maintenance', 'maintenance', '维护诊断', '/settings'),
-                    _page('update', 'update', '更新', '/settings'),
+                    _page(
+                      'lx-sync',
+                      'lxSync',
+                      'LX 同步',
+                      '/settings',
+                      builder: (_, _) => const LxSyncPage(),
+                    ),
+                    _page(
+                      'storage',
+                      'storage',
+                      '存储',
+                      '/settings',
+                      builder: (_, _) => const StoragePage(),
+                    ),
+                    _page(
+                      'directories',
+                      'directories',
+                      '目录监听',
+                      '/settings',
+                      builder: (_, _) => const DirectoriesPage(),
+                    ),
+                    _page(
+                      'permissions',
+                      'permissions',
+                      '系统权限',
+                      '/settings',
+                      builder: (_, _) => const PermissionsPage(),
+                    ),
+                    _page(
+                      'maintenance',
+                      'maintenance',
+                      '维护诊断',
+                      '/settings',
+                      builder: (_, _) => const MaintenancePage(),
+                    ),
+                    _page(
+                      'update',
+                      'update',
+                      '更新',
+                      '/settings',
+                      builder: (_, _) => const UpdatePage(),
+                    ),
                     _page(
                       'effects',
                       'effects',
@@ -258,18 +333,26 @@ class AppRouter {
                       '/settings',
                       builder: (_, _) => const AudioEffectsPage(),
                     ),
-                    _page('output', 'output', '音频输出设备', '/settings'),
+                    _page(
+                      'output',
+                      'output',
+                      '音频输出设备',
+                      '/settings',
+                      builder: (_, _) => const OutputDevicesPage(),
+                    ),
                     _page(
                       'floating-lyrics',
                       'floatingLyrics',
                       '悬浮歌词',
                       '/settings',
+                      builder: (_, _) => const FloatingLyricsPage(),
                     ),
                     _page(
                       'bluetooth-lyrics',
                       'bluetoothLyrics',
                       '蓝牙歌词',
                       '/settings',
+                      builder: (_, _) => const BluetoothLyricsPage(),
                     ),
                   ],
                 ),
@@ -278,20 +361,29 @@ class AppRouter {
                   'recognition',
                   '听歌识曲',
                   AppRoutePaths.profile,
+                  builder: (_, _) => const RecognitionPage(),
                 ),
                 _page(
                   '/assistant',
                   'assistant',
                   'AI 助手',
                   AppRoutePaths.profile,
+                  builder: (_, _) => const AssistantPage(),
                   routes: [
                     _page(
                       'settings',
                       'assistantSettings',
                       'AI 设置',
                       '/assistant',
+                      builder: (_, _) => const AssistantSettingsPage(),
                     ),
-                    _page('tools', 'assistantTools', 'AI 工具设置', '/assistant'),
+                    _page(
+                      'tools',
+                      'assistantTools',
+                      'AI 工具设置',
+                      '/assistant',
+                      builder: (_, _) => const AssistantToolsPage(),
+                    ),
                   ],
                 ),
               ],
@@ -327,10 +419,23 @@ class AppRouter {
               builder: (_, _) =>
                   const AudioEffectsPage(backFallback: '/player'),
             ),
-            _page('output', 'playerOutput', '音频输出设备', '/player'),
+            _page(
+              'output',
+              'playerOutput',
+              '音频输出设备',
+              '/player',
+              builder: (_, _) =>
+                  const OutputDevicesPage(backFallback: '/player'),
+            ),
           ],
         ),
-        _page('/drive-mode', 'driveMode', '驾驶模式', AppRoutePaths.discover),
+        _page(
+          '/drive-mode',
+          'driveMode',
+          '驾驶模式',
+          AppRoutePaths.discover,
+          builder: (_, _) => const DriveModePage(),
+        ),
         _page(
           '/song/:trackKey/info',
           'songInfo',
@@ -338,8 +443,16 @@ class AppRouter {
           AppRoutePaths.discover,
           idParameter: 'trackKey',
           idKind: _IdKind.catalog,
+          builder: (_, state) =>
+              SongInfoPage(trackKey: state.pathParameters['trackKey']!),
         ),
-        _page('/share/create', 'shareCreate', '创建分享', AppRoutePaths.discover),
+        _page(
+          '/share/create',
+          'shareCreate',
+          '创建分享',
+          AppRoutePaths.discover,
+          builder: (_, _) => const ShareCreatePage(),
+        ),
         _page(
           '/share/:shareId',
           'share',
@@ -347,8 +460,16 @@ class AppRouter {
           AppRoutePaths.discover,
           idParameter: 'shareId',
           idKind: _IdKind.server,
+          builder: (_, state) =>
+              SharePosterPage(shareId: state.pathParameters['shareId']!),
         ),
-        _page('/cast', 'cast', '投屏', AppRoutePaths.discover),
+        _page(
+          '/cast',
+          'cast',
+          '投屏',
+          AppRoutePaths.discover,
+          builder: (_, _) => const CastPage(),
+        ),
       ],
     );
   }

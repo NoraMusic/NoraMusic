@@ -259,18 +259,34 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "未开始",
+      "status": "已完成",
       "ownerType": null,
       "ownerId": null,
       "claimId": null,
       "claimedAt": null,
-      "claimReleasedAt": null,
+      "claimReleasedAt": "2026-09-25T22:26:14+08:00",
       "acceptance": [
         "账号/资料/服务器/同步页面",
         "无云配置状态"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P0-05D-account-cloud-pages/P0-05D-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-05D-22d6abc4",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T21:06:51+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-05D-22d6abc4",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T22:26:14+08:00"
+        }
+      ]
     },
     {
       "taskId": "P0-05E",
@@ -278,17 +294,33 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "未开始",
+      "status": "已完成",
       "ownerType": null,
       "ownerId": null,
       "claimId": null,
       "claimedAt": null,
-      "claimReleasedAt": null,
+      "claimReleasedAt": "2026-09-25T22:26:14+08:00",
       "acceptance": [
         "设置/音源/存储/权限/AI/识曲/分享/投屏等页面"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P0-05E-settings-system-pages/P0-05E-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-05E-322b3b97",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T21:06:51+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-05E-322b3b97",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T22:26:14+08:00"
+        }
+      ]
     },
     {
       "taskId": "P0-06",
@@ -300,19 +332,35 @@
         "P0-05D",
         "P0-05E"
       ],
-      "status": "未开始",
+      "status": "已完成",
       "ownerType": null,
       "ownerId": null,
       "claimId": null,
       "claimedAt": null,
-      "claimReleasedAt": null,
+      "claimReleasedAt": "2026-09-25T23:19:47+08:00",
       "acceptance": [
         "48 个原型注册项映射",
         "50 条路由可达",
         "返回和状态完整"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P0-06-page-state-acceptance/P0-06-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-06-56419978",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T22:43:57+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-06-56419978",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T23:19:47+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-01",
