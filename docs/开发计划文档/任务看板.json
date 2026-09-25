@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T11:16:20+08:00",
+  "updatedAt": "2026-09-25T11:24:14+08:00",
   "integrationBranch": "codex/init-project",
   "claimPolicy": {
     "singleOwner": true,
@@ -42,15 +42,23 @@
       "taskId": "P0-02",
       "title": "设计系统",
       "dependencies": ["P0-01"],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "human",
+      "ownerId": "zhayinggang",
+      "claimId": "claim-P0-02-07751b82",
+      "claimedAt": "2026-09-25T11:24:14+08:00",
       "claimReleasedAt": null,
       "acceptance": ["Material 3 令牌", "公共封面/歌曲行/设置行组件", "窄屏可用"],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-02-07751b82",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T11:24:14+08:00"
+        }
+      ]
     },
     {
       "taskId": "P0-03",
