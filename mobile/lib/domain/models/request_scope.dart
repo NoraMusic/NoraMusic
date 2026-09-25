@@ -1,0 +1,36 @@
+import 'dart:async';
+
+final class CancellationSignal {
+  final _cancelled = Completer<void>();
+
+  bool get isCancelled => _cancelled.isCompleted;
+  Future<void> get whenCancelled => _cancelled.future;
+
+  void cancel() {
+    if (!_cancelled.isCompleted) _cancelled.complete();
+  }
+}
+
+final class RequestScope {
+  RequestScope({
+    required this.requestId,
+    required this.generation,
+    required this.deadline,
+    required this.cancellation,
+  }) {
+    if (requestId.trim().isEmpty || generation < 0 || !deadline.isUtc) {
+      throw FormatException('Invalid request scope');
+    }
+  }
+
+  final String requestId;
+  final int generation;
+  final DateTime deadline;
+  final CancellationSignal cancellation;
+
+  bool get isCancelled => cancellation.isCancelled;
+  Duration remaining(DateTime now) {
+    final left = deadline.difference(now.toUtc());
+    return left.isNegative ? Duration.zero : left;
+  }
+}
