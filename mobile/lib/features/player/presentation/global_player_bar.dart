@@ -1,20 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
-
-class GlobalPlaybackNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void toggle() => state = !state;
-}
-
-/// Global playback state placeholder.
-/// P1-07 will replace this with the real PlaybackSnapshot stream.
-final globalPlaybackProvider = NotifierProvider<GlobalPlaybackNotifier, bool>(
-  GlobalPlaybackNotifier.new,
-);
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 /// Mini player bar shown above the bottom navigation.
 /// Tapping opens the full player at /player.
@@ -23,15 +12,20 @@ class GlobalPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isPlaying = ref.watch(globalPlaybackProvider);
+    final state = ref.watch(playerProvider);
+    final track = state.currentTrack;
+    final isPlaying = state.isPlaying;
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       decoration: BoxDecoration(
-        color: isDark ? NoraColors.glassDark : NoraColors.glassLight,
+        color: isDark ? const Color(0xB812161D) : NoraColors.glassLight,
         borderRadius: NoraRadii.large,
+        border: Border.all(
+          color: isDark ? const Color(0x14FFFFFF) : ext.border,
+        ),
         boxShadow: NoraColors.cardShadow,
       ),
       child: Material(
@@ -40,34 +34,24 @@ class GlobalPlayerBar extends ConsumerWidget {
           onTap: () => context.push('/player'),
           borderRadius: NoraRadii.large,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [ext.accent, ext.accentSecondary],
-                    ),
-                    borderRadius: NoraRadii.small,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.music_note,
-                    color: Colors.white,
-                    size: 24,
-                  ),
+                CoverImage(
+                  semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
+                  size: 44,
+                  gradientColors:
+                      track?.coverGradient ?? [ext.accent, ext.accentSecondary],
+                  title: track?.title ?? '♪',
                 ),
                 const SizedBox(width: 12),
-                // Song info
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '暂无播放',
+                        track?.title ?? '暂无播放',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -78,7 +62,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '点击任意歌曲开始播放',
+                        track?.artist ?? '点击任意歌曲开始播放',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -90,23 +74,8 @@ class GlobalPlayerBar extends ConsumerWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final double height in const <double>[4, 7, 5, 9, 6])
-                        Container(
-                          margin: const EdgeInsets.only(left: 2),
-                          width: 3,
-                          height: height,
-                          decoration: BoxDecoration(
-                            color: isPlaying ? ext.accent : ext.textSecondary,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                    ],
-                  ),
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Icon(Icons.graphic_eq, color: ext.accent, size: 20),
                 ),
                 Container(
                   width: 40,
@@ -123,9 +92,8 @@ class GlobalPlayerBar extends ConsumerWidget {
                       color: Colors.white,
                       size: 20,
                     ),
-                    onPressed: () {
-                      ref.read(globalPlaybackProvider.notifier).toggle();
-                    },
+                    onPressed: () =>
+                        ref.read(playerProvider.notifier).togglePlay(),
                   ),
                 ),
               ],

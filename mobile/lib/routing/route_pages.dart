@@ -91,6 +91,29 @@ class RouteErrorPage extends StatelessWidget {
   );
 }
 
+/// Wraps a real feature page with the same system-back fallback contract as
+/// [RoutePlaceholderPage]: when the route cannot pop, system back goes to
+/// [fallback] instead of leaving the app on a blank stack.
+class RouteFallbackScope extends StatelessWidget {
+  const RouteFallbackScope({
+    super.key,
+    required this.fallback,
+    required this.child,
+  });
+
+  final String fallback;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: context.canPop(),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) routeBack(context, fallback);
+    },
+    child: child,
+  );
+}
+
 class _FallbackOnSystemBack extends StatelessWidget {
   const _FallbackOnSystemBack({required this.fallback, required this.child});
 

@@ -25,6 +25,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     expect(find.text('启动失败'), findsNothing);
+    expect(find.text('暂无播放'), findsOneWidget);
+    expect(find.text('点击任意歌曲开始播放'), findsOneWidget);
     final scope = ProviderScope.containerOf(
       tester.element(find.byType(DiscoverPage)),
     );
@@ -40,31 +42,27 @@ void main() {
     final discoverContext = tester.element(
       find.byKey(const ValueKey('route-discover')),
     );
-    expect(Theme.of(discoverContext).brightness, Brightness.light);
+    expect(Theme.of(discoverContext).brightness, Brightness.dark);
     expect(
       NoraThemeExtension.of(discoverContext).accent,
-      NoraColors.accentLight,
-    );
-
-    await tester.tap(find.byTooltip('切换到深色模式'));
-    await tester.pumpAndSettle();
-
-    final darkContext = tester.element(
-      find.byKey(const ValueKey('route-discover')),
-    );
-    expect(Theme.of(darkContext).brightness, Brightness.dark);
-    expect(
-      NoraThemeExtension.of(darkContext).accent,
       NoraColors.accentDark,
     );
 
     await tester.tap(find.byTooltip('切换到浅色模式'));
     await tester.pumpAndSettle();
+
+    final lightContext = tester.element(
+      find.byKey(const ValueKey('route-discover')),
+    );
+    expect(Theme.of(lightContext).brightness, Brightness.light);
+    expect(NoraThemeExtension.of(lightContext).accent, NoraColors.accentLight);
+
+    await tester.tap(find.byTooltip('切换到深色模式'));
+    await tester.pumpAndSettle();
     expect(
-      Theme.of(
-        tester.element(find.byKey(const ValueKey('route-discover'))),
-      ).brightness,
-      Brightness.light,
+      Theme.of(tester.element(find.byKey(const ValueKey('route-discover'))))
+          .brightness,
+      Brightness.dark,
     );
   });
 
