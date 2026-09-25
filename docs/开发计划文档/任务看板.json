@@ -191,12 +191,12 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "待评审",
-      "ownerType": "human",
-      "ownerId": "zhayinggang",
-      "claimId": "claim-P0-05B-ff76f770",
-      "claimedAt": "2026-09-25T17:00:28+08:00",
-      "claimReleasedAt": null,
+      "status": "已完成",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
+      "claimReleasedAt": "2026-09-25T20:57:49+08:00",
       "acceptance": [
         "收藏/歌单/导入/刷新/本地音乐/最近播放/下载"
       ],
@@ -208,6 +208,14 @@
           "ownerType": "human",
           "ownerId": "zhayinggang",
           "at": "2026-09-25T17:00:28+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-05B-ff76f770",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T20:57:49+08:00"
         }
       ]
     },
