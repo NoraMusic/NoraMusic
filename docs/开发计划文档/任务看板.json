@@ -243,17 +243,17 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "进行中",
-      "ownerType": "human",
-      "ownerId": "zhayinggang",
-      "claimId": "claim-P0-05D-22d6abc4",
-      "claimedAt": "2026-09-25T21:06:51+08:00",
-      "claimReleasedAt": null,
+      "status": "已完成",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
+      "claimReleasedAt": "2026-09-25T22:26:14+08:00",
       "acceptance": [
         "账号/资料/服务器/同步页面",
         "无云配置状态"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P0-05D-account-cloud-pages/P0-05D-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
@@ -261,6 +261,14 @@
           "ownerType": "human",
           "ownerId": "zhayinggang",
           "at": "2026-09-25T21:06:51+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-05D-22d6abc4",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T22:26:14+08:00"
         }
       ]
     },
@@ -270,16 +278,16 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "进行中",
-      "ownerType": "human",
-      "ownerId": "zhayinggang",
-      "claimId": "claim-P0-05E-322b3b97",
-      "claimedAt": "2026-09-25T21:06:51+08:00",
-      "claimReleasedAt": null,
+      "status": "已完成",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
+      "claimReleasedAt": "2026-09-25T22:26:14+08:00",
       "acceptance": [
         "设置/音源/存储/权限/AI/识曲/分享/投屏等页面"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P0-05E-settings-system-pages/P0-05E-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
@@ -287,6 +295,14 @@
           "ownerType": "human",
           "ownerId": "zhayinggang",
           "at": "2026-09-25T21:06:51+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-05E-322b3b97",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T22:26:14+08:00"
         }
       ]
     },
