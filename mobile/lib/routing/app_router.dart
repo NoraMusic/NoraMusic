@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/features/profile/presentation/profile_page.dart';
+import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -85,11 +89,10 @@ class AppRouter {
               navigatorKey: libraryKey,
               initialLocation: AppRoutePaths.library,
               routes: [
-                _page(
-                  AppRoutePaths.library,
-                  'library',
-                  '音乐库',
-                  null,
+                GoRoute(
+                  path: AppRoutePaths.library,
+                  name: 'library',
+                  builder: (_, _) => const LibraryPage(),
                   routes: [
                     _page(
                       'favorites',
@@ -133,11 +136,10 @@ class AppRouter {
               navigatorKey: togetherKey,
               initialLocation: AppRoutePaths.together,
               routes: [
-                _page(
-                  AppRoutePaths.together,
-                  'together',
-                  '一起听',
-                  null,
+                GoRoute(
+                  path: AppRoutePaths.together,
+                  name: 'together',
+                  builder: (_, _) => const TogetherPage(),
                   routes: [
                     _page(
                       'create',
@@ -161,7 +163,11 @@ class AppRouter {
               navigatorKey: profileKey,
               initialLocation: AppRoutePaths.profile,
               routes: [
-                _page(AppRoutePaths.profile, 'profile', '我的', null),
+                GoRoute(
+                  path: AppRoutePaths.profile,
+                  name: 'profile',
+                  builder: (_, _) => const ProfilePage(),
+                ),
                 _page(
                   '/account',
                   'account',
@@ -336,17 +342,32 @@ class _TabShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: shell,
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: shell.currentIndex,
-      onDestinationSelected: shell.goBranch,
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.explore_outlined), label: '发现'),
-        NavigationDestination(
-          icon: Icon(Icons.library_music_outlined),
-          label: '音乐库',
+    bottomNavigationBar: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const GlobalPlayerBar(),
+        NavigationBar(
+          selectedIndex: shell.currentIndex,
+          onDestinationSelected: shell.goBranch,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              label: '发现',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.library_music_outlined),
+              label: '音乐库',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.group_outlined),
+              label: '一起听',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              label: '我的',
+            ),
+          ],
         ),
-        NavigationDestination(icon: Icon(Icons.group_outlined), label: '一起听'),
-        NavigationDestination(icon: Icon(Icons.person_outline), label: '我的'),
       ],
     ),
   );

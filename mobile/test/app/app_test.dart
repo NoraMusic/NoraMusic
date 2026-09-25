@@ -23,7 +23,7 @@ void main() {
     );
 
     expect(find.widgetWithText(AppBar, '发现'), findsOneWidget);
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     expect(find.text('启动失败'), findsNothing);
     final scope = ProviderScope.containerOf(
       tester.element(find.byType(DiscoverPage)),
