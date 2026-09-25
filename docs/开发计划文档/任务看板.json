@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T15:26:52+08:00",
+  "updatedAt": "2026-09-25T17:00:28+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -191,17 +191,25 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "进行中",
+      "ownerType": "human",
+      "ownerId": "zhayinggang",
+      "claimId": "claim-P0-05B-ff76f770",
+      "claimedAt": "2026-09-25T17:00:28+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "收藏/歌单/导入/刷新/本地音乐/最近播放/下载"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-05B-ff76f770",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T17:00:28+08:00"
+        }
+      ]
     },
     {
       "taskId": "P0-05C",
