@@ -8,12 +8,18 @@ class CoverImage extends StatelessWidget {
     required this.size,
     this.image,
     this.placeholder,
+    this.gradientColors,
+    this.title,
+    this.borderRadius,
   });
 
   final String semanticLabel;
   final double size;
   final ImageProvider? image;
   final Widget? placeholder;
+  final List<Color>? gradientColors;
+  final String? title;
+  final BorderRadius? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -21,11 +27,17 @@ class CoverImage extends StatelessWidget {
     final fallback = Center(
       child:
           placeholder ??
-          Icon(
-            Icons.music_note,
-            color: colors.textSecondary,
-            size: size * 0.38,
-          ),
+          (gradientColors != null && title != null
+              ? _GradientPlaceholder(
+                  size: size,
+                  colors: gradientColors!,
+                  title: title!,
+                )
+              : Icon(
+                  Icons.music_note,
+                  color: colors.textSecondary,
+                  size: size * 0.38,
+                )),
     );
     return Semantics(
       label: semanticLabel,
@@ -34,7 +46,7 @@ class CoverImage extends StatelessWidget {
         child: SizedBox.square(
           dimension: size,
           child: ClipRRect(
-            borderRadius: NoraRadii.small,
+            borderRadius: borderRadius ?? NoraRadii.small,
             child: ColoredBox(
               color: colors.surfaceVariant,
               child: image == null
@@ -53,6 +65,47 @@ class CoverImage extends StatelessWidget {
                     ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GradientPlaceholder extends StatelessWidget {
+  const _GradientPlaceholder({
+    required this.size,
+    required this.colors,
+    required this.title,
+  });
+
+  final double size;
+  final List<Color> colors;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        title.characters.isEmpty ? '?' : title.characters.first,
+        style: TextStyle(
+          fontSize: size * 0.35,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+          shadows: const [
+            Shadow(
+              color: Color(0x40000000),
+              blurRadius: 4,
+              offset: Offset(0, 1),
+            ),
+          ],
         ),
       ),
     );

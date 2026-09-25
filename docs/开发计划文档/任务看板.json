@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T13:12:25+08:00",
+  "updatedAt": "2026-09-25T15:26:52+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -157,17 +157,25 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "待评审",
+      "ownerType": "ai",
+      "ownerId": "kimi",
+      "claimId": "claim-P0-05A-6dff6245",
+      "claimedAt": "2026-09-25T14:44:19+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "发现/搜索/歌手/专辑/歌单/播放器/队列/歌词"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P0-05A-discovery-search-player/P0-05A-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-05A-6dff6245",
+          "ownerType": "ai",
+          "ownerId": "kimi",
+          "at": "2026-09-25T14:44:19+08:00"
+        }
+      ]
     },
     {
       "taskId": "P0-05B",
