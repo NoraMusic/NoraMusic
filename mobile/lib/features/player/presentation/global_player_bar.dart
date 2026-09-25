@@ -25,20 +25,20 @@ class GlobalPlayerBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isPlaying = ref.watch(globalPlaybackProvider);
     final ext = NoraThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
+        color: isDark ? NoraColors.glassDark : NoraColors.glassLight,
+        borderRadius: NoraRadii.large,
         boxShadow: NoraColors.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: () => context.push('/player'),
-          borderRadius: NoraRadii.medium,
+          borderRadius: NoraRadii.large,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(

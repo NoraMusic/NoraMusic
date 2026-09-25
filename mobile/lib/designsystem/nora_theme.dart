@@ -49,6 +49,10 @@ abstract final class NoraColors {
   // Favorite pink
   static const favPink = Color(0xFFF43F5E);
 
+  // Floating bars (mini player / bottom nav)
+  static const glassLight = Color(0xE6FFFFFF);
+  static const glassDark = Color(0xE612161D);
+
   static List<BoxShadow> get cardShadow => [
     BoxShadow(
       color: Colors.black.withValues(alpha: 0.08),

@@ -91,7 +91,7 @@ class _DiscoverContentState extends State<_DiscoverContent> {
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
       children: [
         PageHead(
           '发现',

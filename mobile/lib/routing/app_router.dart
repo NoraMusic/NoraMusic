@@ -342,23 +342,17 @@ class _TabShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
     return Scaffold(
+      extendBody: true,
       body: shell,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: ext.surface,
-          border: Border(top: BorderSide(color: ext.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const GlobalPlayerBar(),
-              _BottomNav(shell: shell),
-            ],
-          ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const GlobalPlayerBar(),
+            _BottomNav(shell: shell),
+          ],
         ),
       ),
     );
@@ -379,19 +373,28 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          for (var i = 0; i < _items.length; i++)
-            _NavItem(
-              icon: _items[i].icon,
-              label: _items[i].label,
-              selected: i == shell.currentIndex,
-              onTap: () => shell.goBranch(i),
-            ),
-        ],
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+      decoration: BoxDecoration(
+        color: isDark ? NoraColors.glassDark : NoraColors.glassLight,
+        borderRadius: NoraRadii.large,
+        boxShadow: NoraColors.cardShadow,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              _NavItem(
+                icon: _items[i].icon,
+                label: _items[i].label,
+                selected: i == shell.currentIndex,
+                onTap: () => shell.goBranch(i),
+              ),
+          ],
+        ),
       ),
     );
   }
