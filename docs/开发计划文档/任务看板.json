@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T13:12:25+08:00",
+  "updatedAt": "2026-09-25T15:23:01+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -193,17 +193,25 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:P0-05C-listening-together",
+      "claimId": "claim-P0-05C-d8cbde3d",
+      "claimedAt": "2026-09-25T15:23:01+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "首页/创建/加入/最近房间/房间/设置"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-05C-d8cbde3d",
+          "ownerType": "ai",
+          "ownerId": "codex:P0-05C-listening-together",
+          "at": "2026-09-25T15:23:01+08:00"
+        }
+      ]
     },
     {
       "taskId": "P0-05D",
