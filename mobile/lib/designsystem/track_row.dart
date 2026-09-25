@@ -11,7 +11,10 @@ class TrackRow extends StatelessWidget {
     this.source,
     this.quality,
     this.cover,
+    this.gradientColors,
     this.isPlaying = false,
+    this.rank,
+    this.duration,
     this.onTap,
     this.onMore,
   });
@@ -22,7 +25,10 @@ class TrackRow extends StatelessWidget {
   final String? source;
   final String? quality;
   final ImageProvider? cover;
+  final List<Color>? gradientColors;
   final bool isPlaying;
+  final int? rank;
+  final String? duration;
   final VoidCallback? onTap;
   final VoidCallback? onMore;
 
@@ -30,12 +36,6 @@ class TrackRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NoraThemeExtension.of(context);
     final text = Theme.of(context).textTheme;
-    final details = [
-      artist,
-      if (album?.isNotEmpty ?? false) album!,
-      if (source?.isNotEmpty ?? false) source!,
-      if (quality?.isNotEmpty ?? false) quality!,
-    ].join(' · ');
     return Semantics(
       container: true,
       selected: isPlaying,
@@ -43,6 +43,29 @@ class TrackRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: NoraSpacing.s8),
         child: Row(
           children: [
+            if (rank != null) ...[
+              SizedBox(
+                width: 26,
+                child: isPlaying
+                    ? Center(
+                        child: Icon(
+                          Icons.graphic_eq,
+                          color: colors.accent,
+                          size: 20,
+                        ),
+                      )
+                    : Text(
+                        rank.toString().padLeft(2, '0'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: NoraSpacing.s8),
+            ],
             Expanded(
               child: InkWell(
                 onTap: onTap,
@@ -55,6 +78,8 @@ class TrackRow extends StatelessWidget {
                         semanticLabel: '$title 封面',
                         size: 52,
                         image: cover,
+                        gradientColors: gradientColors,
+                        title: title,
                       ),
                       const SizedBox(width: NoraSpacing.s12),
                       Expanded(
@@ -64,7 +89,7 @@ class TrackRow extends StatelessWidget {
                           children: [
                             Text(
                               title,
-                              maxLines: 2,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: text.bodyLarge?.copyWith(
                                 color: isPlaying
@@ -73,18 +98,38 @@ class TrackRow extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            Text(
-                              details,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodySmall?.copyWith(
-                                color: colors.textSecondary,
-                              ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.bodySmall?.copyWith(
+                                      color: colors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                if (source?.isNotEmpty ?? false) ...[
+                                  const SizedBox(width: 4),
+                                  _SourceTag(source: source!),
+                                ],
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      if (isPlaying) ...[
+                      if (duration != null) ...[
+                        const SizedBox(width: NoraSpacing.s8),
+                        Text(
+                          duration!,
+                          style: text.bodySmall?.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      if (isPlaying && rank == null) ...[
                         const SizedBox(width: NoraSpacing.s8),
                         Icon(Icons.graphic_eq, color: colors.accent, size: 20),
                       ],
@@ -101,6 +146,39 @@ class TrackRow extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SourceTag extends StatelessWidget {
+  const _SourceTag({required this.source});
+
+  final String source;
+
+  static String _nameOf(String code) {
+    return switch (code) {
+      'kw' => '酷我',
+      'kg' => '酷狗',
+      'tx' => 'QQ',
+      'wy' => '网易',
+      'mg' => '咪咕',
+      _ => code,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NoraThemeExtension.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: colors.surfaceVariant,
+        borderRadius: NoraRadii.small,
+      ),
+      child: Text(
+        _nameOf(source),
+        style: TextStyle(fontSize: 10, color: colors.textSecondary),
       ),
     );
   }

@@ -1,20 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
-
-class GlobalPlaybackNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void toggle() => state = !state;
-}
-
-/// Global playback state placeholder.
-/// P1-07 will replace this with the real PlaybackSnapshot stream.
-final globalPlaybackProvider = NotifierProvider<GlobalPlaybackNotifier, bool>(
-  GlobalPlaybackNotifier.new,
-);
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 /// Mini player bar shown above the bottom navigation.
 /// Tapping opens the full player at /player.
@@ -23,9 +12,15 @@ class GlobalPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isPlaying = ref.watch(globalPlaybackProvider);
+    final state = ref.watch(playerProvider);
+    final track = state.currentTrack;
+    final isPlaying = state.isPlaying;
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (track == null) {
+      return const SizedBox.shrink();
+    }
 
     return Container(
       margin: const EdgeInsets.fromLTRB(18, 0, 18, 8),
@@ -43,32 +38,20 @@ class GlobalPlayerBar extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                // Cover placeholder
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [ext.accent, ext.accentSecondary],
-                    ),
-                    borderRadius: NoraRadii.small,
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.music_note,
-                    color: Colors.white,
-                    size: 24,
-                  ),
+                CoverImage(
+                  semanticLabel: '${track.title} 封面',
+                  size: 48,
+                  gradientColors: track.coverGradient,
+                  title: track.title,
                 ),
                 const SizedBox(width: 12),
-                // Song info
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'The Truth That You Leave',
+                        track.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -79,7 +62,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Pianoboy高至豪',
+                        track.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -90,7 +73,6 @@ class GlobalPlayerBar extends ConsumerWidget {
                     ],
                   ),
                 ),
-                // Playing indicator
                 if (isPlaying)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -100,7 +82,6 @@ class GlobalPlayerBar extends ConsumerWidget {
                       size: 20,
                     ),
                   ),
-                // Play/Pause button
                 Container(
                   width: 40,
                   height: 40,
@@ -116,9 +97,8 @@ class GlobalPlayerBar extends ConsumerWidget {
                       color: Colors.white,
                       size: 20,
                     ),
-                    onPressed: () {
-                      ref.read(globalPlaybackProvider.notifier).toggle();
-                    },
+                    onPressed: () =>
+                        ref.read(playerProvider.notifier).togglePlay(),
                   ),
                 ),
               ],

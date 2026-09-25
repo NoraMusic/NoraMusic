@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/features/album/presentation/album_page.dart';
+import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
+import 'package:noramusic/features/player/presentation/player_page.dart';
+import 'package:noramusic/features/player/presentation/player_queue_page.dart';
+import 'package:noramusic/features/playlist/presentation/playlist_detail_page.dart';
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
+import 'package:noramusic/features/search/presentation/search_page.dart';
+import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
@@ -59,6 +67,7 @@ class AppRouter {
                   '搜索',
                   AppRoutePaths.discover,
                   validateSource: true,
+                  builder: (_, _) => const SearchPage(),
                 ),
                 _page(
                   '/artist/:artistId',
@@ -67,6 +76,9 @@ class AppRouter {
                   AppRoutePaths.discover,
                   idParameter: 'artistId',
                   idKind: _IdKind.catalog,
+                  builder: (_, state) => ArtistPage(
+                    artistId: state.pathParameters['artistId']!,
+                  ),
                 ),
                 _page(
                   '/album/:albumId',
@@ -75,6 +87,9 @@ class AppRouter {
                   AppRoutePaths.discover,
                   idParameter: 'albumId',
                   idKind: _IdKind.catalog,
+                  builder: (_, state) => AlbumPage(
+                    albumId: state.pathParameters['albumId']!,
+                  ),
                 ),
                 _page(
                   '/playlist/:playlistId',
@@ -83,6 +98,9 @@ class AppRouter {
                   AppRoutePaths.discover,
                   idParameter: 'playlistId',
                   idKind: _IdKind.playlist,
+                  builder: (_, state) => PlaylistDetailPage(
+                    playlistId: state.pathParameters['playlistId']!,
+                  ),
                 ),
               ],
             ),
@@ -200,7 +218,13 @@ class AppRouter {
                     _page('permissions', 'permissions', '系统权限', '/settings'),
                     _page('maintenance', 'maintenance', '维护诊断', '/settings'),
                     _page('update', 'update', '更新', '/settings'),
-                    _page('effects', 'effects', '音效', '/settings'),
+                    _page(
+                      'effects',
+                      'effects',
+                      '音效',
+                      '/settings',
+                      builder: (_, _) => const AudioEffectsPage(),
+                    ),
                     _page('output', 'output', '音频输出设备', '/settings'),
                     _page(
                       'floating-lyrics',
@@ -246,9 +270,30 @@ class AppRouter {
           'player',
           '播放器',
           AppRoutePaths.discover,
+          builder: (_, _) => const PlayerPage(),
           routes: [
-            _page('queue', 'playerQueue', '播放队列', '/player'),
-            _page('lyrics', 'playerLyrics', '歌词', '/player'),
+            _page(
+              'queue',
+              'playerQueue',
+              '播放队列',
+              '/player',
+              builder: (_, _) => const PlayerQueuePage(),
+            ),
+            _page(
+              'lyrics',
+              'playerLyrics',
+              '歌词',
+              '/player',
+              builder: (_, _) => const PlayerLyricsPage(),
+            ),
+            _page(
+              'effects',
+              'playerEffects',
+              '音效',
+              '/player',
+              builder: (_, _) => const AudioEffectsPage(backFallback: '/player'),
+            ),
+            _page('output', 'playerOutput', '音频输出设备', '/player'),
           ],
         ),
         _page('/drive-mode', 'driveMode', '驾驶模式', AppRoutePaths.discover),
@@ -282,12 +327,13 @@ class AppRouter {
     String? idParameter,
     _IdKind? idKind,
     bool validateSource = false,
+    Widget Function(BuildContext, GoRouterState)? builder,
     List<RouteBase> routes = const [],
   }) => GoRoute(
     path: path,
     name: name,
     routes: routes,
-    builder: (_, state) {
+    builder: (context, state) {
       final id = idParameter == null ? null : state.pathParameters[idParameter];
       final validId = switch (idKind) {
         _IdKind.catalog => RouteIds.validCatalogId(id),
@@ -301,6 +347,15 @@ class AppRouter {
         return RouteErrorPage(
           title: '路由参数无效',
           fallback: fallback ?? AppRoutePaths.discover,
+        );
+      }
+      if (builder != null) {
+        final page = builder(context, state);
+        return KeyedSubtree(
+          key: ValueKey('route-$name'),
+          child: fallback == null
+              ? page
+              : RouteFallbackScope(fallback: fallback, child: page),
         );
       }
       return RoutePlaceholderPage(

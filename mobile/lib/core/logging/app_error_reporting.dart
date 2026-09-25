@@ -19,6 +19,13 @@ class AppErrorReporting {
   static void install(AppLogger logger) {
     FlutterError.onError = (details) {
       logger.record('flutter', details.exception);
+      // 调试构建保留完整堆栈便于真机排查;release 只记录类型,不泄露路径与凭据。
+      if (kDebugMode) {
+        debugPrintStack(
+          label: 'NoraMusic flutter error: ${details.exception}',
+          stackTrace: details.stack,
+        );
+      }
     };
     PlatformDispatcher.instance.onError = (error, stack) {
       logger.record('platform', error);

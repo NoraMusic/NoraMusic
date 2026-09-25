@@ -42,8 +42,8 @@ class _PreviewState extends State<_Preview> {
             const SizedBox(height: NoraSpacing.s16),
             const PlaylistCard(
               title: '这个周末适合反复播放的歌单',
-              trackCount: 12,
-              ownership: PlaylistOwnership.public,
+              playCount: '12 首',
+              gradient: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
               source: '平台',
             ),
             const SizedBox(height: NoraSpacing.s16),
