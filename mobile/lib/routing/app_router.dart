@@ -5,6 +5,7 @@ import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
+import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -340,35 +341,112 @@ class _TabShell extends StatelessWidget {
   final StatefulNavigationShell shell;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: shell,
-    bottomNavigationBar: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const GlobalPlayerBar(),
-        NavigationBar(
-          selectedIndex: shell.currentIndex,
-          onDestinationSelected: shell.goBranch,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              label: '发现',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.library_music_outlined),
-              label: '音乐库',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.group_outlined),
-              label: '一起听',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: '我的',
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Scaffold(
+      body: shell,
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: ext.surface,
+          border: Border(top: BorderSide(color: ext.border)),
         ),
-      ],
-    ),
-  );
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const GlobalPlayerBar(),
+              _BottomNav(shell: shell),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomNav extends StatelessWidget {
+  const _BottomNav({required this.shell});
+
+  final StatefulNavigationShell shell;
+
+  static const _items = [
+    (icon: Icons.explore_outlined, label: '发现'),
+    (icon: Icons.library_music_outlined, label: '音乐库'),
+    (icon: Icons.group_outlined, label: '一起听'),
+    (icon: Icons.person_outline, label: '我的'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          for (var i = 0; i < _items.length; i++)
+            _NavItem(
+              icon: _items[i].icon,
+              label: _items[i].label,
+              selected: i == shell.currentIndex,
+              onTap: () => shell.goBranch(i),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 24,
+            color: selected ? ext.accent : ext.textSecondary,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: selected ? ext.accent : ext.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: selected ? 16 : 0,
+            height: 3,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [ext.accent, ext.accentSecondary],
+              ),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

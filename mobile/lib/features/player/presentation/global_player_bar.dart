@@ -24,73 +24,105 @@ class GlobalPlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isPlaying = ref.watch(globalPlaybackProvider);
-    final theme = Theme.of(context);
-    final colors = theme.extension<NoraColors>();
-    final colorScheme = theme.colorScheme;
+    final ext = NoraThemeExtension.of(context);
 
-    return Material(
-      color: colors?.surface ?? colorScheme.surface,
-      elevation: 8,
-      child: InkWell(
-        onTap: () => context.push('/player'),
-        child: Container(
-          height: 64,
-          padding: const EdgeInsets.symmetric(horizontal: NoraSpacing.s16),
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(
-                color: colors?.divider ?? colorScheme.outlineVariant,
-                width: 0.5,
-              ),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+      decoration: BoxDecoration(
+        color: ext.surface,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+        boxShadow: NoraColors.cardShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => context.push('/player'),
+          borderRadius: NoraRadii.medium,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                // Cover placeholder
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ext.accent, ext.accentSecondary],
+                    ),
+                    borderRadius: NoraRadii.small,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.music_note,
+                    color: Colors.white,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // Song info
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'The Truth That You Leave',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ext.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Pianoboy高至豪',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ext.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Playing indicator
+                if (isPlaying)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Icon(
+                      Icons.graphic_eq,
+                      color: ext.accent,
+                      size: 20,
+                    ),
+                  ),
+                // Play/Pause button
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ext.accent, ext.accentSecondary],
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: IconButton(
+                    icon: Icon(
+                      isPlaying ? Icons.pause : Icons.play_arrow,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    onPressed: () {
+                      ref.read(globalPlaybackProvider.notifier).toggle();
+                    },
+                  ),
+                ),
+              ],
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors?.surfaceVariant ?? colorScheme.surfaceContainerHighest,
-                  borderRadius: NoraRadii.small,
-                ),
-                child: Icon(
-                  Icons.music_note_outlined,
-                  color: colors?.textSecondary ?? colorScheme.onSurfaceVariant,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: NoraSpacing.s12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '未在播放',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors?.textPrimary ?? colorScheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      '点击进入播放器',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors?.textSecondary ?? colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: isPlaying ? '暂停' : '播放',
-                icon: Icon(
-                  isPlaying ? Icons.pause : Icons.play_arrow,
-                  color: colors?.accent ?? colorScheme.primary,
-                ),
-                onPressed: () {
-                  ref.read(globalPlaybackProvider.notifier).toggle();
-                },
-              ),
-            ],
           ),
         ),
       ),

@@ -28,7 +28,7 @@ class TrackRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final colors = NoraThemeExtension.of(context);
     final text = Theme.of(context).textTheme;
     final details = [
       artist,
@@ -46,7 +46,7 @@ class TrackRow extends StatelessWidget {
             Expanded(
               child: InkWell(
                 onTap: onTap,
-                borderRadius: NoraRadii.item,
+                borderRadius: NoraRadii.small,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: NoraSpacing.s8),
                   child: Row(

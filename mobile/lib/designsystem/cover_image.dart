@@ -17,7 +17,7 @@ class CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final colors = NoraThemeExtension.of(context);
     final fallback = Center(
       child:
           placeholder ??
@@ -34,7 +34,7 @@ class CoverImage extends StatelessWidget {
         child: SizedBox.square(
           dimension: size,
           child: ClipRRect(
-            borderRadius: NoraRadii.item,
+            borderRadius: NoraRadii.small,
             child: ColoredBox(
               color: colors.surfaceVariant,
               child: image == null

@@ -22,7 +22,6 @@ void main() {
       ProviderScope(child: NoraMusicApp(createContainer: () => container)),
     );
 
-    expect(find.widgetWithText(AppBar, '发现'), findsOneWidget);
     expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     expect(find.text('启动失败'), findsNothing);
     final scope = ProviderScope.containerOf(
@@ -56,7 +55,7 @@ void main() {
     await tester.pump();
 
     expect(attempts, 2);
-    expect(find.widgetWithText(AppBar, '发现'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     expect(find.text('启动失败'), findsNothing);
   });
 

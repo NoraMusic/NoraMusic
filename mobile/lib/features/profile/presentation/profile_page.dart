@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 
@@ -21,12 +22,22 @@ class ProfilePage extends ConsumerWidget {
     final state = ref.watch(profileProvider);
     return Scaffold(
       key: const ValueKey('route-profile'),
-      appBar: AppBar(title: const Text('我的')),
-      body: switch (state) {
-        PageLoading() => const Center(child: CircularProgressIndicator()),
-        PageError(message: final message) => Center(child: Text(message)),
-        _ => const _ProfileContent(),
-      },
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: NoraThemeExtension.of(context).backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: switch (state) {
+            PageLoading() => const Center(child: CircularProgressIndicator()),
+            PageError(message: final message) => Center(child: Text(message)),
+            _ => const _ProfileContent(),
+          },
+        ),
+      ),
     );
   }
 }
@@ -36,123 +47,201 @@ class _ProfileContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final ext = NoraThemeExtension.of(context);
     return ListView(
-      padding: const EdgeInsets.all(NoraSpacing.s16),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
       children: [
-        _ProfileHeader(),
-        const SizedBox(height: NoraSpacing.s24),
-        _ProfileEntry(
-          icon: Icons.person_outline,
-          title: '账号',
-          subtitle: '登录、个人资料、云服务器',
+        PageHead(
+          '我的',
+          sub: '账号、统计与应用设置',
+          trailing: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: ext.surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: ext.border),
+            ),
+            child: Icon(Icons.settings_outlined, color: ext.textPrimary, size: 20),
+          ),
+        ),
+        // 账号卡
+        InkWell(
           onTap: () => context.push('/account'),
-        ),
-        _ProfileEntry(
-          icon: Icons.settings_outlined,
-          title: '设置',
-          subtitle: '音源、存储、权限、更新',
-          onTap: () => context.push('/settings'),
-        ),
-        _ProfileEntry(
-          icon: Icons.music_note_outlined,
-          title: '听歌识曲',
-          subtitle: '识别正在播放的音乐',
-          onTap: () => context.push('/recognition'),
-        ),
-        _ProfileEntry(
-          icon: Icons.smart_toy_outlined,
-          title: 'AI 助手',
-          subtitle: '智能音乐推荐',
-          onTap: () => context.push('/assistant'),
-        ),
-        const SizedBox(height: NoraSpacing.s24),
-        Center(
-          child: Text(
-            'P0-05D 将接入账号和云服务',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colors.textSecondary,
+          borderRadius: NoraRadii.large,
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: ext.surface,
+              borderRadius: NoraRadii.large,
+              border: Border.all(color: ext.border),
+              boxShadow: NoraColors.cardShadow,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ext.accent, ext.accentSecondary],
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'N',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '未登录',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: ext.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          const NoraBadge('即将支持'),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '登录后同步收藏与歌单',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ext.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [ext.accent, ext.accentSecondary],
+                    ),
+                    borderRadius: NoraRadii.medium,
+                    boxShadow: [
+                      BoxShadow(
+                        color: ext.accent.withValues(alpha: 0.35),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    '登录',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(NoraSpacing.s24),
-        child: Row(
+        const SizedBox(height: 24),
+        const SectionTitle('本周听歌'),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 122,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(2),
+            children: const [
+              StatCard(value: '12.5h', label: '听歌时长', trend: '↑ 比上周 +18%'),
+              StatCard(value: '217', label: '播放次数', trend: '↑ 比上周 +9%'),
+              StatCard(value: '43', label: '收藏新增', trend: '↑ 比上周 +6%'),
+              StatCard(value: '6', label: '活跃天数', trend: '↑ 连续 6 天'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        const SectionTitle('功能'),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.0,
           children: [
-            CircleAvatar(
-              radius: 32,
-              backgroundColor: colors.accentContainer,
-              child: Icon(Icons.person_outline, size: 32, color: colors.accent),
+            FunctionGridItem(
+              colors: const [Color(0xFF64748B), Color(0xFF334155)],
+              icon: const Icon(Icons.settings, size: 19, color: Colors.white),
+              label: '设置',
+              onTap: () => context.push('/settings'),
             ),
-            const SizedBox(width: NoraSpacing.s16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '未登录',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: NoraSpacing.s4),
-                  Text(
-                    '登录后同步歌单和设置',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+            FunctionGridItem(
+              colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+              icon: const Icon(Icons.music_note, size: 19, color: Colors.white),
+              label: '音源管理',
+              badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+              onTap: () => context.push('/settings/sources'),
             ),
-            TextButton(
-              onPressed: () => context.push('/account'),
-              child: const Text('登录'),
+            FunctionGridItem(
+              colors: const [Color(0xFF0EA5E9), Color(0xFF2563EB)],
+              icon: const Icon(Icons.download, size: 19, color: Colors.white),
+              label: '下载',
+              onTap: () => context.push('/library/downloads'),
+            ),
+            FunctionGridItem(
+              colors: const [Color(0xFFF59E0B), Color(0xFFEF4444)],
+              icon: const Icon(Icons.mic, size: 19, color: Colors.white),
+              label: '听歌识曲',
+              badge: const NoraBadge('暂不可用', kind: NoraBadgeKind.blocked),
+              onTap: () => context.push('/recognition'),
+            ),
+            FunctionGridItem(
+              colors: const [Color(0xFF34D399), Color(0xFF059669)],
+              icon: const Icon(Icons.sync, size: 19, color: Colors.white),
+              label: '云同步',
+              badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+              onTap: () => context.push('/account/sync'),
+            ),
+            FunctionGridItem(
+              colors: null,
+              icon: const Icon(Icons.smart_toy, size: 19, color: Colors.white),
+              label: 'AI 助手',
+              badge: const NoraBadge('即将支持'),
+              onTap: () => context.push('/assistant'),
+            ),
+            FunctionGridItem(
+              colors: const [Color(0xFF14B8A6), Color(0xFF0EA5E9)],
+              icon: const Icon(Icons.cast, size: 19, color: Colors.white),
+              label: '投屏',
+              badge: const NoraBadge('即将支持'),
+              onTap: () => context.push('/cast'),
+            ),
+            FunctionGridItem(
+              colors: const [Color(0xFF38BDF8), Color(0xFF2563EB)],
+              icon: const Icon(Icons.system_update, size: 19, color: Colors.white),
+              label: '检查更新',
+              onTap: () => context.push('/settings/update'),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ProfileEntry extends StatelessWidget {
-  const _ProfileEntry({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: NoraSpacing.s8),
-      child: ListTile(
-        leading: Icon(icon, color: colors.accent),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
-        onTap: onTap,
-      ),
+      ],
     );
   }
 }
