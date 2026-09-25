@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/app/app_container.dart';
+import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 
 typedef AppContainerFactory = AppContainer Function();
@@ -46,6 +48,10 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
     final container = _container;
     return MaterialApp(
       title: 'NoraMusic',
+      debugShowCheckedModeBanner: false,
+      theme: NoraTheme.light,
+      darkTheme: NoraTheme.dark,
+      themeMode: ThemeMode.system,
       home: container == null
           ? _StartupFailurePage(onRetry: _retry)
           : ProviderScope(
@@ -65,17 +71,11 @@ class _StartupFailurePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('NoraMusic')),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 40),
-            const SizedBox(height: 16),
-            const Text('启动失败'),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: onRetry, child: const Text('重试')),
-          ],
-        ),
+      body: ErrorState(
+        title: '启动失败',
+        description: '应用暂时无法启动，请重试。',
+        actionLabel: '重试',
+        onAction: onRetry,
       ),
     );
   }
