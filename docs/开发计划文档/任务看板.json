@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T11:48:35+08:00",
+  "updatedAt": "2026-09-25T12:13:00+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -168,15 +168,23 @@
       "taskId": "P1-01",
       "title": "公共领域模型",
       "dependencies": ["P0-01"],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "human",
+      "ownerId": "zhayinggang",
+      "claimId": "claim-P1-01-3a88b41e",
+      "claimedAt": "2026-09-25T12:13:00+08:00",
       "claimReleasedAt": null,
       "acceptance": ["SongKey/Track/ProviderPayload", "PlaybackContext", "错误和能力模型"],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-01-3a88b41e",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T12:13:00+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-02",
