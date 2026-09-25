@@ -72,6 +72,28 @@ void main() {
     },
   );
 
+  test('debug builds accept plaintext http for LAN and loopback hosts', () {
+    // kDebugMode is true under flutter_test, so private-range http is allowed.
+    for (final value in [
+      'http://127.0.0.1:8090',
+      'http://10.103.1.103:8090',
+      'http://192.168.1.5/',
+      'http://172.16.0.9/music',
+      'http://localhost:8090',
+    ]) {
+      expect(
+        serviceBase(value).scheme,
+        'http',
+        reason: value,
+      );
+    }
+    // Public hosts stay https-only even in debug.
+    expect(
+      () => serviceBase('http://example.invalid/'),
+      throwsA(isA<ServiceFailure>()),
+    );
+  });
+
   test(
     'registration sends invite, saves secure session and preserves subpath',
     () async {

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:noramusic/domain/models/app_error.dart';
@@ -118,14 +119,40 @@ Uri serviceBase(String input, {bool allowLoopbackHttp = false}) {
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
       uri.hasQuery ||
-      uri.hasFragment ||
-      (uri.scheme != 'https' &&
-          !(allowLoopbackHttp &&
-              uri.scheme == 'http' &&
-              {'127.0.0.1', 'localhost', '::1'}.contains(uri.host)))) {
+      uri.hasFragment) {
+    throw const ServiceFailure('INVALID_SERVER_URL');
+  }
+  final schemeAllowed = uri.scheme == 'https' ||
+      (uri.scheme == 'http' &&
+          ((allowLoopbackHttp &&
+                  {'127.0.0.1', 'localhost', '::1'}.contains(uri.host)) ||
+              (kDebugMode && _isPrivateHost(uri.host))));
+  if (!schemeAllowed) {
     throw const ServiceFailure('INVALID_SERVER_URL');
   }
   return uri.replace(path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/');
+}
+
+/// Debug builds may point at a LAN test server over plaintext http; release
+/// builds stay https-only. Covers loopback plus RFC1918 / link-local / IPv6 ULA.
+bool _isPrivateHost(String host) {
+  final h = host.toLowerCase();
+  if (h == 'localhost' ||
+      h == '127.0.0.1' ||
+      h == '::1' ||
+      h == '[::1]') {
+    return true;
+  }
+  final parts = h.split('.');
+  if (parts.length == 4 && parts.every((p) => int.tryParse(p) != null)) {
+    final a = int.parse(parts[0]);
+    final b = int.parse(parts[1]);
+    if (a == 10) return true;
+    if (a == 192 && b == 168) return true;
+    if (a == 172 && b >= 16 && b <= 31) return true;
+    if (a == 169 && b == 254) return true;
+  }
+  return h.startsWith('fc') || h.startsWith('fd');
 }
 
 Uri endpoint(Uri base, List<String> segments, {Map<String, String>? query}) {
