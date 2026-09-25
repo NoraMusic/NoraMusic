@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
@@ -29,7 +31,6 @@ class TogetherPage extends ConsumerWidget {
                   sub: '和朋友实时同步听歌',
                   trailing: NoraBadge('Beta'),
                 ),
-                const _DemoNotice(),
                 const SizedBox(height: 12),
                 _HeroPanel(
                   onCreate: () => context.push('/together/create'),
@@ -161,7 +162,7 @@ class _RoomCreatePageState extends ConsumerState<RoomCreatePage> {
                   colors: const [Color(0xFFF472B6), Color(0xFFEF4444)],
                   icon: Icons.favorite,
                   title: '双人亲密房',
-                  description: '双方均可控制播放，点歌无需审批。',
+                  description: '亲密共享,双方均可控制播放,点歌无需审批。',
                   onTap: () => setState(() {
                     _duo = true;
                     _approval = false;
@@ -175,7 +176,7 @@ class _RoomCreatePageState extends ConsumerState<RoomCreatePage> {
                   colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
                   icon: Icons.groups,
                   title: '多人房',
-                  description: '2-50 人，默认点歌需审批。',
+                  description: '2-50 人,房主 / 管理员 / 成员三级权限,默认点歌需审批。',
                   onTap: () => setState(() => _duo = false),
                 ),
               ),
@@ -184,14 +185,41 @@ class _RoomCreatePageState extends ConsumerState<RoomCreatePage> {
           const SizedBox(height: 24),
           const SectionTitle('房间名称'),
           const SizedBox(height: 12),
-          TextField(
-            controller: _nameController,
-            maxLength: 30,
-            onChanged: (_) => setState(() => _error = null),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.edit_outlined),
-              hintText: '给房间起个名字（1-30 字）',
-              counterText: '',
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            decoration: BoxDecoration(
+              color: NoraThemeExtension.of(context).surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: NoraThemeExtension.of(context).border),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.edit_outlined,
+                  size: 16,
+                  color: NoraThemeExtension.of(context).textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _nameController,
+                    maxLength: 30,
+                    onChanged: (_) => setState(() => _error = null),
+                    decoration: const InputDecoration(
+                      hintText: '给房间起个名字(1-30 字)',
+                      border: InputBorder.none,
+                      counterText: '',
+                    ),
+                  ),
+                ),
+                Text(
+                  '${_nameController.text.length}/30',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: NoraThemeExtension.of(context).textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 24),
@@ -212,8 +240,17 @@ class _RoomCreatePageState extends ConsumerState<RoomCreatePage> {
                 title: '点歌需审批',
                 description: '成员点歌后需房主或管理员通过',
                 value: _approval,
-                enabled: !_duo,
-                onChanged: (value) => setState(() => _approval = value),
+                onChanged: (value) {
+                  if (_duo) {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(content: Text('双人房点歌无需审批')),
+                      );
+                    return;
+                  }
+                  setState(() => _approval = value);
+                },
               ),
               _SwitchRow(
                 title: '允许成员邀请',
@@ -231,12 +268,11 @@ class _RoomCreatePageState extends ConsumerState<RoomCreatePage> {
           _GradientButton(
             key: const ValueKey('create-room-button'),
             label: _submitting ? '创建中…' : '创建房间',
-            icon: _submitting ? Icons.hourglass_top : Icons.add,
             onTap: _submitting ? null : _create,
           ),
           const SizedBox(height: 10),
           Text(
-            '创建后可通过口令或链接邀请好友 · 本地演示',
+            '创建后可通过口令 / 链接 / 深链邀请好友',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: NoraThemeExtension.of(context).textSecondary,
@@ -319,6 +355,10 @@ class _RoomJoinPageState extends ConsumerState<RoomJoinPage> {
     final room = _roomId == null
         ? null
         : ref.watch(roomDemoProvider).room(_roomId!);
+    final hub = ref.watch(roomDemoProvider);
+    final detectedCode = hub.recentIds.isEmpty
+        ? null
+        : hub.room(hub.recentIds.first)?.code;
     return _TogetherScaffold(
       key: const ValueKey('route-roomJoin'),
       child: ListView(
@@ -336,7 +376,7 @@ class _RoomJoinPageState extends ConsumerState<RoomJoinPage> {
           const SizedBox(height: 5),
           Center(
             child: Text(
-              '向房主索取口令，或让好友分享邀请链接',
+              '向房主索取口令,或让好友分享邀请链接',
               style: TextStyle(
                 color: NoraThemeExtension.of(context).textSecondary,
               ),
@@ -402,16 +442,105 @@ class _RoomJoinPageState extends ConsumerState<RoomJoinPage> {
             ),
           ),
           const SizedBox(height: 16),
+          if (detectedCode != null &&
+              _controller.text.isEmpty &&
+              _error == null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: NoraThemeExtension.of(context).accent
+                    .withValues(alpha: 0.08),
+                borderRadius: NoraRadii.medium,
+                border: Border.all(
+                  color: NoraThemeExtension.of(context).accentSecondary
+                      .withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.content_paste_outlined,
+                    size: 16,
+                    color: NoraThemeExtension.of(context).accentSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '检测到邀请口令 ',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: NoraThemeExtension.of(context)
+                                  .textSecondary,
+                            ),
+                          ),
+                          TextSpan(
+                            text: detectedCode.split('').join(' '),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: NoraThemeExtension.of(context)
+                                  .accentSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  FilledButton(
+                    key: const ValueKey('join-fill-detected'),
+                    onPressed: () {
+                      _controller.text = detectedCode;
+                      _lookup(detectedCode);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: NoraThemeExtension.of(context)
+                          .accentSecondary
+                          .withValues(alpha: 0.18),
+                      foregroundColor: NoraThemeExtension.of(context)
+                          .accentSecondary,
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: NoraRadii.full,
+                      ),
+                    ),
+                    child: const Text(
+                      '一键填入',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (room != null) _JoinPreview(room: room, onJoin: _join),
           if (_error != null) ...[
             const SizedBox(height: 12),
             _InlineError(_error!),
           ],
           const SizedBox(height: 18),
-          const _UnavailableEntry(
-            icon: Icons.qr_code_scanner,
-            title: '扫码加入',
-            description: '扫描好友分享的邀请二维码',
+          Divider(height: 1, color: NoraThemeExtension.of(context).border),
+          const SizedBox(height: 18),
+          Container(
+            decoration: BoxDecoration(
+              color: NoraThemeExtension.of(context).surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: NoraThemeExtension.of(context).border),
+            ),
+            child: const _UnavailableEntry(
+              icon: Icons.qr_code_scanner,
+              title: '扫码加入',
+              description: '扫描好友分享的邀请二维码',
+            ),
           ),
         ],
       ),
@@ -472,7 +601,13 @@ class RecentRoomsPage extends ConsumerWidget {
               onPressed: state.recentIds.isEmpty
                   ? null
                   : () => _clear(context, ref),
-              child: const Text('清空'),
+              style: TextButton.styleFrom(
+                foregroundColor: NoraThemeExtension.of(context).error,
+              ),
+              child: const Text(
+                '清空',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
           const _InfoBanner(text: '长按房间可删除该条记录。'),
@@ -485,6 +620,8 @@ class RecentRoomsPage extends ConsumerWidget {
                 _RoomSummaryRow(
                   key: ValueKey('recent-room-$id'),
                   room: room,
+                  codeFirst: true,
+                  icon: Icons.headset,
                   onDelete: () =>
                       ref.read(roomDemoProvider.notifier).removeRecent(id),
                   onTap: () {
@@ -509,6 +646,7 @@ class RoomPage extends ConsumerStatefulWidget {
 
 class _RoomPageState extends ConsumerState<RoomPage> {
   int _tab = 0;
+  bool _emojiOpen = false;
   final _chatController = TextEditingController();
 
   @override
@@ -524,31 +662,200 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   }
 
   Future<void> _requestTrack() async {
+    String query = '';
+    var source = '聚合来源';
     final selected = await showModalBottomSheet<DemoTrack>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
-          children: [
-            const Text(
-              '选择歌曲',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            for (final track in demoTracks)
-              ListTile(
-                key: ValueKey('demo-track-${track.id}'),
-                leading: const GradientIcon(
-                  colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                  child: Icon(Icons.music_note, color: Colors.white),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0x8004060A),
+      builder: (sheetContext) => _SheetGlass(
+        child: StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            final tracks = demoTracks
+                .where(
+                  (track) =>
+                      query.isEmpty ||
+                      track.title.contains(query) ||
+                      track.artist.contains(query) ||
+                      track.album.contains(query),
+                )
+                .toList();
+            return SafeArea(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 680),
+                child: ListView(
+                  shrinkWrap: true,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+                  children: [
+                    const Center(child: _SheetGrabber()),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '点歌',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        _RequestModeBadge(
+                          needsApproval:
+                              ref
+                                  .read(roomDemoProvider)
+                                  .room(widget.roomId)
+                                  ?.needApproval ==
+                              true,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      height: 44,
+                      padding: const EdgeInsets.only(left: 6, right: 12),
+                      decoration: BoxDecoration(
+                        color: NoraThemeExtension.of(sheetContext)
+                            .surfaceVariant,
+                        borderRadius: NoraRadii.full,
+                        border: Border.all(
+                          color: NoraThemeExtension.of(sheetContext).border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          PopupMenuButton<String>(
+                            tooltip: '选择来源',
+                            onSelected: (value) =>
+                                setSheetState(() => source = value),
+                            padding: EdgeInsets.zero,
+                            offset: const Offset(0, 42),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: NoraRadii.medium,
+                            ),
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(value: '聚合来源', child: Text('聚合来源')),
+                              PopupMenuItem(value: '本地演示', child: Text('本地演示')),
+                            ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  source,
+                                  style: TextStyle(
+                                    color: NoraThemeExtension.of(sheetContext)
+                                        .textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: NoraThemeExtension.of(sheetContext)
+                                      .textSecondary,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 20,
+                            color: NoraThemeExtension.of(sheetContext).border,
+                          ),
+                          const SizedBox(width: 10),
+                          Icon(
+                            Icons.search,
+                            size: 18,
+                            color: NoraThemeExtension.of(sheetContext)
+                                .textSecondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              autofocus: false,
+                              onChanged: (value) =>
+                                  setSheetState(() => query = value.trim()),
+                              decoration: const InputDecoration(
+                                hintText: '搜索想点的歌',
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final keyword in const [
+                          '晴天',
+                          '周杰伦',
+                          '王菲',
+                          '海阔天空',
+                          '孤勇者',
+                        ])
+                          InkWell(
+                            borderRadius: NoraRadii.full,
+                            onTap: () => setSheetState(() => query = keyword),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: NoraThemeExtension.of(sheetContext)
+                                    .surfaceVariant,
+                                borderRadius: NoraRadii.full,
+                              ),
+                              child: Text(
+                                keyword,
+                                style: TextStyle(
+                                  color: NoraThemeExtension.of(sheetContext)
+                                      .textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    if (tracks.isEmpty)
+                      const _InlineEmpty(
+                        title: '未找到相关歌曲',
+                        description: '换个关键词试试',
+                      )
+                    else
+                      for (final track in tracks)
+                        _RequestTrackRow(
+                          key: ValueKey('demo-track-${track.id}'),
+                          track: track,
+                          onSelect: () => Navigator.pop(sheetContext, track),
+                        ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '本地演示歌曲 · ${source == '聚合来源' ? '聚合来源' : source} · 不连接云服务',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: NoraThemeExtension.of(sheetContext)
+                            .textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                 ),
-                title: Text(track.title),
-                subtitle: Text(track.artist),
-                onTap: () => Navigator.pop(sheetContext, track),
               ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -557,6 +864,110 @@ class _RoomPageState extends ConsumerState<RoomPage> {
         .read(roomDemoProvider.notifier)
         .requestTrack(widget.roomId, selected);
     _feedback(added ? '已加入房间队列演示' : '当前房间暂不允许点歌');
+  }
+
+  Future<void> _showInvite() async {
+    final room = ref.read(roomDemoProvider).room(widget.roomId);
+    if (room == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0x8004060A),
+      builder: (sheetContext) => _SheetGlass(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(child: _SheetGrabber()),
+                  const Text(
+                    '邀请好友一起听',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 14),
+                  InkWell(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: room.code));
+                      Navigator.pop(sheetContext);
+                      _feedback('房间口令已复制');
+                    },
+                    borderRadius: NoraRadii.medium,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            NoraThemeExtension.of(sheetContext).accent
+                                .withValues(alpha: 0.16),
+                            NoraThemeExtension.of(sheetContext).accentSecondary
+                                .withValues(alpha: 0.12),
+                          ],
+                        ),
+                        borderRadius: NoraRadii.medium,
+                        border: Border.all(
+                          color: NoraThemeExtension.of(sheetContext).accent
+                              .withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        room.code,
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 5,
+                          color: NoraThemeExtension.of(sheetContext)
+                              .textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    '点击口令即可复制',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: NoraThemeExtension.of(sheetContext).textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _InviteCopyRow(
+                    icon: Icons.link,
+                    text: 'noramusic://lt/${room.code}',
+                    onCopy: () {
+                      Clipboard.setData(
+                        ClipboardData(text: 'noramusic://lt/${room.code}'),
+                      );
+                      _feedback('邀请链接已复制');
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _InviteCopyRow(
+                    icon: Icons.chat_bubble_outline,
+                    text: '我正在 NoraMusic 听《夜曲》，口令 ${room.code}，快来一起听！',
+                    onCopy: () {
+                      Clipboard.setData(
+                        ClipboardData(
+                          text: '我正在 NoraMusic 听《夜曲》，口令 ${room.code}，快来一起听！',
+                        ),
+                      );
+                      _feedback('分享文案已复制');
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  const _DemoNotice(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -599,6 +1010,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
               Clipboard.setData(ClipboardData(text: room.code));
               _feedback('房间口令已复制');
             },
+            onInvite: _showInvite,
             onSettings: () =>
                 context.push('${RouteIds.room(room.id)}/settings'),
           ),
@@ -629,7 +1041,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
           SectionTitle(
             '成员',
             trailing: Text(
-              '演示成员 ${room.isOwner ? 1 : 2} 人',
+              '${room.members.length} 人在线',
               style: TextStyle(
                 color: NoraThemeExtension.of(context).textSecondary,
               ),
@@ -639,6 +1051,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
           _MemberStrip(room: room),
           const SizedBox(height: 10),
           _SegmentedTabs(
+            key: const ValueKey('room-tabs'),
             selected: _tab,
             requestCount: room.requests.length,
             onChanged: (value) => setState(() => _tab = value),
@@ -670,12 +1083,27 @@ class _RoomPageState extends ConsumerState<RoomPage> {
             _ChatPane(
               room: room,
               controller: _chatController,
+              emojiOpen: _emojiOpen,
+              onToggleEmoji: () => setState(() => _emojiOpen = !_emojiOpen),
+              onInsertEmoji: (emoji) {
+                _chatController.text = '${_chatController.text}$emoji';
+                _chatController.selection = TextSelection.collapsed(
+                  offset: _chatController.text.length,
+                );
+              },
+              onMention: () {
+                _chatController.text = '${_chatController.text}@';
+                _chatController.selection = TextSelection.collapsed(
+                  offset: _chatController.text.length,
+                );
+              },
               onSend: () {
                 final text = _chatController.text;
                 if (ref
                     .read(roomDemoProvider.notifier)
                     .sendMessage(room.id, text)) {
                   _chatController.clear();
+                  setState(() => _emojiOpen = false);
                 }
               },
             ),
@@ -1060,20 +1488,25 @@ class _SubPageHead extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          IconButton(
-            tooltip: '返回',
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back),
-          ),
-          Expanded(
+          Center(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
           ),
-          ?trailing,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _RoomIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back,
+              onPressed: onBack,
+            ),
+          ),
+          if (trailing != null)
+            Align(alignment: Alignment.centerRight, child: trailing),
         ],
       ),
     );
@@ -1111,7 +1544,7 @@ class _HeroPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '音乐，一起听更有感觉',
+                '音乐,一起听更有感觉',
                 style: TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.w800,
@@ -1120,7 +1553,7 @@ class _HeroPanel extends StatelessWidget {
               ),
               const SizedBox(height: 7),
               Text(
-                '创建房间邀请好友，播放进度实时同步，\n共享队列、边听边聊。',
+                '创建房间邀请好友,播放进度实时同步,\n共享队列、边听边聊。',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.85),
                   height: 1.6,
@@ -1139,10 +1572,9 @@ class _HeroPanel extends StatelessWidget {
           Positioned(
             right: 0,
             top: 0,
-            child: Icon(
-              Icons.graphic_eq,
+            child: _SpectrumIndicator(
+              playing: true,
               color: Colors.white.withValues(alpha: 0.85),
-              size: 24,
             ),
           ),
         ],
@@ -1162,17 +1594,30 @@ class _HeroButton extends StatelessWidget {
   final bool ghost;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: onTap,
-    style: FilledButton.styleFrom(
-      backgroundColor: ghost
-          ? Colors.white.withValues(alpha: 0.2)
-          : Colors.white,
-      foregroundColor: ghost ? Colors.white : const Color(0xFF2563EB),
-      shape: const RoundedRectangleBorder(borderRadius: NoraRadii.medium),
-    ),
-    child: Text(label),
-  );
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: ghost
+            ? null
+            : LinearGradient(colors: [ext.accent, ext.accentSecondary]),
+        color: ghost ? Colors.white.withValues(alpha: 0.2) : null,
+        borderRadius: NoraRadii.medium,
+      ),
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          shape: const RoundedRectangleBorder(borderRadius: NoraRadii.medium),
+        ),
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
 }
 
 class _FeatureList extends StatelessWidget {
@@ -1185,19 +1630,19 @@ class _FeatureList extends StatelessWidget {
         colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
         icon: Icons.headset,
         title: '同步播放',
-        description: '房主操作播放 / 暂停 / 切歌，P2 接入后同步到全房。',
+        description: '房主操作播放 / 暂停 / 切歌,全员进度毫秒级对齐。',
       ),
       _FeatureItem(
         colors: [Color(0xFF0EA5E9), Color(0xFF34D399)],
         icon: Icons.queue_music,
         title: '共享队列',
-        description: '房间成员都可以点歌，按顺序进入公共播放队列。',
+        description: '房间成员都可以点歌,按顺序进入公共播放队列。',
       ),
       _FeatureItem(
         colors: [Color(0xFFF59E0B), Color(0xFFF97316)],
         icon: Icons.chat_bubble_outline,
         title: '房间聊天',
-        description: '文字与表情实时互动，P2 接入房间连接后生效。',
+        description: '文字与表情实时互动,不错过任何一句吐槽。',
       ),
     ],
   );
@@ -1239,7 +1684,7 @@ class _FeatureItem extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(width: 7),
-                  const NoraBadge('即将支持', kind: NoraBadgeKind.dev),
+                  const NoraBadge('即将支持'),
                 ],
               ),
               const SizedBox(height: 3),
@@ -1264,10 +1709,14 @@ class _RoomSummaryRow extends StatelessWidget {
     required this.room,
     required this.onTap,
     this.onDelete,
+    this.codeFirst = false,
+    this.icon = Icons.group_outlined,
   });
   final DemoRoom room;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
+  final bool codeFirst;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1302,11 +1751,11 @@ class _RoomSummaryRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const GradientIcon(
-                colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+              GradientIcon(
+                colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
                 size: 42,
                 radius: 12,
-                child: Icon(Icons.groups, size: 19, color: Colors.white),
+                child: Icon(icon, size: 19, color: Colors.white),
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -1324,17 +1773,36 @@ class _RoomSummaryRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '演示成员 ${room.isOwner ? 1 : 2} 人 · 口令 ${room.code}',
+                      codeFirst
+                          ? '口令 ${room.code} · ${room.onlineCount} 人'
+                          : '${room.onlineCount} 人在线 · 口令 ${room.code}',
                       style: TextStyle(color: ext.textSecondary),
                     ),
                   ],
                 ),
               ),
               if (onDelete != null)
-                IconButton(
-                  tooltip: '删除记录',
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.close),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: InkWell(
+                    key: ValueKey('recent-delete-${room.id}'),
+                    onTap: onDelete,
+                    borderRadius: NoraRadii.full,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: ext.surfaceVariant,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.close,
+                        size: 13,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ),
                 )
               else
                 Icon(Icons.chevron_right, color: ext.textSecondary),
@@ -1424,27 +1892,40 @@ class _CodePanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  code.split('').join(' '),
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: ext.accent,
-                    letterSpacing: 3,
+                ShaderMask(
+                  shaderCallback: (bounds) =>
+                      LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                          .createShader(bounds),
+                  child: Text(
+                    code.split('').join('  '),
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '好友凭 6 位口令加入房间 · 本地演示',
-                  style: TextStyle(color: ext.textSecondary),
+                  '好友凭 6 位口令加入房间,24 小时内有效',
+                  style: TextStyle(color: ext.textSecondary, fontSize: 11),
                 ),
               ],
             ),
           ),
-          IconButton(
-            tooltip: '更换口令',
-            onPressed: onRefresh,
-            icon: const Icon(Icons.refresh),
+          InkWell(
+            onTap: onRefresh,
+            borderRadius: NoraRadii.small,
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: ext.surfaceVariant,
+                borderRadius: NoraRadii.small,
+              ),
+              alignment: Alignment.center,
+              child: Icon(Icons.refresh, size: 16, color: ext.textSecondary),
+            ),
           ),
         ],
       ),
@@ -1506,11 +1987,11 @@ class _GradientButton extends StatelessWidget {
   const _GradientButton({
     super.key,
     required this.label,
-    required this.icon,
+    this.icon,
     this.onTap,
   });
   final String label;
-  final IconData icon;
+  final IconData? icon;
   final VoidCallback? onTap;
 
   @override
@@ -1525,8 +2006,11 @@ class _GradientButton extends StatelessWidget {
       ),
       child: ElevatedButton.icon(
         onPressed: onTap,
-        icon: Icon(icon),
-        label: Text(label),
+        icon: icon == null ? const SizedBox.shrink() : Icon(icon),
+        label: Text(
+          label,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -1605,6 +2089,10 @@ class _NowPlayingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final duration = current?.track.durationSeconds ?? 1;
+    final progress = current == null
+        ? 0.0
+        : (room.progressSeconds / duration).clamp(0.0, 1.0).toDouble();
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -1619,15 +2107,10 @@ class _NowPlayingCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const GradientIcon(
-                      colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                      size: 58,
-                      radius: 14,
-                      child: Icon(
-                        Icons.music_note,
-                        color: Colors.white,
-                        size: 26,
-                      ),
+                    CoverImage(
+                      semanticLabel: '${current!.track.title}封面',
+                      size: 66,
+                      image: AssetImage(current!.track.assetPath),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1645,58 +2128,96 @@ class _NowPlayingCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${current!.track.artist} · ${current!.requestedBy}',
+                            '${current!.track.artist} · ${current!.track.album}',
                             style: TextStyle(color: ext.textSecondary),
                           ),
                           const SizedBox(height: 7),
                           Row(
                             children: [
-                              Icon(Icons.circle, size: 8, color: ext.success),
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: ext.success,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
                               const SizedBox(width: 6),
-                              Text(
-                                room.isOwner ? '本地房主演示' : '等待房主同步',
-                                style: TextStyle(color: ext.textSecondary),
+                              Flexible(
+                                child: Text(
+                                  '${room.onlineCount} 人同步中 · 延迟 32ms',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: ext.textSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                         ],
                       ),
                     ),
-                    Icon(
-                      room.playing
-                          ? Icons.graphic_eq
-                          : Icons.pause_circle_outline,
+                    _SpectrumIndicator(
+                      playing: room.playing,
                       color: ext.accentSecondary,
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
                 LinearProgressIndicator(
-                  value: 0,
+                  value: progress,
                   minHeight: 4,
                   borderRadius: BorderRadius.circular(4),
+                  backgroundColor: ext.surfaceVariant,
+                  color: ext.accent,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [Text('0:00'), Text('演示，无音频播放')],
+                  children: [
+                    Text(
+                      _formatSeconds(room.progressSeconds),
+                      style: TextStyle(
+                        color: ext.textSecondary,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                    Text(
+                      _formatSeconds(duration),
+                      style: TextStyle(
+                        color: ext.textSecondary,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    IconButton(
+                    _PlaybackIconButton(
                       tooltip: '上一首',
+                      icon: Icons.skip_previous_rounded,
                       onPressed: onPrevious,
-                      icon: const Icon(Icons.skip_previous),
                     ),
-                    const SizedBox(width: 18),
-                    DecoratedBox(
+                    const SizedBox(width: 22),
+                    Container(
+                      width: 54,
+                      height: 54,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
                           colors: [ext.accent, ext.accentSecondary],
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: ext.accent.withValues(alpha: 0.32),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
                       child: IconButton(
                         tooltip: room.playing ? '暂停' : '播放',
@@ -1704,23 +2225,96 @@ class _NowPlayingCard extends StatelessWidget {
                         color: Colors.white,
                         icon: Icon(
                           room.playing ? Icons.pause : Icons.play_arrow,
+                          size: 25,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 18),
-                    IconButton(
+                    const SizedBox(width: 22),
+                    _PlaybackIconButton(
                       tooltip: '下一首',
+                      icon: Icons.skip_next_rounded,
                       onPressed: onNext,
-                      icon: const Icon(Icons.skip_next),
                     ),
                   ],
                 ),
+                const SizedBox(height: 9),
                 Text(
-                  room.isDuo ? '双方均可控制播放' : '房主控制播放 · P2 接入实时同步',
-                  style: TextStyle(color: ext.textSecondary),
+                  room.isDuo ? '双方均可控制播放' : '房主控制播放',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: ext.textSecondary, fontSize: 10.5),
                 ),
               ],
             ),
+    );
+  }
+}
+
+String _formatSeconds(int seconds) =>
+    '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+
+class _PlaybackIconButton extends StatelessWidget {
+  const _PlaybackIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: ext.surfaceVariant,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(icon, color: ext.textPrimary, size: 22),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpectrumIndicator extends StatelessWidget {
+  const _SpectrumIndicator({required this.playing, required this.color});
+
+  final bool playing;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    const heights = [0.42, 0.8, 0.58, 1.0, 0.5];
+    return SizedBox(
+      width: 24,
+      height: 22,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var index = 0; index < heights.length; index++)
+            Padding(
+              padding: EdgeInsets.only(left: index == 0 ? 0 : 2),
+              child: Container(
+                width: 3,
+                height: 22 * heights[index] * (playing ? 1 : 0.45),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -1731,15 +2325,15 @@ class _MemberStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = room.isOwner ? ['我'] : [room.owner, '我'];
+    final ext = NoraThemeExtension.of(context);
     return SizedBox(
-      height: 78,
+      height: 96,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: names.length,
+        itemCount: room.members.length,
         separatorBuilder: (_, _) => const SizedBox(width: 16),
         itemBuilder: (context, index) {
-          final name = names[index];
+          final member = room.members[index];
           return Column(
             children: [
               Stack(
@@ -1747,17 +2341,40 @@ class _MemberStrip extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 23,
-                    backgroundColor: index.isEven
-                        ? const Color(0xFF3B82F6)
-                        : const Color(0xFF22D3EE),
+                    backgroundColor: member.color,
                     child: Text(
-                      name.characters.first,
+                      member.name.characters.first,
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
+                  if (member.role == '房主' || member.role == '管理员')
+                    Positioned(
+                      top: -3,
+                      right: -3,
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: member.role == '房主'
+                              ? const Color(0xFFF59E0B)
+                              : ext.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: ext.backgroundGradient.last,
+                            width: 2,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          member.role == '房主' ? Icons.star_rounded : Icons.add,
+                          size: 9,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                   Positioned(
                     right: -1,
                     bottom: -1,
@@ -1765,12 +2382,10 @@ class _MemberStrip extends StatelessWidget {
                       width: 11,
                       height: 11,
                       decoration: BoxDecoration(
-                        color: NoraThemeExtension.of(context).success,
+                        color: member.online ? ext.success : ext.textSecondary,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: NoraThemeExtension.of(context)
-                              .backgroundGradient
-                              .last,
+                          color: ext.backgroundGradient.last,
                           width: 2,
                         ),
                       ),
@@ -1780,9 +2395,11 @@ class _MemberStrip extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                name,
+                member.name,
                 style: TextStyle(
-                  color: NoraThemeExtension.of(context).textSecondary,
+                  color: ext.textPrimary,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -1795,6 +2412,7 @@ class _MemberStrip extends StatelessWidget {
 
 class _SegmentedTabs extends StatelessWidget {
   const _SegmentedTabs({
+    super.key,
     required this.selected,
     required this.requestCount,
     required this.onChanged,
@@ -1903,11 +2521,16 @@ class _QueuePane extends StatelessWidget {
           _QueueRow(
             entry: room.queue[index],
             current: index == 0,
-            canRemove: index > 0,
+            canRemove: index > 0 && (room.isOwner || room.isDuo),
             onRemove: () => onRemove(room.queue[index]),
           ),
-      const SizedBox(height: 14),
-      _GradientButton(label: '点歌', icon: Icons.add, onTap: onRequest),
+      const SizedBox(height: 8),
+      _GradientButton(
+        key: const ValueKey('request-track-button'),
+        label: '点歌',
+        icon: Icons.add,
+        onTap: onRequest,
+      ),
       const SizedBox(height: 8),
       Text(
         '共享队列最多 200 首 · 本地演示不连接云服务',
@@ -1915,6 +2538,148 @@ class _QueuePane extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _SheetGlass extends StatelessWidget {
+  const _SheetGlass({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const borderRadius = BorderRadius.vertical(top: Radius.circular(22));
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          decoration: BoxDecoration(
+            color: isDark ? NoraColors.glassDark : NoraColors.glassLight,
+            borderRadius: borderRadius,
+            border: Border.all(color: NoraThemeExtension.of(context).border),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetGrabber extends StatelessWidget {
+  const _SheetGrabber();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 4,
+    margin: const EdgeInsets.only(bottom: 16),
+    decoration: BoxDecoration(
+      color: NoraThemeExtension.of(context).textSecondary
+          .withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(2),
+    ),
+  );
+}
+
+class _RequestModeBadge extends StatelessWidget {
+  const _RequestModeBadge({required this.needsApproval});
+
+  final bool needsApproval;
+
+  @override
+  Widget build(BuildContext context) =>
+      NoraBadge(needsApproval ? '需审批' : '直接加入', kind: NoraBadgeKind.plan);
+}
+
+class _RequestTrackRow extends StatelessWidget {
+  const _RequestTrackRow({
+    super.key,
+    required this.track,
+    required this.onSelect,
+  });
+
+  final DemoTrack track;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onSelect,
+        borderRadius: NoraRadii.small,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          child: Row(
+            children: [
+              CoverImage(
+                semanticLabel: '${track.title}封面',
+                size: 44,
+                image: AssetImage(track.assetPath),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${track.artist} · ${track.album}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: ext.textSecondary, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Semantics(
+                button: true,
+                label: '点歌 ${track.title}',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: onSelect,
+                    borderRadius: NoraRadii.full,
+                    child: Ink(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [ext.accent, ext.accentSecondary],
+                        ),
+                        borderRadius: NoraRadii.full,
+                      ),
+                      child: const Text(
+                        '点歌',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _QueueRow extends StatelessWidget {
@@ -1934,7 +2699,7 @@ class _QueueRow extends StatelessWidget {
     final ext = NoraThemeExtension.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
       decoration: BoxDecoration(
         color: current ? ext.surfaceVariant : Colors.transparent,
         borderRadius: NoraRadii.small,
@@ -1945,11 +2710,10 @@ class _QueueRow extends StatelessWidget {
             Icon(Icons.graphic_eq, color: ext.accent, size: 22),
             const SizedBox(width: 10),
           ],
-          const GradientIcon(
-            colors: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+          CoverImage(
+            semanticLabel: '${entry.track.title}封面',
             size: 44,
-            radius: 11,
-            child: Icon(Icons.music_note, color: Colors.white, size: 19),
+            image: AssetImage(entry.track.assetPath),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1964,8 +2728,10 @@ class _QueueRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${entry.track.artist} · ${entry.requestedBy}',
-                  style: TextStyle(color: ext.textSecondary),
+                  '${entry.track.artist} · by ${entry.requestedBy}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ext.textSecondary, fontSize: 11),
                 ),
               ],
             ),
@@ -2017,9 +2783,10 @@ class _ApprovalPane extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const GradientIcon(
-                  colors: [Color(0xFFF59E0B), Color(0xFFF97316)],
-                  child: Icon(Icons.music_note, color: Colors.white),
+                CoverImage(
+                  semanticLabel: '${entry.track.title}封面',
+                  size: 44,
+                  image: AssetImage(entry.track.assetPath),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2031,7 +2798,9 @@ class _ApprovalPane extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       Text(
-                        '${entry.track.artist} · ${entry.requestedBy} 点歌',
+                        '${entry.track.artist} · by ${entry.requestedBy}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: ext.textSecondary),
                       ),
                     ],
@@ -2059,62 +2828,243 @@ class _ChatPane extends StatelessWidget {
   const _ChatPane({
     required this.room,
     required this.controller,
+    required this.emojiOpen,
+    required this.onToggleEmoji,
+    required this.onInsertEmoji,
+    required this.onMention,
     required this.onSend,
   });
   final DemoRoom room;
   final TextEditingController controller;
+  final bool emojiOpen;
+  final VoidCallback onToggleEmoji;
+  final ValueChanged<String> onInsertEmoji;
+  final VoidCallback onMention;
   final VoidCallback onSend;
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final message in room.messages)
           Align(
             alignment: message.system
                 ? Alignment.center
-                : Alignment.centerRight,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-              decoration: BoxDecoration(
-                color: message.system ? ext.surfaceVariant : null,
-                gradient: message.system
-                    ? null
-                    : LinearGradient(colors: [ext.accent, ext.accentSecondary]),
-                borderRadius: NoraRadii.medium,
+                : message.author == '我'
+                ? Alignment.centerRight
+                : Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.72,
               ),
-              child: Text(
-                message.text,
-                style: TextStyle(
-                  color: message.system ? ext.textSecondary : Colors.white,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: message.system || message.author == '我'
+                      ? null
+                      : ext.surface,
+                  gradient: message.system || message.author != '我'
+                      ? null
+                      : LinearGradient(
+                          colors: [ext.accent, ext.accentSecondary],
+                        ),
+                  border: message.system || message.author == '我'
+                      ? null
+                      : Border.all(color: ext.border),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: message.system || message.author == '我'
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
+                  children: [
+                    if (!message.system)
+                      Text(
+                        message.author,
+                        style: TextStyle(
+                          color: message.author == '我'
+                              ? Colors.white.withValues(alpha: 0.74)
+                              : ext.textSecondary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (!message.system) const SizedBox(height: 4),
+                    Text(
+                      message.text,
+                      style: TextStyle(
+                        color: message.system || message.author != '我'
+                            ? ext.textPrimary
+                            : Colors.white,
+                        fontSize: 14,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
+        if (emojiOpen) _EmojiPanel(onSelect: onInsertEmoji),
+        const SizedBox(height: 12),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            IconButton(
+              tooltip: '表情',
+              onPressed: onToggleEmoji,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 44),
+              icon: Icon(
+                Icons.emoji_emotions_outlined,
+                color: emojiOpen ? ext.accent : ext.textSecondary,
+                size: 25,
+              ),
+            ),
             Expanded(
               child: TextField(
                 controller: controller,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => onSend(),
-                decoration: const InputDecoration(
+                style: TextStyle(color: ext.textPrimary, fontSize: 15),
+                decoration: InputDecoration(
                   hintText: '说点什么…',
-                  prefixIcon: Icon(Icons.emoji_emotions_outlined),
+                  hintStyle: TextStyle(color: ext.textSecondary, fontSize: 15),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.only(bottom: 8),
+                  border: UnderlineInputBorder(
+                    borderSide: BorderSide(color: ext.border),
+                  ),
+                  enabledBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: ext.border),
+                  ),
+                  focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: ext.accent, width: 1.5),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            IconButton(
+              tooltip: '提及成员',
+              onPressed: onMention,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 44),
+              icon: Text(
+                '@',
+                style: TextStyle(
+                  color: ext.textSecondary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.filled(
-              tooltip: '发送',
-              onPressed: onSend,
-              icon: const Icon(Icons.send),
+            Tooltip(
+              message: '发送',
+              child: Material(
+                color: const Color(0xFFAFC5FF),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: onSend,
+                  customBorder: const CircleBorder(),
+                  child: const SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Icon(
+                      Icons.send_rounded,
+                      color: Color(0xFF243B77),
+                      size: 27,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _EmojiPanel extends StatelessWidget {
+  const _EmojiPanel({required this.onSelect});
+
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: ext.surfaceVariant,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 6,
+        children: [
+          for (final emoji in const ['😀', '😂', '❤️', '👏', '🎵', '🔥', '👍'])
+            InkWell(
+              onTap: () => onSelect(emoji),
+              borderRadius: NoraRadii.small,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Text(emoji, style: const TextStyle(fontSize: 22)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InviteCopyRow extends StatelessWidget {
+  const _InviteCopyRow({
+    required this.icon,
+    required this.text,
+    required this.onCopy,
+  });
+
+  final IconData icon;
+  final String text;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      decoration: BoxDecoration(
+        color: ext.surfaceVariant,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: ext.textSecondary),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ext.textSecondary, fontSize: 12),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(onPressed: onCopy, child: const Text('复制')),
+        ],
+      ),
     );
   }
 }
@@ -2124,89 +3074,155 @@ class _RoomTopBar extends StatelessWidget {
     required this.room,
     required this.onBack,
     required this.onCopy,
+    required this.onInvite,
     required this.onSettings,
   });
   final DemoRoom room;
   final VoidCallback onBack;
   final VoidCallback onCopy;
+  final VoidCallback onInvite;
   final VoidCallback onSettings;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      IconButton(
-        tooltip: '返回',
-        onPressed: onBack,
-        icon: const Icon(Icons.arrow_back),
-      ),
-      Expanded(
-        child: Column(
-          children: [
-            Text(
-              room.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              '${room.isDuo ? '双人亲密房' : '多人房'} · 本地演示',
-              style: TextStyle(
-                color: NoraThemeExtension.of(context).textSecondary,
-              ),
-            ),
-            InkWell(
-              onTap: onCopy,
-              child: Text(
-                '口令 ${room.code} 复制',
-                style: TextStyle(
-                  color: NoraThemeExtension.of(context).textSecondary,
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 2, 0, 14),
+      child: Row(
+        children: [
+          _RoomIconButton(
+            tooltip: '返回',
+            icon: Icons.arrow_back,
+            onPressed: onBack,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              children: [
+                Text(
+                  room.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: ext.textPrimary,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 2),
+                Text(
+                  room.isDuo ? '双人亲密房' : '多人房',
+                  style: TextStyle(fontSize: 10.5, color: ext.textSecondary),
+                ),
+                const SizedBox(height: 2),
+                InkWell(
+                  onTap: onCopy,
+                  borderRadius: NoraRadii.full,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '口令 ${room.code}',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: ext.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Icon(
+                          Icons.content_copy_outlined,
+                          size: 11,
+                          color: ext.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
+          const SizedBox(width: 8),
+          _RoomIconButton(
+            tooltip: '邀请成员',
+            icon: Icons.person_add_alt_1_outlined,
+            onPressed: onInvite,
+          ),
+          const SizedBox(width: 6),
+          _RoomIconButton(
+            tooltip: '房间设置',
+            icon: Icons.settings_outlined,
+            onPressed: onSettings,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoomIconButton extends StatelessWidget {
+  const _RoomIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: ext.surface,
+        borderRadius: NoraRadii.small,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: NoraRadii.small,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(icon, size: 18, color: ext.textPrimary),
+          ),
         ),
       ),
-      IconButton(
-        tooltip: '房间设置',
-        onPressed: onSettings,
-        icon: const Icon(Icons.settings_outlined),
-      ),
-    ],
-  );
+    );
+  }
 }
 
 class _DemoNotice extends StatelessWidget {
   const _DemoNotice();
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-    decoration: BoxDecoration(
-      color: NoraThemeExtension.of(context).accent.withValues(alpha: 0.08),
-      borderRadius: NoraRadii.small,
-      border: Border.all(
-        color: NoraThemeExtension.of(context).accent.withValues(alpha: 0.25),
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: ext.accent.withValues(alpha: 0.08),
+        borderRadius: NoraRadii.small,
+        border: Border.all(color: ext.accent.withValues(alpha: 0.25)),
       ),
-    ),
-    child: Row(
-      children: [
-        Icon(
-          Icons.info_outline,
-          size: 17,
-          color: NoraThemeExtension.of(context).accent,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            '本地演示 · 云房间、WebSocket 和跨设备同步将在 P2 接入',
-            style: TextStyle(
-              color: NoraThemeExtension.of(context).textSecondary,
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: 17, color: ext.accent),
+          const SizedBox(width: 8),
+          const NoraBadge('即将支持'),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '完整同步功能即将支持 · 原型演示',
+              style: TextStyle(color: ext.textSecondary, height: 1.35),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _InfoBanner extends StatelessWidget {

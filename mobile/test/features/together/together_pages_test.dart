@@ -155,8 +155,11 @@ void main() {
     tester,
   ) async {
     final mounted = await mount(tester, '/together/recent');
-    expect(find.byTooltip('删除记录'), findsNWidgets(3));
-    await tester.tap(find.byTooltip('删除记录').first);
+    expect(
+      find.byKey(const ValueKey('recent-delete-demo-room-1')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('recent-delete-demo-room-1')));
     await tester.pumpAndSettle();
     expect(mounted.$2.read(roomDemoProvider).recentIds.length, 2);
     await tester.tap(find.text('清空'));
@@ -169,11 +172,11 @@ void main() {
 
   testWidgets('queue, approval, chat and leave confirmation', (tester) async {
     final mounted = await mount(tester, RouteIds.room('demo-room-1'));
-    final roomList = find.byKey(const ValueKey('room-scroll'));
-    for (var i = 0; i < 5 && find.text('审批').evaluate().isEmpty; i++) {
-      await tester.drag(roomList, const Offset(0, -600));
-      await tester.pumpAndSettle();
-    }
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('room-tabs')),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('审批'));
     await tester.pumpAndSettle();
     expect(find.text('多人房由房主处理成员点歌'), findsOneWidget);
@@ -187,10 +190,21 @@ void main() {
       mounted.$2.read(roomDemoProvider).room('demo-room-1')!.messages.last.text,
       '你好',
     );
+    final roomScroll = find.byKey(const ValueKey('room-scroll'));
+    for (var i = 0; i < 5 && find.text('队列').evaluate().isEmpty; i++) {
+      await tester.drag(roomScroll, const Offset(0, 500));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('队列'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('点歌'));
-    await tester.tap(find.text('点歌'));
+    final requestButton = find.byKey(
+      const ValueKey('request-track-button'),
+      skipOffstage: false,
+    );
+    await tester.ensureVisible(requestButton);
+    await tester.drag(roomScroll, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    await tester.tap(requestButton);
     await tester.pumpAndSettle();
     final track = find.byKey(const ValueKey('demo-track-demo-track-1'));
     await tester.tap(track);

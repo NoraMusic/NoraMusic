@@ -43,7 +43,6 @@ class GlobalPlayerBar extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                // Cover placeholder
                 Container(
                   width: 48,
                   height: 48,
@@ -68,7 +67,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'The Truth That You Leave',
+                        '暂无播放',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -79,7 +78,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Pianoboy高至豪',
+                        '点击任意歌曲开始播放',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -90,17 +89,25 @@ class GlobalPlayerBar extends ConsumerWidget {
                     ],
                   ),
                 ),
-                // Playing indicator
-                if (isPlaying)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Icon(
-                      Icons.graphic_eq,
-                      color: ext.accent,
-                      size: 20,
-                    ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final double height in const <double>[4, 7, 5, 9, 6])
+                        Container(
+                          margin: const EdgeInsets.only(left: 2),
+                          width: 3,
+                          height: height,
+                          decoration: BoxDecoration(
+                            color: isPlaying ? ext.accent : ext.textSecondary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                    ],
                   ),
-                // Play/Pause button
+                ),
                 Container(
                   width: 40,
                   height: 40,

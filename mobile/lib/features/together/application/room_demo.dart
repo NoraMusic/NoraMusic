@@ -1,20 +1,69 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 @immutable
 class DemoTrack {
-  const DemoTrack(this.id, this.title, this.artist);
+  const DemoTrack(
+    this.id,
+    this.title,
+    this.artist, {
+    required this.album,
+    required this.durationSeconds,
+    required this.assetPath,
+  });
+
   final String id;
   final String title;
   final String artist;
+  final String album;
+  final int durationSeconds;
+  final String assetPath;
 }
 
 const demoTracks = [
-  DemoTrack('demo-track-1', '夜曲', '周杰伦'),
-  DemoTrack('demo-track-2', '晴天', '周杰伦'),
-  DemoTrack('demo-track-3', '起风了', '买辣椒也用券'),
+  DemoTrack(
+    'demo-track-1',
+    '夜曲',
+    '周杰伦',
+    album: '十一月的萧邦',
+    durationSeconds: 226,
+    assetPath: 'assets/together/s_r014.jpg',
+  ),
+  DemoTrack(
+    'demo-track-2',
+    'The Truth That You Leave',
+    'Pianoboy高至豪',
+    album: '默认专辑',
+    durationSeconds: 223,
+    assetPath: 'assets/together/s_r002.jpg',
+  ),
+  DemoTrack(
+    'demo-track-3',
+    '江南',
+    '林俊杰',
+    album: '第二天堂',
+    durationSeconds: 267,
+    assetPath: 'assets/together/s_r013.jpg',
+  ),
+  DemoTrack(
+    'demo-track-4',
+    '偏爱',
+    '张芸京',
+    album: '破天荒',
+    durationSeconds: 212,
+    assetPath: 'assets/together/s_r015.jpg',
+  ),
+  DemoTrack(
+    'demo-track-5',
+    '黄昏',
+    '周传雄',
+    album: 'Transfer',
+    durationSeconds: 344,
+    assetPath: 'assets/together/s_r017.jpg',
+  ),
 ];
 
 @immutable
@@ -26,11 +75,33 @@ class RoomQueueEntry {
 }
 
 @immutable
+class DemoMember {
+  const DemoMember(
+    this.name, {
+    required this.role,
+    required this.color,
+    this.online = true,
+  });
+
+  final String name;
+  final String role;
+  final Color color;
+  final bool online;
+}
+
+@immutable
 class RoomMessage {
-  const RoomMessage(this.id, this.text, {this.system = false});
+  const RoomMessage(
+    this.id,
+    this.text, {
+    this.system = false,
+    this.author = '我',
+  });
+
   final String id;
   final String text;
   final bool system;
+  final String author;
 }
 
 @immutable
@@ -44,10 +115,13 @@ class DemoRoom {
     required this.owner,
     required this.needApproval,
     required this.allowInvite,
+    required this.members,
     required this.queue,
     required this.messages,
     this.requests = const [],
     this.playing = false,
+    this.progressSeconds = 0,
+    this.onlineCount = 1,
   });
 
   final String id;
@@ -58,19 +132,24 @@ class DemoRoom {
   final String owner;
   final bool needApproval;
   final bool allowInvite;
+  final List<DemoMember> members;
   final List<RoomQueueEntry> queue;
   final List<RoomQueueEntry> requests;
   final List<RoomMessage> messages;
   final bool playing;
+  final int progressSeconds;
+  final int onlineCount;
 
   DemoRoom copyWith({
     String? name,
     bool? needApproval,
     bool? allowInvite,
+    List<DemoMember>? members,
     List<RoomQueueEntry>? queue,
     List<RoomQueueEntry>? requests,
     List<RoomMessage>? messages,
     bool? playing,
+    int? progressSeconds,
   }) => DemoRoom(
     id: id,
     code: code,
@@ -80,10 +159,13 @@ class DemoRoom {
     owner: owner,
     needApproval: isDuo ? false : (needApproval ?? this.needApproval),
     allowInvite: allowInvite ?? this.allowInvite,
+    members: members ?? this.members,
     queue: queue ?? this.queue,
     requests: requests ?? this.requests,
     messages: messages ?? this.messages,
     playing: playing ?? this.playing,
+    progressSeconds: progressSeconds ?? this.progressSeconds,
+    onlineCount: onlineCount,
   );
 }
 
@@ -117,10 +199,10 @@ class RoomDemoNotifier extends Notifier<RoomHubState> {
   RoomHubState build() {
     if (!kDebugMode) return const RoomHubState();
     final rooms = <String, DemoRoom>{};
-    for (final (id, code, name) in [
-      ('demo-room-1', '836254', '深夜华语金曲房'),
-      ('demo-room-2', '520131', '学习自习室·轻音乐'),
-      ('demo-room-3', '775852', '周末嗨歌派对'),
+    for (final (id, code, name, online) in [
+      ('demo-room-1', '836254', '深夜华语金曲房', 5),
+      ('demo-room-2', '520131', '学习自习室·轻音乐', 3),
+      ('demo-room-3', '775852', '周末嗨歌派对', 8),
     ]) {
       rooms[id] = DemoRoom(
         id: id,
@@ -131,11 +213,28 @@ class RoomDemoNotifier extends Notifier<RoomHubState> {
         owner: '乐小星',
         needApproval: true,
         allowInvite: true,
+        members: const [
+          DemoMember('乐小星', role: '房主', color: Color(0xFF3B82F6)),
+          DemoMember('我', role: '成员', color: Color(0xFF22D3EE)),
+          DemoMember('Echo', role: '管理员', color: Color(0xFFF59E0B)),
+          DemoMember('大圣', role: '成员', color: Color(0xFF34D399)),
+          DemoMember('青柠', role: '成员', color: Color(0xFFF472B6)),
+        ],
         queue: [
           RoomQueueEntry('$id-track-1', demoTracks[0], '乐小星'),
           RoomQueueEntry('$id-track-2', demoTracks[1], '乐小星'),
+          RoomQueueEntry('$id-track-3', demoTracks[2], '大圣'),
+          RoomQueueEntry('$id-track-4', demoTracks[3], '青柠'),
+          RoomQueueEntry('$id-track-5', demoTracks[4], 'Echo'),
         ],
-        messages: [RoomMessage('$id-welcome', '乐小星：欢迎一起听歌')],
+        messages: [
+          RoomMessage('$id-welcome', '欢迎一起听歌', author: '乐小星'),
+          RoomMessage('$id-message-1', '这首的前奏绝了', author: 'Echo'),
+          RoomMessage('$id-message-2', '点一首海阔天空!', author: '大圣'),
+        ],
+        playing: true,
+        progressSeconds: 32,
+        onlineCount: online,
       );
     }
     return RoomHubState(rooms: rooms, recentIds: rooms.keys.toList());
@@ -184,6 +283,7 @@ class RoomDemoNotifier extends Notifier<RoomHubState> {
       owner: '我',
       needApproval: !isDuo && needApproval,
       allowInvite: allowInvite,
+      members: const [DemoMember('我', role: '房主', color: Color(0xFF3B82F6))],
       queue: const [],
       messages: [RoomMessage(_nextId(), '房间已创建', system: true)],
     );
@@ -281,7 +381,7 @@ class RoomDemoNotifier extends Notifier<RoomHubState> {
     } else {
       queue.insert(0, queue.removeLast());
     }
-    _store(room.copyWith(queue: queue));
+    _store(room.copyWith(queue: queue, progressSeconds: 0));
     return true;
   }
 
@@ -318,6 +418,7 @@ class RoomDemoNotifier extends Notifier<RoomHubState> {
       room.copyWith(
         queue: room.queue.where((item) => item.id != entryId).toList(),
         playing: room.queue.length <= 1 ? false : room.playing,
+        progressSeconds: room.queue.length <= 1 ? 0 : room.progressSeconds,
       ),
     );
     return true;
@@ -328,7 +429,10 @@ class RoomDemoNotifier extends Notifier<RoomHubState> {
     if (room == null || text.trim().isEmpty) return false;
     _store(
       room.copyWith(
-        messages: [...room.messages, RoomMessage(_nextId(), text.trim())],
+        messages: [
+          ...room.messages,
+          RoomMessage(_nextId(), text.trim(), author: '我'),
+        ],
       ),
     );
     return true;
