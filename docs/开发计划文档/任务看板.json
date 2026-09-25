@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T10:27:25+08:00",
+  "updatedAt": "2026-09-25T11:00:59+08:00",
   "integrationBranch": "codex/init-project",
   "claimPolicy": {
     "singleOwner": true,
@@ -12,14 +12,14 @@
       "taskId": "P0-01",
       "title": "工程壳层",
       "dependencies": [],
-      "status": "已认领",
+      "status": "已完成",
       "ownerType": "human",
       "ownerId": "zhayinggang",
       "claimId": "claim-P0-01-c8151cf2",
       "claimedAt": "2026-09-25T10:27:25+08:00",
       "claimReleasedAt": null,
       "acceptance": ["建立 Flutter Android 工程边界", "基础测试可运行", "不修改原型"],
-      "handoff": null,
+      "handoff": "docs/codex/task/P0-01-engineering-shell/P0-01-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
