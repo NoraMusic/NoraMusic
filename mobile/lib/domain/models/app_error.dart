@@ -26,6 +26,11 @@ abstract final class ErrorCodes {
   static const noActiveSource = 'NoActiveSource';
   static const sourcePlatformUnsupported = 'SourcePlatformUnsupported';
   static const sourceQualityUnsupported = 'SourceQualityUnsupported';
+  static const sourceInitFailed = 'SourceInitFailed';
+  static const sourceTimeout = 'SourceTimeout';
+  static const sourceCrashed = 'SourceCrashed';
+  static const sourceImportRejected = 'SourceImportRejected';
+  static const sourceQuotaExceeded = 'SourceQuotaExceeded';
   static const metadataIncomplete = 'MetadataIncomplete';
   static const metadataIncompatible = 'MetadataIncompatible';
   static const trackNotFound = 'TrackNotFound';
@@ -42,6 +47,17 @@ final class CatalogException implements Exception {
 
   @override
   String toString() => 'CatalogException(${error.code}: ${error.message})';
+}
+
+/// 音源导入、激活与运行时失败。导入被拒绝不是"导入了一个坏脚本"，
+/// 激活失败必须保留导入记录，运行时崩溃必须递增代次。
+final class SourceException implements Exception {
+  const SourceException(this.error);
+
+  final AppError error;
+
+  @override
+  String toString() => 'SourceException(${error.code}: ${error.message})';
 }
 
 @freezed

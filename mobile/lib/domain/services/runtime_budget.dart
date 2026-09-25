@@ -1,0 +1,197 @@
+import 'dart:math' as math;
+
+/// 单调时钟。
+///
+/// 运行预算必须用单调计时：`RequestScope` 的 `DateTime` deadline 只用于
+/// 显示和日志，系统校时不能延长或缩短脚本的运行预算。
+abstract interface class MonotonicClock {
+  Duration now();
+}
+
+/// 测试与受控验证用的可调单调时钟。
+final class ManualMonotonicClock implements MonotonicClock {
+  ManualMonotonicClock([this.elapsed = Duration.zero]);
+
+  Duration elapsed;
+
+  @override
+  Duration now() => elapsed;
+
+  void advance(Duration duration) {
+    if (duration.isNegative) {
+      throw FormatException('A monotonic clock must not go backwards');
+    }
+    elapsed += duration;
+  }
+}
+
+/// 一次运行时操作的单调截止点。
+///
+/// 跨进程桥只传 [remainingBudgetMs]，原生侧收到后建立自己的单调截止点，
+/// 不回传绝对时间戳。
+final class RuntimeDeadline {
+  RuntimeDeadline({
+    required MonotonicClock clock,
+    required Duration budget,
+    Duration? startedAt,
+  }) : _clock = clock,
+       _budget = budget,
+       _startedAt = startedAt ?? clock.now() {
+    if (budget.isNegative) {
+      throw FormatException('Runtime budget must not be negative');
+    }
+  }
+
+  final MonotonicClock _clock;
+  final Duration _budget;
+  final Duration _startedAt;
+
+  Duration get budget => _budget;
+
+  Duration get elapsed {
+    final delta = _clock.now() - _startedAt;
+    return delta.isNegative ? Duration.zero : delta;
+  }
+
+  Duration get remaining {
+    final left = _budget - elapsed;
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// 桥承载的剩余预算，最小为 0，永不为负。
+  int get remainingBudgetMs => remaining.inMilliseconds;
+
+  bool get isExpired => remaining == Duration.zero;
+}
+
+/// 运行时预算固定值。
+///
+/// `Future.timeout` 只停止 Dart 侧等待，不能结束 JS 执行；超时后必须由
+/// 独立 watchdog 回收运行进程，这一层只负责判定预算是否耗尽。
+abstract final class RuntimeBudget {
+  /// 激活握手预算。
+  static const Duration handshake = Duration(seconds: 10);
+
+  /// musicUrl 宿主 deadline。
+  static const Duration musicUrlHost = Duration(seconds: 20);
+
+  /// 脚本内子 HTTP 请求默认超时。
+  static const Duration subHttpDefault = Duration(seconds: 13);
+
+  /// 脚本可声明的子 HTTP 超时上限，仍会被裁到宿主剩余预算。
+  static const Duration subHttpScriptMax = Duration(seconds: 60);
+
+  /// 脚本未声明时取默认值；声明值先裁到 [subHttpScriptMax]，
+  /// 再裁到宿主剩余预算，取三者最小值。
+  static Duration resolveSubHttpTimeout({
+    Duration? scriptRequested,
+    required Duration remainingHostBudget,
+  }) {
+    if (remainingHostBudget.isNegative) {
+      throw FormatException('Remaining host budget must not be negative');
+    }
+    final requested = scriptRequested ?? subHttpDefault;
+    if (requested.isNegative) {
+      throw FormatException('Script timeout must not be negative');
+    }
+    final cappedByScript = requested > subHttpScriptMax
+        ? subHttpScriptMax
+        : requested;
+    final capped = cappedByScript > remainingHostBudget
+        ? remainingHostBudget
+        : cappedByScript;
+    return capped.isNegative ? Duration.zero : capped;
+  }
+
+  /// 一次 musicUrl 请求可用的宿主预算。
+  static RuntimeDeadline startMusicUrl(
+    MonotonicClock clock, {
+    Duration budget = musicUrlHost,
+  }) => RuntimeDeadline(clock: clock, budget: budget);
+
+  /// 一次激活握手可用的预算。
+  static RuntimeDeadline startHandshake(
+    MonotonicClock clock, {
+    Duration budget = handshake,
+  }) => RuntimeDeadline(clock: clock, budget: budget);
+}
+
+/// 运行时资源限额。绑定库不支持某项限制时必须验证替代方案并记录，
+/// 不能写了配置就认为已生效。
+abstract final class RuntimeLimits {
+  static const int jsHeapBytes = 64 * 1024 * 1024;
+  static const int jsStackBytes = 1 * 1024 * 1024;
+  static const int maxInFlightHttp = 4;
+  static const int maxResponseBodyBytes = 8 * 1024 * 1024;
+  static const int maxActiveTimers = 64;
+
+  /// 宿主解析并发：当前播放项优先于预加载。
+  static const int maxHostResolutions = 2;
+
+  /// 事件帧上限；大脚本走只读文件描述符或分块传输，不塞进单次 Binder 消息。
+  static const int maxEventFrameBytes = 256 * 1024;
+
+  /// 脚本导入字节上限，与 `SourceScriptValidator.maxScriptBytes` 一致。
+  static const int maxScriptBytes = 9000000;
+}
+
+/// 在途资源计数闸门。
+///
+/// 只判定"还能不能再发一个"，不实现真实网络；HTTP 与宿主解析分表计数，
+/// 避免 HTTP 回调误占播放解析额度。
+final class RuntimeConcurrencyGate {
+  RuntimeConcurrencyGate({
+    this.maxInFlightHttp = RuntimeLimits.maxInFlightHttp,
+    this.maxHostResolutions = RuntimeLimits.maxHostResolutions,
+    this.maxActiveTimers = RuntimeLimits.maxActiveTimers,
+  }) {
+    if (maxInFlightHttp < 1 || maxHostResolutions < 1 || maxActiveTimers < 1) {
+      throw FormatException('Concurrency limits must be positive');
+    }
+  }
+
+  final int maxInFlightHttp;
+  final int maxHostResolutions;
+  final int maxActiveTimers;
+
+  final Set<String> _http = {};
+  final Set<String> _resolutions = {};
+  int _timers = 0;
+
+  int get inFlightHttp => _http.length;
+  int get activeResolutions => _resolutions.length;
+  int get activeTimers => _timers;
+
+  bool tryAcquireHttp(String requestId) {
+    if (_http.contains(requestId)) return true;
+    if (_http.length >= maxInFlightHttp) return false;
+    _http.add(requestId);
+    return true;
+  }
+
+  void releaseHttp(String requestId) => _http.remove(requestId);
+
+  bool tryAcquireResolution(String requestId) {
+    if (_resolutions.contains(requestId)) return true;
+    if (_resolutions.length >= maxHostResolutions) return false;
+    _resolutions.add(requestId);
+    return true;
+  }
+
+  void releaseResolution(String requestId) => _resolutions.remove(requestId);
+
+  bool tryAcquireTimer() {
+    if (_timers >= maxActiveTimers) return false;
+    _timers++;
+    return true;
+  }
+
+  void releaseTimer() => _timers = math.max(0, _timers - 1);
+
+  /// 代次失效或进程回收时清空全部在途计数。
+  void reset() {
+    _http.clear();
+    _resolutions.clear();
+    _timers = 0;
+  }
+}
