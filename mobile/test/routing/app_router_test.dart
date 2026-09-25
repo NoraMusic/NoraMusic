@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/routing/route_ids.dart';
 
 void main() {
   Future<GoRouter> mount(WidgetTester tester, String location) async {
     final router = AppRouter.create(initialLocation: location);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp.router(
+          theme: NoraTheme.light,
+          routerConfig: router,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     return router;
   }
@@ -72,7 +81,11 @@ void main() {
     for (final entry in destinations.entries) {
       final router = await mount(tester, entry.key);
       if (entry.value == 'discover') {
-        expect(find.text('暂无内容'), findsOneWidget, reason: entry.key);
+        expect(
+          find.byKey(const ValueKey('route-discover')),
+          findsOneWidget,
+          reason: entry.key,
+        );
       } else {
         expect(
           find.byKey(ValueKey('route-${entry.value}')),
@@ -109,7 +122,7 @@ void main() {
         findsOneWidget,
         reason: location,
       );
-      expect(find.text('暂无内容'), findsNothing, reason: location);
+      expect(find.byKey(const ValueKey('route-discover')), findsNothing, reason: location);
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
     }
@@ -134,7 +147,7 @@ void main() {
     expect(find.byKey(const ValueKey('route-artist')), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
 
     await tester.tap(find.text('音乐库').last);
     await tester.pumpAndSettle();
@@ -174,7 +187,7 @@ void main() {
     final router = await mount(tester, '/discover');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     expect(find.byKey(const ValueKey('route-error')), findsNothing);
     router.dispose();
   });
@@ -185,7 +198,7 @@ void main() {
     var router = await mount(tester, RouteIds.artist('kw', 'artist-42'));
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     router.dispose();
 
@@ -199,7 +212,7 @@ void main() {
     router = await mount(tester, '/not-a-page');
     await tester.tap(find.widgetWithText(FilledButton, '返回'));
     await tester.pumpAndSettle();
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     router.dispose();
   });
 
@@ -209,14 +222,14 @@ void main() {
     var router = await mount(tester, RouteIds.artist('kw', 'artist-42'));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     router.dispose();
 
     router = await mount(tester, '/not-a-page');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('暂无内容'), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
     router.dispose();
   });
 }

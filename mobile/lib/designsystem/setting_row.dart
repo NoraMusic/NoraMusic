@@ -19,7 +19,7 @@ class SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final colors = NoraThemeExtension.of(context);
     final text = Theme.of(context).textTheme;
     final unavailable = unavailableReason != null;
     return InkWell(
@@ -40,7 +40,7 @@ class SettingRow extends StatelessWidget {
                     title,
                     style: text.bodyLarge?.copyWith(
                       color: unavailable
-                          ? colors.textDisabled
+                          ? colors.textSecondary
                           : colors.textPrimary,
                     ),
                   ),

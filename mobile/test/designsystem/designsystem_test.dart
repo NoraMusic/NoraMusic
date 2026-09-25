@@ -26,7 +26,10 @@ void main() {
     );
     final context = tester.element(find.text('theme'));
     expect(Theme.of(context).brightness, Brightness.light);
-    expect(NoraColors.of(context).accent, NoraTheme.light.colorScheme.primary);
+    expect(
+      NoraThemeExtension.of(context).accent,
+      NoraColors.accentLight,
+    );
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
@@ -36,8 +39,8 @@ void main() {
       Brightness.dark,
     );
     expect(
-      NoraColors.of(tester.element(find.text('theme'))).accent,
-      NoraTheme.dark.colorScheme.primary,
+      NoraThemeExtension.of(tester.element(find.text('theme'))).accent,
+      NoraColors.accentDark,
     );
   });
 
