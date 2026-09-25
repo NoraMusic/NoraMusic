@@ -19,6 +19,10 @@ enum AppErrorKind {
 abstract final class ErrorCodes {
   static const catalogUnsupported = 'CatalogUnsupported';
   static const catalogUnavailable = 'CatalogUnavailable';
+  static const catalogSchemaChanged = 'CatalogSchemaChanged';
+  static const paginationStalled = 'PaginationStalled';
+  static const accessRestricted = 'AccessRestricted';
+  static const captchaRequired = 'CaptchaRequired';
   static const noActiveSource = 'NoActiveSource';
   static const sourcePlatformUnsupported = 'SourcePlatformUnsupported';
   static const sourceQualityUnsupported = 'SourceQualityUnsupported';
@@ -27,6 +31,17 @@ abstract final class ErrorCodes {
   static const trackNotFound = 'TrackNotFound';
   static const resourceUnavailable = 'ResourceUnavailable';
   static const rateLimited = 'RateLimited';
+}
+
+/// 目录层结构化失败。失败必须能区分“未接入”“平台故障”“协议变化”
+/// “明确不存在”，适配器不能把异常吞成空列表。
+final class CatalogException implements Exception {
+  const CatalogException(this.error);
+
+  final AppError error;
+
+  @override
+  String toString() => 'CatalogException(${error.code}: ${error.message})';
 }
 
 @freezed

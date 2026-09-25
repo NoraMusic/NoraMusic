@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T22:15:27+08:00",
+  "updatedAt": "2026-09-25T22:58:00+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -356,7 +356,7 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "已认领",
+      "status": "待评审",
       "ownerType": "ai",
       "ownerId": "codex:P1-02-platform-strategy-registry",
       "claimId": "claim-P1-02-9c966803",
@@ -368,7 +368,7 @@
         "kw 分页规则",
         "unsupported 状态"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P1-02-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
