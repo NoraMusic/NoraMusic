@@ -14,6 +14,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        // LxHttpBridge 用 BuildConfig.DEBUG 收紧明文 localhost 例外，仅 debug 放开。
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "top.mynora.noramusic"
         // You can update the following values to match your application needs.
@@ -43,4 +48,11 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // LX 脚本运行时：QuickJS 绑定（锁定 3.2.3，含 arm64-v8a/armeabi-v7a/x86/x86_64）。
+    implementation("wang.harlon.quickjs:wrapper-android:3.2.3")
+    // Pigeon 生成的 FlutterApi 使用 suspend 函数，需要协程运行时。
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

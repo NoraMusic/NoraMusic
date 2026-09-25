@@ -1,8 +1,11 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/infrastructure/persistence/app_database.dart';
+import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/routing/route_ids.dart';
 
@@ -11,6 +14,13 @@ void main() {
     final router = AppRouter.create(initialLocation: location);
     await tester.pumpWidget(
       ProviderScope(
+        // 音源管理页会引导读取脚本记录；用内存库替换，避免依赖 path_provider
+        // 且让首帧加载立即完成，pumpAndSettle 不会卡在不确定进度指示器上。
+        overrides: [
+          appDatabaseProvider.overrideWithValue(
+            AppDatabase.forTesting(NativeDatabase.memory()),
+          ),
+        ],
         child: MaterialApp.router(
           theme: NoraTheme.light,
           routerConfig: router,

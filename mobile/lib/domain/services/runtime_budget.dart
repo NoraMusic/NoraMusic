@@ -25,6 +25,16 @@ final class ManualMonotonicClock implements MonotonicClock {
   }
 }
 
+/// 生产用单调时钟，基于 [Stopwatch]，不受系统校时影响。
+final class StopwatchMonotonicClock implements MonotonicClock {
+  StopwatchMonotonicClock() : _stopwatch = Stopwatch()..start();
+
+  final Stopwatch _stopwatch;
+
+  @override
+  Duration now() => _stopwatch.elapsed;
+}
+
 /// 一次运行时操作的单调截止点。
 ///
 /// 跨进程桥只传 [remainingBudgetMs]，原生侧收到后建立自己的单调截止点，

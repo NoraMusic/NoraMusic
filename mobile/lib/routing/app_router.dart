@@ -12,6 +12,7 @@ import 'package:noramusic/features/playlist/presentation/playlist_detail_page.da
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
+import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
@@ -237,7 +238,13 @@ class AppRouter {
                       '导航设置',
                       '/settings',
                     ),
-                    _page('sources', 'sources', '音源管理', '/settings'),
+                    _page(
+                      'sources',
+                      'sources',
+                      '音源管理',
+                      '/settings',
+                      builder: (_, _) => const SourcesPage(),
+                    ),
                     _page('lx-sync', 'lxSync', 'LX 同步', '/settings'),
                     _page('storage', 'storage', '存储', '/settings'),
                     _page('directories', 'directories', '目录监听', '/settings'),
