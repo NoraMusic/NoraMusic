@@ -231,8 +231,9 @@ class ShareCreatePage extends ConsumerWidget {
                   title: '需要云服务器',
                   message: '分享通过你配置的自建云服务器创建。请先连接云服务器。',
                 ).then((ok) {
-                  if (ok == true && context.mounted)
+                  if (ok == true && context.mounted) {
                     context.push('/account/server');
+                  }
                 });
               }
             },
@@ -501,12 +502,13 @@ class SongInfoPage extends ConsumerWidget {
       ...p.queue,
       if (p.currentTrack != null) p.currentTrack!,
     ].where((x) => x.id == trackKey).firstOrNull;
-    if (t == null)
+    if (t == null) {
       return SubPageScaffold(
         title: '歌曲信息',
         backFallback: '/discover',
         child: const Center(child: Text('未找到该歌曲\n可能已不在当前队列中')),
       );
+    }
     final ext = NoraThemeExtension.of(context);
     return SubPageScaffold(
       title: '歌曲信息',

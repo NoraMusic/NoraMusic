@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 仅 debug：放开明文流量，使 LxHttpBridge 的 localhost/10.0.2.2 测试例外可用。
+         release 不含本覆盖，明文 HTTP 仍被系统与桥策略双重拒绝。 -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

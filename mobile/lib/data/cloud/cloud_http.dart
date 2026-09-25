@@ -1,0 +1,123 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// 云服务 HTTP 传输抽象。一起听 / 账号使用独立传输实例，
+/// 与平台策略、LX 脚本的网络栈隔离（AGENTS.md 凭据隔离要求）。
+abstract interface class CloudHttpTransport {
+  Future<CloudHttpResponse> send(
+    Uri url, {
+    required String method,
+    Map<String, String> headers = const {},
+    Object? jsonBody,
+    Duration timeout = const Duration(seconds: 15),
+  });
+
+  void close();
+}
+
+class CloudHttpResponse {
+  const CloudHttpResponse(this.statusCode, this.body);
+
+  final int statusCode;
+  final String body;
+
+  Map<String, dynamic> jsonMap() {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Cloud response is not an object');
+    }
+    return decoded;
+  }
+}
+
+/// 传输层失败（DNS、连接、超时）。retryable 恒为 true，
+/// 与服务端返回的业务错误（CloudHttpException）区分。
+class CloudTransportException implements Exception {
+  const CloudTransportException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'CloudTransportException($message)';
+}
+
+/// 服务端返回的非 2xx 响应，携带统一错误信封里的 code。
+class CloudHttpException implements Exception {
+  const CloudHttpException({
+    required this.status,
+    required this.code,
+    this.retryable = false,
+    this.requestId,
+  });
+
+  final int status;
+  final String code;
+  final bool retryable;
+  final String? requestId;
+
+  @override
+  String toString() => 'CloudHttpException($status $code)';
+}
+
+class IoCloudHttpTransport implements CloudHttpTransport {
+  IoCloudHttpTransport({HttpClient? client})
+    : _client = client ?? HttpClient();
+
+  final HttpClient _client;
+
+  @override
+  Future<CloudHttpResponse> send(
+    Uri url, {
+    required String method,
+    Map<String, String> headers = const {},
+    Object? jsonBody,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final request = await _client
+        .openUrl(method, url)
+        .timeout(timeout, onTimeout: () {
+          throw const CloudTransportException('连接云服务器超时');
+        });
+    headers.forEach(request.headers.set);
+    if (jsonBody != null) {
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode(jsonBody)));
+    }
+    final response = await request.close().timeout(
+      timeout,
+      onTimeout: () => throw const CloudTransportException('云服务器响应超时'),
+    );
+    final body = await response
+        .transform(utf8.decoder)
+        .join()
+        .timeout(timeout, onTimeout: () {
+          response.detachSocket().then((socket) => socket.destroy());
+          throw const CloudTransportException('云服务器响应读取超时');
+        });
+    return CloudHttpResponse(response.statusCode, body);
+  }
+
+  @override
+  void close() => _client.close(force: true);
+}
+
+/// 解析统一错误信封 `{"error":{"code","message","retryable","requestId"}}`；
+/// 非 JSON 或结构不符时退化为 TRANSPORT_ERROR。
+CloudHttpException cloudHttpException(int status, String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic> && decoded['error'] is Map) {
+      final error = Map<String, dynamic>.from(decoded['error'] as Map);
+      return CloudHttpException(
+        status: status,
+        code: error['code']?.toString() ?? 'UNKNOWN',
+        retryable: error['retryable'] == true,
+        requestId: error['requestId']?.toString(),
+      );
+    }
+  } on FormatException {
+    // 非 JSON 错误体，按传输错误处理。
+  }
+  return CloudHttpException(status: status, code: 'TRANSPORT_ERROR');
+}

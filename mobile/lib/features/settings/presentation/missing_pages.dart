@@ -56,11 +56,12 @@ class _LxSyncPageState extends State<LxSyncPage> {
                           await Future<void>.delayed(
                             const Duration(milliseconds: 500),
                           );
-                          if (mounted)
+                          if (mounted) {
                             setState(() {
                               busy = false;
                               connected = true;
                             });
+                          }
                         },
                   child: Text(busy ? '连接中…' : '连接'),
                 ),
