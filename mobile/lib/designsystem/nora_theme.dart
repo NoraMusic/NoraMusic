@@ -1,5 +1,67 @@
 import 'package:flutter/material.dart';
 
+/// NoraMusic design tokens matching the prototype visual style.
+abstract final class NoraColors {
+  // Background gradient
+  static const bgGradientLight = [
+    Color(0xFFA8BEEE),
+    Color(0xFFCBE0F2),
+    Color(0xFFFFFFFF),
+  ];
+  static const bgGradientDark = [
+    Color(0xFF27396E),
+    Color(0xFF131B2C),
+    Color(0xFF0B0E13),
+  ];
+
+  // Surface colors
+  static const surfaceLight = Color(0xFFFFFFFF);
+  static const surfaceDark = Color(0x0AFFFFFF);
+  static const surfaceVariantLight = Color(0xFFEFF1F5);
+  static const surfaceVariantDark = Color(0x12FFFFFF);
+
+  // Border
+  static const borderLight = Color(0x0D000000);
+  static const borderDark = Color(0x0FFFFFFF);
+
+  // Text
+  static const textPrimaryLight = Color(0xFF1A2230);
+  static const textPrimaryDark = Color(0xFFE8ECF1);
+  static const textSecondaryLight = Color(0xFF5B6575);
+  static const textSecondaryDark = Color(0xFF8A94A6);
+
+  // Accent gradient
+  static const accentLight = Color(0xFF2563EB);
+  static const accentDark = Color(0xFF3B82F6);
+  static const accentSecondaryLight = Color(0xFF0891B2);
+  static const accentSecondaryDark = Color(0xFF22D3EE);
+
+  // Semantic
+  static const success = Color(0xFF34D399);
+  static const warning = Color(0xFFFBBF24);
+  static const error = Color(0xFFF87171);
+
+  // Medal colors
+  static const medalGold = [Color(0xFFF6C453), Color(0xFFE8940A)];
+  static const medalSilver = [Color(0xFFD7DEE8), Color(0xFF96A3B5)];
+  static const medalBronze = [Color(0xFFE0A377), Color(0xFFB06A3B)];
+
+  // Favorite pink
+  static const favPink = Color(0xFFF43F5E);
+
+  // Floating bars (mini player / bottom nav)
+  static const glassLight = Color(0xE6FFFFFF);
+  static const glassDark = Color(0xE612161D);
+
+  static List<BoxShadow> get cardShadow => [
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.08),
+      blurRadius: 24,
+      offset: const Offset(0, 8),
+    ),
+  ];
+}
+
 abstract final class NoraSpacing {
   static const double s4 = 4;
   static const double s8 = 8;
@@ -11,159 +73,159 @@ abstract final class NoraSpacing {
 }
 
 abstract final class NoraRadii {
-  static const small = BorderRadius.all(Radius.circular(4));
-  static const item = BorderRadius.all(Radius.circular(8));
-  static const overlay = BorderRadius.all(Radius.circular(16));
-}
-
-@immutable
-class NoraColors extends ThemeExtension<NoraColors> {
-  const NoraColors({
-    required this.background,
-    required this.surface,
-    required this.surfaceVariant,
-    required this.textPrimary,
-    required this.textSecondary,
-    required this.textDisabled,
-    required this.accent,
-    required this.accentContainer,
-    required this.success,
-    required this.warning,
-    required this.error,
-    required this.onError,
-    required this.divider,
-    required this.scrim,
-  });
-
-  final Color background;
-  final Color surface;
-  final Color surfaceVariant;
-  final Color textPrimary;
-  final Color textSecondary;
-  final Color textDisabled;
-  final Color accent;
-  final Color accentContainer;
-  final Color success;
-  final Color warning;
-  final Color error;
-  final Color onError;
-  final Color divider;
-  final Color scrim;
-
-  static NoraColors of(BuildContext context) =>
-      Theme.of(context).extension<NoraColors>()!;
-
-  @override
-  NoraColors copyWith({
-    Color? background,
-    Color? surface,
-    Color? surfaceVariant,
-    Color? textPrimary,
-    Color? textSecondary,
-    Color? textDisabled,
-    Color? accent,
-    Color? accentContainer,
-    Color? success,
-    Color? warning,
-    Color? error,
-    Color? onError,
-    Color? divider,
-    Color? scrim,
-  }) => NoraColors(
-    background: background ?? this.background,
-    surface: surface ?? this.surface,
-    surfaceVariant: surfaceVariant ?? this.surfaceVariant,
-    textPrimary: textPrimary ?? this.textPrimary,
-    textSecondary: textSecondary ?? this.textSecondary,
-    textDisabled: textDisabled ?? this.textDisabled,
-    accent: accent ?? this.accent,
-    accentContainer: accentContainer ?? this.accentContainer,
-    success: success ?? this.success,
-    warning: warning ?? this.warning,
-    error: error ?? this.error,
-    onError: onError ?? this.onError,
-    divider: divider ?? this.divider,
-    scrim: scrim ?? this.scrim,
-  );
-
-  @override
-  NoraColors lerp(ThemeExtension<NoraColors>? other, double t) {
-    if (other is! NoraColors) return this;
-    return NoraColors(
-      background: Color.lerp(background, other.background, t)!,
-      surface: Color.lerp(surface, other.surface, t)!,
-      surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
-      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
-      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
-      textDisabled: Color.lerp(textDisabled, other.textDisabled, t)!,
-      accent: Color.lerp(accent, other.accent, t)!,
-      accentContainer: Color.lerp(accentContainer, other.accentContainer, t)!,
-      success: Color.lerp(success, other.success, t)!,
-      warning: Color.lerp(warning, other.warning, t)!,
-      error: Color.lerp(error, other.error, t)!,
-      onError: Color.lerp(onError, other.onError, t)!,
-      divider: Color.lerp(divider, other.divider, t)!,
-      scrim: Color.lerp(scrim, other.scrim, t)!,
-    );
-  }
+  static const small = BorderRadius.all(Radius.circular(8));
+  static const medium = BorderRadius.all(Radius.circular(16));
+  static const large = BorderRadius.all(Radius.circular(22));
+  static const full = BorderRadius.all(Radius.circular(999));
 }
 
 abstract final class NoraTheme {
-  static final light = _build(Brightness.light);
-  static final dark = _build(Brightness.dark);
+  static ThemeData get light => _build(Brightness.light);
+  static ThemeData get dark => _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
+    final isDark = brightness == Brightness.dark;
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF14737B),
+      seedColor: isDark ? NoraColors.accentDark : NoraColors.accentLight,
       brightness: brightness,
-      surface: dark ? const Color(0xFF171D1D) : const Color(0xFFF7F8F6),
-      error: dark ? const Color(0xFFFFB4AB) : const Color(0xFFBA1A1A),
     );
-    final colors = NoraColors(
-      background: scheme.surface,
-      surface: dark ? const Color(0xFF232B2A) : Colors.white,
-      surfaceVariant: dark ? const Color(0xFF303936) : const Color(0xFFEBEFEC),
-      textPrimary: scheme.onSurface,
-      textSecondary: dark ? const Color(0xFFB5C4BE) : const Color(0xFF4B5B55),
-      textDisabled: dark ? const Color(0xFF899791) : const Color(0xFF68766F),
-      accent: scheme.primary,
-      accentContainer: scheme.primaryContainer,
-      success: dark ? const Color(0xFF81D6AA) : const Color(0xFF146B3C),
-      warning: dark ? const Color(0xFFFFD27B) : const Color(0xFF805500),
-      error: scheme.error,
-      onError: scheme.onError,
-      divider: scheme.outlineVariant,
-      scrim: scheme.scrim,
-    );
+
     return ThemeData(
       useMaterial3: true,
-      colorScheme: scheme,
-      scaffoldBackgroundColor: colors.background,
-      extensions: [colors],
+      brightness: brightness,
+      colorScheme: scheme.copyWith(
+        surface: isDark ? NoraColors.surfaceDark : NoraColors.surfaceLight,
+        onSurface: isDark
+            ? NoraColors.textPrimaryDark
+            : NoraColors.textPrimaryLight,
+      ),
+      scaffoldBackgroundColor: isDark
+          ? NoraColors.bgGradientDark[0]
+          : NoraColors.bgGradientLight[0],
+      extensions: [
+        NoraThemeExtension(
+          backgroundGradient: isDark
+              ? NoraColors.bgGradientDark
+              : NoraColors.bgGradientLight,
+          surface: isDark ? NoraColors.surfaceDark : NoraColors.surfaceLight,
+          surfaceVariant: isDark
+              ? NoraColors.surfaceVariantDark
+              : NoraColors.surfaceVariantLight,
+          border: isDark ? NoraColors.borderDark : NoraColors.borderLight,
+          textPrimary: isDark
+              ? NoraColors.textPrimaryDark
+              : NoraColors.textPrimaryLight,
+          textSecondary: isDark
+              ? NoraColors.textSecondaryDark
+              : NoraColors.textSecondaryLight,
+          accent: isDark ? NoraColors.accentDark : NoraColors.accentLight,
+          accentSecondary: isDark
+              ? NoraColors.accentSecondaryDark
+              : NoraColors.accentSecondaryLight,
+          success: NoraColors.success,
+          warning: NoraColors.warning,
+          error: NoraColors.error,
+        ),
+      ],
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.background,
-        foregroundColor: colors.textPrimary,
-        surfaceTintColor: Colors.transparent,
-      ),
-      dividerTheme: DividerThemeData(color: colors.divider, thickness: 1),
-      cardTheme: CardThemeData(
-        color: colors.surface,
+        backgroundColor: Colors.transparent,
+        foregroundColor: isDark
+            ? NoraColors.textPrimaryDark
+            : NoraColors.textPrimaryLight,
         elevation: 0,
-        shape: const RoundedRectangleBorder(borderRadius: NoraRadii.item),
+        scrolledUnderElevation: 0,
       ),
-      dialogTheme: const DialogThemeData(
-        shape: RoundedRectangleBorder(borderRadius: NoraRadii.overlay),
+      cardTheme: CardThemeData(
+        color: isDark ? NoraColors.surfaceDark : NoraColors.surfaceLight,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(borderRadius: NoraRadii.medium),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
-          shape: const RoundedRectangleBorder(borderRadius: NoraRadii.item),
+          shape: const RoundedRectangleBorder(borderRadius: NoraRadii.medium),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
       ),
+    );
+  }
+}
+
+@immutable
+class NoraThemeExtension extends ThemeExtension<NoraThemeExtension> {
+  const NoraThemeExtension({
+    required this.backgroundGradient,
+    required this.surface,
+    required this.surfaceVariant,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.accent,
+    required this.accentSecondary,
+    required this.success,
+    required this.warning,
+    required this.error,
+  });
+
+  final List<Color> backgroundGradient;
+  final Color surface;
+  final Color surfaceVariant;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color accent;
+  final Color accentSecondary;
+  final Color success;
+  final Color warning;
+  final Color error;
+
+  static NoraThemeExtension of(BuildContext context) =>
+      Theme.of(context).extension<NoraThemeExtension>()!;
+
+  @override
+  NoraThemeExtension copyWith({
+    List<Color>? backgroundGradient,
+    Color? surface,
+    Color? surfaceVariant,
+    Color? border,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? accent,
+    Color? accentSecondary,
+    Color? success,
+    Color? warning,
+    Color? error,
+  }) => NoraThemeExtension(
+    backgroundGradient: backgroundGradient ?? this.backgroundGradient,
+    surface: surface ?? this.surface,
+    surfaceVariant: surfaceVariant ?? this.surfaceVariant,
+    border: border ?? this.border,
+    textPrimary: textPrimary ?? this.textPrimary,
+    textSecondary: textSecondary ?? this.textSecondary,
+    accent: accent ?? this.accent,
+    accentSecondary: accentSecondary ?? this.accentSecondary,
+    success: success ?? this.success,
+    warning: warning ?? this.warning,
+    error: error ?? this.error,
+  );
+
+  @override
+  NoraThemeExtension lerp(ThemeExtension<NoraThemeExtension>? other, double t) {
+    if (other is! NoraThemeExtension) return this;
+    return NoraThemeExtension(
+      backgroundGradient: t < 0.5 ? backgroundGradient : other.backgroundGradient,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      accentSecondary: Color.lerp(accentSecondary, other.accentSecondary, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      error: Color.lerp(error, other.error, t)!,
     );
   }
 }

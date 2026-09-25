@@ -24,14 +24,14 @@ class PlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final colors = NoraThemeExtension.of(context);
     final text = Theme.of(context).textTheme;
     final ownershipLabel = ownership == PlaylistOwnership.personal
         ? '我的歌单'
         : '公开歌单';
     return InkWell(
       onTap: onTap,
-      borderRadius: NoraRadii.item,
+      borderRadius: NoraRadii.small,
       child: Padding(
         padding: const EdgeInsets.all(NoraSpacing.s8),
         child: Row(

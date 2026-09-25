@@ -71,7 +71,7 @@ class LoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final colors = NoraThemeExtension.of(context);
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -114,7 +114,7 @@ class _StateContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraColors.of(context);
+    final colors = NoraThemeExtension.of(context);
     final text = Theme.of(context).textTheme;
     return Center(
       child: SingleChildScrollView(
