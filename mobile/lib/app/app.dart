@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
-import 'package:noramusic/features/discover/presentation/discover_page.dart';
+import 'package:noramusic/routing/app_router.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -23,6 +24,7 @@ class NoraMusicApp extends StatefulWidget {
 
 class _NoraMusicAppState extends State<NoraMusicApp> {
   AppContainer? _container;
+  GoRouter? _router;
 
   @override
   void initState() {
@@ -33,31 +35,50 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
   void _start() {
     try {
       _container = widget.createContainer();
+      _router = AppRouter.create();
     } catch (error, stack) {
       _container = null;
+      _router?.dispose();
+      _router = null;
       widget.onStartupError?.call(error, stack);
     }
   }
 
   void _retry() {
+    _router?.dispose();
+    _router = null;
     setState(_start);
+  }
+
+  @override
+  void dispose() {
+    _router?.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final container = _container;
-    return MaterialApp(
-      title: 'NoraMusic',
-      debugShowCheckedModeBanner: false,
-      theme: NoraTheme.light,
-      darkTheme: NoraTheme.dark,
-      themeMode: ThemeMode.system,
-      home: container == null
-          ? _StartupFailurePage(onRetry: _retry)
-          : ProviderScope(
-              overrides: [appContainerProvider.overrideWithValue(container)],
-              child: const DiscoverPage(),
-            ),
+    if (container == null) {
+      return MaterialApp(
+        title: 'NoraMusic',
+        debugShowCheckedModeBanner: false,
+        theme: NoraTheme.light,
+        darkTheme: NoraTheme.dark,
+        themeMode: ThemeMode.system,
+        home: _StartupFailurePage(onRetry: _retry),
+      );
+    }
+    return ProviderScope(
+      overrides: [appContainerProvider.overrideWithValue(container)],
+      child: MaterialApp.router(
+        title: 'NoraMusic',
+        debugShowCheckedModeBanner: false,
+        theme: NoraTheme.light,
+        darkTheme: NoraTheme.dark,
+        themeMode: ThemeMode.system,
+        routerConfig: _router!,
+      ),
     );
   }
 }

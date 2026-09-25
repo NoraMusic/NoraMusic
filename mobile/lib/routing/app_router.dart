@@ -1,0 +1,353 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:noramusic/features/discover/presentation/discover_page.dart';
+import 'package:noramusic/routing/route_ids.dart';
+import 'package:noramusic/routing/route_pages.dart';
+
+abstract final class AppRoutePaths {
+  static const discover = '/discover';
+  static const library = '/library';
+  static const together = '/together';
+  static const profile = '/profile';
+}
+
+enum _IdKind { catalog, playlist, server }
+
+class AppRouter {
+  const AppRouter._();
+
+  static GoRouter create({String initialLocation = AppRoutePaths.discover}) {
+    final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+    final discoverKey = GlobalKey<NavigatorState>(debugLabel: 'discover');
+    final libraryKey = GlobalKey<NavigatorState>(debugLabel: 'library');
+    final togetherKey = GlobalKey<NavigatorState>(debugLabel: 'together');
+    final profileKey = GlobalKey<NavigatorState>(debugLabel: 'profile');
+
+    return GoRouter(
+      navigatorKey: rootKey,
+      initialLocation: initialLocation,
+      onException: (_, _, router) => router.go('/route-error'),
+      routes: [
+        GoRoute(path: '/', redirect: (_, _) => AppRoutePaths.discover),
+        GoRoute(
+          path: '/route-error',
+          builder: (_, _) => const RouteErrorPage(
+            title: '页面不存在',
+            fallback: AppRoutePaths.discover,
+          ),
+        ),
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, navigationShell) => _TabShell(shell: navigationShell),
+          branches: [
+            StatefulShellBranch(
+              navigatorKey: discoverKey,
+              initialLocation: AppRoutePaths.discover,
+              routes: [
+                GoRoute(
+                  path: AppRoutePaths.discover,
+                  name: 'discover',
+                  builder: (_, _) => const DiscoverPage(),
+                ),
+                _page(
+                  '/search',
+                  'search',
+                  '搜索',
+                  AppRoutePaths.discover,
+                  validateSource: true,
+                ),
+                _page(
+                  '/artist/:artistId',
+                  'artist',
+                  '歌手',
+                  AppRoutePaths.discover,
+                  idParameter: 'artistId',
+                  idKind: _IdKind.catalog,
+                ),
+                _page(
+                  '/album/:albumId',
+                  'album',
+                  '专辑',
+                  AppRoutePaths.discover,
+                  idParameter: 'albumId',
+                  idKind: _IdKind.catalog,
+                ),
+                _page(
+                  '/playlist/:playlistId',
+                  'playlist',
+                  '歌单',
+                  AppRoutePaths.discover,
+                  idParameter: 'playlistId',
+                  idKind: _IdKind.playlist,
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              navigatorKey: libraryKey,
+              initialLocation: AppRoutePaths.library,
+              routes: [
+                _page(
+                  AppRoutePaths.library,
+                  'library',
+                  '音乐库',
+                  null,
+                  routes: [
+                    _page(
+                      'favorites',
+                      'favorites',
+                      '收藏',
+                      AppRoutePaths.library,
+                    ),
+                    _page(
+                      'playlists',
+                      'userPlaylists',
+                      '我的歌单',
+                      AppRoutePaths.library,
+                      routes: [
+                        _page(
+                          'import',
+                          'playlistImport',
+                          '导入歌单',
+                          '/library/playlists',
+                        ),
+                        _page(
+                          'refresh',
+                          'playlistRefresh',
+                          '刷新歌单',
+                          '/library/playlists',
+                        ),
+                      ],
+                    ),
+                    _page('local', 'localMusic', '本地音乐', AppRoutePaths.library),
+                    _page('recent', 'recent', '最近播放', AppRoutePaths.library),
+                    _page(
+                      'downloads',
+                      'downloads',
+                      '下载管理',
+                      AppRoutePaths.library,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              navigatorKey: togetherKey,
+              initialLocation: AppRoutePaths.together,
+              routes: [
+                _page(
+                  AppRoutePaths.together,
+                  'together',
+                  '一起听',
+                  null,
+                  routes: [
+                    _page(
+                      'create',
+                      'roomCreate',
+                      '创建房间',
+                      AppRoutePaths.together,
+                    ),
+                    _page('join', 'roomJoin', '加入房间', AppRoutePaths.together),
+                    _page(
+                      'recent',
+                      'recentRooms',
+                      '最近房间',
+                      AppRoutePaths.together,
+                    ),
+                    _roomRoute(),
+                  ],
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              navigatorKey: profileKey,
+              initialLocation: AppRoutePaths.profile,
+              routes: [
+                _page(AppRoutePaths.profile, 'profile', '我的', null),
+                _page(
+                  '/account',
+                  'account',
+                  '账号',
+                  AppRoutePaths.profile,
+                  routes: [
+                    _page('profile', 'accountProfile', '个人资料', '/account'),
+                    _page('server', 'accountServer', '云服务器', '/account'),
+                    _page('sync', 'accountSync', '云同步', '/account'),
+                  ],
+                ),
+                _page(
+                  '/settings',
+                  'settings',
+                  '设置',
+                  AppRoutePaths.profile,
+                  routes: [
+                    _page('search', 'settingsSearch', '设置搜索', '/settings'),
+                    _page(
+                      'navigation',
+                      'navigationSettings',
+                      '导航设置',
+                      '/settings',
+                    ),
+                    _page('sources', 'sources', '音源管理', '/settings'),
+                    _page('lx-sync', 'lxSync', 'LX 同步', '/settings'),
+                    _page('storage', 'storage', '存储', '/settings'),
+                    _page('directories', 'directories', '目录监听', '/settings'),
+                    _page('permissions', 'permissions', '系统权限', '/settings'),
+                    _page('maintenance', 'maintenance', '维护诊断', '/settings'),
+                    _page('update', 'update', '更新', '/settings'),
+                    _page('effects', 'effects', '音效', '/settings'),
+                    _page('output', 'output', '音频输出设备', '/settings'),
+                    _page(
+                      'floating-lyrics',
+                      'floatingLyrics',
+                      '悬浮歌词',
+                      '/settings',
+                    ),
+                    _page(
+                      'bluetooth-lyrics',
+                      'bluetoothLyrics',
+                      '蓝牙歌词',
+                      '/settings',
+                    ),
+                  ],
+                ),
+                _page(
+                  '/recognition',
+                  'recognition',
+                  '听歌识曲',
+                  AppRoutePaths.profile,
+                ),
+                _page(
+                  '/assistant',
+                  'assistant',
+                  'AI 助手',
+                  AppRoutePaths.profile,
+                  routes: [
+                    _page(
+                      'settings',
+                      'assistantSettings',
+                      'AI 设置',
+                      '/assistant',
+                    ),
+                    _page('tools', 'assistantTools', 'AI 工具设置', '/assistant'),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+        _page(
+          '/player',
+          'player',
+          '播放器',
+          AppRoutePaths.discover,
+          routes: [
+            _page('queue', 'playerQueue', '播放队列', '/player'),
+            _page('lyrics', 'playerLyrics', '歌词', '/player'),
+          ],
+        ),
+        _page('/drive-mode', 'driveMode', '驾驶模式', AppRoutePaths.discover),
+        _page(
+          '/song/:trackKey/info',
+          'songInfo',
+          '歌曲信息',
+          AppRoutePaths.discover,
+          idParameter: 'trackKey',
+          idKind: _IdKind.catalog,
+        ),
+        _page('/share/create', 'shareCreate', '创建分享', AppRoutePaths.discover),
+        _page(
+          '/share/:shareId',
+          'share',
+          '分享',
+          AppRoutePaths.discover,
+          idParameter: 'shareId',
+          idKind: _IdKind.server,
+        ),
+        _page('/cast', 'cast', '投屏', AppRoutePaths.discover),
+      ],
+    );
+  }
+
+  static GoRoute _page(
+    String path,
+    String name,
+    String title,
+    String? fallback, {
+    String? idParameter,
+    _IdKind? idKind,
+    bool validateSource = false,
+    List<RouteBase> routes = const [],
+  }) => GoRoute(
+    path: path,
+    name: name,
+    routes: routes,
+    builder: (_, state) {
+      final id = idParameter == null ? null : state.pathParameters[idParameter];
+      final validId = switch (idKind) {
+        _IdKind.catalog => RouteIds.validCatalogId(id),
+        _IdKind.playlist => RouteIds.validPlaylistId(id),
+        _IdKind.server => RouteIds.validServerId(id),
+        null => true,
+      };
+      if (!validId ||
+          (validateSource &&
+              !RouteIds.validSourceCode(state.uri.queryParameters['source']))) {
+        return RouteErrorPage(
+          title: '路由参数无效',
+          fallback: fallback ?? AppRoutePaths.discover,
+        );
+      }
+      return RoutePlaceholderPage(
+        name: name,
+        title: title,
+        stableId: id,
+        fallback: fallback,
+      );
+    },
+  );
+
+  static GoRoute _roomRoute() => GoRoute(
+    path: 'room/:roomId',
+    name: 'room',
+    builder: (_, state) =>
+        RouteIds.validServerId(state.pathParameters['roomId'])
+        ? RoomRoutePage(stableId: state.pathParameters['roomId'])
+        : const RouteErrorPage(
+            title: '路由参数无效',
+            fallback: AppRoutePaths.together,
+          ),
+    routes: [
+      _page(
+        'settings',
+        'roomSettings',
+        '房间设置',
+        AppRoutePaths.together,
+        idParameter: 'roomId',
+        idKind: _IdKind.server,
+      ),
+    ],
+  );
+}
+
+class _TabShell extends StatelessWidget {
+  const _TabShell({required this.shell});
+
+  final StatefulNavigationShell shell;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: shell,
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: shell.currentIndex,
+      onDestinationSelected: shell.goBranch,
+      destinations: const [
+        NavigationDestination(icon: Icon(Icons.explore_outlined), label: '发现'),
+        NavigationDestination(
+          icon: Icon(Icons.library_music_outlined),
+          label: '音乐库',
+        ),
+        NavigationDestination(icon: Icon(Icons.group_outlined), label: '一起听'),
+        NavigationDestination(icon: Icon(Icons.person_outline), label: '我的'),
+      ],
+    ),
+  );
+}
