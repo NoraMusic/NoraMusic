@@ -195,18 +195,20 @@ class AppRouter {
                   name: 'together',
                   builder: (_, _) => const TogetherPage(),
                   routes: [
-                    _page(
-                      'create',
-                      'roomCreate',
-                      '创建房间',
-                      AppRoutePaths.together,
+                    GoRoute(
+                      path: 'create',
+                      name: 'roomCreate',
+                      builder: (_, _) => const RoomCreatePage(),
                     ),
-                    _page('join', 'roomJoin', '加入房间', AppRoutePaths.together),
-                    _page(
-                      'recent',
-                      'recentRooms',
-                      '最近房间',
-                      AppRoutePaths.together,
+                    GoRoute(
+                      path: 'join',
+                      name: 'roomJoin',
+                      builder: (_, _) => const RoomJoinPage(),
+                    ),
+                    GoRoute(
+                      path: 'recent',
+                      name: 'recentRooms',
+                      builder: (_, _) => const RecentRoomsPage(),
                     ),
                     _roomRoute(),
                   ],
@@ -518,21 +520,28 @@ class AppRouter {
   static GoRoute _roomRoute() => GoRoute(
     path: 'room/:roomId',
     name: 'room',
-    builder: (_, state) =>
-        RouteIds.validServerId(state.pathParameters['roomId'])
-        ? RoomRoutePage(stableId: state.pathParameters['roomId'])
-        : const RouteErrorPage(
-            title: '路由参数无效',
-            fallback: AppRoutePaths.together,
-          ),
+    builder: (_, state) {
+      final roomId = state.pathParameters['roomId'];
+      return RouteIds.validServerId(roomId)
+          ? RoomRoutePage(stableId: roomId)
+          : const RouteErrorPage(
+              title: '路由参数无效',
+              fallback: AppRoutePaths.together,
+            );
+    },
     routes: [
-      _page(
-        'settings',
-        'roomSettings',
-        '房间设置',
-        AppRoutePaths.together,
-        idParameter: 'roomId',
-        idKind: _IdKind.server,
+      GoRoute(
+        path: 'settings',
+        name: 'roomSettings',
+        builder: (_, state) {
+          final roomId = state.pathParameters['roomId'];
+          return RouteIds.validServerId(roomId)
+              ? RoomSettingsPage(roomId: roomId!)
+              : const RouteErrorPage(
+                  title: '路由参数无效',
+                  fallback: AppRoutePaths.together,
+                );
+        },
       ),
     ],
   );
