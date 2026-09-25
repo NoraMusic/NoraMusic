@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T22:33:21+08:00",
+  "updatedAt": "2026-09-25T23:19:47+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -332,19 +332,35 @@
         "P0-05D",
         "P0-05E"
       ],
-      "status": "未开始",
+      "status": "已完成",
       "ownerType": null,
       "ownerId": null,
       "claimId": null,
       "claimedAt": null,
-      "claimReleasedAt": null,
+      "claimReleasedAt": "2026-09-25T23:19:47+08:00",
       "acceptance": [
         "48 个原型注册项映射",
         "50 条路由可达",
         "返回和状态完整"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P0-06-page-state-acceptance/P0-06-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P0-06-56419978",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "at": "2026-09-25T22:43:57+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-06-56419978",
+          "ownerType": "human",
+          "ownerId": "zhayinggang",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-25T23:19:47+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-01",

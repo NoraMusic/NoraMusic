@@ -838,7 +838,9 @@ class _BluetoothLyricsPageState extends State<BluetoothLyricsPage> {
 /// 音频输出设备页(/settings/output),参考原型 AudioOutputCompareScreen。
 /// 外接设备枚举与切换 P2 接入;对比试听分区保留为静态示意并标注演示。
 class OutputDevicesPage extends StatelessWidget {
-  const OutputDevicesPage({super.key});
+  const OutputDevicesPage({super.key, this.backFallback = '/settings'});
+
+  final String backFallback;
 
   static const _waveA = [42.0, 70.0, 55.0, 88.0, 64.0, 96.0, 58.0, 78.0, 50.0, 66.0];
   static const _waveB = [36.0, 62.0, 48.0, 80.0, 58.0, 90.0, 52.0, 70.0, 44.0, 60.0];
@@ -848,6 +850,7 @@ class OutputDevicesPage extends StatelessWidget {
     final ext = NoraThemeExtension.of(context);
     return SubPageScaffold(
       title: '输出设备',
+      backFallback: backFallback,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
