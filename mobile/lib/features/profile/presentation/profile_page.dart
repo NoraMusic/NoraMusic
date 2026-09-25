@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
+import 'package:noramusic/data/cloud/cloud_repository.dart';
 
 class ProfileNotifier extends Notifier<PageState<void>> {
   @override
@@ -42,11 +43,19 @@ class ProfilePage extends ConsumerWidget {
   }
 }
 
-class _ProfileContent extends StatelessWidget {
+class _ProfileContent extends ConsumerWidget {
   const _ProfileContent();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cloud = ref.watch(cloudRepositoryProvider);
+    return ListenableBuilder(
+      listenable: cloud,
+      builder: (context, _) => _buildContent(context, cloud),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, CloudRepository cloud) {
     final ext = NoraThemeExtension.of(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
@@ -62,7 +71,11 @@ class _ProfileContent extends StatelessWidget {
               borderRadius: NoraRadii.medium,
               border: Border.all(color: ext.border),
             ),
-            child: Icon(Icons.settings_outlined, color: ext.textPrimary, size: 20),
+            child: Icon(
+              Icons.settings_outlined,
+              color: ext.textPrimary,
+              size: 20,
+            ),
           ),
         ),
         // 账号卡
@@ -105,16 +118,18 @@ class _ProfileContent extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            '未登录',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: ext.textPrimary,
+                          Flexible(
+                            child: Text(
+                              cloud.account?['email'] as String? ?? '未登录',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: ext.textPrimary,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 7),
-                          const NoraBadge('即将支持'),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -146,8 +161,8 @@ class _ProfileContent extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: const Text(
-                    '登录',
+                  child: Text(
+                    cloud.loggedIn ? '账号' : '登录',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -235,7 +250,11 @@ class _ProfileContent extends StatelessWidget {
             ),
             FunctionGridItem(
               colors: const [Color(0xFF38BDF8), Color(0xFF2563EB)],
-              icon: const Icon(Icons.system_update, size: 19, color: Colors.white),
+              icon: const Icon(
+                Icons.system_update,
+                size: 19,
+                color: Colors.white,
+              ),
               label: '检查更新',
               onTap: () => context.push('/settings/update'),
             ),

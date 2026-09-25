@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -6,16 +7,33 @@ import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_manifest.dart';
+import 'package:noramusic/data/cloud/cloud_repository.dart';
+import 'package:noramusic/data/cloud/cloud_store.dart';
+import 'package:noramusic/data/services/third_party_repository.dart';
+
+import '../cloud/test_support.dart';
 
 void main() {
+  late CloudRepository cloud;
+  late ThirdPartyRepository thirdParty;
+  setUp(() async {
+    final secrets = MemorySecrets();
+    cloud = CloudRepository(CloudStore(NativeDatabase.memory()), secrets);
+    thirdParty = ThirdPartyRepository(secrets);
+    await cloud.ready;
+    await cloud.localPlaylists();
+    addTearDown(cloud.dispose);
+    addTearDown(thirdParty.dispose);
+  });
   Future<GoRouter> mount(WidgetTester tester, String location) async {
     final router = AppRouter.create(initialLocation: location);
     await tester.pumpWidget(
       ProviderScope(
-        child: MaterialApp.router(
-          theme: NoraTheme.light,
-          routerConfig: router,
-        ),
+        overrides: [
+          cloudRepositoryProvider.overrideWithValue(cloud),
+          thirdPartyProvider.overrideWithValue(thirdParty),
+        ],
+        child: MaterialApp.router(theme: NoraTheme.light, routerConfig: router),
       ),
     );
     await tester.pumpAndSettle();
@@ -92,7 +110,11 @@ void main() {
         findsOneWidget,
         reason: location,
       );
-      expect(find.byKey(const ValueKey('route-discover')), findsNothing, reason: location);
+      expect(
+        find.byKey(const ValueKey('route-discover')),
+        findsNothing,
+        reason: location,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
     }

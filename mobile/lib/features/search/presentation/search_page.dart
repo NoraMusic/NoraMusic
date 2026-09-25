@@ -15,7 +15,8 @@ import 'package:noramusic/routing/route_pages.dart';
 const _kSearchPageSize = 6;
 
 class SearchPage extends ConsumerStatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.initialQuery});
+  final String? initialQuery;
 
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
@@ -24,6 +25,18 @@ class SearchPage extends ConsumerStatefulWidget {
 class _SearchPageState extends ConsumerState<SearchPage> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    final query = widget.initialQuery;
+    if (query != null && query.trim().isNotEmpty) {
+      _controller.text = query.trim();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _search(query);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -127,9 +140,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (ok == true) {
       clearSearchHistory(ref);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('搜索历史已清空')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('搜索历史已清空')));
       }
     }
   }
@@ -183,15 +195,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final suggestions = MockDiscoverData.suggestions(query);
     return [
       const SizedBox(height: 8),
-      _SuggestRow(
-        label: '搜索 "$query"',
-        onTap: () => _search(query),
-      ),
+      _SuggestRow(label: '搜索 "$query"', onTap: () => _search(query)),
       for (final s in suggestions)
-        _SuggestRow(
-          label: s,
-          onTap: () => _search(s.split(' - ').first),
-        ),
+        _SuggestRow(label: s, onTap: () => _search(s.split(' - ').first)),
     ];
   }
 
@@ -205,9 +211,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       _SegmentControl(
         index: const ['song', 'pl', 'artist'].indexOf(segment),
         onChanged: (i) {
-          ref.read(searchSegmentProvider.notifier).set(
-                ['song', 'pl', 'artist'][i],
-              );
+          ref
+              .read(searchSegmentProvider.notifier)
+              .set(['song', 'pl', 'artist'][i]);
           ref.read(searchPageProvider.notifier).set(1);
         },
       ),
@@ -218,10 +224,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       final list = MockDiscoverData.searchTracks(q, source: source);
       final show = list.take(page * _kSearchPageSize).toList();
       if (show.isEmpty) {
-        out.add(_EmptyResult(
-          title: '未找到「$q」相关单曲',
-          subtitle: '试试切换搜索框内的音源',
-        ));
+        out.add(_EmptyResult(title: '未找到「$q」相关单曲', subtitle: '试试切换搜索框内的音源'));
       } else {
         for (final track in show) {
           out.add(
@@ -251,10 +254,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     } else if (segment == 'pl') {
       final pls = MockDiscoverData.searchPlaylists(q, source: source);
       if (pls.isEmpty) {
-        out.add(_EmptyResult(
-          title: '未找到「$q」相关歌单',
-          subtitle: '试试切换搜索框内的音源',
-        ));
+        out.add(_EmptyResult(title: '未找到「$q」相关歌单', subtitle: '试试切换搜索框内的音源'));
       } else {
         out.add(const SizedBox(height: 10));
         out.add(
@@ -300,9 +300,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   void _playTrack(MockTrack track) {
     ref.read(playerProvider.notifier).playTrack(track);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('正在播放: ${track.title}')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('正在播放: ${track.title}')));
   }
 
   void _showSourcePicker(BuildContext context) {
@@ -311,8 +310,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       context,
       sources: MockDiscoverData.sourceCodes,
       current: current,
-      onSelect: (code) =>
-          ref.read(searchSourceProvider.notifier).set(code),
+      onSelect: (code) => ref.read(searchSourceProvider.notifier).set(code),
     );
   }
 }
@@ -423,11 +421,7 @@ class _SearchBar extends StatelessWidget {
 }
 
 class _HotTag extends StatelessWidget {
-  const _HotTag({
-    required this.word,
-    required this.hot,
-    required this.onTap,
-  });
+  const _HotTag({required this.word, required this.hot, required this.onTap});
 
   final String word;
   final bool hot;
@@ -515,19 +509,14 @@ class _HistoryRow extends StatelessWidget {
               builder: (context, ref, _) => GestureDetector(
                 onTap: () {
                   removeSearchHistory(ref, history);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('已删除该条记录')),
-                  );
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('已删除该条记录')));
                 },
                 child: Container(
                   width: 28,
                   height: 28,
                   alignment: Alignment.center,
-                  child: Icon(
-                    Icons.close,
-                    size: 13,
-                    color: ext.textSecondary,
-                  ),
+                  child: Icon(Icons.close, size: 13, color: ext.textSecondary),
                 ),
               ),
             ),
@@ -640,7 +629,8 @@ class _ArtistResultRow extends ConsumerWidget {
               height: 44,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: firstTrack?.coverGradient ??
+                  colors:
+                      firstTrack?.coverGradient ??
                       [ext.accent, ext.accentSecondary],
                 ),
                 shape: BoxShape.circle,
@@ -678,11 +668,7 @@ class _ArtistResultRow extends ConsumerWidget {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right,
-              size: 17,
-              color: ext.textSecondary,
-            ),
+            Icon(Icons.chevron_right, size: 17, color: ext.textSecondary),
           ],
         ),
       ),

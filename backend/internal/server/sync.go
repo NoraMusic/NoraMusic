@@ -9,6 +9,66 @@ import (
 	"time"
 )
 
+// The cursor and playlist set are read in one SQLite transaction. Clients keep
+// their outbox and use this only to replace the server-owned mirror.
+func (s *Server) syncSnapshot(w http.ResponseWriter, r *http.Request) error {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	uid := current(r).UserID
+	var encoded []byte
+	err := txDo(ctx, s.DB, func(tx *sql.Tx) error {
+		var cursor int64
+		if err := tx.QueryRowContext(ctx, `SELECT MAX(
+			COALESCE((SELECT MAX(sequence) FROM sync_changes WHERE user_id=?),0),
+			COALESCE((SELECT min_supported_cursor FROM sync_retention WHERE user_id=?),0))`,
+			uid, uid).Scan(&cursor); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM playlists WHERE owner_id=? ORDER BY id`, uid)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err = rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		values := []json.RawMessage{}
+		total := 0
+		for _, id := range ids {
+			value, err := s.readPlaylist(ctx, tx, uid, id)
+			if err != nil {
+				return err
+			}
+			raw, err := json.Marshal(value)
+			if err != nil {
+				return err
+			}
+			total += len(raw)
+			if total > 15<<20 {
+				return fail(413, "SYNC_SNAPSHOT_TOO_LARGE")
+			}
+			values = append(values, raw)
+		}
+		encoded, err = json.Marshal(map[string]any{"playlists": values, "cursor": cursor})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	respond(w, r, 200, json.RawMessage(encoded))
+	return nil
+}
+
 type syncOperation struct {
 	OperationID string          `json:"operationId"`
 	Type        string          `json:"type"`

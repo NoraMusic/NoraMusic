@@ -1,5 +1,100 @@
 package top.mynora.noramusic
 
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private var multicast: WifiManager.MulticastLock? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noramusic/system")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "shareText" -> {
+                            val text = call.argument<String>("text") ?: ""
+                            require(text.isNotEmpty() && text.toByteArray().size <= 128 * 1024)
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }, null))
+                            result.success(null)
+                        }
+                        "appInfo" -> {
+                            val info = packageManager.getPackageInfo(packageName, 0)
+                            result.success(mapOf(
+                                "version" to info.versionName,
+                                "sdk" to Build.VERSION.SDK_INT,
+                                "microphonePermission" to
+                                    (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                            ))
+                        }
+                        "multicast" -> {
+                            if (call.argument<Boolean>("enabled") == true) {
+                                if (multicast == null) {
+                                    val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+                                    multicast = wifi.createMulticastLock("nora-dlna").apply {
+                                        setReferenceCounted(false)
+                                        acquire()
+                                    }
+                                }
+                            } else {
+                                multicast?.let { if (it.isHeld) it.release() }
+                                multicast = null
+                            }
+                            result.success(null)
+                        }
+                        "installUpdate" -> {
+                            val file = File(call.argument<String>("path") ?: "").canonicalFile
+                            require(file == File(cacheDir, "noramusic-update.apk").canonicalFile)
+                            require(file.isFile)
+                            @Suppress("DEPRECATION")
+                            val flags = PackageManager.GET_SIGNATURES
+                            @Suppress("DEPRECATION")
+                            val archive = packageManager.getPackageArchiveInfo(file.path, flags)
+                            @Suppress("DEPRECATION")
+                            val current = packageManager.getPackageInfo(packageName, flags)
+                            require(archive != null && archive.packageName == packageName)
+                            @Suppress("DEPRECATION")
+                            require(archive.signatures?.map { it.toCharsString() }?.toSet() ==
+                                current.signatures?.map { it.toCharsString() }?.toSet() &&
+                                !current.signatures.isNullOrEmpty())
+                            @Suppress("DEPRECATION")
+                            require(archive.versionCode > current.versionCode)
+                            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")))
+                                result.error("INSTALL_PERMISSION_REQUIRED", "Installation permission required", null)
+                            } else {
+                                val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+                                startActivity(Intent(Intent.ACTION_VIEW)
+                                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                result.success(null)
+                            }
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    result.error("SYSTEM_OPERATION_FAILED", "System operation failed", null)
+                }
+            }
+    }
+
+    override fun onDestroy() {
+        multicast?.let { if (it.isHeld) it.release() }
+        multicast = null
+        super.onDestroy()
+    }
+}

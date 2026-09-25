@@ -17,12 +17,11 @@ import 'package:noramusic/features/settings/presentation/settings_search_page.da
 import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
 import 'package:noramusic/features/settings/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/system_pages.dart';
-import 'package:noramusic/features/settings/presentation/cast_page.dart';
-import 'package:noramusic/features/settings/presentation/recognition_page.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/missing_pages.dart';
-import 'package:noramusic/features/account/presentation/account_pages.dart';
 import 'package:noramusic/features/assistant/presentation/assistant_pages.dart';
+import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
+import 'package:noramusic/features/cloud/presentation/service_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
@@ -78,7 +77,8 @@ class AppRouter {
                   '搜索',
                   AppRoutePaths.discover,
                   validateSource: true,
-                  builder: (_, _) => const SearchPage(),
+                  builder: (_, state) =>
+                      SearchPage(initialQuery: state.uri.queryParameters['q']),
                 ),
                 _page(
                   '/artist/:artistId',
@@ -229,28 +229,32 @@ class AppRouter {
                   'account',
                   '账号',
                   AppRoutePaths.profile,
-                  builder: (_, _) => const AccountPage(),
+                  builder: (_, _) =>
+                      const CloudPage(section: CloudSection.account),
                   routes: [
                     _page(
                       'profile',
                       'accountProfile',
                       '个人资料',
                       '/account',
-                      builder: (_, _) => const AccountProfilePage(),
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.account),
                     ),
                     _page(
                       'server',
                       'accountServer',
                       '云服务器',
                       '/account',
-                      builder: (_, _) => const CloudServerPage(),
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.server),
                     ),
                     _page(
                       'sync',
                       'accountSync',
                       '云同步',
                       '/account',
-                      builder: (_, _) => const CloudSyncPage(),
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.playlists),
                     ),
                   ],
                 ),
@@ -319,14 +323,16 @@ class AppRouter {
                       'maintenance',
                       '维护诊断',
                       '/settings',
-                      builder: (_, _) => const MaintenancePage(),
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.diagnostics),
                     ),
                     _page(
                       'update',
                       'update',
                       '更新',
                       '/settings',
-                      builder: (_, _) => const UpdatePage(),
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.update),
                     ),
                     _page(
                       'effects',
@@ -363,21 +369,24 @@ class AppRouter {
                   'recognition',
                   '听歌识曲',
                   AppRoutePaths.profile,
-                  builder: (_, _) => const RecognitionPage(),
+                  builder: (_, _) =>
+                      const ServicePage(section: ServiceSection.recognition),
                 ),
                 _page(
                   '/assistant',
                   'assistant',
                   'AI 助手',
                   AppRoutePaths.profile,
-                  builder: (_, _) => const AssistantPage(),
+                  builder: (_, _) =>
+                      const ServicePage(section: ServiceSection.ai),
                   routes: [
                     _page(
                       'settings',
                       'assistantSettings',
                       'AI 设置',
                       '/assistant',
-                      builder: (_, _) => const AssistantSettingsPage(),
+                      builder: (_, _) =>
+                          const ServicePage(section: ServiceSection.aiSettings),
                     ),
                     _page(
                       'tools',
@@ -453,7 +462,7 @@ class AppRouter {
           'shareCreate',
           '创建分享',
           AppRoutePaths.discover,
-          builder: (_, _) => const ShareCreatePage(),
+          builder: (_, _) => const CloudPage(section: CloudSection.share),
         ),
         _page(
           '/share/:shareId',
@@ -462,15 +471,24 @@ class AppRouter {
           AppRoutePaths.discover,
           idParameter: 'shareId',
           idKind: _IdKind.server,
-          builder: (_, state) =>
-              SharePosterPage(shareId: state.pathParameters['shareId']!),
+          builder: (_, state) => CloudPage(
+            section: CloudSection.share,
+            shareId: state.pathParameters['shareId']!,
+          ),
         ),
         _page(
           '/cast',
           'cast',
           '投屏',
           AppRoutePaths.discover,
-          builder: (_, _) => const CastPage(),
+          builder: (_, _) => const ServicePage(section: ServiceSection.cast),
+        ),
+        _page(
+          '/backup',
+          'backup',
+          '分享和备份',
+          AppRoutePaths.profile,
+          builder: (_, _) => const CloudPage(section: CloudSection.backup),
         ),
       ],
     );

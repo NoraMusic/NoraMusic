@@ -99,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/playlists/{id}", wrap(s.updatePlaylist))
 			r.Delete("/playlists/{id}", wrap(s.deletePlaylist))
 			r.Post("/sync", wrap(s.sync))
+			r.Get("/sync/snapshot", wrap(s.syncSnapshot))
 			r.Post("/share", wrap(s.createShare))
 			r.Delete("/share/{id}", wrap(s.revokeShare))
 			r.Post("/backup", wrap(s.uploadBackup))

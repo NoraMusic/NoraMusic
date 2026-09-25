@@ -1,0 +1,26 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// Plugin subprojects may declare their own Google/Maven Central repositories.
+// Rewrite those declarations before resolution; never add an overseas fallback.
+def useDomesticRepository = { repository ->
+    if (repository instanceof MavenArtifactRepository) {
+        def value = repository.url.toString()
+        if (value.contains("maven.google.com") || value.contains("dl.google.com")) {
+            repository.setUrl("https://maven.aliyun.com/repository/google")
+        } else if (value.contains("plugins.gradle.org")) {
+            repository.setUrl("https://maven.aliyun.com/repository/gradle-plugin")
+        } else if (value.contains("repo.maven.apache.org") || value.contains("repo1.maven.org")) {
+            repository.setUrl("https://maven.aliyun.com/repository/central")
+        } else if (value.contains("storage.googleapis.com/download.flutter.io")) {
+            repository.setUrl("https://storage.flutter-io.cn/download.flutter.io")
+        }
+    }
+}
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories.all(useDomesticRepository)
+    settings.dependencyResolutionManagement.repositories.all(useDomesticRepository)
+}
+gradle.beforeProject { project ->
+    project.repositories.all(useDomesticRepository)
+    project.buildscript.repositories.all(useDomesticRepository)
+}
