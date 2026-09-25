@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T21:58:00+08:00",
+  "updatedAt": "2026-09-25T22:15:27+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -356,11 +356,11 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:P1-02-platform-strategy-registry",
+      "claimId": "claim-P1-02-9c966803",
+      "claimedAt": "2026-09-25T22:15:27+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "MusicPlatformStrategy",
@@ -369,7 +369,15 @@
         "unsupported 状态"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-02-9c966803",
+          "ownerType": "ai",
+          "ownerId": "codex:P1-02-platform-strategy-registry",
+          "at": "2026-09-25T22:15:27+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-03",
@@ -420,11 +428,11 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:P1-05-lx-script-runtime",
+      "claimId": "claim-P1-05-e74e103a",
+      "claimedAt": "2026-09-25T22:15:27+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "脚本校验",
@@ -434,7 +442,15 @@
         "generation"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-05-e74e103a",
+          "ownerType": "ai",
+          "ownerId": "codex:P1-05-lx-script-runtime",
+          "at": "2026-09-25T22:15:27+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-06",
@@ -659,11 +675,11 @@
       "dependencies": [
         "P0-05C"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:P2-08-listening-together-sync",
+      "claimId": "claim-P2-08-c90eab34",
+      "claimedAt": "2026-09-25T22:15:27+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "房间",
@@ -673,7 +689,15 @@
         "重连"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P2-08-c90eab34",
+          "ownerType": "ai",
+          "ownerId": "codex:P2-08-listening-together-sync",
+          "at": "2026-09-25T22:15:27+08:00"
+        }
+      ]
     },
     {
       "taskId": "P2-09",
