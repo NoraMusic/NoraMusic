@@ -3,8 +3,16 @@ import 'package:flutter/material.dart';
 /// NoraMusic design tokens matching the prototype visual style.
 abstract final class NoraColors {
   // Background gradient
-  static const bgGradientLight = [Color(0xFFF7F6F3), Color(0xFFEFF1F5)];
-  static const bgGradientDark = [Color(0xFF0B0E13), Color(0xFF12161D)];
+  static const bgGradientLight = [
+    Color(0xFFA8BEEE),
+    Color(0xFFCBE0F2),
+    Color(0xFFFFFFFF),
+  ];
+  static const bgGradientDark = [
+    Color(0xFF27396E),
+    Color(0xFF131B2C),
+    Color(0xFF0B0E13),
+  ];
 
   // Surface colors
   static const surfaceLight = Color(0xFFFFFFFF);

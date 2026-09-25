@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/app/theme_mode_controller.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
@@ -95,16 +96,7 @@ class _DiscoverContentState extends State<_DiscoverContent> {
         PageHead(
           '发现',
           sub: '晚上好,来听点新鲜的',
-          trailing: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
-            ),
-            child: Icon(Icons.wb_sunny_outlined, color: ext.textPrimary, size: 20),
-          ),
+          trailing: const _ThemeModeButton(),
         ),
         // 搜索框
         GestureDetector(
@@ -650,6 +642,38 @@ class _ChartItem extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeModeButton extends ConsumerWidget {
+  const _ThemeModeButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: isDark ? '切换到浅色模式' : '切换到深色模式',
+      child: GestureDetector(
+        onTap: () => ref
+            .read(themeModeProvider.notifier)
+            .toggle(Theme.of(context).brightness),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: ext.surface,
+            borderRadius: NoraRadii.medium,
+            border: Border.all(color: ext.border),
+          ),
+          child: Icon(
+            isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
+            color: ext.textPrimary,
+            size: 20,
+          ),
         ),
       ),
     );

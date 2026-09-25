@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
+import 'package:noramusic/app/theme_mode_controller.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/routing/app_router.dart';
@@ -71,14 +72,25 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
     }
     return ProviderScope(
       overrides: [appContainerProvider.overrideWithValue(container)],
-      child: MaterialApp.router(
-        title: 'NoraMusic',
-        debugShowCheckedModeBanner: false,
-        theme: NoraTheme.light,
-        darkTheme: NoraTheme.dark,
-        themeMode: ThemeMode.system,
-        routerConfig: _router!,
-      ),
+      child: _ThemedApp(router: _router!),
+    );
+  }
+}
+
+class _ThemedApp extends ConsumerWidget {
+  const _ThemedApp({required this.router});
+
+  final GoRouter router;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
+      title: 'NoraMusic',
+      debugShowCheckedModeBanner: false,
+      theme: NoraTheme.light,
+      darkTheme: NoraTheme.dark,
+      themeMode: ref.watch(themeModeProvider),
+      routerConfig: router,
     );
   }
 }

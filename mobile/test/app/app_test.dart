@@ -7,6 +7,7 @@ import 'package:noramusic/app/app.dart';
 import 'package:noramusic/app/app_config.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
+import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 
 void main() {
@@ -28,6 +29,43 @@ void main() {
       tester.element(find.byType(DiscoverPage)),
     );
     expect(scope.read(appContainerProvider), same(container));
+  });
+
+  testWidgets('discover theme button toggles light and dark mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(child: NoraMusicApp(createContainer: () => container)),
+    );
+    final discoverContext = tester.element(
+      find.byKey(const ValueKey('route-discover')),
+    );
+    expect(Theme.of(discoverContext).brightness, Brightness.light);
+    expect(
+      NoraThemeExtension.of(discoverContext).accent,
+      NoraColors.accentLight,
+    );
+
+    await tester.tap(find.byTooltip('切换到深色模式'));
+    await tester.pumpAndSettle();
+
+    final darkContext = tester.element(
+      find.byKey(const ValueKey('route-discover')),
+    );
+    expect(Theme.of(darkContext).brightness, Brightness.dark);
+    expect(
+      NoraThemeExtension.of(darkContext).accent,
+      NoraColors.accentDark,
+    );
+
+    await tester.tap(find.byTooltip('切换到浅色模式'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(
+        tester.element(find.byKey(const ValueKey('route-discover'))),
+      ).brightness,
+      Brightness.light,
+    );
   });
 
   testWidgets('startup failure shows an error page and can retry', (
