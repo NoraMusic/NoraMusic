@@ -10,6 +10,8 @@ import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_manifest.dart';
 
+import '../features/together/room_test_doubles.dart';
+
 void main() {
   Future<GoRouter> mount(WidgetTester tester, String location) async {
     final router = AppRouter.create(initialLocation: location);
@@ -17,10 +19,12 @@ void main() {
       ProviderScope(
         // 音源管理页会引导读取脚本记录；用内存库替换，避免依赖 path_provider
         // 且让首帧加载立即完成，pumpAndSettle 不会卡在不确定进度指示器上。
+        // 房间路由需要一个在线会话才能渲染 RoomPage，用测试替身注入 room-42。
         overrides: [
           appDatabaseProvider.overrideWithValue(
             AppDatabase.forTesting(NativeDatabase.memory()),
           ),
+          ...roomSessionOverrides(roomId: 'room-42'),
         ],
         child: MaterialApp.router(
           theme: NoraTheme.light,
@@ -141,21 +145,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('发现').last);
     await tester.pumpAndSettle();
-    expect(find.text('离开房间？'), findsNothing);
+    expect(find.text('退出房间页面？'), findsNothing);
     await tester.tap(find.text('一起听').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('route-room')), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('离开房间？'), findsOneWidget);
+    expect(find.text('退出房间页面？'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('route-room')), findsOneWidget);
 
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('离开'));
+    await tester.tap(find.text('退出'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('route-together')), findsOneWidget);
     router.dispose();

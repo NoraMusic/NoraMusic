@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/features/together/application/room_demo.dart';
+import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/together_pages.dart';
 
 /// Temporary destination while the feature page groups are built in P0-04.
@@ -139,6 +139,7 @@ void routeBack(BuildContext context, String fallback) {
 }
 
 /// Intercepts actual back attempts without treating a tab switch as leaving.
+/// 返回只断开本地 WebSocket（服务端成员关系保留），可从最近房间重进。
 class RoomRoutePage extends ConsumerStatefulWidget {
   const RoomRoutePage({super.key, required this.stableId});
 
@@ -151,6 +152,32 @@ class RoomRoutePage extends ConsumerStatefulWidget {
 class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
   bool _allowPop = false;
   bool _confirming = false;
+  String? _unknownError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.stableId case final id?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openSession(id));
+    }
+  }
+
+  Future<void> _openSession(String id) async {
+    final hub = ref.read(roomHubProvider.notifier);
+    // 等待最近房间本地记录加载完成，避免冷启动深链误判 NOT_MEMBER。
+    await hub.recentsReady;
+    if (!mounted) return;
+    final hubState = ref.read(roomHubProvider);
+    if (hubState.session(id) != null) return;
+    final known = hubState.recentRefs.any((ref) => ref.roomId == id);
+    if (!known) {
+      setState(() => _unknownError = 'NOT_MEMBER');
+      return;
+    }
+    final error = await hub.rejoinRecent(id);
+    if (!mounted) return;
+    if (error != null) setState(() => _unknownError = error);
+  }
 
   Future<void> _confirmLeave() async {
     if (_confirming) return;
@@ -160,7 +187,8 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
       leave = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('离开房间？'),
+          title: const Text('退出房间页面？'),
+          content: const Text('将断开房间实时连接，可随时从最近房间重新进入。'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -168,7 +196,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('离开'),
+              child: const Text('退出'),
             ),
           ],
         ),
@@ -178,7 +206,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     }
     if (!mounted || leave != true) return;
     if (widget.stableId case final id?) {
-      ref.read(roomDemoProvider.notifier).leave(id);
+      ref.read(roomHubProvider.notifier).closeSession(id);
     }
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -187,14 +215,25 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: _allowPop,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) unawaited(_confirmLeave());
-    },
-    child: RoomPage(
-      roomId: widget.stableId!,
-      onLeave: () => unawaited(_confirmLeave()),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final hub = ref.watch(roomHubProvider);
+    final id = widget.stableId;
+    final session = id == null ? null : hub.session(id);
+    if (session == null) {
+      return Scaffold(
+        body: Center(
+          child: _unknownError == null
+              ? const CircularProgressIndicator()
+              : const Text('房间不可用：请先登录或从最近房间进入'),
+        ),
+      );
+    }
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_confirmLeave());
+      },
+      child: RoomPage(roomId: id!, session: session, onLeave: () => unawaited(_confirmLeave())),
+    );
+  }
 }
