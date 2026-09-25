@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T12:49:20+08:00",
+  "updatedAt": "2026-09-25T12:52:21+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -56,12 +56,12 @@
       "taskId": "P0-03",
       "title": "路由系统",
       "dependencies": ["P0-01"],
-      "status": "待评审",
-      "ownerType": "human",
-      "ownerId": "django",
-      "claimId": "claim-P0-03-ff8ce78a",
-      "claimedAt": "2026-09-25T11:48:35+08:00",
-      "claimReleasedAt": null,
+      "status": "已完成",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
+      "claimReleasedAt": "2026-09-25T12:52:21+08:00",
       "acceptance": ["go_router 路由", "稳定 ID 参数", "返回栈和非法路由"],
       "handoff": "docs/codex/task/P0-03-routing-system/P0-03-交接.md",
       "claimHistory": [
@@ -71,6 +71,14 @@
           "ownerType": "human",
           "ownerId": "django",
           "at": "2026-09-25T11:48:35+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P0-03-ff8ce78a",
+          "ownerType": "human",
+          "ownerId": "django",
+          "reviewer": "django",
+          "at": "2026-09-25T12:52:21+08:00"
         }
       ]
     },
