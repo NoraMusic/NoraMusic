@@ -56,23 +56,15 @@
       "taskId": "P0-03",
       "title": "路由系统",
       "dependencies": ["P0-01"],
-      "status": "已认领",
-      "ownerType": "human",
-      "ownerId": "django",
-      "claimId": "claim-P0-03-ff8ce78a",
-      "claimedAt": "2026-09-25T11:48:35+08:00",
+      "status": "未开始",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
       "claimReleasedAt": null,
       "acceptance": ["go_router 路由", "稳定 ID 参数", "返回栈和非法路由"],
       "handoff": null,
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-03-ff8ce78a",
-          "ownerType": "human",
-          "ownerId": "django",
-          "at": "2026-09-25T11:48:35+08:00"
-        }
-      ]
+      "claimHistory": []
     },
     {
       "taskId": "P0-04",
