@@ -288,25 +288,25 @@ class _AccountPageState extends ConsumerState<AccountPage> {
       return;
     }
     if (_mode == 1 && _nick.text.trim().isEmpty) {
-      _showSnack(context, '请输入昵称');
+      _showSnack(context, '请输入邀请码');
       return;
     }
     setState(() => _loading = true);
-    await Future<void>.delayed(const Duration(seconds: 1));
+    final notifier = ref.read(accountSessionProvider.notifier);
+    final error = _mode == 1
+        ? await notifier.register(
+            _name.text,
+            _pwd.text,
+            _nick.text.trim(),
+          )
+        : await notifier.login(_name.text, _pwd.text);
     if (!mounted) return;
-    final ok = ref
-        .read(accountSessionProvider.notifier)
-        .login(
-          _name.text,
-          _pwd.text,
-          nickname: _mode == 1 ? _nick.text : null,
-        );
     setState(() => _loading = false);
-    if (!ok) {
-      _showSnack(context, '登录失败,请检查账号和密码');
+    if (error != null) {
+      _showSnack(context, error);
       return;
     }
-    _showSnack(context, '${_mode == 1 ? '注册成功' : '登录成功'},欢迎回来(演示)');
+    _showSnack(context, '${_mode == 1 ? '注册成功' : '登录成功'},欢迎回来');
   }
 
   Future<void> _logout() async {
@@ -402,7 +402,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           ),
         ),
         if (_mode == 1)
-          _InputField(controller: _nick, icon: Icons.person_outline, hint: '昵称'),
+          _InputField(controller: _nick, icon: Icons.key_outlined, hint: '邀请码'),
         _InputField(
           controller: _name,
           icon: Icons.alternate_email,
@@ -777,10 +777,10 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
       return;
     }
     setState(() => _saving = true);
-    final ok = await ref.read(cloudServerProvider.notifier).connect(url);
+    final error = await ref.read(cloudServerProvider.notifier).connect(url);
     if (!mounted) return;
     setState(() => _saving = false);
-    _showSnack(context, ok ? '配置已保存并连接(演示)' : '保存失败,请稍后重试');
+    _showSnack(context, error == null ? '配置已保存并连接' : '连接失败:$error');
   }
 
   void _scan() {
@@ -815,7 +815,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
     );
     if (ok != true || !mounted) return;
     ref.read(cloudServerProvider.notifier).disconnect();
-    _showSnack(context, '已断开连接(演示)');
+    _showSnack(context, '已断开连接');
   }
 
   Future<void> _clear() async {

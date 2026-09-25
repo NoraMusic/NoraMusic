@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-26T03:41:11+08:00",
+  "updatedAt": "2026-09-26T04:35:00+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -404,11 +404,11 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "待评审",
+      "ownerType": "ai",
+      "ownerId": "codex:P1-02-platform-strategy-registry",
+      "claimId": "claim-P1-02-9c966803",
+      "claimedAt": "2026-09-25T22:15:27+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "MusicPlatformStrategy",
@@ -416,8 +416,16 @@
         "kw 分页规则",
         "unsupported 状态"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P1-02-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-02-9c966803",
+          "ownerType": "ai",
+          "ownerId": "codex:P1-02-platform-strategy-registry",
+          "at": "2026-09-25T22:15:27+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-03",
@@ -468,11 +476,11 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "待评审",
+      "ownerType": "ai",
+      "ownerId": "codex:P1-05-lx-script-runtime",
+      "claimId": "claim-P1-05-e74e103a",
+      "claimedAt": "2026-09-25T22:15:27+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "脚本校验",
@@ -481,8 +489,17 @@
         "watchdog",
         "generation"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P1-05-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-05-e74e103a",
+          "ownerType": "ai",
+          "ownerId": "codex:P1-05-lx-script-runtime",
+          "at": "2026-09-25T22:15:27+08:00"
+        }
+      ],
+      "updatedAt": "2026-09-26T02:30:00+08:00"
     },
     {
       "taskId": "P1-06",
@@ -733,12 +750,12 @@
       "dependencies": [
         "P0-05C"
       ],
-      "status": "未开始",
+      "status": "已完成",
       "ownerType": null,
       "ownerId": null,
       "claimId": null,
       "claimedAt": null,
-      "claimReleasedAt": null,
+      "claimReleasedAt": "2026-09-26T04:20:54+08:00",
       "acceptance": [
         "房间",
         "聊天",
@@ -746,8 +763,55 @@
         "WebSocket",
         "重连"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P2-08-交接.md",
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P2-08-c90eab34",
+          "ownerType": "ai",
+          "ownerId": "codex:P2-08-listening-together-sync",
+          "at": "2026-09-25T22:15:27+08:00"
+        },
+        {
+          "event": "resumed",
+          "claimId": "claim-P2-08-c90eab34",
+          "ownerType": "ai",
+          "ownerId": "codex:P2-08-listening-together-sync",
+          "from": "阻塞",
+          "to": "进行中",
+          "note": "Go 服务端随 dev 合入，阻塞解除，实现真实房间协议客户端",
+          "at": "2026-09-26T00:00:00+08:00"
+        },
+        {
+          "event": "submitted",
+          "claimId": "claim-P2-08-c90eab34",
+          "ownerType": "ai",
+          "ownerId": "codex:P2-08-listening-together-sync",
+          "from": "进行中",
+          "to": "待评审",
+          "note": "房间/聊天/共享队列/WebSocket/重连客户端实现完成，flutter analyze 与 flutter test 全绿",
+          "at": "2026-09-26T00:00:00+08:00"
+        },
+        {
+          "event": "accepted",
+          "claimId": "claim-P2-08-c90eab34",
+          "ownerType": "ai",
+          "ownerId": "codex:P2-08-listening-together-sync",
+          "from": "待评审",
+          "to": "已完成",
+          "reviewer": "zhayinggang",
+          "note": "人工验收通过：房间/聊天/共享队列/WebSocket/重连",
+          "at": "2026-09-26T04:20:54+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P2-08-c90eab34",
+          "ownerType": "ai",
+          "ownerId": "codex:P2-08-listening-together-sync",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-26T04:20:54+08:00"
+        }
+      ]
     },
     {
       "taskId": "P2-09",

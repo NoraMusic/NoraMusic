@@ -211,7 +211,6 @@ class _ProfileContent extends ConsumerWidget {
               colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
               icon: const Icon(Icons.music_note, size: 19, color: Colors.white),
               label: '音源管理',
-              badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
               onTap: () => context.push('/settings/sources'),
             ),
             FunctionGridItem(

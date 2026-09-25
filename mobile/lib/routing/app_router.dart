@@ -12,10 +12,10 @@ import 'package:noramusic/features/playlist/presentation/playlist_detail_page.da
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
+import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
 import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
-import 'package:noramusic/features/settings/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/system_pages.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/missing_pages.dart';
@@ -286,9 +286,7 @@ class AppRouter {
                       'sources',
                       '音源管理',
                       '/settings',
-                      builder: (_, state) => SourcesPage(
-                        returnTo: state.uri.queryParameters['returnTo'],
-                      ),
+                      builder: (_, _) => const SourcesPage(),
                     ),
                     _page(
                       'lx-sync',

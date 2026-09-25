@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- LX HTTP 桥需要联网；受限主机策略在 LxHttpBridge 内实现。 -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -45,6 +46,12 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths"/>
         </provider>
+        <!-- LX 脚本运行时独立进程：死循环只能被主进程 watchdog 回收该 PID，
+             不影响 UI/音频进程；exported=false 仅限本应用绑定。 -->
+        <service
+            android:name=".lx.LxRuntimeService"
+            android:process=":lx_runtime"
+            android:exported="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
