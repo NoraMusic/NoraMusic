@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-25T15:23:01+08:00",
+  "updatedAt": "2026-09-25T18:53:18+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -193,7 +193,7 @@
       "dependencies": [
         "P0-04"
       ],
-      "status": "已认领",
+      "status": "待评审",
       "ownerType": "ai",
       "ownerId": "codex:P0-05C-listening-together",
       "claimId": "claim-P0-05C-d8cbde3d",
@@ -202,7 +202,7 @@
       "acceptance": [
         "首页/创建/加入/最近房间/房间/设置"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P0-05C-listening-together/P0-05C-交接.md",
       "claimHistory": [
         {
           "event": "claimed",

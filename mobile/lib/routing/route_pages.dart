@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/features/together/application/room_demo.dart';
+import 'package:noramusic/features/together/presentation/together_pages.dart';
 
 /// Temporary destination while the feature page groups are built in P0-04.
 /// It proves that a route and its stable parameter are available to the page.
@@ -113,16 +116,16 @@ void routeBack(BuildContext context, String fallback) {
 }
 
 /// Intercepts actual back attempts without treating a tab switch as leaving.
-class RoomRoutePage extends StatefulWidget {
+class RoomRoutePage extends ConsumerStatefulWidget {
   const RoomRoutePage({super.key, required this.stableId});
 
   final String? stableId;
 
   @override
-  State<RoomRoutePage> createState() => _RoomRoutePageState();
+  ConsumerState<RoomRoutePage> createState() => _RoomRoutePageState();
 }
 
-class _RoomRoutePageState extends State<RoomRoutePage> {
+class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
   bool _allowPop = false;
   bool _confirming = false;
 
@@ -151,6 +154,9 @@ class _RoomRoutePageState extends State<RoomRoutePage> {
       _confirming = false;
     }
     if (!mounted || leave != true) return;
+    if (widget.stableId case final id?) {
+      ref.read(roomDemoProvider.notifier).leave(id);
+    }
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) routeBack(context, '/together');
@@ -163,12 +169,9 @@ class _RoomRoutePageState extends State<RoomRoutePage> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) unawaited(_confirmLeave());
     },
-    child: RoutePlaceholderPage(
-      name: 'room',
-      title: '房间',
-      stableId: widget.stableId,
-      fallback: '/together',
-      onBack: () => unawaited(_confirmLeave()),
+    child: RoomPage(
+      roomId: widget.stableId!,
+      onLeave: () => unawaited(_confirmLeave()),
     ),
   );
 }
