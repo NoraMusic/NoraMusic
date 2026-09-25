@@ -2,67 +2,131 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 
-enum PlaylistOwnership { public, personal }
-
 class PlaylistCard extends StatelessWidget {
   const PlaylistCard({
     super.key,
     required this.title,
-    required this.trackCount,
-    required this.ownership,
-    this.source,
-    this.cover,
+    required this.playCount,
+    required this.source,
+    required this.gradient,
     this.onTap,
   });
 
   final String title;
-  final int trackCount;
-  final PlaylistOwnership ownership;
-  final String? source;
-  final ImageProvider? cover;
+  final String playCount;
+  final String source;
+  final List<Color> gradient;
   final VoidCallback? onTap;
+
+  static String sourceName(String code) {
+    return switch (code) {
+      'kw' => '酷我',
+      'kg' => '酷狗',
+      'tx' => 'QQ',
+      'wy' => '网易',
+      'mg' => '咪咕',
+      _ => code,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
-    final text = Theme.of(context).textTheme;
-    final ownershipLabel = ownership == PlaylistOwnership.personal
-        ? '我的歌单'
-        : '公开歌单';
+    final ext = NoraThemeExtension.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: NoraRadii.small,
-      child: Padding(
-        padding: const EdgeInsets.all(NoraSpacing.s8),
-        child: Row(
+      borderRadius: NoraRadii.medium,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: ext.surface,
+          borderRadius: NoraRadii.medium,
+          border: Border.all(color: ext.border),
+          boxShadow: NoraColors.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CoverImage(semanticLabel: '$title 封面', size: 64, image: cover),
-            const SizedBox(width: NoraSpacing.s12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+            AspectRatio(
+              aspectRatio: 1,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.titleSmall?.copyWith(color: colors.textPrimary),
+                  CoverImage(
+                    semanticLabel: '$title 封面',
+                    size: double.infinity,
+                    gradientColors: gradient,
+                    title: title,
+                    borderRadius: BorderRadius.zero,
                   ),
-                  const SizedBox(height: NoraSpacing.s4),
-                  Text(
-                    '$ownershipLabel · $trackCount 首${source == null ? '' : ' · $source'}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall?.copyWith(
-                      color: colors.textSecondary,
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.4),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow,
+                        size: 13,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: NoraSpacing.s8),
-            Icon(Icons.chevron_right, color: colors.textSecondary),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 9, 11, 3),
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ext.textPrimary,
+                  height: 1.4,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 0, 11, 11),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.play_arrow,
+                    size: 11,
+                    color: ext.textSecondary,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    playCount,
+                    style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  ),
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ext.surfaceVariant,
+                      borderRadius: NoraRadii.small,
+                    ),
+                    child: Text(
+                      sourceName(source),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

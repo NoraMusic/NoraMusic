@@ -110,12 +110,15 @@ void main() {
       harness(
         Column(
           children: [
-            PlaylistCard(
-              title: '特别长的公开歌单标题',
-              trackCount: 24,
-              ownership: PlaylistOwnership.public,
-              source: '平台',
-              onTap: () => taps++,
+            SizedBox(
+              width: 180,
+              child: PlaylistCard(
+                title: '特别长的公开歌单标题',
+                playCount: '24 首',
+                gradient: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+                source: '平台',
+                onTap: () => taps++,
+              ),
             ),
             SettingRow(
               title: '同步',
@@ -126,7 +129,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('公开歌单 · 24 首 · 平台'), findsOneWidget);
+    expect(find.text('24 首'), findsOneWidget);
     expect(find.text('尚未配置云服务'), findsOneWidget);
     await tester.tap(find.text('同步'));
     expect(taps, 0);
@@ -174,7 +177,7 @@ void main() {
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('component visual fixture $mode', (tester) async {
-      tester.view.physicalSize = const Size(1080, 1500);
+      tester.view.physicalSize = const Size(1080, 2100);
       tester.view.devicePixelRatio = 3;
       addTearDown(() {
         tester.view.resetPhysicalSize();
@@ -193,10 +196,16 @@ void main() {
                 isPlaying: true,
                 onMore: null,
               ),
-              const PlaylistCard(
-                title: 'The Afternoon Edit',
-                trackCount: 12,
-                ownership: PlaylistOwnership.personal,
+              const Center(
+                child: SizedBox(
+                  width: 180,
+                  child: PlaylistCard(
+                    title: 'The Afternoon Edit',
+                    playCount: '12 首',
+                    gradient: [Color(0xFF8B5CF6), Color(0xFFA78BFA)],
+                    source: 'Local',
+                  ),
+                ),
               ),
               const SettingRow(
                 title: 'Music source',
