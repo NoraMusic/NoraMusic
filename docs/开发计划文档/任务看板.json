@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-26T19:50:46+08:00",
+  "updatedAt": "2026-09-26T21:11:59+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -499,7 +499,7 @@
       "dependencies": [
         "P1-03"
       ],
-      "status": "已认领",
+      "status": "待评审",
       "ownerType": "ai",
       "ownerId": "codex:01a0dce4-kw-real",
       "claimId": "claim-P1-04-4916ac1b",
@@ -512,7 +512,7 @@
         "详情补查",
         "真实分页"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/P1-04-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
@@ -520,6 +520,16 @@
           "ownerType": "ai",
           "ownerId": "codex:01a0dce4-kw-real",
           "at": "2026-09-26T19:50:46+08:00"
+        },
+        {
+          "event": "submitted",
+          "claimId": "claim-P1-04-4916ac1b",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-kw-real",
+          "from": "进行中",
+          "to": "待评审",
+          "note": "真实酷我推荐、搜索、歌单曲目、缓存、分页和真机验证完成；歌曲详情端点当前明确返回 AccessRestricted，未伪造成功。",
+          "at": "2026-09-26T20:55:00+08:00"
         }
       ]
     },
@@ -698,11 +708,11 @@
         "P1-02",
         "P1-03"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:01a0dce4-multisource",
+      "claimId": "claim-P2-04-bdc419e2",
+      "claimedAt": "2026-09-26T21:11:59+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "网易",
@@ -712,7 +722,15 @@
         "错误映射"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P2-04-bdc419e2",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-multisource",
+          "at": "2026-09-26T21:11:59+08:00"
+        }
+      ]
     },
     {
       "taskId": "P2-05",
