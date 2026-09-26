@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-26T19:21:42+08:00",
+  "updatedAt": "2026-09-26T19:50:46+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -441,12 +441,12 @@
       "dependencies": [
         "P1-02"
       ],
-      "status": "待评审",
-      "ownerType": "ai",
-      "ownerId": "codex:01a0dce4-cache-kw",
-      "claimId": "claim-P1-03-9d5aa992",
-      "claimedAt": "2026-09-26T18:30:19+08:00",
-      "claimReleasedAt": null,
+      "status": "已完成",
+      "ownerType": null,
+      "ownerId": null,
+      "claimId": null,
+      "claimedAt": null,
+      "claimReleasedAt": "2026-09-26T19:27:20+08:00",
       "acceptance": [
         "30~60 分钟随机期限",
         "304",
@@ -471,6 +471,25 @@
           "to": "待评审",
           "note": "随机缓存、304、single-flight、原生共享请求预算和脚本 HTTP 接入完成；Flutter 348 项、原生 8 项、真机 6 项通过，待人工验收。",
           "at": "2026-09-26T19:21:42+08:00"
+        },
+        {
+          "event": "accepted",
+          "claimId": "claim-P1-03-9d5aa992",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-cache-kw",
+          "from": "待评审",
+          "to": "已完成",
+          "reviewer": "zhayinggang",
+          "note": "用户明确要求完成 P1-03 并将待评审修改改为已完成；自动化与真机验收均通过。",
+          "at": "2026-09-26T19:25:00+08:00"
+        },
+        {
+          "event": "released",
+          "claimId": "claim-P1-03-9d5aa992",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-cache-kw",
+          "reviewer": "zhayinggang",
+          "at": "2026-09-26T19:27:20+08:00"
         }
       ]
     },
@@ -480,11 +499,11 @@
       "dependencies": [
         "P1-03"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:01a0dce4-kw-real",
+      "claimId": "claim-P1-04-4916ac1b",
+      "claimedAt": "2026-09-26T19:50:46+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "搜索",
@@ -494,7 +513,15 @@
         "真实分页"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-04-4916ac1b",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-kw-real",
+          "at": "2026-09-26T19:50:46+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-05",
