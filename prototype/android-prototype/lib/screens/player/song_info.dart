@@ -64,7 +64,7 @@ class _SongInfoScreenState extends State<SongInfoScreen> {
     final rows = _rows(s);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('歌曲信息'),
         Padding(

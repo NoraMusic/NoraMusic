@@ -61,7 +61,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
   Widget build(BuildContext context) {
     final cs = appState.csConnected;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('检查更新'),
         RiseIn(

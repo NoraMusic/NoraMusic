@@ -35,7 +35,7 @@ class _LtRecentScreenState extends State<LtRecentScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop(
           '最近房间',

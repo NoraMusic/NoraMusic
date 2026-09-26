@@ -622,7 +622,7 @@ class _LtRoomScreenState extends State<LtRoomScreen> {
     final cur = _curSong;
     return ListView(
       controller: _scrollCtl,
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         _topBar(),
         NoticeBar(

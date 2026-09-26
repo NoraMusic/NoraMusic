@@ -24,7 +24,7 @@ class _SharePosterScreenState extends State<SharePosterScreen> {
   Widget build(BuildContext context) {
     final grad = _tpls[_tpl];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('分享海报'),
         const SizedBox(height: 6),

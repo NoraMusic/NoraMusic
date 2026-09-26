@@ -38,7 +38,7 @@ class _SystemAccessScreenState extends State<SystemAccessScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('权限与后台运行'),
         RiseIn(

@@ -83,7 +83,7 @@ class _LtJoinScreenState extends State<LtJoinScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         const SubPageTop('加入房间'),
         Padding(

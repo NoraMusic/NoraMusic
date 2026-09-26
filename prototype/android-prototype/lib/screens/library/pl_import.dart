@@ -109,7 +109,7 @@ class _PlImportScreenState extends State<PlImportScreen> {
     final cur = _sources[_src]!;
     final pl = PLAYLISTS.first;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 6, 2, 8),

@@ -90,7 +90,7 @@ class _CloudServerScreenState extends State<CloudServerScreen> {
   Widget build(BuildContext context) {
     final connected = appState.csConnected;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         const SubPageTop('云服务器配置'),
         CardBox(

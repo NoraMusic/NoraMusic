@@ -51,7 +51,7 @@ class _CastScreenState extends State<CastScreen>
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('DLNA 投屏', trailing: const AppBadge('开发中', kind: 'dev')),
         if (_device == null) ...[

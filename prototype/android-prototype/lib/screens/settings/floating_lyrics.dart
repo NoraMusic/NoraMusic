@@ -35,7 +35,7 @@ class _FloatingLyricsScreenState extends State<FloatingLyricsScreen> {
   Widget build(BuildContext context) {
     final align = [TextAlign.left, TextAlign.center, TextAlign.right][_align];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('悬浮歌词'),
         RiseIn(

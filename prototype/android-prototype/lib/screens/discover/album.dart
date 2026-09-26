@@ -35,7 +35,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final collectionId = 'album:${album.id}';
     final faved = appState.savedCollections.containsKey(collectionId);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop(
           '专辑',
