@@ -17,6 +17,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import top.mynora.noramusic.lx.LxHostGateway
 import top.mynora.noramusic.lx.LxRuntimeEventApi
+import top.mynora.noramusic.network.RequestBudgetApi
+import top.mynora.noramusic.network.RequestBudgetHost
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -27,6 +29,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        RequestBudgetApi.setUp(messenger, RequestBudgetHost)
 
         val eventApi = LxRuntimeEventApi(messenger)
         val host = LxHostGateway(applicationContext) { dto ->
@@ -114,5 +117,11 @@ class MainActivity : FlutterActivity() {
         multicast?.let { if (it.isHeld) it.release() }
         multicast = null
         super.onDestroy()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        RequestBudgetHost.cancelOwner("dart")
+        RequestBudgetApi.setUp(flutterEngine.dartExecutor.binaryMessenger, null)
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

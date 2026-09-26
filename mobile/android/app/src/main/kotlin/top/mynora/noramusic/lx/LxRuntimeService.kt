@@ -33,7 +33,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal class LxRuntimeService : Service() {
   private lateinit var jsThread: HandlerThread
   private lateinit var jsHandler: Handler
-  private val httpBridge = LxHttpBridge()
+  private val budgetClient = LxBudgetClient { what, data ->
+    replyTo?.send(Message.obtain(null, what).apply { this.data = data })
+  }
+  private val httpBridge = LxHttpBridge(budgetClient)
   private val serverMessenger = Messenger(IncomingHandler())
 
   @Volatile private var replyTo: Messenger? = null
@@ -75,6 +78,7 @@ internal class LxRuntimeService : Service() {
         LxProtocol.CMD_CANCEL -> handleCancel(data)
         LxProtocol.CMD_DISPOSE -> handleDispose(data)
         LxProtocol.CMD_PING -> handlePing()
+        LxProtocol.BUDGET_REPLY -> budgetClient.reply(data)
         else -> Unit
       }
     }
@@ -92,6 +96,8 @@ internal class LxRuntimeService : Service() {
         val source = readAndVerifyScript(fileRef, sha)
         destroyContextLocked()
         generation = gen
+        currentDeadlineElapsed = SystemClock.elapsedRealtime() +
+          data.getLong(LxProtocol.KEY_BUDGET_MS, 10_000)
         scriptId = id
         phase = PHASE_INITIALIZING
         val ctx = newContext()
@@ -158,6 +164,7 @@ internal class LxRuntimeService : Service() {
   private fun handleCancel(data: Bundle) {
     data.classLoader = javaClass.classLoader
     val requestId = data.getString(LxProtocol.KEY_REQUEST_ID).orEmpty()
+    if (data.getInt(LxProtocol.KEY_GENERATION) != generation) return
     requestHttpIds.remove(requestId)?.forEach { httpBridge.cancel(it) }
     replyAck(requestId, data.getInt(LxProtocol.KEY_GENERATION))
   }
@@ -229,6 +236,7 @@ internal class LxRuntimeService : Service() {
   }
 
   private fun destroyContextLocked() {
+    httpBridge.cancelAll()
     timers.values.forEach { jsHandler.removeCallbacks(it) }
     timers.clear()
     requestHttpIds.clear()
@@ -246,8 +254,14 @@ internal class LxRuntimeService : Service() {
     val reqId = currentRequestId
     if (reqId != null) requestHttpIds[reqId]?.add(id)
     val remaining = (currentDeadlineElapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0)
-    httpBridge.submit(id, url, options, remaining) { result ->
+    val deadline = currentDeadlineElapsed
+    val gen = generation
+    httpBridge.submit(id, url, options, remaining, reqId, gen) { result ->
       jsHandler.post {
+        if (generation != gen) return@post
+        if (reqId != null && !requestHttpIds.containsKey(reqId)) return@post
+        currentRequestId = reqId
+        currentDeadlineElapsed = deadline
         val fn = context?.globalObject()?.getJSFunction("__nm_http_done") ?: return@post
         runCatching { fn.callVoid(id, result.errorJson, result.responseJson, result.body, result.bodyIsBase64) }
       }
@@ -263,11 +277,18 @@ internal class LxRuntimeService : Service() {
   private fun hostTimerSchedule() = JSCallFunction { args ->
     val id = str(args, 0)
     val ms = num(args, 1).toLong()
+    val requestId = currentRequestId
+    val deadline = currentDeadlineElapsed
+    val gen = generation
     if (timers.size >= LxProtocol.MAX_ACTIVE_TIMERS && !timers.containsKey(id)) {
       Log.w(TAG, "timer cap reached")
     } else {
       val runnable = Runnable {
         timers.remove(id)
+        if (gen != generation) return@Runnable
+        if (requestId != null && !requestHttpIds.containsKey(requestId)) return@Runnable
+        currentRequestId = requestId
+        currentDeadlineElapsed = deadline
         val fn = context?.globalObject()?.getJSFunction("__nm_timer_fire")
         runCatching { fn?.callVoid(id) }
       }
@@ -325,7 +346,7 @@ internal class LxRuntimeService : Service() {
   private fun hostDispatchDone() = JSCallFunction { args ->
     val requestId = str(args, 0)
     val envelope = str(args, 1)
-    requestHttpIds.remove(requestId)
+    requestHttpIds.remove(requestId)?.forEach { httpBridge.cancel(it) }
     val (payload, truncated) = LxProtocol.capEventPayload(envelope)
     sendEvent(
       LxProtocol.EVENT_RESULT,
@@ -347,7 +368,7 @@ internal class LxRuntimeService : Service() {
   }
 
   private fun dispatchFailed(requestId: String, message: String) {
-    requestHttpIds.remove(requestId)
+    requestHttpIds.remove(requestId)?.forEach { httpBridge.cancel(it) }
     sendEvent(
       LxProtocol.EVENT_ERROR,
       LxProtocol.bundleOf(

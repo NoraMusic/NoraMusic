@@ -1,0 +1,218 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
+import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+
+/// Shared by conditional/unconditional attempts. Cache validation cannot reset it.
+final class HttpAttemptBudget {
+  int _used = 0;
+  bool get exhausted => _used >= 3;
+  void take() {
+    if (exhausted) throw requestFailure('CatalogUnavailable');
+    _used++;
+  }
+}
+
+/// Credentials and Dio instances are isolated from script and cloud clients.
+final class CatalogHttpClient {
+  CatalogHttpClient({
+    required this.scheduler,
+    required Set<String> allowedHosts,
+    Dio? dio,
+    int Function()? jitterMs,
+  }) : allowedHosts = Set.unmodifiable(allowedHosts),
+       _dio = dio ?? Dio(),
+       _jitterMs = jitterMs ?? (() => Random.secure().nextInt(501));
+
+  final PlatformRequestScheduler scheduler;
+  final Set<String> allowedHosts;
+  final Dio _dio;
+  final int Function() _jitterMs;
+
+  Future<CacheResponse> get(
+    Uri uri, {
+    required String platform,
+    required RequestScope scope,
+    required HttpAttemptBudget attempts,
+    Map<String, String> headers = const {},
+    RequestPriority priority = RequestPriority.user,
+  }) async {
+    final lifetime = RequestLifetime(scope)..check();
+    final cancel = CancelToken();
+    final stop = Completer<void>();
+    final subscription = scope.cancellation.whenCancelled.then((_) {
+      if (!stop.isCompleted) cancel.cancel();
+    });
+    // Keep the cancellation listener attached until the entire read completes.
+    unawaited(subscription);
+    final timer = Timer(lifetime.deadline.remaining, () => cancel.cancel());
+    var current = uri;
+    var redirects = 0;
+    var retries = 0;
+    try {
+      while (true) {
+        lifetime.check();
+        _validate(current);
+        attempts.take();
+        final ticket = await scheduler.acquire(
+          platform: platform,
+          uri: current,
+          scope: RequestScope(
+            requestId: scope.requestId,
+            generation: scope.generation,
+            deadline: DateTime.now().toUtc().add(lifetime.deadline.remaining),
+            cancellation: scope.cancellation,
+          ),
+          priority: priority,
+        );
+        Duration? retryDelay;
+        try {
+          lifetime.check();
+          final response = await lifetime.wait(
+            _dio.getUri<ResponseBody>(
+              current,
+              cancelToken: cancel,
+              options: Options(
+                responseType: ResponseType.stream,
+                followRedirects: false,
+                validateStatus: (status) => status != null,
+                sendTimeout: lifetime.deadline.remaining,
+                receiveTimeout: lifetime.deadline.remaining,
+                headers: headers,
+              ),
+            ),
+          );
+          final status = response.statusCode ?? 0;
+          final metadata = {
+            for (final e in response.headers.map.entries)
+              e.key.toLowerCase(): e.value.join(', '),
+          };
+          if ({301, 302, 303, 307, 308}.contains(status)) {
+            await response.data?.stream.listen((_) {}).cancel();
+            final location = metadata['location'];
+            if (location == null || ++redirects > 2) {
+              throw requestFailure('AccessRestricted');
+            }
+            current = current.resolve(location);
+            _validate(current);
+            continue;
+          }
+          if (status == 429) {
+            await response.data?.stream.listen((_) {}).cancel();
+            final duration = retryAfter(
+              metadata['retry-after'],
+              DateTime.now(),
+            );
+            await scheduler.coolDown(
+              platform: platform,
+              uri: current,
+              duration: duration,
+            );
+            if (duration >= lifetime.deadline.remaining || attempts.exhausted) {
+              throw requestFailure('RateLimited');
+            }
+            retryDelay = duration;
+          } else if ({500, 502, 503, 504}.contains(status) &&
+              !attempts.exhausted) {
+            await response.data?.stream.listen((_) {}).cancel();
+            retryDelay = _backoff(retries++);
+          } else {
+            if (status == 401 || status == 403) {
+              await response.data?.stream.listen((_) {}).cancel();
+              throw requestFailure('AccessRestricted');
+            }
+            if (status != 200 && status != 304) {
+              await response.data?.stream.listen((_) {}).cancel();
+              throw requestFailure('CatalogUnavailable');
+            }
+            final bytes = BytesBuilder(copy: false);
+            await lifetime.wait(() async {
+              final stream = response.data?.stream;
+              if (stream == null) return;
+              await for (final chunk in stream) {
+                lifetime.check();
+                if (bytes.length + chunk.length > 8 * 1024 * 1024) {
+                  cancel.cancel();
+                  throw requestFailure('CatalogSchemaChanged');
+                }
+                bytes.add(chunk);
+              }
+            }());
+            lifetime.check();
+            return CacheResponse(
+              status: status,
+              headers: metadata,
+              body: status == 304 ? null : utf8.decode(bytes.takeBytes()),
+            );
+          }
+        } on DioException catch (error) {
+          lifetime.check();
+          if (!{
+                DioExceptionType.connectionError,
+                DioExceptionType.connectionTimeout,
+                DioExceptionType.receiveTimeout,
+                DioExceptionType.sendTimeout,
+              }.contains(error.type) ||
+              attempts.exhausted) {
+            throw requestFailure('CatalogUnavailable');
+          }
+          retryDelay = _backoff(retries++);
+        } catch (_) {
+          // Stop the underlying socket before releasing its concurrency slot.
+          cancel.cancel();
+          rethrow;
+        } finally {
+          await ticket.release();
+        }
+        if (retryDelay >= lifetime.deadline.remaining) {
+          throw requestFailure('SourceTimeout');
+        }
+        await lifetime.wait(Future<void>.delayed(retryDelay));
+      }
+    } finally {
+      stop.complete();
+      timer.cancel();
+      cancel.cancel();
+    }
+  }
+
+  Duration _backoff(int retry) =>
+      Duration(milliseconds: (retry == 0 ? 1000 : 2000) + _jitterMs());
+
+  void _validate(Uri uri) {
+    if (uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        uri.port != 443 ||
+        !allowedHosts.contains(uri.host.toLowerCase())) {
+      throw requestFailure('AccessRestricted');
+    }
+  }
+
+  void close() => _dio.close(force: true);
+
+  static Duration retryAfter(String? value, DateTime now) {
+    final seconds = int.tryParse(value ?? '');
+    if (seconds != null) return Duration(seconds: seconds.clamp(0, 86400));
+    try {
+      if (value != null) {
+        return Duration(
+          milliseconds: HttpDate.parse(value)
+              .difference(now.toUtc())
+              .inMilliseconds
+              .clamp(0, 86400000),
+        );
+      }
+    } on HttpException {
+      // HttpDate reports invalid wire dates as HttpException.
+    } on FormatException {
+      // Malformed or absent Retry-After uses the documented host cooldown.
+    }
+    return const Duration(seconds: 60);
+  }
+}

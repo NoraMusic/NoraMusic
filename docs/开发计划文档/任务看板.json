@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-26T18:30:19+08:00",
+  "updatedAt": "2026-09-26T19:21:42+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -441,7 +441,7 @@
       "dependencies": [
         "P1-02"
       ],
-      "status": "已认领",
+      "status": "待评审",
       "ownerType": "ai",
       "ownerId": "codex:01a0dce4-cache-kw",
       "claimId": "claim-P1-03-9d5aa992",
@@ -453,7 +453,7 @@
         "single-flight",
         "平台/host/全局限流"
       ],
-      "handoff": null,
+      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/P1-03-交接.md",
       "claimHistory": [
         {
           "event": "claimed",
@@ -461,6 +461,16 @@
           "ownerType": "ai",
           "ownerId": "codex:01a0dce4-cache-kw",
           "at": "2026-09-26T18:30:19+08:00"
+        },
+        {
+          "event": "submitted",
+          "claimId": "claim-P1-03-9d5aa992",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-cache-kw",
+          "from": "进行中",
+          "to": "待评审",
+          "note": "随机缓存、304、single-flight、原生共享请求预算和脚本 HTTP 接入完成；Flutter 348 项、原生 8 项、真机 6 项通过，待人工验收。",
+          "at": "2026-09-26T19:21:42+08:00"
         }
       ]
     },

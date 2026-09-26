@@ -13,6 +13,11 @@ internal object LxProtocol {
   const val CMD_CANCEL = 3
   const val CMD_DISPOSE = 4
   const val CMD_PING = 5
+  const val BUDGET_ACQUIRE = 20
+  const val BUDGET_RELEASE = 21
+  const val BUDGET_CANCEL = 22
+  const val BUDGET_REPLY = 23
+  const val BUDGET_COOLDOWN = 24
 
   const val REPLY = 10
   const val EVENT = 11

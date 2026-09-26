@@ -41,7 +41,24 @@ class SourceRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [SourceRecords])
+@DataClassName('CatalogCacheRow')
+class CatalogCaches extends Table {
+  TextColumn get cacheKey => text()();
+  TextColumn get platformCode => text()();
+  TextColumn get adapterVersion => text()();
+  TextColumn get resourceType => text()();
+  TextColumn get varyFingerprint => text()();
+  TextColumn get body => text()();
+  TextColumn get headersJson => text()();
+  IntColumn get fetchedAt => integer()();
+  IntColumn get lastValidatedAt => integer()();
+  IntColumn get expiresAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {cacheKey};
+}
+
+@DriftDatabase(tables: [SourceRecords, CatalogCaches])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'noramusic'));
 
@@ -49,9 +66,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
-  MigrationStrategy get migration =>
-      MigrationStrategy(onCreate: (m) => m.createAll());
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) await m.createTable(catalogCaches);
+    },
+  );
 }

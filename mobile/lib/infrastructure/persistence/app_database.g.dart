@@ -386,7 +386,7 @@ class SourceRecordRow extends DataClass implements Insertable<SourceRecordRow> {
   /// SourceRuntimeStatus.name：imported / initializing / ready / failed。
   final String runtimeStatus;
 
-  /// Map<SourceCode, SourceCapability> 的 JSON 投影。
+  /// `Map<SourceCode, SourceCapability>` 的 JSON 投影。
   final String capabilitiesJson;
   final int runtimeGeneration;
   final int? activatedAt;
@@ -817,15 +817,660 @@ class SourceRecordsCompanion extends UpdateCompanion<SourceRecordRow> {
   }
 }
 
+class $CatalogCachesTable extends CatalogCaches
+    with TableInfo<$CatalogCachesTable, CatalogCacheRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CatalogCachesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _cacheKeyMeta = const VerificationMeta(
+    'cacheKey',
+  );
+  @override
+  late final GeneratedColumn<String> cacheKey = GeneratedColumn<String>(
+    'cache_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _platformCodeMeta = const VerificationMeta(
+    'platformCode',
+  );
+  @override
+  late final GeneratedColumn<String> platformCode = GeneratedColumn<String>(
+    'platform_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _adapterVersionMeta = const VerificationMeta(
+    'adapterVersion',
+  );
+  @override
+  late final GeneratedColumn<String> adapterVersion = GeneratedColumn<String>(
+    'adapter_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _resourceTypeMeta = const VerificationMeta(
+    'resourceType',
+  );
+  @override
+  late final GeneratedColumn<String> resourceType = GeneratedColumn<String>(
+    'resource_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _varyFingerprintMeta = const VerificationMeta(
+    'varyFingerprint',
+  );
+  @override
+  late final GeneratedColumn<String> varyFingerprint = GeneratedColumn<String>(
+    'vary_fingerprint',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _headersJsonMeta = const VerificationMeta(
+    'headersJson',
+  );
+  @override
+  late final GeneratedColumn<String> headersJson = GeneratedColumn<String>(
+    'headers_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<int> fetchedAt = GeneratedColumn<int>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastValidatedAtMeta = const VerificationMeta(
+    'lastValidatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastValidatedAt = GeneratedColumn<int>(
+    'last_validated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<int> expiresAt = GeneratedColumn<int>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    cacheKey,
+    platformCode,
+    adapterVersion,
+    resourceType,
+    varyFingerprint,
+    body,
+    headersJson,
+    fetchedAt,
+    lastValidatedAt,
+    expiresAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'catalog_caches';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CatalogCacheRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('cache_key')) {
+      context.handle(
+        _cacheKeyMeta,
+        cacheKey.isAcceptableOrUnknown(data['cache_key']!, _cacheKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cacheKeyMeta);
+    }
+    if (data.containsKey('platform_code')) {
+      context.handle(
+        _platformCodeMeta,
+        platformCode.isAcceptableOrUnknown(
+          data['platform_code']!,
+          _platformCodeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_platformCodeMeta);
+    }
+    if (data.containsKey('adapter_version')) {
+      context.handle(
+        _adapterVersionMeta,
+        adapterVersion.isAcceptableOrUnknown(
+          data['adapter_version']!,
+          _adapterVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_adapterVersionMeta);
+    }
+    if (data.containsKey('resource_type')) {
+      context.handle(
+        _resourceTypeMeta,
+        resourceType.isAcceptableOrUnknown(
+          data['resource_type']!,
+          _resourceTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_resourceTypeMeta);
+    }
+    if (data.containsKey('vary_fingerprint')) {
+      context.handle(
+        _varyFingerprintMeta,
+        varyFingerprint.isAcceptableOrUnknown(
+          data['vary_fingerprint']!,
+          _varyFingerprintMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_varyFingerprintMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    if (data.containsKey('headers_json')) {
+      context.handle(
+        _headersJsonMeta,
+        headersJson.isAcceptableOrUnknown(
+          data['headers_json']!,
+          _headersJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_headersJsonMeta);
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    if (data.containsKey('last_validated_at')) {
+      context.handle(
+        _lastValidatedAtMeta,
+        lastValidatedAt.isAcceptableOrUnknown(
+          data['last_validated_at']!,
+          _lastValidatedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastValidatedAtMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {cacheKey};
+  @override
+  CatalogCacheRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CatalogCacheRow(
+      cacheKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cache_key'],
+      )!,
+      platformCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}platform_code'],
+      )!,
+      adapterVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adapter_version'],
+      )!,
+      resourceType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resource_type'],
+      )!,
+      varyFingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}vary_fingerprint'],
+      )!,
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+      headersJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}headers_json'],
+      )!,
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+      lastValidatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_validated_at'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expires_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CatalogCachesTable createAlias(String alias) {
+    return $CatalogCachesTable(attachedDatabase, alias);
+  }
+}
+
+class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
+  final String cacheKey;
+  final String platformCode;
+  final String adapterVersion;
+  final String resourceType;
+  final String varyFingerprint;
+  final String body;
+  final String headersJson;
+  final int fetchedAt;
+  final int lastValidatedAt;
+  final int expiresAt;
+  const CatalogCacheRow({
+    required this.cacheKey,
+    required this.platformCode,
+    required this.adapterVersion,
+    required this.resourceType,
+    required this.varyFingerprint,
+    required this.body,
+    required this.headersJson,
+    required this.fetchedAt,
+    required this.lastValidatedAt,
+    required this.expiresAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['cache_key'] = Variable<String>(cacheKey);
+    map['platform_code'] = Variable<String>(platformCode);
+    map['adapter_version'] = Variable<String>(adapterVersion);
+    map['resource_type'] = Variable<String>(resourceType);
+    map['vary_fingerprint'] = Variable<String>(varyFingerprint);
+    map['body'] = Variable<String>(body);
+    map['headers_json'] = Variable<String>(headersJson);
+    map['fetched_at'] = Variable<int>(fetchedAt);
+    map['last_validated_at'] = Variable<int>(lastValidatedAt);
+    map['expires_at'] = Variable<int>(expiresAt);
+    return map;
+  }
+
+  CatalogCachesCompanion toCompanion(bool nullToAbsent) {
+    return CatalogCachesCompanion(
+      cacheKey: Value(cacheKey),
+      platformCode: Value(platformCode),
+      adapterVersion: Value(adapterVersion),
+      resourceType: Value(resourceType),
+      varyFingerprint: Value(varyFingerprint),
+      body: Value(body),
+      headersJson: Value(headersJson),
+      fetchedAt: Value(fetchedAt),
+      lastValidatedAt: Value(lastValidatedAt),
+      expiresAt: Value(expiresAt),
+    );
+  }
+
+  factory CatalogCacheRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CatalogCacheRow(
+      cacheKey: serializer.fromJson<String>(json['cacheKey']),
+      platformCode: serializer.fromJson<String>(json['platformCode']),
+      adapterVersion: serializer.fromJson<String>(json['adapterVersion']),
+      resourceType: serializer.fromJson<String>(json['resourceType']),
+      varyFingerprint: serializer.fromJson<String>(json['varyFingerprint']),
+      body: serializer.fromJson<String>(json['body']),
+      headersJson: serializer.fromJson<String>(json['headersJson']),
+      fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
+      lastValidatedAt: serializer.fromJson<int>(json['lastValidatedAt']),
+      expiresAt: serializer.fromJson<int>(json['expiresAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'cacheKey': serializer.toJson<String>(cacheKey),
+      'platformCode': serializer.toJson<String>(platformCode),
+      'adapterVersion': serializer.toJson<String>(adapterVersion),
+      'resourceType': serializer.toJson<String>(resourceType),
+      'varyFingerprint': serializer.toJson<String>(varyFingerprint),
+      'body': serializer.toJson<String>(body),
+      'headersJson': serializer.toJson<String>(headersJson),
+      'fetchedAt': serializer.toJson<int>(fetchedAt),
+      'lastValidatedAt': serializer.toJson<int>(lastValidatedAt),
+      'expiresAt': serializer.toJson<int>(expiresAt),
+    };
+  }
+
+  CatalogCacheRow copyWith({
+    String? cacheKey,
+    String? platformCode,
+    String? adapterVersion,
+    String? resourceType,
+    String? varyFingerprint,
+    String? body,
+    String? headersJson,
+    int? fetchedAt,
+    int? lastValidatedAt,
+    int? expiresAt,
+  }) => CatalogCacheRow(
+    cacheKey: cacheKey ?? this.cacheKey,
+    platformCode: platformCode ?? this.platformCode,
+    adapterVersion: adapterVersion ?? this.adapterVersion,
+    resourceType: resourceType ?? this.resourceType,
+    varyFingerprint: varyFingerprint ?? this.varyFingerprint,
+    body: body ?? this.body,
+    headersJson: headersJson ?? this.headersJson,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+    lastValidatedAt: lastValidatedAt ?? this.lastValidatedAt,
+    expiresAt: expiresAt ?? this.expiresAt,
+  );
+  CatalogCacheRow copyWithCompanion(CatalogCachesCompanion data) {
+    return CatalogCacheRow(
+      cacheKey: data.cacheKey.present ? data.cacheKey.value : this.cacheKey,
+      platformCode: data.platformCode.present
+          ? data.platformCode.value
+          : this.platformCode,
+      adapterVersion: data.adapterVersion.present
+          ? data.adapterVersion.value
+          : this.adapterVersion,
+      resourceType: data.resourceType.present
+          ? data.resourceType.value
+          : this.resourceType,
+      varyFingerprint: data.varyFingerprint.present
+          ? data.varyFingerprint.value
+          : this.varyFingerprint,
+      body: data.body.present ? data.body.value : this.body,
+      headersJson: data.headersJson.present
+          ? data.headersJson.value
+          : this.headersJson,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+      lastValidatedAt: data.lastValidatedAt.present
+          ? data.lastValidatedAt.value
+          : this.lastValidatedAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CatalogCacheRow(')
+          ..write('cacheKey: $cacheKey, ')
+          ..write('platformCode: $platformCode, ')
+          ..write('adapterVersion: $adapterVersion, ')
+          ..write('resourceType: $resourceType, ')
+          ..write('varyFingerprint: $varyFingerprint, ')
+          ..write('body: $body, ')
+          ..write('headersJson: $headersJson, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('lastValidatedAt: $lastValidatedAt, ')
+          ..write('expiresAt: $expiresAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    cacheKey,
+    platformCode,
+    adapterVersion,
+    resourceType,
+    varyFingerprint,
+    body,
+    headersJson,
+    fetchedAt,
+    lastValidatedAt,
+    expiresAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CatalogCacheRow &&
+          other.cacheKey == this.cacheKey &&
+          other.platformCode == this.platformCode &&
+          other.adapterVersion == this.adapterVersion &&
+          other.resourceType == this.resourceType &&
+          other.varyFingerprint == this.varyFingerprint &&
+          other.body == this.body &&
+          other.headersJson == this.headersJson &&
+          other.fetchedAt == this.fetchedAt &&
+          other.lastValidatedAt == this.lastValidatedAt &&
+          other.expiresAt == this.expiresAt);
+}
+
+class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
+  final Value<String> cacheKey;
+  final Value<String> platformCode;
+  final Value<String> adapterVersion;
+  final Value<String> resourceType;
+  final Value<String> varyFingerprint;
+  final Value<String> body;
+  final Value<String> headersJson;
+  final Value<int> fetchedAt;
+  final Value<int> lastValidatedAt;
+  final Value<int> expiresAt;
+  final Value<int> rowid;
+  const CatalogCachesCompanion({
+    this.cacheKey = const Value.absent(),
+    this.platformCode = const Value.absent(),
+    this.adapterVersion = const Value.absent(),
+    this.resourceType = const Value.absent(),
+    this.varyFingerprint = const Value.absent(),
+    this.body = const Value.absent(),
+    this.headersJson = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.lastValidatedAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CatalogCachesCompanion.insert({
+    required String cacheKey,
+    required String platformCode,
+    required String adapterVersion,
+    required String resourceType,
+    required String varyFingerprint,
+    required String body,
+    required String headersJson,
+    required int fetchedAt,
+    required int lastValidatedAt,
+    required int expiresAt,
+    this.rowid = const Value.absent(),
+  }) : cacheKey = Value(cacheKey),
+       platformCode = Value(platformCode),
+       adapterVersion = Value(adapterVersion),
+       resourceType = Value(resourceType),
+       varyFingerprint = Value(varyFingerprint),
+       body = Value(body),
+       headersJson = Value(headersJson),
+       fetchedAt = Value(fetchedAt),
+       lastValidatedAt = Value(lastValidatedAt),
+       expiresAt = Value(expiresAt);
+  static Insertable<CatalogCacheRow> custom({
+    Expression<String>? cacheKey,
+    Expression<String>? platformCode,
+    Expression<String>? adapterVersion,
+    Expression<String>? resourceType,
+    Expression<String>? varyFingerprint,
+    Expression<String>? body,
+    Expression<String>? headersJson,
+    Expression<int>? fetchedAt,
+    Expression<int>? lastValidatedAt,
+    Expression<int>? expiresAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (cacheKey != null) 'cache_key': cacheKey,
+      if (platformCode != null) 'platform_code': platformCode,
+      if (adapterVersion != null) 'adapter_version': adapterVersion,
+      if (resourceType != null) 'resource_type': resourceType,
+      if (varyFingerprint != null) 'vary_fingerprint': varyFingerprint,
+      if (body != null) 'body': body,
+      if (headersJson != null) 'headers_json': headersJson,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (lastValidatedAt != null) 'last_validated_at': lastValidatedAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CatalogCachesCompanion copyWith({
+    Value<String>? cacheKey,
+    Value<String>? platformCode,
+    Value<String>? adapterVersion,
+    Value<String>? resourceType,
+    Value<String>? varyFingerprint,
+    Value<String>? body,
+    Value<String>? headersJson,
+    Value<int>? fetchedAt,
+    Value<int>? lastValidatedAt,
+    Value<int>? expiresAt,
+    Value<int>? rowid,
+  }) {
+    return CatalogCachesCompanion(
+      cacheKey: cacheKey ?? this.cacheKey,
+      platformCode: platformCode ?? this.platformCode,
+      adapterVersion: adapterVersion ?? this.adapterVersion,
+      resourceType: resourceType ?? this.resourceType,
+      varyFingerprint: varyFingerprint ?? this.varyFingerprint,
+      body: body ?? this.body,
+      headersJson: headersJson ?? this.headersJson,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      lastValidatedAt: lastValidatedAt ?? this.lastValidatedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (cacheKey.present) {
+      map['cache_key'] = Variable<String>(cacheKey.value);
+    }
+    if (platformCode.present) {
+      map['platform_code'] = Variable<String>(platformCode.value);
+    }
+    if (adapterVersion.present) {
+      map['adapter_version'] = Variable<String>(adapterVersion.value);
+    }
+    if (resourceType.present) {
+      map['resource_type'] = Variable<String>(resourceType.value);
+    }
+    if (varyFingerprint.present) {
+      map['vary_fingerprint'] = Variable<String>(varyFingerprint.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (headersJson.present) {
+      map['headers_json'] = Variable<String>(headersJson.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<int>(fetchedAt.value);
+    }
+    if (lastValidatedAt.present) {
+      map['last_validated_at'] = Variable<int>(lastValidatedAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<int>(expiresAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CatalogCachesCompanion(')
+          ..write('cacheKey: $cacheKey, ')
+          ..write('platformCode: $platformCode, ')
+          ..write('adapterVersion: $adapterVersion, ')
+          ..write('resourceType: $resourceType, ')
+          ..write('varyFingerprint: $varyFingerprint, ')
+          ..write('body: $body, ')
+          ..write('headersJson: $headersJson, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('lastValidatedAt: $lastValidatedAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $SourceRecordsTable sourceRecords = $SourceRecordsTable(this);
+  late final $CatalogCachesTable catalogCaches = $CatalogCachesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [sourceRecords];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    sourceRecords,
+    catalogCaches,
+  ];
 }
 
 typedef $$SourceRecordsTableCreateCompanionBuilder =
@@ -1211,10 +1856,328 @@ typedef $$SourceRecordsTableProcessedTableManager =
       SourceRecordRow,
       PrefetchHooks Function()
     >;
+typedef $$CatalogCachesTableCreateCompanionBuilder =
+    CatalogCachesCompanion Function({
+      required String cacheKey,
+      required String platformCode,
+      required String adapterVersion,
+      required String resourceType,
+      required String varyFingerprint,
+      required String body,
+      required String headersJson,
+      required int fetchedAt,
+      required int lastValidatedAt,
+      required int expiresAt,
+      Value<int> rowid,
+    });
+typedef $$CatalogCachesTableUpdateCompanionBuilder =
+    CatalogCachesCompanion Function({
+      Value<String> cacheKey,
+      Value<String> platformCode,
+      Value<String> adapterVersion,
+      Value<String> resourceType,
+      Value<String> varyFingerprint,
+      Value<String> body,
+      Value<String> headersJson,
+      Value<int> fetchedAt,
+      Value<int> lastValidatedAt,
+      Value<int> expiresAt,
+      Value<int> rowid,
+    });
+
+class $$CatalogCachesTableFilterComposer
+    extends Composer<_$AppDatabase, $CatalogCachesTable> {
+  $$CatalogCachesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get cacheKey => $composableBuilder(
+    column: $table.cacheKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get platformCode => $composableBuilder(
+    column: $table.platformCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adapterVersion => $composableBuilder(
+    column: $table.adapterVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resourceType => $composableBuilder(
+    column: $table.resourceType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get varyFingerprint => $composableBuilder(
+    column: $table.varyFingerprint,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get headersJson => $composableBuilder(
+    column: $table.headersJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastValidatedAt => $composableBuilder(
+    column: $table.lastValidatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CatalogCachesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CatalogCachesTable> {
+  $$CatalogCachesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get cacheKey => $composableBuilder(
+    column: $table.cacheKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get platformCode => $composableBuilder(
+    column: $table.platformCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get adapterVersion => $composableBuilder(
+    column: $table.adapterVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resourceType => $composableBuilder(
+    column: $table.resourceType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get varyFingerprint => $composableBuilder(
+    column: $table.varyFingerprint,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get headersJson => $composableBuilder(
+    column: $table.headersJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastValidatedAt => $composableBuilder(
+    column: $table.lastValidatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CatalogCachesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CatalogCachesTable> {
+  $$CatalogCachesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get cacheKey =>
+      $composableBuilder(column: $table.cacheKey, builder: (column) => column);
+
+  GeneratedColumn<String> get platformCode => $composableBuilder(
+    column: $table.platformCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get adapterVersion => $composableBuilder(
+    column: $table.adapterVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get resourceType => $composableBuilder(
+    column: $table.resourceType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get varyFingerprint => $composableBuilder(
+    column: $table.varyFingerprint,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<String> get headersJson => $composableBuilder(
+    column: $table.headersJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get lastValidatedAt => $composableBuilder(
+    column: $table.lastValidatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+}
+
+class $$CatalogCachesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CatalogCachesTable,
+          CatalogCacheRow,
+          $$CatalogCachesTableFilterComposer,
+          $$CatalogCachesTableOrderingComposer,
+          $$CatalogCachesTableAnnotationComposer,
+          $$CatalogCachesTableCreateCompanionBuilder,
+          $$CatalogCachesTableUpdateCompanionBuilder,
+          (
+            CatalogCacheRow,
+            BaseReferences<_$AppDatabase, $CatalogCachesTable, CatalogCacheRow>,
+          ),
+          CatalogCacheRow,
+          PrefetchHooks Function()
+        > {
+  $$CatalogCachesTableTableManager(_$AppDatabase db, $CatalogCachesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CatalogCachesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CatalogCachesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CatalogCachesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> cacheKey = const Value.absent(),
+                Value<String> platformCode = const Value.absent(),
+                Value<String> adapterVersion = const Value.absent(),
+                Value<String> resourceType = const Value.absent(),
+                Value<String> varyFingerprint = const Value.absent(),
+                Value<String> body = const Value.absent(),
+                Value<String> headersJson = const Value.absent(),
+                Value<int> fetchedAt = const Value.absent(),
+                Value<int> lastValidatedAt = const Value.absent(),
+                Value<int> expiresAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CatalogCachesCompanion(
+                cacheKey: cacheKey,
+                platformCode: platformCode,
+                adapterVersion: adapterVersion,
+                resourceType: resourceType,
+                varyFingerprint: varyFingerprint,
+                body: body,
+                headersJson: headersJson,
+                fetchedAt: fetchedAt,
+                lastValidatedAt: lastValidatedAt,
+                expiresAt: expiresAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String cacheKey,
+                required String platformCode,
+                required String adapterVersion,
+                required String resourceType,
+                required String varyFingerprint,
+                required String body,
+                required String headersJson,
+                required int fetchedAt,
+                required int lastValidatedAt,
+                required int expiresAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CatalogCachesCompanion.insert(
+                cacheKey: cacheKey,
+                platformCode: platformCode,
+                adapterVersion: adapterVersion,
+                resourceType: resourceType,
+                varyFingerprint: varyFingerprint,
+                body: body,
+                headersJson: headersJson,
+                fetchedAt: fetchedAt,
+                lastValidatedAt: lastValidatedAt,
+                expiresAt: expiresAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CatalogCachesTable, CatalogCacheRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CatalogCachesTable,
+                    CatalogCacheRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CatalogCachesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CatalogCachesTable,
+      CatalogCacheRow,
+      $$CatalogCachesTableFilterComposer,
+      $$CatalogCachesTableOrderingComposer,
+      $$CatalogCachesTableAnnotationComposer,
+      $$CatalogCachesTableCreateCompanionBuilder,
+      $$CatalogCachesTableUpdateCompanionBuilder,
+      (
+        CatalogCacheRow,
+        BaseReferences<_$AppDatabase, $CatalogCachesTable, CatalogCacheRow>,
+      ),
+      CatalogCacheRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
   $$SourceRecordsTableTableManager get sourceRecords =>
       $$SourceRecordsTableTableManager(_db, _db.sourceRecords);
+  $$CatalogCachesTableTableManager get catalogCaches =>
+      $$CatalogCachesTableTableManager(_db, _db.catalogCaches);
 }

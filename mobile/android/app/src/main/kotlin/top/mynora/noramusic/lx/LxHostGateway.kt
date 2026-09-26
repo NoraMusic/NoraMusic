@@ -19,6 +19,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import top.mynora.noramusic.network.BudgetRequest
+import top.mynora.noramusic.network.RequestBudgetHost
+import top.mynora.noramusic.network.RequestBudgetLedger
 
 /**
  * 主进程侧的 LX 运行时网关：绑定 `:lx_runtime`、下发命令、用单调时钟做每操作
@@ -53,6 +56,9 @@ internal class LxHostGateway(
 
   @Volatile private var pendingLoad: Pending? = null
   private val pendingRequests = ConcurrentHashMap<String, Pending>()
+  private val requestPlatforms = ConcurrentHashMap<String, String>()
+  private val budgetTickets = ConcurrentHashMap<String, Pair<String, String>>()
+  private val budgetOwner = "lx:" + java.util.UUID.randomUUID().toString()
   @Volatile private var pingLatch: CountDownLatch? = null
 
   private class Pending {
@@ -151,6 +157,7 @@ internal class LxHostGateway(
     }
     val pending = Pending()
     pendingRequests[request.requestId] = pending
+    requestPlatforms[request.requestId] = request.platform
     send(
       LxProtocol.CMD_REQUEST,
       LxProtocol.bundleOf(
@@ -165,6 +172,7 @@ internal class LxHostGateway(
     val budget = request.remainingBudgetMs.coerceIn(1, DEFAULT_MUSIC_URL_MS)
     val answered = pending.latch.await(budget, TimeUnit.MILLISECONDS)
     pendingRequests.remove(request.requestId)
+    requestPlatforms.remove(request.requestId)
     if (!answered) {
       val timedOut = handleTimeout(request.runtimeGeneration, request.requestId)
       return LxMusicUrlResult(request.requestId, request.runtimeGeneration, null, timedOut)
@@ -177,7 +185,9 @@ internal class LxHostGateway(
   }
 
   override fun cancelRequest(request: LxCancelRequest): LxAckResult {
+    if (request.runtimeGeneration != generation) return LxAckResult(request.runtimeGeneration, null)
     pendingRequests.remove(request.requestId)?.settleError("Cancelled", "cancelled by host", false)
+    requestPlatforms.remove(request.requestId)
     send(
       LxProtocol.CMD_CANCEL,
       LxProtocol.bundleOf(
@@ -269,6 +279,9 @@ internal class LxHostGateway(
   }
 
   private fun rejectAllPending(code: String, message: String, retryable: Boolean) {
+    RequestBudgetHost.cancelOwner(budgetOwner)
+    budgetTickets.clear()
+    requestPlatforms.clear()
     pendingLoad?.settleError(code, message, retryable)
     pendingLoad = null
     pendingRequests.values.forEach { it.settleError(code, message, retryable) }
@@ -312,8 +325,51 @@ internal class LxHostGateway(
       when (msg.what) {
         LxProtocol.REPLY -> handleReply(data)
         LxProtocol.EVENT -> handleEvent(data)
+        LxProtocol.BUDGET_ACQUIRE -> handleBudget(data)
+        LxProtocol.BUDGET_RELEASE -> {
+          data.getString("id")?.let { id ->
+            if (budgetTickets.remove(id) != null) RequestBudgetHost.release(id)
+          }
+        }
+        LxProtocol.BUDGET_CANCEL -> {
+          data.getString("id")?.let { id ->
+            if (budgetTickets.remove(id) != null) RequestBudgetHost.cancel(id)
+          }
+        }
+        LxProtocol.BUDGET_COOLDOWN -> {
+          budgetTickets[data.getString("id")]?.let { (platform, host) ->
+            RequestBudgetHost.coolDown(platform, host, data.getLong("duration"))
+          }
+        }
         else -> Unit
       }
+    }
+  }
+
+  private fun handleBudget(data: Bundle) {
+    val id = data.getString("id") ?: return
+    val host = data.getString("host")?.lowercase() ?: return
+    val requestId = data.getString(LxProtocol.KEY_REQUEST_ID)
+    val gen = data.getInt(LxProtocol.KEY_GENERATION).toLong()
+    val contextPlatform = requestId?.let { requestPlatforms[it] }
+    if (gen != generation || (requestId != null && contextPlatform == null)) {
+      send(LxProtocol.BUDGET_REPLY, LxProtocol.bundleOf(
+        "id" to id, LxProtocol.KEY_ERROR_CODE to "Cancelled",
+      ))
+      return
+    }
+    // Attribution comes from the host's RPC context, never script options.
+    val knownPlatform = RequestBudgetLedger.knownPlatform(host)
+    val platform = contextPlatform ?: knownPlatform ?: "script-init"
+    budgetTickets[id] = platform to host
+    RequestBudgetHost.acquireFor(budgetOwner, BudgetRequest(
+      id, platform, host, if (requestId == null) 1L else 0L, 0L,
+      data.getLong(LxProtocol.KEY_BUDGET_MS),
+    )) { result ->
+      if (result.errorCode != null) budgetTickets.remove(id)
+      send(LxProtocol.BUDGET_REPLY, LxProtocol.bundleOf(
+        "id" to id, LxProtocol.KEY_ERROR_CODE to result.errorCode,
+      ))
     }
   }
 
@@ -384,9 +440,12 @@ internal class LxHostGateway(
     val taskQueue = messenger.makeBackgroundTaskQueue()
     registerMethod(messenger, taskQueue, "loadScript") { args -> loadScript(args[0] as LxLoadRequest) }
     registerMethod(messenger, taskQueue, "requestMusicUrl") { args -> requestMusicUrl(args[0] as LxMusicUrlRequest) }
-    registerMethod(messenger, taskQueue, "cancelRequest") { args -> cancelRequest(args[0] as LxCancelRequest) }
+    // Cancellation must not queue behind a blocking musicUrl RPC.
+    registerMethod(messenger, messenger.makeBackgroundTaskQueue(), "cancelRequest") { args ->
+      cancelRequest(args[0] as LxCancelRequest)
+    }
     registerMethod(messenger, taskQueue, "disposeRuntime") { args -> disposeRuntime(args[0] as LxDisposeRequest) }
-    registerMethod(messenger, taskQueue, "status") { status() }
+    registerMethod(messenger, messenger.makeBackgroundTaskQueue(), "status") { status() }
   }
 
   private fun registerMethod(
@@ -409,6 +468,7 @@ internal class LxHostGateway(
   }
 
   fun dispose() {
+    RequestBudgetHost.cancelOwner(budgetOwner)
     unbind()
     clientThread.quitSafely()
   }
