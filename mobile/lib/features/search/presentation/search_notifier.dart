@@ -25,14 +25,14 @@ class SearchSegmentNotifier extends Notifier<String> {
 
 class SearchSourceNotifier extends Notifier<String> {
   @override
-  String build() => 'all';
+  String build() => 'kw';
 
   void set(String value) => state = value;
 }
 
 class SearchHistoryNotifier extends Notifier<List<String>> {
   @override
-  List<String> build() => ['周杰伦', '邓紫棋', '薛之谦', '毛不易'];
+  List<String> build() => [];
 
   void add(String query) {
     final trimmed = query.trim();

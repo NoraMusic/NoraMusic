@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
 class DiscoverCategoryNotifier extends Notifier<String> {
   @override
@@ -16,7 +17,12 @@ class DiscoverExpandedNotifier extends Notifier<bool> {
 
 class DiscoverSourceNotifier extends Notifier<String> {
   @override
-  String build() => 'all';
+  String build() {
+    final platform = ref.watch(
+      settingsProvider.select((settings) => settings.defaultPlatform),
+    );
+    return platform == 'agg' ? 'kw' : platform;
+  }
 
   void set(String value) => state = value;
 }

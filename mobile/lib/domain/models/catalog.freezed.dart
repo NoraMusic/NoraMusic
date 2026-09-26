@@ -616,6 +616,8 @@ mixin _$PageInfo {
   int? get total;
   bool get hasMore;
   String? get nextCursor;
+  String? get providerPageFingerprint;
+  int? get providerRawCount;
 
   /// Create a copy of PageInfo
   /// with the given fields replaced by the non-null parameter values.
@@ -638,7 +640,15 @@ mixin _$PageInfo {
             (identical(other.hasMore, _this.hasMore) ||
                 other.hasMore == _this.hasMore) &&
             (identical(other.nextCursor, _this.nextCursor) ||
-                other.nextCursor == _this.nextCursor));
+                other.nextCursor == _this.nextCursor) &&
+            (identical(
+                  other.providerPageFingerprint,
+                  _this.providerPageFingerprint,
+                ) ||
+                other.providerPageFingerprint ==
+                    _this.providerPageFingerprint) &&
+            (identical(other.providerRawCount, _this.providerRawCount) ||
+                other.providerRawCount == _this.providerRawCount));
   }
 
   @override
@@ -651,13 +661,15 @@ mixin _$PageInfo {
       _this.total,
       _this.hasMore,
       _this.nextCursor,
+      _this.providerPageFingerprint,
+      _this.providerRawCount,
     );
   }
 
   @override
   String toString() {
     final _this = this as PageInfo;
-    return 'PageInfo(page: ${_this.page}, pageSize: ${_this.pageSize}, total: ${_this.total}, hasMore: ${_this.hasMore}, nextCursor: ${_this.nextCursor})';
+    return 'PageInfo(page: ${_this.page}, pageSize: ${_this.pageSize}, total: ${_this.total}, hasMore: ${_this.hasMore}, nextCursor: ${_this.nextCursor}, providerPageFingerprint: ${_this.providerPageFingerprint}, providerRawCount: ${_this.providerRawCount})';
   }
 }
 
@@ -672,6 +684,8 @@ abstract mixin class $PageInfoCopyWith<$Res> {
     int? total,
     bool hasMore,
     String? nextCursor,
+    String? providerPageFingerprint,
+    int? providerRawCount,
   });
 }
 
@@ -692,6 +706,8 @@ class _$PageInfoCopyWithImpl<$Res> implements $PageInfoCopyWith<$Res> {
     Object? total = freezed,
     Object? hasMore = null,
     Object? nextCursor = freezed,
+    Object? providerPageFingerprint = freezed,
+    Object? providerRawCount = freezed,
   }) {
     return _then(
       PageInfo(
@@ -715,6 +731,14 @@ class _$PageInfoCopyWithImpl<$Res> implements $PageInfoCopyWith<$Res> {
             ? _self.nextCursor
             : nextCursor // ignore: cast_nullable_to_non_nullable
                   as String?,
+        providerPageFingerprint: freezed == providerPageFingerprint
+            ? _self.providerPageFingerprint
+            : providerPageFingerprint // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        providerRawCount: freezed == providerRawCount
+            ? _self.providerRawCount
+            : providerRawCount // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
@@ -819,6 +843,8 @@ extension PageInfoPatterns on PageInfo {
       int? total,
       bool hasMore,
       String? nextCursor,
+      String? providerPageFingerprint,
+      int? providerRawCount,
     )?
     $default, {
     required TResult orElse(),
@@ -832,6 +858,8 @@ extension PageInfoPatterns on PageInfo {
           _that.total,
           _that.hasMore,
           _that.nextCursor,
+          _that.providerPageFingerprint,
+          _that.providerRawCount,
         );
       case _:
         return orElse();
@@ -859,6 +887,8 @@ extension PageInfoPatterns on PageInfo {
       int? total,
       bool hasMore,
       String? nextCursor,
+      String? providerPageFingerprint,
+      int? providerRawCount,
     )
     $default,
   ) {
@@ -871,6 +901,8 @@ extension PageInfoPatterns on PageInfo {
           _that.total,
           _that.hasMore,
           _that.nextCursor,
+          _that.providerPageFingerprint,
+          _that.providerRawCount,
         );
       case _:
         throw StateError('Unexpected subclass');
@@ -897,6 +929,8 @@ extension PageInfoPatterns on PageInfo {
       int? total,
       bool hasMore,
       String? nextCursor,
+      String? providerPageFingerprint,
+      int? providerRawCount,
     )?
     $default,
   ) {
@@ -909,6 +943,8 @@ extension PageInfoPatterns on PageInfo {
           _that.total,
           _that.hasMore,
           _that.nextCursor,
+          _that.providerPageFingerprint,
+          _that.providerRawCount,
         );
       case _:
         return null;
@@ -925,6 +961,8 @@ class _PageInfo implements PageInfo {
     this.total,
     required this.hasMore,
     this.nextCursor,
+    this.providerPageFingerprint,
+    this.providerRawCount,
   });
 
   @override
@@ -937,6 +975,10 @@ class _PageInfo implements PageInfo {
   final bool hasMore;
   @override
   final String? nextCursor;
+  @override
+  final String? providerPageFingerprint;
+  @override
+  final int? providerRawCount;
 
   /// Create a copy of PageInfo
   /// with the given fields replaced by the non-null parameter values.
@@ -957,17 +999,33 @@ class _PageInfo implements PageInfo {
             (identical(other.total, total) || other.total == total) &&
             (identical(other.hasMore, hasMore) || other.hasMore == hasMore) &&
             (identical(other.nextCursor, nextCursor) ||
-                other.nextCursor == nextCursor));
+                other.nextCursor == nextCursor) &&
+            (identical(
+                  other.providerPageFingerprint,
+                  providerPageFingerprint,
+                ) ||
+                other.providerPageFingerprint == providerPageFingerprint) &&
+            (identical(other.providerRawCount, providerRawCount) ||
+                other.providerRawCount == providerRawCount));
   }
 
   @override
   int get hashCode {
-    return Object.hash(runtimeType, page, pageSize, total, hasMore, nextCursor);
+    return Object.hash(
+      runtimeType,
+      page,
+      pageSize,
+      total,
+      hasMore,
+      nextCursor,
+      providerPageFingerprint,
+      providerRawCount,
+    );
   }
 
   @override
   String toString() {
-    return 'PageInfo(page: $page, pageSize: $pageSize, total: $total, hasMore: $hasMore, nextCursor: $nextCursor)';
+    return 'PageInfo(page: $page, pageSize: $pageSize, total: $total, hasMore: $hasMore, nextCursor: $nextCursor, providerPageFingerprint: $providerPageFingerprint, providerRawCount: $providerRawCount)';
   }
 }
 
@@ -984,6 +1042,8 @@ abstract mixin class _$PageInfoCopyWith<$Res>
     int? total,
     bool hasMore,
     String? nextCursor,
+    String? providerPageFingerprint,
+    int? providerRawCount,
   });
 }
 
@@ -1004,6 +1064,8 @@ class __$PageInfoCopyWithImpl<$Res> implements _$PageInfoCopyWith<$Res> {
     Object? total = freezed,
     Object? hasMore = null,
     Object? nextCursor = freezed,
+    Object? providerPageFingerprint = freezed,
+    Object? providerRawCount = freezed,
   }) {
     return _then(
       _PageInfo(
@@ -1027,6 +1089,14 @@ class __$PageInfoCopyWithImpl<$Res> implements _$PageInfoCopyWith<$Res> {
             ? _self.nextCursor
             : nextCursor // ignore: cast_nullable_to_non_nullable
                   as String?,
+        providerPageFingerprint: freezed == providerPageFingerprint
+            ? _self.providerPageFingerprint
+            : providerPageFingerprint // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        providerRawCount: freezed == providerRawCount
+            ? _self.providerRawCount
+            : providerRawCount // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }

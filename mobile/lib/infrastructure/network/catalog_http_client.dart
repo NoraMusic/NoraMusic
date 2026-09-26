@@ -42,7 +42,30 @@ final class CatalogHttpClient {
     required HttpAttemptBudget attempts,
     Map<String, String> headers = const {},
     RequestPriority priority = RequestPriority.user,
+  }) => read(
+    uri,
+    platform: platform,
+    scope: scope,
+    attempts: attempts,
+    headers: headers,
+    priority: priority,
+  );
+
+  /// POST is only used for idempotent catalog queries, never mutations.
+  Future<CacheResponse> read(
+    Uri uri, {
+    required String platform,
+    required RequestScope scope,
+    required HttpAttemptBudget attempts,
+    Map<String, String> headers = const {},
+    Map<String, String>? form,
+    Map<String, Object?>? jsonBody,
+    RequestPriority priority = RequestPriority.user,
   }) async {
+    if (form != null && jsonBody != null) {
+      throw ArgumentError('Choose one catalog body encoding');
+    }
+    final hasBody = form != null || jsonBody != null;
     final lifetime = RequestLifetime(scope)..check();
     final cancel = CancelToken();
     final stop = Completer<void>();
@@ -75,10 +98,17 @@ final class CatalogHttpClient {
         try {
           lifetime.check();
           final response = await lifetime.wait(
-            _dio.getUri<ResponseBody>(
+            _dio.requestUri<ResponseBody>(
               current,
+              data: jsonBody ?? form,
               cancelToken: cancel,
               options: Options(
+                method: hasBody ? 'POST' : 'GET',
+                contentType: jsonBody != null
+                    ? Headers.jsonContentType
+                    : form != null
+                    ? Headers.formUrlEncodedContentType
+                    : null,
                 responseType: ResponseType.stream,
                 followRedirects: false,
                 validateStatus: (status) => status != null,
@@ -99,7 +129,13 @@ final class CatalogHttpClient {
             if (location == null || ++redirects > 2) {
               throw requestFailure('AccessRestricted');
             }
-            current = current.resolve(location);
+            final destination = current.resolve(location);
+            if (hasBody &&
+                (!{307, 308}.contains(status) ||
+                    destination.origin != current.origin)) {
+              throw requestFailure('AccessRestricted');
+            }
+            current = destination;
             _validate(current);
             continue;
           }
@@ -148,7 +184,7 @@ final class CatalogHttpClient {
             return CacheResponse(
               status: status,
               headers: metadata,
-              body: status == 304 ? null : utf8.decode(bytes.takeBytes()),
+              body: status == 304 ? null : _decode(bytes.takeBytes()),
             );
           }
         } on DioException catch (error) {
@@ -185,10 +221,18 @@ final class CatalogHttpClient {
   Duration _backoff(int retry) =>
       Duration(milliseconds: (retry == 0 ? 1000 : 2000) + _jitterMs());
 
+  String _decode(Uint8List bytes) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      throw requestFailure('CatalogSchemaChanged');
+    }
+  }
+
   void _validate(Uri uri) {
-    if (uri.scheme != 'https' ||
+    if (!{'http', 'https'}.contains(uri.scheme) ||
         uri.userInfo.isNotEmpty ||
-        uri.port != 443 ||
+        uri.port != (uri.scheme == 'https' ? 443 : 80) ||
         !allowedHosts.contains(uri.host.toLowerCase())) {
       throw requestFailure('AccessRestricted');
     }

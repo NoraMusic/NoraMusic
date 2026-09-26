@@ -11,6 +11,7 @@ Future<void> showSourcePickerSheet(
   required String current,
   required ValueChanged<String> onSelect,
 }) {
+  var isSelecting = false;
   return showNoraSheet(
     context,
     title: '选择音源',
@@ -23,8 +24,10 @@ Future<void> showSourcePickerSheet(
             name: s.$2,
             selected: current == s.$1,
             onTap: () {
+              if (isSelecting) return;
+              isSelecting = true;
               onSelect(s.$1);
-              Navigator.of(context).pop();
+              Navigator.of(context, rootNavigator: true).pop();
             },
           ),
       ],

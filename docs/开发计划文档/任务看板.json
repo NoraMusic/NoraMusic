@@ -708,7 +708,7 @@
         "P1-02",
         "P1-03"
       ],
-      "status": "已认领",
+      "status": "进行中",
       "ownerType": "ai",
       "ownerId": "codex:01a0dce4-multisource",
       "claimId": "claim-P2-04-bdc419e2",
@@ -721,7 +721,12 @@
         "缓存",
         "错误映射"
       ],
-      "handoff": null,
+      "handoff": {
+        "summary": "已编写多平台目录策略；按恢复的LX参考代码补齐五平台榜单请求、曲目映射及首页前三首预览。发现页保留分类栏、四个推荐预览与更多入口。按用户要求不运行测试，构建安装后由用户验收。",
+        "verification": "阶段性定向测试21项通过；后续全量运行存在失败，不声明当前版本测试通过。最终构建及安装状态见交接文档。",
+        "remaining": "五平台榜单匿名访问、旧域名HTTPS、周期和字段结构均待用户验收；未接入的分类明确不支持。musicUrl、实际播放和P2完整交付门禁未验收，不标记已完成。",
+        "document": "docs/codex/task/P1-03-P1-04-cache-kw/P2-04-目录接入与发现页交接.md"
+      },
       "claimHistory": [
         {
           "event": "claimed",

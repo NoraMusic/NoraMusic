@@ -41,7 +41,7 @@ void main() {
       expect(capabilities.charts, isFalse);
       expect(capabilities.lyrics, isFalse);
       expect(capabilities.cover, isFalse);
-      expect(adapter.adapterVersion, '1');
+      expect(adapter.adapterVersion, '2');
     });
 
     test('分页动作返回线协议规则，非分页动作明确抛不支持', () {

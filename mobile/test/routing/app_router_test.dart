@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/infrastructure/persistence/app_database.dart';
 import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 import 'package:noramusic/routing/app_router.dart';
@@ -12,18 +13,24 @@ import 'package:noramusic/routing/route_manifest.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/data/services/third_party_repository.dart';
+import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 
 import '../cloud/test_support.dart';
+import '../support/catalog_test_doubles.dart';
 
 import '../features/together/room_test_doubles.dart';
 
 void main() {
   late CloudRepository cloud;
   late ThirdPartyRepository thirdParty;
+  late AppDatabase database;
   setUp(() async {
     final secrets = MemorySecrets();
     cloud = CloudRepository(CloudStore(NativeDatabase.memory()), secrets);
     thirdParty = ThirdPartyRepository(secrets);
+    database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
     await cloud.ready;
     await cloud.localPlaylists();
     addTearDown(cloud.dispose);
@@ -39,15 +46,13 @@ void main() {
         overrides: [
           cloudRepositoryProvider.overrideWithValue(cloud),
           thirdPartyProvider.overrideWithValue(thirdParty),
-          appDatabaseProvider.overrideWithValue(
-            AppDatabase.forTesting(NativeDatabase.memory()),
-          ),
+          appDatabaseProvider.overrideWithValue(database),
+          musicPlatformStrategiesProvider.overrideWithValue([
+            RecordingPlatformStrategy(platform: SourceCode.kw),
+          ]),
           ...roomSessionOverrides(roomId: 'room-42'),
         ],
-        child: MaterialApp.router(
-          theme: NoraTheme.light,
-          routerConfig: router,
-        ),
+        child: MaterialApp.router(theme: NoraTheme.light, routerConfig: router),
       ),
     );
     await tester.pumpAndSettle();
@@ -197,6 +202,58 @@ void main() {
     expect(find.byKey(const ValueKey('route-error')), findsNothing);
     router.dispose();
   });
+
+  for (final page in ['discover', 'search']) {
+    testWidgets('$page source selection dismisses only the root sheet', (
+      tester,
+    ) async {
+      final router = await mount(tester, '/discover');
+      addTearDown(router.dispose);
+      if (page == 'search') {
+        router.go('/search');
+        await tester.pumpAndSettle();
+      }
+      final pageKey = ValueKey('route-$page');
+      final chip = find.byType(SourceChip);
+      final sheet = find.byType(BottomSheet);
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: sheet, matching: find.text('酷我')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(sheet, findsNothing);
+      expect(find.byKey(pageKey), findsOneWidget);
+      expect(tester.widget<SourceChip>(chip).value, 'kw');
+      expect(router.routeInformationProvider.value.uri.path, '/$page');
+
+      // A second opening and selection must still leave the page mounted.
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      final choice = find.descendant(of: sheet, matching: find.text('酷狗'));
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(sheet, findsNothing);
+      expect(find.byKey(pageKey), findsOneWidget);
+      expect(tester.widget<SourceChip>(chip).value, 'kg');
+
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(find.byKey(pageKey), findsOneWidget);
+      expect(tester.widget<SourceChip>(chip).value, 'kg');
+
+      if (page == 'search') {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('direct detail and unknown links have a usable return path', (
     tester,

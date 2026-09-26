@@ -218,6 +218,11 @@ internal class LxRuntimeService : Service() {
     global.setProperty("__nm_crypto", hostCrypto())
     global.setProperty("__nm_base64_encode", hostBase64Encode())
     global.setProperty("__nm_base64_decode", hostBase64Decode())
+    global.setProperty("__nm_base64_encode_bytes", hostBase64EncodeBytes())
+    global.setProperty("__nm_base64_decode_bytes", hostBase64DecodeBytes())
+    global.setProperty("__nm_aes_encrypt", hostAesEncrypt())
+    global.setProperty("__nm_rsa_encrypt", hostRsaEncrypt())
+    global.setProperty("__nm_random_bytes", hostRandomBytes())
     global.setProperty("__nm_send_inited", hostSendInited())
     global.setProperty("__nm_update_alert", hostUpdateAlert())
     global.setProperty("__nm_dispatch_done", hostDispatchDone())
@@ -322,6 +327,26 @@ internal class LxRuntimeService : Service() {
 
   private fun hostBase64Encode() = JSCallFunction { args -> LxCrypto.base64Encode(str(args, 0)) }
   private fun hostBase64Decode() = JSCallFunction { args -> LxCrypto.base64Decode(str(args, 0)) }
+  private fun hostBase64EncodeBytes() = JSCallFunction { args ->
+    LxCrypto.base64EncodeBytes(str(args, 0))
+  }
+  private fun hostBase64DecodeBytes() = JSCallFunction { args ->
+    LxCrypto.base64DecodeBytes(str(args, 0))
+  }
+  private fun hostAesEncrypt() = JSCallFunction { args ->
+    LxCrypto.aesEncryptBytes(
+      dataBase64 = str(args, 0),
+      mode = str(args, 1),
+      keyBase64 = str(args, 2),
+      ivBase64 = str(args, 3),
+    )
+  }
+  private fun hostRsaEncrypt() = JSCallFunction { args ->
+    LxCrypto.rsaEncryptBytes(str(args, 0), str(args, 1))
+  }
+  private fun hostRandomBytes() = JSCallFunction { args ->
+    LxCrypto.randomBytes(num(args, 0).toInt())
+  }
 
   private fun hostSendInited() = JSCallFunction { args ->
     val payload = str(args, 0)

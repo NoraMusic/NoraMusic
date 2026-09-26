@@ -17,6 +17,7 @@ final class RequestScope {
     required this.generation,
     required this.deadline,
     required this.cancellation,
+    this.forceRefresh = false,
   }) {
     if (requestId.trim().isEmpty || generation < 0 || !deadline.isUtc) {
       throw FormatException('Invalid request scope');
@@ -27,6 +28,7 @@ final class RequestScope {
   final int generation;
   final DateTime deadline;
   final CancellationSignal cancellation;
+  final bool forceRefresh;
 
   bool get isCancelled => cancellation.isCancelled;
   Duration remaining(DateTime now) {

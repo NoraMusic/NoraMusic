@@ -4,7 +4,9 @@ import android.util.Base64
 import org.json.JSONObject
 import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.security.spec.X509EncodedKeySpec
+import org.json.JSONArray
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -42,6 +44,75 @@ internal object LxCrypto {
 
   fun base64Decode(value: String): String =
     String(Base64.decode(value, Base64.NO_WRAP), Charsets.UTF_8)
+
+  fun base64EncodeBytes(json: String): String =
+    Base64.encodeToString(parseByteArray(json), Base64.NO_WRAP)
+
+  fun base64DecodeBytes(value: String): String =
+    JSONArray(Base64.decode(value, Base64.NO_WRAP).toString(Charsets.UTF_8)).let { array ->
+      buildString {
+        append('[')
+        for (i in 0 until array.length()) {
+          if (i > 0) append(',')
+          append(array.getInt(i))
+        }
+        append(']')
+      }
+    }
+
+  fun randomBytes(size: Int): String {
+    require(size in 0..1_048_576) { "randomBytes size must be an integer between 0 and 1048576" }
+    val bytes = ByteArray(size)
+    SecureRandom().nextBytes(bytes)
+    return Base64.encodeToString(bytes, Base64.NO_WRAP)
+  }
+
+  fun aesEncryptBytes(
+    dataBase64: String,
+    mode: String,
+    keyBase64: String,
+    ivBase64: String,
+  ): String {
+    val key = Base64.decode(keyBase64, Base64.NO_WRAP)
+    require(key.size == 16) { "AES-128 key must be 16 bytes" }
+    val normalizedMode = mode.lowercase()
+    val transformation = when (normalizedMode) {
+      "aes-128-cbc" -> "AES/CBC/PKCS5Padding"
+      "aes-128-ecb" -> "AES/ECB/NoPadding"
+      else -> throw IllegalArgumentException("unsupported AES mode: $mode")
+    }
+    val cipher = Cipher.getInstance(transformation)
+    val keySpec = SecretKeySpec(key, "AES")
+    if (normalizedMode == "aes-128-cbc") {
+      val iv = Base64.decode(ivBase64, Base64.NO_WRAP)
+      require(iv.size == 16) { "AES-CBC iv must be 16 bytes" }
+      cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(iv))
+    } else {
+      val data = Base64.decode(dataBase64, Base64.NO_WRAP)
+      require(data.size % 16 == 0) { "AES-ECB input must be a multiple of 16 bytes" }
+      cipher.init(Cipher.ENCRYPT_MODE, keySpec)
+    }
+    return Base64.encodeToString(cipher.doFinal(Base64.decode(dataBase64, Base64.NO_WRAP)), Base64.NO_WRAP)
+  }
+
+  fun rsaEncryptBytes(dataBase64: String, pem: String): String {
+    val body = pem
+      .replace("-----BEGIN PUBLIC KEY-----", "")
+      .replace("-----END PUBLIC KEY-----", "")
+      .replace("\\s".toRegex(), "")
+    require(body.isNotEmpty()) { "rsaEncrypt requires a PEM public key" }
+    val publicKey = KeyFactory.getInstance("RSA").generatePublic(
+      X509EncodedKeySpec(Base64.decode(body, Base64.NO_WRAP)),
+    )
+    val cipher = Cipher.getInstance("RSA/ECB/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, publicKey)
+    val data = Base64.decode(dataBase64, Base64.NO_WRAP)
+    val blockSize = (publicKey as java.security.interfaces.RSAPublicKey).modulus.bitLength() / 8
+    require(data.size <= blockSize) { "rsaEncrypt input exceeds one RSA block" }
+    val padded = ByteArray(blockSize)
+    data.copyInto(padded, blockSize - data.size)
+    return Base64.encodeToString(cipher.doFinal(padded), Base64.NO_WRAP)
+  }
 
   private fun hexDigest(algorithm: String, input: String): String {
     val digest = MessageDigest.getInstance(algorithm).digest(input.toByteArray(Charsets.UTF_8))
@@ -106,6 +177,19 @@ internal object LxCrypto {
       JSONObject(arg)
     } catch (e: Exception) {
       throw IllegalArgumentException("crypto argument is not valid JSON", e)
+    }
+  }
+
+  private fun parseByteArray(json: String): ByteArray {
+    val array = try {
+      JSONArray(json)
+    } catch (e: Exception) {
+      throw IllegalArgumentException("byte array is not valid JSON", e)
+    }
+    return ByteArray(array.length()) { index ->
+      val value = array.optInt(index, -1)
+      require(value in 0..255) { "byte array contains invalid value" }
+      value.toByte()
     }
   }
 

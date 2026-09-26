@@ -1,0 +1,374 @@
+import 'dart:convert';
+
+import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_strategy.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/platform_page_rules.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+
+final class NeteaseCatalogAdapter extends CatalogStrategy {
+  NeteaseCatalogAdapter(this.transport);
+  final CatalogTransport transport;
+  static const hosts = {'music.163.com'};
+  @override
+  SourceCode get code => SourceCode('wy');
+  @override
+  CatalogCapabilities get capabilities => CatalogCapabilities(
+    sourceCode: code,
+    searchTypes: {SearchType.track},
+    recommendedPlaylists: true,
+    playlistTracks: true,
+    trackDetails: true,
+    charts: true,
+  );
+  @override
+  PlatformPageRules pageRulesFor(CatalogOperation operation) {
+    if (operation == CatalogOperation.charts) {
+      return PlatformPageRules(
+        firstPage: 1,
+        pageSizeMode: PlatformPageSizeMode.variable,
+        maxPageSize: 100,
+        hasMoreRule: PlatformHasMoreRule.total,
+      );
+    }
+    if (operation != CatalogOperation.search &&
+        operation != CatalogOperation.recommendedPlaylists) {
+      return super.pageRulesFor(operation);
+    }
+    return PlatformPageRules(
+      firstPage: 0,
+      pageSizeMode: PlatformPageSizeMode.variable,
+      usesOffset: true,
+      maxPageSize: 100,
+      hasMoreRule: PlatformHasMoreRule.total,
+    );
+  }
+
+  Uri _uri(String path, Map<String, String> query) =>
+      Uri.https('music.163.com', '/api/$path', query);
+  Map<String, dynamic> _root(Object? value) {
+    final root = object(value);
+    checkCode(root, 200);
+    return root;
+  }
+
+  Object? _imageValue(Map<String, dynamic> row, Map<String, dynamic> album) {
+    final candidates = [
+      album['picUrl'],
+      album['pic'],
+      album['picUrlStr'],
+      row['picUrl'],
+      row['pic'],
+      row['coverImgUrl'],
+      row['coverUrl'],
+    ];
+    for (final candidate in candidates) {
+      if (candidate is String && candidate.trim().isNotEmpty) {
+        return _coverUrl(candidate);
+      }
+      if (candidate is Map<String, dynamic>) {
+        for (final key in ['url', 'picUrl', 'src']) {
+          final nested = candidate[key];
+          if (nested is String && nested.trim().isNotEmpty) {
+            return _coverUrl(nested);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  String _coverUrl(String value) {
+    final raw = value.trim();
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.host.isEmpty) return raw;
+    if (uri.host == 'music.126.net' || uri.host.endsWith('.music.126.net')) {
+      return uri.replace(scheme: 'https').toString();
+    }
+    return raw;
+  }
+
+  Track mapTrack(Map<String, dynamic> row) {
+    final album = object(row['album'] ?? row['al']);
+    final artists = array(row['artists'] ?? row['ar']).map((item) {
+      final a = object(item);
+      return ArtistRef(
+        name: requiredText(a['name']),
+        sourceCode: code,
+        remoteId: optionalId(a['id']),
+      );
+    }).toList();
+    return makeTrack(
+      source: code,
+      id: requiredText(row['id']),
+      title: row['name'],
+      artists: artists,
+      album: album['name'],
+      albumId: album['id'],
+      cover: _imageValue(row, album),
+      durationMs: row['dt'] ?? row['duration'],
+      meta: {'songId': originalId(row['id'])},
+    );
+  }
+
+  Playlist mapPlaylist(Map<String, dynamic> row) => makePlaylist(
+    code,
+    id: row['id'],
+    title: row['name'],
+    cover: _coverCandidate(row),
+    description: row['description'],
+  );
+
+  Object? _coverCandidate(Map<String, dynamic> row) {
+    for (final key in [
+      'coverImgUrl',
+      'coverImgUrlRes',
+      'picUrl',
+      'coverUrl',
+      'albumPic',
+      'backgroundCoverUrl',
+    ]) {
+      final value = row[key];
+      if (value is String && value.trim().isNotEmpty) {
+        return _coverUrl(value);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<CatalogPage<Playlist>> charts(
+    CatalogListRequest request, {
+    required RequestScope scope,
+  }) async {
+    requireList(request);
+    final response = await transport.get(
+      _uri('toplist', const {}),
+      scope: scope,
+      resource: 'charts',
+      validate: (v) =>
+          mapItems(array(_root(v)['list']), mapPlaylist, (p) => p.id),
+    );
+    // Netease chart IDs are playlist IDs, including detail and trackIds lookup.
+    return sliceCatalog(
+      response,
+      array(_root(response.value)['list']),
+      request.page,
+      mapPlaylist,
+      (p) => p.id,
+    );
+  }
+
+  @override
+  Future<CatalogSearchPage> search(
+    SearchRequest request, {
+    required RequestScope scope,
+  }) async {
+    requireSearch(request);
+    Map<String, dynamic> validate(Object? value) {
+      final data = object(_root(value)['result']);
+      final total = count(data['songCount']);
+      mapItems(
+        array(data['songs'] ?? (total == 0 ? [] : null)),
+        mapTrack,
+        (t) => t.key,
+      );
+      return data;
+    }
+
+    final response = await transport.get(
+      _uri('search/get/web', const {}),
+      form: {
+        's': request.query,
+        'type': '1',
+        'limit': '${request.pageSize}',
+        'offset': '${(request.page - 1) * request.pageSize}',
+      },
+      scope: scope,
+      resource: 'search',
+      validate: validate,
+    );
+    final data = validate(response.value);
+    final items = mapItems(array(data['songs'] ?? []), mapTrack, (t) => t.key);
+    final total = count(data['songCount']);
+    return CatalogSearchPage(
+      query: request.query,
+      source: code,
+      tracks: items.items,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: request.pageSize,
+        total: total,
+        providerRawCount: items.rawCount,
+        providerPageFingerprint: pageFingerprint(array(data['songs'] ?? [])),
+        hasMore: request.page * request.pageSize < total,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  @override
+  Future<CatalogPage<Playlist>> recommendedPlaylists(
+    CatalogListRequest request, {
+    required RequestScope scope,
+  }) async {
+    requireSource(request.source);
+    void validate(Object? value) {
+      final root = _root(value);
+      count(root['total']);
+      mapItems(array(root['playlists']), mapPlaylist, (p) => p.id);
+    }
+
+    final page = request.page;
+    final response = await transport.get(
+      _uri('playlist/list', {
+        'cat': request.category ?? '全部',
+        'order': request.sort == CatalogSort.hot ? 'hot' : 'new',
+        'offset': '${(page.page - 1) * page.pageSize}',
+        'limit': '${page.pageSize}',
+      }),
+      scope: scope,
+      resource: 'recommendedPlaylists',
+      validate: validate,
+    );
+    final root = _root(response.value);
+    final items = mapItems(array(root['playlists']), mapPlaylist, (p) => p.id);
+    final total = count(root['total']);
+    return CatalogPage(
+      items: items.items,
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: total,
+        providerRawCount: items.rawCount,
+        providerPageFingerprint: pageFingerprint(array(root['playlists'])),
+        hasMore: page.page * page.pageSize < total,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  Future<CatalogDocument> _playlist(CatalogEntityKey key, RequestScope scope) {
+    requirePlaylist(key);
+    return transport.get(
+      _uri('v6/playlist/detail', {'id': key.remoteId, 'n': '100000', 's': '0'}),
+      scope: scope,
+      resource: 'playlist',
+      validate: (value) {
+        final list = object(_root(value)['playlist']);
+        if (text(list['id']) != key.remoteId) schema();
+        mapPlaylist(list);
+        final ids = array(list['trackIds']);
+        // Do not report a restricted, truncated response as the full playlist.
+        if (ids.length != count(list['trackCount'])) {
+          throw catalogFailure(
+            ErrorCodes.accessRestricted,
+            '网易仅返回部分歌单曲目，可能需要登录',
+          );
+        }
+        for (final id in ids) {
+          requiredText(object(id)['id']);
+        }
+      },
+    );
+  }
+
+  @override
+  Future<Playlist> getPlaylist(
+    CatalogEntityKey key, {
+    required RequestScope scope,
+  }) async => mapPlaylist(
+    object(_root((await _playlist(key, scope)).value)['playlist']),
+  );
+
+  Future<CatalogDocument> _details(List<String> ids, RequestScope scope) =>
+      transport.get(
+        _uri('song/detail', {'ids': jsonEncode(ids)}),
+        scope: scope,
+        resource: 'trackDetails',
+        validate: (value) {
+          final songs = array(_root(value)['songs']);
+          final mapped = mapItems(songs, mapTrack, (t) => t.key);
+          if (mapped.items.any((t) => !ids.contains(t.key.remoteSongId))) {
+            schema();
+          }
+        },
+      );
+  @override
+  Future<CatalogPage<Track>> getPlaylistTracks(
+    CatalogEntityKey key,
+    PageRequest page, {
+    required RequestScope scope,
+  }) async {
+    final listing = await _playlist(key, scope);
+    final ids = array(object(_root(listing.value)['playlist'])['trackIds'])
+        .map((v) => requiredText(object(v)['id']))
+        .toList();
+    final selected = ids
+        .skip((page.page - 1) * page.pageSize)
+        .take(page.pageSize)
+        .toList();
+    var tracks = <Track>[];
+    var warnings = <AppError>[];
+    var date = listing.fetchedAt;
+    var stale = listing.stale;
+    if (selected.isNotEmpty) {
+      final details = await _details(selected, scope);
+      final mapped = mapItems(
+        array(_root(details.value)['songs']),
+        mapTrack,
+        (t) => t.key,
+      );
+      final byId = {for (final t in mapped.items) t.key.remoteSongId: t};
+      tracks = [
+        for (final id in selected)
+          if (byId[id] != null) byId[id]!,
+      ];
+      warnings = [...mapped.warnings];
+      if (tracks.length != selected.length) {
+        if (tracks.isEmpty) {
+          throw catalogFailure(ErrorCodes.accessRestricted, '此页歌曲详情不可访问');
+        }
+        warnings.add(
+          catalogFailure(ErrorCodes.accessRestricted, '部分歌曲详情不可访问').error,
+        );
+      }
+      if (details.fetchedAt.isBefore(date)) date = details.fetchedAt;
+      stale |= details.stale;
+    }
+    return CatalogPage(
+      items: tracks,
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: ids.length,
+        providerRawCount: selected.length,
+        providerPageFingerprint: pageFingerprint(selected),
+        hasMore: page.page * page.pageSize < ids.length,
+      ),
+      fetchedAt: date,
+      stale: stale,
+      warnings: warnings,
+    );
+  }
+
+  @override
+  Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
+    requireSource(key.sourceCode);
+    final details = await _details([key.remoteSongId], scope);
+    final rows = array(_root(details.value)['songs']);
+    if (rows.isEmpty) throw catalogFailure(ErrorCodes.trackNotFound, '未找到该歌曲');
+    if (rows.length != 1) schema();
+    return mapTrack(object(rows.single));
+  }
+}

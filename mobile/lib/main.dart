@@ -1,15 +1,21 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/app/app.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 
-void main() {
+Future<void> main() {
   final logger = AppLogger();
-  runZonedGuarded(() {
+  return _runApp(logger);
+}
+
+Future<void> _runApp(AppLogger logger) async {
+  await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     AppErrorReporting.install(logger);
     runApp(
       ProviderScope(

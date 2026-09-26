@@ -49,6 +49,11 @@ abstract final class NoraColors {
   // Favorite pink
   static const favPink = Color(0xFFF43F5E);
 
+  // Rank colors (top 3)
+  static const rank1 = Color(0xFFF6C453);
+  static const rank2 = Color(0xFFC0CBDB);
+  static const rank3 = Color(0xFFD89A6B);
+
   // Floating bars (mini player / bottom nav)
   static const glassLight = Color(0xE6FFFFFF);
   static const glassDark = Color(0xE612161D);
@@ -181,8 +186,38 @@ class NoraThemeExtension extends ThemeExtension<NoraThemeExtension> {
   final Color warning;
   final Color error;
 
+  /// Source management keeps the header neutral and reserves blue/cyan for controls.
+  List<Color> get sourceBackgroundGradient => [
+    backgroundGradient.last,
+    Color.alphaBlend(accent.withValues(alpha: 0.16), backgroundGradient.last),
+    Color.alphaBlend(
+      accentSecondary.withValues(alpha: 0.12),
+      backgroundGradient.last,
+    ),
+    backgroundGradient.last,
+  ];
+
+  List<Color> get sourceActionGradient => [
+    Color.alphaBlend(
+      NoraColors.textPrimaryLight.withValues(alpha: 0.18),
+      accent,
+    ),
+    Color.alphaBlend(
+      NoraColors.textPrimaryLight.withValues(alpha: 0.5),
+      accentSecondary,
+    ),
+  ];
+
   static NoraThemeExtension of(BuildContext context) =>
       Theme.of(context).extension<NoraThemeExtension>()!;
+
+  Color sourceStatusForeground(Color color) =>
+      backgroundGradient.last.computeLuminance() > 0.5
+      ? Color.alphaBlend(
+          NoraColors.textPrimaryLight.withValues(alpha: 0.6),
+          color,
+        )
+      : color;
 
   @override
   NoraThemeExtension copyWith({
@@ -215,7 +250,9 @@ class NoraThemeExtension extends ThemeExtension<NoraThemeExtension> {
   NoraThemeExtension lerp(ThemeExtension<NoraThemeExtension>? other, double t) {
     if (other is! NoraThemeExtension) return this;
     return NoraThemeExtension(
-      backgroundGradient: t < 0.5 ? backgroundGradient : other.backgroundGradient,
+      backgroundGradient: t < 0.5
+          ? backgroundGradient
+          : other.backgroundGradient,
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
       border: Color.lerp(border, other.border, t)!,

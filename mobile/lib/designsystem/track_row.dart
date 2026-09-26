@@ -45,7 +45,7 @@ class TrackRow extends StatelessWidget {
           children: [
             if (rank != null) ...[
               SizedBox(
-                width: 26,
+                width: 22,
                 child: isPlaying
                     ? Center(
                         child: Icon(
@@ -55,16 +55,21 @@ class TrackRow extends StatelessWidget {
                         ),
                       )
                     : Text(
-                        rank.toString().padLeft(2, '0'),
+                        '$rank',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: colors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                          color: switch (rank) {
+                            1 => NoraColors.rank1,
+                            2 => NoraColors.rank2,
+                            3 => NoraColors.rank3,
+                            _ => colors.textSecondary,
+                          },
                         ),
                       ),
               ),
-              const SizedBox(width: NoraSpacing.s8),
+              const SizedBox(width: 6),
             ],
             Expanded(
               child: InkWell(
@@ -76,10 +81,11 @@ class TrackRow extends StatelessWidget {
                     children: [
                       CoverImage(
                         semanticLabel: '$title 封面',
-                        size: 52,
+                        size: 44,
                         image: cover,
                         gradientColors: gradientColors,
                         title: title,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       const SizedBox(width: NoraSpacing.s12),
                       Expanded(
@@ -91,7 +97,8 @@ class TrackRow extends StatelessWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: text.bodyLarge?.copyWith(
+                              style: TextStyle(
+                                fontSize: 15,
                                 color: isPlaying
                                     ? colors.accent
                                     : colors.textPrimary,
@@ -139,10 +146,20 @@ class TrackRow extends StatelessWidget {
               ),
             ),
             if (onMore != null)
-              IconButton(
-                tooltip: '$title 更多操作',
-                onPressed: onMore,
-                icon: const Icon(Icons.more_vert),
+              Tooltip(
+                message: '$title 更多操作',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onMore,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Icon(
+                      Icons.more_horiz,
+                      size: 18,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ),
               ),
           ],
         ),

@@ -77,8 +77,10 @@ class AppRouter {
                   '搜索',
                   AppRoutePaths.discover,
                   validateSource: true,
-                  builder: (_, state) =>
-                      SearchPage(initialQuery: state.uri.queryParameters['q']),
+                  builder: (_, state) => SearchPage(
+                    initialQuery: state.uri.queryParameters['q'],
+                    initialSource: state.uri.queryParameters['source'],
+                  ),
                 ),
                 _page(
                   '/artist/:artistId',

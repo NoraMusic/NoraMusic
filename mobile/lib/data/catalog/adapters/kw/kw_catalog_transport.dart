@@ -53,11 +53,15 @@ final class KwCatalogResponse {
     required this.statusCode,
     this.body,
     this.headers = const {},
+    this.fetchedAt,
+    this.stale = false,
   });
 
   final int statusCode;
   final Object? body;
   final Map<String, String> headers;
+  final DateTime? fetchedAt;
+  final bool stale;
 }
 
 /// kw HTTP 传输。真实 Dio 实现、`KwRequestProfile` 客户端参数和明文流量

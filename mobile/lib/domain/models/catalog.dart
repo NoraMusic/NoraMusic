@@ -43,6 +43,8 @@ abstract class PageInfo with _$PageInfo {
     int? total,
     required bool hasMore,
     String? nextCursor,
+    String? providerPageFingerprint,
+    int? providerRawCount,
   }) = _PageInfo;
 }
 

@@ -65,8 +65,8 @@ internal class RequestBudgetLedger(private val now: () -> Long) {
 
   private fun available(b: Bucket, time: Long): Boolean {
     while (b.starts.isNotEmpty() && b.starts.first <= time - 60_000) b.starts.removeFirst()
-    return b.active < 2 && b.cooldown <= time && b.starts.size < 30 &&
-      (b.starts.isEmpty() || time - b.starts.last >= 1_000)
+    return b.active < 3 && b.cooldown <= time && b.starts.size < 40 &&
+      (b.starts.isEmpty() || time - b.starts.last >= 500)
   }
 
   fun cancel(id: String): Request? {

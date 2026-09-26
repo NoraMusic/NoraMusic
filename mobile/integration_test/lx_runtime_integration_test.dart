@@ -30,6 +30,26 @@ lx.send('inited', {
 });
 ''';
 
+const _utilsCryptoScript = '''
+/*
+ * @name   Gate Utils Crypto
+ * @version 1.0.0
+ */
+if (lx.utils.crypto.md5('NoraMusic') !== '92aa7895af97c7e830f8ad4e47915778') {
+  throw new Error('lx.utils.crypto.md5 mismatch');
+}
+var bytes = lx.utils.buffer.from('hello');
+if (lx.utils.buffer.bufToString(bytes, 'base64') !== 'aGVsbG8=') {
+  throw new Error('lx.utils.buffer mismatch');
+}
+lx.on('request', function () {
+  return Promise.resolve('https://gate.example.com/audio/utils.mp3');
+});
+lx.send('inited', {
+  sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+});
+''';
+
 const _badHandshakeScript = '''
 /*
  * @name   Gate Bad Handshake
@@ -57,11 +77,13 @@ void main() {
   late SourceManagerNotifier manager;
 
   Future<void> boot() async {
-    container = ProviderContainer(overrides: [
-      appDatabaseProvider.overrideWithValue(
-        AppDatabase.forTesting(NativeDatabase.memory()),
-      ),
-    ]);
+    container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(
+          AppDatabase.forTesting(NativeDatabase.memory()),
+        ),
+      ],
+    );
     addTearDown(container.dispose);
     manager = SourceManagerNotifier(
       recordStore: container.read(sourceRecordStoreProvider),
@@ -90,18 +112,22 @@ void main() {
     tester,
   ) async {
     await boot();
-    final result = await container.read(sourceImporterProvider).import(
-      PickedScript(
-        fileName: 'ok_kw.js',
-        bytes: Uint8List.fromList(utf8.encode(_okScript)),
-      ),
-    );
+    final result = await container
+        .read(sourceImporterProvider)
+        .import(
+          PickedScript(
+            fileName: 'ok_kw.js',
+            bytes: Uint8List.fromList(utf8.encode(_okScript)),
+          ),
+        );
     expect(result.status, SourceImportStatus.imported);
     final record = result.record!;
     expect(record.scriptFileName, endsWith('.js'));
 
     await manager.activate(record);
-    await waitForPhase((p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed);
+    await waitForPhase(
+      (p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed,
+    );
     expect(
       manager.state.active.phase,
       ActiveSourcePhase.ready,
@@ -118,58 +144,95 @@ void main() {
     expect(envelope.quality, '128k');
   });
 
+  testWidgets('real LX utils crypto and buffer compatibility', (tester) async {
+    await boot();
+    final result = await container
+        .read(sourceImporterProvider)
+        .import(
+          PickedScript(
+            fileName: 'utils_crypto_kw.js',
+            bytes: Uint8List.fromList(utf8.encode(_utilsCryptoScript)),
+          ),
+        );
+    expect(result.status, SourceImportStatus.imported);
+
+    await manager.activate(result.record!);
+    await waitForPhase(
+      (p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed,
+    );
+    expect(
+      manager.state.active.phase,
+      ActiveSourcePhase.ready,
+      reason: manager.state.active.error?.message,
+    );
+  });
+
   testWidgets('empty sources handshake fails without crashing the runtime', (
     tester,
   ) async {
     await boot();
-    final result = await container.read(sourceImporterProvider).import(
-      PickedScript(
-        fileName: 'bad_handshake.js',
-        bytes: Uint8List.fromList(utf8.encode(_badHandshakeScript)),
-      ),
-    );
+    final result = await container
+        .read(sourceImporterProvider)
+        .import(
+          PickedScript(
+            fileName: 'bad_handshake.js',
+            bytes: Uint8List.fromList(utf8.encode(_badHandshakeScript)),
+          ),
+        );
     expect(result.status, SourceImportStatus.imported);
 
     await manager.activate(result.record!);
-    await waitForPhase((p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed);
+    await waitForPhase(
+      (p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed,
+    );
     expect(manager.state.active.phase, ActiveSourcePhase.failed);
     expect(manager.state.active.error, isNotNull);
   });
 
-  testWidgets('dead-loop script is reclaimed by watchdog, late result discarded', (
-    tester,
-  ) async {
-    await boot();
-    final result = await container.read(sourceImporterProvider).import(
-      PickedScript(
-        fileName: 'dead_loop.js',
-        bytes: Uint8List.fromList(utf8.encode(_deadLoopScript)),
-      ),
-    );
-    expect(result.status, SourceImportStatus.imported);
+  testWidgets(
+    'dead-loop script is reclaimed by watchdog, late result discarded',
+    (tester) async {
+      await boot();
+      final result = await container
+          .read(sourceImporterProvider)
+          .import(
+            PickedScript(
+              fileName: 'dead_loop.js',
+              bytes: Uint8List.fromList(utf8.encode(_deadLoopScript)),
+            ),
+          );
+      expect(result.status, SourceImportStatus.imported);
 
-    await manager.activate(result.record!);
-    await waitForPhase((p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed);
-    expect(
-      manager.state.active.phase,
-      ActiveSourcePhase.ready,
-      reason: 'handshake should succeed before the dead loop is reached',
-    );
-
-    Object? error;
-    try {
-      await manager.resolveMusicUrl(
-        platform: SourceCode.kw,
-        quality: '128k',
-        musicInfo: const {'name': 'gate'},
+      await manager.activate(result.record!);
+      await waitForPhase(
+        (p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed,
       );
-    } catch (e) {
-      error = e;
-    }
-    expect(error, isNotNull, reason: 'dead loop must surface as an error, never hang');
-    await waitForPhase(
-      (p) => p == ActiveSourcePhase.failed || p == ActiveSourcePhase.ready,
-      timeout: const Duration(seconds: 35),
-    );
-  }, timeout: const Timeout(Duration(minutes: 3)));
+      expect(
+        manager.state.active.phase,
+        ActiveSourcePhase.ready,
+        reason: 'handshake should succeed before the dead loop is reached',
+      );
+
+      Object? error;
+      try {
+        await manager.resolveMusicUrl(
+          platform: SourceCode.kw,
+          quality: '128k',
+          musicInfo: const {'name': 'gate'},
+        );
+      } catch (e) {
+        error = e;
+      }
+      expect(
+        error,
+        isNotNull,
+        reason: 'dead loop must surface as an error, never hang',
+      );
+      await waitForPhase(
+        (p) => p == ActiveSourcePhase.failed || p == ActiveSourcePhase.ready,
+        timeout: const Duration(seconds: 35),
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

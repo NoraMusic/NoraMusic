@@ -87,6 +87,54 @@ void main() {
   });
   tearDown(() => client.close());
 
+  test(
+    'catalog POST uses form encoding and blocks body forwarding redirects',
+    () async {
+      dio.httpClientAdapter = _Adapter((options) async {
+        expect(options.method, 'POST');
+        expect(options.contentType, Headers.formUrlEncodedContentType);
+        expect(Uri.splitQueryString(options.data as String), {
+          's': '中文 & +',
+          'type': '1',
+        });
+        return ResponseBody.fromString('{}', 200);
+      });
+      await client.read(
+        uri,
+        platform: 'wy',
+        scope: _scope(),
+        attempts: HttpAttemptBudget(),
+        form: {'s': '中文 & +', 'type': '1'},
+      );
+      dio.httpClientAdapter = _Adapter(
+        (_) async => ResponseBody.fromString(
+          '',
+          307,
+          headers: {
+            'location': ['https://redirect.example/result'],
+          },
+        ),
+      );
+      await expectLater(
+        client.read(
+          uri,
+          platform: 'wy',
+          scope: _scope(),
+          attempts: HttpAttemptBudget(),
+          form: {'s': 'test'},
+        ),
+        throwsA(
+          isA<CatalogException>().having(
+            (e) => e.error.code,
+            'code',
+            'AccessRestricted',
+          ),
+        ),
+      );
+      expect(scheduler.active, 0);
+    },
+  );
+
   test('reads stream under ticket and disables automatic redirects', () async {
     dio.httpClientAdapter = _Adapter((options) async {
       expect(options.followRedirects, isFalse);

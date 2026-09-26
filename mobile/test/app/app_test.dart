@@ -9,8 +9,15 @@ import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
+import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+
+import '../support/catalog_test_doubles.dart';
 
 void main() {
+  final catalogOverride = musicPlatformStrategiesProvider.overrideWithValue([
+    RecordingPlatformStrategy(platform: SourceCode.kw),
+  ]);
   final container = AppContainer(
     config: const AppConfig(environment: 'test'),
     logger: AppLogger(write: (_) {}),
@@ -20,7 +27,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(child: NoraMusicApp(createContainer: () => container)),
+      ProviderScope(
+        overrides: [catalogOverride],
+        child: NoraMusicApp(createContainer: () => container),
+      ),
     );
 
     expect(find.byKey(const ValueKey('route-discover')), findsOneWidget);
@@ -37,7 +47,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      ProviderScope(child: NoraMusicApp(createContainer: () => container)),
+      ProviderScope(
+        overrides: [catalogOverride],
+        child: NoraMusicApp(createContainer: () => container),
+      ),
     );
     final discoverContext = tester.element(
       find.byKey(const ValueKey('route-discover')),
@@ -73,6 +86,7 @@ void main() {
     final errors = <Object>[];
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [catalogOverride],
         child: NoraMusicApp(
           createContainer: () {
             if (++attempts == 1) throw StateError('private details');

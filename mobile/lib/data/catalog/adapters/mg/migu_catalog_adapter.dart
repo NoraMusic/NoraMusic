@@ -1,0 +1,454 @@
+import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_strategy.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/platform_page_rules.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+
+final class MiguCatalogAdapter extends CatalogStrategy {
+  MiguCatalogAdapter(this.transport);
+  final CatalogTransport transport;
+  static const hosts = {'app.c.nf.migu.cn', 'app.u.nf.migu.cn'};
+  @override
+  SourceCode get code => SourceCode('mg');
+  @override
+  CatalogCapabilities get capabilities => CatalogCapabilities(
+    sourceCode: code,
+    searchTypes: {SearchType.track},
+    recommendedPlaylists: true,
+    playlistTracks: true,
+    trackDetails: true,
+    charts: true,
+  );
+  @override
+  PlatformPageRules pageRulesFor(CatalogOperation operation) {
+    if (operation == CatalogOperation.search) {
+      return PlatformPageRules(
+        firstPage: 1,
+        pageSizeMode: PlatformPageSizeMode.fixed,
+        fixedPageSize: 20,
+        maxPageSize: 20,
+        hasMoreRule: PlatformHasMoreRule.total,
+      );
+    }
+    return super.pageRulesFor(operation);
+  }
+
+  Uri _uri(String path, [Map<String, String> query = const {}]) =>
+      Uri.https('app.u.nf.migu.cn', path, query);
+  Object? _data(Object? value) {
+    final root = object(value);
+    checkCode(root, '000000');
+    return root['data'];
+  }
+
+  Track mapTrack(Map<String, dynamic> row) {
+    final artists = array(row['singerList']).map((item) {
+      final a = object(item);
+      return ArtistRef(
+        name: requiredText(a['name']),
+        sourceCode: code,
+        remoteId: optionalId(a['id']),
+      );
+    }).toList();
+    final image = text(row['img1']);
+    final formats = array(row['audioFormats'] ?? [])
+        .map((v) => text(object(v)['formatType']))
+        .toSet();
+    final qualitys = qualityMetadata([
+      for (final value in array(row['audioFormats'] ?? []))
+        {
+          'type': switch (text(object(value)['formatType'])) {
+            'PQ' => '128k',
+            'HQ' => '320k',
+            'SQ' => 'flac',
+            'ZQ' || 'ZQ24' => 'flac24bit',
+            _ => '',
+          },
+          'size': object(value)['size'],
+        },
+    ]);
+    return makeTrack(
+      source: code,
+      id: requiredText(row['songId']),
+      title: row['songName'],
+      artists: artists,
+      album: row['album'],
+      albumId: row['albumId'],
+      cover: image.startsWith('/') ? 'https://d.musicapp.migu.cn$image' : image,
+      durationMs: num.tryParse('${row['duration']}') == null
+          ? null
+          : num.parse('${row['duration']}') * 1000,
+      meta: {
+        'songId': originalId(row['songId']),
+        'copyrightId': requiredText(row['copyrightId']),
+        for (final key in ['lrcUrl', 'mrcUrl', 'trcUrl'])
+          if (_lyricsReference(row[key]) case final String url) key: url,
+      },
+      qualitys: qualitys,
+      qualities: [
+        if (formats.contains('PQ')) AudioQuality.standard,
+        if (formats.contains('HQ')) AudioQuality.high,
+        if (formats.contains('SQ')) AudioQuality.lossless,
+        if (formats.contains('ZQ') || formats.contains('ZQ24'))
+          AudioQuality.hires,
+      ],
+    );
+  }
+
+  String? _lyricsReference(Object? value) {
+    final uri = imageUri(value);
+    return uri?.scheme == 'https' && uri!.host.endsWith('.migu.cn')
+        ? uri.toString()
+        : null;
+  }
+
+  // MIGUM2 search and MIGUM3 detail use distinct DTO shapes and time units.
+  Track _searchTrack(Map<String, dynamic> row) {
+    final albums = array(row['albums'] ?? []);
+    final images = array(row['imgItems'] ?? []);
+    final album = albums.isEmpty ? <String, dynamic>{} : object(albums.first);
+    return mapTrack({
+      'songId': row['id'],
+      'copyrightId': row['copyrightId'],
+      'songName': row['name'],
+      'singerList': row['singers'],
+      'album': album['name'],
+      'albumId': album['id'],
+      'img1': images.isEmpty ? null : object(images.first)['img'],
+      'audioFormats': row['newRateFormats'] ?? row['rateFormats'] ?? [],
+      'lrcUrl': row['lyricUrl'],
+      'mrcUrl': row['mrcurl'],
+      'trcUrl': row['trcUrl'],
+    });
+  }
+
+  Map<String, dynamic> _searchData(Object? value) {
+    final root = object(value);
+    checkCode(root, '000000');
+    final data = object(root['songResultData']);
+    count(data['totalCount']);
+    return data;
+  }
+
+  List<dynamic> _searchRows(Map<String, dynamic> data) {
+    final rows = array(data['resultList'] ?? data['result']);
+    return [
+      for (final row in rows)
+        if (row is List) ...row else row,
+    ];
+  }
+
+  @override
+  Future<CatalogSearchPage> search(
+    SearchRequest request, {
+    required RequestScope scope,
+  }) async {
+    requireSearch(request);
+    // The current MIGUM2 endpoint returns 20 rows even for a smaller pageSize.
+    final response = await transport.get(
+      Uri.https('app.c.nf.migu.cn', '/MIGUM2.0/v1.0/content/search_all.do', {
+        'text': request.query,
+        'pageNo': '${request.page}',
+        'pageSize': '20',
+        'searchSwitch': '{"song":1}',
+      }),
+      scope: scope,
+      resource: 'search',
+      validate: (value) =>
+          mapItems(_searchRows(_searchData(value)), _searchTrack, (t) => t.key),
+    );
+    final data = _searchData(response.value);
+    final items = mapItems(_searchRows(data), _searchTrack, (t) => t.key);
+    final total = count(data['totalCount']);
+    return CatalogSearchPage(
+      query: request.query,
+      source: code,
+      tracks: items.items,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: 20,
+        total: total,
+        providerRawCount: items.rawCount,
+        providerPageFingerprint: pageFingerprint(_searchRows(data)),
+        hasMore: request.page * 20 < total,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  List<dynamic> _recommended(Object? value) {
+    final sections = array(object(_data(value))['contents']);
+    return [
+      for (final section in sections)
+        for (final item in array(object(section)['contents'] ?? []))
+          if (object(item)['view'] == 'ZJ-SongList-Item') item,
+    ];
+  }
+
+  Playlist _recommendation(Map<String, dynamic> row) => makePlaylist(
+    code,
+    id: row['resId'],
+    title: row['txt'],
+    cover: row['img'],
+  );
+  @override
+  Future<CatalogPage<Playlist>> recommendedPlaylists(
+    CatalogListRequest request, {
+    required RequestScope scope,
+  }) async {
+    requireList(request);
+    final response = await transport.get(
+      _uri('/pc/bmw/page-data/music-index-show/v2.0', {'templateVersion': '1'}),
+      scope: scope,
+      resource: 'recommendedPlaylists',
+      validate: (value) =>
+          mapItems(_recommended(value), _recommendation, (p) => p.id),
+    );
+    final items = mapItems(
+      _recommended(response.value),
+      _recommendation,
+      (p) => p.id,
+    );
+    final page = request.page;
+    return CatalogPage(
+      items: items.items
+          .skip((page.page - 1) * page.pageSize)
+          .take(page.pageSize)
+          .toList(),
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: items.items.length,
+        hasMore: page.page * page.pageSize < items.items.length,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  Playlist _playlist(Object? value) {
+    final row = object(_data(value));
+    return makePlaylist(
+      code,
+      id: row['musicListId'],
+      title: row['title'],
+      description: row['summary'],
+      cover: object(row['imgItem'] ?? <String, dynamic>{})['img'],
+    );
+  }
+
+  @override
+  Future<Playlist> getPlaylist(
+    CatalogEntityKey key, {
+    required RequestScope scope,
+  }) async {
+    requirePlaylist(key);
+    if (key.remoteId.startsWith('chart-')) {
+      final response = await _chartMenu(scope);
+      final rows = _chartRows(response.value);
+      final matches = rows
+          .where((v) => 'chart-${text(object(v)['rankId'])}' == key.remoteId)
+          .toList();
+      if (matches.isEmpty) {
+        throw catalogFailure(ErrorCodes.trackNotFound, '未找到该榜单');
+      }
+      return _chart(object(matches.first));
+    }
+    final response = await transport.get(
+      _uri('/resource/playlist/v2.0', {'playlistId': key.remoteId}),
+      scope: scope,
+      resource: 'playlist',
+      validate: (v) {
+        if (_playlist(v).id != key.remoteId) schema();
+      },
+    );
+    return _playlist(response.value);
+  }
+
+  @override
+  Future<CatalogPage<Track>> getPlaylistTracks(
+    CatalogEntityKey key,
+    PageRequest page, {
+    required RequestScope scope,
+  }) async {
+    requirePlaylist(key);
+    if (key.remoteId.startsWith('chart-')) {
+      return _chartTracks(key, page, scope);
+    }
+    final response = await transport.get(
+      _uri('/MIGUM3.0/resource/playlist/song/v2.0', {
+        'playlistId': key.remoteId,
+        'pageNo': '${page.page}',
+        'pageSize': '${page.pageSize}',
+      }),
+      scope: scope,
+      resource: 'playlistTracks',
+      validate: (v) {
+        final data = object(_data(v));
+        count(data['totalCount']);
+        mapItems(array(data['songList']), mapTrack, (t) => t.key);
+      },
+    );
+    final data = object(_data(response.value));
+    final items = mapItems(array(data['songList']), mapTrack, (t) => t.key);
+    final total = count(data['totalCount']);
+    return CatalogPage(
+      items: items.items,
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: total,
+        providerRawCount: items.rawCount,
+        providerPageFingerprint: pageFingerprint(array(data['songList'])),
+        hasMore: page.page * page.pageSize < total,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  List<dynamic> _chartRows(Object? value) {
+    final result = <String, Map<String, dynamic>>{};
+    void walk(Object? node) {
+      if (node is List) {
+        for (final child in node) {
+          walk(child);
+        }
+      } else if (node is Map<String, dynamic>) {
+        if (text(node['rankId']).isNotEmpty &&
+            text(node['rankName']).isNotEmpty) {
+          result[text(node['rankId'])] = node;
+        }
+        for (final child in node.values) {
+          if (child is List || child is Map<String, dynamic>) walk(child);
+        }
+      }
+    }
+
+    walk(_data(value));
+    if (result.isEmpty) schema();
+    return result.values.toList();
+  }
+
+  Playlist _chart(Map<String, dynamic> row) => makePlaylist(
+    code,
+    id: 'chart-${requiredText(row['rankId'])}',
+    title: row['rankName'],
+    cover: row['img'] ?? row['imageUrl'],
+  );
+
+  Future<CatalogDocument> _chartMenu(RequestScope scope) => transport.get(
+    Uri.https('app.c.nf.migu.cn', '/pc/bmw/rank/rank-index/v1.0'),
+    scope: scope,
+    resource: 'charts',
+    validate: (v) => mapItems(_chartRows(v), _chart, (p) => p.id),
+  );
+
+  @override
+  Future<CatalogPage<Playlist>> charts(
+    CatalogListRequest request, {
+    required RequestScope scope,
+  }) async {
+    requireList(request);
+    final response = await _chartMenu(scope);
+    return sliceCatalog(
+      response,
+      _chartRows(response.value),
+      request.page,
+      _chart,
+      (p) => p.id,
+    );
+  }
+
+  List<dynamic> _chartSongs(Object? value) {
+    final root = object(value);
+    checkCode(root, '000000');
+    return array(object(root['columnInfo'])['contents']);
+  }
+
+  Track _chartTrack(Map<String, dynamic> entry) {
+    final row = object(entry['objectInfo']);
+    final images = array(row['albumImgs'] ?? []);
+    final duration = RegExp(r'^(\d+):([0-5]\d)$')
+        .firstMatch(text(row['length']));
+    return mapTrack({
+      'songId': row['songId'],
+      'copyrightId': row['copyrightId'],
+      'songName': row['songName'],
+      'album': row['album'],
+      'albumId': row['albumId'],
+      'singerList': row['artists'],
+      'audioFormats': [
+        for (final q in array(row['newRateFormats'] ?? []))
+          {
+            'formatType': object(q)['formatType'],
+            'size': object(q)['size'] ?? object(q)['androidSize'],
+          },
+      ],
+      'duration': duration == null
+          ? null
+          : int.parse(duration[1]!) * 60 + int.parse(duration[2]!),
+      'img1': images.isEmpty ? null : object(images.first)['img'],
+      for (final key in ['lrcUrl', 'mrcUrl', 'trcUrl']) key: row[key],
+    });
+  }
+
+  Future<CatalogPage<Track>> _chartTracks(
+    CatalogEntityKey key,
+    PageRequest page,
+    RequestScope scope,
+  ) async {
+    final response = await transport.get(
+      Uri.https(
+        'app.c.nf.migu.cn',
+        '/MIGUM2.0/v1.0/content/querycontentbyId.do',
+        {'columnId': chartId(key.remoteId), 'needAll': '0'},
+      ),
+      scope: scope,
+      resource: 'chartTracks',
+      validate: (v) => mapItems(_chartSongs(v), _chartTrack, (t) => t.key),
+    );
+    return sliceCatalog(
+      response,
+      _chartSongs(response.value),
+      page,
+      _chartTrack,
+      (t) => t.key,
+    );
+  }
+
+  @override
+  Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
+    requireSource(key.sourceCode);
+    Track parse(Object? value) {
+      final rows = array(_data(value));
+      if (rows.isEmpty) {
+        throw catalogFailure(ErrorCodes.trackNotFound, '未找到该歌曲');
+      }
+      if (rows.length != 1) schema();
+      final track = mapTrack(object(rows.single));
+      if (track.key != key) schema();
+      return track;
+    }
+
+    final response = await transport.get(
+      _uri('/MIGUM3.0/resource/song/by-songids/v2.0', {
+        'songId': key.remoteSongId,
+      }),
+      scope: scope,
+      resource: 'trackDetails',
+      validate: parse,
+    );
+    return parse(response.value);
+  }
+}

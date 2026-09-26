@@ -11,6 +11,7 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
+import 'package:noramusic/data/catalog/adapters/kw/kw_discovery_catalog.dart';
 
 /// kw 客户端参数集中在 profile，不散落到页面或 UseCase。
 ///
@@ -75,6 +76,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   KwCatalogAdapter({
     required this.transport,
     required this.mapper,
+    this.discovery,
     this.profile = const KwRequestProfile(),
     DateTime Function()? clock,
   }) : _clock = clock ?? _systemClock;
@@ -113,6 +115,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
 
   final KwCatalogTransport transport;
   final KwCatalogMapper mapper;
+  final KwDiscoveryCatalog? discovery;
   final DateTime Function() _clock;
   final KwRequestProfile profile;
 
@@ -120,20 +123,24 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   final SourceCode code = SourceCode.kw;
 
   @override
-  String get adapterVersion => '1';
+  String get adapterVersion => '2';
 
   @override
-  CatalogCapabilities get capabilities =>
-      const CatalogCapabilities(
-        sourceCode: SourceCode.kw,
-        searchTypes: {SearchType.track},
-        recommendedPlaylists: true,
-        playlistTracks: true,
-        trackDetails: true,
-      );
+  CatalogCapabilities get capabilities => CatalogCapabilities(
+    sourceCode: SourceCode.kw,
+    searchTypes: {SearchType.track},
+    recommendedPlaylists: true,
+    playlistTracks: true,
+    trackDetails: true,
+    charts: discovery != null,
+    cover: discovery != null,
+  );
 
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
+    if (operation == CatalogOperation.charts && discovery != null) {
+      return recommendedRules;
+    }
     if (!_pagedOperations.contains(operation)) {
       throw UnsupportedError(
         'kw ${operation.name} is not a paged catalog operation',
@@ -194,7 +201,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       source: code,
       pageInfo: cursor.toPageInfo(),
       tracks: mapping.items,
-      fetchedAt: _clock(),
+      fetchedAt: response.fetchedAt ?? _clock(),
+      stale: response.stale,
       warnings: mapping.warnings,
     );
   }
@@ -205,6 +213,10 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     required RequestScope scope,
   }) async {
     _requireSource(request.source);
+    if (request.category != null && request.category!.isNotEmpty) {
+      if (discovery != null) return discovery!.recommended(request, scope);
+      throw _unsupported('kw 未接入歌单分类', CatalogOperation.recommendedPlaylists);
+    }
     final rules = pageRulesFor(CatalogOperation.recommendedPlaylists);
     final response = await _send(
       KwCatalogRequest(
@@ -222,7 +234,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       scope,
     );
     final mapping = mapper.mapRecommendedPlaylists(response);
-    return _page(mapping, rules, request.page);
+    return _page(mapping, rules, request.page, response);
   }
 
   @override
@@ -231,6 +243,9 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     required RequestScope scope,
   }) async {
     _requireSource(key.source);
+    if (key.remoteId.startsWith('chart-') && discovery != null) {
+      return discovery!.chart(key.remoteId, scope);
+    }
     final ref = _playlistRef(key);
     final response = await _send(
       KwCatalogRequest(
@@ -243,7 +258,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       ),
       scope,
     );
-    return mapper.mapPlaylist(response);
+    return mapper.mapPlaylist(response).copyWith(id: key.remoteId);
   }
 
   @override
@@ -253,6 +268,9 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     required RequestScope scope,
   }) async {
     _requireSource(key.source);
+    if (key.remoteId.startsWith('chart-') && discovery != null) {
+      return discovery!.chartTracks(key.remoteId, page, scope);
+    }
     final ref = _playlistRef(key);
     final rules = pageRulesFor(CatalogOperation.playlistTracks);
     final response = await _send(
@@ -270,7 +288,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       ),
       scope,
     );
-    return _page(mapper.mapPlaylistTracks(response), rules, page);
+    return _page(mapper.mapPlaylistTracks(response), rules, page, response);
   }
 
   @override
@@ -287,7 +305,18 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       ),
       scope,
     );
-    return mapper.mapTrack(response);
+    final track = mapper.mapTrack(response);
+    if (track.key != key) {
+      throw const CatalogException(
+        AppError(
+          code: ErrorCodes.catalogSchemaChanged,
+          message: '歌曲详情与请求 ID 不一致',
+          kind: AppErrorKind.validation,
+          retryable: false,
+        ),
+      );
+    }
+    return track;
   }
 
   @override
@@ -297,10 +326,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   }) => _notImplemented(CatalogOperation.artist);
 
   @override
-  Future<Album> getAlbum(
-    CatalogEntityKey key, {
-    required RequestScope scope,
-  }) => _notImplemented(CatalogOperation.album);
+  Future<Album> getAlbum(CatalogEntityKey key, {required RequestScope scope}) =>
+      _notImplemented(CatalogOperation.album);
 
   @override
   Future<CatalogPage<Track>> getArtistTracks(
@@ -320,7 +347,11 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   Future<CatalogPage<Playlist>> charts(
     CatalogListRequest request, {
     required RequestScope scope,
-  }) => _notImplemented(CatalogOperation.charts);
+  }) async {
+    _requireSource(request.source);
+    if (discovery == null) return _notImplemented(CatalogOperation.charts);
+    return discovery!.charts(request, scope);
+  }
 
   @override
   Future<LyricsDocument?> getLyrics(
@@ -329,10 +360,14 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   }) => _notImplemented(CatalogOperation.lyrics);
 
   @override
-  Future<CoverResource?> getCover(
-    Track track, {
-    required RequestScope scope,
-  }) => _notImplemented(CatalogOperation.cover);
+  Future<CoverResource?> getCover(Track track, {required RequestScope scope}) {
+    if (track.key.sourceCode != code) {
+      throw FormatException('Track belongs to a different source');
+    }
+    final catalog = discovery;
+    if (catalog == null) return _notImplemented(CatalogOperation.cover);
+    return catalog.songCover(track.key.remoteSongId, scope);
+  }
 
   Future<KwCatalogResponse> _send(
     KwCatalogRequest request,
@@ -343,6 +378,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     KwPageMapping<T> mapping,
     PlatformPageRules rules,
     PageRequest page,
+    KwCatalogResponse response,
   ) {
     final cursor = PageCursor.fromProvider(
       platform: code,
@@ -358,7 +394,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return CatalogPage<T>(
       items: mapping.items,
       pageInfo: cursor.toPageInfo(),
-      fetchedAt: _clock(),
+      fetchedAt: response.fetchedAt ?? _clock(),
+      stale: response.stale,
       warnings: mapping.warnings,
     );
   }
@@ -390,10 +427,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
           message: reason,
           kind: AppErrorKind.unsupported,
           retryable: false,
-          fieldErrors: {
-            'platform': code.value,
-            'operation': operation.name,
-          },
+          fieldErrors: {'platform': code.value, 'operation': operation.name},
         ),
       );
 

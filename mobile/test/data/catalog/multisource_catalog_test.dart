@@ -1,0 +1,592 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/data/catalog/adapters/kg/kugou_catalog_adapter.dart';
+import 'package:noramusic/data/catalog/adapters/mg/migu_catalog_adapter.dart';
+import 'package:noramusic/data/catalog/adapters/tx/tencent_catalog_adapter.dart';
+import 'package:noramusic/data/catalog/adapters/wy/netease_catalog_adapter.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/services/music_platform_strategy.dart';
+
+class _Transport implements CatalogTransport {
+  final calls = <Uri>[];
+  final forms = <Map<String, String>?>[];
+  late Object? Function(Uri) respond;
+  @override
+  Future<CatalogDocument> get(
+    Uri uri, {
+    required RequestScope scope,
+    required void Function(Object?) validate,
+    String resource = 'json',
+    Object? Function(String)? decode,
+    Map<String, String>? form,
+    Map<String, Object?>? jsonBody,
+  }) async {
+    calls.add(uri);
+    forms.add(form);
+    var data = respond(uri);
+    if (decode != null) data = decode(data as String);
+    validate(data);
+    return CatalogDocument(data, DateTime.utc(2026, 9, 26), false);
+  }
+}
+
+RequestScope scope() => RequestScope(
+  requestId: 'test',
+  generation: 1,
+  cancellation: CancellationSignal(),
+  deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
+);
+
+Map<String, dynamic> wyTrack(String id) => {
+  'id': id,
+  'name': 'Synthetic $id',
+  'duration': 201000,
+  'album': {
+    'id': 55,
+    'name': 'Test album',
+    'picUrl': 'https://p1.music.126.net/test.jpg',
+  },
+  'artists': [
+    {'id': 7, 'name': 'Artist'},
+  ],
+};
+Map<String, dynamic> mgTrack(String id) => {
+  'songId': id,
+  'copyrightId': 'copyright-$id',
+  'songName': 'Synthetic $id',
+  'duration': 201,
+  'albumId': '55',
+  'album': 'Test album',
+  'img1': '/test.webp',
+  'singerList': [
+    {'id': '7', 'name': 'Artist'},
+  ],
+  'audioFormats': [
+    {'formatType': 'SQ'},
+  ],
+};
+Map<String, dynamic> mgSearchTrack(String id) => {
+  'id': id,
+  'copyrightId': 'copyright-$id',
+  'name': 'Synthetic $id',
+  'singers': [
+    {'id': '7', 'name': 'Artist'},
+  ],
+  'albums': [
+    {'id': '55', 'name': 'Album'},
+  ],
+  'imgItems': [
+    {'img': 'https://d.musicapp.migu.cn/test.webp'},
+  ],
+  'lyricUrl': 'https://d.musicapp.migu.cn/test.lrc',
+  'newRateFormats': [
+    {'formatType': 'SQ', 'size': '5000'},
+  ],
+};
+Map<String, dynamic> txTrack(String mid) => {
+  'songmid': mid,
+  'songid': 88,
+  'songname': 'Synthetic $mid',
+  'interval': 201,
+  'albummid': 'album-mid',
+  'albumname': 'Test album',
+  'singer': [
+    {'mid': 'artist-mid', 'name': 'Artist'},
+  ],
+  'strMediaMid': 'media-mid',
+  'size320': 5000,
+};
+Map<String, dynamic> kgTrack(String hash) => {
+  'FileHash': hash,
+  'SongName': 'Synthetic',
+  'Duration': 201,
+  'AlbumID': '55',
+  'AlbumName': 'Test album',
+  'Image': 'http://imge.kugou.com/{size}/test.jpg',
+  'Singers': [
+    {'id': 7, 'name': 'Artist'},
+  ],
+};
+const hash1 = '0123456789ABCDEF0123456789ABCDEF';
+const hash2 = '1123456789ABCDEF0123456789ABCDEF';
+
+void main() {
+  late _Transport transport;
+  setUp(() => transport = _Transport());
+
+  test(
+    'Netease search advances offset, maps ms and does not fabricate cover',
+    () async {
+      final adapter = NeteaseCatalogAdapter(transport);
+      transport.respond = (_) => {
+        'code': 200,
+        'result': {
+          'songCount': 100,
+          'songs': [wyTrack('11')],
+        },
+      };
+      final result = await adapter.search(
+        SearchRequest(
+          query: 'test',
+          source: SourceCode('wy'),
+          page: 3,
+          pageSize: 15,
+        ),
+        scope: scope(),
+      );
+      expect(transport.calls.single.path, '/api/search/get/web');
+      expect(transport.forms.single!['offset'], '30');
+      expect(result.tracks.single.duration, const Duration(seconds: 201));
+      expect(result.tracks.single.key.sourceCode, SourceCode('wy'));
+      expect(result.pageInfo.hasMore, isTrue);
+    },
+  );
+
+  test(
+    'Netease playlist batches exact IDs beyond initial detail subset',
+    () async {
+      final adapter = NeteaseCatalogAdapter(transport);
+      transport.respond = (uri) {
+        if (uri.path.contains('playlist')) {
+          return {
+            'code': 200,
+            'playlist': {
+              'id': '700',
+              'name': 'Synthetic playlist',
+              'trackCount': 3,
+              'trackIds': [
+                {'id': 11},
+                {'id': 12},
+                {'id': 13},
+              ],
+              'tracks': [wyTrack('11')],
+            },
+          };
+        }
+        expect(jsonDecode(uri.queryParameters['ids']!), ['13']);
+        return {
+          'code': 200,
+          'songs': [wyTrack('13')],
+        };
+      };
+      final page = await adapter.getPlaylistTracks(
+        CatalogEntityKey(
+          source: SourceCode('wy'),
+          remoteId: '700',
+          kind: CatalogEntityKind.playlist,
+        ),
+        PageRequest(page: 2, pageSize: 2),
+        scope: scope(),
+      );
+      expect(page.items.single.key.remoteSongId, '13');
+      expect(page.pageInfo.total, 3);
+      expect(page.pageInfo.hasMore, isFalse);
+      expect(transport.calls, hasLength(2));
+    },
+  );
+
+  test(
+    'Netease missing IDs fail as restricted, never full empty playlist',
+    () async {
+      transport.respond = (_) => {
+        'code': 200,
+        'playlist': {
+          'id': '700',
+          'name': 'Test',
+          'trackCount': 2,
+          'trackIds': [
+            {'id': 11},
+          ],
+        },
+      };
+      await expectLater(
+        NeteaseCatalogAdapter(transport).getPlaylist(
+          CatalogEntityKey(
+            source: SourceCode('wy'),
+            remoteId: '700',
+            kind: CatalogEntityKind.playlist,
+          ),
+          scope: scope(),
+        ),
+        throwsA(
+          isA<CatalogException>().having(
+            (e) => e.error.code,
+            'code',
+            ErrorCodes.accessRestricted,
+          ),
+        ),
+      );
+    },
+  );
+
+  test('Migu fixed page never truncates the provider 20 rows', () async {
+    transport.respond = (_) => {
+      'code': '000000',
+      'songResultData': {
+        'totalCount': '80',
+        'result': List.generate(20, (i) => mgSearchTrack('${i + 1}')),
+      },
+    };
+    final result = await MiguCatalogAdapter(transport).search(
+      SearchRequest(
+        query: 'test',
+        source: SourceCode('mg'),
+        page: 2,
+        pageSize: 5,
+      ),
+      scope: scope(),
+    );
+    expect(transport.calls.single.queryParameters['pageNo'], '2');
+    expect(transport.calls.single.queryParameters['pageSize'], '20');
+    expect(result.tracks, hasLength(20));
+    expect(result.pageInfo.pageSize, 20);
+    expect(result.pageInfo.hasMore, isTrue);
+    expect(result.tracks.first.duration, isNull);
+    expect(
+      result.tracks.first.providerPayload!.musicInfo['meta']['copyrightId'],
+      'copyright-1',
+    );
+    expect(result.tracks.first.coverUrl!.host, 'd.musicapp.migu.cn');
+  });
+
+  test('Migu playlist total survives duplicate row deduplication', () async {
+    transport.respond = (_) => {
+      'code': '000000',
+      'data': {
+        'totalCount': 40,
+        'songList': [mgTrack('11'), mgTrack('11')],
+      },
+    };
+    final page = await MiguCatalogAdapter(transport).getPlaylistTracks(
+      CatalogEntityKey(
+        source: SourceCode('mg'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      ),
+      PageRequest(),
+      scope: scope(),
+    );
+    expect(page.items, hasLength(1));
+    expect(page.pageInfo.total, 40);
+    expect(page.pageInfo.hasMore, isTrue);
+  });
+
+  test(
+    'Migu curated recommendations filter non-playlist homepage items',
+    () async {
+      transport.respond = (_) => {
+        'code': '000000',
+        'data': {
+          'contents': [
+            {
+              'contents': [
+                {'view': 'Banner', 'txt': 'Not a playlist'},
+                {
+                  'view': 'ZJ-SongList-Item',
+                  'resId': '700',
+                  'txt': 'Real fixture',
+                },
+              ],
+            },
+          ],
+        },
+      };
+      final result = await MiguCatalogAdapter(transport).recommendedPlaylists(
+        CatalogListRequest(source: SourceCode('mg'), page: PageRequest()),
+        scope: scope(),
+      );
+      expect(result.items.single.id, '700');
+      expect(result.pageInfo.hasMore, isFalse);
+    },
+  );
+
+  test(
+    'Tencent uses song mid, media mid and second duration independently',
+    () async {
+      transport.respond = (_) => {
+        'code': 0,
+        'data': {
+          'song': {
+            'curpage': 3,
+            'totalnum': 90,
+            'list': [txTrack('song-mid')],
+          },
+        },
+      };
+      final result = await TencentCatalogAdapter(transport).search(
+        SearchRequest(query: 'test', source: SourceCode('tx'), page: 3),
+        scope: scope(),
+      );
+      expect(transport.calls.single.queryParameters['p'], '3');
+      expect(result.tracks.single.key.remoteSongId, 'song-mid');
+      expect(
+        result.tracks.single.providerPayload!.musicInfo['meta']['strMediaMid'],
+        'media-mid',
+      );
+      expect(result.tracks.single.duration, const Duration(seconds: 201));
+    },
+  );
+
+  test('Tencent recommendation inclusive range and UTF-8 parameters', () async {
+    transport.respond = (_) => {
+      'code': 0,
+      'data': {
+        'sum': 100,
+        'sin': 20,
+        'list': [
+          {'dissid': '700', 'dissname': 'Fixture'},
+        ],
+      },
+    };
+    await TencentCatalogAdapter(transport).recommendedPlaylists(
+      CatalogListRequest(source: SourceCode('tx'), page: PageRequest(page: 2)),
+      scope: scope(),
+    );
+    expect(transport.calls.single.queryParameters['sin'], '20');
+    expect(transport.calls.single.queryParameters['ein'], '39');
+    expect(transport.calls.single.queryParameters['outCharset'], 'utf-8');
+  });
+
+  test('Tencent nonzero privacy subcode remains AccessRestricted', () async {
+    transport.respond = (_) => {
+      'code': 0,
+      'subcode': 4000,
+      'msg': 'check privacy error!',
+    };
+    await expectLater(
+      TencentCatalogAdapter(transport).getPlaylist(
+        CatalogEntityKey(
+          source: SourceCode('tx'),
+          remoteId: '700',
+          kind: CatalogEntityKind.playlist,
+        ),
+        scope: scope(),
+      ),
+      throwsA(
+        isA<CatalogException>().having(
+          (e) => e.error.code,
+          'code',
+          ErrorCodes.accessRestricted,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'Kugou maps stable hash and HTTPS image without carrying private fields',
+    () async {
+      transport.respond = (_) => {
+        'status': 1,
+        'error_code': 0,
+        'data': {
+          'page': 2,
+          'total': 50,
+          'lists': [kgTrack(hash1), kgTrack(hash2)],
+        },
+      };
+      final result = await KugouCatalogAdapter(transport).search(
+        SearchRequest(query: 'test', source: SourceCode('kg'), page: 2),
+        scope: scope(),
+      );
+      expect(result.tracks.first.key.remoteSongId, hash1);
+      expect(
+        result.tracks.first.coverUrl.toString(),
+        'https://imge.kugou.com/400/test.jpg',
+      );
+      expect(result.tracks.first.duration, const Duration(seconds: 201));
+      expect(result.pageInfo.hasMore, isTrue);
+    },
+  );
+
+  test('Kugou fixed recommendation page retains all 30 rows', () async {
+    transport.respond = (_) => {
+      'plist': {
+        'list': {
+          'total': 60,
+          'info': List.generate(
+            30,
+            (i) => {'specialid': i + 1, 'specialname': 'List $i'},
+          ),
+        },
+      },
+    };
+    final result = await KugouCatalogAdapter(transport).recommendedPlaylists(
+      CatalogListRequest(source: SourceCode('kg'), page: PageRequest()),
+      scope: scope(),
+    );
+    expect(result.items, hasLength(30));
+    expect(result.pageInfo.pageSize, 30);
+    expect(result.pageInfo.hasMore, isTrue);
+  });
+
+  test(
+    'Kugou public HTML JSON is parsed without JS evaluation and warns subset',
+    () async {
+      final songs = [
+        {
+          'hash': hash1,
+          'songname': 'Synthetic',
+          'duration': 201000,
+          'album_id': 55,
+          'authors': [
+            {'author_id': '7', 'author_name': 'Artist'},
+          ],
+        },
+      ];
+      transport.respond = (_) =>
+          '''
+      <script>var data=${jsonEncode(songs)}, other=1;
+      var specialInfo = {"id":700,"name":"Synthetic playlist"};</script>''';
+      final result = await KugouCatalogAdapter(transport).getPlaylistTracks(
+        CatalogEntityKey(
+          source: SourceCode('kg'),
+          remoteId: '700',
+          kind: CatalogEntityKind.playlist,
+        ),
+        PageRequest(),
+        scope: scope(),
+      );
+      expect(result.items.single.duration, const Duration(seconds: 201));
+      expect(result.warnings.single.code, ErrorCodes.accessRestricted);
+      expect(transport.calls.single.scheme, 'https');
+    },
+  );
+
+  test('literal extractor respects escaped strings and fails non-JSON', () {
+    expect(assignedJson(r'var data=[{"title":"a ] \" b"}], x=2;', 'data'), [
+      {'title': 'a ] " b'},
+    ]);
+    expect(
+      () => assignedJson('var data=[run()];', 'data'),
+      throwsFormatException,
+    );
+    expect(
+      () => assignedJson('no script', 'data'),
+      throwsA(isA<CatalogException>()),
+    );
+  });
+
+  test(
+    'Kugou groups preserve quality hashes and raw pagination count',
+    () async {
+      transport.respond = (_) => {
+        'status': 1,
+        'error_code': 0,
+        'data': {
+          'page': 1,
+          'total': 2,
+          'lists': [
+            {
+              ...kgTrack(hash1),
+              'HQFileHash': hash2,
+              'HQFileSize': 5000,
+              'Grp': [kgTrack(hash2)],
+            },
+          ],
+        },
+      };
+      final page = await KugouCatalogAdapter(transport).search(
+        SearchRequest(query: 'test', source: SourceCode('kg'), pageSize: 1),
+        scope: scope(),
+      );
+      expect(page.tracks, hasLength(2));
+      expect(page.pageInfo.providerRawCount, 1);
+      expect(page.pageInfo.hasMore, isTrue);
+      expect(
+        page
+            .tracks
+            .first
+            .providerPayload!
+            .musicInfo['meta']['_qualitys']['320k'],
+        {'type': '320k', 'hash': hash2, 'size': 5000},
+      );
+    },
+  );
+
+  test(
+    'Migu resultList snapshot flattens nested arrays and keeps safe lyrics',
+    () async {
+      transport.respond = (_) => {
+        'code': '000000',
+        'songResultData': {
+          'totalCount': '2',
+          'resultList': [
+            [mgSearchTrack('1')],
+            [mgSearchTrack('2')],
+          ],
+        },
+      };
+      final page = await MiguCatalogAdapter(transport).search(
+        SearchRequest(query: 'test', source: SourceCode('mg')),
+        scope: scope(),
+      );
+      expect(page.tracks, hasLength(2));
+      expect(page.pageInfo.hasMore, isFalse);
+      expect(
+        page.tracks.first.providerPayload!.musicInfo['meta']['lrcUrl'],
+        'https://d.musicapp.migu.cn/test.lrc',
+      );
+      expect(
+        page
+            .tracks
+            .first
+            .providerPayload!
+            .musicInfo['meta']['_qualitys']['flac'],
+        {'type': 'flac', 'size': '5000'},
+      );
+    },
+  );
+
+  test('numeric payload IDs keep type while SongKey stays a string', () {
+    final wy = NeteaseCatalogAdapter(transport).mapTrack({
+      'id': 88,
+      'name': 'Synthetic',
+      'dt': 123456,
+      'al': {'id': 55, 'name': 'Album'},
+      'ar': [
+        {'id': 7, 'name': 'Artist'},
+      ],
+    });
+    final tx = TencentCatalogAdapter(transport).mapTrack(txTrack('mid'));
+    expect(wy.key.remoteSongId, '88');
+    expect(wy.duration, const Duration(milliseconds: 123456));
+    expect(wy.providerPayload!.musicInfo['meta']['songId'], 88);
+    expect(tx.providerPayload!.musicInfo['meta']['songId'], 88);
+  });
+
+  test('wrong source and unsupported types never hit any transport', () async {
+    final adapters = <MusicPlatformStrategy>[
+      KugouCatalogAdapter(transport),
+      TencentCatalogAdapter(transport),
+      NeteaseCatalogAdapter(transport),
+      MiguCatalogAdapter(transport),
+    ];
+    for (final adapter in adapters) {
+      await expectLater(
+        adapter.search(
+          SearchRequest(query: 'test', source: SourceCode.kw),
+          scope: scope(),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        adapter.search(
+          SearchRequest(
+            query: 'test',
+            source: adapter.code,
+            type: SearchType.artist,
+          ),
+          scope: scope(),
+        ),
+        throwsA(isA<CatalogException>()),
+      );
+    }
+    expect(transport.calls, isEmpty);
+  });
+}

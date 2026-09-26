@@ -2,38 +2,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/theme_mode_controller.dart';
-import 'package:noramusic/designsystem/chart_card.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
-import 'package:noramusic/designsystem/playlist_card.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
-import 'package:noramusic/designsystem/view_states.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
-import 'package:noramusic/features/player/presentation/player_notifier.dart';
-import 'package:noramusic/features/shared/presentation/page_state.dart';
+import 'package:noramusic/routing/route_ids.dart';
 
-class DiscoverNotifier extends Notifier<PageState<void>> {
+class DiscoverPage extends ConsumerStatefulWidget {
+  const DiscoverPage({super.key});
   @override
-  PageState<void> build() => const PageContent(null);
-
-  void refresh() {
-    state = const PageLoading();
-    state = const PageContent(null);
-  }
+  ConsumerState<DiscoverPage> createState() => _DiscoverPageState();
 }
 
-final discoverProvider = NotifierProvider<DiscoverNotifier, PageState<void>>(
-  DiscoverNotifier.new,
-);
-
-class DiscoverPage extends ConsumerWidget {
-  const DiscoverPage({super.key});
-
+class _DiscoverPageState extends ConsumerState<DiscoverPage> {
+  String _category = '热门';
+  bool _expanded = false;
+  bool _chartsExpanded = false;
+  static const _categories = ['热门', '流行', '摇滚', '电子', '民谣', '说唱', '古风', '轻音乐'];
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(discoverProvider);
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    final source = ref.watch(discoverSourceProvider);
+    ref.listen(discoverSourceProvider, (previous, next) {
+      if (previous != next) {
+        setState(() {
+          _expanded = false;
+          _chartsExpanded = false;
+          _category = '热门';
+        });
+      }
+    });
+    final query = recommendationsQuery(
+      source,
+      CatalogSort.hot,
+      category: _category == '热门' ? '' : _category,
+    );
+    final chartQuery = chartsQuery(source);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       key: const ValueKey('route-discover'),
       body: Container(
@@ -41,290 +50,164 @@ class DiscoverPage extends ConsumerWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: NoraThemeExtension.of(context).backgroundGradient,
+            colors: ext.backgroundGradient,
           ),
         ),
-        child: SafeArea(
-          child: switch (state) {
-            PageLoading() => const LoadingState(),
-            PageError(message: final message, canRetry: final canRetry) =>
-              ErrorState(
-                title: '加载失败',
-                description: message,
-                actionLabel: canRetry ? '重试' : null,
-                onAction: canRetry
-                    ? () => ref.read(discoverProvider.notifier).refresh()
-                    : null,
-              ),
-            PageEmpty(message: final message) => EmptyState(
-                title: '暂无内容',
-                description: message,
-              ),
-            PageUnavailable(reason: final reason) => EmptyState(
-                title: '暂不可用',
-                description: reason,
-              ),
-            _ => const _DiscoverContent(),
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _DiscoverContent extends ConsumerWidget {
-  const _DiscoverContent();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
-    final selectedCategory = ref.watch(discoverCategoryProvider);
-    final expanded = ref.watch(discoverExpandedProvider);
-    final source = ref.watch(discoverSourceProvider);
-
-    var playlists = List<MockPlaylist>.of(MockDiscoverData.playlists);
-    if (source != 'all') {
-      playlists = playlists.where((p) => p.source == source).toList();
-    }
-    final pattern = MockDiscoverData.categories
-        .firstWhere(
-          (c) => c.$1 == selectedCategory,
-          orElse: () => ('', ''),
-        )
-        .$2;
-    if (pattern.isNotEmpty) {
-      final matched = playlists
-          .where((p) => RegExp(pattern, caseSensitive: false).hasMatch(p.title))
-          .toList();
-      if (matched.isNotEmpty) playlists = matched;
-    }
-    if (!expanded) playlists = playlists.take(4).toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
-      children: [
-        PageHead(
-          '发现',
-          sub: '晚上好,来听点新鲜的',
-          trailing: const _ThemeModeButton(),
-        ),
-        GestureDetector(
-          onTap: () => context.push('/search'),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.full,
-              border: Border.all(color: ext.border),
-              boxShadow: NoraColors.cardShadow,
-            ),
-            child: Row(
-              children: [
-                SourceChip(
-                  value: source,
-                  onTap: () => _showSourcePicker(context, ref),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    '搜索歌曲、歌手、歌单…',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: ext.textSecondary),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 46,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
-            itemCount: MockDiscoverData.categories.length,
-            itemBuilder: (context, index) {
-              final category = MockDiscoverData.categories[index].$1;
-              final isSelected = selectedCategory == category;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: GestureDetector(
-                  onTap: () {
-                    ref.read(discoverCategoryProvider.notifier).set(category);
-                    ref.read(discoverExpandedProvider.notifier).toggle();
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: isSelected
-                          ? LinearGradient(
-                              colors: [ext.accent, ext.accentSecondary],
-                            )
-                          : null,
-                      color: isSelected ? null : ext.surface,
-                      borderRadius: NoraRadii.full,
-                      border: Border.all(
-                        color: isSelected ? Colors.transparent : ext.border,
+        child: Stack(
+          children: [
+            SafeArea(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  await Future.wait([
+                    ref.read(catalogFeedProvider(query).notifier).refresh(),
+                    ref
+                        .read(catalogFeedProvider(chartQuery).notifier)
+                        .refresh(),
+                  ]);
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
+                  children: [
+                    PageHead(
+                      '发现',
+                      sub: '来听点新鲜的',
+                      trailing: IconButton(
+                        tooltip: isDark ? '切换到浅色模式' : '切换到深色模式',
+                        icon: Icon(
+                          isDark
+                              ? Icons.wb_sunny_outlined
+                              : Icons.dark_mode_outlined,
+                        ),
+                        onPressed: () => ref
+                            .read(themeModeProvider.notifier)
+                            .toggle(Theme.of(context).brightness),
                       ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: ext.accent.withValues(alpha: 0.35),
-                                blurRadius: 14,
-                                offset: const Offset(0, 4),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ext.surface,
+                        borderRadius: NoraRadii.full,
+                        border: Border.all(color: ext.border),
+                      ),
+                      child: Row(
+                        children: [
+                          SourceChip(
+                            value: source,
+                            onTap: () => showSourcePickerSheet(
+                              context,
+                              sources: catalogSources,
+                              current: source,
+                              onSelect: (code) => ref
+                                  .read(discoverSourceProvider.notifier)
+                                  .set(code),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => context.push(
+                                RouteIds.search('', sourceCode: source),
                               ),
-                            ]
-                          : null,
-                    ),
-                    child: AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 220),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: isSelected ? Colors.white : ext.textSecondary,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  '搜索歌曲、歌手、歌单…',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: ext.textSecondary),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.search, size: 20),
+                        ],
                       ),
-                      child: Text(category),
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final category in _categories)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(category),
+                                selected: category == _category,
+                                showCheckmark: false,
+                                onSelected: (_) => setState(() {
+                                  _category = category;
+                                  _expanded = false;
+                                }),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SectionTitle(
+                      '推荐歌单',
+                      trailing: TextButton(
+                        onPressed: () => setState(() => _expanded = !_expanded),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_expanded ? '收起' : '更多'),
+                            Icon(
+                              _expanded
+                                  ? Icons.expand_less
+                                  : Icons.chevron_right,
+                              size: 18,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    CatalogFeedBody(
+                      query: query,
+                      playlistLimit: _expanded ? null : 4,
+                      showPagination: _expanded,
+                    ),
+                    const SizedBox(height: 24),
+                    SectionTitle(
+                      '排行榜',
+                      trailing: TextButton(
+                        onPressed: () =>
+                            setState(() => _chartsExpanded = !_chartsExpanded),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_chartsExpanded ? '收起' : '全部榜单'),
+                            Icon(
+                              _chartsExpanded
+                                  ? Icons.expand_less
+                                  : Icons.chevron_right,
+                              size: 18,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    CatalogFeedBody(
+                      query: chartQuery,
+                      playlistLimit: _chartsExpanded ? null : 3,
+                      showPagination: _chartsExpanded,
+                      chartLayout: true,
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 24),
-        SectionTitle(
-          '推荐歌单',
-          trailing: GestureDetector(
-            onTap: () =>
-                ref.read(discoverExpandedProvider.notifier).toggle(),
-            child: Text(
-              expanded ? '收起 ›' : '更多 ›',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: ext.textSecondary,
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (playlists.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: ext.border),
-            ),
-            child: Text(
-              '「${SourceChip.nameOf(source)}」暂无可展示的歌单',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: ext.textSecondary),
-            ),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cellWidth = (constraints.maxWidth - 12) / 2;
-              // 方形封面 + 标题/信息行约 88dp,避免文字溢出
-              final aspect = cellWidth / (cellWidth + 88);
-              return GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: aspect,
-                children: [
-                  for (final pl in playlists)
-                    PlaylistCard(
-                      title: pl.title,
-                      playCount: pl.playCount,
-                      source: pl.source,
-                      gradient: pl.coverGradient,
-                      onTap: () => context.push('/playlist/${pl.id}'),
-                    ),
-                ],
-              );
-            },
-          ),
-        const SizedBox(height: 24),
-        SectionTitle(
-          '排行榜',
-          trailing: GestureDetector(
-            onTap: () {},
-            child: Text(
-              '全部榜单 ›',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: ext.textSecondary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final chart in MockDiscoverData.charts)
-          ChartCard(
-            chart: chart,
-            onChartTap: () => context.push('/playlist/${chart.id}'),
-            onTrackTap: (track) => _playTrack(context, ref, track),
-          ),
-      ],
-    );
-  }
-
-  void _playTrack(BuildContext context, WidgetRef ref, MockTrack track) {
-    ref.read(playerProvider.notifier).playTrack(track);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('正在播放: ${track.title}')),
-    );
-  }
-
-  void _showSourcePicker(BuildContext context, WidgetRef ref) {
-    final current = ref.read(discoverSourceProvider);
-    showSourcePickerSheet(
-      context,
-      sources: MockDiscoverData.sourceCodes,
-      current: current,
-      onSelect: (code) =>
-          ref.read(discoverSourceProvider.notifier).set(code),
-    );
-  }
-}
-
-class _ThemeModeButton extends ConsumerWidget {
-  const _ThemeModeButton();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Tooltip(
-      message: isDark ? '切换到浅色模式' : '切换到深色模式',
-      child: GestureDetector(
-        onTap: () => ref
-            .read(themeModeProvider.notifier)
-            .toggle(Theme.of(context).brightness),
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: ext.surface,
-            borderRadius: NoraRadii.medium,
-            border: Border.all(color: ext.border),
-          ),
-          child: Icon(
-            isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
-            color: ext.textPrimary,
-            size: 20,
-          ),
+          ],
         ),
       ),
     );
