@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
 import 'package:noramusic/domain/repositories/source_record_store.dart';
@@ -94,6 +96,21 @@ final class _Picker implements ScriptFileSource {
   }
 }
 
+final class _Online implements OnlineScriptSource {
+  Uri? requested;
+  @override
+  Future<PickedScript> fetch(
+    Uri uri, {
+    required CancellationSignal cancellation,
+  }) async {
+    requested = uri;
+    return PickedScript(
+      fileName: 'remote.js',
+      bytes: Uint8List.fromList(utf8.encode('/*\n * @name URL Source\n */\n')),
+    );
+  }
+}
+
 final class _Gateway implements LxRuntimeGateway {
   int loads = 0;
   int disposals = 0;
@@ -131,12 +148,14 @@ void main() {
   late _Records records;
   late _Files files;
   late _Picker picker;
+  late _Online online;
   late _Gateway gateway;
 
   setUp(() {
     records = _Records();
     files = _Files();
     picker = _Picker();
+    online = _Online();
     gateway = _Gateway();
   });
 
@@ -157,6 +176,7 @@ void main() {
         sourceRecordStoreProvider.overrideWithValue(records),
         scriptFileStoreProvider.overrideWithValue(files),
         scriptFileSourceProvider.overrideWithValue(picker),
+        onlineScriptSourceProvider.overrideWithValue(online),
         lxRuntimeGatewayProvider.overrideWithValue(gateway),
         musicPlatformStrategiesProvider.overrideWithValue([
           RecordingPlatformStrategy(platform: SourceCode.kw),
@@ -240,9 +260,7 @@ void main() {
     );
   });
 
-  testWidgets('quota reached still allows idempotent import', (
-    tester,
-  ) async {
+  testWidgets('quota reached still allows idempotent import', (tester) async {
     records.records.addAll(List.generate(20, (i) => _record(i + 1)));
     await boot(tester);
     final button = find.byKey(const ValueKey('import-source'));
@@ -252,6 +270,26 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(picker.calls, 1);
+  });
+
+  testWidgets('online import stores URL source without activating it', (
+    tester,
+  ) async {
+    await boot(tester);
+    final button = find.byKey(const ValueKey('import-source-url'));
+    await reveal(tester, button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextField).last,
+      'https://example.com/remote.js',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '导入').last);
+    await tester.pumpAndSettle();
+    expect(online.requested.toString(), 'https://example.com/remote.js');
+    expect(records.records.single.importType, SourceImportType.url);
+    expect(records.records.single.displayName, 'URL Source');
+    expect(gateway.loads, 0);
   });
 
   testWidgets(

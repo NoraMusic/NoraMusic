@@ -121,6 +121,30 @@ void main() {
       expect(runtime.calls.length, 1);
     });
 
+    test('切换运行时代次后不复用旧音源解析的 URL', () async {
+      final first = ready({'320k'});
+      final runtime = FakeRuntime(first);
+      final resolver = TrackResolver(runtime: runtime);
+      final track = _track(hints: const [AudioQuality.high]);
+      await resolver.resolve(track);
+      runtime.setActive(
+        first
+            .deactivate()
+            .beginActivation(scriptId: _scriptId, scriptSha256: _sha)
+            .handshakeSucceeded(
+              capabilities: {
+                _kw: const SourceCapability(
+                  actions: {'musicUrl'},
+                  qualities: {'320k'},
+                ),
+              },
+              at: DateTime.utc(2026),
+            ),
+      );
+      expect((await resolver.resolve(track)).fromCache, isFalse);
+      expect(runtime.calls, hasLength(2));
+    });
+
     test('preferred 优先于曲目提示', () async {
       final runtime = FakeRuntime(ready({'128k', '320k', 'flac'}));
       final resolver = TrackResolver(runtime: runtime);

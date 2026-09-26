@@ -4,6 +4,7 @@ import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -96,6 +97,12 @@ abstract class CatalogStrategy implements MusicPlatformStrategy {
   @override
   Future<LyricsDocument?> getLyrics(
     Track track, {
+    required RequestScope scope,
+  }) async => unsupported();
+  @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
     required RequestScope scope,
   }) async => unsupported();
   @override

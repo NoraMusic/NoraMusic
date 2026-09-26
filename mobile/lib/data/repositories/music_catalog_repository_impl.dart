@@ -3,6 +3,7 @@ import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -82,7 +83,10 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
 
   @override
   Future<Track> trackDetails(SongKey key, {required RequestScope scope}) async {
-    final strategy = _strategyFor(key.sourceCode, CatalogOperation.trackDetails);
+    final strategy = _strategyFor(
+      key.sourceCode,
+      CatalogOperation.trackDetails,
+    );
     return strategy.getTrack(key, scope: scope);
   }
 
@@ -166,14 +170,24 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
   }
 
   @override
-  Future<CoverResource?> cover(
+  Future<CommentsDocument> comments(
     Track track, {
+    required CommentSort sort,
     required RequestScope scope,
   }) async {
     final strategy = _strategyFor(
       track.key.sourceCode,
-      CatalogOperation.cover,
+      CatalogOperation.comments,
     );
+    return strategy.getComments(track, sort: sort, scope: scope);
+  }
+
+  @override
+  Future<CoverResource?> cover(
+    Track track, {
+    required RequestScope scope,
+  }) async {
+    final strategy = _strategyFor(track.key.sourceCode, CatalogOperation.cover);
     return strategy.getCover(track, scope: scope);
   }
 
@@ -193,10 +207,9 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
     }
     final strategy = registry.require(source);
     final capabilities = strategy.capabilities;
-    final allowed =
-        supports == null
-            ? operation.isSupportedBy(capabilities)
-            : supports(capabilities);
+    final allowed = supports == null
+        ? operation.isSupportedBy(capabilities)
+        : supports(capabilities);
     if (!allowed) {
       throw CatalogException(
         AppError(
@@ -204,10 +217,7 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
           message: unsupportedReason,
           kind: AppErrorKind.unsupported,
           retryable: false,
-          fieldErrors: {
-            'platform': source.value,
-            'operation': operation.name,
-          },
+          fieldErrors: {'platform': source.value, 'operation': operation.name},
         ),
       );
     }

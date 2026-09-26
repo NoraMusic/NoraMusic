@@ -133,7 +133,8 @@ final class TrackResolver {
         ),
       );
     }
-    final declared = active.capabilities[platform]?.qualities ?? const <String>{};
+    final declared =
+        active.capabilities[platform]?.qualities ?? const <String>{};
     final quality = selectQuality(
       declared: declared,
       hints: track.qualityHints,
@@ -151,7 +152,8 @@ final class TrackResolver {
     }
 
     final cached = cache.get(track.key, quality);
-    if (cached != null) {
+    if (cached != null &&
+        cached.runtimeGeneration == active.runtimeGeneration) {
       return ResolvedTrackUrl(
         key: track.key,
         url: cached.url,
@@ -198,10 +200,7 @@ final class TrackResolver {
     AudioQuality? preferred,
   }) {
     if (declared.isEmpty) return null;
-    final wanted = <AudioQuality>[
-      ?preferred,
-      ...hints,
-    ];
+    final wanted = <AudioQuality>[?preferred, ...hints];
     final candidates = wanted
         .map((q) => qualityStrings[q])
         .whereType<String>()

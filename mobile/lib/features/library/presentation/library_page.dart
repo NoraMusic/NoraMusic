@@ -6,6 +6,7 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
@@ -143,11 +144,14 @@ class FavoritesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tracks = ref
-        .watch(playerProvider)
-        .favorites
-        .map(MockDiscoverData.trackById)
-        .whereType<MockTrack>()
+    final player = ref.watch(playerProvider);
+    final tracks = player.favorites
+        .map(
+          (id) =>
+              MockDiscoverData.trackById(id) ??
+              player.favoriteCatalogTracks[id],
+        )
+        .whereType<Object>()
         .toList();
     return LibraryScaffold(
       title: '我的收藏',
@@ -157,10 +161,21 @@ class FavoritesPage extends ConsumerWidget {
           _SummaryCard(
             value: '${tracks.length}',
             label: '共收藏 ${tracks.length} 首',
-            actionLabel: '整单播放',
+            actionLabel: tracks.every((track) => track is MockTrack)
+                ? '整单播放'
+                : '播放首曲',
             onAction: tracks.isEmpty
                 ? null
-                : () => ref.read(playerProvider.notifier).playQueue(tracks),
+                : () {
+                    final first = tracks.first;
+                    if (first is MockTrack) {
+                      ref
+                          .read(playerProvider.notifier)
+                          .playQueue(tracks.whereType<MockTrack>().toList());
+                    } else if (first is Track) {
+                      ref.read(playerProvider.notifier).playCatalogTrack(first);
+                    }
+                  },
           ),
           const SizedBox(height: 12),
           if (tracks.isEmpty)
@@ -171,20 +186,40 @@ class FavoritesPage extends ConsumerWidget {
             )
           else
             for (final track in tracks)
-              TrackRow(
-                key: ValueKey('favorite-${track.id}'),
-                title: track.title,
-                artist: track.artist,
-                album: track.album,
-                source: track.source,
-                gradientColors: track.coverGradient,
-                duration: track.durationText,
-                onTap: () => ref
-                    .read(playerProvider.notifier)
-                    .playQueue(tracks, startTrack: track),
-                onMore: () =>
-                    ref.read(playerProvider.notifier).toggleFav(track.id),
-              ),
+              if (track is MockTrack)
+                TrackRow(
+                  key: ValueKey('favorite-${track.id}'),
+                  title: track.title,
+                  artist: track.artist,
+                  album: track.album,
+                  source: track.source,
+                  gradientColors: track.coverGradient,
+                  duration: track.durationText,
+                  onTap: () => ref
+                      .read(playerProvider.notifier)
+                      .playQueue(
+                        tracks.whereType<MockTrack>().toList(),
+                        startTrack: track,
+                      ),
+                  onMore: () =>
+                      ref.read(playerProvider.notifier).toggleFav(track.id),
+                )
+              else if (track is Track)
+                TrackRow(
+                  key: ValueKey('favorite-${track.key}'),
+                  title: track.title,
+                  artist: track.artists.map((artist) => artist.name).join(' / '),
+                  album: track.album?.title,
+                  source: track.key.sourceCode.value,
+                  cover: track.coverUrl == null
+                      ? null
+                      : NetworkImage(track.coverUrl.toString()),
+                  onTap: () =>
+                      ref.read(playerProvider.notifier).playCatalogTrack(track),
+                  onMore: () => ref
+                      .read(playerProvider.notifier)
+                      .toggleFav(track.key.toString()),
+                ),
         ],
       ),
     );

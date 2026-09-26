@@ -15,6 +15,7 @@ enum CatalogOperation {
   albumTracks,
   charts,
   lyrics,
+  comments,
   cover;
 
   /// 动作是否已由平台声明能力。未声明返回 `CatalogUnsupported`，
@@ -31,6 +32,7 @@ enum CatalogOperation {
     CatalogOperation.albumTracks => capabilities.albumTracks,
     CatalogOperation.charts => capabilities.charts,
     CatalogOperation.lyrics => capabilities.lyrics,
+    CatalogOperation.comments => capabilities.comments,
     CatalogOperation.cover => capabilities.cover,
   };
 }

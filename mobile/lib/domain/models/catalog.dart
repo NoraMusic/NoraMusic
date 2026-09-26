@@ -142,6 +142,7 @@ abstract class CatalogCapabilities with _$CatalogCapabilities {
     @Default(false) bool albumTracks,
     @Default(false) bool charts,
     @Default(false) bool lyrics,
+    @Default(false) bool comments,
     @Default(false) bool cover,
   }) = _CatalogCapabilities;
 }

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -32,8 +33,10 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
+    final catalogTrack = state.catalogTrack;
+    final lyrics = state.lyrics;
     final progress = state.progress;
-    final currentIndex = _currentIndex(progress);
+    final currentIndex = _currentIndex(progress, lyrics);
 
     return Scaffold(
       body: Stack(
@@ -76,7 +79,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                         onTap: () => routeBack(context, '/player'),
                       ),
                       Text(
-                        track.title,
+                        catalogTrack?.title ?? track.title,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -86,8 +89,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                       _TopButton(
                         icon: Icons.text_fields,
                         onTap: () => setState(
-                          () => _fontIndex =
-                              (_fontIndex + 1) % _fontSizes.length,
+                          () =>
+                              _fontIndex = (_fontIndex + 1) % _fontSizes.length,
                         ),
                       ),
                     ],
@@ -109,8 +112,44 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                     child: ListView.builder(
                       controller: _controller,
                       padding: const EdgeInsets.symmetric(vertical: 46),
-                      itemCount: MockDiscoverData.lyrics.length,
+                      itemCount:
+                          state.lyricsLoading || state.lyricsError != null
+                          ? 1
+                          : catalogTrack == null
+                          ? MockDiscoverData.lyrics.length
+                          : lyrics == null || lyrics.lines.isEmpty
+                          ? 1
+                          : lyrics.lines.length,
                       itemBuilder: (context, i) {
+                        if (state.lyricsLoading) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 80),
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        }
+                        if (state.lyricsError != null) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 80),
+                            child: Center(
+                              child: Text(
+                                state.lyricsError!,
+                                style: TextStyle(color: ext.textSecondary),
+                              ),
+                            ),
+                          );
+                        }
+                        if (catalogTrack != null &&
+                            (lyrics == null || lyrics.lines.isEmpty)) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 80),
+                            child: Center(
+                              child: Text(
+                                '暂无歌词',
+                                style: TextStyle(color: ext.textSecondary),
+                              ),
+                            ),
+                          );
+                        }
                         final cur = i == currentIndex;
                         return AnimatedDefaultTextStyle(
                           duration: const Duration(milliseconds: 350),
@@ -122,8 +161,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                             color: cur
                                 ? ext.textPrimary
                                 : (isDark
-                                    ? const Color(0xFF8A94A6)
-                                    : const Color(0xFF4E586A)),
+                                      ? const Color(0xFF8A94A6)
+                                      : const Color(0xFF4E586A)),
                             height: 1.5,
                             decoration: TextDecoration.none,
                             shadows: cur
@@ -141,7 +180,9 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                               vertical: 8,
                             ),
                             child: Text(
-                              MockDiscoverData.lyrics[i].text,
+                              catalogTrack == null
+                                  ? MockDiscoverData.lyrics[i].text
+                                  : lyrics!.lines[i].text,
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -158,11 +199,18 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     );
   }
 
-  int _currentIndex(int progress) {
-    final lyrics = MockDiscoverData.lyrics;
+  int _currentIndex(int progress, LyricsDocument? lyrics) {
+    if (lyrics != null) {
+      var idx = 0;
+      for (var i = 0; i < lyrics.lines.length; i++) {
+        if (lyrics.lines[i].start.inSeconds <= progress) idx = i;
+      }
+      return idx;
+    }
+    final mockLyrics = MockDiscoverData.lyrics;
     var idx = 0;
-    for (var i = 0; i < lyrics.length; i++) {
-      if (lyrics[i].seconds <= progress) idx = i;
+    for (var i = 0; i < mockLyrics.length; i++) {
+      if (mockLyrics[i].seconds <= progress) idx = i;
     }
     return idx;
   }

@@ -5,6 +5,7 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/source_record_store.dart';
 import 'package:noramusic/domain/services/lx_runtime_gateway.dart';
 import 'package:noramusic/domain/services/runtime_budget.dart';
@@ -29,6 +30,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     required this.recordStore,
     required this.gateway,
     required this.importer,
+    this.onlineSource,
     required this.fileStore,
     this.handshakeParser = const SourceHandshakeParser(),
     MonotonicClock? clock,
@@ -39,6 +41,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   final SourceRecordStore recordStore;
   final LxRuntimeGateway gateway;
   final SourceImporter importer;
+  final OnlineScriptSource? onlineSource;
   final ScriptFileStore fileStore;
   final SourceHandshakeParser handshakeParser;
   final MonotonicClock clock;
@@ -48,6 +51,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   SourceManagerState _state = const SourceManagerState();
   StreamSubscription<RuntimeEvent>? _events;
   bool _disposed = false;
+  CancellationSignal? _onlineCancellation;
   int _requestSeq = 0;
 
   SourceManagerState get state => _state;
@@ -72,6 +76,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
 
   void dispose() {
     _disposed = true;
+    _onlineCancellation?.cancel();
     _events?.cancel();
     _events = null;
     registry.invalidateAll();
@@ -117,6 +122,57 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       return result;
     } finally {
       if (_state.busy) _emit(_state.copyWith(busy: false));
+    }
+  }
+
+  Future<SourceImportResult?> importFromUrl(Uri uri) async {
+    if (_state.busy || _disposed) return null;
+    _emit(_state.copyWith(busy: true, clearImportError: true));
+    final cancellation = _onlineCancellation = CancellationSignal();
+    try {
+      final picked = await onlineSource!.fetch(uri, cancellation: cancellation);
+      if (_disposed || cancellation.isCancelled) return null;
+      final result = await importer.import(
+        picked,
+        importType: SourceImportType.url,
+      );
+      if (_disposed) return null;
+      final records = await recordStore.loadAll();
+      _emit(
+        _state.copyWith(
+          records: records,
+          pendingReplacement:
+              result.status == SourceImportStatus.needsConfirmation
+              ? result
+              : null,
+          clearPendingReplacement:
+              result.status != SourceImportStatus.needsConfirmation,
+          importError: result.error,
+          clearImportError: result.error == null,
+        ),
+      );
+      return result;
+    } on SourceException catch (error) {
+      if (!_disposed) _emit(_state.copyWith(importError: error.error));
+      return null;
+    } catch (_) {
+      if (!_disposed) {
+        _emit(
+          _state.copyWith(
+            importError: const AppError(
+              code: ErrorCodes.sourceImportRejected,
+              message: '在线导入失败，请检查网络后重试',
+              kind: AppErrorKind.network,
+              retryable: true,
+            ),
+          ),
+        );
+      }
+      return null;
+    } finally {
+      cancellation.cancel();
+      _onlineCancellation = null;
+      if (!_disposed) _emit(_state.copyWith(busy: false));
     }
   }
 
@@ -224,7 +280,11 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     if (record == null) return;
     final pending = _state.active.userRetry();
     _emit(
-      _state.copyWith(busy: true, active: pending, handshakeDiagnostics: const []),
+      _state.copyWith(
+        busy: true,
+        active: pending,
+        handshakeDiagnostics: const [],
+      ),
     );
     await _runHandshake(pending, record);
   }
@@ -237,9 +297,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       await _disposeRuntime(DisposeReason.userDeactivated);
       final generation = _state.active.runtimeGeneration;
       registry.invalidateGeneration(generation);
-      _emit(
-        _state.copyWith(active: _state.active.deactivate(), busy: false),
-      );
+      _emit(_state.copyWith(active: _state.active.deactivate(), busy: false));
     } catch (e) {
       _emit(
         _state.copyWith(busy: false, importError: _toAppError(e, '停用音源失败')),
@@ -307,7 +365,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     AppError error,
     SourceRecord record,
   ) async {
-    _emit(_state.copyWith(active: pending.handshakeFailed(error: error), busy: false));
+    _emit(
+      _state.copyWith(
+        active: pending.handshakeFailed(error: error),
+        busy: false,
+      ),
+    );
     final failed = record.copyWith(
       runtimeStatus: SourceRuntimeStatus.failed,
       capabilities: const {},

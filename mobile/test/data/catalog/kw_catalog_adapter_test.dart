@@ -39,7 +39,8 @@ void main() {
       expect(capabilities.artistTracks, isFalse);
       expect(capabilities.albumTracks, isFalse);
       expect(capabilities.charts, isFalse);
-      expect(capabilities.lyrics, isFalse);
+      expect(capabilities.lyrics, isTrue);
+      expect(capabilities.comments, isTrue);
       expect(capabilities.cover, isFalse);
       expect(adapter.adapterVersion, '2');
     });
@@ -355,7 +356,7 @@ void main() {
   });
 
   group('未接入能力', () {
-    test('歌手、专辑、榜单、歌词、封面返回 CatalogUnsupported', () async {
+    test('歌手、专辑、榜单、封面返回 CatalogUnsupported', () async {
       final key = const CatalogEntityKey(
         source: SourceCode.kw,
         remoteId: 'a1',
@@ -389,10 +390,6 @@ void main() {
           CatalogListRequest(source: SourceCode.kw, page: PageRequest()),
           scope: testScope(),
         ),
-        throwsA(isA<CatalogException>()),
-      );
-      await expectLater(
-        adapter.getLyrics(track, scope: testScope()),
         throwsA(isA<CatalogException>()),
       );
       await expectLater(

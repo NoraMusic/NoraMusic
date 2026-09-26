@@ -23,7 +23,9 @@ const _okScript = '''
  */
 lx.on('request', function (ctx) {
   if (ctx.action !== 'musicUrl') return Promise.reject(new Error('unsupported action'));
-  return Promise.resolve('https://gate.example.com/audio/ok.mp3?q=' + encodeURIComponent(JSON.stringify(ctx.info || {})));
+  if (ctx.info.type !== '128k') throw new Error('missing info.type');
+  if (ctx.info.musicInfo.songmid !== '100001') throw new Error('missing info.musicInfo.songmid');
+  return Promise.resolve('https://gate.example.com/audio/ok.mp3?q=' + encodeURIComponent(JSON.stringify(ctx.info)));
 });
 lx.send('inited', {
   sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k'] } }
@@ -138,10 +140,14 @@ void main() {
     final envelope = await manager.resolveMusicUrl(
       platform: SourceCode.kw,
       quality: '128k',
-      musicInfo: const {'name': 'gate'},
+      musicInfo: const {'name': 'gate', 'songmid': '100001'},
     );
     expect(envelope.url, startsWith('https://gate.example.com/audio/ok.mp3'));
     expect(envelope.quality, '128k');
+    expect(jsonDecode(Uri.parse(envelope.url).queryParameters['q']!), {
+      'type': '128k',
+      'musicInfo': {'name': 'gate', 'songmid': '100001'},
+    });
   });
 
   testWidgets('real LX utils crypto and buffer compatibility', (tester) async {

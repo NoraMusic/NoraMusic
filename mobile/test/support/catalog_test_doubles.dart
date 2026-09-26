@@ -1,6 +1,7 @@
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
@@ -168,7 +169,11 @@ final class RecordingPlatformStrategy implements MusicPlatformStrategy {
     lastPage = page;
     return CatalogPage<Track>(
       items: [fakeTrack(source: code)],
-      pageInfo: PageInfo(page: page.page, pageSize: page.pageSize, hasMore: false),
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        hasMore: false,
+      ),
       fetchedAt: testNow,
     );
   }
@@ -221,7 +226,11 @@ final class RecordingPlatformStrategy implements MusicPlatformStrategy {
     calls.add(CatalogOperation.artistTracks);
     return CatalogPage<Track>(
       items: [fakeTrack(source: code)],
-      pageInfo: PageInfo(page: page.page, pageSize: page.pageSize, hasMore: false),
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        hasMore: false,
+      ),
       fetchedAt: testNow,
     );
   }
@@ -236,7 +245,11 @@ final class RecordingPlatformStrategy implements MusicPlatformStrategy {
     calls.add(CatalogOperation.albumTracks);
     return CatalogPage<Track>(
       items: [fakeTrack(source: code)],
-      pageInfo: PageInfo(page: page.page, pageSize: page.pageSize, hasMore: false),
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        hasMore: false,
+      ),
       fetchedAt: testNow,
     );
   }
@@ -270,6 +283,23 @@ final class RecordingPlatformStrategy implements MusicPlatformStrategy {
   }
 
   @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  }) async {
+    if (failure != null) _fail(CatalogOperation.comments);
+    calls.add(CatalogOperation.comments);
+    return CommentsDocument(
+      trackKey: track.key,
+      items: const [],
+      total: 0,
+      sort: sort,
+      fetchedAt: testNow,
+    );
+  }
+
+  @override
   Future<CoverResource?> getCover(
     Track track, {
     required RequestScope scope,
@@ -282,7 +312,9 @@ final class RecordingPlatformStrategy implements MusicPlatformStrategy {
 
 /// 记录 kw 请求的受控传输，用于断言线协议页码和查询参数。
 final class RecordingKwTransport implements KwCatalogTransport {
-  RecordingKwTransport({this.response = const KwCatalogResponse(statusCode: 200)});
+  RecordingKwTransport({
+    this.response = const KwCatalogResponse(statusCode: 200),
+  });
 
   KwCatalogResponse response;
   final List<KwCatalogRequest> requests = [];
@@ -313,9 +345,8 @@ final class StubKwMapper implements KwCatalogMapper {
   KwPageMapping<Track> mapSearch(KwCatalogResponse response) => search;
 
   @override
-  KwPageMapping<Playlist> mapRecommendedPlaylists(
-    KwCatalogResponse response,
-  ) => recommended;
+  KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response) =>
+      recommended;
 
   @override
   KwPageMapping<Track> mapPlaylistTracks(KwCatalogResponse response) =>
@@ -326,4 +357,11 @@ final class StubKwMapper implements KwCatalogMapper {
 
   @override
   Track mapTrack(KwCatalogResponse response) => fakeTrack();
+
+  @override
+  List<LyricLine> mapLyrics(KwCatalogResponse response) => const [];
+
+  @override
+  KwCommentsMapping mapComments(KwCatalogResponse response) =>
+      const KwCommentsMapping(items: [], total: 0);
 }

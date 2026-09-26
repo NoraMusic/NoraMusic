@@ -197,14 +197,26 @@ internal object LxPreloadJs {
     error: function () { global.__nm_console('error', Array.prototype.join.call(arguments, ' ')); }
   };
 
-  global.__nm_dispatch = function (requestId, source, action, infoJson) {
+  global.__nm_dispatch = function (requestId, source, action, infoJson, quality) {
     var handler = handlers[lx.EVENT_NAMES.request];
     if (!handler) {
       global.__nm_dispatch_failed(requestId, 'no request handler registered');
       return;
     }
-    var info;
-    try { info = JSON.parse(infoJson); } catch (e) { info = {}; }
+    var musicInfo;
+    try { musicInfo = JSON.parse(infoJson); } catch (e) {
+      global.__nm_dispatch_failed(requestId, 'invalid musicInfo');
+      return;
+    }
+    if (!musicInfo || typeof musicInfo !== 'object' || Array.isArray(musicInfo)) {
+      global.__nm_dispatch_failed(requestId, 'invalid musicInfo');
+      return;
+    }
+    if (typeof quality !== 'string' || !quality) {
+      global.__nm_dispatch_failed(requestId, 'invalid quality');
+      return;
+    }
+    var info = { type: quality, musicInfo: musicInfo };
     Promise.resolve()
       .then(function () { return handler({ source: source, action: action, info: info }); })
       .then(function (result) {
@@ -215,7 +227,7 @@ internal object LxPreloadJs {
         global.__nm_dispatch_done(requestId, json({
           source: source,
           action: action,
-          data: { type: info.type, url: url }
+          data: { type: quality, url: url }
         }));
       })
       .catch(function (e) {

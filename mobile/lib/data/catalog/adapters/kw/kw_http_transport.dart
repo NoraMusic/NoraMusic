@@ -26,6 +26,8 @@ final class KwHttpTransport implements KwCatalogTransport {
     'qukudata.kuwo.cn',
     'kbangserver.kuwo.cn',
     'artistpicserver.kuwo.cn',
+    'm.kuwo.cn',
+    'ncomment.kuwo.cn',
   };
   static const headers = {
     'user-agent': 'NoraMusic/0.1',
@@ -46,6 +48,16 @@ final class KwHttpTransport implements KwCatalogTransport {
       KwCatalogEndpoint.trackDetails => Uri.https(
         'www.kuwo.cn',
         '/api/www/music/musicInfo',
+        query,
+      ),
+      KwCatalogEndpoint.lyrics => Uri.https(
+        'm.kuwo.cn',
+        '/newh5/singles/songinfoandlrc',
+        query,
+      ),
+      KwCatalogEndpoint.comments || KwCatalogEndpoint.hotComments => Uri.https(
+        'ncomment.kuwo.cn',
+        '/com.s',
         query,
       ),
     };
@@ -93,6 +105,10 @@ final class KwHttpTransport implements KwCatalogTransport {
         mapper.mapPlaylistTracks(response);
       case KwCatalogEndpoint.trackDetails:
         mapper.mapTrack(response);
+      case KwCatalogEndpoint.lyrics:
+        mapper.mapLyrics(response);
+      case KwCatalogEndpoint.comments || KwCatalogEndpoint.hotComments:
+        mapper.mapComments(response);
     }
   }
 

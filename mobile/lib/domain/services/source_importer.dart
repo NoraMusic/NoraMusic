@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/source_record_store.dart';
 import 'package:noramusic/domain/services/source_import_quota.dart';
 import 'package:noramusic/domain/services/source_script_validator.dart';
@@ -22,6 +23,13 @@ abstract interface class ScriptFileSource {
   Future<PickedScript?> pick();
 }
 
+abstract interface class OnlineScriptSource {
+  Future<PickedScript> fetch(
+    Uri uri, {
+    required CancellationSignal cancellation,
+  });
+}
+
 /// 私有目录脚本文件存取抽象。实现写后必须重算 sha256 校验一致，
 /// 文件名是宿主生成的相对名，不沿用作者路径。
 abstract interface class ScriptFileStore {
@@ -34,7 +42,12 @@ abstract interface class ScriptFileStore {
   Future<String> absolutePath(String relativeName);
 }
 
-enum SourceImportStatus { imported, existingSameHash, needsConfirmation, rejected }
+enum SourceImportStatus {
+  imported,
+  existingSameHash,
+  needsConfirmation,
+  rejected,
+}
 
 /// 一次导入的结果。`needsConfirmation` 表示同名不同哈希，替换需用户确认；
 /// 此时新文件已落盘但尚未提交为新记录，旧记录与旧文件保留。
@@ -103,12 +116,16 @@ final class SourceImporter {
     return import(picked);
   }
 
-  Future<SourceImportResult> import(PickedScript picked) async {
+  Future<SourceImportResult> import(
+    PickedScript picked, {
+    SourceImportType importType = SourceImportType.localFile,
+  }) async {
     final SourceImportDraft draft;
     try {
       draft = validator.validate(
         bytes: picked.bytes,
         pickedFileName: picked.fileName,
+        importType: importType,
       );
     } on SourceException catch (e) {
       return SourceImportResult._(

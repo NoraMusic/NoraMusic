@@ -22,7 +22,7 @@ final class ResolvedUrlCacheEntry {
   /// 解析时的单调时间点，用于 TTL 判定，不受系统校时影响。
   final Duration resolvedAt;
 
-  /// 解析该 URL 时的运行时代次，仅用于诊断；命中不以代次为条件。
+  /// 解析该 URL 时的运行时代次；切换音源后不得继续命中旧直链。
   final int runtimeGeneration;
 }
 

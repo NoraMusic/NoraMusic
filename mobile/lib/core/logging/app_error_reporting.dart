@@ -8,10 +8,29 @@ class AppLogger {
     : _write = write ?? debugPrint;
 
   final void Function(String message) _write;
+  final ValueNotifier<List<String>> _debugEntries = ValueNotifier(const []);
+
+  ValueListenable<List<String>> get debugEntries => _debugEntries;
+
+  void clearDebugEntries() => _debugEntries.value = const [];
 
   void record(String phase, Object error) {
     // Exception messages can contain URLs, tokens or local paths.
-    _write('NoraMusic $phase failed (${error.runtimeType})');
+    final message = 'NoraMusic $phase failed (${error.runtimeType})';
+    _write(message);
+    if (kDebugMode) {
+      final now = DateTime.now();
+      final time =
+          '${now.hour.toString().padLeft(2, '0')}:'
+          '${now.minute.toString().padLeft(2, '0')}:'
+          '${now.second.toString().padLeft(2, '0')}';
+      _debugEntries.value = [
+        ..._debugEntries.value.skip(
+          _debugEntries.value.length > 99 ? _debugEntries.value.length - 99 : 0,
+        ),
+        '$time $message',
+      ];
+    }
   }
 }
 

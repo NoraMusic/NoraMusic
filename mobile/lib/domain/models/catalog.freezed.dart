@@ -2981,6 +2981,7 @@ mixin _$CatalogCapabilities {
   bool get albumTracks;
   bool get charts;
   bool get lyrics;
+  bool get comments;
   bool get cover;
 
   /// Create a copy of CatalogCapabilities
@@ -3026,6 +3027,8 @@ mixin _$CatalogCapabilities {
                 other.charts == _this.charts) &&
             (identical(other.lyrics, _this.lyrics) ||
                 other.lyrics == _this.lyrics) &&
+            (identical(other.comments, _this.comments) ||
+                other.comments == _this.comments) &&
             (identical(other.cover, _this.cover) ||
                 other.cover == _this.cover));
   }
@@ -3046,6 +3049,7 @@ mixin _$CatalogCapabilities {
       _this.albumTracks,
       _this.charts,
       _this.lyrics,
+      _this.comments,
       _this.cover,
     );
   }
@@ -3053,7 +3057,7 @@ mixin _$CatalogCapabilities {
   @override
   String toString() {
     final _this = this as CatalogCapabilities;
-    return 'CatalogCapabilities(sourceCode: ${_this.sourceCode}, searchTypes: ${_this.searchTypes}, recommendedPlaylists: ${_this.recommendedPlaylists}, playlistTracks: ${_this.playlistTracks}, trackDetails: ${_this.trackDetails}, artistDetails: ${_this.artistDetails}, albumDetails: ${_this.albumDetails}, artistTracks: ${_this.artistTracks}, albumTracks: ${_this.albumTracks}, charts: ${_this.charts}, lyrics: ${_this.lyrics}, cover: ${_this.cover})';
+    return 'CatalogCapabilities(sourceCode: ${_this.sourceCode}, searchTypes: ${_this.searchTypes}, recommendedPlaylists: ${_this.recommendedPlaylists}, playlistTracks: ${_this.playlistTracks}, trackDetails: ${_this.trackDetails}, artistDetails: ${_this.artistDetails}, albumDetails: ${_this.albumDetails}, artistTracks: ${_this.artistTracks}, albumTracks: ${_this.albumTracks}, charts: ${_this.charts}, lyrics: ${_this.lyrics}, comments: ${_this.comments}, cover: ${_this.cover})';
   }
 }
 
@@ -3076,6 +3080,7 @@ abstract mixin class $CatalogCapabilitiesCopyWith<$Res> {
     bool albumTracks,
     bool charts,
     bool lyrics,
+    bool comments,
     bool cover,
   });
 }
@@ -3104,6 +3109,7 @@ class _$CatalogCapabilitiesCopyWithImpl<$Res>
     Object? albumTracks = null,
     Object? charts = null,
     Object? lyrics = null,
+    Object? comments = null,
     Object? cover = null,
   }) {
     return _then(
@@ -3151,6 +3157,10 @@ class _$CatalogCapabilitiesCopyWithImpl<$Res>
         lyrics: null == lyrics
             ? _self.lyrics
             : lyrics // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        comments: null == comments
+            ? _self.comments
+            : comments // ignore: cast_nullable_to_non_nullable
                   as bool,
         cover: null == cover
             ? _self.cover
@@ -3266,6 +3276,7 @@ extension CatalogCapabilitiesPatterns on CatalogCapabilities {
       bool albumTracks,
       bool charts,
       bool lyrics,
+      bool comments,
       bool cover,
     )?
     $default, {
@@ -3286,6 +3297,7 @@ extension CatalogCapabilitiesPatterns on CatalogCapabilities {
           _that.albumTracks,
           _that.charts,
           _that.lyrics,
+          _that.comments,
           _that.cover,
         );
       case _:
@@ -3320,6 +3332,7 @@ extension CatalogCapabilitiesPatterns on CatalogCapabilities {
       bool albumTracks,
       bool charts,
       bool lyrics,
+      bool comments,
       bool cover,
     )
     $default,
@@ -3339,6 +3352,7 @@ extension CatalogCapabilitiesPatterns on CatalogCapabilities {
           _that.albumTracks,
           _that.charts,
           _that.lyrics,
+          _that.comments,
           _that.cover,
         );
       case _:
@@ -3372,6 +3386,7 @@ extension CatalogCapabilitiesPatterns on CatalogCapabilities {
       bool albumTracks,
       bool charts,
       bool lyrics,
+      bool comments,
       bool cover,
     )?
     $default,
@@ -3391,6 +3406,7 @@ extension CatalogCapabilitiesPatterns on CatalogCapabilities {
           _that.albumTracks,
           _that.charts,
           _that.lyrics,
+          _that.comments,
           _that.cover,
         );
       case _:
@@ -3414,6 +3430,7 @@ class _CatalogCapabilities implements CatalogCapabilities {
     this.albumTracks = false,
     this.charts = false,
     this.lyrics = false,
+    this.comments = false,
     this.cover = false,
   }) : _searchTypes = searchTypes;
 
@@ -3457,6 +3474,9 @@ class _CatalogCapabilities implements CatalogCapabilities {
   final bool lyrics;
   @override
   @JsonKey()
+  final bool comments;
+  @override
+  @JsonKey()
   final bool cover;
 
   /// Create a copy of CatalogCapabilities
@@ -3497,6 +3517,8 @@ class _CatalogCapabilities implements CatalogCapabilities {
                 other.albumTracks == albumTracks) &&
             (identical(other.charts, charts) || other.charts == charts) &&
             (identical(other.lyrics, lyrics) || other.lyrics == lyrics) &&
+            (identical(other.comments, comments) ||
+                other.comments == comments) &&
             (identical(other.cover, cover) || other.cover == cover));
   }
 
@@ -3515,13 +3537,14 @@ class _CatalogCapabilities implements CatalogCapabilities {
       albumTracks,
       charts,
       lyrics,
+      comments,
       cover,
     );
   }
 
   @override
   String toString() {
-    return 'CatalogCapabilities(sourceCode: $sourceCode, searchTypes: $searchTypes, recommendedPlaylists: $recommendedPlaylists, playlistTracks: $playlistTracks, trackDetails: $trackDetails, artistDetails: $artistDetails, albumDetails: $albumDetails, artistTracks: $artistTracks, albumTracks: $albumTracks, charts: $charts, lyrics: $lyrics, cover: $cover)';
+    return 'CatalogCapabilities(sourceCode: $sourceCode, searchTypes: $searchTypes, recommendedPlaylists: $recommendedPlaylists, playlistTracks: $playlistTracks, trackDetails: $trackDetails, artistDetails: $artistDetails, albumDetails: $albumDetails, artistTracks: $artistTracks, albumTracks: $albumTracks, charts: $charts, lyrics: $lyrics, comments: $comments, cover: $cover)';
   }
 }
 
@@ -3546,6 +3569,7 @@ abstract mixin class _$CatalogCapabilitiesCopyWith<$Res>
     bool albumTracks,
     bool charts,
     bool lyrics,
+    bool comments,
     bool cover,
   });
 }
@@ -3574,6 +3598,7 @@ class __$CatalogCapabilitiesCopyWithImpl<$Res>
     Object? albumTracks = null,
     Object? charts = null,
     Object? lyrics = null,
+    Object? comments = null,
     Object? cover = null,
   }) {
     return _then(
@@ -3621,6 +3646,10 @@ class __$CatalogCapabilitiesCopyWithImpl<$Res>
         lyrics: null == lyrics
             ? _self.lyrics
             : lyrics // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        comments: null == comments
+            ? _self.comments
+            : comments // ignore: cast_nullable_to_non_nullable
                   as bool,
         cover: null == cover
             ? _self.cover

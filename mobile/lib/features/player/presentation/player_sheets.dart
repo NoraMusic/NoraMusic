@@ -8,6 +8,7 @@ import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/spectrum_bars.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
@@ -16,14 +17,35 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 void showCommentsSheet(BuildContext context, MockTrack track) {
   showNoraSheet(
     context,
-    child: _CommentsBody(track: track),
+    child: Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(playerProvider);
+        return _CommentsBody(
+          track: track,
+          comments: state.comments,
+          remote: state.catalogTrack != null,
+          loading: state.commentsLoading,
+          error: state.commentsError,
+        );
+      },
+    ),
   );
 }
 
 class _CommentsBody extends StatefulWidget {
-  const _CommentsBody({required this.track});
+  const _CommentsBody({
+    required this.track,
+    this.comments,
+    this.remote = false,
+    this.loading = false,
+    this.error,
+  });
 
   final MockTrack track;
+  final CommentsDocument? comments;
+  final bool remote;
+  final bool loading;
+  final String? error;
 
   @override
   State<_CommentsBody> createState() => _CommentsBodyState();
@@ -37,7 +59,21 @@ class _CommentsBodyState extends State<_CommentsBody> {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final list = List<MockComment>.of(MockDiscoverData.comments);
+    final list = widget.remote
+        ? [
+            for (final item in widget.comments?.items ?? const <CommentItem>[])
+              MockComment(
+                user: item.userName,
+                time: item.time,
+                likes: item.likes,
+                text: item.text,
+                replies: [
+                  for (final reply in item.replies)
+                    MockCommentReply(reply.userName, reply.text, reply.time),
+                ],
+              ),
+          ]
+        : List<MockComment>.of(MockDiscoverData.comments);
     if (_tab == 'hot') {
       list.sort((a, b) => b.likes.compareTo(a.likes));
     } else {
@@ -67,27 +103,75 @@ class _CommentsBodyState extends State<_CommentsBody> {
             style: TextStyle(fontSize: 13, color: ext.textSecondary),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 2),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
+        if (widget.loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 56),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        if (widget.error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 56),
+            child: Center(
+              child: Text(
+                widget.error!,
+                style: TextStyle(color: ext.textSecondary),
+              ),
+            ),
+          ),
+        if (widget.remote && !widget.loading && widget.error == null)
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 56),
+              child: Center(
+                child: Text('暂无评论', style: TextStyle(color: ext.textSecondary)),
+              ),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _tabChip('热门', 'hot'),
-                  const SizedBox(width: 10),
-                  _tabChip('最新', 'new'),
+                  Row(
+                    children: [
+                      _tabChip('热门', 'hot'),
+                      const SizedBox(width: 10),
+                      _tabChip('最新', 'new'),
+                    ],
+                  ),
+                  Text(
+                    '${list.length} 条',
+                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  ),
                 ],
               ),
-              Text(
-                '${list.length} 条',
-                style: TextStyle(fontSize: 12, color: ext.textSecondary),
-              ),
-            ],
+            ),
+            for (var i = 0; i < list.length; i++)
+              _commentRow(list[i], i, i == list.length - 1),
+          ],
+        if (!widget.remote) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    _tabChip('热门', 'hot'),
+                    const SizedBox(width: 10),
+                    _tabChip('最新', 'new'),
+                  ],
+                ),
+                Text(
+                  '${list.length} 条',
+                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                ),
+              ],
+            ),
           ),
-        ),
-        for (var i = 0; i < list.length; i++)
-          _commentRow(list[i], i, i == list.length - 1),
+          for (var i = 0; i < list.length; i++)
+            _commentRow(list[i], i, i == list.length - 1),
+        ],
       ],
     );
   }
@@ -102,9 +186,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
         decoration: BoxDecoration(
           color: active ? ext.accentSecondary.withValues(alpha: 0.14) : null,
           borderRadius: NoraRadii.full,
-          border: Border.all(
-            color: active ? Colors.transparent : ext.border,
-          ),
+          border: Border.all(color: active ? Colors.transparent : ext.border),
         ),
         child: Text(
           label,
@@ -121,8 +203,9 @@ class _CommentsBodyState extends State<_CommentsBody> {
   Widget _commentRow(MockComment cmt, int i, bool last) {
     final ext = NoraThemeExtension.of(context);
     final liked = _liked.contains(cmt.user);
-    final col = MockDiscoverData
-        .commentAvatarGradients[i % MockDiscoverData.commentAvatarGradients.length];
+    final col =
+        MockDiscoverData.commentAvatarGradients[i %
+            MockDiscoverData.commentAvatarGradients.length];
     final showReplies = _repliesOpen.contains(cmt.user);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
@@ -206,7 +289,11 @@ class _CommentsBodyState extends State<_CommentsBody> {
                 const SizedBox(height: 9),
                 Text(
                   cmt.text,
-                  style: TextStyle(fontSize: 13, color: ext.textPrimary, height: 1.6),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: ext.textPrimary,
+                    height: 1.6,
+                  ),
                 ),
                 if (cmt.replies.isNotEmpty) ...[
                   GestureDetector(
@@ -312,9 +399,8 @@ void showShareMenuSheet(BuildContext context, MockTrack track) {
                 ),
               );
               Navigator.of(sheetContext).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('分享链接已复制(演示)')),
-              );
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(const SnackBar(content: Text('分享链接已复制(演示)')));
             },
           ),
           (
@@ -373,18 +459,16 @@ void showShareMenuSheet(BuildContext context, MockTrack track) {
                               width: 52,
                               height: 52,
                               decoration: BoxDecoration(
-                                color: NoraThemeExtension.of(
-                                  context,
-                                ).surfaceVariant,
+                                color: NoraThemeExtension.of(context)
+                                    .surfaceVariant,
                                 borderRadius: NoraRadii.medium,
                               ),
                               alignment: Alignment.center,
                               child: Icon(
                                 t.$1,
                                 size: 21,
-                                color: NoraThemeExtension.of(
-                                  context,
-                                ).textPrimary,
+                                color: NoraThemeExtension.of(context)
+                                    .textPrimary,
                               ),
                             ),
                             if (t.$3)
@@ -403,9 +487,7 @@ void showShareMenuSheet(BuildContext context, MockTrack track) {
                           t.$2,
                           style: TextStyle(
                             fontSize: 11,
-                            color: NoraThemeExtension.of(
-                              context,
-                            ).textSecondary,
+                            color: NoraThemeExtension.of(context).textSecondary,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -570,7 +652,9 @@ class QueuePanel extends ConsumerWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          created ? '已保存为歌单「${controller.text.trim()}」' : '歌单名称为空或已存在',
+                          created
+                              ? '已保存为歌单「${controller.text.trim()}」'
+                              : '歌单名称为空或已存在',
                         ),
                       ),
                     );
@@ -621,10 +705,7 @@ class _QueueRow extends StatelessWidget {
               width: 20,
               child: isCurrent
                   ? Center(
-                      child: SpectrumBars(
-                        playing: playing,
-                        color: ext.accent,
-                      ),
+                      child: SpectrumBars(playing: playing, color: ext.accent),
                     )
                   : Text(
                       '${index + 1}',

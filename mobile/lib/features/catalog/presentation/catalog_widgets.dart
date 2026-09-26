@@ -695,8 +695,7 @@ class CatalogTrackRow extends ConsumerWidget {
       cover: coverUrl == null
           ? null
           : catalogCover(coverUrl, track.key.sourceCode),
-      onTap: () =>
-          showNoraSheet(context, title: '歌曲信息', child: _TrackInfo(track)),
+      onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
       onMore: () =>
           showNoraSheet(context, title: '歌曲信息', child: _TrackInfo(track)),
     );
@@ -728,7 +727,14 @@ class _TrackInfo extends ConsumerWidget {
             ),
         ],
         const SizedBox(height: 12),
-        const Text('播放暂未接入'),
+        FilledButton.icon(
+          onPressed: () {
+            ref.read(playerProvider.notifier).playCatalogTrack(current);
+            Navigator.of(context).pop();
+          },
+          icon: const Icon(Icons.play_arrow),
+          label: const Text('播放'),
+        ),
       ],
     );
   }

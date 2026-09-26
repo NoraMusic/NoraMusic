@@ -1,6 +1,8 @@
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 
@@ -12,6 +14,9 @@ enum KwCatalogEndpoint {
   playlistDetail,
   playlistTracks,
   trackDetails,
+  lyrics,
+  comments,
+  hotComments,
 }
 
 /// 适配器产出的语义请求：动作、平台线协议页和该动作已文档化的查询参数。
@@ -106,4 +111,13 @@ abstract interface class KwCatalogMapper {
   Playlist mapPlaylist(KwCatalogResponse response);
   KwPageMapping<Track> mapPlaylistTracks(KwCatalogResponse response);
   Track mapTrack(KwCatalogResponse response);
+  List<LyricLine> mapLyrics(KwCatalogResponse response);
+  KwCommentsMapping mapComments(KwCatalogResponse response);
+}
+
+final class KwCommentsMapping {
+  const KwCommentsMapping({required this.items, required this.total});
+
+  final List<CommentItem> items;
+  final int total;
 }

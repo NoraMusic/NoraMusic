@@ -1,6 +1,6 @@
 package top.mynora.noramusic
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.Manifest
@@ -21,7 +21,7 @@ import top.mynora.noramusic.network.RequestBudgetApi
 import top.mynora.noramusic.network.RequestBudgetHost
 import java.io.File
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     private var multicast: WifiManager.MulticastLock? = null
     private var gateway: LxHostGateway? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

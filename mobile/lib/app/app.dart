@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/app/theme_mode_controller.dart';
+import 'package:noramusic/core/debug/debug_overlay.dart';
+import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/routing/app_router.dart';
@@ -72,15 +75,16 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
     }
     return ProviderScope(
       overrides: [appContainerProvider.overrideWithValue(container)],
-      child: _ThemedApp(router: _router!),
+      child: _ThemedApp(router: _router!, logger: container.logger),
     );
   }
 }
 
 class _ThemedApp extends ConsumerWidget {
-  const _ThemedApp({required this.router});
+  const _ThemedApp({required this.router, required this.logger});
 
   final GoRouter router;
+  final AppLogger logger;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,6 +95,13 @@ class _ThemedApp extends ConsumerWidget {
       darkTheme: NoraTheme.dark,
       themeMode: ref.watch(themeModeProvider),
       routerConfig: router,
+      builder: kDebugMode
+          ? (context, child) => DebugOverlay(
+              logger: logger,
+              router: router,
+              child: child ?? const SizedBox.shrink(),
+            )
+          : null,
     );
   }
 }

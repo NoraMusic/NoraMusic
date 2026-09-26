@@ -14,6 +14,9 @@ dependencies:
   json_annotation: ^4.12.0
   go_router: ^18.0.1
   dio: ^5.9.0
+  just_audio: ^0.10.5
+  audio_service: ^0.18.18
+  audio_session: ^0.2.2
   crypto: ^3.0.7
   # P1-05b 音源落盘与 P2 云端存储共用 Drift，版本取两侧约束的并集；
   # drift_flutter ^0.3.1 要求 sqlite3_flutter_libs ^0.6.0+eol。

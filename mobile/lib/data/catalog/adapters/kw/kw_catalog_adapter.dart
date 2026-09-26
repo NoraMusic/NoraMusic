@@ -3,6 +3,7 @@ import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/page_cursor.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
@@ -132,6 +133,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     recommendedPlaylists: true,
     playlistTracks: true,
     trackDetails: true,
+    lyrics: true,
+    comments: true,
     charts: discovery != null,
     cover: discovery != null,
   );
@@ -357,7 +360,70 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   Future<LyricsDocument?> getLyrics(
     Track track, {
     required RequestScope scope,
-  }) => _notImplemented(CatalogOperation.lyrics);
+  }) async {
+    _requireTrack(track);
+    final response = await _send(
+      KwCatalogRequest(
+        endpoint: KwCatalogEndpoint.lyrics,
+        operation: CatalogOperation.lyrics,
+        requestedPage: 1,
+        providerPage: 1,
+        requestedSize: 1,
+        queryParameters: {'musicId': track.key.remoteSongId},
+      ),
+      scope,
+    );
+    final lines = mapper.mapLyrics(response);
+    return LyricsDocument(
+      trackKey: track.key,
+      lines: lines,
+      sourceCode: code,
+      fetchedAt: response.fetchedAt ?? _clock(),
+    );
+  }
+
+  @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  }) async {
+    _requireTrack(track);
+    final hot = sort == CommentSort.hot;
+    final response = await _send(
+      KwCatalogRequest(
+        endpoint: hot
+            ? KwCatalogEndpoint.hotComments
+            : KwCatalogEndpoint.comments,
+        operation: CatalogOperation.comments,
+        requestedPage: 1,
+        providerPage: 1,
+        requestedSize: hot ? 100 : 20,
+        queryParameters: {
+          'f': 'web',
+          'type': hot ? 'get_rec_comment' : 'get_comment',
+          'aapiver': '1',
+          'prod': 'kwplayer_ar_10.5.2.0',
+          'digest': '15',
+          'sid': track.key.remoteSongId,
+          'start': '0',
+          'msgflag': '1',
+          'count': hot ? '100' : '20',
+          'newver': '3',
+          'uid': '0',
+        },
+      ),
+      scope,
+    );
+    final mapped = mapper.mapComments(response);
+    return CommentsDocument(
+      trackKey: track.key,
+      items: mapped.items,
+      total: mapped.total,
+      sort: sort,
+      fetchedAt: response.fetchedAt ?? _clock(),
+    );
+  }
 
   @override
   Future<CoverResource?> getCover(Track track, {required RequestScope scope}) {
@@ -373,6 +439,12 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     KwCatalogRequest request,
     RequestScope scope,
   ) => transport.send(request, scope: scope);
+
+  void _requireTrack(Track track) {
+    if (track.key.sourceCode != code) {
+      throw const FormatException('Track belongs to a different source');
+    }
+  }
 
   CatalogPage<T> _page<T>(
     KwPageMapping<T> mapping,

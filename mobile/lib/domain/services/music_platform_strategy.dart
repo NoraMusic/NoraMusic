@@ -1,6 +1,7 @@
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
@@ -47,20 +48,11 @@ abstract interface class MusicPlatformStrategy {
     required RequestScope scope,
   });
 
-  Future<Track> getTrack(
-    SongKey key, {
-    required RequestScope scope,
-  });
+  Future<Track> getTrack(SongKey key, {required RequestScope scope});
 
-  Future<Artist> getArtist(
-    CatalogEntityKey key, {
-    required RequestScope scope,
-  });
+  Future<Artist> getArtist(CatalogEntityKey key, {required RequestScope scope});
 
-  Future<Album> getAlbum(
-    CatalogEntityKey key, {
-    required RequestScope scope,
-  });
+  Future<Album> getAlbum(CatalogEntityKey key, {required RequestScope scope});
 
   Future<CatalogPage<Track>> getArtistTracks(
     CatalogEntityKey key,
@@ -80,13 +72,13 @@ abstract interface class MusicPlatformStrategy {
   });
 
   /// 已验证确实没有歌词才返回 null；请求失败必须抛结构化错误。
-  Future<LyricsDocument?> getLyrics(
+  Future<LyricsDocument?> getLyrics(Track track, {required RequestScope scope});
+
+  Future<CommentsDocument> getComments(
     Track track, {
+    required CommentSort sort,
     required RequestScope scope,
   });
 
-  Future<CoverResource?> getCover(
-    Track track, {
-    required RequestScope scope,
-  });
+  Future<CoverResource?> getCover(Track track, {required RequestScope scope});
 }

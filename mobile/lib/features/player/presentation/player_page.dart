@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
@@ -62,8 +63,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final ext = NoraThemeExtension.of(context);
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
+    final catalogTrack = state.catalogTrack;
+    final cover = catalogTrack?.coverUrl == null
+        ? null
+        : NetworkImage(catalogTrack!.coverUrl.toString());
+    final title = catalogTrack?.title ?? track.title;
+    final artist = catalogTrack == null
+        ? track.artist
+        : catalogTrack.artists.map((item) => item.name).join(' / ');
     final playing = state.isPlaying;
-    final dur = track.duration.inSeconds;
+    final dur = (catalogTrack?.duration ?? track.duration).inSeconds;
     final cur = state.progress;
     final rate = state.rate;
 
@@ -78,7 +87,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     return Scaffold(
       body: Stack(
         children: [
-          Positioned.fill(child: _PlayerBackground(track: track)),
+          Positioned.fill(
+            child: _PlayerBackground(track: track, image: cover),
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
@@ -146,13 +157,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     child: _showLyric
                         ? _LyricView(
                             track: track,
+                            lyrics: state.lyrics,
+                            lyricsLoading: state.lyricsLoading,
+                            lyricsError: state.lyricsError,
+                            hasLyrics: catalogTrack == null,
                             progress: cur,
                             fontSize: _lyricFontSizes[_lyricFontIndex],
                             controller: _lyricScroll,
-                            onTapCover: () => setState(() => _showLyric = false),
+                            onTapCover: () =>
+                                setState(() => _showLyric = false),
                             onFontSize: () => setState(
                               () => _lyricFontIndex =
-                                  (_lyricFontIndex + 1) % _lyricFontSizes.length,
+                                  (_lyricFontIndex + 1) %
+                                  _lyricFontSizes.length,
                             ),
                           )
                         : _CoverView(
@@ -160,6 +177,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             playing: playing,
                             haloController: _haloController,
                             breathController: _breathController,
+                            image: cover,
                             onTapLyric: () {
                               setState(() => _showLyric = true);
                               Future.delayed(
@@ -178,7 +196,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                track.title,
+                                title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -191,7 +209,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                               GestureDetector(
                                 onTap: () => _goArtist(context, track),
                                 child: Text(
-                                  track.artist,
+                                  artist,
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: ext.textSecondary,
@@ -215,7 +233,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ),
                           ),
                           child: Text(
-                            '无损',
+                            catalogTrack == null
+                                ? '无损'
+                                : catalogTrack.sourceLabel,
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
@@ -232,6 +252,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     duration: dur,
                     onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
                   ),
+                  if (state.playbackError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        state.playbackError!,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: ext.warning, fontSize: 12),
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -239,7 +269,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         GestureDetector(
-                          onTap: () => ref.read(playerProvider.notifier).cycleMode(),
+                          onTap: () =>
+                              ref.read(playerProvider.notifier).cycleMode(),
                           child: SizedBox(
                             width: 46,
                             height: 46,
@@ -267,7 +298,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           ),
                         ),
                         GestureDetector(
-                          onTap: () => ref.read(playerProvider.notifier).togglePlay(),
+                          onTap: state.isLoading
+                              ? null
+                              : () => ref
+                                    .read(playerProvider.notifier)
+                                    .togglePlay(),
                           child: Container(
                             width: 70,
                             height: 70,
@@ -333,21 +368,33 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         _BottomAction(
-                          icon: state.favorites.contains(track.id)
+                          icon:
+                              state.favorites.contains(
+                                catalogTrack?.key.toString() ?? track.id,
+                              )
                               ? Icons.favorite
                               : Icons.favorite_border,
                           label: '收藏',
-                          color: state.favorites.contains(track.id)
+                          color:
+                              state.favorites.contains(
+                                catalogTrack?.key.toString() ?? track.id,
+                              )
                               ? NoraColors.favPink
                               : ext.textSecondary,
                           onTap: () => ref
                               .read(playerProvider.notifier)
-                              .toggleFav(track.id),
+                              .toggleFav(
+                                catalogTrack?.key.toString() ?? track.id,
+                              ),
                         ),
                         _BottomAction(
                           icon: Icons.chat_bubble_outline,
                           label: '评论',
-                          count: '${MockDiscoverData.comments.length}',
+                          count: catalogTrack == null
+                              ? '${MockDiscoverData.comments.length}'
+                              : state.comments == null
+                              ? null
+                              : '${state.comments!.total}',
                           onTap: () => showCommentsSheet(context, track),
                         ),
                         _BottomAction(
@@ -380,22 +427,24 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _goArtist(BuildContext context, MockTrack track) {
-    final artist = MockDiscoverData.artists
-        .firstWhere((a) => a.name == track.artist, orElse: () => MockArtist(
-          id: 'kw:artist-${track.artist}',
-          name: track.artist,
-          fans: '—',
-          trackIds: const [],
-          albumIds: const [],
-        ));
+    final artist = MockDiscoverData.artists.firstWhere(
+      (a) => a.name == track.artist,
+      orElse: () => MockArtist(
+        id: 'kw:artist-${track.artist}',
+        name: track.artist,
+        fans: '—',
+        trackIds: const [],
+        albumIds: const [],
+      ),
+    );
     context.push('/artist/${Uri.encodeComponent(artist.id)}');
   }
 
   int _currentLyricIndex(int progress) {
-    final lyrics = MockDiscoverData.lyrics;
+    final mockLyrics = MockDiscoverData.lyrics;
     var idx = 0;
-    for (var i = 0; i < lyrics.length; i++) {
-      if (lyrics[i].seconds <= progress) idx = i;
+    for (var i = 0; i < mockLyrics.length; i++) {
+      if (mockLyrics[i].seconds <= progress) idx = i;
     }
     return idx;
   }
@@ -446,9 +495,10 @@ class _TopButton extends StatelessWidget {
 }
 
 class _PlayerBackground extends StatelessWidget {
-  const _PlayerBackground({required this.track});
+  const _PlayerBackground({required this.track, this.image});
 
   final MockTrack track;
+  final ImageProvider? image;
 
   @override
   Widget build(BuildContext context) {
@@ -458,15 +508,25 @@ class _PlayerBackground extends StatelessWidget {
       children: [
         ImageFiltered(
           imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: track.coverGradient,
-              ),
-            ),
-          ),
+          child: image == null
+              ? Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: track.coverGradient,
+                    ),
+                  ),
+                )
+              : Image(
+                  image: image!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: track.coverGradient),
+                    ),
+                  ),
+                ),
         ),
         Container(
           decoration: BoxDecoration(
@@ -491,6 +551,7 @@ class _CoverView extends StatelessWidget {
     required this.haloController,
     required this.breathController,
     required this.onTapLyric,
+    this.image,
   });
 
   final MockTrack track;
@@ -498,13 +559,12 @@ class _CoverView extends StatelessWidget {
   final AnimationController haloController;
   final AnimationController breathController;
   final VoidCallback onTapLyric;
+  final ImageProvider? image;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final haloAlpha = isDark
-        ? (playing ? 0.55 : 0.2)
-        : (playing ? 0.32 : 0.12);
+    final haloAlpha = isDark ? (playing ? 0.55 : 0.2) : (playing ? 0.32 : 0.12);
     return Center(
       child: GestureDetector(
         onTap: onTapLyric,
@@ -528,9 +588,15 @@ class _CoverView extends StatelessWidget {
                           borderRadius: BorderRadius.circular(34),
                           gradient: SweepGradient(
                             colors: [
-                              track.coverGradient[0].withValues(alpha: haloAlpha),
-                              track.coverGradient[1].withValues(alpha: haloAlpha),
-                              track.coverGradient[0].withValues(alpha: haloAlpha),
+                              track.coverGradient[0].withValues(
+                                alpha: haloAlpha,
+                              ),
+                              track.coverGradient[1].withValues(
+                                alpha: haloAlpha,
+                              ),
+                              track.coverGradient[0].withValues(
+                                alpha: haloAlpha,
+                              ),
                             ],
                           ),
                         ),
@@ -565,6 +631,7 @@ class _CoverView extends StatelessWidget {
                       child: CoverImage(
                         semanticLabel: '${track.title} 封面',
                         size: 262,
+                        image: image,
                         gradientColors: track.coverGradient,
                         title: track.title,
                         borderRadius: BorderRadius.zero,
@@ -589,6 +656,10 @@ class _LyricView extends StatelessWidget {
     required this.controller,
     required this.onTapCover,
     required this.onFontSize,
+    this.hasLyrics = true,
+    this.lyrics,
+    this.lyricsLoading = false,
+    this.lyricsError,
   });
 
   final MockTrack track;
@@ -597,12 +668,23 @@ class _LyricView extends StatelessWidget {
   final ScrollController controller;
   final VoidCallback onTapCover;
   final VoidCallback onFontSize;
+  final bool hasLyrics;
+  final LyricsDocument? lyrics;
+  final bool lyricsLoading;
+  final String? lyricsError;
 
   int _currentIndex() {
-    final lyrics = MockDiscoverData.lyrics;
+    if (lyrics != null) {
+      var idx = 0;
+      for (var i = 0; i < lyrics!.lines.length; i++) {
+        if (lyrics!.lines[i].start.inSeconds <= progress) idx = i;
+      }
+      return idx;
+    }
+    final mockLyrics = MockDiscoverData.lyrics;
     var idx = 0;
-    for (var i = 0; i < lyrics.length; i++) {
-      if (lyrics[i].seconds <= progress) idx = i;
+    for (var i = 0; i < mockLyrics.length; i++) {
+      if (mockLyrics[i].seconds <= progress) idx = i;
     }
     return idx;
   }
@@ -612,6 +694,7 @@ class _LyricView extends StatelessWidget {
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final idx = _currentIndex();
+    final lines = lyrics?.lines ?? const <LyricLine>[];
     return Column(
       children: [
         Expanded(
@@ -630,8 +713,42 @@ class _LyricView extends StatelessWidget {
             child: ListView.builder(
               controller: controller,
               padding: const EdgeInsets.symmetric(vertical: 46),
-              itemCount: MockDiscoverData.lyrics.length,
+              itemCount: lyricsLoading || lyricsError != null
+                  ? 1
+                  : hasLyrics
+                  ? MockDiscoverData.lyrics.length
+                  : lines.isEmpty
+                  ? 1
+                  : lines.length,
               itemBuilder: (context, i) {
+                if (lyricsLoading) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 80),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (lyricsError != null) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 80),
+                    child: Center(
+                      child: Text(
+                        lyricsError!,
+                        style: TextStyle(color: ext.textSecondary),
+                      ),
+                    ),
+                  );
+                }
+                if (!hasLyrics) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 80),
+                    child: Center(
+                      child: Text(
+                        '暂无歌词',
+                        style: TextStyle(color: ext.textSecondary),
+                      ),
+                    ),
+                  );
+                }
                 final cur = i == idx;
                 return GestureDetector(
                   onTap: onTapCover,
@@ -643,8 +760,8 @@ class _LyricView extends StatelessWidget {
                       color: cur
                           ? ext.textPrimary
                           : (isDark
-                              ? const Color(0xFF8A94A6)
-                              : const Color(0xFF4E586A)),
+                                ? const Color(0xFF8A94A6)
+                                : const Color(0xFF4E586A)),
                       height: 1.5,
                       decoration: TextDecoration.none,
                       shadows: cur
@@ -662,7 +779,9 @@ class _LyricView extends StatelessWidget {
                         vertical: 8,
                       ),
                       child: Text(
-                        MockDiscoverData.lyrics[i].text,
+                        hasLyrics
+                            ? MockDiscoverData.lyrics[i].text
+                            : lines[i].text,
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -757,7 +876,8 @@ class _ProgressBar extends StatelessWidget {
                         children: [
                           Container(
                             decoration: BoxDecoration(
-                              color: Theme.of(context).brightness ==
+                              color:
+                                  Theme.of(context).brightness ==
                                       Brightness.dark
                                   ? ext.surfaceVariant
                                   : const Color(0x1F1A2230),

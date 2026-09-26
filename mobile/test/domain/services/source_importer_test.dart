@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
 import 'package:noramusic/domain/repositories/source_record_store.dart';
@@ -174,6 +175,33 @@ void main() {
       expect(record.runtimeStatus, SourceRuntimeStatus.imported);
     });
 
+    test('在线导入使用相同校验、幂等和可激活记录', () async {
+      final bytes = _script(name: 'Online Source');
+      final first = await importer.import(
+        PickedScript(fileName: 'online.js', bytes: bytes),
+        importType: SourceImportType.url,
+      );
+      expect(first.status, SourceImportStatus.imported);
+      expect(first.record!.importType, SourceImportType.url);
+      final ready = first.record!.copyWith(
+        runtimeStatus: SourceRuntimeStatus.ready,
+        capabilities: {
+          SourceCode.kw: const SourceCapability(
+            actions: {'musicUrl'},
+            qualities: {'128k'},
+          ),
+        },
+        activatedAt: DateTime.utc(2026),
+      );
+      expect(ready.isHandshaked, isTrue);
+      final second = await importer.import(
+        PickedScript(fileName: 'online.js', bytes: bytes),
+        importType: SourceImportType.url,
+      );
+      expect(second.status, SourceImportStatus.existingSameHash);
+      expect(recordStore.length, 1);
+    });
+
     test('同哈希重复导入幂等，不占额度不重复落盘', () async {
       final bytes = _script(name: 'Dup');
       await importer.import(PickedScript(fileName: 'a.js', bytes: bytes));
@@ -204,11 +232,7 @@ void main() {
       // 已存在的同哈希脚本即便满额也幂等成功。
       final existingBytes = _script(name: 'src0', version: '1.0.0');
       await recordStore.upsert(
-        _record(
-          id: _uuid(99),
-          displayName: 'src0',
-          sha: _sha(existingBytes),
-        ),
+        _record(id: _uuid(99), displayName: 'src0', sha: _sha(existingBytes)),
       );
       // 现在有 21 条，但同哈希命中优先于额度判定。
       final idempotent = await importer.import(
@@ -241,7 +265,10 @@ void main() {
     test('落盘失败返回 rejected，不写记录', () async {
       fileStore.failWrite = true;
       final result = await importer.import(
-        PickedScript(fileName: 'w.js', bytes: _script(name: 'W')),
+        PickedScript(
+          fileName: 'w.js',
+          bytes: _script(name: 'W'),
+        ),
       );
       expect(result.status, SourceImportStatus.rejected);
       expect(recordStore.length, 0);
@@ -264,8 +291,14 @@ void main() {
       expect(result.pendingFileName, 'sources/${_sha(newBytes)}.js');
       // 旧记录仍在，新文件已暂存但未提交为记录。
       expect(recordStore.length, 1);
-      expect(fileStore.files.containsKey('sources/${_sha(oldBytes)}.js'), isTrue);
-      expect(fileStore.files.containsKey('sources/${_sha(newBytes)}.js'), isTrue);
+      expect(
+        fileStore.files.containsKey('sources/${_sha(oldBytes)}.js'),
+        isTrue,
+      );
+      expect(
+        fileStore.files.containsKey('sources/${_sha(newBytes)}.js'),
+        isTrue,
+      );
     });
 
     test('确认替换提交新记录并删除旧记录与旧文件', () async {
@@ -288,8 +321,14 @@ void main() {
       expect(recordStore.length, 1);
       expect((await recordStore.loadAll()).single.id, committed.id);
       expect(await recordStore.byId(oldRecord.id), isNull);
-      expect(fileStore.files.containsKey('sources/${_sha(oldBytes)}.js'), isFalse);
-      expect(fileStore.files.containsKey('sources/${_sha(newBytes)}.js'), isTrue);
+      expect(
+        fileStore.files.containsKey('sources/${_sha(oldBytes)}.js'),
+        isFalse,
+      );
+      expect(
+        fileStore.files.containsKey('sources/${_sha(newBytes)}.js'),
+        isTrue,
+      );
     });
 
     test('取消替换删除暂存文件，保留旧记录', () async {
@@ -303,8 +342,14 @@ void main() {
       await importer.cancelReplacement(staged.pendingFileName!);
 
       expect(recordStore.length, 1);
-      expect(fileStore.files.containsKey('sources/${_sha(newBytes)}.js'), isFalse);
-      expect(fileStore.files.containsKey('sources/${_sha(oldBytes)}.js'), isTrue);
+      expect(
+        fileStore.files.containsKey('sources/${_sha(newBytes)}.js'),
+        isFalse,
+      );
+      expect(
+        fileStore.files.containsKey('sources/${_sha(oldBytes)}.js'),
+        isTrue,
+      );
     });
   });
 

@@ -50,6 +50,50 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
   Future<void> _import() async {
     final manager = ref.read(sourceManagerProvider.notifier).manager;
     final result = await manager.importScript();
+    await _showImportResult(result);
+  }
+
+  Future<void> _importOnline() async {
+    var input = '';
+    final address = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('在线导入音源'),
+        content: TextField(
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'HTTPS 脚本地址',
+            hintText: 'https://example.com/source.js',
+          ),
+          onChanged: (value) => input = value,
+          onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(input.trim()),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || address == null || address.isEmpty) return;
+    final result = await ref
+        .read(sourceManagerProvider.notifier)
+        .manager
+        .importFromUrl(Uri.tryParse(address) ?? Uri());
+    if (result == null && mounted) {
+      final error = ref.read(sourceManagerProvider).importError;
+      if (error != null) _notify(error.message, isError: true);
+    }
+    await _showImportResult(result);
+  }
+
+  Future<void> _showImportResult(SourceImportResult? result) async {
     if (result == null || !mounted) return;
     switch (result.status) {
       case SourceImportStatus.imported:
@@ -344,6 +388,16 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
           const SizedBox(height: NoraSpacing.s8),
           _ImportButton(
             onPressed: state.busy || state.loading ? null : _import,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const ValueKey('import-source-url'),
+              onPressed: state.busy || state.loading ? null : _importOnline,
+              icon: const Icon(Icons.link),
+              label: const Text('从链接导入'),
+            ),
           ),
           if (atCapacity)
             Padding(
@@ -980,7 +1034,7 @@ class _EmptySourcesCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            '导入本地 LX 音源脚本后，可在这里激活并查看运行状态。',
+            '导入 LX 音源脚本后，可在这里激活并查看运行状态。',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,

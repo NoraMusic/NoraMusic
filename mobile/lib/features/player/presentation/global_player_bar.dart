@@ -14,6 +14,10 @@ class GlobalPlayerBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
+    final catalogTrack = state.catalogTrack;
+    final cover = catalogTrack?.coverUrl == null
+        ? null
+        : NetworkImage(catalogTrack!.coverUrl.toString());
     final isPlaying = state.isPlaying;
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -40,6 +44,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                 CoverImage(
                   semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
                   size: 44,
+                  image: cover,
                   gradientColors:
                       track?.coverGradient ?? [ext.accent, ext.accentSecondary],
                   title: track?.title ?? '♪',
@@ -62,7 +67,10 @@ class GlobalPlayerBar extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        track?.artist ?? '点击任意歌曲开始播放',
+                        state.playbackError ??
+                            (state.isLoading
+                                ? '正在加载音频'
+                                : track?.artist ?? '点击任意歌曲开始播放'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -87,13 +95,23 @@ class GlobalPlayerBar extends ConsumerWidget {
                     shape: BoxShape.circle,
                   ),
                   child: IconButton(
-                    icon: Icon(
-                      isPlaying ? Icons.pause : Icons.play_arrow,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    onPressed: () =>
-                        ref.read(playerProvider.notifier).togglePlay(),
+                    icon: state.isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            isPlaying ? Icons.pause : Icons.play_arrow,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                    onPressed: track == null || state.isLoading
+                        ? null
+                        : () => ref.read(playerProvider.notifier).togglePlay(),
                   ),
                 ),
               ],

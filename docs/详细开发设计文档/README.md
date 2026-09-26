@@ -194,4 +194,4 @@ flutter build apk --debug
 - [开发阶段、任务拆分与交接模板](20-开发阶段、任务拆分与交接模板.md)
 - [参考实现迁移说明](21-参考实现迁移说明.md)
 - [参考代码迁移资料](reference-codeing/README.md)
-- [双人协同开发计划](../开发计划文档/README.md)
+- [开发计划](../开发计划文档/README.md)

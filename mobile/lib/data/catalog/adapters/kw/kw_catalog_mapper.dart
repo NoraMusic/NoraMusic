@@ -3,6 +3,8 @@ import 'package:noramusic/data/catalog/adapters/kw/kw_json.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -277,5 +279,84 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
       createdAt: now,
       updatedAt: now,
     );
+  }
+
+  @override
+  List<LyricLine> mapLyrics(KwCatalogResponse response) {
+    final root = _root(response);
+    final data = root['data'];
+    if (data is! Map<String, dynamic>) throw schema();
+    final raw = data['lrclist'];
+    if (raw == null) return const [];
+    if (raw is! List) throw schema();
+    final lines = <LyricLine>[];
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) throw schema();
+      final seconds = double.tryParse('${item['time']}');
+      final text = kwText(item['lineLyric']);
+      if (seconds == null || !seconds.isFinite || seconds < 0 || text.isEmpty) {
+        continue;
+      }
+      lines.add(
+        LyricLine(
+          start: Duration(microseconds: (seconds * 1000000).round()),
+          text: text,
+        ),
+      );
+    }
+    lines.sort((a, b) => a.start.compareTo(b.start));
+    return lines;
+  }
+
+  @override
+  KwCommentsMapping mapComments(KwCatalogResponse response) {
+    final root = _root(response);
+    if ('${root['code']}' != '200') throw schema();
+    final raw = root['comments'] ?? root['hot_comments'] ?? const [];
+    if (raw is! List) throw schema();
+    final items = <CommentItem>[];
+    for (final value in raw) {
+      if (value is! Map<String, dynamic>) continue;
+      final text = kwText(value['msg']);
+      final user = kwText(value['u_name']);
+      if (text.isEmpty || user.isEmpty) continue;
+      final timestamp = int.tryParse('${value['time']}');
+      items.add(
+        CommentItem(
+          id: kwText(value['id']),
+          userName: user,
+          text: text,
+          time: timestamp == null
+              ? ''
+              : DateTime.fromMillisecondsSinceEpoch(
+                  timestamp * 1000,
+                  isUtc: true,
+                ).toLocal().toString().substring(0, 16),
+          likes: int.tryParse('${value['like_num']}') ?? 0,
+          replies: _replies(value['child_comments']),
+        ),
+      );
+    }
+    final total = _count(
+      root['comments_counts'] ?? root['hot_comments_counts'] ?? items.length,
+    );
+    return KwCommentsMapping(items: items, total: total);
+  }
+
+  List<CommentReply> _replies(Object? raw) {
+    if (raw is! List) return const [];
+    return [
+      for (final value in raw)
+        if (value is Map<String, dynamic> &&
+            kwText(value['msg']).isNotEmpty &&
+            kwText(value['u_name']).isNotEmpty)
+          CommentReply(
+            id: kwText(value['id']),
+            userName: kwText(value['u_name']),
+            text: kwText(value['msg']),
+            time: '',
+            likes: int.tryParse('${value['like_num']}') ?? 0,
+          ),
+    ];
   }
 }

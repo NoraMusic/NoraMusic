@@ -149,16 +149,9 @@ internal class LxRuntimeService : Service() {
         dispatchFailed(requestId, "dispatch unavailable")
         return@post
       }
-      val infoWithQuality = mergeQuality(musicInfo, quality)
-      runCatching { fn.callVoid(requestId, platform, "musicUrl", infoWithQuality) }
+      runCatching { fn.callVoid(requestId, platform, "musicUrl", musicInfo, quality) }
         .onFailure { dispatchFailed(requestId, it.message ?: "dispatch threw") }
     }
-  }
-
-  private fun mergeQuality(musicInfo: String, quality: String): String {
-    if (quality.isEmpty()) return musicInfo
-    return runCatching { JSONObject(musicInfo).put("quality", quality).toString() }
-      .getOrDefault(JSONObject().put("quality", quality).toString())
   }
 
   private fun handleCancel(data: Bundle) {

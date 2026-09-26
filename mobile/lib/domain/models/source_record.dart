@@ -58,11 +58,6 @@ final class SourceRecord {
     if (runtimeStatus == SourceRuntimeStatus.failed && error == null) {
       throw FormatException('A failed source must carry a structured error');
     }
-    if (importType == SourceImportType.url &&
-        runtimeStatus == SourceRuntimeStatus.ready) {
-      // P1 只支持本地文件导入；URL 导入是 P2 能力，不允许提前声明可解析。
-      throw FormatException('URL import is not available in P1');
-    }
   }
 
   static const maxDisplayNameLength = 80;
@@ -107,7 +102,9 @@ final class SourceRecord {
       throw FormatException('scriptFileName is required');
     }
     if (value.startsWith('/') || value.startsWith(r'\')) {
-      throw FormatException('scriptFileName must be relative to the private dir');
+      throw FormatException(
+        'scriptFileName must be relative to the private dir',
+      );
     }
     if (value.contains(r'\')) {
       throw FormatException('scriptFileName must not contain backslashes');
@@ -167,10 +164,9 @@ final class SourceRecord {
       scriptFileName: scriptFileName,
       importType: importType,
       importedAt: importedAt,
-      runtimeStatus:
-          runtimeStatus == SourceRuntimeStatus.failed
-              ? SourceRuntimeStatus.failed
-              : SourceRuntimeStatus.imported,
+      runtimeStatus: runtimeStatus == SourceRuntimeStatus.failed
+          ? SourceRuntimeStatus.failed
+          : SourceRuntimeStatus.imported,
       capabilities: const {},
       runtimeGeneration: runtimeGeneration,
       lastCheckedAt: lastCheckedAt,

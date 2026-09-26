@@ -1,5 +1,6 @@
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -49,5 +50,10 @@ abstract interface class MusicCatalogRepository {
     required RequestScope scope,
   });
   Future<LyricsDocument?> lyrics(Track track, {required RequestScope scope});
+  Future<CommentsDocument> comments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  });
   Future<CoverResource?> cover(Track track, {required RequestScope scope});
 }

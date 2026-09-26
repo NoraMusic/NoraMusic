@@ -1,55 +1,113 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:just_audio/just_audio.dart';
 
 enum PlaybackMode { sequence, listLoop, shuffle, singleLoop }
 
 final class PlayerState {
   const PlayerState({
     this.currentTrack,
+    this.catalogTrack,
     this.queue = const [],
     this.isPlaying = false,
+    this.isLoading = false,
+    this.playbackError,
+    this.lyrics,
+    this.lyricsLoading = false,
+    this.lyricsError,
+    this.comments,
+    this.commentsLoading = false,
+    this.commentsError,
     this.progress = 0,
     this.mode = PlaybackMode.sequence,
     this.rate = 1.0,
     this.favorites = const {},
+    this.favoriteCatalogTracks = const {},
     this.followedArtists = const {},
     this.savedCollections = const {},
     this.createdPlaylists = const [],
   });
 
   final MockTrack? currentTrack;
+  final Track? catalogTrack;
   final List<MockTrack> queue;
   final bool isPlaying;
+  final bool isLoading;
+  final String? playbackError;
+  final LyricsDocument? lyrics;
+  final bool lyricsLoading;
+  final String? lyricsError;
+  final CommentsDocument? comments;
+  final bool commentsLoading;
+  final String? commentsError;
   final int progress;
   final PlaybackMode mode;
   final double rate;
   final Set<String> favorites;
+  final Map<String, Track> favoriteCatalogTracks;
   final Set<String> followedArtists;
   final Set<String> savedCollections;
   final List<String> createdPlaylists;
 
   PlayerState copyWith({
     MockTrack? currentTrack,
+    Track? catalogTrack,
+    bool clearCatalogTrack = false,
     List<MockTrack>? queue,
     bool? isPlaying,
+    bool? isLoading,
+    String? playbackError,
+    bool clearPlaybackError = false,
+    LyricsDocument? lyrics,
+    bool? lyricsLoading,
+    String? lyricsError,
+    bool clearLyrics = false,
+    CommentsDocument? comments,
+    bool? commentsLoading,
+    String? commentsError,
+    bool clearComments = false,
     int? progress,
     PlaybackMode? mode,
     double? rate,
     Set<String>? favorites,
+    Map<String, Track>? favoriteCatalogTracks,
     Set<String>? followedArtists,
     Set<String>? savedCollections,
     List<String>? createdPlaylists,
   }) => PlayerState(
     currentTrack: currentTrack ?? this.currentTrack,
+    catalogTrack: clearCatalogTrack
+        ? null
+        : (catalogTrack ?? this.catalogTrack),
     queue: queue ?? this.queue,
     isPlaying: isPlaying ?? this.isPlaying,
+    isLoading: isLoading ?? this.isLoading,
+    playbackError: clearPlaybackError
+        ? null
+        : (playbackError ?? this.playbackError),
+    lyrics: clearLyrics ? null : (lyrics ?? this.lyrics),
+    lyricsLoading: lyricsLoading ?? this.lyricsLoading,
+    lyricsError: clearLyrics ? null : (lyricsError ?? this.lyricsError),
+    comments: clearComments ? null : (comments ?? this.comments),
+    commentsLoading: commentsLoading ?? this.commentsLoading,
+    commentsError: clearComments ? null : (commentsError ?? this.commentsError),
     progress: progress ?? this.progress,
     mode: mode ?? this.mode,
     rate: rate ?? this.rate,
     favorites: favorites ?? this.favorites,
+    favoriteCatalogTracks: favoriteCatalogTracks ?? this.favoriteCatalogTracks,
     followedArtists: followedArtists ?? this.followedArtists,
     savedCollections: savedCollections ?? this.savedCollections,
     createdPlaylists: createdPlaylists ?? this.createdPlaylists,
@@ -66,10 +124,20 @@ final class PlayerState {
 
 class PlayerNotifier extends Notifier<PlayerState> {
   Timer? _timer;
+  StreamSubscription<PlaybackState>? _audioSubscription;
+  CancellationSignal? _lyricsCancellation;
+  CancellationSignal? _commentsCancellation;
+  int _playGeneration = 0;
+  int? _pendingCatalogGeneration;
 
   @override
   PlayerState build() {
-    ref.onDispose(() => _timer?.cancel());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _audioSubscription?.cancel();
+      _lyricsCancellation?.cancel();
+      _commentsCancellation?.cancel();
+    });
     _tick();
     return const PlayerState();
   }
@@ -77,7 +145,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _tick() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!state.isPlaying || state.currentTrack == null) return;
+      if (!state.isPlaying ||
+          state.currentTrack == null ||
+          state.catalogTrack != null) {
+        return;
+      }
       final next = state.progress + 1;
       final max = state.currentTrack!.duration.inSeconds;
       if (next >= max) {
@@ -108,16 +180,243 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void playTrack(MockTrack track, {List<MockTrack>? queue}) {
+    _leaveCatalogPlayback();
     state = state.copyWith(
       currentTrack: track,
       queue: queue ?? [track],
       isPlaying: true,
       progress: 0,
+      clearLyrics: true,
+      clearComments: true,
     );
+  }
+
+  /// Play a catalog track after resolving its provider payload to a real URL.
+  Future<void> playCatalogTrack(Track track) async {
+    if (_pendingCatalogGeneration != null &&
+        state.catalogTrack?.key == track.key) {
+      return;
+    }
+    final generation = ++_playGeneration;
+    _pendingCatalogGeneration = generation;
+    final mock = MockTrack(
+      id: track.key.toString(),
+      title: track.title,
+      artist: track.artists.map((artist) => artist.name).join(' / '),
+      album: track.album?.title,
+      source: track.key.sourceCode.value,
+      duration: track.duration ?? const Duration(minutes: 3),
+      coverGradient: const [Color(0xFF475569), Color(0xFF0EA5E9)],
+    );
+    state = state.copyWith(
+      currentTrack: mock,
+      catalogTrack: track,
+      queue: [mock],
+      isPlaying: false,
+      isLoading: true,
+      clearPlaybackError: true,
+      progress: 0,
+      clearLyrics: true,
+    );
+    unawaited(_loadLyrics(track, generation));
+    unawaited(_loadComments(track, generation));
+    PlaybackService? service;
+    try {
+      final playback = ref.read(audioPlaybackServiceProvider);
+      service = playback;
+      _audioSubscription ??= playback.playbackStates.listen(
+        _acceptPlaybackSnapshot,
+      );
+      await playback.play(track).timeout(const Duration(seconds: 32));
+      if (ref.mounted && generation == _playGeneration) {
+        _pendingCatalogGeneration = null;
+        _acceptPlaybackSnapshot(playback.currentPlaybackState);
+      }
+    } catch (error) {
+      if (ref.mounted && generation == _playGeneration) {
+        ref.read(appLoggerProvider).record(playbackFailurePhase(error), error);
+        state = state.copyWith(
+          isPlaying: false,
+          isLoading: false,
+          playbackError: playbackFailureMessage(error),
+        );
+        try {
+          await service?.stop().timeout(const Duration(seconds: 3));
+        } catch (stopError) {
+          if (ref.mounted) {
+            ref.read(appLoggerProvider).record('playback.stop', stopError);
+          }
+        }
+      }
+    } finally {
+      if (_pendingCatalogGeneration == generation) {
+        _pendingCatalogGeneration = null;
+      }
+    }
+  }
+
+  void _acceptPlaybackSnapshot(PlaybackState snapshot) {
+    if (!ref.mounted ||
+        state.catalogTrack == null ||
+        _pendingCatalogGeneration != null ||
+        state.playbackError != null) {
+      return;
+    }
+    // Resolving and failed attempts own their state until an explicit retry.
+    // just_audio can emit idle/position events after stop has completed.
+    final processing = snapshot.processingState;
+    if (processing == AudioProcessingState.error) {
+      ref
+          .read(appLoggerProvider)
+          .record(
+            'playback.audio',
+            StateError('Audio engine reported a playback failure'),
+          );
+    }
+    state = state.copyWith(
+      isPlaying:
+          snapshot.playing &&
+          processing != AudioProcessingState.idle &&
+          processing != AudioProcessingState.error &&
+          processing != AudioProcessingState.completed,
+      isLoading:
+          processing == AudioProcessingState.loading ||
+          processing == AudioProcessingState.buffering,
+      playbackError: processing == AudioProcessingState.error
+          ? snapshot.errorMessage ?? '音频加载失败，请重试'
+          : null,
+      progress: snapshot.updatePosition.inSeconds,
+    );
+  }
+
+  void _leaveCatalogPlayback() {
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    _lyricsCancellation?.cancel();
+    _lyricsCancellation = null;
+    _commentsCancellation?.cancel();
+    _commentsCancellation = null;
+    if (state.catalogTrack != null) {
+      unawaited(ref.read(audioPlaybackServiceProvider).stop());
+      state = state.copyWith(
+        clearCatalogTrack: true,
+        clearPlaybackError: true,
+        isLoading: false,
+        clearLyrics: true,
+        clearComments: true,
+      );
+    }
+  }
+
+  Future<void> _loadLyrics(Track track, int generation) async {
+    _lyricsCancellation?.cancel();
+    final cancellation = _lyricsCancellation = CancellationSignal();
+    state = state.copyWith(lyricsLoading: true, clearLyrics: true);
+    final scope = RequestScope(
+      requestId: 'player-lyrics-$generation',
+      generation: generation,
+      deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+      cancellation: cancellation,
+    );
+    try {
+      final lyrics = await ref
+          .read(playerLyricsLoaderProvider)(track, scope)
+          .timeout(const Duration(seconds: 12));
+      if (!ref.mounted ||
+          generation != _playGeneration ||
+          state.catalogTrack?.key != track.key ||
+          cancellation.isCancelled) {
+        return;
+      }
+      state = state.copyWith(
+        lyrics: lyrics,
+        lyricsLoading: false,
+        clearLyrics: lyrics == null,
+      );
+    } on CatalogException catch (error) {
+      _setLyricsError(generation, track, cancellation, error.error.message);
+    } on TimeoutException {
+      _setLyricsError(generation, track, cancellation, '歌词加载超时，请重试');
+    } catch (_) {
+      _setLyricsError(generation, track, cancellation, '歌词加载失败，请重试');
+    } finally {
+      if (identical(_lyricsCancellation, cancellation)) {
+        _lyricsCancellation = null;
+      }
+    }
+  }
+
+  void _setLyricsError(
+    int generation,
+    Track track,
+    CancellationSignal cancellation,
+    String message,
+  ) {
+    if (!ref.mounted ||
+        generation != _playGeneration ||
+        state.catalogTrack?.key != track.key ||
+        cancellation.isCancelled) {
+      return;
+    }
+    state = state.copyWith(lyricsLoading: false, lyricsError: message);
+  }
+
+  Future<void> _loadComments(Track track, int generation) async {
+    _commentsCancellation?.cancel();
+    final cancellation = _commentsCancellation = CancellationSignal();
+    state = state.copyWith(commentsLoading: true, clearComments: true);
+    final scope = RequestScope(
+      requestId: 'player-comments-$generation',
+      generation: generation,
+      deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+      cancellation: cancellation,
+    );
+    try {
+      final comments = await ref
+          .read(playerCommentsLoaderProvider)(track, scope)
+          .timeout(const Duration(seconds: 12));
+      if (!ref.mounted ||
+          generation != _playGeneration ||
+          state.catalogTrack?.key != track.key ||
+          cancellation.isCancelled) {
+        return;
+      }
+      state = state.copyWith(
+        comments: comments,
+        commentsLoading: false,
+        clearComments: comments == null,
+      );
+    } on CatalogException catch (error) {
+      _setCommentsError(generation, track, cancellation, error.error.message);
+    } on TimeoutException {
+      _setCommentsError(generation, track, cancellation, '评论加载超时，请重试');
+    } catch (_) {
+      _setCommentsError(generation, track, cancellation, '评论加载失败，请重试');
+    } finally {
+      if (identical(_commentsCancellation, cancellation)) {
+        _commentsCancellation = null;
+      }
+    }
+  }
+
+  void _setCommentsError(
+    int generation,
+    Track track,
+    CancellationSignal cancellation,
+    String message,
+  ) {
+    if (!ref.mounted ||
+        generation != _playGeneration ||
+        state.catalogTrack?.key != track.key ||
+        cancellation.isCancelled) {
+      return;
+    }
+    state = state.copyWith(commentsLoading: false, commentsError: message);
   }
 
   void playQueue(List<MockTrack> queue, {MockTrack? startTrack}) {
     if (queue.isEmpty) return;
+    _leaveCatalogPlayback();
     final start = startTrack ?? queue.first;
     state = state.copyWith(
       currentTrack: start,
@@ -129,17 +428,45 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void togglePlay() {
     if (state.currentTrack == null) return;
+    if (state.catalogTrack != null) {
+      if (_pendingCatalogGeneration != null) return;
+      if (state.isPlaying) {
+        unawaited(ref.read(audioPlaybackServiceProvider).pause());
+      } else {
+        resume();
+      }
+      return;
+    }
     state = state.copyWith(isPlaying: !state.isPlaying);
   }
 
-  void pause() => state = state.copyWith(isPlaying: false);
+  void pause() {
+    if (state.catalogTrack != null) {
+      unawaited(ref.read(audioPlaybackServiceProvider).pause());
+    } else {
+      state = state.copyWith(isPlaying: false);
+    }
+  }
 
   void resume() {
     if (state.currentTrack == null) return;
+    if (state.catalogTrack != null) {
+      if (_pendingCatalogGeneration != null) return;
+      final service = ref.read(audioPlaybackServiceProvider);
+      if (state.playbackError != null ||
+          service.currentPlaybackState.processingState ==
+              AudioProcessingState.idle) {
+        unawaited(playCatalogTrack(state.catalogTrack!));
+      } else {
+        unawaited(service.resume());
+      }
+      return;
+    }
     state = state.copyWith(isPlaying: true);
   }
 
   void next({bool loop = false}) {
+    if (state.catalogTrack != null) return;
     final queue = state.queue;
     if (queue.isEmpty) return;
     final index = state.currentIndex;
@@ -170,6 +497,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void prev() {
+    if (state.catalogTrack != null) return;
     final queue = state.queue;
     if (queue.isEmpty) return;
     final index = state.currentIndex;
@@ -188,6 +516,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final track = state.currentTrack;
     if (track == null) return;
     final seconds = (track.duration.inSeconds * fraction).toInt();
+    if (state.catalogTrack != null) {
+      unawaited(
+        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: seconds)),
+      );
+      return;
+    }
     state = state.copyWith(
       progress: seconds.clamp(0, track.duration.inSeconds),
     );
@@ -196,6 +530,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void seekSeconds(int seconds) {
     final track = state.currentTrack;
     if (track == null) return;
+    if (state.catalogTrack != null) {
+      unawaited(
+        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: seconds)),
+      );
+      return;
+    }
     state = state.copyWith(
       progress: seconds.clamp(0, track.duration.inSeconds),
     );
@@ -208,17 +548,29 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void setRate(double rate) {
+    if (state.catalogTrack != null) {
+      unawaited(ref.read(audioPlaybackServiceProvider).setSpeed(rate));
+    }
     state = state.copyWith(rate: rate);
   }
 
   void toggleFav(String id) {
     final set = Set<String>.of(state.favorites);
+    final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
     if (set.contains(id)) {
       set.remove(id);
+      catalogTracks.remove(id);
     } else {
       set.add(id);
+      final current = state.catalogTrack;
+      if (current != null && current.key.toString() == id) {
+        catalogTracks[id] = current;
+      }
     }
-    state = state.copyWith(favorites: set);
+    state = state.copyWith(
+      favorites: set,
+      favoriteCatalogTracks: catalogTracks,
+    );
   }
 
   bool isFav(String id) => state.favorites.contains(id);
@@ -295,6 +647,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void playQueuedTrack(String id) {
+    if (state.catalogTrack != null) return;
     final track = state.queue.firstWhere((t) => t.id == id);
     state = state.copyWith(currentTrack: track, progress: 0, isPlaying: true);
   }
@@ -311,6 +664,46 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 }
 
+String playbackFailureMessage(Object error) => switch (error) {
+  SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
+    '音源未激活，请到“音源与插件”开启已导入的音源后重试',
+  SourceException(:final error) => error.message,
+  CatalogException(:final error) => '无法获取曲目详情：${error.message}',
+  TimeoutException() => '获取播放资源超时，请重试',
+  PlayerException(:final code) => '音频加载失败（$code），请重试或更换音源',
+  _ => '播放失败，请重试或更换音源',
+};
+
+String playbackFailurePhase(Object error) => switch (error) {
+  SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
+    'playback.noActiveSource',
+  SourceException() => 'playback.resolve',
+  CatalogException() => 'playback.metadata',
+  PlayerException() => 'playback.audio',
+  TimeoutException() => 'playback.timeout',
+  _ => 'playback.start',
+};
+
 final playerProvider = NotifierProvider<PlayerNotifier, PlayerState>(
   PlayerNotifier.new,
+);
+
+typedef PlayerLyricsLoader = Future<LyricsDocument?> Function(
+  Track track,
+  RequestScope scope,
+);
+
+final playerLyricsLoaderProvider = Provider<PlayerLyricsLoader>(
+  (ref) =>
+      (_, _) async => null,
+);
+
+typedef PlayerCommentsLoader = Future<CommentsDocument?> Function(
+  Track track,
+  RequestScope scope,
+);
+
+final playerCommentsLoaderProvider = Provider<PlayerCommentsLoader>(
+  (ref) =>
+      (_, _) async => null,
 );
