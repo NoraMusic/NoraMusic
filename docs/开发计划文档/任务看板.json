@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-09-26T04:35:00+08:00",
+  "updatedAt": "2026-09-26T18:30:19+08:00",
   "integrationBranch": "dev",
   "claimPolicy": {
     "singleOwner": true,
@@ -404,7 +404,7 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "待评审",
+      "status": "已完成",
       "ownerType": "ai",
       "ownerId": "codex:P1-02-platform-strategy-registry",
       "claimId": "claim-P1-02-9c966803",
@@ -424,6 +424,14 @@
           "ownerType": "ai",
           "ownerId": "codex:P1-02-platform-strategy-registry",
           "at": "2026-09-25T22:15:27+08:00"
+        },
+        {
+          "event": "accepted",
+          "from": "待评审",
+          "to": "已完成",
+          "reviewer": "zhayinggang",
+          "note": "用户明确要求将待评审任务修改为已完成；保留原认领记录。",
+          "at": "2026-09-26T18:29:10+08:00"
         }
       ]
     },
@@ -433,11 +441,11 @@
       "dependencies": [
         "P1-02"
       ],
-      "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
+      "status": "已认领",
+      "ownerType": "ai",
+      "ownerId": "codex:01a0dce4-cache-kw",
+      "claimId": "claim-P1-03-9d5aa992",
+      "claimedAt": "2026-09-26T18:30:19+08:00",
       "claimReleasedAt": null,
       "acceptance": [
         "30~60 分钟随机期限",
@@ -446,7 +454,15 @@
         "平台/host/全局限流"
       ],
       "handoff": null,
-      "claimHistory": []
+      "claimHistory": [
+        {
+          "event": "claimed",
+          "claimId": "claim-P1-03-9d5aa992",
+          "ownerType": "ai",
+          "ownerId": "codex:01a0dce4-cache-kw",
+          "at": "2026-09-26T18:30:19+08:00"
+        }
+      ]
     },
     {
       "taskId": "P1-04",
@@ -476,7 +492,7 @@
       "dependencies": [
         "P1-01"
       ],
-      "status": "待评审",
+      "status": "已完成",
       "ownerType": "ai",
       "ownerId": "codex:P1-05-lx-script-runtime",
       "claimId": "claim-P1-05-e74e103a",
@@ -497,6 +513,14 @@
           "ownerType": "ai",
           "ownerId": "codex:P1-05-lx-script-runtime",
           "at": "2026-09-25T22:15:27+08:00"
+        },
+        {
+          "event": "accepted",
+          "from": "待评审",
+          "to": "已完成",
+          "reviewer": "zhayinggang",
+          "note": "用户明确要求将待评审任务修改为已完成；保留原认领记录。",
+          "at": "2026-09-26T18:29:10+08:00"
         }
       ],
       "updatedAt": "2026-09-26T02:30:00+08:00"
