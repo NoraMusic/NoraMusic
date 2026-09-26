@@ -1,11 +1,15 @@
 {
-  "schemaVersion": 1,
-  "updatedAt": "2026-09-26T21:11:59+08:00",
+  "schemaVersion": 2,
+  "updatedAt": "2026-09-27T02:37:19+08:00",
   "integrationBranch": "dev",
-  "claimPolicy": {
-    "singleOwner": true,
+  "policy": {
     "dependenciesMustBeCompleted": true,
-    "manualReleaseAfterReview": true
+    "allowedStates": [
+      "未开始",
+      "进行中",
+      "已完成",
+      "阻塞"
+    ]
   },
   "tasks": [
     {
@@ -13,34 +17,12 @@
       "title": "工程壳层",
       "dependencies": [],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T11:16:20+08:00",
       "acceptance": [
         "建立 Flutter Android 工程边界",
         "基础测试可运行",
         "不修改原型"
       ],
-      "handoff": "docs/codex/task/P0-01-engineering-shell/P0-01-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-01-c8151cf2",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T10:27:25+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-01-c8151cf2",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T11:16:20+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-01-engineering-shell/P0-01-交接.md"
     },
     {
       "taskId": "P0-02",
@@ -49,34 +31,12 @@
         "P0-01"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T11:59:17+08:00",
       "acceptance": [
         "Material 3 令牌",
         "公共封面/歌曲行/设置行组件",
         "窄屏可用"
       ],
-      "handoff": "docs/codex/task/P0-02-design-system/P0-02-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-02-07751b82",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T11:24:14+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-02-07751b82",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T11:59:17+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-02-design-system/P0-02-交接.md"
     },
     {
       "taskId": "P0-03",
@@ -85,34 +45,12 @@
         "P0-01"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T12:52:21+08:00",
       "acceptance": [
         "go_router 路由",
         "稳定 ID 参数",
         "返回栈和非法路由"
       ],
-      "handoff": "docs/codex/task/P0-03-routing-system/P0-03-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-03-ff8ce78a",
-          "ownerType": "human",
-          "ownerId": "django",
-          "at": "2026-09-25T11:48:35+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-03-ff8ce78a",
-          "ownerType": "human",
-          "ownerId": "django",
-          "reviewer": "django",
-          "at": "2026-09-25T12:52:21+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-03-routing-system/P0-03-交接.md"
     },
     {
       "taskId": "P0-04",
@@ -122,34 +60,12 @@
         "P0-03"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T14:33:15+08:00",
       "acceptance": [
         "四个顶级 Tab",
         "页面 Provider 接口",
         "全局播放器入口"
       ],
-      "handoff": "docs/codex/task/P0-04-page-shell/P0-04-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-04-ba77afe2",
-          "ownerType": "ai",
-          "ownerId": "kimi",
-          "at": "2026-09-25T13:12:25+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-04-ba77afe2",
-          "ownerType": "ai",
-          "ownerId": "kimi",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T14:33:15+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-04-page-shell/P0-04-交接.md"
     },
     {
       "taskId": "P0-05A",
@@ -158,32 +74,10 @@
         "P0-04"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T16:47:56+08:00",
       "acceptance": [
         "发现/搜索/歌手/专辑/歌单/播放器/队列/歌词"
       ],
-      "handoff": "docs/codex/task/P0-05A-discovery-search-player/P0-05A-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-05A-6dff6245",
-          "ownerType": "ai",
-          "ownerId": "kimi",
-          "at": "2026-09-25T14:44:19+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-05A-6dff6245",
-          "ownerType": "ai",
-          "ownerId": "kimi",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T16:47:56+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-05A-discovery-search-player/P0-05A-交接.md"
     },
     {
       "taskId": "P0-05B",
@@ -192,32 +86,10 @@
         "P0-04"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T20:57:49+08:00",
       "acceptance": [
         "收藏/歌单/导入/刷新/本地音乐/最近播放/下载"
       ],
-      "handoff": "docs/codex/task/P0-05B-library-local-pages/P0-05B-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-05B-ff76f770",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T17:00:28+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-05B-ff76f770",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T20:57:49+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-05B-library-local-pages/P0-05B-交接.md"
     },
     {
       "taskId": "P0-05C",
@@ -226,32 +98,10 @@
         "P0-04"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T21:58:00+08:00",
       "acceptance": [
         "首页/创建/加入/最近房间/房间/设置"
       ],
-      "handoff": "docs/codex/task/P0-05C-listening-together/P0-05C-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-05C-d8cbde3d",
-          "ownerType": "ai",
-          "ownerId": "codex:P0-05C-listening-together",
-          "at": "2026-09-25T15:23:01+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-05C-d8cbde3d",
-          "ownerType": "ai",
-          "ownerId": "codex:P0-05C-listening-together",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T21:58:00+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-05C-listening-together/P0-05C-交接.md"
     },
     {
       "taskId": "P0-05D",
@@ -260,33 +110,11 @@
         "P0-04"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T22:26:14+08:00",
       "acceptance": [
         "账号/资料/服务器/同步页面",
         "无云配置状态"
       ],
-      "handoff": "docs/codex/task/P0-05D-account-cloud-pages/P0-05D-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-05D-22d6abc4",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T21:06:51+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-05D-22d6abc4",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T22:26:14+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-05D-account-cloud-pages/P0-05D-交接.md"
     },
     {
       "taskId": "P0-05E",
@@ -295,32 +123,10 @@
         "P0-04"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T22:26:14+08:00",
       "acceptance": [
         "设置/音源/存储/权限/AI/识曲/分享/投屏等页面"
       ],
-      "handoff": "docs/codex/task/P0-05E-settings-system-pages/P0-05E-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-05E-322b3b97",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T21:06:51+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-05E-322b3b97",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T22:26:14+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-05E-settings-system-pages/P0-05E-交接.md"
     },
     {
       "taskId": "P0-06",
@@ -333,34 +139,12 @@
         "P0-05E"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T23:19:47+08:00",
       "acceptance": [
         "48 个原型注册项映射",
         "50 条路由可达",
         "返回和状态完整"
       ],
-      "handoff": "docs/codex/task/P0-06-page-state-acceptance/P0-06-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P0-06-56419978",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T22:43:57+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P0-06-56419978",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T23:19:47+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P0-06-page-state-acceptance/P0-06-交接.md"
     },
     {
       "taskId": "P1-01",
@@ -369,34 +153,12 @@
         "P0-01"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-25T12:37:21+08:00",
       "acceptance": [
         "SongKey/Track/ProviderPayload",
         "PlaybackContext",
         "错误和能力模型"
       ],
-      "handoff": "docs/codex/task/P1-01-domain-models/P1-01-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P1-01-3a88b41e",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "at": "2026-09-25T12:13:00+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P1-01-3a88b41e",
-          "ownerType": "human",
-          "ownerId": "zhayinggang",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-25T12:37:21+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P1-01-domain-models/P1-01-交接.md"
     },
     {
       "taskId": "P1-02",
@@ -405,35 +167,13 @@
         "P1-01"
       ],
       "status": "已完成",
-      "ownerType": "ai",
-      "ownerId": "codex:P1-02-platform-strategy-registry",
-      "claimId": "claim-P1-02-9c966803",
-      "claimedAt": "2026-09-25T22:15:27+08:00",
-      "claimReleasedAt": null,
       "acceptance": [
         "MusicPlatformStrategy",
         "Registry",
         "kw 分页规则",
         "unsupported 状态"
       ],
-      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P1-02-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P1-02-9c966803",
-          "ownerType": "ai",
-          "ownerId": "codex:P1-02-platform-strategy-registry",
-          "at": "2026-09-25T22:15:27+08:00"
-        },
-        {
-          "event": "accepted",
-          "from": "待评审",
-          "to": "已完成",
-          "reviewer": "zhayinggang",
-          "note": "用户明确要求将待评审任务修改为已完成；保留原认领记录。",
-          "at": "2026-09-26T18:29:10+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P1-02-交接.md"
     },
     {
       "taskId": "P1-03",
@@ -442,56 +182,13 @@
         "P1-02"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-26T19:27:20+08:00",
       "acceptance": [
         "30~60 分钟随机期限",
         "304",
         "single-flight",
         "平台/host/全局限流"
       ],
-      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/P1-03-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P1-03-9d5aa992",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-cache-kw",
-          "at": "2026-09-26T18:30:19+08:00"
-        },
-        {
-          "event": "submitted",
-          "claimId": "claim-P1-03-9d5aa992",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-cache-kw",
-          "from": "进行中",
-          "to": "待评审",
-          "note": "随机缓存、304、single-flight、原生共享请求预算和脚本 HTTP 接入完成；Flutter 348 项、原生 8 项、真机 6 项通过，待人工验收。",
-          "at": "2026-09-26T19:21:42+08:00"
-        },
-        {
-          "event": "accepted",
-          "claimId": "claim-P1-03-9d5aa992",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-cache-kw",
-          "from": "待评审",
-          "to": "已完成",
-          "reviewer": "zhayinggang",
-          "note": "用户明确要求完成 P1-03 并将待评审修改改为已完成；自动化与真机验收均通过。",
-          "at": "2026-09-26T19:25:00+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P1-03-9d5aa992",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-cache-kw",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-26T19:27:20+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/P1-03-交接.md"
     },
     {
       "taskId": "P1-04",
@@ -499,12 +196,7 @@
       "dependencies": [
         "P1-03"
       ],
-      "status": "待评审",
-      "ownerType": "ai",
-      "ownerId": "codex:01a0dce4-kw-real",
-      "claimId": "claim-P1-04-4916ac1b",
-      "claimedAt": "2026-09-26T19:50:46+08:00",
-      "claimReleasedAt": null,
+      "status": "进行中",
       "acceptance": [
         "搜索",
         "推荐",
@@ -512,26 +204,7 @@
         "详情补查",
         "真实分页"
       ],
-      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/P1-04-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P1-04-4916ac1b",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-kw-real",
-          "at": "2026-09-26T19:50:46+08:00"
-        },
-        {
-          "event": "submitted",
-          "claimId": "claim-P1-04-4916ac1b",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-kw-real",
-          "from": "进行中",
-          "to": "待评审",
-          "note": "真实酷我推荐、搜索、歌单曲目、缓存、分页和真机验证完成；歌曲详情端点当前明确返回 AccessRestricted，未伪造成功。",
-          "at": "2026-09-26T20:55:00+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/P1-04-交接.md"
     },
     {
       "taskId": "P1-05",
@@ -540,11 +213,6 @@
         "P1-01"
       ],
       "status": "已完成",
-      "ownerType": "ai",
-      "ownerId": "codex:P1-05-lx-script-runtime",
-      "claimId": "claim-P1-05-e74e103a",
-      "claimedAt": "2026-09-25T22:15:27+08:00",
-      "claimReleasedAt": null,
       "acceptance": [
         "脚本校验",
         "QuickJS 独立进程",
@@ -553,23 +221,6 @@
         "generation"
       ],
       "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P1-05-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P1-05-e74e103a",
-          "ownerType": "ai",
-          "ownerId": "codex:P1-05-lx-script-runtime",
-          "at": "2026-09-25T22:15:27+08:00"
-        },
-        {
-          "event": "accepted",
-          "from": "待评审",
-          "to": "已完成",
-          "reviewer": "zhayinggang",
-          "note": "用户明确要求将待评审任务修改为已完成；保留原认领记录。",
-          "at": "2026-09-26T18:29:10+08:00"
-        }
-      ],
       "updatedAt": "2026-09-26T02:30:00+08:00"
     },
     {
@@ -580,19 +231,13 @@
         "P1-05"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "本地优先",
         "musicInfo/musicUrl",
         "响应校验",
         "URL 缓存"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P1-07",
@@ -601,19 +246,13 @@
         "P1-06"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "播放/暂停/Seek",
         "后台播放",
         "系统媒体控制",
         "全局快照"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P1-08",
@@ -624,19 +263,13 @@
         "P1-07"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "无云搜索",
         "有源真实播放",
         "后台切歌",
         "错误恢复"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P2-01",
@@ -645,19 +278,13 @@
         "P1-08"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "收藏",
         "歌单",
         "历史",
         "跨页面同步"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P2-02",
@@ -666,19 +293,13 @@
         "P1-08"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "用户点击下载",
         "完整性证明",
         "移动/复制",
         "崩溃恢复"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P2-03",
@@ -687,19 +308,13 @@
         "P2-02"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "实际来源补查",
         "封面复用",
         "独立重试",
         "标签安全写入"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P2-04",
@@ -709,11 +324,6 @@
         "P1-03"
       ],
       "status": "进行中",
-      "ownerType": "ai",
-      "ownerId": "codex:01a0dce4-multisource",
-      "claimId": "claim-P2-04-bdc419e2",
-      "claimedAt": "2026-09-26T21:11:59+08:00",
-      "claimReleasedAt": null,
       "acceptance": [
         "网易",
         "咪咕",
@@ -726,16 +336,7 @@
         "verification": "阶段性定向测试21项通过；后续全量运行存在失败，不声明当前版本测试通过。最终构建及安装状态见交接文档。",
         "remaining": "五平台榜单匿名访问、旧域名HTTPS、周期和字段结构均待用户验收；未接入的分类明确不支持。musicUrl、实际播放和P2完整交付门禁未验收，不标记已完成。",
         "document": "docs/codex/task/P1-03-P1-04-cache-kw/P2-04-目录接入与发现页交接.md"
-      },
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P2-04-bdc419e2",
-          "ownerType": "ai",
-          "ownerId": "codex:01a0dce4-multisource",
-          "at": "2026-09-26T21:11:59+08:00"
-        }
-      ]
+      }
     },
     {
       "taskId": "P2-05",
@@ -745,19 +346,13 @@
         "P2-04"
       ],
       "status": "未开始",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": null,
       "acceptance": [
         "默认关闭",
         "严格标题艺人匹配",
         "实际来源记录",
         "错误不扩散"
       ],
-      "handoff": null,
-      "claimHistory": []
+      "handoff": null
     },
     {
       "taskId": "P2-06",
@@ -766,11 +361,6 @@
         "P0-06"
       ],
       "status": "进行中",
-      "ownerType": "ai",
-      "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
-      "claimId": "claim-P2-06-9c08edfa",
-      "claimedAt": "2026-09-26T02:01:28+08:00",
-      "claimReleasedAt": null,
       "acceptance": [
         "登录",
         "云歌单",
@@ -781,18 +371,9 @@
       "handoff": {
         "summary": "已实现账号、邀请码、云歌单、持久化同步和冲突恢复；继续在 codex/go-backend-design 开发。",
         "verification": "Flutter 全量 75 项通过；Go test、race、vet 通过；Android 主应用 Debug 构建通过。",
-        "remaining": "待真实 HTTPS 根域/子路径与 Go 服务端到端联调、正式音乐库契约集成；未人工验收，保留进行中与认领。",
+        "remaining": "待真实 HTTPS 根域/子路径与 Go 服务端到端联调、正式音乐库契约集成；未人工验收，保留进行中。",
         "document": "docs/codex/go-backend-design/08-P2客户端实现与验证.md"
-      },
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P2-06-9c08edfa",
-          "ownerType": "ai",
-          "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
-          "at": "2026-09-26T02:01:28+08:00"
-        }
-      ]
+      }
     },
     {
       "taskId": "P2-07",
@@ -801,11 +382,6 @@
         "P0-06"
       ],
       "status": "进行中",
-      "ownerType": "ai",
-      "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
-      "claimId": "claim-P2-07-dc45bdb0",
-      "claimedAt": "2026-09-26T02:01:39+08:00",
-      "claimReleasedAt": null,
       "acceptance": [
         "分享创建读取",
         "云备份",
@@ -817,16 +393,7 @@
         "verification": "备份篡改、恢复回滚、分享原请求重试与账号隔离测试通过；见全量 Flutter 测试。",
         "remaining": "备份暂覆盖 P2 持久化歌单，尚未统一早期演示音乐库；完整应用备份、加密及离线海报未实现，真实设备文件与分享联调待验收。",
         "document": "docs/codex/go-backend-design/08-P2客户端实现与验证.md"
-      },
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P2-07-dc45bdb0",
-          "ownerType": "ai",
-          "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
-          "at": "2026-09-26T02:01:39+08:00"
-        }
-      ]
+      }
     },
     {
       "taskId": "P2-08",
@@ -835,11 +402,6 @@
         "P0-05C"
       ],
       "status": "已完成",
-      "ownerType": null,
-      "ownerId": null,
-      "claimId": null,
-      "claimedAt": null,
-      "claimReleasedAt": "2026-09-26T04:20:54+08:00",
       "acceptance": [
         "房间",
         "聊天",
@@ -847,55 +409,7 @@
         "WebSocket",
         "重连"
       ],
-      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P2-08-交接.md",
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P2-08-c90eab34",
-          "ownerType": "ai",
-          "ownerId": "codex:P2-08-listening-together-sync",
-          "at": "2026-09-25T22:15:27+08:00"
-        },
-        {
-          "event": "resumed",
-          "claimId": "claim-P2-08-c90eab34",
-          "ownerType": "ai",
-          "ownerId": "codex:P2-08-listening-together-sync",
-          "from": "阻塞",
-          "to": "进行中",
-          "note": "Go 服务端随 dev 合入，阻塞解除，实现真实房间协议客户端",
-          "at": "2026-09-26T00:00:00+08:00"
-        },
-        {
-          "event": "submitted",
-          "claimId": "claim-P2-08-c90eab34",
-          "ownerType": "ai",
-          "ownerId": "codex:P2-08-listening-together-sync",
-          "from": "进行中",
-          "to": "待评审",
-          "note": "房间/聊天/共享队列/WebSocket/重连客户端实现完成，flutter analyze 与 flutter test 全绿",
-          "at": "2026-09-26T00:00:00+08:00"
-        },
-        {
-          "event": "accepted",
-          "claimId": "claim-P2-08-c90eab34",
-          "ownerType": "ai",
-          "ownerId": "codex:P2-08-listening-together-sync",
-          "from": "待评审",
-          "to": "已完成",
-          "reviewer": "zhayinggang",
-          "note": "人工验收通过：房间/聊天/共享队列/WebSocket/重连",
-          "at": "2026-09-26T04:20:54+08:00"
-        },
-        {
-          "event": "released",
-          "claimId": "claim-P2-08-c90eab34",
-          "ownerType": "ai",
-          "ownerId": "codex:P2-08-listening-together-sync",
-          "reviewer": "zhayinggang",
-          "at": "2026-09-26T04:20:54+08:00"
-        }
-      ]
+      "handoff": "docs/codex/task/P1-02-P1-05-P2-08-platform-lx-listening/P2-08-交接.md"
     },
     {
       "taskId": "P2-09",
@@ -904,11 +418,6 @@
         "P0-05E"
       ],
       "status": "进行中",
-      "ownerType": "ai",
-      "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
-      "claimId": "claim-P2-09-a14de1dc",
-      "claimedAt": "2026-09-26T02:01:48+08:00",
-      "claimReleasedAt": null,
       "acceptance": [
         "第三方 AI",
         "识曲权限",
@@ -921,16 +430,57 @@
         "verification": "AI、识曲、DLNA SOAP、签名篡改自动测试通过；Android 主应用 Debug 构建通过，使用国内依赖源。",
         "remaining": "缺少真实供应商、DLNA 接收端和生产升级包联调；真实播放器输出切换、音源及播放诊断尚未接入，保留进行中。",
         "document": "docs/codex/go-backend-design/08-P2客户端实现与验证.md"
-      },
-      "claimHistory": [
-        {
-          "event": "claimed",
-          "claimId": "claim-P2-09-a14de1dc",
-          "ownerType": "ai",
-          "ownerId": "codex-01a0d93a-fd5a-79c3-9904-295a7dc17e6a",
-          "at": "2026-09-26T02:01:48+08:00"
-        }
-      ]
+      }
+    },
+    {
+      "taskId": "BUG-01",
+      "title": "歌单点歌协议、失败重试与 HTTP 播放修复",
+      "dependencies": [
+        "P0-05A",
+        "P1-05"
+      ],
+      "status": "已完成",
+      "acceptance": [
+        "LX musicUrl 传递正确的 info.type 和 info.musicInfo",
+        "解析失败提示不被播放器空闲事件清除",
+        "重试重新解析而非恢复空播放器",
+        "播放错误进入现有脱敏调试记录",
+        "按用户要求 Debug 和 Release 均允许 HTTP",
+        "定向回归测试与 Debug 真机验证"
+      ],
+      "handoff": "docs/codex/task/P1-03-P1-04-cache-kw/BUG-01-歌单播放调试修复.md；37 项 Flutter 测试与 3 项协议测试通过，Debug 真机实际播放验证，Release 仅构建及包内配置检查。不推进 P1-06/P1-07/P1-08 完整交付。",
+      "updatedAt": "2026-09-27T02:37:19+08:00"
+    },
+    {
+      "taskId": "BUG-02",
+      "title": "真实歌曲收藏在音乐库中不可见",
+      "dependencies": [
+        "P0-05B",
+        "P1-01"
+      ],
+      "status": "阻塞",
+      "acceptance": [
+        "真实目录歌曲收藏后在我收藏可见",
+        "取消收藏和数量同步",
+        "点击收藏歌曲使用真实播放链路",
+        "定向回归测试"
+      ],
+      "handoff": "已修复会话内真实目录歌曲收藏显示、取消与播放入口；初次定向测试 8 项通过，静态分析通过。最终复测被并行目录改动的 getComments 未实现、Freezed 模型未生成及 kw mapper 未完成阻断。待目录分支恢复可编译后重跑 mobile/test/features/player/player_notifier_test.dart 并核对，再标记已完成。跨重启持久化仍属 P2-01。"
+    },
+    {
+      "taskId": "DEV-01",
+      "title": "Debug 构建应用内悬浮调试窗口",
+      "dependencies": [
+        "P0-04"
+      ],
+      "status": "进行中",
+      "acceptance": [
+        "仅 Debug 构建显示",
+        "可拖动、展开、收起和清空",
+        "显示当前路由和脱敏错误记录",
+        "组件测试覆盖交互"
+      ],
+      "handoff": "真机发现展开面板透明且遮挡页面操作，正在修复并重新验证。"
     }
   ]
 }
