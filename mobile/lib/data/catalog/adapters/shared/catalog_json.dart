@@ -214,13 +214,14 @@ Playlist makePlaylist(
   required Object? title,
   Object? cover,
   Object? description,
+  bool upgradeHttp = true,
 }) {
   final now = DateTime.now().toUtc();
   return Playlist(
     id: requiredText(id),
     kind: PlaylistKind.publicRecommendation,
     title: requiredText(title),
-    coverUrl: imageUri(cover),
+    coverUrl: imageUri(cover, upgradeHttp: upgradeHttp),
     description: text(description),
     sourceCode: source,
     isPublic: true,

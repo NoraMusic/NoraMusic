@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
@@ -54,7 +55,7 @@ void main() {
         expect(scope.cancellation.isCancelled, isFalse);
         return track;
       },
-      resolveUrl: (_) async => url(),
+      resolveUrl: (_, {preferred}) async => url(),
       directory: () async => directory,
       http: Dio()..httpClientAdapter = adapter,
     );
@@ -86,6 +87,26 @@ void main() {
     },
   );
 
+  test('requested quality is forwarded to the url resolver', () async {
+    AudioQuality? requested;
+    service = FileTrackDownloadService(
+      loadTrack: (track, _) async => track,
+      resolveUrl: (_, {preferred}) async {
+        requested = preferred;
+        return url();
+      },
+      directory: () async => directory,
+      http: Dio()..httpClientAdapter = adapter,
+    );
+    await service.download(
+      fakeTrack(),
+      call,
+      quality: AudioQuality.lossless,
+      onProgress: (_, _) {},
+    );
+    expect(requested, AudioQuality.lossless);
+  });
+
   test('HTML and truncated files fail without leaving an asset', () async {
     adapter.bytes = '<html>not audio</html>'.codeUnits;
     await expectLater(
@@ -107,7 +128,7 @@ void main() {
     final started = Completer<void>();
     service = FileTrackDownloadService(
       loadTrack: (track, _) async => track,
-      resolveUrl: (_) {
+      resolveUrl: (_, {preferred}) {
         started.complete();
         return result.future;
       },

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 
 /// 应用设置(P0 会话内内存态,后续版本持久化到本地存储)。
 class AppSettings {
@@ -13,6 +14,8 @@ class AppSettings {
     this.defaultPlatform = 'agg',
     this.cacheLimitLabel = '1GB',
     this.autoCache = true,
+    this.cacheSettingsError,
+    this.savingCacheSettings = false,
   });
 
   /// 环境氛围动效。
@@ -45,6 +48,8 @@ class AppSettings {
 
   /// 自动缓存播放过的歌曲。
   final bool autoCache;
+  final String? cacheSettingsError;
+  final bool savingCacheSettings;
 
   AppSettings copyWith({
     bool? ambientEffects,
@@ -57,6 +62,8 @@ class AppSettings {
     String? defaultPlatform,
     String? cacheLimitLabel,
     bool? autoCache,
+    String? cacheSettingsError,
+    bool? savingCacheSettings,
   }) => AppSettings(
     ambientEffects: ambientEffects ?? this.ambientEffects,
     fontScale: fontScale ?? this.fontScale,
@@ -70,12 +77,21 @@ class AppSettings {
     defaultPlatform: defaultPlatform ?? this.defaultPlatform,
     cacheLimitLabel: cacheLimitLabel ?? this.cacheLimitLabel,
     autoCache: autoCache ?? this.autoCache,
+    cacheSettingsError: cacheSettingsError,
+    savingCacheSettings: savingCacheSettings ?? this.savingCacheSettings,
   );
 }
 
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
-  AppSettings build() => const AppSettings();
+  AppSettings build() => AppSettings(
+    autoCache:
+        ref
+                .read(libraryPersistenceProvider)
+                .read('audio-cache-settings')?['enabled']
+            as bool? ??
+        true,
+  );
 
   void setAmbientEffects(bool v) => state = state.copyWith(ambientEffects: v);
   void setFontScale(double v) =>
@@ -93,7 +109,25 @@ class SettingsNotifier extends Notifier<AppSettings> {
       state = state.copyWith(defaultPlatform: v);
   void setCacheLimitLabel(String v) =>
       state = state.copyWith(cacheLimitLabel: v);
-  void setAutoCache(bool v) => state = state.copyWith(autoCache: v);
+  Future<void> setAutoCache(bool v) async {
+    if (state.savingCacheSettings) return;
+    state = state.copyWith(savingCacheSettings: true);
+    try {
+      await ref.read(libraryPersistenceProvider).write('audio-cache-settings', {
+        'enabled': v,
+      });
+      if (ref.mounted) {
+        state = state.copyWith(autoCache: v, savingCacheSettings: false);
+      }
+    } catch (_) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          cacheSettingsError: '自动缓存设置保存失败，请重试',
+          savingCacheSettings: false,
+        );
+      }
+    }
+  }
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(

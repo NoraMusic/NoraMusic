@@ -93,6 +93,9 @@ void main() {
     expect(result.items.single.id, 'chart-93');
     expect(result.items.single.title, 'Fixture chart');
     expect(result.items.single.coverUrl!.host, 'img3.kwcdn.kuwo.cn');
+    // kwcdn serves HTTP only (its HTTPS cert has an invalid altname), so the
+    // cover must not be upgraded to https or it will fail to load on device.
+    expect(result.items.single.coverUrl!.scheme, 'http');
   });
 
   test('Kuwo song list is not blocked by cover requests', () async {

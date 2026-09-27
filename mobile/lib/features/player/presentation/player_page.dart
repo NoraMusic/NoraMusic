@@ -14,9 +14,11 @@ import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
@@ -43,6 +45,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     with TickerProviderStateMixin {
   bool _showLyric = false;
   int _lyricFontIndex = 1;
+  bool _calibrating = false;
+  double _lyricOffsetSeconds = 0;
   late final AnimationController _haloController;
   late final AnimationController _breathController;
 
@@ -201,6 +205,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                 ref.read(playerProvider.notifier).retryLyrics(),
                             progress: cur,
                             fontSize: _lyricFontSizes[_lyricFontIndex],
+                            offset: Duration(
+                              milliseconds: (_lyricOffsetSeconds * 1000).round(),
+                            ),
+                            calibrating: _calibrating,
+                            onToggleCalibrate: () =>
+                                setState(() => _calibrating = !_calibrating),
+                            onOffsetChanged: (seconds) =>
+                                setState(() => _lyricOffsetSeconds = seconds),
                             onTapCover: () =>
                                 setState(() => _showLyric = false),
                             onFontSize: () => setState(
@@ -470,11 +482,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           label: '音效',
                           onTap: () => context.push('/player/effects'),
                         ),
-                        _BottomAction(
-                          icon: Icons.share,
-                          label: '分享',
-                          onTap: () => showShareMenuSheet(context, track),
-                        ),
                       ],
                     ),
                   ),
@@ -700,8 +707,12 @@ class _LyricView extends StatelessWidget {
     required this.track,
     required this.progress,
     required this.fontSize,
+    required this.offset,
+    required this.calibrating,
     required this.onTapCover,
     required this.onFontSize,
+    required this.onToggleCalibrate,
+    required this.onOffsetChanged,
     required this.onRetry,
     required this.onSeek,
     this.useMockLyrics = true,
@@ -713,8 +724,12 @@ class _LyricView extends StatelessWidget {
   final MockTrack track;
   final int progress;
   final double fontSize;
+  final Duration offset;
+  final bool calibrating;
   final VoidCallback onTapCover;
   final VoidCallback onFontSize;
+  final VoidCallback onToggleCalibrate;
+  final ValueChanged<double> onOffsetChanged;
   final VoidCallback onRetry;
   final ValueChanged<double> onSeek;
   final bool useMockLyrics;
@@ -724,6 +739,7 @@ class _LyricView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
     final lines = useMockLyrics
         ? MockDiscoverData.lyrics
               .map(
@@ -762,6 +778,7 @@ class _LyricView extends StatelessWidget {
                     lines: lines,
                     position: Duration(seconds: progress),
                     fontSize: fontSize,
+                    offset: offset,
                     onTap: onTapCover,
                     onSeek: (duration) {
                       final durationSeconds = track.duration.inSeconds;
@@ -773,20 +790,55 @@ class _LyricView extends StatelessWidget {
                   ),
           ),
         ),
+        if (calibrating)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _LyrTool(
+                  label: '-0.5s',
+                  onTap: () => onOffsetChanged(
+                    _round1(offset.inMilliseconds / 1000 - 0.5),
+                  ),
+                ),
+                Text(
+                  _offsetLabel(offset),
+                  style: TextStyle(fontSize: 11, color: ext.textPrimary),
+                ),
+                _LyrTool(
+                  label: '+0.5s',
+                  onTap: () => onOffsetChanged(
+                    _round1(offset.inMilliseconds / 1000 + 0.5),
+                  ),
+                ),
+                _LyrTool(
+                  label: '重置',
+                  onTap: () => onOffsetChanged(0),
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.only(top: 10, bottom: 2),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _LyrTool(label: '译', onTap: () {}),
-              _LyrTool(label: '音', onTap: () {}),
               _LyrTool(label: '字号', onTap: onFontSize),
-              _LyrTool(label: '校正', onTap: () {}),
+              _LyrTool(label: '校正', onTap: onToggleCalibrate),
             ],
           ),
         ),
       ],
     );
+  }
+
+  static double _round1(double value) => (value * 10).round() / 10;
+
+  static String _offsetLabel(Duration offset) {
+    final seconds = offset.inMilliseconds / 1000;
+    final sign = seconds > 0 ? '+' : (seconds < 0 ? '-' : '');
+    return '歌词 $sign${_round1(seconds.abs()).toStringAsFixed(1)}s';
   }
 }
 
@@ -1182,6 +1234,14 @@ class PlayerMoreSheet extends ConsumerWidget {
                     ),
             ),
             ListTile(
+              leading: const Icon(Icons.download_outlined),
+              title: const Text('下载'),
+              enabled: player.catalogTrack != null,
+              onTap: player.catalogTrack == null
+                  ? null
+                  : () => _chooseDownloadQuality(context, ref, player.catalogTrack!),
+            ),
+            ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('歌曲信息'),
               onTap: () {
@@ -1196,6 +1256,80 @@ class PlayerMoreSheet extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  static Future<void> _chooseDownloadQuality(
+    BuildContext context,
+    WidgetRef ref,
+    Track track,
+  ) async {
+    final choice = await showDialog<_DownloadChoice>(
+      context: context,
+      builder: (_) => _DownloadQualityDialog(track: track),
+    );
+    if (!context.mounted || choice == null) return;
+    final created = ref
+        .read(libraryProvider.notifier)
+        .createDownloadTask(track, quality: choice.quality);
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中'),
+      ),
+    );
+  }
+}
+
+class _DownloadChoice {
+  const _DownloadChoice(this.quality);
+  final AudioQuality? quality;
+}
+
+const _qualityLabels = {
+  AudioQuality.standard: '标准 128k',
+  AudioQuality.high: '高品 320k',
+  AudioQuality.lossless: '无损 FLAC',
+  AudioQuality.hires: 'Hi-Res 24bit',
+};
+
+class _DownloadQualityDialog extends StatelessWidget {
+  const _DownloadQualityDialog({required this.track});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    final hints = [
+      for (final quality in AudioQuality.values)
+        if (track.qualityHints.contains(quality)) quality,
+    ];
+    return AlertDialog(
+      title: const Text('选择音质'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: const Text('自动（最高可用）'),
+              onTap: () => Navigator.pop(context, const _DownloadChoice(null)),
+            ),
+            for (final quality in hints)
+              ListTile(
+                title: Text(_qualityLabels[quality]!),
+                onTap: () => Navigator.pop(context, _DownloadChoice(quality)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+      ],
     );
   }
 }

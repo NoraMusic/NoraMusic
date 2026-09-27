@@ -93,6 +93,7 @@ final class DownloadTask {
     this.path,
     this.rules = const DownloadRules(),
     this.createdAt,
+    this.quality,
     this.metadataStatus = 'idle',
     this.metadataMessage = '',
   });
@@ -104,6 +105,7 @@ final class DownloadTask {
   final String? path;
   final DownloadRules rules;
   final DateTime? createdAt;
+  final AudioQuality? quality;
   final String metadataStatus;
   final String metadataMessage;
 
@@ -121,6 +123,7 @@ final class DownloadTask {
     path: path ?? this.path,
     rules: rules,
     createdAt: createdAt,
+    quality: quality,
     metadataStatus: metadataStatus ?? this.metadataStatus,
     metadataMessage: metadataMessage ?? this.metadataMessage,
   );
@@ -277,6 +280,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
             path: item.path,
             rules: item.rules,
             createdAt: item.createdAt,
+            quality: item.quality == null
+                ? null
+                : AudioQuality.values.byName(item.quality!),
             metadataStatus: item.metadataStatus == 'writing'
                 ? 'pending'
                 : item.metadataStatus,
@@ -412,7 +418,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       .where((playlist) => playlist.tracks.any((item) => item.key == track.key))
       .toList(growable: false);
 
-  bool createDownloadTask(Track track) {
+  bool createDownloadTask(Track track, {AudioQuality? quality}) {
     final existing = _downloads
         .where((item) => item.track.key == track.key)
         .firstOrNull;
@@ -429,6 +435,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       track: track,
       rules: ref.read(downloadRulesProvider).rules,
       createdAt: DateTime.now(),
+      quality: quality,
     );
     _downloads.add(task);
     state = PageContent<void>(null);
@@ -503,6 +510,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               call,
               rules: task.rules,
               createdAt: task.createdAt,
+              quality: task.quality,
               onProgress: (received, total) {
                 if (!active() || call.cancelled) return;
                 final progress = total > 0
@@ -1831,10 +1839,10 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
             onScan: () => ref.read(localMusicProvider.notifier).refresh(),
             onCancel: () => ref.read(localMusicProvider.notifier).cancel(),
           ),
-          if (local.files.any((file) => file.origin == LocalAudioOrigin.cache))
+          if (local.files.any((file) => file.origin == LocalAudioOrigin.cache && !file.verified))
             const Padding(
               padding: EdgeInsets.only(top: 10),
-              child: _Notice(text: '音频缓存尚无完整性证明，暂不能作为离线歌曲播放；已完成下载不受影响。'),
+              child: _Notice(text: '部分旧缓存未通过完整校验，暂不能离线播放；完整缓存和下载可正常播放。'),
             ),
           const SizedBox(height: 14),
           TextField(
@@ -1868,8 +1876,9 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
               track: file.withDownloadMetadata(completedDownloads[file.path]),
               tags: file.tags,
               origin: file.origin,
+              verified: file.verified,
               isPlaying: playingKey == file.track.key,
-              onTap: file.origin == LocalAudioOrigin.download
+              onTap: file.origin == LocalAudioOrigin.download || file.verified
                   ? (track) => ref
                         .read(playerProvider.notifier)
                         .playCatalogTrack(track)
@@ -1887,6 +1896,7 @@ class _LocalTrackRow extends StatelessWidget {
     required this.track,
     required this.tags,
     required this.origin,
+    this.verified = false,
     required this.isPlaying,
     required this.onTap,
   });
@@ -1894,6 +1904,7 @@ class _LocalTrackRow extends StatelessWidget {
   final Track track;
   final LocalAudioTags? tags;
   final LocalAudioOrigin origin;
+  final bool verified;
   final bool isPlaying;
   final ValueChanged<Track>? onTap;
 
@@ -1904,7 +1915,7 @@ class _LocalTrackRow extends StatelessWidget {
         track.artists.length == 1 && track.artists.first == ArtistRef.unknown
         ? '未知艺人'
         : track.artists.map((artist) => artist.name).join(' / '),
-    source: origin == LocalAudioOrigin.download ? '下载' : '未验证缓存',
+    source: origin == LocalAudioOrigin.download ? '下载' : verified ? '播放缓存' : '未验证缓存',
     cover: tags?.artwork != null
         ? MemoryImage(tags!.artwork!)
         : track.coverUrl == null

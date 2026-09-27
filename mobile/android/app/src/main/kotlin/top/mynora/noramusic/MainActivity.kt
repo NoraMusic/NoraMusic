@@ -34,6 +34,9 @@ class MainActivity : AudioServiceActivity() {
         if (!flutterEngine.plugins.has(DownloadTagPlugin::class.java)) {
             flutterEngine.plugins.add(DownloadTagPlugin())
         }
+        if (!flutterEngine.plugins.has(AudioCachePlugin::class.java)) {
+            flutterEngine.plugins.add(AudioCachePlugin())
+        }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         RequestBudgetApi.setUp(messenger, RequestBudgetHost)
 

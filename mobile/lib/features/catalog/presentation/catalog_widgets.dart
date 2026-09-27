@@ -3,8 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/core/services/service_support.dart';
-import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
@@ -51,6 +49,7 @@ class CatalogFeedBody extends ConsumerWidget {
     this.selectedKeys = const {},
     this.onTrackLongPress,
     this.onTrackSelectToggle,
+    this.selectionBar,
   });
   final CatalogFeedQuery query;
   final int? playlistLimit;
@@ -62,6 +61,9 @@ class CatalogFeedBody extends ConsumerWidget {
   final Set<String> selectedKeys;
   final void Function(Track track)? onTrackLongPress;
   final void Function(Track track)? onTrackSelectToggle;
+
+  /// 多选操作栏，显示在歌单信息下方
+  final Widget? selectionBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -93,6 +95,7 @@ class CatalogFeedBody extends ConsumerWidget {
             tracks: state.tracks,
             total: state.pageInfo?.total,
           ),
+        if (selectionBar != null) selectionBar!,
         if (state.stale)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
@@ -353,22 +356,6 @@ class _CatalogChartTileState extends State<_CatalogChartTile> with SingleTickerP
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [ext.accent, ext.accentSecondary],
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.play_arrow,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -522,9 +509,7 @@ class _CompactTrackRow extends ConsumerWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: () {
-          // TODO: 播放歌曲
-        },
+        onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -545,6 +530,14 @@ class _CompactTrackRow extends ConsumerWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
+              ),
+              const SizedBox(width: 12),
+              CoverImage(
+                semanticLabel: '${track.title} 封面',
+                size: 40,
+                image: track.coverUrl == null
+                    ? null
+                    : catalogCover(ref, track.coverUrl!, track.key.sourceCode),
               ),
               const SizedBox(width: 12),
               // 歌曲信息
@@ -573,20 +566,6 @@ class _CompactTrackRow extends ConsumerWidget {
                       ),
                     ),
                   ],
-                ),
-              ),
-              // 播放按钮
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: ext.surfaceVariant.withValues(alpha: 0.5),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.play_arrow,
-                  size: 16,
-                  color: ext.textPrimary,
                 ),
               ),
             ],
@@ -872,18 +851,6 @@ class _PlaylistHero extends ConsumerWidget {
                     }
                   },
                 ),
-                const SizedBox(width: 8),
-                _HeroActionButton(
-                  icon: Icons.ios_share,
-                  tooltip: '分享',
-                  onTap: () => _sharePlaylist(context),
-                ),
-                const SizedBox(width: 8),
-                _HeroActionButton(
-                  icon: Icons.download,
-                  tooltip: '下载管理',
-                  onTap: () => context.push('/library/downloads'),
-                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -936,21 +903,6 @@ class _PlaylistHero extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _sharePlaylist(BuildContext context) async {
-    final buffer = StringBuffer(playlist.title);
-    for (final track in tracks) {
-      buffer.write(
-        '\n${track.title} - ${track.artists.map((a) => a.name).join(' / ')}',
-      );
-    }
-    final call = ServiceCall();
-    try {
-      await const SystemRepository().shareText(buffer.toString(), call);
-    } catch (_) {
-      call.cancel();
-    }
   }
 }
 

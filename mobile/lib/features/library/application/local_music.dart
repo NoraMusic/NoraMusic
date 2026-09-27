@@ -87,11 +87,13 @@ final class LocalAudioFile {
     required this.path,
     required this.origin,
     this.tags,
+    this.verified = false,
   });
   final Track track;
   final String path;
   final LocalAudioOrigin origin;
   final LocalAudioTags? tags;
+  final bool verified;
 
   Track withDownloadMetadata(Track? downloaded) {
     if (downloaded == null || origin != LocalAudioOrigin.download) return track;
@@ -156,6 +158,33 @@ final class LocalMusicRepository {
           audioExtension(header);
           _check(cancellation);
           LocalAudioTags? metadata;
+          var verified = false;
+          if (origin == LocalAudioOrigin.cache) {
+            try {
+              final record = File(p.setExtension(path, '.json'));
+              final evidence = jsonDecode(
+                await record.readAsString(),
+              ) as Map<String, dynamic>;
+              verified =
+                  evidence['validator'] == 1 &&
+                  evidence['file'] == p.basename(path) &&
+                  evidence['length'] == await entity.length() &&
+                  evidence['checksum'] ==
+                      (await sha256
+                              .bind(entity.openRead())
+                              .first
+                              .timeout(const Duration(seconds: 15)))
+                          .toString();
+              if (verified) {
+                metadata = LocalAudioTags(
+                  title: evidence['title'] as String?,
+                  artist: (evidence['artists'] as List?)?.join(' / '),
+                );
+              }
+            } catch (_) {
+              verified = false;
+            }
+          }
           if (origin == LocalAudioOrigin.download) {
             try {
               metadata = await tags
@@ -193,6 +222,7 @@ final class LocalMusicRepository {
               path: path,
               origin: origin,
               tags: metadata,
+              verified: verified,
             ),
           );
         } on FileSystemException {
@@ -257,7 +287,9 @@ final class LocalMusicRepository {
       },
     );
     for (final file in files) {
-      if (file.track.key == key && await File(file.path).exists()) {
+      if (file.track.key == key &&
+          (file.origin == LocalAudioOrigin.download || file.verified) &&
+          await File(file.path).exists()) {
         return File(file.path).uri;
       }
     }

@@ -239,7 +239,7 @@ void main() {
     await tester.pump();
     expect(find.text('Downloaded'), findsOneWidget);
     expect(find.text('Cached'), findsOneWidget);
-    expect(find.textContaining('尚无完整性证明'), findsOneWidget);
+    expect(find.textContaining('未通过完整校验'), findsOneWidget);
     final rows = tester.widgetList<TrackRow>(find.byType(TrackRow)).toList();
     expect(rows.first.onTap, isNotNull);
     expect(rows.first.cover, isA<MemoryImage>());

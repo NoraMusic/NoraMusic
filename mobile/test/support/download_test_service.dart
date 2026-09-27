@@ -8,6 +8,7 @@ class FakeDownloadService implements TrackDownloadService {
   int calls = 0;
   DownloadRules? lastRules;
   DateTime? lastCreatedAt;
+  AudioQuality? lastQuality;
   Future<String> Function(Track, ServiceCall, void Function(int, int)) respond =
       (_, _, progress) async {
         progress(100, 100);
@@ -20,11 +21,13 @@ class FakeDownloadService implements TrackDownloadService {
     ServiceCall call, {
     DownloadRules rules = const DownloadRules(),
     DateTime? createdAt,
+    AudioQuality? quality,
     required void Function(int, int) onProgress,
   }) {
     calls++;
     lastRules = rules;
     lastCreatedAt = createdAt;
+    lastQuality = quality;
     return respond(track, call, onProgress);
   }
 }

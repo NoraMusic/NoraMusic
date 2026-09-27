@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/core/services/service_support.dart';
-import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
@@ -156,7 +154,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
           child: Column(
             children: [
               // 玻璃态头部
-              _buildHeader(context, ext),
+              _buildHeader(context),
 
               // 歌单内容
               Expanded(
@@ -181,36 +179,14 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     );
   }
 
-  Widget _buildHeader(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildHeader(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: GlassCard(
-        intensity: GlassIntensity.medium,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              _PressableIcon(
-                icon: Icons.arrow_back,
-                onTap: () => routeBack(context, '/discover'),
-              ),
-              Expanded(
-                child: Text(
-                  '歌单',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: ext.textPrimary,
-                  ),
-                ),
-              ),
-              _PressableIcon(
-                icon: Icons.share,
-                onTap: () => _share(context),
-              ),
-            ],
-          ),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: _PressableIcon(
+          icon: Icons.arrow_back,
+          onTap: () => routeBack(context, '/discover'),
         ),
       ),
     );
@@ -272,14 +248,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
       children: [
-        if (_selectMode && tracks.isNotEmpty)
-          TrackSelectionBar(
-            selectedCount: _selected.length,
-            allSelected: _selected.length == tracks.length,
-            onToggleAll: () => _toggleAll(query),
-            onDownload: () => _downloadSelected(query),
-            onCancel: _cancelSelect,
-          ),
         // 歌曲列表
         CatalogFeedBody(
           query: query,
@@ -287,6 +255,15 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
           selectedKeys: _selected,
           onTrackLongPress: _enterSelect,
           onTrackSelectToggle: _toggleSelect,
+          selectionBar: _selectMode && tracks.isNotEmpty
+              ? TrackSelectionBar(
+                  selectedCount: _selected.length,
+                  allSelected: _selected.length == tracks.length,
+                  onToggleAll: () => _toggleAll(query),
+                  onDownload: () => _downloadSelected(query),
+                  onCancel: _cancelSelect,
+                )
+              : null,
         ),
       ],
     );
@@ -404,19 +381,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     // 从query中提取歌单标题，如果没有则使用默认值
     return query.value.isNotEmpty ? query.value : '歌单详情';
   }
-
-  Future<void> _share(BuildContext context) async {
-    HapticFeedback.lightImpact();
-    final call = ServiceCall();
-    try {
-      await const SystemRepository().shareText(
-        'NoraMusic 歌单\n${widget.playlistId}',
-        call,
-      );
-    } catch (_) {
-      call.cancel();
-    }
-  }
 }
 
 class _PressableIcon extends StatefulWidget {
@@ -458,7 +422,6 @@ class _PressableIconState extends State<_PressableIcon>
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
       onTapDown: (_) {
@@ -471,23 +434,16 @@ class _PressableIconState extends State<_PressableIcon>
       child: ScaleTransition(
         scale: _scaleAnimation,
         child: Container(
-          width: 40,
-          height: 40,
+          width: 38,
+          height: 38,
           decoration: BoxDecoration(
-            color: isDark
-                ? ext.surfaceVariant.withValues(alpha: 0.8)
-                : ext.surfaceVariant.withValues(alpha: 0.5),
-            shape: BoxShape.circle,
-            border: isDark
-                ? Border.all(
-                    color: ext.border.withValues(alpha: 0.3),
-                    width: 1,
-                  )
-                : null,
+            color: ext.surface,
+            borderRadius: NoraRadii.small,
+            border: Border.all(color: ext.border),
           ),
           child: Icon(
             widget.icon,
-            size: 20,
+            size: 18,
             color: ext.textPrimary,
           ),
         ),

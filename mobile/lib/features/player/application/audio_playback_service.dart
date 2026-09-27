@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:noramusic/features/player/data/audio_file_cache.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -25,6 +28,10 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   final handler = ref.watch(audioHandlerProvider);
   final resolver = ref.watch(trackResolverProvider);
   handler.bindResolver(resolver);
+  handler.bindCache(
+    ref.watch(audioFileCacheProvider),
+    () => ref.read(settingsProvider).autoCache,
+  );
   return AudioPlaybackService(
     handler,
     ref.watch(musicCatalogRepositoryProvider),
@@ -77,6 +84,24 @@ final class AudioPlaybackService implements PlaybackService {
     final cancellation = _pending = CancellationSignal();
     try {
       var playable = track;
+      final quality = preferred ?? preferredQuality?.call();
+      final cached = track.key.sourceCode == SourceCode.local
+          ? null
+          : await handler.acquireCached(track, quality);
+      if (cancellation.isCancelled || generation != _generation) {
+        cached?.release();
+        return;
+      }
+      if (cached != null) {
+        await handler.playTrack(
+          track,
+          preferred: quality,
+          localUri: cached.file.uri,
+          cancellation: cancellation,
+          cacheLease: cached,
+        );
+        return;
+      }
       if (track.key.sourceCode != SourceCode.local &&
           track.providerPayload == null) {
         final scope = RequestScope(
@@ -159,6 +184,46 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Stream<int?> get audioSessionIds => _player.androidAudioSessionIdStream;
   final _subscriptions = <StreamSubscription<Object?>>[];
   TrackResolver? _resolver;
+  AudioFileCache? _cache;
+  bool Function()? _autoCache;
+  CachingAudioSource? _cacheSource;
+  AudioCacheLease? _cacheLease;
+  void bindCache(AudioFileCache cache, bool Function() enabled) {
+    _cache = cache;
+    _autoCache = enabled;
+  }
+
+  Future<AudioCacheLease?> acquireCached(
+    Track track,
+    AudioQuality? quality,
+  ) async {
+    try {
+      return await _cache?.acquire(track, quality);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  (CachingAudioSource?, AudioCacheLease?) _takeCache() {
+    final taken = (_cacheSource, _cacheLease);
+    _cacheSource = null;
+    _cacheLease = null;
+    return taken;
+  }
+
+  Future<void> _releaseTaken(
+    (CachingAudioSource?, AudioCacheLease?) taken,
+  ) async {
+    taken.$2?.release();
+    try {
+      await taken.$1?.close();
+    } catch (_) {
+      /* Switching must remain possible. */
+    }
+  }
+
+  Future<void> _releaseCache() => _releaseTaken(_takeCache());
+
   Duration _position = Duration.zero;
   int _operation = 0;
   String? _playbackError;
@@ -179,6 +244,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     AudioQuality? preferred,
     Uri? localUri,
     CancellationSignal? cancellation,
+    AudioCacheLease? cacheLease,
   }) async {
     final resolver = _resolver;
     if (localUri == null && resolver == null) {
@@ -192,18 +258,33 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _trackLoaded = false;
     mediaItem.add(null);
     final Uri uri;
+    ResolvedTrackUrl? resolved;
+    final previousCache = _takeCache();
     try {
       await _player.stop();
-      if (operation != _operation) return;
-      uri =
-          localUri ??
-          Uri.parse(
-            (await resolver!.resolve(
-              track,
-              preferred: preferred,
-              cancellation: resolutionCancellation,
-            )).url,
-          );
+      await _releaseTaken(previousCache);
+      if (operation != _operation) {
+        cacheLease?.release();
+        return;
+      }
+      final lease =
+          cacheLease ??
+          (localUri == null ? null : await _cache?.acquireFile(localUri));
+      if (operation != _operation) {
+        lease?.release();
+        return;
+      }
+      _cacheLease = lease;
+      if (localUri != null) {
+        uri = localUri;
+      } else {
+        resolved = await resolver!.resolve(
+          track,
+          preferred: preferred,
+          cancellation: resolutionCancellation,
+        );
+        uri = Uri.parse(resolved.url);
+      }
     } finally {
       if (identical(_resolutionCancellation, resolutionCancellation)) {
         _resolutionCancellation = null;
@@ -213,6 +294,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     if (operation != _operation) return;
     if (localUri != null &&
         (!uri.isScheme('file') || !await File.fromUri(uri).exists())) {
+      await _releaseCache();
       throw FileSystemException('本地音频已移动或被清理');
     }
     if (operation != _operation) return;
@@ -228,9 +310,30 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
     mediaItem.add(item);
     try {
-      final duration = await _player
-          .setAudioSource(AudioSource.uri(uri))
-          .timeout(const Duration(seconds: 15));
+      final cache = _cache;
+      final AudioSource source;
+      if (resolved != null &&
+          cache != null &&
+          _autoCache?.call() == true &&
+          !uri.path.toLowerCase().endsWith('.m3u8') &&
+          !uri.path.toLowerCase().endsWith('.mpd')) {
+        source = _cacheSource = cache.source(track, resolved);
+      } else {
+        source = AudioSource.uri(uri);
+      }
+      Duration? duration;
+      try {
+        duration = await _player
+            .setAudioSource(source)
+            .timeout(const Duration(seconds: 15));
+      } catch (_) {
+        if (operation != _operation || source is! CachingAudioSource) rethrow;
+        await _releaseCache();
+        _playbackError = null;
+        duration = await _player
+            .setAudioSource(AudioSource.uri(uri))
+            .timeout(const Duration(seconds: 15));
+      }
       if (operation != _operation) return;
       _trackLoaded = true;
       _updateMediaDuration(duration ?? _player.duration);
@@ -245,7 +348,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       );
     } catch (_) {
       if (operation == _operation) {
+        final previousCache = _takeCache();
         await _player.stop();
+        await _releaseTaken(previousCache);
         rethrow;
       }
     }
@@ -266,7 +371,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _resolutionCancellation?.cancel();
     _resolutionCancellation = null;
     _trackLoaded = false;
+    final previousCache = _takeCache();
     await _player.stop();
+    await _releaseTaken(previousCache);
     _position = Duration.zero;
     _publishState();
   }
@@ -333,5 +440,6 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       await subscription.cancel();
     }
     await _player.dispose();
+    await _releaseCache();
   }
 }

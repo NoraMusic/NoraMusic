@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:noramusic/features/player/data/audio_file_cache.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,9 +18,19 @@ void main() {
   test(
     'storage actions persist limits and clear only ordinary cache',
     () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'nora-storage-test',
+      );
+      final audioCache = AudioFileCache(
+        directory: () async => directory,
+        validate: (_, _) async {},
+      );
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       final container = ProviderContainer(
-        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          audioFileCacheProvider.overrideWithValue(audioCache),
+        ],
       );
       final sub = container.listen(cacheMaintenanceProvider, (_, _) {});
       try {
@@ -67,6 +81,7 @@ void main() {
         sub.close();
         container.dispose();
         await db.close();
+        await directory.delete(recursive: true);
       }
     },
   );

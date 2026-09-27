@@ -18,7 +18,10 @@ import 'package:noramusic/features/sources/application/source_manager_providers.
 import 'package:path/path.dart' as p;
 
 typedef DownloadTrackLoader = Future<Track> Function(Track, RequestScope);
-typedef DownloadUrlResolver = Future<ResolvedTrackUrl> Function(Track);
+typedef DownloadUrlResolver = Future<ResolvedTrackUrl> Function(
+  Track, {
+  AudioQuality? preferred,
+});
 
 abstract interface class TrackDownloadService {
   Future<String> download(
@@ -26,6 +29,7 @@ abstract interface class TrackDownloadService {
     ServiceCall call, {
     DownloadRules rules = const DownloadRules(),
     DateTime? createdAt,
+    AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   });
 }
@@ -35,7 +39,9 @@ final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
     loadTrack: (track, scope) => ref
         .read(musicCatalogRepositoryProvider)
         .trackDetails(track.key, scope: scope),
-    resolveUrl: (track) => ref.read(trackResolverProvider).reResolve(track),
+    resolveUrl: (track, {preferred}) => ref
+        .read(trackResolverProvider)
+        .reResolve(track, preferred: preferred),
     directory: ref.watch(localAudioDirectoriesProvider).downloads,
   );
   ref.onDispose(service.dispose);
@@ -75,6 +81,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     ServiceCall call, {
     DownloadRules rules = const DownloadRules(),
     DateTime? createdAt,
+    AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   }) async {
     final cancellation = CancellationSignal();
@@ -117,7 +124,9 @@ class FileTrackDownloadService implements TrackDownloadService {
         }
       }
       final resolved = await call.wait(
-        resolveUrl(playable).timeout(const Duration(seconds: 20)),
+        resolveUrl(playable, preferred: quality).timeout(
+          const Duration(seconds: 20),
+        ),
       );
       call.check();
       var uri = Uri.parse(resolved.url);

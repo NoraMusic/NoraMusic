@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
@@ -69,6 +70,12 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
       return MaterialApp(
         title: 'NoraMusic',
         debugShowCheckedModeBanner: false,
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
         theme: NoraTheme.light,
         darkTheme: NoraTheme.dark,
         themeMode: ThemeMode.dark,
@@ -116,6 +123,12 @@ class _ThemedApp extends ConsumerWidget {
       child: MaterialApp.router(
         title: 'NoraMusic',
         debugShowCheckedModeBanner: false,
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
         theme: lightTheme,
         darkTheme: darkTheme,
         themeMode: themeMode,

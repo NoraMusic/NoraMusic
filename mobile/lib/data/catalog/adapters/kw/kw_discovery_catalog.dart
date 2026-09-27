@@ -156,6 +156,7 @@ final class KwDiscoveryCatalog {
       title: row['name'],
       cover: row['pic'] ?? row['img'],
       description: row['desc'],
+      upgradeHttp: false,
     );
     final response = await transport.get(
       Uri.https('mobileinterfaces.kuwo.cn', '/er.s', {
@@ -193,6 +194,7 @@ final class KwDiscoveryCatalog {
     title: row['name'],
     cover: row['pic'] ?? row['pic70'] ?? row['img'] ?? row['image'],
     description: row['intro'] ?? row['desc'],
+    upgradeHttp: false,
   );
 
   List<Map<String, dynamic>> _staticChartRows() => [

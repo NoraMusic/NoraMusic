@@ -13,6 +13,7 @@ class CenteredLyrics extends StatefulWidget {
     required this.lines,
     required this.position,
     required this.fontSize,
+    this.offset = Duration.zero,
     this.onTap,
     this.onSeek,
   });
@@ -20,6 +21,7 @@ class CenteredLyrics extends StatefulWidget {
   final List<LyricLine> lines;
   final Duration position;
   final double fontSize;
+  final Duration offset;
   final VoidCallback? onTap;
   final void Function(Duration)? onSeek;
 
@@ -31,23 +33,28 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
   final _scroll = ScrollController();
   final _active = GlobalKey();
   Timer? _resume;
+  Timer? _settle;
   bool _manual = false;
   bool _scheduled = false;
   Object? _layout;
+  Object? _geometry;
 
   @override
   void didUpdateWidget(CenteredLyrics oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!listEquals(oldWidget.lines, widget.lines)) {
       _resume?.cancel();
+      _settle?.cancel();
       _manual = false;
       _layout = null;
+      _geometry = null;
     }
   }
 
   @override
   void dispose() {
     _resume?.cancel();
+    _settle?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -73,6 +80,16 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  // Row heights animate for 300ms after a font-size change, so a centering
+  // pass taken immediately lands on stale geometry. Re-center once settled.
+  void _scheduleSettleCenter() {
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 320), () {
+      if (!mounted || _manual) return;
+      _scheduleCenter();
+    });
+  }
+
   bool _onScroll(ScrollNotification notification) {
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
@@ -93,22 +110,26 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final shifted = widget.position - widget.offset;
     var index = 0;
     for (var i = 0; i < widget.lines.length; i++) {
-      if (widget.lines[i].start <= widget.position) index = i;
+      if (widget.lines[i].start <= shifted) index = i;
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final layout = (
-          index,
+        final geometry = (
           constraints.maxWidth,
           constraints.maxHeight,
           widget.fontSize,
           MediaQuery.textScalerOf(context),
         );
+        final geometryChanged = _geometry != geometry;
+        if (geometryChanged) _geometry = geometry;
+        final layout = (index, geometry);
         if (_layout != layout) {
           _layout = layout;
           _scheduleCenter();
+          if (geometryChanged) _scheduleSettleCenter();
         }
         return NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
@@ -131,7 +152,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                     onTap: widget.onSeek != null
                         ? () {
                             HapticFeedback.lightImpact();
-                            widget.onSeek!(widget.lines[i].start);
+                            widget.onSeek!(widget.lines[i].start + widget.offset);
                           }
                         : widget.onTap,
                   ),

@@ -64,16 +64,23 @@ class TrackRow extends StatelessWidget {
         child: Row(
           children: [
             if (selectMode) ...[
-              Icon(
-                selected
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                size: 22,
-                color: selected
-                    ? colors.accent
-                    : colors.textSecondary.withValues(alpha: 0.6),
+              InkWell(
+                onTap: onSelectToggle,
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    selected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 22,
+                    color: selected
+                        ? colors.accent
+                        : colors.textSecondary.withValues(alpha: 0.6),
+                  ),
+                ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
             ],
             if (rank != null) ...[
               SizedBox(

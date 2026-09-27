@@ -216,6 +216,7 @@ class StoredDownload {
     this.path,
     this.rules = const DownloadRules(),
     this.createdAt,
+    this.quality,
     this.metadataStatus = 'idle',
     this.metadataMessage = '',
   });
@@ -226,6 +227,7 @@ class StoredDownload {
   final String? path;
   final DownloadRules rules;
   final DateTime? createdAt;
+  final String? quality;
   final String metadataStatus;
   final String metadataMessage;
 
@@ -256,9 +258,15 @@ class StoredDownload {
       createdAt: json['createdAt'] == null
           ? null
           : DateTime.parse(json['createdAt'] as String),
+      quality: _qualityName(json['quality']),
       metadataStatus: json['metadataStatus'] as String? ?? 'idle',
       metadataMessage: json['metadataMessage'] as String? ?? '',
     );
+  }
+
+  static String? _qualityName(Object? value) {
+    if (value is! String) return null;
+    return AudioQuality.values.any((q) => q.name == value) ? value : null;
   }
 
   Map<String, dynamic> toJson() => {
@@ -269,6 +277,7 @@ class StoredDownload {
     if (path != null) 'path': path,
     'rules': rules.toJson(),
     if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+    if (quality != null) 'quality': quality,
     'metadataStatus': metadataStatus,
     'metadataMessage': metadataMessage,
   };

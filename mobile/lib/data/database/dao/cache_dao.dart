@@ -132,9 +132,15 @@ final class CacheDao implements PlatformCacheStore {
     lifetime.check();
   });
 
-  Future<void> _trim() async {
+  Future<void> trimTo(int bytes) =>
+      db.transaction(() => _trim(targetBytes: bytes));
+
+  Future<void> _trim({int? targetBytes}) async {
     final current = await usage();
-    if (current.usedBytes * 10 < current.maxBytes * 9) return;
+    if (targetBytes == null && current.usedBytes * 10 < current.maxBytes * 9) {
+      return;
+    }
+    final target = targetBytes ?? current.maxBytes ~/ 2;
     var remaining = current.usedBytes;
     // Select metadata only: a cleanup must not read all image payloads into RAM.
     final candidates = await db.customSelect('''
@@ -142,7 +148,7 @@ final class CacheDao implements PlatformCacheStore {
       ORDER BY access_count ASC, last_accessed_at ASC, cache_key ASC
     ''').get();
     for (final row in candidates) {
-      if (remaining * 2 <= current.maxBytes) break;
+      if (remaining <= target) break;
       await remove(row.read<String>('cache_key'));
       remaining -= row.read<int>('byte_size');
     }

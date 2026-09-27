@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +19,8 @@ class StoragePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
     final usage = ref.watch(cacheUsageProvider);
+    final audioUsage = ref.watch(audioCacheUsageProvider);
+    final audioCache = ref.watch(audioFileCacheProvider);
     final maintenance = ref.watch(cacheMaintenanceProvider);
     final cache = ref.read(cacheMaintenanceProvider.notifier);
     final limit = usage.asData?.value.maxBytes;
@@ -34,7 +37,8 @@ class StoragePage extends ConsumerWidget {
             data: (value) => NoticeBar(
               text:
                   '目录与封面 ${(value.usedBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
-                  ' / ${(value.maxBytes / (1024 * 1024)).round()} MB，用户下载独立保留。',
+                  '，音频 ${((audioUsage.asData?.value ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB'
+                  ' / 总上限 ${(value.maxBytes / (1024 * 1024)).round()} MB。',
             ),
             loading: () => const LinearProgressIndicator(),
             error: (_, _) => TextButton.icon(
@@ -43,6 +47,10 @@ class StoragePage extends ConsumerWidget {
               onPressed: () => ref.invalidate(cacheUsageProvider),
             ),
           ),
+          if (s.cacheSettingsError != null)
+            NoticeBar(text: s.cacheSettingsError!),
+          if (audioCache.lastError != null)
+            NoticeBar(text: audioCache.lastError!),
           if (maintenance.isLoading) const LinearProgressIndicator(),
           if (maintenance.hasError)
             TextButton.icon(
@@ -55,12 +63,26 @@ class StoragePage extends ConsumerWidget {
           PanelCard(
             child: Column(
               children: [
-                ToggleRow(
-                  title: '自动缓存音乐',
-                  description: '播放时自动读取/写入缓存，加速后续播放',
-                  value: s.autoCache,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setAutoCache(v),
+                IgnorePointer(
+                  ignoring: s.savingCacheSettings,
+                  child: ToggleRow(
+                    title: '自动缓存音乐',
+                    description: '播放时自动读取/写入缓存，加速后续播放',
+                    value: s.autoCache,
+                    onChanged: (v) =>
+                        ref.read(settingsProvider.notifier).setAutoCache(v),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('音频文件缓存'),
+                  subtitle: const Text('完整歌曲可离线播放，当前播放文件在停止后清理'),
+                  trailing: IconButton(
+                    tooltip: '清除音频缓存',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: maintenance.isLoading ? null : cache.clearAudio,
+                  ),
                 ),
                 const Divider(height: 1),
                 ListTile(

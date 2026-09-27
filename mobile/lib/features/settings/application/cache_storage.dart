@@ -1,4 +1,5 @@
 import 'package:flutter/painting.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/database/dao/cache_dao.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -31,11 +32,17 @@ class CacheMaintenance extends Notifier<AsyncValue<void>> {
     return const AsyncData(null);
   }
 
-  Future<void> setLimit(String label) => _run(
-    (scope) => ref
-        .read(catalogCacheStoreProvider)
-        .setLimit(cacheLimits[label]!, scope),
-  );
+  Future<void> setLimit(String label) => _run((scope) async {
+    final store = ref.read(catalogCacheStoreProvider);
+    await store.setLimit(cacheLimits[label]!, scope);
+    final usage = await store.usage();
+    final audio = ref.read(audioFileCacheProvider);
+    audio.maxBytes = usage.maxBytes;
+    await audio.trim();
+  });
+
+  Future<void> clearAudio() =>
+      _run((_) => ref.read(audioFileCacheProvider).clear());
 
   Future<void> clear() => _run((scope) async {
     await ref.read(platformCacheRepositoryProvider).clear(scope);
