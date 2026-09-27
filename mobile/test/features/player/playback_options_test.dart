@@ -319,9 +319,10 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
       await tester.drag(find.byType(ListView).last, const Offset(0, -450));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await tester.tap(find.text('播放'));
       await tester.pump();
       expect(audio.played, hasLength(2));

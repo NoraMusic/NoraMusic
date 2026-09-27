@@ -34,6 +34,27 @@ final class LocalAudioDirectories {
 
 enum LocalAudioOrigin { download, cache }
 
+final class LocalAudioHeader {
+  const LocalAudioHeader({
+    this.format,
+    this.encoding,
+    this.bitrateKbps,
+    this.sampleRateHz,
+    this.bitsPerSample,
+    this.channels,
+    this.trackLengthSeconds,
+    this.lossless,
+  });
+  final String? format;
+  final String? encoding;
+  final String? bitrateKbps;
+  final String? sampleRateHz;
+  final String? bitsPerSample;
+  final String? channels;
+  final String? trackLengthSeconds;
+  final bool? lossless;
+}
+
 final class LocalAudioTags {
   const LocalAudioTags({
     this.title,
@@ -41,12 +62,14 @@ final class LocalAudioTags {
     this.album,
     this.lyrics,
     this.artwork,
+    this.header,
   });
   final String? title;
   final String? artist;
   final String? album;
   final String? lyrics;
   final Uint8List? artwork;
+  final LocalAudioHeader? header;
 }
 
 abstract interface class LocalTagReader {
@@ -77,6 +100,16 @@ final class AndroidLocalTagReader implements LocalTagReader {
       album: data['album'] as String?,
       lyrics: data['lyrics'] as String?,
       artwork: data['artwork'] as Uint8List?,
+      header: LocalAudioHeader(
+        format: data['format'] as String?,
+        encoding: data['encoding'] as String?,
+        bitrateKbps: data['bitrate'] as String?,
+        sampleRateHz: data['sampleRate'] as String?,
+        bitsPerSample: data['bitsPerSample'] as String?,
+        channels: data['channels'] as String?,
+        trackLengthSeconds: data['trackLength'] as String?,
+        lossless: data['lossless'] as bool?,
+      ),
     );
   }
 }

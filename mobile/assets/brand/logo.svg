@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"
+     role="img" aria-label="NoraMusic">
+  <title>NoraMusic</title>
+  <defs>
+    <!-- 蓝色氛围光斑：取自 ambient_blobs 的 3B82F6 / 22D3EE -->
+    <radialGradient id="blobA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%"   stop-color="#3B82F6" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%"   stop-color="#22D3EE" stop-opacity="0.70"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 玻璃底板底色：bgGradientDark 12161D → 0B0E13 -->
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#12161D"/>
+      <stop offset="60%"  stop-color="#0B0E13"/>
+      <stop offset="100%" stop-color="#0E1626"/>
+    </linearGradient>
+
+    <!-- 主标记：accentLight 2563EB → 3B82F6 → accentSecondaryDark 22D3EE。
+         userSpaceOnUse 让渐变钉在画布坐标上，符头到符尾的走向不随路径重算。 -->
+    <linearGradient id="mark" gradientUnits="userSpaceOnUse"
+                    x1="96" y1="400" x2="400" y2="120">
+      <stop offset="0%"   stop-color="#2563EB"/>
+      <stop offset="45%"  stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+
+    <!-- 玻璃描边：borderDark 0x0FFFFFFF，顶部偏亮、底部带青 -->
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="45%"  stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+
+    <!-- 标记本体：顶上一道连音横梁 + 三根长短不一的符干 + 左侧符头。
+         长短差同时充当波形/EQ 的意象。
+         注意：颜色一律由引用处的 style 给出，这里不写 fill/stroke——
+         元素自身的表现属性优先级高于 <use> 继承下来的值，写了会把颜色锁死。 -->
+    <g id="glyph" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="143" cy="352" rx="52" ry="40" transform="rotate(-18 143 352)"/>
+      <path d="M152 176 L402 138" fill="none" stroke-width="36"/>
+      <rect x="153" y="157" width="34" height="195" rx="17"/>
+      <rect x="257" y="141" width="34" height="135" rx="17"/>
+      <rect x="355" y="127" width="34" height="193" rx="17"/>
+    </g>
+
+    <!-- 负形遮罩：同一组路径按 13px 外扩，得到一圈均匀的玻璃间隙。
+         填充图形用 stroke-width=26；横梁本身已是 36 的描边，故取 36+26=62。 -->
+    <g id="glyphCarve" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="143" cy="352" rx="52" ry="40" transform="rotate(-18 143 352)"/>
+      <path d="M152 176 L402 138" fill="none" stroke-width="62"/>
+      <rect x="153" y="157" width="34" height="195" rx="17"/>
+      <rect x="257" y="141" width="34" height="135" rx="17"/>
+      <rect x="355" y="127" width="34" height="193" rx="17"/>
+    </g>
+
+    <mask id="carve" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect x="0" y="0" width="512" height="512" fill="#000"/>
+      <use href="#glyphCarve" style="fill:#FFFFFF;stroke:#FFFFFF"/>
+    </mask>
+  </defs>
+
+  <!-- 玻璃底板 -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#tile)"/>
+  <g style="mix-blend-mode:screen">
+    <rect x="60" y="10" width="400" height="400" rx="200" fill="url(#blobA)"/>
+    <rect x="150" y="170" width="360" height="360" rx="180" fill="url(#blobB)"/>
+  </g>
+
+  <!-- 玻璃里的柔光，同受负形裁剪，避免糊住玻璃间隙 -->
+  <g mask="url(#carve)">
+    <g filter="url(#glow)" opacity="0.55">
+      <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+    </g>
+    <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+  </g>
+
+  <!-- 玻璃描边压在最上层，保证边缘干净 -->
+  <rect x="24.75" y="24.75" width="462.5" height="462.5" rx="111.25"
+        fill="none" stroke="url(#rim)" stroke-width="1.5"/>
+</svg>

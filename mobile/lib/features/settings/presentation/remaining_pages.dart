@@ -6,7 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/song_metadata.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/account/presentation/account_state.dart';
@@ -622,145 +625,363 @@ class SongInfoPage extends ConsumerWidget {
   final String trackKey;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
-    final p = ref.watch(playerProvider);
-    final t = [
-      ...p.queue,
-      if (p.currentTrack != null) p.currentTrack!,
-    ].where((x) => x.id == trackKey).firstOrNull;
-
-    if (t == null) {
-      return SubPageScaffold(
-        title: '歌曲信息',
-        backFallback: '/discover',
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.music_off, size: 64, color: ext.textSecondary),
-              const SizedBox(height: 16),
-              Text(
-                '未找到该歌曲',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '可能已不在当前队列中',
-                style: TextStyle(fontSize: 14, color: ext.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final catalog = p.catalogTracks[trackKey];
-
+    final metadata = ref.watch(songMetadataProvider(trackKey));
     return SubPageScaffold(
       title: '歌曲信息',
       backFallback: '/discover',
-      child: Column(
-        children: [
-          // 封面
-          CoverImage(
-            semanticLabel: '${t.title} 封面',
-            size: 200,
-            title: t.title,
-            gradientColors: t.coverGradient,
-            image: catalog?.coverUrl == null
-                ? null
-                : NetworkImage(catalog!.coverUrl.toString()),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          const SizedBox(height: 20),
+      child: metadata.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.only(top: 120),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (error, _) => _MetadataError(
+          missing: error is SongMetadataMissing,
+          onRetry: () => ref.invalidate(songMetadataProvider(trackKey)),
+        ),
+        data: (value) => _SongMetadataBody(
+          metadata: value,
+          onPlay: () =>
+              ref.read(playerProvider.notifier).playQueuedTrack(value.track.id),
+        ),
+      ),
+    );
+  }
+}
 
-          // 标题和艺术家
+class _MetadataError extends StatelessWidget {
+  const _MetadataError({required this.missing, required this.onRetry});
+  final bool missing;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    if (missing) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.music_off, size: 64, color: ext.textSecondary),
+            const SizedBox(height: 16),
+            Text(
+              '未找到该歌曲',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: ext.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '可能已不在当前队列中',
+              style: TextStyle(fontSize: 14, color: ext.textSecondary),
+            ),
+          ],
+        ),
+      );
+    }
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.error_outline, size: 64, color: ext.textSecondary),
+          const SizedBox(height: 16),
           Text(
-            t.title,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            '元数据读取失败',
             style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
               color: ext.textPrimary,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            t.artist,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, color: ext.textSecondary),
-          ),
-
-          const SizedBox(height: 24),
-
-          // 信息卡片
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
-            ),
-            child: Column(
-              children: [
-                _InfoRow(
-                  icon: Icons.album_outlined,
-                  label: '专辑',
-                  value: catalog?.album?.title ?? t.album ?? '未知',
-                ),
-                const SizedBox(height: 12),
-                _InfoRow(
-                  icon: Icons.source_outlined,
-                  label: '来源',
-                  value: SourceChip.nameOf(t.source),
-                ),
-                const SizedBox(height: 12),
-                _InfoRow(
-                  icon: Icons.access_time,
-                  label: '时长',
-                  value: catalog != null && catalog.duration == null
-                      ? '未知'
-                      : t.durationText,
-                ),
-                if (catalog != null) ...[
-                  const SizedBox(height: 12),
-                  _InfoRow(
-                    icon: Icons.fingerprint,
-                    label: '歌曲 ID',
-                    value: catalog.key.remoteSongId,
-                    selectable: true,
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // 播放按钮
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () =>
-                  ref.read(playerProvider.notifier).playQueuedTrack(t.id),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                backgroundColor: ext.accent,
-              ),
-              icon: const Icon(Icons.play_arrow, size: 24),
-              label: const Text('播放', style: TextStyle(fontSize: 16)),
-            ),
-          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: onRetry, child: const Text('重试')),
         ],
       ),
     );
   }
+}
+
+class _SongMetadataBody extends StatelessWidget {
+  const _SongMetadataBody({required this.metadata, required this.onPlay});
+  final SongMetadata metadata;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    final track = metadata.track;
+    final catalog = metadata.catalog;
+    final file = metadata.file;
+    final header = file?.header;
+    final duration =
+        catalog?.duration ??
+        (track.duration != Duration.zero
+            ? track.duration
+            : _headerDuration(header));
+    final audioRows = <Widget>[
+      if (file?.container != null)
+        _InfoRow(
+          icon: Icons.audiotrack_outlined,
+          label: '格式',
+          value: file!.container!,
+        ),
+      if (header?.encoding != null)
+        _InfoRow(icon: Icons.tune, label: '编码', value: header!.encoding!),
+      if (header?.bitrateKbps != null)
+        _InfoRow(
+          icon: Icons.speed,
+          label: '比特率',
+          value: '${header!.bitrateKbps} kbps',
+        ),
+      if (header?.sampleRateHz != null)
+        _InfoRow(
+          icon: Icons.waves_outlined,
+          label: '采样率',
+          value: _sampleRateText(header!.sampleRateHz),
+        ),
+      if (header?.bitsPerSample != null)
+        _InfoRow(
+          icon: Icons.straighten,
+          label: '位深',
+          value: '${header!.bitsPerSample} bit',
+        ),
+      if (header?.channels != null)
+        _InfoRow(
+          icon: Icons.surround_sound,
+          label: '声道',
+          value: header!.channels!,
+        ),
+      if (_qualityText(catalog, header) != null)
+        _InfoRow(
+          icon: Icons.workspace_premium_outlined,
+          label: '音质',
+          value: _qualityText(catalog, header)!,
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            CoverImage(
+              semanticLabel: '${track.title} 封面',
+              size: 72,
+              title: track.title,
+              gradientColors: track.coverGradient,
+              image: catalog?.coverUrl == null
+                  ? null
+                  : NetworkImage(catalog!.coverUrl.toString()),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    track.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: ext.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    track.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, color: ext.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _MetadataSection(
+          title: '基本信息',
+          rows: [
+            _InfoRow(
+              icon: Icons.music_note_outlined,
+              label: '歌曲',
+              value: track.title,
+            ),
+            _InfoRow(
+              icon: Icons.person_outline,
+              label: '艺术家',
+              value: track.artist,
+            ),
+            _InfoRow(
+              icon: Icons.album_outlined,
+              label: '专辑',
+              value: catalog?.album?.title ?? track.album ?? '未知',
+            ),
+            _InfoRow(
+              icon: Icons.source_outlined,
+              label: '来源',
+              value: SourceChip.nameOf(track.source),
+            ),
+            _InfoRow(
+              icon: Icons.access_time,
+              label: '时长',
+              value: duration == null || duration == Duration.zero
+                  ? '未知'
+                  : _durationText(duration),
+            ),
+          ],
+        ),
+        if (audioRows.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _MetadataSection(title: '音频参数', rows: audioRows),
+        ],
+        const SizedBox(height: 14),
+        _MetadataSection(
+          title: '文件',
+          rows: [
+            _InfoRow(
+              icon: Icons.sd_storage_outlined,
+              label: '存储',
+              value: file == null
+                  ? '在线播放，无本地文件'
+                  : file.origin == LocalAudioOrigin.download
+                  ? '用户下载'
+                  : '播放缓存',
+            ),
+            if (file?.sizeBytes != null)
+              _InfoRow(
+                icon: Icons.data_usage_outlined,
+                label: '大小',
+                value: _sizeText(file!.sizeBytes),
+              ),
+            if (file != null)
+              _InfoRow(
+                icon: Icons.folder_outlined,
+                label: '路径',
+                value: file.path,
+                selectable: true,
+              ),
+          ],
+        ),
+        if (catalog != null) ...[
+          const SizedBox(height: 14),
+          _MetadataSection(
+            title: '标识',
+            rows: [
+              _InfoRow(
+                icon: Icons.fingerprint,
+                label: '歌曲 ID',
+                value: catalog.key.remoteSongId,
+                selectable: true,
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: onPlay,
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              backgroundColor: ext.accent,
+            ),
+            icon: const Icon(Icons.play_arrow, size: 24),
+            label: const Text('播放', style: TextStyle(fontSize: 16)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MetadataSection extends StatelessWidget {
+  const _MetadataSection({required this.title, required this.rows});
+  final String title;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: ext.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: ext.surface,
+            borderRadius: NoraRadii.medium,
+            border: Border.all(color: ext.border),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                rows[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+const _qualityLabels = {
+  AudioQuality.standard: '标准 128k',
+  AudioQuality.high: '高品 320k',
+  AudioQuality.lossless: '无损 FLAC',
+  AudioQuality.hires: 'Hi-Res 24bit',
+};
+
+String? _qualityText(Track? catalog, LocalAudioHeader? header) {
+  if (catalog != null && catalog.qualityHints.isNotEmpty) {
+    return catalog.qualityHints.map((quality) => _qualityLabels[quality]!).join(
+      ' / ',
+    );
+  }
+  if (header?.lossless == true) return '无损';
+  return null;
+}
+
+String _durationText(Duration duration) {
+  final total = duration.inSeconds;
+  final m = total ~/ 60;
+  final s = total % 60;
+  return '$m:${s.toString().padLeft(2, '0')}';
+}
+
+Duration? _headerDuration(LocalAudioHeader? header) {
+  final seconds = int.tryParse(header?.trackLengthSeconds ?? '');
+  if (seconds == null || seconds <= 0) return null;
+  return Duration(seconds: seconds);
+}
+
+String _sampleRateText(String? hz) {
+  final value = int.tryParse(hz ?? '');
+  if (value == null || value <= 0) return '未知';
+  final khz = value / 1000;
+  final text = khz % 1 == 0 ? khz.toInt().toString() : khz.toStringAsFixed(1);
+  return '$text kHz';
+}
+
+String _sizeText(int? bytes) {
+  if (bytes == null) return '未知';
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 }
 
 class _InfoRow extends StatelessWidget {

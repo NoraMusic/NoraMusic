@@ -411,6 +411,28 @@ void main() {
     },
   );
 
+  test(
+    'play-all replaces the whole queue and starts from the first track',
+    () async {
+      final second = fakeTrack(remoteSongId: '2');
+      final third = fakeTrack(remoteSongId: '3');
+      await notifier.playCatalogTrack(track);
+      notifier.enqueueCatalogTrack(second);
+      expect(container.read(playerProvider).queue, hasLength(2));
+
+      await notifier.playCatalogQueue([third, second]);
+      final state = container.read(playerProvider);
+      expect(state.queue.map((item) => item.id), [
+        '${third.key}',
+        '${second.key}',
+      ]);
+      expect(state.catalogTrack!.key, third.key);
+      expect(state.catalogTracks.keys, ['${third.key}', '${second.key}']);
+      expect(playback.tracks.last.key, third.key);
+      expect(state.isPlaying, isTrue);
+    },
+  );
+
   test('completion advances once and preserves all later tracks', () async {
     final second = fakeTrack(remoteSongId: '2');
     final third = fakeTrack(remoteSongId: '3');

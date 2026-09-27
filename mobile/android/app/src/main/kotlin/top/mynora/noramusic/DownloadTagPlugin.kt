@@ -55,6 +55,9 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     val tag = audio.tag
                     val artwork = tag?.firstArtwork?.binaryData?.takeIf { it.size <= 8 * 1024 * 1024 }
                     fun field(key: FieldKey): String? = runCatching { tag?.getFirst(key) }.getOrNull()
+                    val header = audio.audioHeader
+                    fun headerValue(block: () -> Any?): String? =
+                        runCatching { block()?.toString()?.takeIf { it.isNotBlank() } }.getOrNull()
                     check(System.currentTimeMillis() <= deadline)
                     return@runCatching mapOf(
                         "title" to field(FieldKey.TITLE),
@@ -62,6 +65,14 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         "album" to field(FieldKey.ALBUM),
                         "lyrics" to field(FieldKey.LYRICS),
                         "artwork" to artwork,
+                        "format" to headerValue { header.format },
+                        "encoding" to headerValue { header.encodingType },
+                        "bitrate" to headerValue { header.bitRate },
+                        "sampleRate" to headerValue { header.sampleRate },
+                        "bitsPerSample" to headerValue { header.bitsPerSample },
+                        "channels" to headerValue { header.channels },
+                        "trackLength" to headerValue { header.trackLength },
+                        "lossless" to runCatching { header.isLossless }.getOrNull(),
                     )
                 }
                 require(file.name.contains(".tag-"))

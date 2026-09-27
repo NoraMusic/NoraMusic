@@ -354,6 +354,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           );
           final existing = _playlists[index];
           _playlists[index] = existing.copyWith(
+            tracks: preview.key.source.value == 'qs' ? preview.tracks : null,
             origins: Set.unmodifiable({
               ...existing.origins.where(
                 (origin) => origin != PlaylistOrigin.legacyPlatform,
@@ -412,6 +413,25 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     state = PageContent<void>(null);
     _persist();
     return true;
+  }
+
+  /// 批量移除歌单内歌曲。返回实际移除的数量（0 表示没有匹配到任何歌曲）。
+  int removeTracks(String playlistId, Set<String> keys) {
+    final index = _playlists.indexWhere((item) => item.id == playlistId);
+    if (index < 0 || keys.isEmpty) return 0;
+    final remaining = _playlists[index].tracks
+        .where((track) => !keys.contains(track.key.toString()))
+        .toList(growable: false);
+    final removed = _playlists[index].tracks.length - remaining.length;
+    if (removed == 0) return 0;
+    final next = List<LibraryPlaylist>.of(_playlists);
+    next[index] = _playlists[index].copyWith(tracks: remaining);
+    _playlists
+      ..clear()
+      ..addAll(next);
+    state = PageContent<void>(null);
+    _persist();
+    return removed;
   }
 
   List<LibraryPlaylist> playlistsForTrack(Track track) => _playlists
@@ -1237,6 +1257,7 @@ class PlaylistImportPage extends ConsumerStatefulWidget {
 class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   final _controller = TextEditingController();
   String _source = 'kw';
+  bool _kugouCode = false;
   bool _checking = false;
   String? _message;
   CancellationSignal? _cancellation;
@@ -1244,8 +1265,12 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   bool _saving = false;
   bool _saved = false;
   int _count = 0;
+  String? _stage;
+  int _inputRevision = 0;
 
   void _reset() {
+    _inputRevision++;
+    _stage = null;
     _cancellation?.cancel();
     _cancellation = null;
     _checking = false;
@@ -1262,18 +1287,27 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!mounted || _saving) return;
-    final text = data?.text?.trim() ?? '';
-    setState(() {
-      if (text.isEmpty) {
-        _message = '剪贴板为空，请先复制歌单链接。';
-      } else {
-        _reset();
-        _controller.text = text;
-        _message = null;
+    final revision = ++_inputRevision;
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain)
+          .timeout(const Duration(seconds: 5));
+      if (!mounted || _saving || revision != _inputRevision) return;
+      final text = data?.text?.trim() ?? '';
+      setState(() {
+        if (text.isEmpty) {
+          _message = '剪贴板为空，请先复制歌单链接。';
+        } else {
+          _reset();
+          _controller.text = text;
+          _source = detectPlaylistSource(text) ?? _source;
+          if (detectPlaylistSource(text) != null) _kugouCode = false;
+        }
+      });
+    } catch (_) {
+      if (mounted && !_saving && revision == _inputRevision) {
+        setState(() => _message = '无法读取剪贴板，请手动粘贴或重试');
       }
-    });
+    }
   }
 
   Future<void> _check() async {
@@ -1294,14 +1328,20 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
       final preview = await ref
           .read(playlistImportServiceProvider)
           .preview(
-            _controller.text,
+            _source == 'kg' && _kugouCode &&
+                    RegExp(r'^\d+$').hasMatch(_controller.text.trim())
+                ? '酷狗码：${_controller.text.trim()}'
+                : _controller.text,
             _source,
             RequestScope(
               requestId: 'playlist-import',
               generation: 0,
-              deadline: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+              deadline: DateTime.now().toUtc().add(Duration(minutes: _source == 'qs' ? 10 : 2)),
               cancellation: cancel,
             ),
+            onStage: (message) {
+              if (active()) setState(() => _stage = message);
+            },
             onProgress: (count) {
               if (active()) setState(() => _count = count);
             },
@@ -1428,7 +1468,11 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             child: TextField(
               controller: _controller,
               enabled: !_saving,
-              onChanged: (_) => setState(_reset),
+              onChanged: (text) => setState(() {
+                _reset();
+                _source = detectPlaylistSource(text) ?? _source;
+                if (detectPlaylistSource(text) != null) _kugouCode = false;
+              }),
               maxLines: 2,
               style: TextStyle(fontSize: 14, color: ext.textPrimary),
               decoration: InputDecoration(
@@ -1468,6 +1512,17 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           ),
           const SizedBox(height: 14),
 
+          if (_source == 'kg')
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('输入的是酷狗分享码'),
+              subtitle: const Text('数字歌单 ID 请关闭此项；分享码可在酷狗歌单分享中复制'),
+              value: _kugouCode,
+              onChanged: _saving ? null : (value) => setState(() {
+                _reset();
+                _kugouCode = value;
+              }),
+            ),
           // 格式说明
           _FormatPanel(source: _source),
           const SizedBox(height: 14),
@@ -1521,7 +1576,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text('已读取 $_count 首…', style: TextStyle(fontSize: 15)),
+                      Flexible(child: Text(_stage ?? '已读取 $_count 首…', style: TextStyle(fontSize: 15))),
                     ],
                   )
                 : Text('解析歌单', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
@@ -1539,6 +1594,14 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
 
           // 预览结果
           if (_preview case final preview?) ...[
+            if (preview.key.source.value == 'qs')
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  '已验证 ${preview.tracks.where((t) => !isUnavailableImport(t)).length} 首可解析，'
+                  '${preview.tracks.where(isUnavailableImport).length} 首未匹配，保留为不可播放。',
+                ),
+              ),
             const SizedBox(height: 24),
             Container(
               padding: const EdgeInsets.all(16),
@@ -2432,21 +2495,114 @@ class DownloadsPage extends ConsumerWidget {
   }
 }
 
-class LibraryPlaylistDetailPage extends ConsumerWidget {
+class LibraryPlaylistDetailPage extends ConsumerStatefulWidget {
   const LibraryPlaylistDetailPage({super.key, required this.playlistId});
   final String playlistId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibraryPlaylistDetailPage> createState() =>
+      _LibraryPlaylistDetailPageState();
+}
+
+class _LibraryPlaylistDetailPageState
+    extends ConsumerState<LibraryPlaylistDetailPage> {
+  bool _selectMode = false;
+  final Set<String> _selected = {};
+
+  void _enterSelect(String key) => setState(() {
+    _selectMode = true;
+    _selected.add(key);
+  });
+
+  void _toggleSelect(String key) => setState(() {
+    if (!_selected.remove(key)) _selected.add(key);
+  });
+
+  void _cancelSelect() => setState(() {
+    _selectMode = false;
+    _selected.clear();
+  });
+
+  void _toggleAll(List<Track> tracks) => setState(() {
+    final keys = tracks.map((track) => track.key.toString()).toSet();
+    if (keys.isNotEmpty && _selected.length == keys.length) {
+      _selected.clear();
+    } else {
+      _selected
+        ..clear()
+        ..addAll(keys);
+    }
+  });
+
+  void _downloadSelected(List<Track> tracks) {
+    // 未匹配的导入歌曲没有可解析的资源，不入队。
+    final chosen = tracks
+        .where((track) => _selected.contains(track.key.toString()))
+        .where((track) => !isUnavailableImport(track))
+        .toList(growable: false);
+    if (chosen.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未匹配歌曲暂不可下载')));
+      return;
+    }
+    final result = ref
+        .read(libraryProvider.notifier)
+        .createDownloadTasks(chosen);
+    _cancelSelect();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.skipped == 0
+              ? '已加入 ${result.created} 首下载任务'
+              : '已加入 ${result.created} 首下载任务，${result.skipped} 首已在下载或已完成',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _removeSelected(LibraryPlaylist playlist) async {
+    final count = _selected.length;
+    if (count == 0) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('移除歌曲？'),
+        content: Text('将从「${playlist.title}」移除 $count 首歌曲，不会影响收藏与本地文件。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('移除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final removed = ref
+        .read(libraryProvider.notifier)
+        .removeTracks(playlist.id, _selected);
+    _cancelSelect();
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已移除 $removed 首歌曲')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(libraryProvider);
-    final playlist = ref.read(libraryProvider.notifier).byId(playlistId);
+    final playlist = ref.read(libraryProvider.notifier).byId(widget.playlistId);
     final ext = NoraThemeExtension.of(context);
+    final tracks = playlist?.tracks ?? const <Track>[];
     return LibraryScaffold(
       title: playlist?.title ?? '我的歌单',
       trailing: playlist == null
           ? null
           : TextButton(
-              onPressed: () => _showMore(context, ref, playlist),
+              onPressed: () => _showMore(playlist),
               child: Text(
                 '更多',
                 style: TextStyle(
@@ -2486,32 +2642,51 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
                 ),
               ],
             ),
+            if (playlist.tracks.any(isUnavailableImport))
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text('未匹配歌曲保留原始信息，暂不可播放。'),
+              ),
             const SizedBox(height: 18),
             FilledButton.icon(
               onPressed: null,
               icon: const Icon(Icons.play_arrow),
               label: const Text('播放全部'),
             ),
-            if (playlist.tracks.isEmpty)
+            const SizedBox(height: 14),
+            // 多选操作栏：长按歌曲后出现在「播放全部」下方
+            if (_selectMode && tracks.isNotEmpty)
+              TrackSelectionBar(
+                selectedCount: _selected.length,
+                allSelected: _selected.length == tracks.length,
+                onToggleAll: () => _toggleAll(tracks),
+                onDownload: () => _downloadSelected(tracks),
+                onDelete: () => _removeSelected(playlist),
+                onCancel: _cancelSelect,
+              ),
+            if (tracks.isEmpty)
               const _InlineEmpty(
                 icon: Icons.music_note_outlined,
                 title: '歌单还是空的',
                 description: '可以从播放器或收藏中加入歌曲。',
               )
             else
-              for (final track in playlist.tracks)
+              for (final track in tracks)
                 TrackRow(
                   key: ValueKey('playlist-${playlist.id}-${track.key}'),
                   title: track.title,
-                  artist: track.artists
-                      .map((artist) => artist.name)
-                      .join(' / '),
-                  album: track.album?.title,
-                  source: track.key.sourceCode.value,
+                  artist: '${track.artists.map((artist) => artist.name).join(' / ')}'
+                      '${isUnavailableImport(track) ? ' · 未匹配，暂不可播放' : ''}',
+                  album: isUnavailableImport(track) ? '未匹配 · 暂不可播放' : track.album?.title,
+                  source: isUnavailableImport(track) ? 'qs' : track.key.sourceCode.value,
                   cover: track.coverUrl == null
                       ? null
                       : NetworkImage(track.coverUrl.toString()),
-                  onTap: () =>
+                  selectMode: _selectMode,
+                  selected: _selected.contains(track.key.toString()),
+                  onLongPress: () => _enterSelect(track.key.toString()),
+                  onSelectToggle: () => _toggleSelect(track.key.toString()),
+                  onTap: isUnavailableImport(track) ? null : () =>
                       ref.read(playerProvider.notifier).playCatalogTrack(track),
                 ),
           ],
@@ -2520,33 +2695,39 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
     );
   }
 
-  void _showMore(
-    BuildContext context,
-    WidgetRef ref,
-    LibraryPlaylist playlist,
-  ) {
+  void _showMore(LibraryPlaylist playlist) {
     final ext = NoraThemeExtension.of(context);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: ext.surface,
       builder: (sheetContext) => SafeArea(
-        child: ListTile(
-          leading: Icon(Icons.delete_outline, color: ext.error),
-          title: Text('删除歌单', style: TextStyle(color: ext.error)),
-          onTap: () {
-            Navigator.pop(sheetContext);
-            _confirmDelete(context, ref, playlist);
-          },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (playlist.tracks.isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.checklist, color: ext.textPrimary),
+                title: Text('批量选择', style: TextStyle(color: ext.textPrimary)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _enterSelect(playlist.tracks.first.key.toString());
+                },
+              ),
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: ext.error),
+              title: Text('删除歌单', style: TextStyle(color: ext.error)),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _confirmDelete(playlist);
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Future<void> _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    LibraryPlaylist playlist,
-  ) async {
+  Future<void> _confirmDelete(LibraryPlaylist playlist) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -2564,7 +2745,7 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
         ],
       ),
     );
-    if (ok == true && context.mounted) {
+    if (ok == true && mounted) {
       ref.read(libraryProvider.notifier).removePlaylist(playlist.id);
       routeBack(context, '/library');
     }
@@ -3529,12 +3710,16 @@ class _FormatPanel extends StatelessWidget {
       'qs': '汽水',
     };
     final examples = switch (source) {
-      'kw' => const ['数字 ID：123456789', '完整链接：公开歌单分享链接（不支持短链）'],
+      'kw' => const ['数字 ID：123456789', '链接：公开歌单链接或含链接的分享文案'],
       'kg' => const [
-        '歌单 specialid 或 gcid',
-        '完整链接：含 specialid 或 gcid 的歌单链接（不支持分享码）',
+        '歌单 ID、gcid 或公开歌单分享链接',
+        '数字分享码：打开上方分享码开关后输入',
       ],
-      'qs' => const ['汽水歌单导入暂不可用'],
+      'qs' => const [
+        '支持汽水官方歌单分享链接与短链',
+        '将匹配其他平台并验证当前音源；未匹配歌曲保留为不可播放',
+        '重复确认导入会更新此歌单的匹配结果',
+      ],
       _ => const ['歌单 ID：123456789', '分享链接：对应平台的公开歌单分享链接'],
     };
     return _Surface(

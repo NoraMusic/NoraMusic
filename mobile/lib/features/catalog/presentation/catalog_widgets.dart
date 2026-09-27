@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/track_row.dart';
@@ -107,10 +108,8 @@ class CatalogFeedBody extends ConsumerWidget {
             child: Text(warning.message),
           ),
         if (chartLayout)
-          for (var i = 0; i < playlists.length; i++) ...[
-            _CatalogChartTile(playlists[i]),
-            if (i < 3) _ChartPreview(playlists[i]),
-          ]
+          for (var i = 0; i < playlists.length; i++)
+            _ChartCard(playlists[i])
         else if (playlists.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
@@ -197,11 +196,10 @@ class CatalogChartsSliver extends ConsumerWidget {
         ? state.playlists
         : state.playlists.take(limit!).toList();
     return SliverList.builder(
-      itemCount: charts.length * 2 + 1,
+      itemCount: charts.length + 1,
       itemBuilder: (context, index) {
-        if (index < charts.length * 2) {
-          final chart = charts[index ~/ 2];
-          return index.isEven ? _CatalogChartTile(chart) : _ChartPreview(chart);
+        if (index < charts.length) {
+          return _ChartCard(charts[index]);
         }
         return Column(
           children: [
@@ -230,146 +228,19 @@ class CatalogChartsSliver extends ConsumerWidget {
   }
 }
 
-class _CatalogChartTile extends StatefulWidget {
-  const _CatalogChartTile(this.chart);
+/// 榜单卡片：左侧渐变封面 + 榜单名/描述/播放，右侧前三首歌曲。
+/// 合并了原先分离的「榜单标题卡」与「榜单歌曲预览卡」。
+class _ChartCard extends ConsumerWidget {
+  const _ChartCard(this.chart);
   final Playlist chart;
 
-  @override
-  State<_CatalogChartTile> createState() => _CatalogChartTileState();
-}
+  static const _rankColors = [Color(0xFFF97316), Color(0xFFFB923C), Color(0xFFFDBA74)];
 
-class _CatalogChartTileState extends State<_CatalogChartTile> with SingleTickerProviderStateMixin {
-  late AnimationController _scaleController;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _scaleController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _scaleController, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _scaleController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: GlassCard(
-          intensity: GlassIntensity.light,
-          padding: EdgeInsets.zero,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTapDown: (_) => _scaleController.forward(),
-              onTapUp: (_) => _scaleController.reverse(),
-              onTapCancel: () => _scaleController.reverse(),
-              onTap: () => context.push(
-                RouteIds.playlist(
-                  '${widget.chart.sourceCode!.value}:${Uri.encodeComponent(widget.chart.id)}',
-                ),
-              ),
-              borderRadius: NoraRadii.medium,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    // 封面 - 圆角 + 渐变叠加
-                    Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Consumer(
-                            builder: (context, ref, child) {
-                              return CoverImage(
-                                semanticLabel: widget.chart.title,
-                                size: 64,
-                                image: widget.chart.coverUrl == null
-                                    ? null
-                                    : catalogCover(ref, widget.chart.coverUrl!, widget.chart.sourceCode),
-                              );
-                            },
-                          ),
-                        ),
-                        // 左上角渐变装饰
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  ext.accent.withValues(alpha: 0.8),
-                                  Colors.transparent,
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.chart.title,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: ext.textPrimary,
-                            ),
-                          ),
-                          if (widget.chart.description?.isNotEmpty == true) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              widget.chart.description!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: ext.textSecondary,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChartPreview extends ConsumerWidget {
-  const _ChartPreview(this.chart);
-  final Playlist chart;
+  void _open(BuildContext context) => context.push(
+    RouteIds.playlist(
+      '${chart.sourceCode!.value}:${Uri.encodeComponent(chart.id)}',
+    ),
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -378,114 +249,100 @@ class _ChartPreview extends ConsumerWidget {
       SongKey(sourceCode: chart.sourceCode!, remoteSongId: chart.id),
     );
     final result = ref.watch(provider);
+    final items = result.value?.items ?? const <Track>[];
+    // 刷新失败但有缓存时，在行下方给一条重试，避免挤占固定的 112px 内容区。
+    final staleRetry =
+        result.hasError && items.isNotEmpty && result.value?.stale == true;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: result.when(
-        skipError: true,
-        loading: () => const LoadingState(height: 180, label: '加载榜单歌曲'),
-        error: (error, _) {
-          final failure = catalogError(error);
-          return GlassCard(
-            intensity: GlassIntensity.light,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    failure.message,
-                    style: TextStyle(color: ext.textSecondary),
-                  ),
-                ),
-                if (failure.retryable)
-                  IconButton(
-                    tooltip: '重试榜单歌曲',
-                    onPressed: () => ref.invalidate(provider),
-                    icon: const Icon(Icons.refresh, size: 20),
-                  ),
-              ],
-            ),
-          );
-        },
-        data: (page) => GlassCard(
-          intensity: GlassIntensity.light,
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (page.stale)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    '当前显示缓存榜单',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: ext.textSecondary,
-                    ),
-                  ),
-                ),
-              if (result.hasError)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '刷新失败，保留缓存榜单',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: ext.textSecondary,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GlassCard(
+        intensity: GlassIntensity.light,
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => _open(context),
+            borderRadius: NoraRadii.medium,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 封面高度跟随右侧内容，避免文字放大时溢出
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: 112, child: _ChartPoster(chart: chart)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 112,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (result.isLoading && items.isEmpty)
+                                  const Expanded(
+                                    child: LoadingState(
+                                      height: 96,
+                                      label: '加载榜单歌曲',
+                                    ),
+                                  )
+                                else if (items.isEmpty)
+                                  Expanded(
+                                    child: Center(
+                                      child: Text(
+                                        result.hasError ? '榜单加载失败' : '此榜单暂无歌曲',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: ext.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  for (
+                                    var i = 0;
+                                    i < items.length && i < 3;
+                                    i++
+                                  )
+                                    Expanded(
+                                      child: _ChartTrackRow(
+                                        track: items[i],
+                                        rank: i + 1,
+                                        rankColor: _rankColors[i],
+                                      ),
+                                    ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: '重试榜单歌曲',
+                        Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: ext.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (staleRetry)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
                         onPressed: () => ref.invalidate(provider),
-                        icon: const Icon(Icons.refresh, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
-              if (page.items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Center(
-                    child: Text(
-                      '此榜单暂无歌曲',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: ext.textSecondary,
+                        icon: const Icon(Icons.refresh, size: 15),
+                        label: const Text('刷新失败，重试'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: ext.textSecondary,
+                          textStyle: const TextStyle(fontSize: 12),
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
                       ),
                     ),
-                  ),
-                )
-              else
-                ...List.generate(
-                  page.items.length < 3 ? page.items.length : 3,
-                  (i) => AnimatedListItem(
-                    index: i,
-                    staggerDelay: const Duration(milliseconds: 50),
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        bottom: i < 2 && i < page.items.length - 1 ? 4 : 0,
-                      ),
-                      child: _CompactTrackRow(
-                        track: page.items[i],
-                        rank: i + 1,
-                      ),
-                    ),
-                  ),
-                ),
-              for (final warning in page.warnings)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    warning.message,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: ext.textSecondary,
-                    ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -493,15 +350,119 @@ class _ChartPreview extends ConsumerWidget {
   }
 }
 
-// 紧凑型歌曲行，用于榜单预览
-class _CompactTrackRow extends ConsumerWidget {
-  const _CompactTrackRow({
+/// 榜单封面：图片 / 渐变兜底 + 底部标题与描述 + 小播放按钮。
+class _ChartPoster extends ConsumerWidget {
+  const _ChartPoster({required this.chart});
+  final Playlist chart;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
+    final coverUrl = chart.coverUrl;
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [ext.accent, ext.accentSecondary],
+    );
+    return AspectRatio(
+      aspectRatio: 1,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (coverUrl == null)
+              DecoratedBox(decoration: BoxDecoration(gradient: gradient))
+            else
+              Image(
+                image: catalogCover(ref, coverUrl, chart.sourceCode),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
+              ),
+            // 底部压暗，保证标题可读
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xCC000000)],
+                  stops: [0.45, 1.0],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    chart.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      height: 1.25,
+                    ),
+                  ),
+                  if (chart.description?.isNotEmpty == true) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      chart.description!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            // 右上角小播放按钮
+            Positioned(
+              right: 6,
+              top: 6,
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.22),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.5),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.play_arrow,
+                  size: 15,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 榜单卡片右侧的单首歌曲行：大号橙色排名 + 灰色音符缩略图 + 歌名/歌手 + ⋮。
+class _ChartTrackRow extends ConsumerWidget {
+  const _ChartTrackRow({
     required this.track,
     required this.rank,
+    required this.rankColor,
   });
 
   final Track track;
   final int rank;
+  final Color rankColor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -510,66 +471,96 @@ class _CompactTrackRow extends ConsumerWidget {
       type: MaterialType.transparency,
       child: InkWell(
         onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Row(
-            children: [
-              // 排名
-              SizedBox(
-                width: 24,
-                child: Text(
-                  '$rank',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    foreground: Paint()
-                      ..shader = LinearGradient(
-                        colors: [ext.accent, ext.accentSecondary],
-                      ).createShader(const Rect.fromLTWH(0, 0, 24, 24)),
+        borderRadius: BorderRadius.circular(6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 20,
+              child: Text(
+                '$rank',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  fontStyle: FontStyle.italic,
+                  color: rankColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            // 灰色音符缩略图（有封面时显示封面）
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 34,
+                height: 34,
+                child: track.coverUrl == null
+                    ? ColoredBox(
+                        color: ext.surfaceVariant,
+                        child: Icon(
+                          Icons.music_note,
+                          size: 17,
+                          color: ext.textSecondary,
+                        ),
+                      )
+                    : Image(
+                        image: catalogCover(
+                          ref,
+                          track.coverUrl!,
+                          track.key.sourceCode,
+                        ),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => ColoredBox(
+                          color: ext.surfaceVariant,
+                          child: Icon(
+                            Icons.music_note,
+                            size: 17,
+                            color: ext.textSecondary,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: ext.textPrimary,
+                    ),
                   ),
-                  textAlign: TextAlign.center,
+                  Text(
+                    track.artists.map((artist) => artist.name).join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            // 溢出菜单
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showCatalogTrackActions(context, track),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Icon(
+                  Icons.more_vert,
+                  size: 16,
+                  color: ext.textSecondary,
                 ),
               ),
-              const SizedBox(width: 12),
-              CoverImage(
-                semanticLabel: '${track.title} 封面',
-                size: 40,
-                image: track.coverUrl == null
-                    ? null
-                    : catalogCover(ref, track.coverUrl!, track.key.sourceCode),
-              ),
-              const SizedBox(width: 12),
-              // 歌曲信息
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: ext.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      track.artists.map((a) => a.name).join(', '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: ext.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -789,11 +780,7 @@ class _PlaylistHero extends ConsumerWidget {
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: tracks.isEmpty
-                            ? null
-                            : () => ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('播放暂未接入')),
-                              ),
+                        onTap: tracks.isEmpty ? null : () => _playAll(context, ref),
                         borderRadius: BorderRadius.circular(14),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -879,6 +866,34 @@ class _PlaylistHero extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _playAll(BuildContext context, WidgetRef ref) async {
+    final queueCount = ref.read(playerProvider).queue.length;
+    if (queueCount > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('替换播放队列'),
+          content: Text(
+            '当前队列中的 $queueCount 首歌将被替换为「${playlist.title}」的'
+            ' ${tracks.length} 首，并从第一首开始播放。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('替换并播放'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+    }
+    await ref.read(playerProvider.notifier).playCatalogQueue(tracks);
   }
 
   Widget _heroBg(WidgetRef ref) {
@@ -967,15 +982,16 @@ class _HeroActionButton extends StatelessWidget {
   }
 }
 
-class _PlaylistTile extends StatefulWidget {
+class _PlaylistTile extends ConsumerStatefulWidget {
   const _PlaylistTile(this.playlist);
   final Playlist playlist;
 
   @override
-  State<_PlaylistTile> createState() => _PlaylistTileState();
+  ConsumerState<_PlaylistTile> createState() => _PlaylistTileState();
 }
 
-class _PlaylistTileState extends State<_PlaylistTile> with SingleTickerProviderStateMixin {
+class _PlaylistTileState extends ConsumerState<_PlaylistTile>
+    with SingleTickerProviderStateMixin {
   late AnimationController _scaleController;
   late Animation<double> _scaleAnimation;
 
@@ -995,6 +1011,76 @@ class _PlaylistTileState extends State<_PlaylistTile> with SingleTickerProviderS
   void dispose() {
     _scaleController.dispose();
     super.dispose();
+  }
+
+  /// 歌单卡片溢出菜单：播放全部 / 收藏 / 分享占位。
+  Future<void> _showActions() async {
+    final ext = NoraThemeExtension.of(context);
+    final source = widget.playlist.sourceCode!.value;
+    final collectionId = 'catalog-playlist:$source:${widget.playlist.id}';
+    await showNoraSheet(
+      context,
+      title: widget.playlist.title,
+      child: Consumer(
+        builder: (context, ref, child) {
+          ref.watch(libraryProvider);
+          final library = ref.read(libraryProvider.notifier);
+          final saving = library.savingCollection(collectionId);
+          final faved = library.byId(collectionId) != null && !saving;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                leading: Icon(Icons.play_arrow, color: ext.accent),
+                title: Text('播放全部', style: TextStyle(color: ext.textPrimary)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final preview = await ref.read(
+                    chartPreviewProvider(
+                      SongKey(
+                        sourceCode: widget.playlist.sourceCode!,
+                        remoteSongId: widget.playlist.id,
+                      ),
+                    ).future,
+                  );
+                  if (preview.items.isEmpty || !mounted) return;
+                  ref
+                      .read(playerProvider.notifier)
+                      .playCatalogTrack(preview.items.first);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  faved ? Icons.bookmark : Icons.bookmark_border,
+                  color: faved ? ext.accent : ext.textPrimary,
+                ),
+                title: Text(
+                  saving ? '正在收藏…' : (faved ? '取消收藏' : '收藏歌单'),
+                  style: TextStyle(color: ext.textPrimary),
+                ),
+                onTap: saving
+                    ? null
+                    : () {
+                        Navigator.pop(context);
+                        if (faved) {
+                          library.removePlaylist(collectionId);
+                        } else {
+                          library.collectPlaylist(widget.playlist, source);
+                        }
+                      },
+              ),
+              ListTile(
+                leading: Icon(Icons.share_outlined, color: ext.textPrimary),
+                title: Text('分享', style: TextStyle(color: ext.textPrimary)),
+                onTap: () => Navigator.pop(context),
+              ),
+              const SizedBox(height: NoraSpacing.s8),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -1046,48 +1132,41 @@ class _PlaylistTileState extends State<_PlaylistTile> with SingleTickerProviderS
                           ),
                         ),
                       ),
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [ext.accent, ext.accentSecondary],
-                            ),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: ext.accent.withValues(alpha: 0.4),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.play_arrow,
-                            size: 17,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                    child: Column(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 10),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.playlist.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.playlist.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: 6),
+                              _HeroTag(SourceChip.nameOf(source)),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        _HeroTag(SourceChip.nameOf(source)),
+                        // 溢出菜单：长按/点击不触发进入歌单
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _showActions,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.more_vert,
+                              size: 18,
+                              color: ext.textSecondary,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),

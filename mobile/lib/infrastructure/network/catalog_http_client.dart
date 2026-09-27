@@ -48,6 +48,7 @@ final class CatalogHttpClient {
     Map<String, String> headers = const {},
     RequestPriority? priority,
     String Function(Uint8List)? decodeBody,
+    bool followRedirects = true,
   }) => read(
     uri,
     platform: platform,
@@ -56,6 +57,7 @@ final class CatalogHttpClient {
     headers: headers,
     priority: priority,
     decodeBody: decodeBody,
+    followRedirects: followRedirects,
   );
 
   /// POST is only used for idempotent catalog queries, never mutations.
@@ -69,6 +71,7 @@ final class CatalogHttpClient {
     Map<String, Object?>? jsonBody,
     RequestPriority? priority,
     String Function(Uint8List)? decodeBody,
+    bool followRedirects = true,
   }) async {
     if (form != null && jsonBody != null) {
       throw ArgumentError('Choose one catalog body encoding');
@@ -154,8 +157,11 @@ final class CatalogHttpClient {
                     destination.origin != current.origin)) {
               throw requestFailure('AccessRestricted');
             }
+            _validate(destination);
+            if (!followRedirects) {
+              return CacheResponse(status: status, headers: metadata);
+            }
             current = destination;
-            _validate(current);
             continue;
           }
           if (status == 429) {

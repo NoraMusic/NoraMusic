@@ -916,6 +916,20 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(currentTrack: track, progress: 0, isPlaying: true);
   }
 
+  /// 用 [tracks] 整体替换当前播放队列,并从第一首开始播放。
+  Future<void> playCatalogQueue(List<Track> tracks) async {
+    if (tracks.isEmpty) return;
+    final items = [for (final track in tracks) _catalogQueueItem(track)];
+    state = state.copyWith(
+      queue: items,
+      catalogTracks: {
+        for (var index = 0; index < items.length; index++)
+          items[index].id: tracks[index],
+      },
+    );
+    await playCatalogTrack(tracks.first);
+  }
+
   void playNext(MockTrack track) {
     final current = state.currentTrack;
     if (current != null && current.id == track.id) return;

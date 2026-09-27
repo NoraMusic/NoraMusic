@@ -93,73 +93,48 @@ class TrackSelectionBar extends StatelessWidget {
             ),
           ),
 
+          if (hasSelection && onAddToPlaylist != null) ...[
+            const Spacer(),
+            _BarAction(
+              icon: Icons.playlist_add,
+              label: '加入歌单',
+              color: ext.textPrimary,
+              background: ext.surfaceVariant.withValues(alpha: 0.5),
+              onTap: onAddToPlaylist!,
+            ),
+          ],
+
           const Spacer(),
 
           // 下载按钮
           if (hasSelection) ...[
-            InkWell(
+            _BarAction(
+              icon: Icons.download_outlined,
+              label: downloadLabel,
+              color: ext.accent,
+              background: ext.accent.withValues(alpha: 0.1),
               onTap: onDownload,
-              borderRadius: BorderRadius.circular(24),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: ext.accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.download_outlined,
-                      size: 22,
-                      color: ext.accent,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '下载',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: ext.accent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
             const SizedBox(width: 12),
+            if (onDelete != null) ...[
+              _BarAction(
+                icon: Icons.delete_outline,
+                label: '移除',
+                color: ext.error,
+                background: ext.error.withValues(alpha: 0.1),
+                onTap: onDelete!,
+              ),
+              const SizedBox(width: 12),
+            ],
           ],
 
           // 取消按钮
-          InkWell(
+          _BarAction(
+            icon: Icons.close,
+            label: '取消',
+            color: ext.textSecondary,
+            background: ext.surfaceVariant.withValues(alpha: 0.5),
             onTap: onCancel,
-            borderRadius: BorderRadius.circular(24),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: ext.surfaceVariant.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.close,
-                    size: 22,
-                    color: ext.textSecondary,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '取消',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: ext.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
       ),
@@ -167,43 +142,50 @@ class TrackSelectionBar extends StatelessWidget {
   }
 }
 
-/// 紧凑的图标按钮 - 支持禁用状态
-class _CompactIconButton extends StatelessWidget {
-  const _CompactIconButton({
+/// 操作栏内的「图标在上、文字在下」竖排操作按钮。
+class _BarAction extends StatelessWidget {
+  const _BarAction({
     required this.icon,
+    required this.label,
     required this.color,
-    required this.enabled,
-    this.onPressed,
+    required this.background,
+    required this.onTap,
   });
 
   final IconData icon;
+  final String label;
   final Color color;
-  final bool enabled;
-  final VoidCallback? onPressed;
+  final Color background;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final displayColor = enabled ? color : ext.textSecondary.withValues(alpha: 0.3);
-
     return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
       child: Container(
-        width: 32,
-        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: enabled
-            ? color.withValues(alpha: 0.12)
-            : ext.surfaceVariant.withValues(alpha: 0.5),
-          shape: BoxShape.circle,
+          color: background,
+          borderRadius: BorderRadius.circular(24),
         ),
-        child: Icon(
-          icon,
-          size: 18,
-          color: displayColor,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
+

@@ -177,7 +177,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       const SizedBox(height: NoraSpacing.s12),
                       CatalogFeedBody(
                         query: query,
-                        playlistLimit: _expanded ? null : 4,
+                        playlistLimit: _expanded ? null : 2,
                         showPagination: _expanded,
                       ),
                       const SizedBox(height: NoraSpacing.s24),

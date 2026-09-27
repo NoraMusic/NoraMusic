@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NoraMusic 自适应图标 - 前景层
+  【自动生成】由 tools/gen_launcher_icon.py 从 assets/brand/logo.svg 的标记几何产出，
+  请勿手改；要调形状请改脚本里的几何常量后重新生成。
+
+  标记按最小包围圆（源坐标 r=202.42）缩放 0.163027 倍并居中于 108dp 画布，
+  最短方向到画布中心的距离正好是 33dp，即圆形遮罩下保证可见的 66dp 直径圆，
+  因此任何遮罩形状（圆 / 方圆形 / 圆角矩形 / 方形）都不会切到笔画。
+
+  与 logo.svg 的差异仅一处：源文件的柔光层用了 feGaussianBlur + mask，
+  VectorDrawable 不支持，且小尺寸下本来也会糊，故省略。标记形状本身不做任何改动。
+  渐变起止点按标记自身范围映射，保证吃到的色带与 logo.svg 一致。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M43.45,67.68 A8.48,6.52 -18 0 1 27.33,72.92 A8.48,6.52 -18 0 1 43.45,67.68 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="27.73" android:startY="78.13"
+                android:endX="77.29" android:endY="32.48">
+                <item android:offset="0.0" android:color="#FF2563EB"/>
+                <item android:offset="0.45" android:color="#FF3B82F6"/>
+                <item android:offset="1.0" android:color="#FF22D3EE"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M36.86,41.61 L77.61,35.41"
+        android:strokeWidth="5.87"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="27.73" android:startY="78.13"
+                android:endX="77.29" android:endY="32.48">
+                <item android:offset="0.0" android:color="#FF2563EB"/>
+                <item android:offset="0.45" android:color="#FF3B82F6"/>
+                <item android:offset="1.0" android:color="#FF22D3EE"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M39.79,38.51 a2.77,2.77 0 0 1 2.77,2.77 v26.25 a2.77,2.77 0 0 1 -2.77,2.77 a2.77,2.77 0 0 1 -2.77,2.77 v-26.25 a2.77,2.77 0 0 1 2.77,-2.77 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="27.73" android:startY="78.13"
+                android:endX="77.29" android:endY="32.48">
+                <item android:offset="0.0" android:color="#FF2563EB"/>
+                <item android:offset="0.45" android:color="#FF3B82F6"/>
+                <item android:offset="1.0" android:color="#FF22D3EE"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M56.75,35.9 a2.77,2.77 0 0 1 2.77,2.77 v16.47 a2.77,2.77 0 0 1 -2.77,2.77 a2.77,2.77 0 0 1 -2.77,2.77 v-16.47 a2.77,2.77 0 0 1 2.77,-2.77 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="27.73" android:startY="78.13"
+                android:endX="77.29" android:endY="32.48">
+                <item android:offset="0.0" android:color="#FF2563EB"/>
+                <item android:offset="0.45" android:color="#FF3B82F6"/>
+                <item android:offset="1.0" android:color="#FF22D3EE"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M72.72,33.62 a2.77,2.77 0 0 1 2.77,2.77 v25.92 a2.77,2.77 0 0 1 -2.77,2.77 a2.77,2.77 0 0 1 -2.77,2.77 v-25.92 a2.77,2.77 0 0 1 2.77,-2.77 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="27.73" android:startY="78.13"
+                android:endX="77.29" android:endY="32.48">
+                <item android:offset="0.0" android:color="#FF2563EB"/>
+                <item android:offset="0.45" android:color="#FF3B82F6"/>
+                <item android:offset="1.0" android:color="#FF22D3EE"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

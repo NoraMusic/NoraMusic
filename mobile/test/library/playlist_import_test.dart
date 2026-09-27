@@ -18,12 +18,17 @@ import 'library_persistence_test.dart' show FailingStore;
 
 class Repository implements MusicCatalogRepository {
   final pages = <int>[];
+  CatalogEntityKey? requestedKey;
   Future<CatalogPage<Track>> Function(int)? response;
   @override
   Future<Playlist> playlist(
     CatalogEntityKey key, {
     required RequestScope scope,
-  }) async => fakePlaylist(id: key.remoteId);
+  }) async {
+    requestedKey = key;
+    return fakePlaylist(id: key.remoteId);
+  }
+
   @override
   Future<CatalogPage<Track>> playlistTracks(
     CatalogEntityKey key,
@@ -170,15 +175,117 @@ void main() {
     await tester.enterText(find.byType(TextField), '123');
     await tester.ensureVisible(find.text('解析歌单'));
     await tester.tap(find.text('解析歌单'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(container.read(libraryProvider.notifier).playlists, isEmpty);
     await tester.ensureVisible(find.text('确认导入'));
     await tester.tap(find.text('确认导入'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('已保存到音乐库'), findsOneWidget);
     expect(
       container.read(libraryProvider.notifier).playlists.single.tracks.length,
       1,
     );
   });
+
+  testWidgets('share link selects platform and editing cancels late preview', (
+    tester,
+  ) async {
+    final pending = Completer<CatalogPage<Track>>();
+    final repository = Repository()..response = (_) => pending.future;
+    final container = ProviderContainer(
+      overrides: [musicCatalogRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: NoraTheme.dark,
+          home: const PlaylistImportPage(),
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byType(TextField),
+      'https://music.163.com/playlist?id=123',
+    );
+    await tester.ensureVisible(find.text('解析歌单'));
+    await tester.tap(find.text('解析歌单'));
+    await tester.pump();
+    expect(repository.requestedKey?.source.value, 'wy');
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), '456');
+    pending.complete(data(1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('确认导入'), findsNothing);
+    expect(container.read(libraryProvider.notifier).playlists, isEmpty);
+    repository.response = (_) async => data(1);
+    await tester.ensureVisible(find.text('解析歌单'));
+    await tester.tap(find.text('解析歌单'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(repository.requestedKey?.remoteId, '456');
+    expect(find.text('确认导入'), findsOneWidget);
+  });
+
+  testWidgets(
+    'preview error can retry and saving error does not report success',
+    (tester) async {
+      final repository = Repository()
+        ..response = (_) async => throw StateError('network');
+      final store = FailingStore();
+      final persistence = LibraryPersistence(store);
+      final container = ProviderContainer(
+        overrides: [
+          musicCatalogRepositoryProvider.overrideWithValue(repository),
+          libraryPersistenceProvider.overrideWithValue(persistence),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        persistence.dispose();
+        await store.close();
+      });
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: NoraTheme.dark,
+            home: const PlaylistImportPage(),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '123');
+      await tester.ensureVisible(find.text('解析歌单'));
+      await tester.tap(find.text('解析歌单'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('读取歌单失败，请重试'), findsOneWidget);
+      expect(find.text('确认导入'), findsNothing);
+      repository.response = (_) async => data(1);
+      await tester.ensureVisible(find.text('解析歌单'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('解析歌单'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('确认导入'));
+      await tester.tap(find.text('确认导入'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('本地保存失败，请重试保存'), findsOneWidget);
+      expect(find.text('已保存到音乐库'), findsNothing);
+      store.fail = false;
+      await tester.ensureVisible(find.text('确认导入'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('确认导入'));
+      await tester.runAsync(() => persistence.flush());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('已保存到音乐库'), findsOneWidget);
+      expect(container.read(libraryProvider.notifier).playlists.length, 1);
+    },
+  );
 }

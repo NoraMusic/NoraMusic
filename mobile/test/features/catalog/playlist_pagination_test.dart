@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,9 +12,40 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/playlist/presentation/playlist_detail_page.dart';
 
 import '../../support/catalog_test_doubles.dart';
+
+class _Playback implements PlaybackService {
+  final played = <Track>[];
+
+  @override
+  PlaybackState currentPlaybackState = PlaybackState();
+  @override
+  Stream<PlaybackState> get playbackStates => const Stream.empty();
+  @override
+  MediaItem? currentMediaItem;
+  @override
+  Stream<MediaItem?> get mediaItems => const Stream.empty();
+
+  @override
+  Future<void> play(Track track, {AudioQuality? preferred}) async {
+    played.add(track);
+  }
+
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> seek(Duration position) async {}
+  @override
+  Future<void> setSpeed(double speed) async {}
+}
 
 class _Repository implements MusicCatalogRepository {
   final calls = <PageRequest>[];
@@ -74,15 +106,25 @@ void main() {
     }
   }
 
+  Future<void> settle(WidgetTester tester) async {
+    // Bounded pumps long enough for dialog enter/exit transitions to finish.
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
   Future<ProviderContainer> mount(
     WidgetTester tester,
     _Repository repository, {
     String id = 'kw:700',
+    PlaybackService? playback,
   }) async {
     final container = ProviderContainer(
       overrides: [
         musicCatalogRepositoryProvider.overrideWithValue(repository),
         catalogTrackCoverProvider.overrideWith((ref, track) async => null),
+        if (playback != null)
+          audioPlaybackServiceProvider.overrideWithValue(playback),
       ],
     );
     addTearDown(container.dispose);
@@ -235,4 +277,41 @@ void main() {
       container.dispose();
     },
   );
+
+  testWidgets('play-all confirms before replacing the current queue', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    final playback = _Playback();
+    final container = await mount(tester, repository, playback: playback);
+    final seeded = fakeTrack(remoteSongId: 'seed');
+    container.read(playerProvider.notifier).enqueueCatalogTrack(seeded);
+    await pump(tester);
+
+    final button = find.text('播放全部 (20)');
+    await tester.ensureVisible(button);
+    await pump(tester);
+    await tester.tap(button);
+    await pump(tester);
+    expect(find.text('替换播放队列'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await settle(tester);
+    expect(find.text('替换播放队列'), findsNothing);
+    expect(container.read(playerProvider).queue.single.id, '${seeded.key}');
+    expect(playback.played, isEmpty);
+
+    await tester.tap(button);
+    await pump(tester);
+    await tester.tap(find.text('替换并播放'));
+    await settle(tester);
+    final firstKey = fakeTrack(remoteSongId: '0').key;
+    final state = container.read(playerProvider);
+    expect(state.queue, hasLength(20));
+    expect(state.queue.first.id, '$firstKey');
+    expect(state.catalogTrack!.key, firstKey);
+    expect(playback.played.single.key, firstKey);
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+  });
 }
