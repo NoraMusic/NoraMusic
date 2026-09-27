@@ -1,10 +1,13 @@
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_metadata.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -13,7 +16,11 @@ import 'package:noramusic/domain/models/track.dart';
 final class MiguCatalogAdapter extends CatalogStrategy {
   MiguCatalogAdapter(this.transport);
   final CatalogTransport transport;
-  static const hosts = {'app.c.nf.migu.cn', 'app.u.nf.migu.cn'};
+  static const hosts = {
+    'app.c.nf.migu.cn',
+    'app.u.nf.migu.cn',
+    'd.musicapp.migu.cn',
+  };
   @override
   SourceCode get code => SourceCode('mg');
   @override
@@ -24,6 +31,8 @@ final class MiguCatalogAdapter extends CatalogStrategy {
     playlistTracks: true,
     trackDetails: true,
     charts: true,
+    lyrics: true,
+    comments: true,
   );
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
@@ -106,6 +115,141 @@ final class MiguCatalogAdapter extends CatalogStrategy {
     return uri?.scheme == 'https' && uri!.host.endsWith('.migu.cn')
         ? uri.toString()
         : null;
+  }
+
+  String? _metaUrl(Track track, String key) {
+    final meta = track.providerPayload?.musicInfo['meta'];
+    final value = meta is Map<String, dynamic> ? meta[key] : null;
+    return text(value).isEmpty ? null : text(value);
+  }
+
+  @override
+  Future<LyricsDocument?> getLyrics(
+    Track track, {
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final url = _metaUrl(track, 'lrcUrl') ?? _metaUrl(track, 'mrcUrl');
+    if (url == null) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme)) {
+      throw catalogFailure(ErrorCodes.accessRestricted, '咪咕歌词地址不受信任');
+    }
+    final response = await transport.get(
+      uri,
+      scope: scope,
+      resource: 'lyrics',
+      decode: (body) => {'lyrics': body},
+      validate: (value) => requiredText(object(value)['lyrics']),
+    );
+    final root = object(response.value);
+    final primary = requiredText(root['lyrics']);
+    return CatalogLyrics.document(
+      track: track,
+      source: code,
+      fetchedAt: response.fetchedAt,
+      primary: primary,
+      translated: _metaUrl(track, 'trcUrl') == null
+          ? null
+          : await _loadLyricText(_metaUrl(track, 'trcUrl')!, scope),
+    );
+  }
+
+  Future<String> _loadLyricText(String url, RequestScope scope) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme)) {
+      throw catalogFailure(ErrorCodes.accessRestricted, '咪咕歌词地址不受信任');
+    }
+    final response = await transport.get(
+      uri,
+      scope: scope,
+      resource: 'translatedLyrics',
+      decode: (body) => {'lyrics': body},
+      validate: (value) => requiredText(object(value)['lyrics']),
+    );
+    return requiredText(object(response.value)['lyrics']);
+  }
+
+  String _commentTime(Object? value) => text(value);
+
+  CommentItem _comment(Map<String, dynamic> row) {
+    final user = object(row['user']);
+    final likes = int.tryParse(text(object(row['opNumItem'])['thumbNum'])) ?? 0;
+    return CommentItem(
+      id: requiredText(row['commentId']),
+      userName: text(user['nickName']),
+      text: text(row['commentInfo']),
+      time: _commentTime(row['commentTime']),
+      likes: likes,
+      replies: [
+        for (final raw in array(row['replyComments'] ?? const []))
+          () {
+            final reply = object(raw);
+            final replyUser = object(reply['user']);
+            return CommentReply(
+              id: requiredText(reply['replyId']),
+              userName: text(replyUser['nickName']),
+              text: text(reply['replyInfo']),
+              time: _commentTime(reply['replyTime']),
+              likes:
+                  int.tryParse(text(object(reply['opNumItem'])['thumbNum'])) ??
+                  0,
+            );
+          }(),
+      ],
+    );
+  }
+
+  @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final response = await transport.get(
+      _uri('/MIGUM3.0/user/comment/stack/v1.0', {
+        'pageSize': '20',
+        'queryType': sort == CommentSort.hot ? '2' : '1',
+        'resourceId': track.key.remoteSongId,
+        'resourceType': '2',
+        if (sort == CommentSort.hot)
+          'hotCommentStart': '0'
+        else
+          'commentId': '',
+      }),
+      scope: scope,
+      resource: 'comments-${sort.name}',
+      validate: (value) {
+        final root = object(value);
+        checkCode(root, '000000');
+        final data = object(root['data']);
+        final rows = sort == CommentSort.hot
+            ? data['hotComments']
+            : data['comments'];
+        array(rows ?? const []);
+      },
+    );
+    final root = object(response.value);
+    final data = object(root['data']);
+    final rows = sort == CommentSort.hot
+        ? array(data['hotComments'] ?? const [])
+        : array(data['comments'] ?? const []);
+    final total =
+        int.tryParse(
+          text(
+            sort == CommentSort.hot ? data['cfgHotCount'] : data['commentNums'],
+          ),
+        ) ??
+        0;
+    return CatalogComments.document(
+      track: track,
+      source: code,
+      sort: sort,
+      fetchedAt: response.fetchedAt,
+      items: [for (final raw in rows) _comment(object(raw))],
+      total: total,
+    );
   }
 
   // MIGUM2 search and MIGUM3 detail use distinct DTO shapes and time units.

@@ -8,6 +8,7 @@ import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -160,7 +161,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             lyrics: state.lyrics,
                             lyricsLoading: state.lyricsLoading,
                             lyricsError: state.lyricsError,
-                            hasLyrics: catalogTrack == null,
+                            useMockLyrics: catalogTrack == null,
+                            onRetry: () =>
+                                ref.read(playerProvider.notifier).retryLyrics(),
                             progress: cur,
                             fontSize: _lyricFontSizes[_lyricFontIndex],
                             controller: _lyricScroll,
@@ -441,6 +444,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   int _currentLyricIndex(int progress) {
+    final state = ref.read(playerProvider);
+    if (state.catalogTrack != null) {
+      final lines = state.lyrics?.lines ?? const <LyricLine>[];
+      var idx = 0;
+      for (var i = 0; i < lines.length; i++) {
+        if (lines[i].start.inSeconds <= progress) idx = i;
+      }
+      return idx;
+    }
     final mockLyrics = MockDiscoverData.lyrics;
     var idx = 0;
     for (var i = 0; i < mockLyrics.length; i++) {
@@ -656,7 +668,8 @@ class _LyricView extends StatelessWidget {
     required this.controller,
     required this.onTapCover,
     required this.onFontSize,
-    this.hasLyrics = true,
+    required this.onRetry,
+    this.useMockLyrics = true,
     this.lyrics,
     this.lyricsLoading = false,
     this.lyricsError,
@@ -668,7 +681,8 @@ class _LyricView extends StatelessWidget {
   final ScrollController controller;
   final VoidCallback onTapCover;
   final VoidCallback onFontSize;
-  final bool hasLyrics;
+  final VoidCallback onRetry;
+  final bool useMockLyrics;
   final LyricsDocument? lyrics;
   final bool lyricsLoading;
   final String? lyricsError;
@@ -715,7 +729,7 @@ class _LyricView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 46),
               itemCount: lyricsLoading || lyricsError != null
                   ? 1
-                  : hasLyrics
+                  : useMockLyrics
                   ? MockDiscoverData.lyrics.length
                   : lines.isEmpty
                   ? 1
@@ -728,26 +742,13 @@ class _LyricView extends StatelessWidget {
                   );
                 }
                 if (lyricsError != null) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 80),
-                    child: Center(
-                      child: Text(
-                        lyricsError!,
-                        style: TextStyle(color: ext.textSecondary),
-                      ),
-                    ),
+                  return PlayerLyricsStatus(
+                    message: lyricsError!,
+                    onRetry: onRetry,
                   );
                 }
-                if (!hasLyrics) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 80),
-                    child: Center(
-                      child: Text(
-                        '暂无歌词',
-                        style: TextStyle(color: ext.textSecondary),
-                      ),
-                    ),
-                  );
+                if (!useMockLyrics && lines.isEmpty) {
+                  return PlayerLyricsStatus(message: '暂无歌词', onRetry: onRetry);
                 }
                 final cur = i == idx;
                 return GestureDetector(
@@ -779,7 +780,7 @@ class _LyricView extends StatelessWidget {
                         vertical: 8,
                       ),
                       child: Text(
-                        hasLyrics
+                        useMockLyrics
                             ? MockDiscoverData.lyrics[i].text
                             : lines[i].text,
                         textAlign: TextAlign.center,
@@ -940,30 +941,13 @@ class _BottomAction extends StatelessWidget {
         width: 64,
         child: Column(
           children: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(icon, color: actionColor, size: 21),
-                if (count != null)
-                  Positioned(
-                    top: -4,
-                    right: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ext.surfaceVariant,
-                        borderRadius: NoraRadii.full,
-                      ),
-                      child: Text(
-                        count!,
-                        style: TextStyle(fontSize: 9, color: ext.textSecondary),
-                      ),
-                    ),
-                  ),
-              ],
+            Badge(
+              isLabelVisible: count != null,
+              label: Text(count ?? ''),
+              backgroundColor: ext.surfaceVariant,
+              textColor: ext.textSecondary,
+              textStyle: const TextStyle(fontSize: 9),
+              child: Icon(icon, color: actionColor, size: 21),
             ),
             const SizedBox(height: 4),
             Text(

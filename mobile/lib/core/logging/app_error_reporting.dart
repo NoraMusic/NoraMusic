@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:noramusic/core/debug/logarte_debug.dart';
 
 class AppLogger {
   AppLogger({void Function(String message)? write})
@@ -18,6 +19,7 @@ class AppLogger {
     // Exception messages can contain URLs, tokens or local paths.
     final message = 'NoraMusic $phase failed (${error.runtimeType})';
     _write(message);
+    logarteMessage(message);
     if (kDebugMode) {
       final now = DateTime.now();
       final time =

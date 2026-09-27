@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+import 'package:noramusic/core/debug/logarte_debug.dart';
 
 /// Shared by conditional/unconditional attempts. Cache validation cannot reset it.
 final class HttpAttemptBudget {
@@ -28,7 +29,9 @@ final class CatalogHttpClient {
     int Function()? jitterMs,
   }) : allowedHosts = Set.unmodifiable(allowedHosts),
        _dio = dio ?? Dio(),
-       _jitterMs = jitterMs ?? (() => Random.secure().nextInt(501));
+       _jitterMs = jitterMs ?? (() => Random.secure().nextInt(501)) {
+    if (dio == null) attachLogarteDio(_dio);
+  }
 
   final PlatformRequestScheduler scheduler;
   final Set<String> allowedHosts;
@@ -42,6 +45,7 @@ final class CatalogHttpClient {
     required HttpAttemptBudget attempts,
     Map<String, String> headers = const {},
     RequestPriority priority = RequestPriority.user,
+    String Function(Uint8List)? decodeBody,
   }) => read(
     uri,
     platform: platform,
@@ -49,6 +53,7 @@ final class CatalogHttpClient {
     attempts: attempts,
     headers: headers,
     priority: priority,
+    decodeBody: decodeBody,
   );
 
   /// POST is only used for idempotent catalog queries, never mutations.
@@ -61,6 +66,7 @@ final class CatalogHttpClient {
     Map<String, String>? form,
     Map<String, Object?>? jsonBody,
     RequestPriority priority = RequestPriority.user,
+    String Function(Uint8List)? decodeBody,
   }) async {
     if (form != null && jsonBody != null) {
       throw ArgumentError('Choose one catalog body encoding');
@@ -97,6 +103,7 @@ final class CatalogHttpClient {
         Duration? retryDelay;
         try {
           lifetime.check();
+          final networkStartedAt = DateTime.now();
           final response = await lifetime.wait(
             _dio.requestUri<ResponseBody>(
               current,
@@ -115,6 +122,7 @@ final class CatalogHttpClient {
                 sendTimeout: lifetime.deadline.remaining,
                 receiveTimeout: lifetime.deadline.remaining,
                 headers: headers,
+                extra: const {'logarteSkip': true},
               ),
             ),
           );
@@ -181,11 +189,21 @@ final class CatalogHttpClient {
               }
             }());
             lifetime.check();
-            return CacheResponse(
-              status: status,
-              headers: metadata,
-              body: status == 304 ? null : _decode(bytes.takeBytes()),
+            final body = status == 304
+                ? null
+                : (decodeBody ?? _decode)(bytes.takeBytes());
+            lifetime.check();
+            logarteNetwork(
+              method: hasBody ? 'POST' : 'GET',
+              uri: current,
+              requestHeaders: headers,
+              requestBody: jsonBody ?? form,
+              statusCode: status,
+              responseHeaders: metadata,
+              responseBody: body,
+              sentAt: networkStartedAt,
             );
+            return CacheResponse(status: status, headers: metadata, body: body);
           }
         } on DioException catch (error) {
           lifetime.check();

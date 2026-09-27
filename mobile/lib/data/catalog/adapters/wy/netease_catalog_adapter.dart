@@ -2,11 +2,14 @@ import 'dart:convert';
 
 import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_metadata.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -26,6 +29,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     playlistTracks: true,
     trackDetails: true,
     charts: true,
+    lyrics: true,
+    comments: true,
   );
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
@@ -114,6 +119,120 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
       cover: _imageValue(row, album),
       durationMs: row['dt'] ?? row['duration'],
       meta: {'songId': originalId(row['id'])},
+    );
+  }
+
+  String _commentTime(Object? value) {
+    final millis = int.tryParse(text(value));
+    if (millis == null || millis <= 0) return text(value);
+    return DateTime.fromMillisecondsSinceEpoch(millis).toIso8601String();
+  }
+
+  CommentItem _comment(Map<String, dynamic> row) => CommentItem(
+    id: requiredText(row['commentId']),
+    userName: text(object(row['user'])['nickname']),
+    text: text(row['content']),
+    time: _commentTime(row['time']),
+    likes: int.tryParse(text(row['likedCount'])) ?? 0,
+    replies: [
+      for (final raw in array(row['beReplied'] ?? const []))
+        () {
+          final reply = object(raw);
+          final user = object(reply['user']);
+          return CommentReply(
+            id: requiredText(reply['beRepliedCommentId']),
+            userName: text(user['nickname']),
+            text: text(reply['content']),
+            time: _commentTime(reply['time']),
+            likes: int.tryParse(text(reply['likedCount'])) ?? 0,
+          );
+        }(),
+    ],
+  );
+
+  @override
+  Future<LyricsDocument?> getLyrics(
+    Track track, {
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final response = await transport.get(
+      _uri('song/lyric', {
+        'id': track.key.remoteSongId,
+        'lv': '1',
+        'kv': '1',
+        'tv': '-1',
+        'rv': '1',
+      }),
+      scope: scope,
+      resource: 'lyrics',
+      validate: (value) {
+        final root = _root(value);
+        final lrc = root['lrc'];
+        if (lrc != null && lrc is! Map<String, dynamic>) schema();
+        final translated = root['tlyric'];
+        if (translated != null && translated is! Map<String, dynamic>) {
+          schema();
+        }
+      },
+    );
+    final root = _root(response.value);
+    final lrc = root['lrc'];
+    final primary = lrc is Map<String, dynamic> ? text(lrc['lyric']) : '';
+    if (primary.trim().isEmpty) return null;
+    final translated = root['tlyric'];
+    final romanized = root['romalrc'];
+    return CatalogLyrics.document(
+      track: track,
+      source: code,
+      fetchedAt: response.fetchedAt,
+      primary: primary,
+      translated: translated is Map<String, dynamic>
+          ? text(translated['lyric'])
+          : null,
+      romanized: romanized is Map<String, dynamic>
+          ? text(romanized['lyric'])
+          : null,
+    );
+  }
+
+  @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final resourceId = 'R_SO_4_${track.key.remoteSongId}';
+    final response = await transport.get(
+      _uri(
+        sort == CommentSort.hot
+            ? 'v1/resource/hotcomments/$resourceId'
+            : 'v1/resource/comments/$resourceId',
+        {'limit': '20', 'offset': '0'},
+      ),
+      scope: scope,
+      resource: 'comments-${sort.name}',
+      validate: (value) {
+        final root = _root(value);
+        final list = sort == CommentSort.hot
+            ? root['hotComments']
+            : root['comments'];
+        array(list ?? const []);
+        count(root['total']);
+      },
+    );
+    final root = _root(response.value);
+    final rawItems = sort == CommentSort.hot
+        ? array(root['hotComments'] ?? const [])
+        : array(root['comments'] ?? const []);
+    return CatalogComments.document(
+      track: track,
+      source: code,
+      sort: sort,
+      fetchedAt: response.fetchedAt,
+      items: [for (final raw in rawItems) _comment(object(raw))],
+      total: count(root['total']),
     );
   }
 

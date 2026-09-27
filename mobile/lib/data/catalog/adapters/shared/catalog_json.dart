@@ -100,7 +100,10 @@ Uri? imageUri(Object? value) {
   try {
     final uri = Uri.parse(raw);
     if (uri.host.isEmpty) return null;
-    return validatePublicCatalogUri(uri, 'cover');
+    return validatePublicCatalogUri(
+      uri.scheme == 'http' ? uri.replace(scheme: 'https') : uri,
+      'cover',
+    );
   } on FormatException {
     return null;
   }

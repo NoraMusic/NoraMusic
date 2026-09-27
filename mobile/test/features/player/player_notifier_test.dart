@@ -7,11 +7,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_page.dart';
+import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
+import 'package:noramusic/features/player/presentation/player_sheets.dart';
 
 import '../../support/catalog_test_doubles.dart';
 
@@ -76,9 +83,13 @@ void main() {
   late PlayerNotifier notifier;
   late AppLogger logger;
   late List<String> logs;
+  late PlayerLyricsLoader lyricsLoader;
+  late PlayerCommentsLoader commentsLoader;
   final track = fakeTrack(remoteSongId: '123');
 
   setUp(() {
+    lyricsLoader = (_, _) async => null;
+    commentsLoader = (_, _, _) async => null;
     logs = [];
     logger = AppLogger(write: logs.add);
     playback = _Playback();
@@ -89,6 +100,14 @@ void main() {
       overrides: [
         audioPlaybackServiceProvider.overrideWithValue(playback),
         appLoggerProvider.overrideWithValue(logger),
+        playerLyricsLoaderProvider.overrideWith(
+          (ref) =>
+              (track, scope) => lyricsLoader(track, scope),
+        ),
+        playerCommentsLoaderProvider.overrideWith(
+          (ref) =>
+              (track, scope, sort) => commentsLoader(track, scope, sort),
+        ),
       ],
     );
     container.listen(playerProvider, (_, _) {});
@@ -124,6 +143,126 @@ void main() {
     expect(logger.debugEntries.value.single, contains('SourceException'));
     expect(logs.join(), isNot(contains('private script details')));
   });
+
+  test(
+    'catalog enqueue and play-next share the displayed ordered queue',
+    () async {
+      final second = fakeTrack(remoteSongId: '2');
+      final third = fakeTrack(remoteSongId: '3');
+      await notifier.playCatalogTrack(track);
+      notifier.enqueueCatalogTrack(second);
+      notifier.enqueueCatalogTrack(third);
+      notifier.enqueueCatalogTrack(second);
+      notifier.playCatalogNext(third);
+      expect(container.read(playerProvider).queue.map((item) => item.id), [
+        '${track.key}',
+        '${third.key}',
+        '${second.key}',
+      ]);
+      notifier.next();
+      await _flush();
+      expect(playback.tracks.last.key, third.key);
+      expect(container.read(playerProvider).queue, hasLength(3));
+      notifier.prev();
+      await _flush();
+      expect(playback.tracks.last.key, track.key);
+    },
+  );
+
+  test('completion advances once and preserves all later tracks', () async {
+    final second = fakeTrack(remoteSongId: '2');
+    final third = fakeTrack(remoteSongId: '3');
+    await notifier.playCatalogTrack(track);
+    notifier.enqueueCatalogTrack(second);
+    notifier.enqueueCatalogTrack(third);
+    final pending = Completer<void>();
+    playback.respond = (_) => pending.future;
+    playback.emit(
+      PlaybackState(processingState: AudioProcessingState.completed),
+    );
+    playback.emit(
+      PlaybackState(processingState: AudioProcessingState.completed),
+    );
+    await _flush();
+    expect(playback.tracks.map((item) => item.key), [track.key, second.key]);
+    expect(container.read(playerProvider).queue, hasLength(3));
+    playback.emit(
+      PlaybackState(processingState: AudioProcessingState.ready, playing: true),
+    );
+    pending.complete();
+    await _flush();
+    playback.respond = (_) async => playback.emit(
+      PlaybackState(processingState: AudioProcessingState.ready, playing: true),
+    );
+    playback.emit(
+      PlaybackState(processingState: AudioProcessingState.completed),
+    );
+    await _flush();
+    expect(playback.tracks.last.key, third.key);
+  });
+
+  test(
+    'retry, remove, and clear do not silently lose pending catalog tracks',
+    () async {
+      final second = fakeTrack(remoteSongId: '2');
+      final third = fakeTrack(remoteSongId: '3');
+      playback.respond = (_) async => throw _noSource;
+      await notifier.playCatalogTrack(track);
+      notifier.enqueueCatalogTrack(second);
+      notifier.enqueueCatalogTrack(third);
+      notifier.resume();
+      await _flush();
+      expect(container.read(playerProvider).queue, hasLength(3));
+      notifier.removeFromQueue('${third.key}');
+      expect(
+        container
+            .read(playerProvider)
+            .catalogTracks
+            .containsKey('${third.key}'),
+        isFalse,
+      );
+      notifier.clearQueueKeepingCurrent();
+      expect(container.read(playerProvider).queue.single.id, '${track.key}');
+      notifier.removeFromQueue('${track.key}');
+      await _flush();
+      expect(container.read(playerProvider).currentTrack, isNull);
+      expect(container.read(playerProvider).catalogTrack, isNull);
+      expect(container.read(playerProvider).queue, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'actual queue panel renders catalog additions and plays selection',
+    (tester) async {
+      final second = fakeTrack(remoteSongId: '2', title: 'Queue second');
+      final third = fakeTrack(remoteSongId: '3', title: 'Queue next');
+      await notifier.playCatalogTrack(track);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: NoraTheme.dark,
+            home: const Scaffold(body: QueuePanel()),
+          ),
+        ),
+      );
+      notifier.enqueueCatalogTrack(second);
+      notifier.playCatalogNext(third);
+      await tester.pump();
+      expect(find.text('Queue second'), findsOneWidget);
+      expect(find.text('Queue next'), findsOneWidget);
+      expect(find.text('(3)'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Queue next')).dy,
+        lessThan(tester.getTopLeft(find.text('Queue second')).dy),
+      );
+      await tester.tap(find.text('Queue second'));
+      await tester.pump();
+      expect(playback.tracks.last.key, second.key);
+      expect(container.read(playerProvider).queue, hasLength(3));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('catalog favorite appears in library and opens real playback', (
     tester,
@@ -257,4 +396,190 @@ void main() {
       expect(container.read(playerProvider).isPlaying, isFalse);
     },
   );
+
+  LyricsDocument lyricsFor(Track value) => LyricsDocument(
+    trackKey: value.key,
+    lines: [
+      LyricLine(
+        start: Duration.zero,
+        text: 'Real line ${value.key.remoteSongId}',
+      ),
+      LyricLine(start: const Duration(seconds: 2), text: 'Second real line'),
+    ],
+    fetchedAt: testNow,
+  );
+
+  CommentsDocument commentsFor(Track value, CommentSort sort) =>
+      CommentsDocument(
+        trackKey: value.key,
+        items: [
+          CommentItem(
+            id: '${sort.name}-comment',
+            userName: 'Synthetic user',
+            text: '${sort.name} real comment',
+            time: '',
+          ),
+        ],
+        total: 52,
+        sort: sort,
+        fetchedAt: testNow,
+      );
+
+  test(
+    'changing tracks cancels both metadata requests and drops old results',
+    () async {
+      final oldLyrics = Completer<LyricsDocument?>();
+      final oldComments = Completer<CommentsDocument?>();
+      late RequestScope lyricScope;
+      late RequestScope commentScope;
+      lyricsLoader = (_, scope) {
+        lyricScope = scope;
+        return oldLyrics.future;
+      };
+      commentsLoader = (_, scope, _) {
+        commentScope = scope;
+        return oldComments.future;
+      };
+      await notifier.playCatalogTrack(track);
+      expect(container.read(playerProvider).lyricsLoading, isTrue);
+      expect(container.read(playerProvider).commentsLoading, isTrue);
+
+      final next = fakeTrack(remoteSongId: '456');
+      lyricsLoader = (value, _) async => lyricsFor(value);
+      commentsLoader = (value, _, sort) async => commentsFor(value, sort);
+      await notifier.playCatalogTrack(next);
+      await _flush();
+      expect(lyricScope.cancellation.isCancelled, isTrue);
+      expect(commentScope.cancellation.isCancelled, isTrue);
+
+      oldLyrics.complete(lyricsFor(track));
+      oldComments.complete(commentsFor(track, CommentSort.hot));
+      await _flush();
+      expect(container.read(playerProvider).lyrics!.trackKey, next.key);
+      expect(container.read(playerProvider).comments!.trackKey, next.key);
+    },
+  );
+
+  test('metadata retry bypasses cache without restarting playback', () async {
+    lyricsLoader = (_, _) async => throw StateError('unavailable');
+    commentsLoader = (_, _, _) async => throw StateError('unavailable');
+    await notifier.playCatalogTrack(track);
+    await _flush();
+    expect(container.read(playerProvider).lyricsError, isNotNull);
+    expect(container.read(playerProvider).commentsError, isNotNull);
+
+    final pending = Completer<LyricsDocument?>();
+    var calls = 0;
+    lyricsLoader = (_, scope) {
+      calls++;
+      expect(scope.forceRefresh, isTrue);
+      return pending.future;
+    };
+    commentsLoader = (value, scope, sort) async {
+      expect(scope.forceRefresh, isTrue);
+      return commentsFor(value, sort);
+    };
+    final retry = notifier.retryLyrics();
+    await notifier.retryLyrics();
+    expect(calls, 1);
+    expect(container.read(playerProvider).lyricsError, isNull);
+    pending.complete(lyricsFor(track));
+    await retry;
+    await notifier.loadComments(forceRefresh: true);
+    expect(container.read(playerProvider).lyrics!.lines, hasLength(2));
+    expect(container.read(playerProvider).comments!.items, hasLength(1));
+    expect(container.read(playerProvider).lyricsError, isNull);
+    expect(container.read(playerProvider).commentsError, isNull);
+    expect(playback.tracks, hasLength(1));
+  });
+
+  test(
+    'changing comment sort cancels hot request and ignores its late data',
+    () async {
+      final hot = Completer<CommentsDocument?>();
+      late RequestScope oldScope;
+      commentsLoader = (value, scope, sort) {
+        if (sort == CommentSort.hot) {
+          oldScope = scope;
+          return hot.future;
+        }
+        return Future.value(commentsFor(value, sort));
+      };
+      await notifier.playCatalogTrack(track);
+      await notifier.loadComments(sort: CommentSort.newest);
+      hot.complete(commentsFor(track, CommentSort.hot));
+      await _flush();
+      final state = container.read(playerProvider);
+      expect(oldScope.cancellation.isCancelled, isTrue);
+      expect(state.commentsSort, CommentSort.newest);
+      expect(state.comments!.items.single.text, 'newest real comment');
+      expect(state.commentsLoading, isFalse);
+    },
+  );
+
+  testWidgets(
+    'both lyric pages show loaded real lines instead of empty state',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      lyricsLoader = (value, _) async => lyricsFor(value);
+      await notifier.playCatalogTrack(track);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: NoraTheme.dark, home: const PlayerPage()),
+        ),
+      );
+      await tester.tap(find.byType(CoverImage));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Real line 123'), findsOneWidget);
+      expect(find.text('Second real line'), findsOneWidget);
+      expect(find.text('暂无歌词'), findsNothing);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: NoraTheme.dark,
+            home: const PlayerLyricsPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Real line 123'), findsOneWidget);
+      expect(find.text('暂无歌词'), findsNothing);
+    },
+  );
+
+  testWidgets('open comment sheet reacts to completion and newest selection', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final pending = Completer<CommentsDocument?>();
+    commentsLoader = (_, _, _) => pending.future;
+    await notifier.playCatalogTrack(track);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: NoraTheme.dark, home: const PlayerPage()),
+      ),
+    );
+    await tester.tap(find.text('评论'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    pending.complete(commentsFor(track, CommentSort.hot));
+    await tester.pump();
+    expect(find.text('hot real comment'), findsOneWidget);
+    expect(find.text('暂无评论'), findsNothing);
+    expect(find.text('共 52 条'), findsOneWidget);
+
+    commentsLoader = (value, _, sort) async => commentsFor(value, sort);
+    await tester.tap(find.text('最新'));
+    await tester.pump();
+    expect(find.text('newest real comment'), findsOneWidget);
+    expect(find.text('hot real comment'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -284,6 +284,11 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
   @override
   List<LyricLine> mapLyrics(KwCatalogResponse response) {
     final root = _root(response);
+    if (root.containsKey('lrc')) {
+      final text = root['lrc'];
+      if (text is! String) throw schema();
+      return _lrcLines(text);
+    }
     final data = root['data'];
     if (data is! Map<String, dynamic>) throw schema();
     final raw = data['lrclist'];
@@ -309,10 +314,14 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
   }
 
   @override
-  KwCommentsMapping mapComments(KwCatalogResponse response) {
+  KwCommentsMapping mapComments(
+    KwCatalogResponse response, {
+    CommentSort sort = CommentSort.hot,
+  }) {
     final root = _root(response);
     if ('${root['code']}' != '200') throw schema();
-    final raw = root['comments'] ?? root['hot_comments'] ?? const [];
+    // Both arrays can be present, with the unrequested sort left empty.
+    final raw = root[sort == CommentSort.hot ? 'hot_comments' : 'comments'];
     if (raw is! List) throw schema();
     final items = <CommentItem>[];
     for (final value in raw) {
@@ -337,10 +346,44 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
         ),
       );
     }
+    if (raw.isNotEmpty && items.isEmpty) throw schema();
     final total = _count(
       root['comments_counts'] ?? root['hot_comments_counts'] ?? items.length,
     );
     return KwCommentsMapping(items: items, total: total);
+  }
+
+  List<LyricLine> _lrcLines(String text) {
+    final timestamp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
+    final wordTiming = RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>');
+    final offsetMatch = RegExp(r'\[offset:([+-]?\d+)\]').firstMatch(text);
+    final offset = int.tryParse(offsetMatch?.group(1) ?? '') ?? 0;
+    final lines = <LyricLine>[];
+    for (final row in text.split(RegExp(r'\r?\n'))) {
+      final times = timestamp.allMatches(row).toList();
+      if (times.isEmpty || times.first.start != 0) continue;
+      final content = kwText(
+        row.substring(times.last.end).replaceAll(wordTiming, ''),
+      );
+      if (content.isEmpty) continue;
+      for (final time in times) {
+        final seconds = int.parse(time[2]!);
+        if (seconds >= 60) throw schema();
+        final milliseconds =
+            (int.parse(time[1]!) * 60 + seconds) * 1000 +
+            int.parse((time[3] ?? '').padRight(3, '0')) +
+            offset;
+        lines.add(
+          LyricLine(
+            start: Duration(milliseconds: milliseconds < 0 ? 0 : milliseconds),
+            text: content,
+          ),
+        );
+      }
+    }
+    if (text.trim().isNotEmpty && lines.isEmpty) throw schema();
+    lines.sort((a, b) => a.start.compareTo(b.start));
+    return lines;
   }
 
   List<CommentReply> _replies(Object? raw) {

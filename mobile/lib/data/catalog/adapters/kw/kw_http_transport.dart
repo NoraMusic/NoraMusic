@@ -1,7 +1,9 @@
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_mapper.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_json.dart';
+import 'package:noramusic/data/catalog/adapters/kw/kw_lyric_decoder.dart';
 import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
@@ -27,6 +29,7 @@ final class KwHttpTransport implements KwCatalogTransport {
     'kbangserver.kuwo.cn',
     'artistpicserver.kuwo.cn',
     'm.kuwo.cn',
+    'mlyric.kuwo.cn',
     'ncomment.kuwo.cn',
   };
   static const headers = {
@@ -50,11 +53,7 @@ final class KwHttpTransport implements KwCatalogTransport {
         '/api/www/music/musicInfo',
         query,
       ),
-      KwCatalogEndpoint.lyrics => Uri.https(
-        'm.kuwo.cn',
-        '/newh5/singles/songinfoandlrc',
-        query,
-      ),
+      KwCatalogEndpoint.lyrics => Uri.https('mlyric.kuwo.cn', '/mobi.s', query),
       KwCatalogEndpoint.comments || KwCatalogEndpoint.hotComments => Uri.https(
         'ncomment.kuwo.cn',
         '/com.s',
@@ -108,7 +107,12 @@ final class KwHttpTransport implements KwCatalogTransport {
       case KwCatalogEndpoint.lyrics:
         mapper.mapLyrics(response);
       case KwCatalogEndpoint.comments || KwCatalogEndpoint.hotComments:
-        mapper.mapComments(response);
+        mapper.mapComments(
+          response,
+          sort: request.endpoint == KwCatalogEndpoint.hotComments
+              ? CommentSort.hot
+              : CommentSort.newest,
+        );
     }
   }
 
@@ -138,6 +142,9 @@ final class KwHttpTransport implements KwCatalogTransport {
           scope: sharedScope,
           attempts: attempts,
           headers: {...headers, ...conditional},
+          decodeBody: request.endpoint == KwCatalogEndpoint.lyrics
+              ? decodeKwLyricBody
+              : null,
         ),
       );
       return _response(snapshot);

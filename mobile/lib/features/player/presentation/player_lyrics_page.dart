@@ -6,6 +6,7 @@ import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 class PlayerLyricsPage extends ConsumerStatefulWidget {
@@ -128,26 +129,18 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                           );
                         }
                         if (state.lyricsError != null) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 80),
-                            child: Center(
-                              child: Text(
-                                state.lyricsError!,
-                                style: TextStyle(color: ext.textSecondary),
-                              ),
-                            ),
+                          return PlayerLyricsStatus(
+                            message: state.lyricsError!,
+                            onRetry: () =>
+                                ref.read(playerProvider.notifier).retryLyrics(),
                           );
                         }
                         if (catalogTrack != null &&
                             (lyrics == null || lyrics.lines.isEmpty)) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 80),
-                            child: Center(
-                              child: Text(
-                                '暂无歌词',
-                                style: TextStyle(color: ext.textSecondary),
-                              ),
-                            ),
+                          return PlayerLyricsStatus(
+                            message: '暂无歌词',
+                            onRetry: () =>
+                                ref.read(playerProvider.notifier).retryLyrics(),
                           );
                         }
                         final cur = i == currentIndex;

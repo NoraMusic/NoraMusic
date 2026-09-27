@@ -369,7 +369,13 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
         requestedPage: 1,
         providerPage: 1,
         requestedSize: 1,
-        queryParameters: {'musicId': track.key.remoteSongId},
+        queryParameters: {
+          'f': 'web',
+          'type': 'lyric',
+          'lrcx': '1',
+          'rid': track.key.remoteSongId,
+          'encode': 'utf8',
+        },
       ),
       scope,
     );
@@ -415,7 +421,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       ),
       scope,
     );
-    final mapped = mapper.mapComments(response);
+    final mapped = mapper.mapComments(response, sort: sort);
     return CommentsDocument(
       trackKey: track.key,
       items: mapped.items,

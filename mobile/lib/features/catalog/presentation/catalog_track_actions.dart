@@ -1,0 +1,207 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
+
+Future<void> showCatalogTrackActions(BuildContext context, Track track) {
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Theme.of(context).brightness == Brightness.dark
+        ? NoraColors.bgGradientDark.last
+        : NoraColors.surfaceLight,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (_) => CatalogTrackActions(track: track),
+  );
+}
+
+class CatalogTrackActions extends ConsumerWidget {
+  const CatalogTrackActions({super.key, required this.track});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 18, 28, 22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: ext.textSecondary.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text(
+              '${track.title} - ${track.artists.map((artist) => artist.name).join(' / ')}',
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: ext.textPrimary,
+                fontSize: 23,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 26),
+            _Action(
+              icon: Icons.more_horiz,
+              title: '加入歌单',
+              reason: '选择一个本地歌单保存',
+              onTap: () => _choosePlaylist(context, ref),
+            ),
+            _Action(
+              icon: Icons.play_arrow_outlined,
+              title: '下一首播放',
+              reason: '插入当前播放歌曲之后',
+              onTap: () {
+                ref.read(playerProvider.notifier).playCatalogNext(track);
+                Navigator.of(context).pop();
+              },
+            ),
+            _Action(
+              icon: Icons.playlist_add,
+              title: '加入队列',
+              reason: '追加到播放队列末尾',
+              onTap: () {
+                ref.read(playerProvider.notifier).enqueueCatalogTrack(track);
+                Navigator.of(context).pop();
+              },
+            ),
+            _Action(
+              icon: Icons.download_outlined,
+              title: '下载',
+              reason: '创建用户下载任务',
+              onTap: () {
+                final created = ref
+                    .read(libraryProvider.notifier)
+                    .createDownloadTask(track);
+                Navigator.of(context).pop();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _choosePlaylist(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(libraryProvider.notifier);
+    final selected = await showDialog<LibraryPlaylist>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('加入歌单'),
+        content: notifier.playlists.isEmpty
+            ? const Text('还没有本地歌单，请先创建一个。')
+            : SizedBox(
+                width: double.maxFinite,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final playlist in notifier.playlists)
+                      ListTile(
+                        title: Text(playlist.title),
+                        subtitle: Text('${playlist.tracks.length} 首'),
+                        onTap: () => Navigator.pop(dialogContext, playlist),
+                      ),
+                  ],
+                ),
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(notifier.playlists.isEmpty ? '知道了' : '取消'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || selected == null) return;
+    final added = notifier.addTrack(selected.id, track);
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(added ? '已加入「${selected.title}」' : '歌曲已在歌单中')),
+    );
+  }
+}
+
+class _Action extends StatelessWidget {
+  const _Action({
+    required this.icon,
+    required this.title,
+    required this.reason,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String reason;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Semantics(
+      button: true,
+      label: '$title，$reason',
+      child: Tooltip(
+        message: reason,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            height: 76,
+            child: Row(
+              children: [
+                Icon(icon, size: 26, color: ext.textSecondary),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w500,
+                          color: ext.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        reason,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: ext.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -21,11 +21,18 @@ void showCommentsSheet(BuildContext context, MockTrack track) {
       builder: (context, ref, _) {
         final state = ref.watch(playerProvider);
         return _CommentsBody(
-          track: track,
+          key: ValueKey(state.currentTrack?.id ?? track.id),
+          track: state.currentTrack ?? track,
           comments: state.comments,
           remote: state.catalogTrack != null,
           loading: state.commentsLoading,
           error: state.commentsError,
+          sort: state.commentsSort,
+          onSort: (sort) =>
+              ref.read(playerProvider.notifier).loadComments(sort: sort),
+          onRetry: () => ref
+              .read(playerProvider.notifier)
+              .loadComments(forceRefresh: true),
         );
       },
     ),
@@ -34,11 +41,15 @@ void showCommentsSheet(BuildContext context, MockTrack track) {
 
 class _CommentsBody extends StatefulWidget {
   const _CommentsBody({
+    super.key,
     required this.track,
     this.comments,
     this.remote = false,
     this.loading = false,
     this.error,
+    required this.sort,
+    required this.onSort,
+    required this.onRetry,
   });
 
   final MockTrack track;
@@ -46,6 +57,9 @@ class _CommentsBody extends StatefulWidget {
   final bool remote;
   final bool loading;
   final String? error;
+  final CommentSort sort;
+  final ValueChanged<CommentSort> onSort;
+  final VoidCallback onRetry;
 
   @override
   State<_CommentsBody> createState() => _CommentsBodyState();
@@ -74,9 +88,9 @@ class _CommentsBodyState extends State<_CommentsBody> {
               ),
           ]
         : List<MockComment>.of(MockDiscoverData.comments);
-    if (_tab == 'hot') {
+    if (!widget.remote && _tab == 'hot') {
       list.sort((a, b) => b.likes.compareTo(a.likes));
-    } else {
+    } else if (!widget.remote) {
       final rev = list.reversed.toList();
       list
         ..clear()
@@ -103,6 +117,28 @@ class _CommentsBodyState extends State<_CommentsBody> {
             style: TextStyle(fontSize: 13, color: ext.textSecondary),
           ),
         ),
+        if (widget.remote)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Row(
+              children: [
+                _tabChip('热门', 'hot'),
+                const SizedBox(width: 10),
+                _tabChip('最新', 'new'),
+                const Spacer(),
+                if (widget.comments != null)
+                  Text(
+                    '共 ${widget.comments!.total} 条',
+                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  ),
+                IconButton(
+                  tooltip: '刷新评论',
+                  onPressed: widget.loading ? null : widget.onRetry,
+                  icon: const Icon(Icons.refresh, size: 18),
+                ),
+              ],
+            ),
+          ),
         if (widget.loading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 56),
@@ -112,9 +148,18 @@ class _CommentsBodyState extends State<_CommentsBody> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 56),
             child: Center(
-              child: Text(
-                widget.error!,
-                style: TextStyle(color: ext.textSecondary),
+              child: Column(
+                children: [
+                  Text(
+                    widget.error!,
+                    style: TextStyle(color: ext.textSecondary),
+                  ),
+                  TextButton.icon(
+                    onPressed: widget.onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('重试'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -127,25 +172,6 @@ class _CommentsBodyState extends State<_CommentsBody> {
               ),
             )
           else ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      _tabChip('热门', 'hot'),
-                      const SizedBox(width: 10),
-                      _tabChip('最新', 'new'),
-                    ],
-                  ),
-                  Text(
-                    '${list.length} 条',
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
-                  ),
-                ],
-              ),
-            ),
             for (var i = 0; i < list.length; i++)
               _commentRow(list[i], i, i == list.length - 1),
           ],
@@ -178,9 +204,18 @@ class _CommentsBodyState extends State<_CommentsBody> {
 
   Widget _tabChip(String label, String tab) {
     final ext = NoraThemeExtension.of(context);
-    final active = _tab == tab;
+    final active = widget.remote
+        ? widget.sort == (tab == 'hot' ? CommentSort.hot : CommentSort.newest)
+        : _tab == tab;
     return GestureDetector(
-      onTap: () => setState(() => _tab = tab),
+      onTap: () {
+        if (active) return;
+        if (widget.remote) {
+          widget.onSort(tab == 'hot' ? CommentSort.hot : CommentSort.newest);
+        } else {
+          setState(() => _tab = tab);
+        }
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
         decoration: BoxDecoration(
@@ -202,11 +237,12 @@ class _CommentsBodyState extends State<_CommentsBody> {
 
   Widget _commentRow(MockComment cmt, int i, bool last) {
     final ext = NoraThemeExtension.of(context);
-    final liked = _liked.contains(cmt.user);
+    final commentId = widget.remote ? widget.comments!.items[i].id : cmt.user;
+    final liked = !widget.remote && _liked.contains(commentId);
     final col =
         MockDiscoverData.commentAvatarGradients[i %
             MockDiscoverData.commentAvatarGradients.length];
-    final showReplies = _repliesOpen.contains(cmt.user);
+    final showReplies = _repliesOpen.contains(commentId);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
@@ -268,9 +304,13 @@ class _CommentsBodyState extends State<_CommentsBody> {
                       ),
                     ),
                     GestureDetector(
-                      onTap: () => setState(() {
-                        liked ? _liked.remove(cmt.user) : _liked.add(cmt.user);
-                      }),
+                      onTap: widget.remote
+                          ? null
+                          : () => setState(() {
+                              liked
+                                  ? _liked.remove(commentId)
+                                  : _liked.add(commentId);
+                            }),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Text(
@@ -299,8 +339,8 @@ class _CommentsBodyState extends State<_CommentsBody> {
                   GestureDetector(
                     onTap: () => setState(() {
                       showReplies
-                          ? _repliesOpen.remove(cmt.user)
-                          : _repliesOpen.add(cmt.user);
+                          ? _repliesOpen.remove(commentId)
+                          : _repliesOpen.add(commentId);
                     }),
                     child: Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -592,6 +632,7 @@ class QueuePanel extends ConsumerWidget {
           _QueueRow(
             index: i,
             track: queue[i],
+            cover: state.catalogTracks[queue[i].id]?.coverUrl,
             isCurrent: state.currentTrack?.id == queue[i].id,
             playing: state.isPlaying,
             onTap: () {
@@ -678,6 +719,7 @@ class _QueueRow extends StatelessWidget {
     required this.playing,
     required this.onTap,
     required this.onRemove,
+    this.cover,
   });
 
   final int index;
@@ -686,6 +728,7 @@ class _QueueRow extends StatelessWidget {
   final bool playing;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final Uri? cover;
 
   @override
   Widget build(BuildContext context) {
@@ -717,6 +760,7 @@ class _QueueRow extends StatelessWidget {
             CoverImage(
               semanticLabel: '${track.title} 封面',
               size: 44,
+              image: cover == null ? null : NetworkImage(cover.toString()),
               gradientColors: track.coverGradient,
               title: track.title,
             ),

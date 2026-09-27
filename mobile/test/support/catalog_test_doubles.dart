@@ -362,6 +362,8 @@ final class StubKwMapper implements KwCatalogMapper {
   List<LyricLine> mapLyrics(KwCatalogResponse response) => const [];
 
   @override
-  KwCommentsMapping mapComments(KwCatalogResponse response) =>
-      const KwCommentsMapping(items: [], total: 0);
+  KwCommentsMapping mapComments(
+    KwCatalogResponse response, {
+    CommentSort sort = CommentSort.hot,
+  }) => const KwCommentsMapping(items: [], total: 0);
 }

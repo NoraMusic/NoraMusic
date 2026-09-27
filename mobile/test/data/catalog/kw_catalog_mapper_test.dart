@@ -3,6 +3,7 @@ import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_mapper.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_json.dart';
 import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/track.dart';
 
 Map<String, dynamic> song({String id = '123'}) => {
@@ -171,6 +172,81 @@ void main() {
           ErrorCodes.accessRestricted,
         ),
       ),
+    );
+  });
+
+  test('timed lyrics preserve real text, repeated tags and milliseconds', () {
+    final lines = mapper.mapLyrics(
+      response({
+        'lrc':
+            '[ti:Synthetic]\n[offset:-100]\n'
+            '[00:12.25]<1,2>Later &amp; line\n'
+            '[00:01.000][00:03.5]Repeated line\n',
+      }),
+    );
+    expect(lines.map((line) => line.start.inMilliseconds), [900, 3400, 12150]);
+    expect(lines.map((line) => line.text), [
+      'Repeated line',
+      'Repeated line',
+      'Later & line',
+    ]);
+    expect(mapper.mapLyrics(response({'lrc': ''})), isEmpty);
+    expect(
+      () => mapper.mapLyrics(response({'lrc': '<html>blocked</html>'})),
+      schemaError,
+    );
+  });
+
+  test('hot comments are selected even with a present empty normal array', () {
+    final body = response({
+      'code': '200',
+      'comments': [],
+      'comments_counts': 300,
+      'hot_comments_counts': 1,
+      'hot_comments': [
+        {
+          'id': 'synthetic-hot',
+          'msg': 'Hot test comment',
+          'u_name': 'Test user',
+          'like_num': '12',
+          'time': '1700000000',
+          'child_comments': [
+            {'id': 'reply', 'msg': 'Reply text', 'u_name': 'Reply user'},
+          ],
+        },
+      ],
+    });
+    final hot = mapper.mapComments(body, sort: CommentSort.hot);
+    expect(hot.items.single.text, 'Hot test comment');
+    expect(hot.items.single.likes, 12);
+    expect(hot.items.single.replies.single.text, 'Reply text');
+    expect(hot.total, 300);
+    expect(mapper.mapComments(body, sort: CommentSort.newest).items, isEmpty);
+  });
+
+  test('newest comments do not silently substitute hot data', () {
+    final body = response({
+      'code': 200,
+      'comments': [
+        {'id': 'new', 'msg': 'Newest test comment', 'u_name': 'New user'},
+      ],
+      'hot_comments': [],
+      'comments_counts': '3',
+    });
+    expect(
+      mapper.mapComments(body, sort: CommentSort.newest).items.single.id,
+      'new',
+    );
+    expect(mapper.mapComments(body, sort: CommentSort.hot).items, isEmpty);
+    expect(() => mapper.mapComments(response({'code': '200'})), schemaError);
+    expect(
+      () => mapper.mapComments(
+        response({
+          'code': 200,
+          'hot_comments': [{}],
+        }),
+      ),
+      schemaError,
     );
   });
 }

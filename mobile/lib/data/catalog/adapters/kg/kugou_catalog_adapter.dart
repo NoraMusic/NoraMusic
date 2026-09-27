@@ -1,10 +1,16 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_metadata.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -27,6 +33,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     {'id': '31308', 'name': '华语新歌榜'},
   ];
   static const hosts = {
+    'lyrics.kugou.com',
+    'm.comment.service.kugou.com',
     'songsearch.kugou.com',
     'm.kugou.com',
     'www.kugou.com',
@@ -41,6 +49,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     recommendedPlaylists: true,
     playlistTracks: true,
     charts: true,
+    lyrics: true,
+    comments: true,
   );
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
@@ -429,6 +439,166 @@ final class KugouCatalogAdapter extends CatalogStrategy {
         {'name': object(a)['author_name'], 'id': object(a)['author_id']},
     ],
   });
+
+  String _hashFrom(Track track) {
+    final payload = track.providerPayload?.musicInfo['meta'];
+    final value = payload is Map<String, dynamic> ? payload['hash'] : null;
+    final hash = text(value).isEmpty ? track.key.remoteSongId : text(value);
+    final normalized = hash.toUpperCase();
+    if (!RegExp(r'^[A-F0-9]{32}$').hasMatch(normalized)) schema();
+    return normalized;
+  }
+
+  @override
+  Future<LyricsDocument?> getLyrics(
+    Track track, {
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final hash = _hashFrom(track);
+    final search = await transport.get(
+      Uri.https('lyrics.kugou.com', '/search', {
+        'ver': '1',
+        'man': 'yes',
+        'client': 'pc',
+        'keyword':
+            '${track.title} ${track.artists.map((a) => a.name).join(' ')}',
+        'hash': hash,
+        'timelength': '${track.duration?.inMilliseconds ?? 0}',
+        'lrctxt': '1',
+      }),
+      scope: scope,
+      resource: 'lyricsSearch',
+      validate: (value) {
+        final root = object(value);
+        if (text(root['errcode']) != '200') schema();
+        array(root['candidates']);
+      },
+    );
+    final candidates = array(object(search.value)['candidates']);
+    if (candidates.isEmpty) return null;
+    final candidate = object(candidates.first);
+    final id = requiredText(candidate['id']);
+    final accessKey = requiredText(candidate['accesskey']);
+    final download = await transport.get(
+      Uri.https('lyrics.kugou.com', '/download', {
+        'ver': '1',
+        'client': 'pc',
+        'id': id,
+        'accesskey': accessKey,
+        // LRC is plain base64 text and avoids requiring a native KRC decoder.
+        'fmt': 'lrc',
+        'charset': 'utf8',
+      }),
+      scope: scope,
+      resource: 'lyrics',
+      validate: (value) {
+        final root = object(value);
+        if (text(root['error_code']) != '0') schema();
+        requiredText(root['content']);
+      },
+    );
+    final encoded = requiredText(object(download.value)['content']);
+    final lyric = utf8.decode(base64Decode(encoded), allowMalformed: true);
+    return CatalogLyrics.document(
+      track: track,
+      source: code,
+      fetchedAt: download.fetchedAt,
+      primary: lyric,
+    );
+  }
+
+  String _commentSignature(Map<String, String> params) {
+    final raw = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+    final sorted = raw.split('&')..sort();
+    final value =
+        'OIlwieks28dk2k092lksi2UIkp${sorted.join()}OIlwieks28dk2k092lksi2UIkp';
+    return md5.convert(utf8.encode(value)).toString();
+  }
+
+  List<CommentItem> _comments(Object? value) {
+    final rows = array(object(value)['list']);
+    return [
+      for (final raw in rows)
+        () {
+          final row = object(raw);
+          final nested = text(row['pcontent']);
+          final reply = nested.isEmpty
+              ? const <CommentReply>[]
+              : [
+                  CommentReply(
+                    id: requiredText(row['id']),
+                    userName: text(row['user_name']),
+                    text: nested,
+                    time: text(row['addtime']),
+                    likes: count(object(row['like'])['likenum']),
+                  ),
+                ];
+          return CommentItem(
+            id: requiredText(row['id']),
+            userName: nested.isEmpty
+                ? text(row['user_name'])
+                : text(row['puser']),
+            text: nested.isEmpty ? text(row['content']) : nested,
+            time: text(row['addtime']),
+            likes: count(object(row['like'])['likenum']),
+            replies: reply,
+          );
+        }(),
+    ];
+  }
+
+  @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final hash = _hashFrom(track);
+    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    final params = <String, String>{
+      'dfid': '0',
+      'mid': '16249512204336365674023395779019',
+      'clienttime': timestamp,
+      'uuid': '0',
+      'extdata': hash,
+      'appid': '1005',
+      'code': 'fc4be23b4e972707f36b8a828a93ba8a',
+      'schash': hash,
+      'clientver': '11409',
+      'p': '1',
+      'clienttoken': '',
+      'pagesize': '20',
+      'ver': '10',
+      'kugouid': '0',
+    };
+    final endpoint = sort == CommentSort.hot ? 'topliked' : 'newest';
+    final response = await transport.get(
+      Uri.http('m.comment.service.kugou.com', '/r/v1/rank/$endpoint', {
+        ...params,
+        'signature': _commentSignature(params),
+      }),
+      scope: scope,
+      resource: 'comments-${sort.name}',
+      validate: (value) {
+        final root = object(value);
+        if (text(root['err_code']) != '0') schema();
+        count(root['count']);
+        array(root['list']);
+      },
+    );
+    final root = object(response.value);
+    final items = _comments(root);
+    return CatalogComments.document(
+      track: track,
+      source: code,
+      sort: sort,
+      fetchedAt: response.fetchedAt,
+      items: items,
+      total: count(root['count']),
+    );
+  }
 
   Future<CatalogPage<Track>> _chartTracks(
     CatalogEntityKey key,

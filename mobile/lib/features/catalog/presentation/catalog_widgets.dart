@@ -7,7 +7,6 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/track_row.dart';
@@ -16,6 +15,7 @@ import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/network/pigeon_request_scheduler.dart';
@@ -696,46 +696,7 @@ class CatalogTrackRow extends ConsumerWidget {
           ? null
           : catalogCover(coverUrl, track.key.sourceCode),
       onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
-      onMore: () =>
-          showNoraSheet(context, title: '歌曲信息', child: _TrackInfo(track)),
-    );
-  }
-}
-
-class _TrackInfo extends ConsumerWidget {
-  const _TrackInfo(this.track);
-  final Track track;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detail = ref.watch(catalogTrackProvider(track.key));
-    final current = detail.asData?.value ?? track;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(current.title, style: Theme.of(context).textTheme.titleLarge),
-        Text(current.artists.map((a) => a.name).join(' / ')),
-        if (current.album != null) Text(current.album!.title),
-        Text('${current.sourceLabel} · ${current.key.remoteSongId}'),
-        if (detail.isLoading) const LoadingState(label: '获取详情', height: 90),
-        if (detail.hasError) ...[
-          Text(catalogError(detail.error!).message),
-          if (catalogError(detail.error!).retryable)
-            TextButton.icon(
-              onPressed: () => ref.invalidate(catalogTrackProvider(track.key)),
-              icon: const Icon(Icons.refresh),
-              label: const Text('重试'),
-            ),
-        ],
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () {
-            ref.read(playerProvider.notifier).playCatalogTrack(current);
-            Navigator.of(context).pop();
-          },
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('播放'),
-        ),
-      ],
+      onMore: () => showCatalogTrackActions(context, track),
     );
   }
 }

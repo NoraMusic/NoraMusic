@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/app/theme_mode_controller.dart';
-import 'package:noramusic/core/debug/debug_overlay.dart';
-import 'package:noramusic/core/logging/app_error_reporting.dart';
+import 'package:noramusic/core/debug/logarte_debug.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/routing/app_router.dart';
@@ -17,10 +16,12 @@ class NoraMusicApp extends StatefulWidget {
     super.key,
     required this.createContainer,
     this.onStartupError,
+    this.enableDebugConsole = false,
   });
 
   final AppContainerFactory createContainer;
   final void Function(Object error, StackTrace stack)? onStartupError;
+  final bool enableDebugConsole;
 
   @override
   State<NoraMusicApp> createState() => _NoraMusicAppState();
@@ -75,16 +76,19 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
     }
     return ProviderScope(
       overrides: [appContainerProvider.overrideWithValue(container)],
-      child: _ThemedApp(router: _router!, logger: container.logger),
+      child: _ThemedApp(
+        router: _router!,
+        enableDebugConsole: widget.enableDebugConsole,
+      ),
     );
   }
 }
 
 class _ThemedApp extends ConsumerWidget {
-  const _ThemedApp({required this.router, required this.logger});
+  const _ThemedApp({required this.router, required this.enableDebugConsole});
 
   final GoRouter router;
-  final AppLogger logger;
+  final bool enableDebugConsole;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,13 +99,74 @@ class _ThemedApp extends ConsumerWidget {
       darkTheme: NoraTheme.dark,
       themeMode: ref.watch(themeModeProvider),
       routerConfig: router,
-      builder: kDebugMode
-          ? (context, child) => DebugOverlay(
-              logger: logger,
+      builder: kDebugMode && enableDebugConsole
+          ? (context, child) => _LogarteHost(
               router: router,
               child: child ?? const SizedBox.shrink(),
             )
           : null,
+    );
+  }
+}
+
+class _LogarteHost extends StatefulWidget {
+  const _LogarteHost({required this.child, required this.router});
+
+  final Widget child;
+  final GoRouter router;
+
+  @override
+  State<_LogarteHost> createState() => _LogarteHostState();
+}
+
+class _LogarteHostState extends State<_LogarteHost> {
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned.fill(child: widget.child),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 96,
+          right: 16,
+          child: Material(
+            color: Colors.transparent,
+            child: Semantics(
+              button: true,
+              label: '打开调试工作台',
+              child: InkWell(
+                onTap: () {
+                  final navigatorContext =
+                      widget.router.routerDelegate.navigatorKey.currentContext;
+                  if (navigatorContext != null) {
+                    noraLogarte.openConsole(navigatorContext);
+                  }
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Ink(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF03A9F4),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x55000000),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.terminal,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

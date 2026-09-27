@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -9,14 +10,19 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 
 final class _Adapter implements HttpClientAdapter {
-  _Adapter(this.respond);
+  _Adapter(this.respond, {this.inspectBody});
   final Future<ResponseBody> Function(RequestOptions) respond;
+  final Future<void> Function(Stream<Uint8List>?)? inspectBody;
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) => respond(options);
+  ) async {
+    await inspectBody?.call(requestStream);
+    return respond(options);
+  }
+
   @override
   void close({bool force = false}) {}
 }
@@ -90,15 +96,20 @@ void main() {
   test(
     'catalog POST uses form encoding and blocks body forwarding redirects',
     () async {
-      dio.httpClientAdapter = _Adapter((options) async {
-        expect(options.method, 'POST');
-        expect(options.contentType, Headers.formUrlEncodedContentType);
-        expect(Uri.splitQueryString(options.data as String), {
-          's': '中文 & +',
-          'type': '1',
-        });
-        return ResponseBody.fromString('{}', 200);
-      });
+      dio.httpClientAdapter = _Adapter(
+        (options) async {
+          expect(options.method, 'POST');
+          expect(options.contentType, Headers.formUrlEncodedContentType);
+          return ResponseBody.fromString('{}', 200);
+        },
+        inspectBody: (stream) async {
+          final bytes = await stream!.expand((chunk) => chunk).toList();
+          expect(Uri.splitQueryString(utf8.decode(bytes)), {
+            's': '中文 & +',
+            'type': '1',
+          });
+        },
+      );
       await client.read(
         uri,
         platform: 'wy',

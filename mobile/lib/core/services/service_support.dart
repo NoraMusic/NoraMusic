@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/core/debug/logarte_debug.dart';
 
 class ServiceFailure implements Exception {
   const ServiceFailure(this.code);
@@ -74,15 +75,19 @@ class ServiceCall {
   }
 }
 
-Dio isolatedDio() => Dio(
-  BaseOptions(
-    connectTimeout: const Duration(seconds: 5),
-    receiveTimeout: const Duration(seconds: 20),
-    sendTimeout: const Duration(seconds: 20),
-    followRedirects: false,
-    validateStatus: (status) => status != null && status < 600,
-  ),
-);
+Dio isolatedDio() {
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 20),
+      sendTimeout: const Duration(seconds: 20),
+      followRedirects: false,
+      validateStatus: (status) => status != null && status < 600,
+    ),
+  );
+  attachLogarteDio(dio);
+  return dio;
+}
 
 Never transportFailure(DioException error, ServiceCall call) {
   call.check();
@@ -122,7 +127,8 @@ Uri serviceBase(String input, {bool allowLoopbackHttp = false}) {
       uri.hasFragment) {
     throw const ServiceFailure('INVALID_SERVER_URL');
   }
-  final schemeAllowed = uri.scheme == 'https' ||
+  final schemeAllowed =
+      uri.scheme == 'https' ||
       (uri.scheme == 'http' &&
           ((allowLoopbackHttp &&
                   {'127.0.0.1', 'localhost', '::1'}.contains(uri.host)) ||
@@ -137,10 +143,7 @@ Uri serviceBase(String input, {bool allowLoopbackHttp = false}) {
 /// builds stay https-only. Covers loopback plus RFC1918 / link-local / IPv6 ULA.
 bool _isPrivateHost(String host) {
   final h = host.toLowerCase();
-  if (h == 'localhost' ||
-      h == '127.0.0.1' ||
-      h == '::1' ||
-      h == '[::1]') {
+  if (h == 'localhost' || h == '127.0.0.1' || h == '::1' || h == '[::1]') {
     return true;
   }
   final parts = h.split('.');

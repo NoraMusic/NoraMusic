@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
+import 'package:noramusic/data/catalog/adapters/shared/catalog_metadata.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/catalog_operation.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -25,6 +30,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     playlistTracks: true,
     trackDetails: true,
     charts: true,
+    lyrics: true,
+    comments: true,
   );
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
@@ -105,6 +112,224 @@ final class TencentCatalogAdapter extends CatalogStrategy {
             _ => AudioQuality.lossless,
           },
       ],
+    );
+  }
+
+  String _songId(Track track) {
+    final meta = track.providerPayload?.musicInfo['meta'];
+    final value = meta is Map<String, dynamic> ? meta['songId'] : null;
+    return requiredText(value ?? track.key.remoteSongId);
+  }
+
+  String _decodeBase64(Object? value) {
+    final encoded = text(value);
+    if (encoded.isEmpty) return '';
+    try {
+      return utf8.decode(base64Decode(encoded), allowMalformed: true);
+    } on FormatException {
+      schema();
+    }
+  }
+
+  String _commentTime(Object? value) {
+    final raw = int.tryParse(text(value));
+    if (raw == null || raw <= 0) return text(value);
+    final millis = raw < 10000000000 ? raw * 1000 : raw;
+    return DateTime.fromMillisecondsSinceEpoch(millis).toIso8601String();
+  }
+
+  String _commentText(Object? value) =>
+      text(value)
+          .replaceAll(RegExp(r'\[em\]e\d+\[/em\]'), '')
+          .replaceAll(r'\n', '\n');
+
+  CommentReply _txReply(Map<String, dynamic> row) => CommentReply(
+    id: requiredText(row['subcommentid'] ?? row['commentid']),
+    userName: text(row['replynick'] ?? row['replyednick']),
+    text: _commentText(row['subcommentcontent']),
+    time: _commentTime(row['time']),
+    likes: int.tryParse(text(row['praisenum'])) ?? 0,
+  );
+
+  List<CommentItem> _newComments(Map<String, dynamic> comment) => [
+    for (final raw in array(comment['commentlist']))
+      () {
+        final row = object(raw);
+        final replies = [
+          for (final reply in array(row['middlecommentcontent'] ?? const []))
+            _txReply(object(reply)),
+        ];
+        return CommentItem(
+          id: requiredText(row['commentid'] ?? row['rootcommentid']),
+          userName: text(row['rootcommentnick']).replaceFirst('@', ''),
+          text: _commentText(row['rootcommentcontent']),
+          time: _commentTime(row['time']),
+          likes: int.tryParse(text(row['praisenum'])) ?? 0,
+          replies: replies,
+        );
+      }(),
+  ];
+
+  CommentItem _hotComment(Map<String, dynamic> row) => CommentItem(
+    id: '${requiredText(row['SeqNo'])}_${requiredText(row['CmId'])}',
+    userName: text(row['Nick']),
+    text: _commentText(row['Content']),
+    time: _commentTime(row['PubTime']),
+    likes: int.tryParse(text(row['PraiseNum'])) ?? 0,
+    replies: [
+      for (final raw in array(row['SubComments'] ?? const []))
+        () {
+          final reply = object(raw);
+          return CommentReply(
+            id: '${text(reply['SeqNo'])}_${text(reply['CmId'])}',
+            userName: text(reply['Nick']),
+            text: _commentText(reply['Content']),
+            time: _commentTime(reply['PubTime']),
+            likes: int.tryParse(text(reply['PraiseNum'])) ?? 0,
+          );
+        }(),
+    ],
+  );
+
+  @override
+  Future<LyricsDocument?> getLyrics(
+    Track track, {
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final response = await transport.get(
+      _uri('/lyric/fcgi-bin/fcg_query_lyric_new.fcg', {
+        'songmid': track.key.remoteSongId,
+        'g_tk': '5381',
+        'loginUin': '0',
+        'hostUin': '0',
+        'inCharset': 'utf8',
+        'outCharset': 'utf-8',
+        'platform': 'yqq',
+      }),
+      scope: scope,
+      resource: 'lyrics',
+      validate: (value) {
+        final root = object(value);
+        if (text(root['retcode']) != '0' || text(root['code']) != '0') {
+          schema();
+        }
+        text(root['lyric']);
+      },
+    );
+    final root = object(response.value);
+    final lyric = _decodeBase64(root['lyric']);
+    if (lyric.trim().isEmpty) return null;
+    return CatalogLyrics.document(
+      track: track,
+      source: code,
+      fetchedAt: response.fetchedAt,
+      primary: lyric,
+      translated: _decodeBase64(root['trans']),
+    );
+  }
+
+  @override
+  Future<CommentsDocument> getComments(
+    Track track, {
+    required CommentSort sort,
+    required RequestScope scope,
+  }) async {
+    requireSource(track.key.sourceCode);
+    final songId = _songId(track);
+    late CatalogDocument response;
+    if (sort == CommentSort.hot) {
+      response = await transport.get(
+        Uri.https('u.y.qq.com', '/cgi-bin/musicu.fcg'),
+        scope: scope,
+        resource: 'comments-hot',
+        jsonBody: {
+          'comm': {
+            'cv': 4747474,
+            'ct': 24,
+            'format': 'json',
+            'inCharset': 'utf-8',
+            'outCharset': 'utf-8',
+            'notice': 0,
+            'platform': 'yqq.json',
+            'needNewCode': 1,
+            'uin': 0,
+          },
+          'req': {
+            'module': 'music.globalComment.CommentRead',
+            'method': 'GetHotCommentList',
+            'param': {
+              'BizType': 1,
+              'BizId': songId,
+              'LastCommentSeqNo': '',
+              'PageSize': 20,
+              'PageNum': 0,
+              'HotType': 1,
+              'WithAirborne': 0,
+              'PicEnable': 1,
+            },
+          },
+        },
+        validate: (value) {
+          final root = object(value);
+          if (text(root['code']) != '0') schema();
+          final req = object(root['req']);
+          if (text(req['code']) != '0') schema();
+          final data = object(req['data']);
+          final list = object(data['CommentList']);
+          count(list['Total']);
+          array(list['Comments']);
+        },
+      );
+    } else {
+      response = await transport.get(
+        Uri.https('c.y.qq.com', '/base/fcgi-bin/fcg_global_comment_h5.fcg'),
+        scope: scope,
+        resource: 'comments-newest',
+        form: {
+          'uin': '0',
+          'format': 'json',
+          'cid': '205360772',
+          'reqtype': '2',
+          'biztype': '1',
+          'topid': songId,
+          'cmd': '8',
+          'needmusiccrit': '1',
+          'pagenum': '0',
+          'pagesize': '20',
+        },
+        validate: (value) {
+          final root = object(value);
+          if (text(root['code']) != '0') schema();
+          final comment = object(root['comment']);
+          count(comment['commenttotal']);
+          array(comment['commentlist']);
+        },
+      );
+    }
+    final root = object(response.value);
+    final items = sort == CommentSort.hot
+        ? [
+            for (final raw in array(
+              object(
+                object(object(root['req'])['data'])['CommentList'],
+              )['Comments'],
+            ))
+              _hotComment(object(raw)),
+          ]
+        : _newComments(object(root['comment']));
+    final total = sort == CommentSort.hot
+        ? count(
+            object(object(object(root['req'])['data'])['CommentList'])['Total'],
+          )
+        : count(object(root['comment'])['commenttotal']);
+    return CatalogComments.document(
+      track: track,
+      source: code,
+      sort: sort,
+      fetchedAt: response.fetchedAt,
+      items: items,
+      total: total,
     );
   }
 

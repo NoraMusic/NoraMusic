@@ -20,6 +20,7 @@ final class PlayerState {
   const PlayerState({
     this.currentTrack,
     this.catalogTrack,
+    this.catalogTracks = const {},
     this.queue = const [],
     this.isPlaying = false,
     this.isLoading = false,
@@ -30,6 +31,7 @@ final class PlayerState {
     this.comments,
     this.commentsLoading = false,
     this.commentsError,
+    this.commentsSort = CommentSort.hot,
     this.progress = 0,
     this.mode = PlaybackMode.sequence,
     this.rate = 1.0,
@@ -42,6 +44,13 @@ final class PlayerState {
 
   final MockTrack? currentTrack;
   final Track? catalogTrack;
+
+  final Map<String, Track> catalogTracks;
+  List<Track> get catalogQueue => [
+    for (final item in queue)
+      if (item.id != currentTrack?.id && catalogTracks[item.id] != null)
+        catalogTracks[item.id]!,
+  ];
   final List<MockTrack> queue;
   final bool isPlaying;
   final bool isLoading;
@@ -52,6 +61,7 @@ final class PlayerState {
   final CommentsDocument? comments;
   final bool commentsLoading;
   final String? commentsError;
+  final CommentSort commentsSort;
   final int progress;
   final PlaybackMode mode;
   final double rate;
@@ -63,8 +73,10 @@ final class PlayerState {
 
   PlayerState copyWith({
     MockTrack? currentTrack,
+    bool clearCurrentTrack = false,
     Track? catalogTrack,
     bool clearCatalogTrack = false,
+    Map<String, Track>? catalogTracks,
     List<MockTrack>? queue,
     bool? isPlaying,
     bool? isLoading,
@@ -78,6 +90,7 @@ final class PlayerState {
     bool? commentsLoading,
     String? commentsError,
     bool clearComments = false,
+    CommentSort? commentsSort,
     int? progress,
     PlaybackMode? mode,
     double? rate,
@@ -87,10 +100,11 @@ final class PlayerState {
     Set<String>? savedCollections,
     List<String>? createdPlaylists,
   }) => PlayerState(
-    currentTrack: currentTrack ?? this.currentTrack,
+    currentTrack: clearCurrentTrack ? null : currentTrack ?? this.currentTrack,
     catalogTrack: clearCatalogTrack
         ? null
         : (catalogTrack ?? this.catalogTrack),
+    catalogTracks: catalogTracks ?? this.catalogTracks,
     queue: queue ?? this.queue,
     isPlaying: isPlaying ?? this.isPlaying,
     isLoading: isLoading ?? this.isLoading,
@@ -103,6 +117,7 @@ final class PlayerState {
     comments: clearComments ? null : (comments ?? this.comments),
     commentsLoading: commentsLoading ?? this.commentsLoading,
     commentsError: clearComments ? null : (commentsError ?? this.commentsError),
+    commentsSort: commentsSort ?? this.commentsSort,
     progress: progress ?? this.progress,
     mode: mode ?? this.mode,
     rate: rate ?? this.rate,
@@ -129,6 +144,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   CancellationSignal? _commentsCancellation;
   int _playGeneration = 0;
   int? _pendingCatalogGeneration;
+  int? _completedGeneration;
 
   @override
   PlayerState build() {
@@ -163,7 +179,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _autoNext() {
     switch (state.mode) {
       case PlaybackMode.singleLoop:
-        state = state.copyWith(progress: 0);
+        if (state.catalogTrack case final track?) {
+          unawaited(playCatalogTrack(track));
+        } else {
+          state = state.copyWith(progress: 0);
+        }
       case PlaybackMode.listLoop:
         next(loop: true);
       case PlaybackMode.shuffle:
@@ -176,7 +196,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _playRandom() {
     if (state.queue.isEmpty) return;
     final nextIndex = Random().nextInt(state.queue.length);
-    state = state.copyWith(currentTrack: state.queue[nextIndex], progress: 0);
+    playQueuedTrack(state.queue[nextIndex].id);
   }
 
   void playTrack(MockTrack track, {List<MockTrack>? queue}) {
@@ -184,6 +204,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(
       currentTrack: track,
       queue: queue ?? [track],
+      catalogTracks: const {},
       isPlaying: true,
       progress: 0,
       clearLyrics: true,
@@ -199,19 +220,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
     final generation = ++_playGeneration;
     _pendingCatalogGeneration = generation;
-    final mock = MockTrack(
-      id: track.key.toString(),
-      title: track.title,
-      artist: track.artists.map((artist) => artist.name).join(' / '),
-      album: track.album?.title,
-      source: track.key.sourceCode.value,
-      duration: track.duration ?? const Duration(minutes: 3),
-      coverGradient: const [Color(0xFF475569), Color(0xFF0EA5E9)],
-    );
+    final mock = _catalogQueueItem(track);
     state = state.copyWith(
       currentTrack: mock,
       catalogTrack: track,
-      queue: [mock],
+      catalogTracks: {...state.catalogTracks, mock.id: track},
+      queue: state.queue.any((item) => item.id == mock.id)
+          ? state.queue
+          : [...state.queue, mock],
       isPlaying: false,
       isLoading: true,
       clearPlaybackError: true,
@@ -219,7 +235,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       clearLyrics: true,
     );
     unawaited(_loadLyrics(track, generation));
-    unawaited(_loadComments(track, generation));
+    unawaited(_loadComments(track, generation, sort: CommentSort.hot));
     PlaybackService? service;
     try {
       final playback = ref.read(audioPlaybackServiceProvider);
@@ -273,6 +289,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
             StateError('Audio engine reported a playback failure'),
           );
     }
+    if (processing == AudioProcessingState.completed) {
+      if (_completedGeneration == _playGeneration) return;
+      _completedGeneration = _playGeneration;
+      _autoNext();
+      return;
+    }
     state = state.copyWith(
       isPlaying:
           snapshot.playing &&
@@ -308,7 +330,35 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
-  Future<void> _loadLyrics(Track track, int generation) async {
+  Future<void> retryLyrics() async {
+    final track = state.catalogTrack;
+    if (track == null || state.lyricsLoading) return;
+    await _loadLyrics(track, _playGeneration, forceRefresh: true);
+  }
+
+  Future<void> loadComments({
+    CommentSort? sort,
+    bool forceRefresh = false,
+  }) async {
+    final track = state.catalogTrack;
+    final selectedSort = sort ?? state.commentsSort;
+    if (track == null ||
+        (state.commentsLoading && selectedSort == state.commentsSort)) {
+      return;
+    }
+    await _loadComments(
+      track,
+      _playGeneration,
+      sort: selectedSort,
+      forceRefresh: forceRefresh,
+    );
+  }
+
+  Future<void> _loadLyrics(
+    Track track,
+    int generation, {
+    bool forceRefresh = false,
+  }) async {
     _lyricsCancellation?.cancel();
     final cancellation = _lyricsCancellation = CancellationSignal();
     state = state.copyWith(lyricsLoading: true, clearLyrics: true);
@@ -317,6 +367,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       generation: generation,
       deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
       cancellation: cancellation,
+      forceRefresh: forceRefresh,
     );
     try {
       final lyrics = await ref
@@ -340,6 +391,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     } catch (_) {
       _setLyricsError(generation, track, cancellation, '歌词加载失败，请重试');
     } finally {
+      cancellation.cancel();
       if (identical(_lyricsCancellation, cancellation)) {
         _lyricsCancellation = null;
       }
@@ -361,19 +413,29 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(lyricsLoading: false, lyricsError: message);
   }
 
-  Future<void> _loadComments(Track track, int generation) async {
+  Future<void> _loadComments(
+    Track track,
+    int generation, {
+    required CommentSort sort,
+    bool forceRefresh = false,
+  }) async {
     _commentsCancellation?.cancel();
     final cancellation = _commentsCancellation = CancellationSignal();
-    state = state.copyWith(commentsLoading: true, clearComments: true);
+    state = state.copyWith(
+      commentsLoading: true,
+      clearComments: true,
+      commentsSort: sort,
+    );
     final scope = RequestScope(
-      requestId: 'player-comments-$generation',
+      requestId: 'player-comments-$generation-${sort.name}',
       generation: generation,
       deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
       cancellation: cancellation,
+      forceRefresh: forceRefresh,
     );
     try {
       final comments = await ref
-          .read(playerCommentsLoaderProvider)(track, scope)
+          .read(playerCommentsLoaderProvider)(track, scope, sort)
           .timeout(const Duration(seconds: 12));
       if (!ref.mounted ||
           generation != _playGeneration ||
@@ -393,6 +455,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     } catch (_) {
       _setCommentsError(generation, track, cancellation, '评论加载失败，请重试');
     } finally {
+      cancellation.cancel();
       if (identical(_commentsCancellation, cancellation)) {
         _commentsCancellation = null;
       }
@@ -421,6 +484,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(
       currentTrack: start,
       queue: queue,
+      catalogTracks: const {},
       isPlaying: true,
       progress: 0,
     );
@@ -466,50 +530,32 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void next({bool loop = false}) {
-    if (state.catalogTrack != null) return;
     final queue = state.queue;
     if (queue.isEmpty) return;
     final index = state.currentIndex;
     if (index < 0) {
-      state = state.copyWith(
-        currentTrack: queue.first,
-        progress: 0,
-        isPlaying: true,
-      );
+      playQueuedTrack(queue.first.id);
       return;
     }
     final nextIndex = index + 1;
     if (nextIndex < queue.length) {
-      state = state.copyWith(
-        currentTrack: queue[nextIndex],
-        progress: 0,
-        isPlaying: true,
-      );
+      playQueuedTrack(queue[nextIndex].id);
     } else if (loop) {
-      state = state.copyWith(
-        currentTrack: queue.first,
-        progress: 0,
-        isPlaying: true,
-      );
+      playQueuedTrack(queue.first.id);
     } else {
       state = state.copyWith(isPlaying: false, progress: 0);
     }
   }
 
   void prev() {
-    if (state.catalogTrack != null) return;
     final queue = state.queue;
     if (queue.isEmpty) return;
     final index = state.currentIndex;
     if (index <= 0) {
-      state = state.copyWith(currentTrack: queue.first, progress: 0);
+      playQueuedTrack(queue.first.id);
       return;
     }
-    state = state.copyWith(
-      currentTrack: queue[index - 1],
-      progress: 0,
-      isPlaying: true,
-    );
+    playQueuedTrack(queue[index - 1].id);
   }
 
   void seekTo(double fraction) {
@@ -625,30 +671,45 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void removeFromQueue(String id) {
     final current = state.currentTrack;
+    final index = state.currentIndex;
     final newQueue = state.queue.where((t) => t.id != id).toList();
+    final catalogTracks = {...state.catalogTracks}..remove(id);
+    state = state.copyWith(queue: newQueue, catalogTracks: catalogTracks);
     if (current != null && current.id == id) {
-      state = state.copyWith(
-        queue: newQueue,
-        currentTrack: newQueue.isEmpty ? null : newQueue.first,
-        progress: 0,
-      );
-    } else {
-      state = state.copyWith(queue: newQueue);
+      if (newQueue.isEmpty) {
+        _leaveCatalogPlayback();
+        state = state.copyWith(
+          clearCurrentTrack: true,
+          isPlaying: false,
+          progress: 0,
+        );
+      } else {
+        playQueuedTrack(newQueue[index.clamp(0, newQueue.length - 1)].id);
+      }
     }
   }
 
   void clearQueueKeepingCurrent() {
     final current = state.currentTrack;
     if (current == null) {
-      state = state.copyWith(queue: const []);
+      state = state.copyWith(queue: const [], catalogTracks: const {});
       return;
     }
-    state = state.copyWith(queue: [current]);
+    state = state.copyWith(
+      queue: [current],
+      catalogTracks: {current.id: ?state.catalogTrack},
+    );
   }
 
   void playQueuedTrack(String id) {
-    if (state.catalogTrack != null) return;
-    final track = state.queue.firstWhere((t) => t.id == id);
+    final track = state.queue.where((t) => t.id == id).firstOrNull;
+    if (track == null) return;
+    final catalog = state.catalogTracks[id];
+    if (catalog != null) {
+      unawaited(playCatalogTrack(catalog));
+      return;
+    }
+    _leaveCatalogPlayback();
     state = state.copyWith(currentTrack: track, progress: 0, isPlaying: true);
   }
 
@@ -656,12 +717,43 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final current = state.currentTrack;
     if (current != null && current.id == track.id) return;
     final queue = List<MockTrack>.of(state.queue);
-    final currentIndex = state.currentIndex;
     queue.removeWhere((t) => t.id == track.id);
+    final currentIndex = queue.indexWhere((t) => t.id == current?.id);
     final insertIndex = currentIndex < 0 ? 0 : currentIndex + 1;
     queue.insert(insertIndex.clamp(0, queue.length), track);
     state = state.copyWith(queue: queue);
   }
+
+  void enqueueCatalogTrack(Track track) {
+    final item = _catalogQueueItem(track);
+    if (state.queue.any((value) => value.id == item.id)) return;
+    state = state.copyWith(
+      catalogTracks: {...state.catalogTracks, item.id: track},
+      queue: [...state.queue, item],
+    );
+  }
+
+  void playCatalogNext(Track track) {
+    if (state.currentTrack == null) {
+      unawaited(playCatalogTrack(track));
+      return;
+    }
+    final item = _catalogQueueItem(track);
+    state = state.copyWith(
+      catalogTracks: {...state.catalogTracks, item.id: track},
+    );
+    playNext(item);
+  }
+
+  MockTrack _catalogQueueItem(Track track) => MockTrack(
+    id: track.key.toString(),
+    title: track.title,
+    artist: track.artists.map((artist) => artist.name).join(' / '),
+    album: track.album?.title,
+    source: track.key.sourceCode.value,
+    duration: track.duration ?? const Duration(minutes: 3),
+    coverGradient: const [Color(0xFF475569), Color(0xFF0EA5E9)],
+  );
 }
 
 String playbackFailureMessage(Object error) => switch (error) {
@@ -701,9 +793,10 @@ final playerLyricsLoaderProvider = Provider<PlayerLyricsLoader>(
 typedef PlayerCommentsLoader = Future<CommentsDocument?> Function(
   Track track,
   RequestScope scope,
+  CommentSort sort,
 );
 
 final playerCommentsLoaderProvider = Provider<PlayerCommentsLoader>(
   (ref) =>
-      (_, _) async => null,
+      (_, _, _) async => null,
 );

@@ -9,7 +9,6 @@ import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
-import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
@@ -44,13 +43,14 @@ Future<void> _runApp(AppLogger logger) async {
           }),
           playerCommentsLoaderProvider.overrideWith((ref) {
             final repository = ref.watch(musicCatalogRepositoryProvider);
-            return (track, scope) =>
-                repository.comments(track, sort: CommentSort.hot, scope: scope);
+            return (track, scope, sort) =>
+                repository.comments(track, sort: sort, scope: scope);
           }),
         ],
         child: NoraMusicApp(
           createContainer: () => AppContainer.create(logger: logger),
           onStartupError: (error, _) => logger.record('startup', error),
+          enableDebugConsole: true,
         ),
       ),
     );

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:noramusic/core/debug/logarte_debug.dart';
+
 /// 云服务 HTTP 传输抽象。一起听 / 账号使用独立传输实例，
 /// 与平台策略、LX 脚本的网络栈隔离（AGENTS.md 凭据隔离要求）。
 abstract interface class CloudHttpTransport {
@@ -61,8 +63,7 @@ class CloudHttpException implements Exception {
 }
 
 class IoCloudHttpTransport implements CloudHttpTransport {
-  IoCloudHttpTransport({HttpClient? client})
-    : _client = client ?? HttpClient();
+  IoCloudHttpTransport({HttpClient? client}) : _client = client ?? HttpClient();
 
   final HttpClient _client;
 
@@ -76,14 +77,18 @@ class IoCloudHttpTransport implements CloudHttpTransport {
   }) async {
     final request = await _client
         .openUrl(method, url)
-        .timeout(timeout, onTimeout: () {
-          throw const CloudTransportException('连接云服务器超时');
-        });
+        .timeout(
+          timeout,
+          onTimeout: () {
+            throw const CloudTransportException('连接云服务器超时');
+          },
+        );
     headers.forEach(request.headers.set);
     if (jsonBody != null) {
       request.headers.contentType = ContentType.json;
       request.add(utf8.encode(jsonEncode(jsonBody)));
     }
+    final sentAt = DateTime.now();
     final response = await request.close().timeout(
       timeout,
       onTimeout: () => throw const CloudTransportException('云服务器响应超时'),
@@ -91,11 +96,29 @@ class IoCloudHttpTransport implements CloudHttpTransport {
     final body = await response
         .transform(utf8.decoder)
         .join()
-        .timeout(timeout, onTimeout: () {
-          response.detachSocket().then((socket) => socket.destroy());
-          throw const CloudTransportException('云服务器响应读取超时');
-        });
-    return CloudHttpResponse(response.statusCode, body);
+        .timeout(
+          timeout,
+          onTimeout: () {
+            response.detachSocket().then((socket) => socket.destroy());
+            throw const CloudTransportException('云服务器响应读取超时');
+          },
+        );
+    final responseHeaders = <String, String>{};
+    response.headers.forEach(
+      (name, values) => responseHeaders[name] = values.join(', '),
+    );
+    final result = CloudHttpResponse(response.statusCode, body);
+    logarteNetwork(
+      method: method,
+      uri: url,
+      requestHeaders: headers,
+      requestBody: jsonBody,
+      statusCode: result.statusCode,
+      responseHeaders: responseHeaders,
+      responseBody: body,
+      sentAt: sentAt,
+    );
+    return result;
   }
 
   @override

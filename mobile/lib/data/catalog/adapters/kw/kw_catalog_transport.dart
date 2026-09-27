@@ -112,7 +112,10 @@ abstract interface class KwCatalogMapper {
   KwPageMapping<Track> mapPlaylistTracks(KwCatalogResponse response);
   Track mapTrack(KwCatalogResponse response);
   List<LyricLine> mapLyrics(KwCatalogResponse response);
-  KwCommentsMapping mapComments(KwCatalogResponse response);
+  KwCommentsMapping mapComments(
+    KwCatalogResponse response, {
+    CommentSort sort = CommentSort.hot,
+  });
 }
 
 final class KwCommentsMapping {
