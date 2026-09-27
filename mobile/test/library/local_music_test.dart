@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,14 @@ class _FixtureLocalMusic extends LocalMusicNotifier {
 
   @override
   Future<void> refresh() async {}
+}
+
+class _Tags implements LocalTagReader {
+  _Tags(this.value);
+  final LocalAudioTags? value;
+
+  @override
+  Future<LocalAudioTags?> read(File file) async => value;
 }
 
 void main() {
@@ -130,6 +139,66 @@ void main() {
     expect(displayed.key.sourceCode, SourceCode.local);
   });
 
+  test('embedded cover and tags are retained for local downloads', () async {
+    await File('${downloads.path}/tiny.mp3').writeAsBytes([73, 68, 51, 1]);
+    final artwork = Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]);
+    final repository = LocalMusicRepository(
+      directories,
+      tags: _Tags(
+        LocalAudioTags(
+          title: '标签标题',
+          artist: '标签歌手',
+          album: '标签专辑',
+          artwork: artwork,
+          lyrics: '[00:01.25]内嵌歌词',
+        ),
+      ),
+    );
+    final file = (await repository.scan(CancellationSignal())).single;
+    expect(file.track.title, '标签标题');
+    expect(file.track.artists.single.name, '标签歌手');
+    expect(file.tags!.artwork, artwork);
+    expect(
+      (await repository.lyrics(file.track.key, [
+        file,
+      ], CancellationSignal()))!.lines.single.text,
+      '内嵌歌词',
+    );
+
+    await File('${downloads.path}/tiny.lrc')
+        .writeAsString('[00:02.50][00:03.00]独立歌词\n');
+    final sidecar = await repository.lyrics(file.track.key, [
+      file,
+    ], CancellationSignal());
+    expect(sidecar!.lines.map((line) => line.start.inMilliseconds), [
+      2500,
+      3000,
+    ]);
+    expect(sidecar.lines.first.text, '独立歌词');
+  });
+
+  test(
+    'missing lyrics stay empty and cancelled reads do not publish',
+    () async {
+      await File('${downloads.path}/untagged.mp3')
+          .writeAsBytes([73, 68, 51, 1]);
+      final repository = LocalMusicRepository(directories, tags: _Tags(null));
+      final file = (await repository.scan(CancellationSignal())).single;
+      expect(
+        await repository.lyrics(file.track.key, [file], CancellationSignal()),
+        isNull,
+      );
+      final cancellation = CancellationSignal()..cancel();
+      await expectLater(
+        repository.lyrics(file.track.key, [file], cancellation),
+        throwsA(isA<LocalScanCancelled>()),
+      );
+      final plain = parseLocalLyrics(file.track.key, '第一句\n第二句');
+      expect(plain!.lines.single.start, Duration.zero);
+      expect(plain.lines.single.text, '第一句\n第二句');
+    },
+  );
+
   testWidgets('automatically scans, searches, and has no folder picker', (
     tester,
   ) async {
@@ -146,6 +215,9 @@ void main() {
         ),
         path: '',
         origin: origin,
+        tags: origin == LocalAudioOrigin.download
+            ? LocalAudioTags(artwork: Uint8List.fromList([1, 2, 3]))
+            : null,
       );
     }
 
@@ -170,6 +242,7 @@ void main() {
     expect(find.textContaining('尚无完整性证明'), findsOneWidget);
     final rows = tester.widgetList<TrackRow>(find.byType(TrackRow)).toList();
     expect(rows.first.onTap, isNotNull);
+    expect(rows.first.cover, isA<MemoryImage>());
     expect(rows.last.onTap, isNull);
     expect(find.text('选择目录（即将支持）'), findsNothing);
     await tester.enterText(find.byType(TextField), 'Cached');

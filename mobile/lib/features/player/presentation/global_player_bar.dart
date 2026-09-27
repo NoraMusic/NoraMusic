@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 /// Mini player bar shown above the bottom navigation.
@@ -15,7 +17,16 @@ class GlobalPlayerBar extends ConsumerWidget {
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
-    final cover = catalogTrack?.coverUrl == null
+    final localFile = catalogTrack?.key.sourceCode == SourceCode.local
+        ? ref
+              .watch(localMusicProvider)
+              .files
+              .where((file) => file.track.key == catalogTrack!.key)
+              .firstOrNull
+        : null;
+    final ImageProvider? cover = localFile?.tags?.artwork != null
+        ? MemoryImage(localFile!.tags!.artwork!)
+        : catalogTrack?.coverUrl == null
         ? null
         : NetworkImage(catalogTrack!.coverUrl.toString());
     final isPlaying = state.isPlaying;

@@ -32,7 +32,7 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != "write") {
+        if (call.method != "write" && call.method != "read") {
             result.notImplemented()
             return
         }
@@ -46,11 +46,25 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val path = call.argument<String>("path") ?: error("Missing path")
                 val file = File(path).canonicalFile
                 require(file.parentFile?.canonicalPath?.startsWith("${root.path}/") == true)
-                require(file.name.contains(".tag-") && file.isFile)
+                require(file.isFile)
                 require(file.extension.lowercase() in setOf("mp3", "flac", "m4a"))
-                val deadline = call.argument<Number>("deadline")!!.toLong()
+                val deadline = call.argument<Number>("deadline")?.toLong() ?: error("Missing deadline")
                 check(System.currentTimeMillis() <= deadline)
                 val audio = AudioFileIO.read(file)
+                if (call.method == "read") {
+                    val tag = audio.tag
+                    val artwork = tag?.firstArtwork?.binaryData?.takeIf { it.size <= 8 * 1024 * 1024 }
+                    fun field(key: FieldKey): String? = runCatching { tag?.getFirst(key) }.getOrNull()
+                    check(System.currentTimeMillis() <= deadline)
+                    return@runCatching mapOf(
+                        "title" to field(FieldKey.TITLE),
+                        "artist" to field(FieldKey.ARTIST),
+                        "album" to field(FieldKey.ALBUM),
+                        "lyrics" to field(FieldKey.LYRICS),
+                        "artwork" to artwork,
+                    )
+                }
+                require(file.name.contains(".tag-"))
                 val tag = audio.tagOrCreateAndSetDefault
                 val fields = mapOf(
                     FieldKey.TITLE to call.argument<String>("title"),
@@ -80,8 +94,8 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 true
             }
             main.post {
-                if (outcome.isSuccess) result.success(true)
-                else result.error("TAG_WRITE_FAILED", "Tag write or verification failed", null)
+                if (outcome.isSuccess) result.success(outcome.getOrNull())
+                else result.error("TAG_${call.method.uppercase()}_FAILED", "Tag ${call.method} failed", null)
             }
         }
     }

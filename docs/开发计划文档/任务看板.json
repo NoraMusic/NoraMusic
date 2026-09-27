@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-09-27T19:11:57+08:00",
+  "updatedAt": "2026-09-27T19:33:20+08:00",
   "integrationBranch": "dev",
   "policy": {
     "dependenciesMustBeCompleted": true,
@@ -12,6 +12,18 @@
     ]
   },
   "tasks": [
+    {
+      "taskId": "BUG-13",
+      "title": "本地歌曲封面与歌词读取",
+      "dependencies": ["P0-05E", "BUG-05"],
+      "status": "进行中",
+      "acceptance": [
+        "本地下载歌曲优先展示完整内嵌封面而不是放大网络缩略图",
+        "本地播放读取同名 LRC 或内嵌歌词，缺失时明确显示无歌词",
+        "取消与迟到结果不覆盖当前曲目，服务与播放器定向测试通过",
+        "Android 构建及可用设备验证"
+      ]
+    },
     {
       "taskId": "FEAT-07",
       "title": "下载规则迁移与歌曲下载生效",

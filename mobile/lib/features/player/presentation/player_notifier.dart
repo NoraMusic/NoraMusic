@@ -13,6 +13,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
@@ -283,8 +284,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
       progress: 0,
       clearLyrics: true,
     );
+    unawaited(_loadLyrics(track, generation));
     if (track.key.sourceCode != SourceCode.local) {
-      unawaited(_loadLyrics(track, generation));
       unawaited(_loadComments(track, generation, sort: CommentSort.hot));
     }
     PlaybackService? service;
@@ -443,9 +444,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       forceRefresh: forceRefresh,
     );
     try {
-      final lyrics = await ref
-          .read(playerLyricsLoaderProvider)(track, scope)
-          .timeout(const Duration(seconds: 12));
+      final lyrics =
+          await (track.key.sourceCode == SourceCode.local
+                  ? _loadLocalLyrics(track, scope, cancellation)
+                  : ref.read(playerLyricsLoaderProvider)(track, scope))
+              .timeout(const Duration(seconds: 12));
       if (!ref.mounted ||
           generation != _playGeneration ||
           state.catalogTrack?.key != track.key ||
@@ -469,6 +472,43 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _lyricsCancellation = null;
       }
     }
+  }
+
+  Future<LyricsDocument?> _loadLocalLyrics(
+    Track track,
+    RequestScope scope,
+    CancellationSignal cancellation,
+  ) async {
+    final files = ref.read(localMusicProvider).files;
+    final local = await ref
+        .read(localMusicRepositoryProvider)
+        .lyrics(track.key, files, cancellation);
+    if (local != null || cancellation.isCancelled) return local;
+    final path = files
+        .where((file) => file.track.key == track.key)
+        .firstOrNull
+        ?.path;
+    if (path == null) return null;
+    final source = ref
+        .read(libraryPersistenceProvider)
+        .load()
+        .downloads
+        .where((task) => task.path == path && task.status == 'completed')
+        .firstOrNull
+        ?.track;
+    if (source == null || source.key.sourceCode == SourceCode.local) {
+      return null;
+    }
+    final online = await ref.read(playerLyricsLoaderProvider)(source, scope);
+    if (online == null || cancellation.isCancelled) return null;
+    return LyricsDocument(
+      trackKey: track.key,
+      lines: online.lines,
+      translatedLines: online.translatedLines,
+      romanizedLines: online.romanizedLines,
+      sourceCode: online.sourceCode,
+      fetchedAt: online.fetchedAt,
+    );
   }
 
   void _setLyricsError(

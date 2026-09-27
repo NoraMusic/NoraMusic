@@ -1252,6 +1252,7 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
             _LocalTrackRow(
               key: ValueKey('local-${file.track.key}'),
               track: file.withDownloadMetadata(completedDownloads[file.path]),
+              tags: file.tags,
               origin: file.origin,
               isPlaying: playingKey == file.track.key,
               onTap: file.origin == LocalAudioOrigin.download
@@ -1270,12 +1271,14 @@ class _LocalTrackRow extends StatelessWidget {
   const _LocalTrackRow({
     super.key,
     required this.track,
+    required this.tags,
     required this.origin,
     required this.isPlaying,
     required this.onTap,
   });
 
   final Track track;
+  final LocalAudioTags? tags;
   final LocalAudioOrigin origin;
   final bool isPlaying;
   final ValueChanged<Track>? onTap;
@@ -1288,7 +1291,9 @@ class _LocalTrackRow extends StatelessWidget {
         ? '未知艺人'
         : track.artists.map((artist) => artist.name).join(' / '),
     source: origin == LocalAudioOrigin.download ? '下载' : '未验证缓存',
-    cover: track.coverUrl == null
+    cover: tags?.artwork != null
+        ? MemoryImage(tags!.artwork!)
+        : track.coverUrl == null
         ? null
         : NetworkImage(track.coverUrl.toString()),
     isPlaying: isPlaying,

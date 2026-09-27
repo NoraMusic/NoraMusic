@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -32,15 +34,64 @@ final class LocalAudioDirectories {
 
 enum LocalAudioOrigin { download, cache }
 
+final class LocalAudioTags {
+  const LocalAudioTags({
+    this.title,
+    this.artist,
+    this.album,
+    this.lyrics,
+    this.artwork,
+  });
+  final String? title;
+  final String? artist;
+  final String? album;
+  final String? lyrics;
+  final Uint8List? artwork;
+}
+
+abstract interface class LocalTagReader {
+  Future<LocalAudioTags?> read(File file);
+}
+
+final class AndroidLocalTagReader implements LocalTagReader {
+  const AndroidLocalTagReader();
+  static const _channel = MethodChannel('noramusic/download_tags');
+
+  @override
+  Future<LocalAudioTags?> read(File file) async {
+    if (!{
+      '.mp3',
+      '.flac',
+      '.m4a',
+    }.contains(p.extension(file.path).toLowerCase())) {
+      return null;
+    }
+    final data = await _channel.invokeMapMethod<String, dynamic>('read', {
+      'path': file.path,
+      'deadline': DateTime.now().millisecondsSinceEpoch + 5000,
+    });
+    if (data == null) return null;
+    return LocalAudioTags(
+      title: data['title'] as String?,
+      artist: data['artist'] as String?,
+      album: data['album'] as String?,
+      lyrics: data['lyrics'] as String?,
+      artwork: data['artwork'] as Uint8List?,
+    );
+  }
+}
+
 final class LocalAudioFile {
   const LocalAudioFile({
     required this.track,
     required this.path,
     required this.origin,
+    this.tags,
   });
   final Track track;
   final String path;
   final LocalAudioOrigin origin;
+  final LocalAudioTags? tags;
 
   Track withDownloadMetadata(Track? downloaded) {
     if (downloaded == null || origin != LocalAudioOrigin.download) return track;
@@ -48,7 +99,7 @@ final class LocalAudioFile {
       key: track.key,
       title: downloaded.title,
       artists: downloaded.artists,
-      album: downloaded.album,
+      album: downloaded.album ?? track.album,
       duration: downloaded.duration,
       coverUrl: downloaded.coverUrl,
       sourceLabel: 'local',
@@ -63,8 +114,12 @@ final localMusicRepositoryProvider = Provider<LocalMusicRepository>((ref) {
 });
 
 final class LocalMusicRepository {
-  LocalMusicRepository(this.directories);
+  LocalMusicRepository(
+    this.directories, {
+    this.tags = const AndroidLocalTagReader(),
+  });
   final LocalAudioDirectories directories;
+  final LocalTagReader tags;
 
   static const _extensions = {'.mp3', '.flac', '.ogg', '.wav', '.m4a', '.aac'};
 
@@ -100,6 +155,17 @@ final class LocalMusicRepository {
           }
           audioExtension(header);
           _check(cancellation);
+          LocalAudioTags? metadata;
+          if (origin == LocalAudioOrigin.download) {
+            try {
+              metadata = await tags
+                  .read(entity)
+                  .timeout(const Duration(seconds: 5));
+            } catch (_) {
+              // Untagged and unsupported files remain playable.
+            }
+          }
+          _check(cancellation);
           final name = p.basenameWithoutExtension(path);
           final title = name.trim().isEmpty ? p.basename(path) : name;
           final key = SongKey(
@@ -111,14 +177,22 @@ final class LocalMusicRepository {
             LocalAudioFile(
               track: Track(
                 key: key,
-                title: title,
-                artists: const [ArtistRef.unknown],
+                title: metadata?.title?.trim().isNotEmpty == true
+                    ? metadata!.title!.trim()
+                    : title,
+                artists: metadata?.artist?.trim().isNotEmpty == true
+                    ? [ArtistRef(name: metadata!.artist!.trim())]
+                    : const [ArtistRef.unknown],
+                album: metadata?.album?.trim().isNotEmpty == true
+                    ? AlbumRef(title: metadata!.album!.trim())
+                    : null,
                 sourceLabel: 'local',
                 createdAt: now,
                 updatedAt: now,
               ),
               path: path,
               origin: origin,
+              tags: metadata,
             ),
           );
         } on FileSystemException {
@@ -130,6 +204,44 @@ final class LocalMusicRepository {
     }
     results.sort((a, b) => a.track.title.compareTo(b.track.title));
     return results;
+  }
+
+  Future<LyricsDocument?> lyrics(
+    SongKey key,
+    List<LocalAudioFile> files,
+    CancellationSignal cancellation,
+  ) async {
+    _check(cancellation);
+    final file =
+        files.where((item) => item.track.key == key).firstOrNull ??
+        (await scan(cancellation))
+            .where((item) => item.track.key == key)
+            .firstOrNull;
+    if (file == null) throw FileSystemException('Local audio missing');
+    final sidecar = File(p.setExtension(file.path, '.lrc'));
+    if (await sidecar.exists() && await sidecar.length() <= 2 * 1024 * 1024) {
+      final bytes = await sidecar.readAsBytes().timeout(
+        const Duration(seconds: 5),
+      );
+      _check(cancellation);
+      final text = utf8.decode(bytes, allowMalformed: true);
+      final parsed = parseLocalLyrics(key, text);
+      if (parsed != null) return parsed;
+    }
+    var embedded = file.tags?.lyrics;
+    if (embedded == null || embedded.trim().isEmpty) {
+      try {
+        embedded =
+            (await tags
+                    .read(File(file.path))
+                    .timeout(const Duration(seconds: 5)))
+                ?.lyrics;
+      } catch (_) {
+        // Sidecar and embedded lyrics are both optional.
+      }
+    }
+    _check(cancellation);
+    return embedded == null ? null : parseLocalLyrics(key, embedded);
   }
 
   Future<Uri> resolve(SongKey key) async {
@@ -155,6 +267,47 @@ final class LocalMusicRepository {
   void _check(CancellationSignal cancellation) {
     if (cancellation.isCancelled) throw const LocalScanCancelled();
   }
+}
+
+LyricsDocument? parseLocalLyrics(SongKey key, String text) {
+  final stamps = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
+  final lines = <LyricLine>[];
+  final untimed = <String>[];
+  for (final raw in text.replaceFirst('\uFEFF', '').split(RegExp(r'\r?\n'))) {
+    final matches = stamps.allMatches(raw).toList();
+    final value = raw.replaceAll(stamps, '').trim();
+    if (value.isEmpty) continue;
+    if (matches.isEmpty) {
+      if (!raw.trimLeft().startsWith('[')) untimed.add(value);
+      continue;
+    }
+    for (final match in matches) {
+      final fraction = match.group(3) ?? '';
+      final milliseconds = fraction.isEmpty
+          ? 0
+          : int.parse(fraction.padRight(3, '0'));
+      lines.add(
+        LyricLine(
+          start: Duration(
+            minutes: int.parse(match.group(1)!),
+            seconds: int.parse(match.group(2)!),
+            milliseconds: milliseconds,
+          ),
+          text: value,
+        ),
+      );
+    }
+  }
+  if (lines.isEmpty && untimed.isNotEmpty) {
+    lines.add(LyricLine(start: Duration.zero, text: untimed.join('\n')));
+  }
+  if (lines.isEmpty) return null;
+  lines.sort((a, b) => a.start.compareTo(b.start));
+  return LyricsDocument(
+    trackKey: key,
+    lines: lines,
+    fetchedAt: DateTime.now().toUtc(),
+  );
 }
 
 final class LocalScanCancelled implements Exception {

@@ -11,8 +11,10 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
@@ -70,15 +72,28 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
+    final localFile = catalogTrack?.key.sourceCode == SourceCode.local
+        ? ref
+              .watch(localMusicProvider)
+              .files
+              .where((file) => file.track.key == catalogTrack!.key)
+              .firstOrNull
+        : null;
     final coverUri = catalogTrack == null
         ? null
+        : catalogTrack.key.sourceCode == SourceCode.local
+        ? catalogTrack.coverUrl
         : ref
                   .watch(catalogTrackCoverProvider(catalogTrack))
                   .asData
                   ?.value
                   ?.uri ??
               catalogTrack.coverUrl;
-    final cover = coverUri == null ? null : NetworkImage(coverUri.toString());
+    final ImageProvider? cover = localFile?.tags?.artwork != null
+        ? MemoryImage(localFile!.tags!.artwork!)
+        : coverUri == null
+        ? null
+        : NetworkImage(coverUri.toString());
     final originalCover = catalogTrack?.coverUrl == null
         ? null
         : NetworkImage(catalogTrack!.coverUrl.toString());
