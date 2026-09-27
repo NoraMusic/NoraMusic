@@ -43,27 +43,27 @@ class _PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     return Opacity(
-      opacity: busy ? 0.75 : 1,
+      opacity: busy ? 0.7 : 1,
       child: Semantics(
         button: true,
         enabled: !busy,
         label: label,
         child: InkWell(
           onTap: busy ? null : onPressed,
-          borderRadius: NoraRadii.medium,
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 13),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [ext.accent, ext.accentSecondary],
               ),
-              borderRadius: NoraRadii.medium,
+              borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: ext.accent.withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
+                  color: ext.accent.withValues(alpha: 0.4),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),
@@ -73,22 +73,23 @@ class _PrimaryButton extends StatelessWidget {
               children: [
                 if (busy)
                   const SizedBox(
-                    width: 15,
-                    height: 15,
+                    width: 16,
+                    height: 16,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       color: Colors.white,
                     ),
                   )
                 else if (icon != null)
-                  Icon(icon, size: 15, color: Colors.white),
+                  Icon(icon, size: 16, color: Colors.white),
                 if (busy || icon != null) const SizedBox(width: 8),
                 Text(
                   busy ? (busyLabel ?? label) : label,
                   style: const TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
+                    letterSpacing: 0.3,
                   ),
                 ),
               ],
@@ -171,26 +172,51 @@ class _InputField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: ext.surfaceVariant,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: ext.border),
+        color: isDark
+            ? ext.surfaceVariant.withValues(alpha: 0.5)
+            : ext.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? ext.border.withValues(alpha: 0.3)
+              : ext.border,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.1 : 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: TextField(
         controller: controller,
         obscureText: obscure,
-        style: TextStyle(fontSize: 14, color: ext.textPrimary),
+        style: TextStyle(
+          fontSize: 14.5,
+          color: ext.textPrimary,
+          fontWeight: FontWeight.w500,
+        ),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(fontSize: 13.5, color: ext.textSecondary),
-          prefixIcon: Icon(icon, size: 17, color: ext.textSecondary),
+          hintStyle: TextStyle(
+            fontSize: 14,
+            color: ext.textSecondary.withValues(alpha: 0.6),
+            fontWeight: FontWeight.w400,
+          ),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Icon(icon, size: 18, color: ext.textSecondary),
+          ),
           suffixIcon: trailing,
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 13,
+            horizontal: 16,
+            vertical: 16,
           ),
         ),
       ),
@@ -350,22 +376,26 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Center(child: _GradientAvatar(char: 'N', size: 72)),
         const SizedBox(height: 8),
+        const Center(child: _GradientAvatar(char: 'N', size: 80)),
+        const SizedBox(height: 16),
         Center(
           child: Text(
             '登录后同步收藏、歌单与统计',
-            style: TextStyle(fontSize: 13, color: ext.textSecondary),
+            style: TextStyle(
+              fontSize: 13,
+              color: ext.textSecondary.withValues(alpha: 0.8),
+            ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         Container(
-          margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.all(4),
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
-            border: Border.all(color: ext.border),
+            color: ext.surfaceVariant.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: ext.border.withValues(alpha: 0.5)),
           ),
           child: Row(
             children: [
@@ -375,25 +405,52 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                     onTap: () => setState(() => _mode = i),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      curve: Curves.easeOut,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
                         gradient: _mode == i
                             ? LinearGradient(
                                 colors: [ext.accent, ext.accentSecondary],
                               )
                             : null,
-                        borderRadius: NoraRadii.full,
+                        color: _mode != i
+                            ? ext.surface.withValues(alpha: 0.3)
+                            : null,
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: _mode == i
+                            ? [
+                                BoxShadow(
+                                  color: ext.accent.withValues(alpha: 0.3),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
                       ),
                       alignment: Alignment.center,
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: _mode == i
-                              ? Colors.white
-                              : ext.textSecondary,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_mode == i)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                            ),
+                          Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _mode == i
+                                  ? Colors.white
+                                  : ext.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

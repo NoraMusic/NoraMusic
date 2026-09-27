@@ -36,6 +36,8 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
 abstract interface class PlaybackService {
   PlaybackState get currentPlaybackState;
   Stream<PlaybackState> get playbackStates;
+  MediaItem? get currentMediaItem;
+  Stream<MediaItem?> get mediaItems;
   Future<void> play(Track track, {AudioQuality? preferred});
   Future<void> pause();
   Future<void> resume();
@@ -63,6 +65,10 @@ final class AudioPlaybackService implements PlaybackService {
   PlaybackState get currentPlaybackState => handler.playbackState.value;
   @override
   Stream<PlaybackState> get playbackStates => handler.playbackState;
+  @override
+  MediaItem? get currentMediaItem => handler.mediaItem.value;
+  @override
+  Stream<MediaItem?> get mediaItems => handler.mediaItem;
 
   @override
   Future<void> play(Track track, {AudioQuality? preferred}) async {
@@ -96,6 +102,7 @@ final class AudioPlaybackService implements PlaybackService {
         playable,
         preferred: preferred ?? preferredQuality?.call(),
         localUri: localUri,
+        cancellation: cancellation,
       );
     } finally {
       if (generation == _generation) _pending = null;
@@ -122,17 +129,15 @@ final class AudioPlaybackService implements PlaybackService {
 
 /// just_audio adapter used by both the Flutter UI and Android media controls.
 final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
-  NoraAudioHandler() : _player = AudioPlayer() {
+  NoraAudioHandler({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
     _subscriptions.addAll([
       _player.positionStream.listen((position) {
         _position = position;
         _publishState();
       }),
-      _player.durationStream.listen((duration) {
-        final item = mediaItem.value;
-        if (item != null && duration != null && item.duration != duration) {
-          mediaItem.add(item.copyWith(duration: duration));
-        }
+      _player.durationStream.listen((_) {
+        // Use the current engine snapshot, not a queued previous duration.
+        if (_trackLoaded) _updateMediaDuration(_player.duration);
         _publishState();
       }),
       _player.playerStateStream.listen((_) => _publishState()),
@@ -158,6 +163,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   int _operation = 0;
   String? _playbackError;
   bool _trackLoaded = false;
+  CancellationSignal? _resolutionCancellation;
 
   void bindResolver(TrackResolver resolver) {
     _resolver = resolver;
@@ -172,29 +178,44 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     Track track, {
     AudioQuality? preferred,
     Uri? localUri,
+    CancellationSignal? cancellation,
   }) async {
     final resolver = _resolver;
     if (localUri == null && resolver == null) {
       throw StateError('Track resolver has not been bound');
     }
     final operation = ++_operation;
+    _resolutionCancellation?.cancel();
+    final resolutionCancellation = _resolutionCancellation =
+        cancellation ?? CancellationSignal();
     _playbackError = null;
     _trackLoaded = false;
-    await _player.stop();
-    if (operation != _operation) return;
-    final uri =
-        localUri ??
-        Uri.parse(
-          (await resolver!
-                  .resolve(track, preferred: preferred)
-                  .timeout(const Duration(seconds: 15)))
-              .url,
-        );
+    mediaItem.add(null);
+    final Uri uri;
+    try {
+      await _player.stop();
+      if (operation != _operation) return;
+      uri =
+          localUri ??
+          Uri.parse(
+            (await resolver!.resolve(
+              track,
+              preferred: preferred,
+              cancellation: resolutionCancellation,
+            )).url,
+          );
+    } finally {
+      if (identical(_resolutionCancellation, resolutionCancellation)) {
+        _resolutionCancellation = null;
+      }
+      if (cancellation == null) resolutionCancellation.cancel();
+    }
     if (operation != _operation) return;
     if (localUri != null &&
         (!uri.isScheme('file') || !await File.fromUri(uri).exists())) {
       throw FileSystemException('本地音频已移动或被清理');
     }
+    if (operation != _operation) return;
 
     _position = Duration.zero;
     final item = MediaItem(
@@ -207,11 +228,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
     mediaItem.add(item);
     try {
-      await _player
+      final duration = await _player
           .setAudioSource(AudioSource.uri(uri))
           .timeout(const Duration(seconds: 15));
       if (operation != _operation) return;
       _trackLoaded = true;
+      _updateMediaDuration(duration ?? _player.duration);
       unawaited(
         _player.play().catchError((Object error) {
           if (operation != _operation) return;
@@ -241,6 +263,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   @override
   Future<void> stop() async {
     ++_operation;
+    _resolutionCancellation?.cancel();
+    _resolutionCancellation = null;
     _trackLoaded = false;
     await _player.stop();
     _position = Duration.zero;
@@ -249,6 +273,14 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   @override
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+
+  void _updateMediaDuration(Duration? duration) {
+    final item = mediaItem.value;
+    if (item == null || duration == null || duration <= Duration.zero) return;
+    if (item.duration != duration) {
+      mediaItem.add(item.copyWith(duration: duration));
+    }
+  }
 
   void _publishState() {
     if (_playbackError case final message?) {
@@ -294,6 +326,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Future<void> onTaskRemoved() => stop();
 
   Future<void> dispose() async {
+    ++_operation;
+    _trackLoaded = false;
+    _resolutionCancellation?.cancel();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

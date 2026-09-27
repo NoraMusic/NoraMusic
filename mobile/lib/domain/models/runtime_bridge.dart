@@ -132,6 +132,7 @@ final class ResolvedUrlEnvelope {
     required this.action,
     required this.quality,
     required this.url,
+    this.runtimeGeneration,
   }) {
     if (url.length > RuntimeBridgeSchema.maxUrlLength) {
       throw FormatException('Resolved URL exceeds the length limit');
@@ -149,6 +150,9 @@ final class ResolvedUrlEnvelope {
   final String action;
   final String quality;
   final String url;
+
+  /// Assigned by the host after settlement, never taken from script JSON.
+  final int? runtimeGeneration;
 }
 
 final class RuntimeResultEvent extends RuntimeEvent {

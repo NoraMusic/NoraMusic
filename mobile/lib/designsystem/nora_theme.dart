@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 /// NoraMusic design tokens matching the prototype visual style.
 abstract final class NoraColors {
@@ -80,10 +81,50 @@ abstract final class NoraTheme {
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
 
-  static ThemeData _build(Brightness brightness) {
+  /// 根据自定义主题配置构建ThemeData
+  static ThemeData buildFromConfig(
+    Brightness brightness, {
+    List<Color>? accentColors,
+    List<Color>? backgroundGradient,
+  }) {
     final isDark = brightness == Brightness.dark;
+
+    // 使用自定义颜色或默认颜色
+    final effectiveAccent = accentColors ??
+        (isDark
+            ? [NoraColors.accentDark, NoraColors.accentSecondaryDark]
+            : [NoraColors.accentLight, NoraColors.accentSecondaryLight]);
+
+    final effectiveBackground = backgroundGradient ??
+        (isDark ? NoraColors.bgGradientDark : NoraColors.bgGradientLight);
+
+    return _build(
+      brightness,
+      accentPrimary: effectiveAccent[0],
+      accentSecondary: effectiveAccent.length > 1
+          ? effectiveAccent[1]
+          : effectiveAccent[0],
+      backgroundGradient: effectiveBackground,
+    );
+  }
+
+  static ThemeData _build(
+    Brightness brightness, {
+    Color? accentPrimary,
+    Color? accentSecondary,
+    List<Color>? backgroundGradient,
+  }) {
+    final isDark = brightness == Brightness.dark;
+
+    final effectiveAccentPrimary = accentPrimary ??
+        (isDark ? NoraColors.accentDark : NoraColors.accentLight);
+    final effectiveAccentSecondary = accentSecondary ??
+        (isDark ? NoraColors.accentSecondaryDark : NoraColors.accentSecondaryLight);
+    final effectiveBackground = backgroundGradient ??
+        (isDark ? NoraColors.bgGradientDark : NoraColors.bgGradientLight);
+
     final scheme = ColorScheme.fromSeed(
-      seedColor: isDark ? NoraColors.accentDark : NoraColors.accentLight,
+      seedColor: effectiveAccentPrimary,
       brightness: brightness,
     );
 
@@ -96,14 +137,10 @@ abstract final class NoraTheme {
             ? NoraColors.textPrimaryDark
             : NoraColors.textPrimaryLight,
       ),
-      scaffoldBackgroundColor: isDark
-          ? NoraColors.bgGradientDark[0]
-          : NoraColors.bgGradientLight[0],
+      scaffoldBackgroundColor: effectiveBackground[0],
       extensions: [
         NoraThemeExtension(
-          backgroundGradient: isDark
-              ? NoraColors.bgGradientDark
-              : NoraColors.bgGradientLight,
+          backgroundGradient: effectiveBackground,
           surface: isDark ? NoraColors.surfaceDark : NoraColors.surfaceLight,
           surfaceVariant: isDark
               ? NoraColors.surfaceVariantDark
@@ -115,10 +152,8 @@ abstract final class NoraTheme {
           textSecondary: isDark
               ? NoraColors.textSecondaryDark
               : NoraColors.textSecondaryLight,
-          accent: isDark ? NoraColors.accentDark : NoraColors.accentLight,
-          accentSecondary: isDark
-              ? NoraColors.accentSecondaryDark
-              : NoraColors.accentSecondaryLight,
+          accent: effectiveAccentPrimary,
+          accentSecondary: effectiveAccentSecondary,
           success: NoraColors.success,
           warning: NoraColors.warning,
           error: NoraColors.error,
@@ -145,6 +180,12 @@ abstract final class NoraTheme {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+      ),
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
     );
   }

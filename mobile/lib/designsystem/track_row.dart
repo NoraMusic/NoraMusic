@@ -70,7 +70,7 @@ class TrackRow extends StatelessWidget {
                             1 => NoraColors.rank1,
                             2 => NoraColors.rank2,
                             3 => NoraColors.rank3,
-                            _ => colors.textSecondary,
+                            _ => colors.textPrimary.withValues(alpha: 0.5),
                           },
                         ),
                       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
@@ -8,6 +9,7 @@ import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_queue_page.dart';
+import 'package:noramusic/features/player/presentation/audio_effects_page.dart' as player_effects;
 import 'package:noramusic/features/playlist/presentation/playlist_detail_page.dart';
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
@@ -23,6 +25,8 @@ import 'package:noramusic/features/assistant/presentation/assistant_pages.dart';
 import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/cloud/presentation/service_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
+import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -200,17 +204,17 @@ class AppRouter {
                     GoRoute(
                       path: 'create',
                       name: 'roomCreate',
-                      builder: (_, _) => const RoomCreatePage(),
+                      builder: (_, _) => const _PlaceholderPage(title: '创建房间'),
                     ),
                     GoRoute(
                       path: 'join',
                       name: 'roomJoin',
-                      builder: (_, _) => const RoomJoinPage(),
+                      builder: (_, _) => const _PlaceholderPage(title: '加入房间'),
                     ),
                     GoRoute(
                       path: 'recent',
                       name: 'recentRooms',
-                      builder: (_, _) => const RecentRoomsPage(),
+                      builder: (_, _) => const _PlaceholderPage(title: '最近房间'),
                     ),
                     _roomRoute(),
                   ],
@@ -427,8 +431,7 @@ class AppRouter {
               'playerEffects',
               '音效',
               '/player',
-              builder: (_, _) =>
-                  const AudioEffectsPage(backFallback: '/player'),
+              builder: (_, _) => const player_effects.AudioEffectsPage(),
             ),
             _page(
               'output',
@@ -508,7 +511,7 @@ class AppRouter {
     path: path,
     name: name,
     routes: routes,
-    builder: (context, state) {
+    pageBuilder: (context, state) {
       final id = idParameter == null ? null : state.pathParameters[idParameter];
       final validId = switch (idKind) {
         _IdKind.catalog => RouteIds.validCatalogId(id),
@@ -519,28 +522,70 @@ class AppRouter {
       if (!validId ||
           (validateSource &&
               !RouteIds.validSourceCode(state.uri.queryParameters['source']))) {
-        return RouteErrorPage(
-          title: '路由参数无效',
-          fallback: fallback ?? AppRoutePaths.discover,
+        return CustomTransitionPage(
+          key: state.pageKey,
+          child: RouteErrorPage(
+            title: '路由参数无效',
+            fallback: fallback ?? AppRoutePaths.discover,
+          ),
+          transitionsBuilder: _slideTransition,
         );
       }
+      Widget page;
       if (builder != null) {
-        final page = builder(context, state);
-        return KeyedSubtree(
+        page = builder(context, state);
+        page = KeyedSubtree(
           key: ValueKey('route-$name'),
           child: fallback == null
               ? page
               : RouteFallbackScope(fallback: fallback, child: page),
         );
+      } else {
+        page = RoutePlaceholderPage(
+          name: name,
+          title: title,
+          stableId: id,
+          fallback: fallback,
+        );
       }
-      return RoutePlaceholderPage(
-        name: name,
-        title: title,
-        stableId: id,
-        fallback: fallback,
+      return CustomTransitionPage(
+        key: state.pageKey,
+        child: page,
+        transitionsBuilder: _slideTransition,
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 250),
       );
     },
   );
+
+  static Widget _slideTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    const begin = Offset(0.03, 0);
+    const end = Offset.zero;
+    const curve = Curves.easeOutCubic;
+
+    final tween = Tween(begin: begin, end: end).chain(
+      CurveTween(curve: curve),
+    );
+    final offsetAnimation = animation.drive(tween);
+
+    final fadeAnimation = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOut,
+    );
+
+    return FadeTransition(
+      opacity: fadeAnimation,
+      child: SlideTransition(
+        position: offsetAnimation,
+        child: child,
+      ),
+    );
+  }
 
   static GoRoute _roomRoute() => GoRoute(
     path: 'room/:roomId',
@@ -561,7 +606,7 @@ class AppRouter {
         builder: (_, state) {
           final roomId = state.pathParameters['roomId'];
           return RouteIds.validServerId(roomId)
-              ? RoomSettingsPage(roomId: roomId!)
+              ? _PlaceholderPage(title: '房间设置 $roomId')
               : const RouteErrorPage(
                   title: '路由参数无效',
                   fallback: AppRoutePaths.together,
@@ -602,93 +647,77 @@ class _BottomNav extends StatelessWidget {
   final StatefulNavigationShell shell;
 
   static const _items = [
-    (icon: Icons.explore_outlined, label: '发现'),
-    (icon: Icons.library_music_outlined, label: '音乐库'),
-    (icon: Icons.group_outlined, label: '一起听'),
-    (icon: Icons.person_outline, label: '我的'),
+    (icon: Icons.explore_outlined, filledIcon: Icons.explore, label: '发现'),
+    (icon: Icons.library_music_outlined, filledIcon: Icons.library_music, label: '音乐库'),
+    (icon: Icons.group_outlined, filledIcon: Icons.group, label: '一起听'),
+    (icon: Icons.person_outline, filledIcon: Icons.person, label: '我的'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xB812161D) : NoraColors.glassLight,
-        borderRadius: NoraRadii.large,
-        border: Border.all(
-          color: isDark ? const Color(0x14FFFFFF) : NoraColors.borderLight,
-        ),
-        boxShadow: NoraColors.cardShadow,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            for (var i = 0; i < _items.length; i++)
-              _NavItem(
-                icon: _items[i].icon,
-                label: _items[i].label,
-                selected: i == shell.currentIndex,
-                onTap: () => shell.goBranch(i),
-              ),
-          ],
-        ),
+    return GlassBottomBar(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          for (var i = 0; i < _items.length; i++)
+            GlassBottomBarItem(
+              icon: _items[i].icon,
+              filledIcon: _items[i].filledIcon,
+              label: _items[i].label,
+              active: i == shell.currentIndex,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                shell.goBranch(i);
+              },
+            ),
+        ],
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+// Placeholder page for unimplemented routes
+class _PlaceholderPage extends StatelessWidget {
+  const _PlaceholderPage({required this.title});
 
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 24,
-            color: selected ? ext.accent : ext.textSecondary,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? ext.accent : ext.textSecondary,
+    return Scaffold(
+      body: NoraPageBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.construction,
+                  size: 64,
+                  color: ext.textSecondary.withValues(alpha: 0.4),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: ext.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '功能开发中',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: ext.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 2),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: selected ? 16 : 0,
-            height: 3,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [ext.accent, ext.accentSecondary],
-              ),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

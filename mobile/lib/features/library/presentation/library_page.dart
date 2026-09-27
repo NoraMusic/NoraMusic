@@ -13,6 +13,9 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/animations/animated_list_item.dart';
+import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -637,6 +640,8 @@ class LibraryPage extends ConsumerWidget {
     final player = ref.watch(playerProvider);
     final favorites = player.favorites.length;
     final playlists = ref.watch(libraryProvider.notifier).playlists;
+    final ext = NoraThemeExtension.of(context);
+
     return LibraryScaffold(
       key: const ValueKey('route-library'),
       child: ListView(
@@ -645,52 +650,105 @@ class LibraryPage extends ConsumerWidget {
           PageHead(
             '音乐库',
             sub: '收藏、歌单与本地音乐',
-            trailing: _IconBox(
-              icon: Icons.add,
-              tooltip: '新建歌单',
+            trailing: PressableWidget(
               onTap: () => showCreatePlaylistDialog(context, ref),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [ext.accent, ext.accentSecondary],
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: ext.accent.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.add,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
             ),
           ),
-          _Entry(
-            icon: Icons.favorite,
-            colors: const [Color(0xFFF43F5E), Color(0xFFEF4444)],
-            title: '我的收藏',
-            subtitle: '$favorites 首',
-            onTap: () => context.push('/library/favorites'),
+          const SizedBox(height: 16),
+          // 我的收藏 - 大卡片
+          AnimatedListItem(
+            index: 0,
+            child: _GlassEntry(
+              icon: Icons.favorite,
+              colors: const [Color(0xFFF43F5E), Color(0xFFEF4444)],
+              title: '我的收藏',
+              subtitle: '$favorites 首歌曲',
+              onTap: () => context.push('/library/favorites'),
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          // 功能网格 - 2x2布局
           Row(
             children: [
-              _Tile('本地音乐', '$localCount 首', Icons.library_music, const [
-                Color(0xFF34D399),
-                Color(0xFF0EA5E9),
-              ], () => context.push('/library/local')),
-              const SizedBox(width: 10),
-              _Tile(
-                '最近播放',
-                '${player.recentTracks.length} 首',
-                Icons.history,
-                const [Color(0xFFFBBF24), Color(0xFFF97316)],
-                () => context.push('/library/recent'),
+              Expanded(
+                child: AnimatedGridItem(
+                  index: 0,
+                  child: _GlassTile(
+                    '本地音乐',
+                    '$localCount 首',
+                    Icons.library_music,
+                    const [Color(0xFF34D399), Color(0xFF0EA5E9)],
+                    () => context.push('/library/local'),
+                  ),
+                ),
               ),
-              const SizedBox(width: 10),
-              _Tile(
-                '下载管理',
-                '${ref.read(libraryProvider.notifier).downloads.length} 个任务',
-                Icons.download,
-                const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                () => context.push('/library/downloads'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AnimatedGridItem(
+                  index: 1,
+                  child: _GlassTile(
+                    '最近播放',
+                    '${player.recentTracks.length} 首',
+                    Icons.history,
+                    const [Color(0xFFFBBF24), Color(0xFFF97316)],
+                    () => context.push('/library/recent'),
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          _Entry(
-            icon: Icons.upload,
-            colors: const [Color(0xFF0EA5E9), Color(0xFF3B82F6)],
-            title: '导入平台歌单',
-            subtitle: '粘贴链接，导入酷我 / 酷狗 / QQ / 网易 / 咪咕歌单',
-            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-            onTap: () => context.push('/library/playlists/import'),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: AnimatedGridItem(
+                  index: 2,
+                  child: _GlassTile(
+                    '下载管理',
+                    '${ref.read(libraryProvider.notifier).downloads.length} 个',
+                    Icons.download,
+                    const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+                    () => context.push('/library/downloads'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AnimatedGridItem(
+                  index: 3,
+                  child: _GlassTile(
+                    '导入歌单',
+                    '平台导入',
+                    Icons.upload,
+                    const [Color(0xFF8B5CF6), Color(0xFFEC4899)],
+                    () => context.push('/library/playlists/import'),
+                    badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
           SectionTitle(
@@ -701,7 +759,7 @@ class LibraryPage extends ConsumerWidget {
                 IconButton(
                   tooltip: '新建本地歌单',
                   onPressed: () => showCreatePlaylistDialog(context, ref),
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add, size: 20),
                 ),
                 TextButton(
                   onPressed: () => context.push('/library/playlists'),
@@ -718,13 +776,19 @@ class LibraryPage extends ConsumerWidget {
               description: '暂无收藏、导入或本地创建的歌单。',
             )
           else
-            for (final playlist in playlists)
-              _PlaylistRow(
-                playlist: playlist,
-                onTap: () => context.push(
-                  '/library/playlists/${Uri.encodeComponent(playlist.id)}',
+            ...List.generate(
+              playlists.length,
+              (index) => AnimatedListItem(
+                index: index,
+                staggerDelay: const Duration(milliseconds: 50),
+                child: _PlaylistRow(
+                  playlist: playlists[index],
+                  onTap: () => context.push(
+                    '/library/playlists/${Uri.encodeComponent(playlists[index].id)}',
+                  ),
                 ),
               ),
+            ),
         ],
       ),
     );
@@ -1773,6 +1837,258 @@ class LibraryScaffold extends StatelessWidget {
   }
 }
 
+// 新的玻璃形态入口卡片 - 大卡片
+class _GlassEntry extends StatefulWidget {
+  const _GlassEntry({
+    required this.icon,
+    required this.colors,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final List<Color> colors;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  State<_GlassEntry> createState() => _GlassEntryState();
+}
+
+class _GlassEntryState extends State<_GlassEntry> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+
+    return ScaleTransition(
+      scale: _scaleAnimation,
+      child: GlassCard(
+        intensity: GlassIntensity.light,
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTapDown: (_) => _controller.forward(),
+            onTapUp: (_) {
+              _controller.reverse();
+              widget.onTap();
+            },
+            onTapCancel: () => _controller.reverse(),
+            borderRadius: NoraRadii.medium,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  // 渐变图标
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: widget.colors),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: widget.colors.first.withValues(alpha: 0.3),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Icon(
+                      widget.icon,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  // 文字信息
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: ext.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.subtitle,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: ext.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // 箭头
+                  Icon(
+                    Icons.chevron_right,
+                    color: ext.textSecondary,
+                    size: 24,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 新的玻璃形态功能瓦片 - 小卡片
+class _GlassTile extends StatefulWidget {
+  const _GlassTile(
+    this.title,
+    this.subtitle,
+    this.icon,
+    this.colors,
+    this.onTap, {
+    this.badge,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+  final Widget? badge;
+
+  @override
+  State<_GlassTile> createState() => _GlassTileState();
+}
+
+class _GlassTileState extends State<_GlassTile> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+
+    return ScaleTransition(
+      scale: _scaleAnimation,
+      child: GlassCard(
+        intensity: GlassIntensity.light,
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTapDown: (_) => _controller.forward(),
+            onTapUp: (_) {
+              _controller.reverse();
+              widget.onTap();
+            },
+            onTapCancel: () => _controller.reverse(),
+            borderRadius: NoraRadii.medium,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      // 渐变图标
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: widget.colors),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: widget.colors.first.withValues(alpha: 0.25),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          widget.icon,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                      if (widget.badge != null) ...[
+                        const Spacer(),
+                        widget.badge!,
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    widget.title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: ext.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ext.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Entry extends StatelessWidget {
   const _Entry({
     required this.icon,
@@ -1888,7 +2204,7 @@ class _Tile extends StatelessWidget {
   }
 }
 
-class _PlaylistRow extends StatelessWidget {
+class _PlaylistRow extends StatefulWidget {
   const _PlaylistRow({
     required this.playlist,
     required this.onTap,
@@ -1899,49 +2215,112 @@ class _PlaylistRow extends StatelessWidget {
   final VoidCallback? onDelete;
 
   @override
+  State<_PlaylistRow> createState() => _PlaylistRowState();
+}
+
+class _PlaylistRowState extends State<_PlaylistRow> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: ListTile(
-          key: ValueKey('playlist-${playlist.id}'),
-          onTap: onTap,
-          leading: CoverImage(
-            semanticLabel: '${playlist.title} 封面',
-            size: 56,
-            image: playlist.coverUrl == null
-                ? null
-                : NetworkImage(playlist.coverUrl.toString()),
-            title: playlist.title,
-            gradientColors: _gradient(playlist.title),
-            borderRadius: NoraRadii.medium,
-          ),
-          title: Text(playlist.title),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${playlist.tracks.length} 首'),
-              const SizedBox(height: 3),
-              Text(
-                playlist.originLabel,
-                style: TextStyle(fontSize: 12, color: ext.textSecondary),
-              ),
-            ],
-          ),
-          trailing: onDelete == null
-              ? const Icon(Icons.chevron_right)
-              : IconButton(
-                  tooltip: '删除歌单',
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.delete_outline),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GestureDetector(
+        key: ValueKey('playlist-${widget.playlist.id}'),
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.98 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: ext.surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: ext.border),
+            ),
+            child: Row(
+              children: [
+                // 封面 - 缩小尺寸
+                CoverImage(
+                  semanticLabel: '${widget.playlist.title} 封面',
+                  size: 48,
+                  image: widget.playlist.coverUrl == null
+                      ? null
+                      : NetworkImage(widget.playlist.coverUrl.toString()),
+                  title: widget.playlist.title,
+                  gradientColors: _gradient(widget.playlist.title),
+                  borderRadius: BorderRadius.circular(8),
                 ),
+                const SizedBox(width: 12),
+                // 信息区域
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.playlist.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ext.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            '${widget.playlist.tracks.length} 首',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: ext.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              widget.playlist.originLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: ext.textSecondary.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                // 操作按钮
+                if (widget.onDelete != null)
+                  GestureDetector(
+                    onTap: widget.onDelete,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: ext.textSecondary,
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

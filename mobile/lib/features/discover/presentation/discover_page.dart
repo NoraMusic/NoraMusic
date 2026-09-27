@@ -6,6 +6,8 @@ import 'package:noramusic/app/theme_mode_controller.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
@@ -77,27 +79,28 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       PageHead(
                         '发现',
                         sub: '来听点新鲜的',
-                        trailing: IconButton(
-                          tooltip: isDark ? '切换到浅色模式' : '切换到深色模式',
-                          icon: Icon(
-                            isDark
-                                ? Icons.wb_sunny_outlined
-                                : Icons.dark_mode_outlined,
-                          ),
-                          onPressed: () => ref
+                        trailing: PressableWidget(
+                          onTap: () => ref
                               .read(themeModeProvider.notifier)
                               .toggle(Theme.of(context).brightness),
+                          child: IconButton(
+                            tooltip: isDark ? '切换到浅色模式' : '切换到深色模式',
+                            icon: Icon(
+                              isDark
+                                  ? Icons.wb_sunny_outlined
+                                  : Icons.dark_mode_outlined,
+                            ),
+                            onPressed: null,
+                          ),
                         ),
                       ),
-                      Container(
+                      const SizedBox(height: 8),
+                      // 搜索栏玻璃化
+                      GlassCard(
+                        intensity: GlassIntensity.light,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: ext.surface,
-                          borderRadius: NoraRadii.full,
-                          boxShadow: NoraColors.cardShadow,
                         ),
                         child: Row(
                           children: [

@@ -26,7 +26,9 @@ import '../../support/catalog_test_doubles.dart';
 
 class _Playback implements PlaybackService {
   final events = StreamController<PlaybackState>.broadcast();
+  final media = StreamController<MediaItem?>.broadcast();
   final tracks = <Track>[];
+  final seeks = <Duration>[];
   late Future<void> Function(Track) respond;
   int resumes = 0;
   bool failStop = false;
@@ -35,6 +37,19 @@ class _Playback implements PlaybackService {
   PlaybackState currentPlaybackState = PlaybackState();
   @override
   Stream<PlaybackState> get playbackStates => events.stream;
+  @override
+  MediaItem? currentMediaItem;
+  @override
+  Stream<MediaItem?> get mediaItems => media.stream;
+
+  void emitMedia(Track track, Duration? duration) {
+    currentMediaItem = MediaItem(
+      id: track.key.toString(),
+      title: track.title,
+      duration: duration,
+    );
+    media.add(currentMediaItem);
+  }
 
   void emit(PlaybackState snapshot) {
     currentPlaybackState = snapshot;
@@ -44,6 +59,7 @@ class _Playback implements PlaybackService {
   @override
   Future<void> play(Track track, {AudioQuality? preferred}) async {
     tracks.add(track);
+    emitMedia(track, track.duration);
     await respond(track);
   }
 
@@ -59,7 +75,7 @@ class _Playback implements PlaybackService {
   @override
   Future<void> pause() async {}
   @override
-  Future<void> seek(Duration position) async {}
+  Future<void> seek(Duration position) async => seeks.add(position);
   @override
   Future<void> setSpeed(double speed) async {}
 }
@@ -77,6 +93,19 @@ Future<void> _flush() async {
   for (var i = 0; i < 3; i++) {
     await Future<void>.delayed(Duration.zero);
   }
+}
+
+Track _timedTrack(String id, Duration? duration) {
+  final track = fakeTrack(remoteSongId: id);
+  return Track(
+    key: track.key,
+    title: track.title,
+    artists: track.artists,
+    sourceLabel: track.sourceLabel,
+    duration: duration,
+    createdAt: track.createdAt,
+    updatedAt: track.updatedAt,
+  );
 }
 
 void main() {
@@ -121,6 +150,7 @@ void main() {
     addTearDown(() async {
       container.dispose();
       await playback.events.close();
+      await playback.media.close();
     });
   });
 
@@ -151,6 +181,166 @@ void main() {
     expect(container.read(playerProvider).recentTracks, isEmpty);
     expect(container.read(listeningHistoryProvider), isEmpty);
   });
+
+  for (final seconds in [90, 300]) {
+    test(
+      'loaded $seconds second resource owns display and seek, not catalog',
+      () async {
+        final catalog = _timedTrack('duration', const Duration(minutes: 4));
+        playback.respond = (track) async {
+          playback.emitMedia(track, Duration(seconds: seconds));
+          playback.emit(
+            PlaybackState(processingState: AudioProcessingState.ready),
+          );
+        };
+        await notifier.playCatalogTrack(catalog);
+        final state = container.read(playerProvider);
+        expect(state.duration, Duration(seconds: seconds));
+        expect(state.catalogTrack!.duration, const Duration(minutes: 4));
+        expect(
+          state.catalogTracks[catalog.key.toString()]!.duration,
+          const Duration(minutes: 4),
+        );
+        notifier.seekTo(0.5);
+        notifier.seekSeconds(999);
+        notifier.seekSeconds(-10);
+        notifier.seekTo(2);
+        notifier.seekTo(double.nan);
+        expect(playback.seeks, [
+          Duration(seconds: seconds ~/ 2),
+          Duration(seconds: seconds),
+          Duration.zero,
+          Duration(seconds: seconds),
+        ]);
+      },
+    );
+  }
+
+  test(
+    'missing duration stays unknown, then updates after playback starts',
+    () async {
+      await notifier.playCatalogTrack(track);
+      expect(container.read(playerProvider).duration, isNull);
+      expect(
+        container.read(playerProvider).currentTrack!.duration,
+        Duration.zero,
+      );
+      notifier.seekTo(0.5);
+      expect(playback.seeks, isEmpty);
+
+      playback.emitMedia(track, const Duration(milliseconds: 185500));
+      await _flush();
+      expect(
+        container.read(playerProvider).duration,
+        const Duration(milliseconds: 185500),
+      );
+      notifier.seekTo(0.5);
+      expect(playback.seeks.single, const Duration(milliseconds: 92750));
+
+      for (final invalid in [
+        null,
+        Duration.zero,
+        const Duration(seconds: -1),
+      ]) {
+        playback.emitMedia(track, invalid);
+      }
+      await _flush();
+      expect(
+        container.read(playerProvider).duration,
+        const Duration(milliseconds: 185500),
+      );
+    },
+  );
+
+  test(
+    'switch clears actual duration and ignores old media during and after load',
+    () async {
+      await notifier.playCatalogTrack(track);
+      playback.emitMedia(track, const Duration(minutes: 5));
+      await _flush();
+      final next = _timedTrack('next', const Duration(minutes: 2));
+      final pending = Completer<void>();
+      playback.respond = (_) => pending.future;
+      final play = notifier.playCatalogTrack(next);
+      expect(
+        container.read(playerProvider).duration,
+        const Duration(minutes: 2),
+      );
+      expect(container.read(playerProvider).playbackDuration, isNull);
+      playback.emitMedia(track, const Duration(minutes: 6));
+      await _flush();
+      notifier.seekTo(0.5);
+      expect(playback.seeks, isEmpty);
+      pending.complete();
+      await play;
+      playback.emitMedia(next, const Duration(seconds: 125));
+      await _flush();
+      playback.emitMedia(track, const Duration(minutes: 6));
+      await _flush();
+      expect(
+        container.read(playerProvider).duration,
+        const Duration(seconds: 125),
+      );
+    },
+  );
+
+  test('failed playback rejects late duration for the same track', () async {
+    playback.respond = (_) async => throw _noSource;
+    await notifier.playCatalogTrack(track);
+    playback.emitMedia(track, const Duration(minutes: 5));
+    await _flush();
+    expect(container.read(playerProvider).playbackDuration, isNull);
+    expect(container.read(playerProvider).playbackError, isNotNull);
+  });
+
+  testWidgets(
+    'player displays loaded duration and seeks on the same timeline',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final catalog = _timedTrack('duration-ui', const Duration(minutes: 4));
+      await notifier.playCatalogTrack(catalog);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: NoraTheme.dark, home: const PlayerPage()),
+        ),
+      );
+      expect(find.text('4:00'), findsOneWidget);
+      playback.emitMedia(catalog, const Duration(seconds: 90));
+      await tester.pump();
+      expect(find.text('1:30'), findsOneWidget);
+      expect(find.text('4:00'), findsNothing);
+      final progress = find.byKey(ValueKey(catalog.key.toString()));
+      final gesture = find.descendant(
+        of: progress,
+        matching: find.byType(GestureDetector),
+      );
+      await tester.tapAt(tester.getCenter(gesture));
+      await tester.pump();
+      expect(playback.seeks.single, const Duration(seconds: 45));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'unknown player duration displays a placeholder instead of three minutes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await notifier.playCatalogTrack(track);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: NoraTheme.dark, home: const PlayerPage()),
+        ),
+      );
+      expect(find.text('--:--'), findsOneWidget);
+      expect(find.text('3:00'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('audio-ready time counts but seek, buffering and pause do not', (
     tester,

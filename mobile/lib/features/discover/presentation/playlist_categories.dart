@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -118,19 +120,27 @@ class PlaylistCategories extends ConsumerWidget {
     if (chosen != null && !visible.any((item) => item.id == selected)) {
       visible.insert(0, chosen);
     }
-    Widget chip(String id, String name) => Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: _CategoryPill(
-        name: name,
-        selected: selected == id,
-        onTap: () => onSelected(id),
+    Widget chip(String id, String name, int index) => AnimatedListItem(
+      index: index,
+      staggerDelay: const Duration(milliseconds: 40),
+      child: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: _CategoryPill(
+          name: name,
+          selected: selected == id,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onSelected(id);
+          },
+        ),
       ),
     );
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
       child: Row(
         children: [
-          chip('', '推荐'),
+          chip('', '推荐', 0),
           if (state.loading)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),
@@ -148,7 +158,8 @@ class PlaylistCategories extends ConsumerWidget {
                   .read(playlistCategoriesProvider(source).notifier)
                   .refresh(),
             ),
-          for (final item in visible) chip(item.id, item.name),
+          for (var i = 0; i < visible.length; i++)
+            chip(visible[i].id, visible[i].name, i + 1),
           if (categories.isNotEmpty)
             IconButton(
               tooltip: '全部分类',
@@ -220,7 +231,7 @@ class PlaylistCategories extends ConsumerWidget {
   }
 }
 
-class _CategoryPill extends StatelessWidget {
+class _CategoryPill extends StatefulWidget {
   const _CategoryPill({
     required this.name,
     required this.selected,
@@ -232,33 +243,82 @@ class _CategoryPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_CategoryPill> createState() => _CategoryPillState();
+}
+
+class _CategoryPillState extends State<_CategoryPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.95).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: selected
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [ext.accent, ext.accentSecondary],
-                )
-              : null,
-          color: selected ? null : ext.surface,
-          borderRadius: NoraRadii.full,
-          border: selected || !isDark ? null : Border.all(color: ext.border),
-          boxShadow: selected || isDark ? null : NoraColors.cardShadow,
-        ),
-        child: Text(
-          name,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? Colors.white : ext.textPrimary,
+      onTapDown: (_) => _controller.forward(),
+      onTapUp: (_) {
+        _controller.reverse();
+        widget.onTap();
+      },
+      onTapCancel: () => _controller.reverse(),
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: widget.selected
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      ext.accent,
+                      ext.accentSecondary,
+                    ],
+                  )
+                : null,
+            color: widget.selected
+                ? null
+                : ext.surfaceVariant.withValues(alpha: isDark ? 0.6 : 0.5),
+            borderRadius: NoraRadii.full,
+            boxShadow: widget.selected
+                ? [
+                    BoxShadow(
+                      color: ext.accent.withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            widget.name,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+              color: widget.selected ? Colors.white : ext.textPrimary,
+            ),
           ),
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/source_record_store.dart';
 import 'package:noramusic/domain/services/lx_runtime_gateway.dart';
 import 'package:noramusic/domain/services/runtime_budget.dart';
@@ -30,6 +31,18 @@ String _uuid(int n) =>
     '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
 
 String _sha(int seed) => seed.toRadixString(16).padLeft(64, '0');
+
+const _runtimeUnavailable = SourceException(
+  AppError(
+    code: ErrorCodes.sourceRuntimeUnavailable,
+    message: 'runtime not ready for this generation',
+    kind: AppErrorKind.conflict,
+    retryable: true,
+  ),
+);
+
+Matcher _throwsCode(String code) =>
+    throwsA(isA<SourceException>().having((e) => e.error.code, 'code', code));
 
 SourceRecord _record(int n) => SourceRecord(
   id: SourceScriptId(_uuid(n)),
@@ -60,6 +73,8 @@ final class FakeGateway implements LxRuntimeGateway {
   );
   SourceException? musicError;
   Completer<ResolvedUrlEnvelope>? musicGate;
+  int runtimeNotReadyFailures = 0;
+  Future<ResolvedUrlEnvelope> Function(RequestMusicUrlCommand)? respondMusic;
 
   @override
   Stream<RuntimeEvent> get events => _events.stream;
@@ -79,8 +94,20 @@ final class FakeGateway implements LxRuntimeGateway {
     RequestMusicUrlCommand command,
   ) async {
     musicCalls.add(command);
+    if (respondMusic case final respond?) return respond(command);
     final gate = musicGate;
     if (gate != null) return gate.future;
+    if (runtimeNotReadyFailures > 0) {
+      runtimeNotReadyFailures--;
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceRuntimeUnavailable,
+          message: 'runtime not ready for this generation',
+          kind: AppErrorKind.conflict,
+          retryable: false,
+        ),
+      );
+    }
     final error = musicError;
     if (error != null) throw error;
     return musicResult;
@@ -193,6 +220,20 @@ void main() {
     fileStore: fileStore,
     clock: ManualMonotonicClock(),
   )..onState = (_) {};
+
+  Future<void> activateFirst() async {
+    final record = _record(1);
+    await store.upsert(record);
+    await notifier.activate(record);
+  }
+
+  Future<ResolvedUrlEnvelope> resolve({RuntimeCall? call}) =>
+      notifier.resolveMusicUrl(
+        platform: _kw,
+        quality: '128k',
+        musicInfo: const {'songId': '1'},
+        call: call,
+      );
 
   setUp(() async {
     gateway = FakeGateway();
@@ -469,6 +510,306 @@ void main() {
       expect(gateway.musicCalls.single.runtimeGeneration, 1);
       expect(notifier.state.resolvingCount, 0);
       expect(notifier.registry.isEmpty, isTrue);
+    });
+
+    test('runtime 代次失配时自动重握手并只重试一次', () async {
+      final record = _record(1);
+      await store.upsert(record);
+      await notifier.activate(record);
+      gateway.runtimeNotReadyFailures = 1;
+
+      final envelope = await notifier.resolveMusicUrl(
+        platform: _kw,
+        quality: '128k',
+        musicInfo: const {'songId': '1'},
+      );
+
+      expect(envelope.url, gateway.musicResult.url);
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.loadCalls.last.runtimeGeneration, 3);
+      expect(gateway.musicCalls, hasLength(2));
+      expect(gateway.musicCalls.last.runtimeGeneration, 3);
+      expect(envelope.runtimeGeneration, 3);
+      expect(notifier.active.isReady, isTrue);
+      expect(notifier.state.resolvingCount, 0);
+      expect(notifier.registry.isEmpty, isTrue);
+    });
+
+    test('旧解析结果失效不再次重建当前 runtime', () async {
+      final record = _record(1);
+      await store.upsert(record);
+      await notifier.activate(record);
+      gateway.musicError = const SourceException(
+        AppError(
+          code: ErrorCodes.sourceCrashed,
+          message: '解析结果已失效（运行时已切换或崩溃）',
+          kind: AppErrorKind.conflict,
+          retryable: true,
+        ),
+      );
+
+      await expectLater(
+        notifier.resolveMusicUrl(
+          platform: _kw,
+          quality: '128k',
+          musicInfo: const {'songId': '1'},
+        ),
+        throwsA(isA<SourceException>()),
+      );
+
+      expect(gateway.loadCalls, hasLength(1));
+      expect(gateway.musicCalls, hasLength(1));
+    });
+
+    test('连续失效耗尽恢复额度，后续播放不再次重启', () async {
+      await activateFirst();
+      gateway.runtimeNotReadyFailures = 3;
+
+      await expectLater(
+        resolve(),
+        _throwsCode(ErrorCodes.sourceRuntimeUnavailable),
+      );
+      expect(notifier.active.phase, ActiveSourcePhase.failed);
+      expect(notifier.active.automaticRecoveryAttempts, 1);
+      await expectLater(resolve(), _throwsCode(ErrorCodes.sourceCrashed));
+
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(2));
+      expect(notifier.registry.isEmpty, isTrue);
+    });
+
+    for (final code in [
+      ErrorCodes.resourceUnavailable,
+      ErrorCodes.sourceTimeout,
+      ErrorCodes.rateLimited,
+    ]) {
+      test('$code 不触发运行时恢复，即使错误文案相同', () async {
+        await activateFirst();
+        gateway.musicError = SourceException(
+          AppError(
+            code: code,
+            message: 'runtime not ready for this generation',
+            kind: AppErrorKind.network,
+            retryable: true,
+          ),
+        );
+        await expectLater(resolve(), _throwsCode(code));
+        expect(gateway.loadCalls, hasLength(1));
+        expect(gateway.musicCalls, hasLength(1));
+        expect(notifier.active.isReady, isTrue);
+      });
+    }
+
+    test('同代次并发失效及迟到错误共用一次恢复', () async {
+      await activateFirst();
+      final firstReply = Completer<ResolvedUrlEnvelope>();
+      final lateReply = Completer<ResolvedUrlEnvelope>();
+      gateway.respondMusic = (command) {
+        if (command.runtimeGeneration != 1) {
+          return Future.value(gateway.musicResult);
+        }
+        return gateway.musicCalls.length == 1
+            ? firstReply.future
+            : lateReply.future;
+      };
+      final first = resolve();
+      final late = resolve();
+      await _settle();
+      firstReply.completeError(_runtimeUnavailable);
+      expect((await first).runtimeGeneration, 3);
+      lateReply.completeError(_runtimeUnavailable);
+      expect((await late).runtimeGeneration, 3);
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(4));
+      expect(notifier.gate.activeResolutions, 0);
+    });
+
+    test('崩溃事件与 RPC 错误共用恢复，期间新请求等待握手', () async {
+      await activateFirst();
+      final reply = Completer<ResolvedUrlEnvelope>();
+      final handshake = Completer<Map<String, Object?>>();
+      gateway.loadGate = handshake;
+      gateway.respondMusic = (command) => command.runtimeGeneration == 1
+          ? reply.future
+          : Future.value(gateway.musicResult);
+      final first = resolve();
+      await _settle();
+      gateway.emitCrash(_record(1).id, 1);
+      await _settle();
+      reply.completeError(_runtimeUnavailable);
+      final next = resolve();
+      var ready = false;
+      final readiness = notifier.ensureReady().then((_) => ready = true);
+      await _settle();
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(1));
+      expect(ready, isFalse);
+      handshake.complete(_validSources());
+      final results = await Future.wait([first, next]);
+      await readiness;
+      expect(results.map((r) => r.runtimeGeneration), [3, 3]);
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(3));
+      expect(ready, isTrue);
+    });
+
+    test('取消一个恢复等待者不取消共享恢复，也不为它重试', () async {
+      await activateFirst();
+      final handshake = Completer<Map<String, Object?>>();
+      gateway.loadGate = handshake;
+      gateway.runtimeNotReadyFailures = 1;
+      final cancellation = CancellationSignal();
+      final first = expectLater(
+        resolve(
+          call: RuntimeCall(
+            clock: ManualMonotonicClock(),
+            cancellation: cancellation,
+          ),
+        ),
+        _throwsCode('Cancelled'),
+      );
+      await _settle();
+      final next = resolve();
+      await _settle();
+      cancellation.cancel();
+      await first;
+      handshake.complete(_validSources());
+      expect((await next).runtimeGeneration, 3);
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(2));
+    });
+
+    test('在途取消发送原生取消并丢弃迟到成功结果', () async {
+      await activateFirst();
+      final reply = Completer<ResolvedUrlEnvelope>();
+      gateway.musicGate = reply;
+      final cancellation = CancellationSignal();
+      final pending = expectLater(
+        resolve(
+          call: RuntimeCall(
+            clock: ManualMonotonicClock(),
+            cancellation: cancellation,
+          ),
+        ),
+        _throwsCode('Cancelled'),
+      );
+      await _settle();
+      cancellation.cancel();
+      await pending;
+      expect(
+        gateway.cancelCalls.single.requestId,
+        gateway.musicCalls.single.requestId,
+      );
+      expect(notifier.registry.isEmpty, isTrue);
+      reply.complete(gateway.musicResult);
+      await _settle();
+      expect(gateway.musicCalls, hasLength(1));
+      expect(gateway.loadCalls, hasLength(1));
+    });
+
+    test('重试共享原预算，恢复耗时从下一次请求扣除', () async {
+      await activateFirst();
+      final clock = ManualMonotonicClock();
+      final call = RuntimeCall(clock: clock);
+      gateway.respondMusic = (command) async {
+        if (command.runtimeGeneration == 1) {
+          clock.advance(const Duration(seconds: 12));
+          throw _runtimeUnavailable;
+        }
+        return gateway.musicResult;
+      };
+      try {
+        await resolve(call: call);
+        expect(gateway.musicCalls.map((c) => c.remainingBudgetMs), [
+          20000,
+          8000,
+        ]);
+      } finally {
+        call.cancellation.cancel();
+      }
+    });
+
+    test('恢复等待耗尽原预算后不再解析', () async {
+      await activateFirst();
+      final clock = ManualMonotonicClock();
+      final call = RuntimeCall(clock: clock);
+      final handshake = Completer<Map<String, Object?>>();
+      gateway.loadGate = handshake;
+      gateway.runtimeNotReadyFailures = 1;
+      final pending = expectLater(
+        resolve(call: call),
+        _throwsCode(ErrorCodes.sourceTimeout),
+      );
+      await _settle();
+      clock.advance(const Duration(seconds: 20));
+      handshake.complete(_validSources());
+      await pending;
+      call.cancellation.cancel();
+      expect(gateway.musicCalls, hasLength(1));
+      expect(notifier.active.isReady, isTrue);
+    });
+
+    test('恢复中停用后，迟到握手不重新激活或覆盖新源', () async {
+      await activateFirst();
+      final handshake = Completer<Map<String, Object?>>();
+      gateway.loadGate = handshake;
+      gateway.runtimeNotReadyFailures = 1;
+      final pending = expectLater(resolve(), throwsA(isA<SourceException>()));
+      await _settle();
+      await notifier.deactivate();
+      expect(selection, {'id': null});
+      expect(notifier.active.phase, ActiveSourcePhase.idle);
+      gateway.loadGate = null;
+      final replacement = _record(2);
+      await store.upsert(replacement);
+      await notifier.activate(replacement);
+      handshake.complete(_validSources());
+      await pending;
+      expect(notifier.active.scriptId, replacement.id);
+      expect(notifier.active.isReady, isTrue);
+      expect(selection?['id'], replacement.id.value);
+      expect(gateway.loadCalls, hasLength(3));
+      expect(gateway.musicCalls, hasLength(1));
+    });
+
+    test('手动切源后旧请求的运行时错误不能重启新源', () async {
+      await activateFirst();
+      final reply = Completer<ResolvedUrlEnvelope>();
+      gateway.musicGate = reply;
+      final pending = expectLater(
+        resolve(),
+        _throwsCode(ErrorCodes.sourceRuntimeUnavailable),
+      );
+      await _settle();
+      final replacement = _record(2);
+      await store.upsert(replacement);
+      await notifier.activate(replacement);
+      reply.completeError(_runtimeUnavailable);
+      await pending;
+      expect(notifier.active.scriptId, replacement.id);
+      expect(notifier.active.automaticRecoveryAttempts, 0);
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(1));
+    });
+
+    test('恢复后重新校验音质，不发送已不支持的请求', () async {
+      await activateFirst();
+      gateway.loadResult = {
+        'sources': {
+          'kw': {
+            'type': 'music',
+            'actions': ['musicUrl'],
+            'qualitys': ['320k'],
+          },
+        },
+      };
+      gateway.runtimeNotReadyFailures = 1;
+      await expectLater(
+        resolve(),
+        _throwsCode(ErrorCodes.sourceQualityUnsupported),
+      );
+      expect(gateway.loadCalls, hasLength(2));
+      expect(gateway.musicCalls, hasLength(1));
     });
 
     test('超过两个解析可同时进行并正确释放登记', () async {

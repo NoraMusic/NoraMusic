@@ -110,6 +110,17 @@ final class PigeonLxRuntimeGateway
     } on TimeoutException {
       throw SourceException(_timeoutError('requestMusicUrl'));
     }
+    if (result.requestId != command.requestId ||
+        result.runtimeGeneration != command.runtimeGeneration) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceCrashed,
+          message: '解析响应已失效，请重试',
+          kind: AppErrorKind.conflict,
+          retryable: true,
+        ),
+      );
+    }
     final error = result.error;
     if (error != null) throw SourceException(_mapError(error));
     final envelopeJson = result.envelopeJson;
@@ -199,6 +210,7 @@ final class PigeonLxRuntimeGateway
         action: action,
         quality: command.quality,
         url: url,
+        runtimeGeneration: command.runtimeGeneration,
       );
     } on FormatException catch (e) {
       throw SourceException(
@@ -227,7 +239,7 @@ final class PigeonLxRuntimeGateway
       'RateLimited' => ErrorCodes.rateLimited,
       'AccessRestricted' => ErrorCodes.accessRestricted,
       'ScriptLoadFailed' || 'InitFailed' => ErrorCodes.sourceInitFailed,
-      'StaleGeneration' => ErrorCodes.sourceInitFailed,
+      'StaleGeneration' => ErrorCodes.sourceRuntimeUnavailable,
       _ => ErrorCodes.resourceUnavailable,
     };
     final kind = switch (info.code) {
@@ -241,9 +253,11 @@ final class PigeonLxRuntimeGateway
     };
     return AppError(
       code: code,
-      message: info.message,
+      message: info.code == 'StaleGeneration'
+          ? '音源运行时未就绪，请重试或重新激活音源'
+          : info.message,
       kind: kind,
-      retryable: info.retryable,
+      retryable: info.code == 'StaleGeneration' || info.retryable,
       cause: info.cause,
     );
   }

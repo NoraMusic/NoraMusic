@@ -38,6 +38,7 @@ final class PlayerState {
     this.commentsError,
     this.commentsSort = CommentSort.hot,
     this.progress = 0,
+    this.playbackDuration,
     this.mode = PlaybackMode.sequence,
     this.rate = 1.0,
     this.favorites = const {},
@@ -69,6 +70,18 @@ final class PlayerState {
   final String? commentsError;
   final CommentSort commentsSort;
   final int progress;
+  final Duration? playbackDuration;
+
+  /// The loaded resource owns the timeline, not the catalog's full-track hint.
+  Duration? get duration {
+    final value =
+        playbackDuration ??
+        (catalogTrack != null
+            ? catalogTrack!.duration
+            : currentTrack?.duration);
+    return value != null && value > Duration.zero ? value : null;
+  }
+
   final PlaybackMode mode;
   final double rate;
   final Set<String> favorites;
@@ -99,6 +112,8 @@ final class PlayerState {
     bool clearComments = false,
     CommentSort? commentsSort,
     int? progress,
+    Duration? playbackDuration,
+    bool clearPlaybackDuration = false,
     PlaybackMode? mode,
     double? rate,
     Set<String>? favorites,
@@ -127,6 +142,9 @@ final class PlayerState {
     commentsError: clearComments ? null : (commentsError ?? this.commentsError),
     commentsSort: commentsSort ?? this.commentsSort,
     progress: progress ?? this.progress,
+    playbackDuration: clearPlaybackDuration
+        ? null
+        : playbackDuration ?? this.playbackDuration,
     mode: mode ?? this.mode,
     rate: rate ?? this.rate,
     favorites: favorites ?? this.favorites,
@@ -149,6 +167,7 @@ final class PlayerState {
 class PlayerNotifier extends Notifier<PlayerState> {
   Timer? _timer;
   StreamSubscription<PlaybackState>? _audioSubscription;
+  StreamSubscription<MediaItem?>? _mediaSubscription;
   CancellationSignal? _lyricsCancellation;
   CancellationSignal? _commentsCancellation;
   int _playGeneration = 0;
@@ -168,6 +187,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     ref.onDispose(() {
       _timer?.cancel();
       _audioSubscription?.cancel();
+      _mediaSubscription?.cancel();
       _lyricsCancellation?.cancel();
       _commentsCancellation?.cancel();
     });
@@ -256,6 +276,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: const {},
       isPlaying: true,
       progress: 0,
+      clearPlaybackDuration: true,
       clearLyrics: true,
       clearComments: true,
     );
@@ -282,6 +303,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       isLoading: true,
       clearPlaybackError: true,
       progress: 0,
+      clearPlaybackDuration: true,
       clearLyrics: true,
     );
     unawaited(_loadLyrics(track, generation));
@@ -295,9 +317,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       _audioSubscription ??= playback.playbackStates.listen(
         _acceptPlaybackSnapshot,
       );
+      _mediaSubscription ??= playback.mediaItems.listen(_acceptMediaItem);
       await playback.play(track).timeout(const Duration(seconds: 32));
       if (ref.mounted && generation == _playGeneration) {
         _pendingCatalogGeneration = null;
+        _acceptMediaItem(playback.currentMediaItem);
         _acceptPlaybackSnapshot(playback.currentPlaybackState);
       }
     } catch (error) {
@@ -322,6 +346,23 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _pendingCatalogGeneration = null;
       }
     }
+  }
+
+  void _acceptMediaItem(MediaItem? item) {
+    if (!ref.mounted ||
+        _pendingCatalogGeneration != null ||
+        state.playbackError != null ||
+        state.catalogTrack == null ||
+        item?.id != state.catalogTrack!.key.toString()) {
+      return;
+    }
+    final duration = item?.duration;
+    if (duration == null ||
+        duration <= Duration.zero ||
+        duration == state.playbackDuration) {
+      return;
+    }
+    state = state.copyWith(playbackDuration: duration);
   }
 
   void _acceptPlaybackSnapshot(PlaybackState snapshot) {
@@ -396,6 +437,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       unawaited(ref.read(audioPlaybackServiceProvider).stop());
       state = state.copyWith(
         clearCatalogTrack: true,
+        clearPlaybackDuration: true,
         clearPlaybackError: true,
         isLoading: false,
         clearLyrics: true,
@@ -672,32 +714,37 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void seekTo(double fraction) {
-    final track = state.currentTrack;
-    if (track == null) return;
-    final seconds = (track.duration.inSeconds * fraction).toInt();
-    if (state.catalogTrack != null) {
-      unawaited(
-        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: seconds)),
-      );
+    final duration = state.duration;
+    if (state.currentTrack == null ||
+        duration == null ||
+        !fraction.isFinite ||
+        _pendingCatalogGeneration != null) {
       return;
     }
-    state = state.copyWith(
-      progress: seconds.clamp(0, track.duration.inSeconds),
+    final position = Duration(
+      milliseconds: (duration.inMilliseconds * fraction.clamp(0.0, 1.0))
+          .round(),
     );
+    if (state.catalogTrack != null) {
+      unawaited(ref.read(audioPlaybackServiceProvider).seek(position));
+      return;
+    }
+    state = state.copyWith(progress: position.inSeconds);
   }
 
   void seekSeconds(int seconds) {
-    final track = state.currentTrack;
-    if (track == null) return;
+    if (state.currentTrack == null || _pendingCatalogGeneration != null) return;
+    final duration = state.duration;
+    final bounded = duration == null
+        ? max(0, seconds)
+        : seconds.clamp(0, duration.inSeconds);
     if (state.catalogTrack != null) {
       unawaited(
-        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: seconds)),
+        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: bounded)),
       );
       return;
     }
-    state = state.copyWith(
-      progress: seconds.clamp(0, track.duration.inSeconds),
-    );
+    state = state.copyWith(progress: bounded);
   }
 
   void cycleMode() {
@@ -907,7 +954,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     artist: track.artists.map((artist) => artist.name).join(' / '),
     album: track.album?.title,
     source: track.key.sourceCode.value,
-    duration: track.duration ?? const Duration(minutes: 3),
+    duration: track.duration ?? Duration.zero,
     coverGradient: const [Color(0xFF475569), Color(0xFF0EA5E9)],
   );
 }

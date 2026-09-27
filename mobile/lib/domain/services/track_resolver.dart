@@ -1,6 +1,7 @@
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/resolved_url_cache.dart';
@@ -19,6 +20,7 @@ abstract interface class ActiveSourceRuntime {
     required SourceCode platform,
     required String quality,
     required Map<String, Object?> musicInfo,
+    RuntimeCall? call,
   });
 }
 
@@ -91,16 +93,30 @@ final class TrackResolver {
   };
 
   /// 解析一首歌的可播放 URL。命中未过期缓存则直接返回，不发起跨进程请求。
-  Future<ResolvedTrackUrl> resolve(Track track, {AudioQuality? preferred}) {
-    return _resolve(track, preferred: preferred);
+  Future<ResolvedTrackUrl> resolve(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  }) async {
+    final call = RuntimeCall(clock: clock, cancellation: cancellation);
+    try {
+      call.check();
+      return await _resolve(track, preferred: preferred, call: call);
+    } finally {
+      if (cancellation == null) call.cancellation.cancel();
+    }
   }
 
   /// 播放失败 / 403 / 410 后的有界重解析：先失效该曲目缓存，再解析一次。
   ///
   /// 只做一次，不循环重试；调用方负责限制重解析次数，避免崩溃或限流时打转。
-  Future<ResolvedTrackUrl> reResolve(Track track, {AudioQuality? preferred}) {
+  Future<ResolvedTrackUrl> reResolve(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  }) {
     cache.invalidate(track.key);
-    return _resolve(track, preferred: preferred);
+    return resolve(track, preferred: preferred, cancellation: cancellation);
   }
 
   /// 主动失效某曲目的缓存 URL。
@@ -110,8 +126,11 @@ final class TrackResolver {
   Future<ResolvedTrackUrl> _resolve(
     Track track, {
     AudioQuality? preferred,
+    required RuntimeCall call,
   }) async {
-    await ensureStarted?.call();
+    final start = ensureStarted;
+    if (start != null) await call.wait(start());
+    call.check();
     final active = runtime.active;
     if (!active.isReady) {
       throw SourceException(active.noActiveSourceError());
@@ -169,12 +188,29 @@ final class TrackResolver {
       );
     }
 
-    final envelope = await runtime.resolveMusicUrl(
-      platform: platform,
-      quality: quality,
-      musicInfo: payload.musicInfo,
+    final envelope = await call.wait(
+      runtime.resolveMusicUrl(
+        platform: platform,
+        quality: quality,
+        musicInfo: payload.musicInfo,
+        call: call,
+      ),
     );
-    final generation = active.runtimeGeneration;
+    final current = runtime.active;
+    final generation = envelope.runtimeGeneration ?? active.runtimeGeneration;
+    if (!current.isReady ||
+        current.scriptId != active.scriptId ||
+        current.scriptSha256 != active.scriptSha256 ||
+        current.runtimeGeneration != generation) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceCrashed,
+          message: '音源已切换，旧解析结果已丢弃',
+          kind: AppErrorKind.conflict,
+          retryable: true,
+        ),
+      );
+    }
     cache.put(
       track.key,
       ResolvedUrlCacheEntry(

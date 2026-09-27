@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-09-27T19:33:20+08:00",
+  "updatedAt": "2026-09-28T00:14:11+08:00",
   "integrationBranch": "dev",
   "policy": {
     "dependenciesMustBeCompleted": true,
@@ -12,6 +12,32 @@
     ]
   },
   "tasks": [
+    {
+      "taskId": "BUG-15",
+      "title": "播放实际时长同步与进度定位",
+      "dependencies": ["BUG-01", "P0-05A"],
+      "status": "阻塞",
+      "acceptance": [
+        "实际音频时长同步到播放状态、显示和拖动定位",
+        "缺失时长不伪造三分钟，原始目录时长不被播放片段覆盖",
+        "切歌、失败和迟到事件不污染当前歌曲时长",
+        "时长及播放器定向回归、静态分析和 Debug 构建"
+      ],
+      "handoff": "已接通引擎时长到媒体信息、播放状态和进度定位；缺失时长不再伪造三分钟，实际播放时长不覆盖原始目录记录，切歌和旧加载结果有校验。42 项定向测试、7 个文件定向分析及 diff 检查通过；扩展回归 109 项通过，1 项此前已存在的歌曲信息页 pumpAndSettle 超时。阻塞原因：Debug 构建被并行 UI 修改中的 search_page.dart 语法错误和 catalog_widgets.dart 的 Track.artist 未定义挡住，未改动这些文件。下一步：相关 UI 完成修正后重跑构建，安装后复验酷我榜单切歌与时长。未获取《弯弯的月亮》的真实解析资源，不能确认是否同时存在不同版本或试听片段。详见 docs/feature/mobile-redesign-glassmorphism/BUG-15-实际播放时长同步.md。"
+    },
+    {
+      "taskId": "BUG-14",
+      "title": "切歌时 LX 运行时失效的有界恢复",
+      "dependencies": ["BUG-01", "P1-05"],
+      "status": "已完成",
+      "acceptance": [
+        "明确运行时失效错误触发同脚本单次恢复，普通解析失败不重启",
+        "并发请求共用恢复，手动停用切源、取消与 deadline 不被重试绕过",
+        "恢复后结果校验脚本与代次，不将旧 URL 标为新代次",
+        "音源、解析器及播放器定向回归、静态分析与 Debug 构建"
+      ],
+      "handoff": "StaleGeneration 已映射为结构化可恢复错误；同脚本共享一次自动恢复，当前解析最多重试一次，取消与 20 秒总预算跨恢复保留，校验响应身份和代次后写缓存。57 项核心回归、定向静态分析和 Debug APK 构建通过；扩展回归 165 项通过、2 项 UI 测试失败（主题对比度、歌曲信息页 pumpAndSettle），全量分析存在音乐库页面 3 项未使用导入警告，未修改相关并行 UI 文件。未安装或进行本次真机连续切歌验证，具体设备触发原因未采集日志确认。见 docs/feature/mobile-redesign-glassmorphism/BUG-14-音源运行时恢复.md。不推进 P1-06/P1-07/P1-08 完整交付。"
+    },
     {
       "taskId": "BUG-13",
       "title": "本地歌曲封面与歌词读取",

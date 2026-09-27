@@ -1,39 +1,84 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
-import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
-class ArtistPage extends ConsumerWidget {
+class ArtistPage extends ConsumerStatefulWidget {
   const ArtistPage({super.key, required this.artistId});
 
   final String artistId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ArtistPage> createState() => _ArtistPageState();
+}
+
+class _ArtistPageState extends ConsumerState<ArtistPage>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _headerController;
+  late Animation<double> _headerAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _headerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _headerAnimation = CurvedAnimation(
+      parent: _headerController,
+      curve: Curves.easeOutCubic,
+    );
+    _headerController.forward();
+  }
+
+  @override
+  void dispose() {
+    _headerController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final artist = MockDiscoverData.artistById(artistId);
+    final artist = MockDiscoverData.artistById(widget.artistId);
+
     if (artist == null) {
       return Scaffold(
         body: NoraPageBackdrop(
           child: SafeArea(
             child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
-                  child: _SubPageTop(
-                    title: '歌手',
-                    onShare: () {},
-                    onBack: () => routeBack(context, '/discover'),
+                _buildHeader(context, ext, '歌手'),
+                Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.person_off_outlined,
+                          size: 64,
+                          color: ext.textSecondary.withValues(alpha: 0.4),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          '歌手不存在',
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: ext.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const Expanded(child: Center(child: Text('歌手不存在'))),
               ],
             ),
           ),
@@ -50,121 +95,165 @@ class ArtistPage extends ConsumerWidget {
     return Scaffold(
       body: NoraPageBackdrop(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
-            children: [
-              _SubPageTop(
-                title: '歌手',
-                onShare: () {},
-                onBack: () => routeBack(context, '/discover'),
+          child: CustomScrollView(
+            slivers: [
+              // Header
+              SliverToBoxAdapter(
+                child: _buildHeader(context, ext, '歌手'),
               ),
-              _NoticeBar(
-                text: '歌手页为近似匹配结果，数据以各平台为准',
-                trailing: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+
+              // Artist Profile
+              SliverToBoxAdapter(
+                child: FadeTransition(
+                  opacity: _headerAnimation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.3),
+                      end: Offset.zero,
+                    ).animate(_headerAnimation),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: _buildArtistProfile(context, ext, artist, songs, followed),
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 18),
-              Column(
-                children: [
-                  Container(
-                    width: 92,
-                    height: 92,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors:
-                            songs.firstOrNull?.coverGradient ??
-                            [ext.accent, ext.accentSecondary],
+
+              // Hot Songs
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+                  child: Row(
+                    children: [
+                      ShaderMask(
+                        shaderCallback: (bounds) => LinearGradient(
+                          colors: [ext.accent, ext.accentSecondary],
+                        ).createShader(bounds),
+                        child: const Icon(
+                          Icons.music_note,
+                          size: 20,
+                          color: Colors.white,
+                        ),
                       ),
-                      shape: BoxShape.circle,
-                      boxShadow: NoraColors.cardShadow,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      artist.firstChar,
-                      style: const TextStyle(
-                        fontSize: 38,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                      const SizedBox(width: 8),
+                      Text(
+                        '热门歌曲',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: ext.textPrimary,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    artist.name,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: ext.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${artist.fans} 粉丝 · ${artist.genre}',
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () {
-                      ref
-                          .read(playerProvider.notifier)
-                          .toggleFollow(artist.name);
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: followed
-                          ? ext.surfaceVariant
-                          : ext.accent,
-                      foregroundColor: followed
-                          ? ext.textSecondary
-                          : Colors.white,
-                    ),
-                    child: Text(followed ? '已关注' : '+ 关注'),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 20),
-              const SectionTitle('热门歌曲'),
-              const SizedBox(height: 6),
+
+              // Songs List
               if (songs.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 44,
-                    horizontal: 12,
-                  ),
-                  child: Text(
-                    '暂无该歌手的歌曲',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: ext.textSecondary),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 60),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.music_off,
+                            size: 48,
+                            color: ext.textSecondary.withValues(alpha: 0.4),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '暂无该歌手的歌曲',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: ext.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 )
               else
-                for (var i = 0; i < songs.length; i++)
-                  TrackRow(
-                    title: songs[i].title,
-                    artist: songs[i].artist,
-                    source: songs[i].source,
-                    gradientColors: songs[i].coverGradient,
-                    duration: songs[i].durationText,
-                    onTap: () => _play(context, ref, songs, i),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        return AnimatedListItem(
+                          index: index,
+                          child: _buildSongTile(
+                            context,
+                            ext,
+                            songs[index],
+                            index + 1,
+                            () => _play(context, songs, index),
+                          ),
+                        );
+                      },
+                      childCount: songs.length,
+                    ),
                   ),
-              const SizedBox(height: 24),
-              const SectionTitle('专辑'),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 176,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.all(2),
-                  children: [
-                    for (final album in albums)
-                      _AlbumCard(
-                        album: album,
-                        onTap: () => context.push(
-                          '/album/${Uri.encodeComponent(album.id)}',
-                        ),
-                      ),
-                  ],
                 ),
+
+              // Albums
+              if (albums.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 32, 20, 12),
+                    child: Row(
+                      children: [
+                        ShaderMask(
+                          shaderCallback: (bounds) => LinearGradient(
+                            colors: [ext.accent, ext.accentSecondary],
+                          ).createShader(bounds),
+                          child: const Icon(
+                            Icons.album,
+                            size: 20,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '专辑',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: ext.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 200,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      itemCount: albums.length,
+                      itemBuilder: (context, index) {
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            right: index < albums.length - 1 ? 12 : 0,
+                          ),
+                          child: _buildAlbumCard(
+                            context,
+                            ext,
+                            albums[index],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+
+              // Bottom padding
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 120),
               ),
             ],
           ),
@@ -173,168 +262,589 @@ class ArtistPage extends ConsumerWidget {
     );
   }
 
-  void _play(
-    BuildContext context,
-    WidgetRef ref,
-    List<MockTrack> songs,
-    int index,
-  ) {
-    ref
-        .read(playerProvider.notifier)
-        .playQueue(songs, startTrack: songs[index]);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('正在播放: ${songs[index].title}')));
-  }
-}
-
-class _SubPageTop extends StatelessWidget {
-  const _SubPageTop({
-    required this.title,
-    required this.onBack,
-    required this.onShare,
-  });
-
-  final String title;
-  final VoidCallback onBack;
-  final VoidCallback onShare;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+  Widget _buildHeader(BuildContext context, NoraThemeExtension ext, String title) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          _CircleIconButton(
-            icon: Icons.arrow_back,
-            onTap: onBack,
-            tooltip: '返回',
+      padding: const EdgeInsets.all(16),
+      child: GlassCard(
+        intensity: GlassIntensity.medium,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              _PressableIcon(
+                icon: Icons.arrow_back,
+                onTap: () => routeBack(context, '/discover'),
+              ),
+              Expanded(
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: ext.textPrimary,
+                  ),
+                ),
+              ),
+              _PressableIcon(
+                icon: Icons.share,
+                onTap: () {},
+              ),
+            ],
           ),
-          Expanded(
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildArtistProfile(
+    BuildContext context,
+    NoraThemeExtension ext,
+    MockArtist artist,
+    List<MockTrack> songs,
+    bool followed,
+  ) {
+    return GlassCard(
+      intensity: GlassIntensity.medium,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            // Avatar
+            Container(
+              width: 100,
+              height: 100,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: songs.firstOrNull?.coverGradient ??
+                      [ext.accent, ext.accentSecondary],
+                ),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: (songs.firstOrNull?.coverGradient.first ?? ext.accent)
+                        .withValues(alpha: 0.4),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Text(
+                  artist.firstChar,
+                  style: const TextStyle(
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Name
+            Text(
+              artist.name,
               style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
                 color: ext.textPrimary,
               ),
             ),
+            const SizedBox(height: 6),
+
+            // Stats
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.people_outline,
+                  size: 16,
+                  color: ext.textSecondary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${artist.fans} 粉丝',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: ext.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '·',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: ext.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  artist.genre,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: ext.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Action Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: _FollowButton(
+                    followed: followed,
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      ref.read(playerProvider.notifier).toggleFollow(artist.name);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _ActionButton(
+                  icon: Icons.play_arrow,
+                  label: '播放全部',
+                  primary: true,
+                  onTap: () {
+                    if (songs.isNotEmpty) {
+                      _play(context, songs, 0);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSongTile(
+    BuildContext context,
+    NoraThemeExtension ext,
+    MockTrack song,
+    int index,
+    VoidCallback onTap,
+  ) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onTap();
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: ext.surfaceVariant.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              // Index
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: song.coverGradient,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Center(
+                  child: Text(
+                    '$index',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+
+              // Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: ext.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      song.source,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Duration
+              Text(
+                song.durationText,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ext.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.more_vert,
+                size: 20,
+                color: ext.textSecondary,
+              ),
+            ],
           ),
-          _CircleIconButton(icon: Icons.share, onTap: onShare),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAlbumCard(
+    BuildContext context,
+    NoraThemeExtension ext,
+    MockAlbum album,
+  ) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        context.push('/album/${Uri.encodeComponent(album.id)}');
+      },
+      child: Container(
+        width: 140,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: album.coverGradient,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: album.coverGradient.first.withValues(alpha: 0.3),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.album,
+                  size: 48,
+                  color: Colors.white.withValues(alpha: 0.9),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              album.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: ext.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${album.year}',
+              style: TextStyle(
+                fontSize: 12,
+                color: ext.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _play(BuildContext context, List<MockTrack> songs, int index) {
+    ref.read(playerProvider.notifier).playQueue(songs, startTrack: songs[index]);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('正在播放: ${songs[index].title}'),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
 }
 
-class _CircleIconButton extends StatelessWidget {
-  const _CircleIconButton({
+class _PressableIcon extends StatefulWidget {
+  const _PressableIcon({
     required this.icon,
     required this.onTap,
-    this.tooltip,
   });
 
   final IconData icon;
   final VoidCallback onTap;
-  final String? tooltip;
 
   @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final button = GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: ext.surface,
-          shape: BoxShape.circle,
-          border: Border.all(color: ext.border),
-        ),
-        alignment: Alignment.center,
-        child: Icon(icon, size: 18, color: ext.textPrimary),
-      ),
-    );
-    final tip = tooltip;
-    return tip == null ? button : Tooltip(message: tip, child: button);
-  }
+  State<_PressableIcon> createState() => _PressableIconState();
 }
 
-class _NoticeBar extends StatelessWidget {
-  const _NoticeBar({required this.text, this.trailing});
+class _PressableIconState extends State<_PressableIcon>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
 
-  final String text;
-  final Widget? trailing;
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 100),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.92).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: ext.warning.withValues(alpha: 0.12),
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.warning.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline, size: 15, color: ext.warning),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 12, color: ext.textSecondary),
-            ),
+
+    return GestureDetector(
+      onTapDown: (_) {
+        HapticFeedback.lightImpact();
+        _controller.forward();
+      },
+      onTapUp: (_) => _controller.reverse(),
+      onTapCancel: () => _controller.reverse(),
+      onTap: widget.onTap,
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: ext.surfaceVariant.withValues(alpha: 0.5),
+            shape: BoxShape.circle,
           ),
-          if (trailing != null) ?trailing,
-        ],
+          child: Icon(
+            widget.icon,
+            size: 20,
+            color: ext.textPrimary,
+          ),
+        ),
       ),
     );
   }
 }
 
-class _AlbumCard extends StatelessWidget {
-  const _AlbumCard({required this.album, required this.onTap});
+class _FollowButton extends StatefulWidget {
+  const _FollowButton({
+    required this.followed,
+    required this.onTap,
+  });
 
-  final MockAlbum album;
+  final bool followed;
   final VoidCallback onTap;
 
   @override
+  State<_FollowButton> createState() => _FollowButtonState();
+}
+
+class _FollowButtonState extends State<_FollowButton>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 100),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: GestureDetector(
-        onTap: onTap,
-        child: SizedBox(
-          width: 120,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+
+    return GestureDetector(
+      onTapDown: (_) => _controller.forward(),
+      onTapUp: (_) => _controller.reverse(),
+      onTapCancel: () => _controller.reverse(),
+      onTap: widget.onTap,
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: widget.followed
+                ? ext.surfaceVariant.withValues(alpha: 0.5)
+                : null,
+            gradient: widget.followed
+                ? null
+                : LinearGradient(
+                    colors: [ext.accent, ext.accentSecondary],
+                  ),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: widget.followed
+                ? null
+                : [
+                    BoxShadow(
+                      color: ext.accent.withValues(alpha: 0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CoverImage(
-                semanticLabel: '${album.title} 封面',
-                size: 120,
-                gradientColors: album.coverGradient,
-                title: album.title,
-                borderRadius: NoraRadii.medium,
+              Icon(
+                widget.followed ? Icons.check : Icons.add,
+                size: 18,
+                color: widget.followed ? ext.textPrimary : Colors.white,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(width: 6),
               Text(
-                album.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                widget.followed ? '已关注' : '关注',
                 style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: widget.followed ? ext.textPrimary : Colors.white,
                 ),
               ),
-              const SizedBox(height: 2),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatefulWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  State<_ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<_ActionButton>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 100),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+
+    return GestureDetector(
+      onTapDown: (_) => _controller.forward(),
+      onTapUp: (_) => _controller.reverse(),
+      onTapCancel: () => _controller.reverse(),
+      onTap: () {
+        HapticFeedback.mediumImpact();
+        widget.onTap();
+      },
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: widget.primary
+                ? LinearGradient(
+                    colors: [ext.accent, ext.accentSecondary],
+                  )
+                : null,
+            color: widget.primary ? null : ext.surfaceVariant.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: widget.primary
+                ? [
+                    BoxShadow(
+                      color: ext.accent.withValues(alpha: 0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                widget.icon,
+                size: 18,
+                color: widget.primary ? Colors.white : ext.textPrimary,
+              ),
+              const SizedBox(width: 6),
               Text(
-                album.year > 0 ? '${album.year}' : '—',
-                style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                widget.label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: widget.primary ? Colors.white : ext.textPrimary,
+                ),
               ),
             ],
           ),

@@ -1,7 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
 import 'package:noramusic/features/player/presentation/player_cast_sheet.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
@@ -18,6 +20,7 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
+import 'package:noramusic/features/player/presentation/sleep_timer_sheet.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -102,7 +105,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         ? track.artist
         : catalogTrack.artists.map((item) => item.name).join(' / ');
     final playing = state.isPlaying;
-    final dur = (catalogTrack?.duration ?? track.duration).inSeconds;
+    final dur = state.duration?.inSeconds ?? 0;
     final cur = state.progress;
     final rate = state.rate;
 
@@ -206,6 +209,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                   (_lyricFontIndex + 1) %
                                   _lyricFontSizes.length,
                             ),
+                            onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
                           )
                         : _CoverView(
                             track: track,
@@ -279,10 +283,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _ProgressBar(
-                    current: cur,
-                    duration: dur,
-                    onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
+                  IgnorePointer(
+                    ignoring: dur <= 0,
+                    child: _ProgressBar(
+                      key: ValueKey(track.id),
+                      current: cur,
+                      duration: dur,
+                      onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
+                    ),
                   ),
                   if (state.playbackError != null)
                     Padding(
@@ -300,9 +308,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        GestureDetector(
-                          onTap: () =>
-                              ref.read(playerProvider.notifier).cycleMode(),
+                        // 播放模式按钮
+                        PressableWidget(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).cycleMode();
+                          },
                           child: SizedBox(
                             width: 46,
                             height: 46,
@@ -315,8 +326,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ),
                           ),
                         ),
-                        GestureDetector(
-                          onTap: () => ref.read(playerProvider.notifier).prev(),
+                        // 上一首按钮（抖动动画）
+                        ShakeButton(
+                          onPressed: () {
+                            ref.read(playerProvider.notifier).prev();
+                          },
                           child: SizedBox(
                             width: 46,
                             height: 46,
@@ -329,38 +343,60 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ),
                           ),
                         ),
-                        GestureDetector(
+                        // 播放/暂停按钮（旋转动画）
+                        PressableWidget(
                           onTap: state.isLoading
                               ? null
-                              : () => ref
-                                    .read(playerProvider.notifier)
-                                    .togglePlay(),
-                          child: Container(
-                            width: 70,
-                            height: 70,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [ext.accent, ext.accentSecondary],
-                              ),
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: ext.accent.withValues(alpha: 0.45),
-                                  blurRadius: 26,
-                                  offset: const Offset(0, 10),
+                              : () {
+                                  HapticFeedback.mediumImpact();
+                                  ref
+                                      .read(playerProvider.notifier)
+                                      .togglePlay();
+                                },
+                          child: AnimatedRotation(
+                            turns: playing ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 250),
+                            curve: Curves.easeInOutCubic,
+                            child: Container(
+                              width: 70,
+                              height: 70,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [ext.accent, ext.accentSecondary],
                                 ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              playing ? Icons.pause : Icons.play_arrow,
-                              size: 28,
-                              color: Colors.white,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: ext.accent.withValues(alpha: 0.45),
+                                    blurRadius: 26,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                transitionBuilder: (child, animation) {
+                                  return ScaleTransition(
+                                    scale: animation,
+                                    child: child,
+                                  );
+                                },
+                                child: Icon(
+                                  playing ? Icons.pause : Icons.play_arrow,
+                                  key: ValueKey(playing),
+                                  size: 28,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        GestureDetector(
-                          onTap: () => ref.read(playerProvider.notifier).next(),
+                        // 下一首按钮（抖动动画）
+                        ShakeButton(
+                          onPressed: () {
+                            ref.read(playerProvider.notifier).next();
+                          },
                           child: SizedBox(
                             width: 46,
                             height: 46,
@@ -373,7 +409,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ),
                           ),
                         ),
-                        GestureDetector(
+                        // 播放队列按钮
+                        PressableWidget(
                           onTap: () => showQueueSheet(context),
                           child: SizedBox(
                             width: 46,
@@ -433,6 +470,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           icon: Icons.equalizer,
                           label: '音效',
                           onTap: () => context.push('/player/effects'),
+                        ),
+                        _BottomAction(
+                          icon: Icons.bedtime,
+                          label: '定时',
+                          onTap: () => showSleepTimerSheet(context),
                         ),
                         _BottomAction(
                           icon: Icons.share,
@@ -667,6 +709,7 @@ class _LyricView extends StatelessWidget {
     required this.onTapCover,
     required this.onFontSize,
     required this.onRetry,
+    required this.onSeek,
     this.useMockLyrics = true,
     this.lyrics,
     this.lyricsLoading = false,
@@ -679,6 +722,7 @@ class _LyricView extends StatelessWidget {
   final VoidCallback onTapCover;
   final VoidCallback onFontSize;
   final VoidCallback onRetry;
+  final ValueChanged<double> onSeek;
   final bool useMockLyrics;
   final LyricsDocument? lyrics;
   final bool lyricsLoading;
@@ -725,6 +769,13 @@ class _LyricView extends StatelessWidget {
                     position: Duration(seconds: progress),
                     fontSize: fontSize,
                     onTap: onTapCover,
+                    onSeek: (duration) {
+                      final durationSeconds = track.duration.inSeconds;
+                      if (durationSeconds > 0) {
+                        final fraction = duration.inSeconds / durationSeconds;
+                        onSeek(fraction);
+                      }
+                    },
                   ),
           ),
         ),
@@ -767,8 +818,9 @@ class _LyrTool extends StatelessWidget {
   }
 }
 
-class _ProgressBar extends StatelessWidget {
+class _ProgressBar extends StatefulWidget {
   const _ProgressBar({
+    super.key,
     required this.current,
     required this.duration,
     required this.onSeek,
@@ -777,6 +829,14 @@ class _ProgressBar extends StatelessWidget {
   final int current;
   final int duration;
   final ValueChanged<double> onSeek;
+
+  @override
+  State<_ProgressBar> createState() => _ProgressBarState();
+}
+
+class _ProgressBarState extends State<_ProgressBar> {
+  bool _isDragging = false;
+  double? _dragProgress;
 
   String _fmt(int sec) {
     final m = sec ~/ 60;
@@ -787,75 +847,164 @@ class _ProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return Row(
+    final currentProgress = _dragProgress ?? (widget.duration == 0 ? 0.0 : (widget.current / widget.duration).clamp(0.0, 1.0));
+    final displayTime = _isDragging
+        ? (widget.duration * currentProgress).toInt()
+        : widget.current;
+
+    return Column(
       children: [
-        Text(
-          _fmt(current),
-          style: TextStyle(
-            fontSize: 11,
-            color: ext.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SizedBox(
-            height: 18,
-            child: LayoutBuilder(
-              builder: (context, cons) {
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (d) => onSeek(
-                    (d.localPosition.dx / cons.maxWidth).clamp(0.0, 1.0),
-                  ),
-                  onHorizontalDragUpdate: (d) => onSeek(
-                    (d.localPosition.dx / cons.maxWidth).clamp(0.0, 1.0),
-                  ),
-                  child: Center(
-                    child: SizedBox(
-                      height: 4,
-                      child: Stack(
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              color:
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? ext.surfaceVariant
-                                  : const Color(0x1F1A2230),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          FractionallySizedBox(
-                            widthFactor: duration == 0
-                                ? 0
-                                : (current / duration).clamp(0.0, 1.0),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [ext.accent, ext.accentSecondary],
-                                ),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
-                        ],
+        // 拖动时显示时间气泡
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOutCubic,
+          height: _isDragging ? 32 : 0,
+          child: _isDragging
+              ? Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [ext.accent, ext.accentSecondary],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: ext.accent.withValues(alpha: 0.35),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      _fmt(displayTime),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-          ),
+                )
+              : const SizedBox.shrink(),
         ),
-        const SizedBox(width: 10),
-        Text(
-          _fmt(duration),
-          style: TextStyle(
-            fontSize: 11,
-            color: ext.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        Row(
+          children: [
+            Text(
+              _fmt(widget.current),
+              style: TextStyle(
+                fontSize: 11,
+                color: ext.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                height: _isDragging ? 24 : 18,
+                child: LayoutBuilder(
+                  builder: (context, cons) {
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) {
+                        final progress = (d.localPosition.dx / cons.maxWidth).clamp(0.0, 1.0);
+                        setState(() {
+                          _isDragging = true;
+                          _dragProgress = progress;
+                        });
+                        HapticFeedback.lightImpact();
+                      },
+                      onTapUp: (d) {
+                        final progress = _dragProgress ?? 0.0;
+                        widget.onSeek(progress);
+                        setState(() {
+                          _isDragging = false;
+                          _dragProgress = null;
+                        });
+                        HapticFeedback.mediumImpact();
+                      },
+                      onHorizontalDragStart: (d) {
+                        setState(() => _isDragging = true);
+                        HapticFeedback.lightImpact();
+                      },
+                      onHorizontalDragUpdate: (d) {
+                        final progress = (d.localPosition.dx / cons.maxWidth).clamp(0.0, 1.0);
+                        setState(() => _dragProgress = progress);
+                      },
+                      onHorizontalDragEnd: (d) {
+                        final progress = _dragProgress ?? 0.0;
+                        widget.onSeek(progress);
+                        setState(() {
+                          _isDragging = false;
+                          _dragProgress = null;
+                        });
+                        HapticFeedback.mediumImpact();
+                      },
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          height: _isDragging ? 6 : 4,
+                          child: Stack(
+                            children: [
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? ext.surfaceVariant
+                                      : const Color(0x1F1A2230),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                              FractionallySizedBox(
+                                widthFactor: currentProgress,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [ext.accent, ext.accentSecondary],
+                                    ),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                              ),
+                              if (_isDragging)
+                                Positioned(
+                                  left: cons.maxWidth * currentProgress - 6,
+                                  top: -3,
+                                  child: Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(alpha: 0.2),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              widget.duration > 0 ? _fmt(widget.duration) : '--:--',
+              style: TextStyle(
+                fontSize: 11,
+                color: ext.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -881,10 +1030,9 @@ class _BottomAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     final actionColor = color ?? ext.textSecondary;
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 64,
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
         child: Column(
           children: [
             Badge(

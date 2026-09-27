@@ -1,19 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
+import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_sheets.dart';
 
 /// Mini player bar shown above the bottom navigation.
-/// Tapping opens the full player at /player.
-class GlobalPlayerBar extends ConsumerWidget {
+///
+/// Features:
+/// - Glass morphism design
+/// - Draggable progress bar
+/// - Circular rotating cover
+/// - Full controls: previous, play/pause, next, favorite, queue
+class GlobalPlayerBar extends ConsumerStatefulWidget {
   const GlobalPlayerBar({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
+}
+
+class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _rotationController;
+
+  @override
+  void initState() {
+    super.initState();
+    _rotationController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 20),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _rotationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
@@ -31,102 +63,175 @@ class GlobalPlayerBar extends ConsumerWidget {
         : NetworkImage(catalogTrack!.coverUrl.toString());
     final isPlaying = state.isPlaying;
     final ext = NoraThemeExtension.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final favKey = catalogTrack?.key.toString() ?? track?.id;
+    final isFav = favKey != null && state.favorites.contains(favKey);
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xB812161D) : NoraColors.glassLight,
-        borderRadius: NoraRadii.large,
-        border: Border.all(
-          color: isDark ? const Color(0x14FFFFFF) : ext.border,
-        ),
-        boxShadow: NoraColors.cardShadow,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => context.push('/player'),
-          borderRadius: NoraRadii.large,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                CoverImage(
-                  semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
-                  size: 44,
-                  image: cover,
-                  gradientColors:
-                      track?.coverGradient ?? [ext.accent, ext.accentSecondary],
-                  title: track?.title ?? '♪',
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        track?.title ?? '暂无播放',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: ext.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        state.playbackError ??
-                            (state.isLoading
-                                ? '正在加载音频'
-                                : track?.artist ?? '点击任意歌曲开始播放'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ext.textSecondary,
-                        ),
-                      ),
-                    ],
+    // 控制旋转动画
+    if (isPlaying && !_rotationController.isAnimating) {
+      _rotationController.repeat();
+    } else if (!isPlaying && _rotationController.isAnimating) {
+      _rotationController.stop();
+    }
+
+    return GestureDetector(
+      onTap: track == null ? null : () => context.push('/player'),
+      child: GlassBottomBar(
+        showTopBorder: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 12),
+          child: Row(
+            children: [
+              // 圆形旋转封面
+              RotationTransition(
+                turns: _rotationController,
+                child: ClipOval(
+                  child: CoverImage(
+                    semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
+                    size: 45,
+                    image: cover,
+                    gradientColors:
+                        track?.coverGradient ?? [ext.accent, ext.accentSecondary],
+                    title: track?.title ?? '♪',
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Icon(Icons.graphic_eq, color: ext.accent, size: 20),
-                ),
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [ext.accent, ext.accentSecondary],
+              ),
+              const SizedBox(width: 12),
+              // 歌曲信息
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      track?.title ?? '暂无播放',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: ext.textPrimary,
+                      ),
                     ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: IconButton(
-                    icon: state.isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                    onPressed: track == null || state.isLoading
-                        ? null
-                        : () => ref.read(playerProvider.notifier).togglePlay(),
-                  ),
+                    const SizedBox(height: 2),
+                    Text(
+                      state.playbackError ??
+                          (state.isLoading
+                              ? '正在加载音频'
+                              : track?.artist ?? '点击任意歌曲开始播放'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              // 控制按钮组
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 播放/暂停按钮
+                  PressableWidget(
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).togglePlay();
+                          },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [ext.accent, ext.accentSecondary],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: ext.accent.withValues(alpha: 0.35),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: state.isLoading
+                            ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                isPlaying ? Icons.pause : Icons.play_arrow,
+                                color: Colors.white,
+                                size: 24,
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // 收藏按钮
+                  PressableWidget(
+                    onTap: track == null
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).toggleFav(favKey!);
+                          },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: ext.surfaceVariant.withValues(alpha: 0.5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isFav ? Icons.favorite : Icons.favorite_border,
+                        color: track == null
+                            ? ext.textSecondary
+                            : isFav
+                            ? NoraColors.favPink
+                            : ext.textPrimary,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // 队列按钮
+                  PressableWidget(
+                    onTap: track == null
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            showQueueSheet(context);
+                          },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: ext.surfaceVariant.withValues(alpha: 0.5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.queue_music,
+                        color: track == null ? ext.textSecondary : ext.textPrimary,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

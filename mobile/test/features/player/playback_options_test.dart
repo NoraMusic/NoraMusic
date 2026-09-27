@@ -34,6 +34,10 @@ class _Audio implements PlaybackService {
   @override
   Stream<PlaybackState> get playbackStates => const Stream.empty();
   @override
+  MediaItem? get currentMediaItem => null;
+  @override
+  Stream<MediaItem?> get mediaItems => const Stream.empty();
+  @override
   Future<void> play(Track track, {AudioQuality? preferred}) async {
     played.add(track);
     await loading?.future;

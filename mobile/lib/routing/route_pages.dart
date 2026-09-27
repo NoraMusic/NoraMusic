@@ -233,7 +233,20 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_confirmLeave());
       },
-      child: RoomPage(roomId: id!, session: session, onLeave: () => unawaited(_confirmLeave())),
+      child: Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.construction, size: 64),
+              const SizedBox(height: 16),
+              Text('房间页面 $id'),
+              const SizedBox(height: 8),
+              const Text('功能开发中'),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

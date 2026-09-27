@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/app/theme_mode_controller.dart';
+import 'package:noramusic/app/theme_manager.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
@@ -92,17 +93,38 @@ class _ThemedApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return MaterialApp.router(
-      title: 'NoraMusic',
-      debugShowCheckedModeBanner: false,
-      theme: NoraTheme.light,
-      darkTheme: NoraTheme.dark,
-      themeMode: ref.watch(themeModeProvider),
-      routerConfig: router,
-      builder: kDebugMode && enableDebugConsole
-          ? (context, child) =>
-                _LogarteHost(child: child ?? const SizedBox.shrink())
-          : null,
+    final themeConfig = ref.watch(currentThemeConfigProvider);
+    final themeMode = ref.watch(themeModeProvider);
+
+    // 根据主题配置构建ThemeData
+    final lightTheme = NoraTheme.buildFromConfig(
+      Brightness.light,
+      accentColors: themeConfig.colors.primary,
+      backgroundGradient: themeConfig.colors.backgroundLight,
+    );
+
+    final darkTheme = NoraTheme.buildFromConfig(
+      Brightness.dark,
+      accentColors: themeConfig.colors.primary,
+      backgroundGradient: themeConfig.colors.backgroundDark,
+    );
+
+    return AnimatedTheme(
+      data: themeMode == ThemeMode.dark ? darkTheme : lightTheme,
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeInOutCubic,
+      child: MaterialApp.router(
+        title: 'NoraMusic',
+        debugShowCheckedModeBanner: false,
+        theme: lightTheme,
+        darkTheme: darkTheme,
+        themeMode: themeMode,
+        routerConfig: router,
+        builder: kDebugMode && enableDebugConsole
+            ? (context, child) =>
+                  _LogarteHost(child: child ?? const SizedBox.shrink())
+            : null,
+      ),
     );
   }
 }

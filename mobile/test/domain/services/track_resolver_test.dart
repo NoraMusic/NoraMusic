@@ -29,6 +29,7 @@ final class FakeRuntime implements ActiveSourceRuntime {
     url: 'https://cdn.example.com/song.mp3',
   );
   SourceException? error;
+  ActiveSourceState? activeAfterResolve;
 
   @override
   ActiveSourceState get active => _active;
@@ -40,11 +41,21 @@ final class FakeRuntime implements ActiveSourceRuntime {
     required SourceCode platform,
     required String quality,
     required Map<String, Object?> musicInfo,
+    RuntimeCall? call,
   }) async {
     calls.add((platform: platform, quality: quality));
     final e = error;
     if (e != null) throw e;
-    return result;
+    if (activeAfterResolve case final next?) {
+      _active = next;
+    }
+    return ResolvedUrlEnvelope(
+      source: result.source,
+      action: result.action,
+      quality: result.quality,
+      url: result.url,
+      runtimeGeneration: result.runtimeGeneration ?? _active.runtimeGeneration,
+    );
   }
 }
 
@@ -138,6 +149,52 @@ void main() {
       expect(runtime.calls.length, 1);
     });
 
+    test('运行时恢复后 URL 缓存归属最新 generation', () async {
+      final runtime = FakeRuntime(ready({'320k'}));
+      runtime.activeAfterResolve = runtime.active
+          .beginSwitch(scriptId: _scriptId, scriptSha256: _sha)
+          .handshakeSucceeded(
+            capabilities: {
+              _kw: const SourceCapability(
+                actions: {'musicUrl'},
+                qualities: {'320k'},
+              ),
+            },
+            at: DateTime.utc(2026),
+          );
+      final resolver = TrackResolver(runtime: runtime);
+      final track = _track(hints: const [AudioQuality.high]);
+
+      final resolved = await resolver.resolve(track);
+
+      expect(resolved.runtimeGeneration, 2);
+      expect(resolver.cache.get(track.key, '320k')!.runtimeGeneration, 2);
+    });
+
+    test('旧代次响应不能按新代次重新标记或写入缓存', () async {
+      final first = ready({'320k'});
+      final runtime = FakeRuntime(first)
+        ..activeAfterResolve = first
+            .beginSwitch(scriptId: _scriptId, scriptSha256: _sha)
+            .handshakeSucceeded(
+              capabilities: first.capabilities,
+              at: DateTime.utc(2026),
+            )
+        ..result = ResolvedUrlEnvelope(
+          source: _kw,
+          action: RuntimeProtocol.actionMusicUrl,
+          quality: '320k',
+          url: 'https://cdn.example.com/old.mp3',
+          runtimeGeneration: 1,
+        );
+      final resolver = TrackResolver(runtime: runtime);
+      await expectLater(
+        resolver.resolve(_track()),
+        throwsA(isA<SourceException>()),
+      );
+      expect(resolver.cache.length, 0);
+    });
+
     test('切换运行时代次后不复用旧音源解析的 URL', () async {
       final first = ready({'320k'});
       final runtime = FakeRuntime(first);
@@ -196,16 +253,22 @@ void main() {
 
     test('显式偏好不可用时不静默降级或升级', () {
       final resolver = TrackResolver(runtime: FakeRuntime(ready({'320k'})));
-      expect(resolver.selectQuality(
-        declared: {'320k'},
-        hints: const [AudioQuality.high],
-        preferred: AudioQuality.lossless,
-      ), isNull);
-      expect(resolver.selectQuality(
-        declared: {'320k'},
-        hints: const [AudioQuality.high],
-        preferred: AudioQuality.standard,
-      ), isNull);
+      expect(
+        resolver.selectQuality(
+          declared: {'320k'},
+          hints: const [AudioQuality.high],
+          preferred: AudioQuality.lossless,
+        ),
+        isNull,
+      );
+      expect(
+        resolver.selectQuality(
+          declared: {'320k'},
+          hints: const [AudioQuality.high],
+          preferred: AudioQuality.standard,
+        ),
+        isNull,
+      );
     });
 
     test('缓存超过 TTL 后重新解析', () async {

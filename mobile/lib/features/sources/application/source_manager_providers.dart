@@ -63,5 +63,5 @@ final sourceManagerProvider =
 /// 曲目 -> 可播放 URL 解析器，复用音源 Notifier 作为运行时。
 final trackResolverProvider = Provider<TrackResolver>((ref) {
   final manager = ref.watch(sourceManagerProvider.notifier).manager;
-  return TrackResolver(runtime: manager, ensureStarted: manager.start);
+  return TrackResolver(runtime: manager, ensureStarted: manager.ensureReady);
 });

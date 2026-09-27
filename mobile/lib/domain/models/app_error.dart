@@ -29,6 +29,7 @@ abstract final class ErrorCodes {
   static const sourceInitFailed = 'SourceInitFailed';
   static const sourceTimeout = 'SourceTimeout';
   static const sourceCrashed = 'SourceCrashed';
+  static const sourceRuntimeUnavailable = 'SourceRuntimeUnavailable';
   static const sourceImportRejected = 'SourceImportRejected';
   static const sourceQuotaExceeded = 'SourceQuotaExceeded';
   static const metadataIncomplete = 'MetadataIncomplete';

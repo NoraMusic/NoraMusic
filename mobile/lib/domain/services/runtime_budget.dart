@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
+
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 
 /// 单调时钟。
 ///
@@ -72,6 +76,49 @@ final class RuntimeDeadline {
   int get remainingBudgetMs => remaining.inMilliseconds;
 
   bool get isExpired => remaining == Duration.zero;
+}
+
+/// One caller's budget spans startup, recovery and both resolution attempts.
+final class RuntimeCall {
+  RuntimeCall({required MonotonicClock clock, CancellationSignal? cancellation})
+    : deadline = RuntimeBudget.startMusicUrl(clock),
+      cancellation = cancellation ?? CancellationSignal();
+
+  final RuntimeDeadline deadline;
+  final CancellationSignal cancellation;
+
+  static const _cancelled = SourceException(
+    AppError(
+      code: 'Cancelled',
+      message: '播放解析已取消',
+      kind: AppErrorKind.conflict,
+      retryable: false,
+    ),
+  );
+  static const _expired = SourceException(
+    AppError(
+      code: ErrorCodes.sourceTimeout,
+      message: '获取播放资源超时，请重试',
+      kind: AppErrorKind.timeout,
+      retryable: true,
+    ),
+  );
+
+  void check() {
+    if (cancellation.isCancelled) throw _cancelled;
+    if (deadline.isExpired) throw _expired;
+  }
+
+  Future<T> wait<T>(Future<T> work) async {
+    // Attach handlers even if cancellation raced with starting the work.
+    final pending = Future.any<T>([
+      work,
+      cancellation.whenCancelled.then<T>((_) => throw _cancelled),
+    ]).timeout(deadline.remaining, onTimeout: () => throw _expired);
+    final value = await pending;
+    check();
+    return value;
+  }
 }
 
 /// 运行时预算固定值。

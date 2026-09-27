@@ -43,6 +43,10 @@ class _LocalPlayback implements PlaybackService {
   @override
   Stream<PlaybackState> get playbackStates => events.stream;
   @override
+  MediaItem? get currentMediaItem => null;
+  @override
+  Stream<MediaItem?> get mediaItems => const Stream.empty();
+  @override
   Future<void> play(Track track, {AudioQuality? preferred}) async {
     played = track;
     if (failure != null) throw failure!;

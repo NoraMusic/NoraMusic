@@ -11,6 +11,8 @@ import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/view_states.dart';
+import 'package:noramusic/designsystem/animations/animated_list_item.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -115,7 +117,11 @@ class CatalogFeedBody extends ConsumerWidget {
                 ),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) =>
-                    _PlaylistTile(playlists[index]),
+                    AnimatedGridItem(
+                      index: index,
+                      staggerDelay: const Duration(milliseconds: 40),
+                      child: _PlaylistTile(playlists[index]),
+                    ),
               );
             },
           ),
@@ -200,59 +206,151 @@ class CatalogChartsSliver extends ConsumerWidget {
   }
 }
 
-class _CatalogChartTile extends ConsumerWidget {
+class _CatalogChartTile extends StatefulWidget {
   const _CatalogChartTile(this.chart);
   final Playlist chart;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<_CatalogChartTile> createState() => _CatalogChartTileState();
+}
+
+class _CatalogChartTileState extends State<_CatalogChartTile> with SingleTickerProviderStateMixin {
+  late AnimationController _scaleController;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _scaleController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
+      CurvedAnimation(parent: _scaleController, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _scaleController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: ext.surface,
-        borderRadius: NoraRadii.small,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => context.push(
-            RouteIds.playlist(
-              '${chart.sourceCode!.value}:${Uri.encodeComponent(chart.id)}',
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CoverImage(
-                  semanticLabel: chart.title,
-                  size: 76,
-                  image: chart.coverUrl == null
-                      ? null
-                      : catalogCover(ref, chart.coverUrl!, chart.sourceCode),
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: GlassCard(
+          intensity: GlassIntensity.light,
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTapDown: (_) => _scaleController.forward(),
+              onTapUp: (_) => _scaleController.reverse(),
+              onTapCancel: () => _scaleController.reverse(),
+              onTap: () => context.push(
+                RouteIds.playlist(
+                  '${widget.chart.sourceCode!.value}:${Uri.encodeComponent(widget.chart.id)}',
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        chart.title,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (chart.description?.isNotEmpty == true) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          chart.description!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
+              ),
+              borderRadius: NoraRadii.medium,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    // 封面 - 圆角 + 渐变叠加
+                    Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Consumer(
+                            builder: (context, ref, child) {
+                              return CoverImage(
+                                semanticLabel: widget.chart.title,
+                                size: 64,
+                                image: widget.chart.coverUrl == null
+                                    ? null
+                                    : catalogCover(ref, widget.chart.coverUrl!, widget.chart.sourceCode),
+                              );
+                            },
+                          ),
+                        ),
+                        // 左上角渐变装饰
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  ext.accent.withValues(alpha: 0.8),
+                                  Colors.transparent,
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(12),
+                              ),
+                            ),
+                          ),
                         ),
                       ],
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.chart.title,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: ext.textPrimary,
+                            ),
+                          ),
+                          if (widget.chart.description?.isNotEmpty == true) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.chart.description!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: ext.textSecondary,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [ext.accent, ext.accentSecondary],
+                        ),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                  ],
                 ),
-                const Icon(Icons.chevron_right),
-              ],
+              ),
             ),
           ),
         ),
@@ -267,6 +365,7 @@ class _ChartPreview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
     final provider = chartPreviewProvider(
       SongKey(sourceCode: chart.sourceCode!, remoteSongId: chart.id),
     );
@@ -275,41 +374,202 @@ class _ChartPreview extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 20),
       child: result.when(
         skipError: true,
-        loading: () => const LoadingState(height: 228, label: '加载榜单歌曲'),
+        loading: () => const LoadingState(height: 180, label: '加载榜单歌曲'),
         error: (error, _) {
           final failure = catalogError(error);
-          return Row(
-            children: [
-              Expanded(child: Text(failure.message)),
-              if (failure.retryable)
-                IconButton(
-                  tooltip: '重试榜单歌曲',
-                  onPressed: () => ref.invalidate(provider),
-                  icon: const Icon(Icons.refresh),
+          return GlassCard(
+            intensity: GlassIntensity.light,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    failure.message,
+                    style: TextStyle(color: ext.textSecondary),
+                  ),
                 ),
-            ],
-          );
-        },
-        data: (page) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (page.stale) const Text('当前显示缓存榜单'),
-            if (result.hasError)
-              Row(
-                children: [
-                  const Expanded(child: Text('刷新失败，保留缓存榜单')),
+                if (failure.retryable)
                   IconButton(
                     tooltip: '重试榜单歌曲',
                     onPressed: () => ref.invalidate(provider),
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(Icons.refresh, size: 20),
                   ),
-                ],
+              ],
+            ),
+          );
+        },
+        data: (page) => GlassCard(
+          intensity: GlassIntensity.light,
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (page.stale)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    '当前显示缓存榜单',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ext.textSecondary,
+                    ),
+                  ),
+                ),
+              if (result.hasError)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '刷新失败，保留缓存榜单',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: ext.textSecondary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '重试榜单歌曲',
+                        onPressed: () => ref.invalidate(provider),
+                        icon: const Icon(Icons.refresh, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+              if (page.items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: Text(
+                      '此榜单暂无歌曲',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ...List.generate(
+                  page.items.length < 3 ? page.items.length : 3,
+                  (i) => AnimatedListItem(
+                    index: i,
+                    staggerDelay: const Duration(milliseconds: 50),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: i < 2 && i < page.items.length - 1 ? 4 : 0,
+                      ),
+                      child: _CompactTrackRow(
+                        track: page.items[i],
+                        rank: i + 1,
+                      ),
+                    ),
+                  ),
+                ),
+              for (final warning in page.warnings)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    warning.message,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ext.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 紧凑型歌曲行，用于榜单预览
+class _CompactTrackRow extends ConsumerWidget {
+  const _CompactTrackRow({
+    required this.track,
+    required this.rank,
+  });
+
+  final Track track;
+  final int rank;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () {
+          // TODO: 播放歌曲
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: Row(
+            children: [
+              // 排名
+              SizedBox(
+                width: 24,
+                child: Text(
+                  '$rank',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    foreground: Paint()
+                      ..shader = LinearGradient(
+                        colors: [ext.accent, ext.accentSecondary],
+                      ).createShader(const Rect.fromLTWH(0, 0, 24, 24)),
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
-            for (var i = 0; i < page.items.length && i < 3; i++)
-              CatalogTrackRow(track: page.items[i], rank: i + 1),
-            if (page.items.isEmpty) const Text('此榜单暂无歌曲'),
-            for (final warning in page.warnings) Text(warning.message),
-          ],
+              const SizedBox(width: 12),
+              // 歌曲信息
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: ext.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      track.artists.map((a) => a.name).join(', '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // 播放按钮
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: ext.surfaceVariant.withValues(alpha: 0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.play_arrow,
+                  size: 16,
+                  color: ext.textPrimary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -505,30 +765,6 @@ class _PlaylistHero extends ConsumerWidget {
                 ),
               ],
             ),
-            if (playlist.description?.isNotEmpty == true) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 13,
-                ),
-                decoration: BoxDecoration(
-                  color: ext.surface,
-                  borderRadius: NoraRadii.medium,
-                  border: Border.all(color: ext.border),
-                ),
-                child: Text(
-                  playlist.description!.replaceAll(RegExp(r'\s+'), ' ').trim(),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.65,
-                    color: ext.textSecondary,
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: 18),
             Row(
               children: [
@@ -564,10 +800,10 @@ class _PlaylistHero extends ConsumerWidget {
                           children: [
                             const Icon(
                               Icons.play_arrow,
-                              size: 15,
+                              size: 16,
                               color: Colors.white,
                             ),
-                            const SizedBox(width: 7),
+                            const SizedBox(width: 6),
                             Flexible(
                               child: Text(
                                 '播放全部 (${tracks.length})',
@@ -586,7 +822,7 @@ class _PlaylistHero extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 _HeroActionButton(
                   icon: busy
                       ? Icons.close
@@ -615,13 +851,13 @@ class _PlaylistHero extends ConsumerWidget {
                     }
                   },
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 _HeroActionButton(
                   icon: Icons.ios_share,
                   tooltip: '分享',
                   onTap: () => _sharePlaylist(context),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 _HeroActionButton(
                   icon: Icons.download,
                   tooltip: '下载管理',
@@ -629,7 +865,7 @@ class _PlaylistHero extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             if (busy)
               Text(
                 saving
@@ -735,15 +971,19 @@ class _HeroActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final button = GestureDetector(
       onTap: onTap,
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: ext.surface,
+          color: isDark ? ext.surface.withValues(alpha: 0.8) : ext.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: ext.border),
+          border: Border.all(
+            color: isDark ? ext.border.withValues(alpha: 0.3) : ext.border,
+            width: isDark ? 1.5 : 1,
+          ),
         ),
         alignment: Alignment.center,
         child: Icon(icon, size: 19, color: color ?? ext.textPrimary),
@@ -754,73 +994,132 @@ class _HeroActionButton extends StatelessWidget {
   }
 }
 
-class _PlaylistTile extends StatelessWidget {
+class _PlaylistTile extends StatefulWidget {
   const _PlaylistTile(this.playlist);
   final Playlist playlist;
+
+  @override
+  State<_PlaylistTile> createState() => _PlaylistTileState();
+}
+
+class _PlaylistTileState extends State<_PlaylistTile> with SingleTickerProviderStateMixin {
+  late AnimationController _scaleController;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _scaleController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
+      CurvedAnimation(parent: _scaleController, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _scaleController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final source = playlist.sourceCode!.value;
-    return Container(
-      decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        boxShadow: NoraColors.cardShadow,
-      ),
-      child: ClipRRect(
-        borderRadius: NoraRadii.medium,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: () => context.push(
-              RouteIds.playlist('$source:${Uri.encodeComponent(playlist.id)}'),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Stack(
-                  children: [
-                    AspectRatio(
-                      aspectRatio: 4 / 3,
-                      child: _TileCover(playlist: playlist),
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.play_arrow,
-                          size: 17,
-                          color: Color(0xFF1A2230),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    final source = widget.playlist.sourceCode!.value;
+    return ScaleTransition(
+      scale: _scaleAnimation,
+      child: Container(
+        decoration: BoxDecoration(
+          color: ext.surface,
+          borderRadius: NoraRadii.medium,
+          boxShadow: NoraColors.cardShadow,
+        ),
+        child: ClipRRect(
+          borderRadius: NoraRadii.medium,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTapDown: (_) => _scaleController.forward(),
+              onTapUp: (_) => _scaleController.reverse(),
+              onTapCancel: () => _scaleController.reverse(),
+              onTap: () => context.push(
+                RouteIds.playlist('$source:${Uri.encodeComponent(widget.playlist.id)}'),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
                     children: [
-                      Text(
-                        playlist.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                      AspectRatio(
+                        aspectRatio: 4 / 3,
+                        child: _TileCover(playlist: widget.playlist),
                       ),
-                      const SizedBox(height: 6),
-                      _HeroTag(SourceChip.nameOf(source)),
+                      // 增强渐变叠加效果
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.15),
+                                Colors.black.withValues(alpha: 0.35),
+                              ],
+                              stops: const [0.0, 0.6, 1.0],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [ext.accent, ext.accentSecondary],
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: ext.accent.withValues(alpha: 0.4),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.play_arrow,
+                            size: 17,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.playlist.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 6),
+                        _HeroTag(SourceChip.nameOf(source)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

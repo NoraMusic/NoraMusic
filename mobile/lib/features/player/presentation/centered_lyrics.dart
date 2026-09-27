@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 
@@ -13,12 +14,14 @@ class CenteredLyrics extends StatefulWidget {
     required this.position,
     required this.fontSize,
     this.onTap,
+    this.onSeek,
   });
 
   final List<LyricLine> lines;
   final Duration position;
   final double fontSize;
   final VoidCallback? onTap;
+  final void Function(Duration)? onSeek;
 
   @override
   State<CenteredLyrics> createState() => _CenteredLyricsState();
@@ -62,8 +65,8 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         _scroll.position.ensureVisible(
           target,
           alignment: 0.5,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 400),
+          curve: Curves.easeInOutCubic,
         ),
       );
     });
@@ -117,47 +120,148 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < widget.lines.length; i++)
-                  GestureDetector(
-                    key: i == index ? _active : null,
-                    onTap: widget.onTap,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        widget.lines[i].text,
-                        key: ValueKey('lyric-line-$i'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: i == index
-                              ? widget.fontSize + 5
-                              : widget.fontSize,
-                          fontWeight: i == index
-                              ? FontWeight.w800
-                              : FontWeight.w400,
-                          color: i == index
-                              ? ext.textPrimary
-                              : ext.textSecondary,
-                          height: 1.5,
-                          decoration: TextDecoration.none,
-                          shadows: i == index
-                              ? [
-                                  Shadow(
-                                    color: ext.accent.withValues(alpha: 0.45),
-                                    blurRadius: 24,
-                                  ),
-                                ]
-                              : null,
-                        ),
-                      ),
-                    ),
+                  _LyricLineWidget(
+                    key: ValueKey('lyric-line-$i'),
+                    lineKey: i == index ? _active : null,
+                    line: widget.lines[i],
+                    isActive: i == index,
+                    distance: (i - index).abs(),
+                    fontSize: widget.fontSize,
+                    ext: ext,
+                    onTap: widget.onSeek != null
+                        ? () {
+                            HapticFeedback.lightImpact();
+                            widget.onSeek!(widget.lines[i].start);
+                          }
+                        : widget.onTap,
                   ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _LyricLineWidget extends StatefulWidget {
+  const _LyricLineWidget({
+    super.key,
+    required this.lineKey,
+    required this.line,
+    required this.isActive,
+    required this.distance,
+    required this.fontSize,
+    required this.ext,
+    this.onTap,
+  });
+
+  final Key? lineKey;
+  final LyricLine line;
+  final bool isActive;
+  final int distance;
+  final double fontSize;
+  final NoraThemeExtension ext;
+  final VoidCallback? onTap;
+
+  @override
+  State<_LyricLineWidget> createState() => _LyricLineWidgetState();
+}
+
+class _LyricLineWidgetState extends State<_LyricLineWidget>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 100),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Calculate opacity based on distance from active line
+    double opacity = 1.0;
+    if (!widget.isActive) {
+      if (widget.distance == 1) {
+        opacity = 0.6;
+      } else if (widget.distance == 2) {
+        opacity = 0.4;
+      } else if (widget.distance >= 3) {
+        opacity = 0.25;
+      }
+    }
+
+    return GestureDetector(
+      key: widget.lineKey,
+      onTap: widget.onTap,
+      onTapDown: (_) => _controller.forward(),
+      onTapUp: (_) => _controller.reverse(),
+      onTapCancel: () => _controller.reverse(),
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: 8,
+          ),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeInOut,
+            style: TextStyle(
+              fontSize: widget.isActive
+                  ? widget.fontSize + 5
+                  : widget.fontSize,
+              fontWeight: widget.isActive
+                  ? FontWeight.w800
+                  : FontWeight.w400,
+              color: widget.isActive
+                  ? widget.ext.textPrimary
+                  : widget.ext.textSecondary.withValues(alpha: opacity),
+              height: 1.5,
+              decoration: TextDecoration.none,
+              shadows: widget.isActive
+                  ? [
+                      Shadow(
+                        color: widget.ext.accent.withValues(alpha: 0.5),
+                        blurRadius: 28,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: widget.isActive
+                ? ShaderMask(
+                    shaderCallback: (bounds) => LinearGradient(
+                      colors: [widget.ext.accent, widget.ext.accentSecondary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ).createShader(bounds),
+                    child: Text(
+                      widget.line.text,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  )
+                : Text(
+                    widget.line.text,
+                    textAlign: TextAlign.center,
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

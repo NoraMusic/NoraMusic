@@ -58,6 +58,11 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   CancellationSignal? _onlineCancellation;
   int _requestSeq = 0;
   Future<void>? _starting;
+  Future<void>? _handshake;
+  Future<void>? _runtimeRecovery;
+  ActiveSourceState? _recoveryFrom;
+  int _sourceIntent = 0;
+  int? _recoveryIntent;
 
   SourceManagerState get state => _state;
 
@@ -75,6 +80,13 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
 
   /// 订阅原生事件并开始首次加载。幂等：重复调用不会重复订阅。
   Future<void> start() => _starting ??= _start();
+
+  Future<void> ensureReady() async {
+    await start();
+    if (_state.active.isTransitioning) {
+      await (_runtimeRecovery ?? _handshake);
+    }
+  }
 
   Future<void> _start() async {
     if (_disposed) return;
@@ -131,6 +143,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
 
   void dispose() {
     _disposed = true;
+    _sourceIntent++;
     _onlineCancellation?.cancel();
     _events?.cancel();
     _events = null;
@@ -287,6 +300,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     try {
       final isActive = _state.active.scriptId == record.id;
       if (isActive) {
+        _sourceIntent++;
         await saveSelection?.call({'id': null});
         await _disposeRuntime(DisposeReason.scriptRemoved);
         _emit(_state.copyWith(active: _state.active.deactivate()));
@@ -309,6 +323,10 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     if (_disposed || _state.loading || _state.busy || _state.isTransitioning) {
       return;
     }
+    _sourceIntent++;
+    _runtimeRecovery = null;
+    _recoveryFrom = null;
+    registry.invalidateAll();
     final pending = _state.active.phase == ActiveSourcePhase.ready
         ? _state.active.beginSwitch(
             scriptId: record.id,
@@ -325,16 +343,20 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         handshakeDiagnostics: const [],
       ),
     );
-    await _runHandshake(pending, record);
+    await _runTrackedHandshake(pending, record);
   }
 
   /// 用户显式重试失败的激活：重新握手，自动恢复额度重新计。
   Future<void> retry() async {
     if (_state.busy || _state.active.phase != ActiveSourcePhase.failed) return;
+    final original = _state.active;
     final scriptId = _state.active.scriptId;
     if (scriptId == null) return;
     final record = await recordStore.byId(scriptId);
-    if (record == null) return;
+    if (record == null || !_acceptsGeneration(original) || _state.busy) return;
+    _sourceIntent++;
+    _runtimeRecovery = null;
+    _recoveryFrom = null;
     final pending = _state.active.userRetry();
     _emit(
       _state.copyWith(
@@ -343,19 +365,27 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         handshakeDiagnostics: const [],
       ),
     );
-    await _runHandshake(pending, record);
+    await _runTrackedHandshake(pending, record);
   }
 
   /// 停用当前激活源：释放运行时并撤销代次。
   Future<void> deactivate() async {
-    if (_state.busy || _state.active.phase == ActiveSourcePhase.idle) return;
-    _emit(_state.copyWith(busy: true));
+    if (_state.active.phase == ActiveSourcePhase.idle ||
+        (_state.busy &&
+            !(_state.active.isTransitioning && _runtimeRecovery != null))) {
+      return;
+    }
+    _sourceIntent++;
+    final generation = _state.active.runtimeGeneration;
+    registry.invalidateGeneration(generation);
+    _emit(_state.copyWith(busy: true, active: _state.active.deactivate()));
     try {
       await saveSelection?.call({'id': null});
-      await _disposeRuntime(DisposeReason.userDeactivated);
-      final generation = _state.active.runtimeGeneration;
-      registry.invalidateGeneration(generation);
-      _emit(_state.copyWith(active: _state.active.deactivate(), busy: false));
+      await _disposeRuntime(
+        DisposeReason.userDeactivated,
+        generation: generation,
+      );
+      _emit(_state.copyWith(busy: false));
     } catch (e) {
       _emit(
         _state.copyWith(busy: false, importError: _toAppError(e, '停用音源失败')),
@@ -363,15 +393,35 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  Future<void> _runTrackedHandshake(
+    ActiveSourceState pending,
+    SourceRecord record, {
+    RuntimeCall? call,
+  }) {
+    late final Future<void> handshake;
+    handshake = _runHandshake(pending, record, call: call).whenComplete(() {
+      if (identical(_handshake, handshake)) {
+        _handshake = null;
+      }
+    });
+    _handshake = handshake;
+    return handshake;
+  }
+
   Future<void> _runHandshake(
     ActiveSourceState pending,
-    SourceRecord record,
-  ) async {
+    SourceRecord record, {
+    RuntimeCall? call,
+  }) async {
     final generation = pending.runtimeGeneration;
     try {
-      final fileRef = await fileStore.absolutePath(record.scriptFileName);
-      if (!_acceptsGeneration(pending)) return;
-      final sources = await gateway
+      final path = fileStore.absolutePath(record.scriptFileName);
+      final fileRef = await (call?.wait(path) ?? path);
+      if (!_acceptsGeneration(pending) || !_state.active.isTransitioning) {
+        return;
+      }
+      call?.check();
+      final load = gateway
           .loadScript(
             LoadScriptCommand(
               runtimeGeneration: generation,
@@ -381,8 +431,9 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
             ),
           )
           .timeout(const Duration(seconds: 20));
+      final sources = await (call?.wait(load) ?? load);
       // 迟到的旧代次结果不得覆盖新状态。
-      if (!_acceptsGeneration(pending)) {
+      if (!_acceptsGeneration(pending) || !_state.active.isTransitioning) {
         return;
       }
       final SourceHandshake handshake;
@@ -415,14 +466,10 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     } on SourceException catch (e) {
       if (_acceptsGeneration(pending)) {
         await _failActivation(pending, e.error, record);
-      } else {
-        _emit(_state.copyWith(busy: false));
       }
     } catch (e) {
       if (_acceptsGeneration(pending)) {
         await _failActivation(pending, _toAppError(e, '激活音源失败'), record);
-      } else {
-        _emit(_state.copyWith(busy: false));
       }
     }
   }
@@ -481,11 +528,13 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     } catch (_) {}
   }
 
-  Future<void> _disposeRuntime(DisposeReason reason) async {
-    final generation = _state.active.runtimeGeneration;
+  Future<void> _disposeRuntime(DisposeReason reason, {int? generation}) async {
     try {
       await gateway.disposeRuntime(
-        DisposeRuntimeCommand(runtimeGeneration: generation, reason: reason),
+        DisposeRuntimeCommand(
+          runtimeGeneration: generation ?? _state.active.runtimeGeneration,
+          reason: reason,
+        ),
       );
     } catch (_) {
       // 释放失败由原生 watchdog 兜底，不阻断上层状态推进。
@@ -498,6 +547,33 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       _state.active.scriptSha256 == pending.scriptSha256 &&
       _state.active.runtimeGeneration == pending.runtimeGeneration;
 
+  static const _staleResult = SourceException(
+    AppError(
+      code: ErrorCodes.sourceCrashed,
+      message: '解析结果已失效（运行时已切换或崩溃）',
+      kind: AppErrorKind.conflict,
+      retryable: true,
+    ),
+  );
+
+  bool _isRecoverableRuntimeError(AppError error) =>
+      error.code == ErrorCodes.sourceRuntimeUnavailable ||
+      (error.code == ErrorCodes.sourceCrashed &&
+          error.kind != AppErrorKind.conflict);
+
+  Future<void>? _recoverRuntimeOnce(ActiveSourceState expected, int intent) {
+    if (_disposed || intent != _sourceIntent) return null;
+    if (_recoveryIntent == intent &&
+        _recoveryFrom?.runtimeGeneration == expected.runtimeGeneration &&
+        _recoveryFrom?.scriptId == expected.scriptId &&
+        _recoveryFrom?.scriptSha256 == expected.scriptSha256) {
+      return _runtimeRecovery;
+    }
+    if (!_acceptsGeneration(expected)) return null;
+    _handleCrash(expected.runtimeGeneration, 'runtime unavailable');
+    return _state.active.isTransitioning ? _runtimeRecovery : null;
+  }
+
   // ---- 解析 musicUrl（05c 的 TrackResolver 建立在此之上）----
 
   /// 解析一首歌的可播放 URL。带代次登记、取消与预算兜底；
@@ -507,20 +583,77 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     required SourceCode platform,
     required String quality,
     required Map<String, Object?> musicInfo,
+    RuntimeCall? call,
   }) async {
-    await start();
+    final operation = call ?? RuntimeCall(clock: clock);
+    try {
+      operation.check();
+      // Startup can activate the persisted selection, so capture intent after it.
+      await operation.wait(start());
+      final startedIntent = _sourceIntent;
+      if (_state.active.isTransitioning && _runtimeRecovery != null) {
+        await operation.wait(_runtimeRecovery!);
+      }
+      for (var attempt = 0; attempt < 2; attempt++) {
+        operation.check();
+        if (_disposed || startedIntent != _sourceIntent) throw _staleResult;
+        final expected = _state.active;
+        try {
+          return await _resolveMusicUrlOnce(
+            platform: platform,
+            quality: quality,
+            musicInfo: musicInfo,
+            call: operation,
+          );
+        } on SourceException catch (error) {
+          operation.check();
+          if (!_isRecoverableRuntimeError(error.error) ||
+              _disposed ||
+              startedIntent != _sourceIntent) {
+            rethrow;
+          }
+          final recovery = _recoverRuntimeOnce(expected, startedIntent);
+          if (attempt != 0 || recovery == null) rethrow;
+          await operation.wait(recovery);
+          if (!_state.active.isReady) {
+            throw SourceException(_state.active.error ?? error.error);
+          }
+        }
+      }
+      throw _staleResult;
+    } finally {
+      if (call == null) operation.cancellation.cancel();
+    }
+  }
+
+  Future<ResolvedUrlEnvelope> _resolveMusicUrlOnce({
+    required SourceCode platform,
+    required String quality,
+    required Map<String, Object?> musicInfo,
+    required RuntimeCall call,
+  }) async {
     if (_disposed) {
       throw SourceException(_state.active.noActiveSourceError());
     }
     final active = _state.active;
     if (!active.isReady) {
-      throw SourceException(active.noActiveSourceError());
+      throw SourceException(active.error ?? active.noActiveSourceError());
     }
     if (!active.supports(platform, RuntimeProtocol.actionMusicUrl)) {
       throw SourceException(
         AppError(
           code: ErrorCodes.sourceInitFailed,
           message: '激活音源不支持平台 ${platform.value}',
+          kind: AppErrorKind.unsupported,
+          retryable: false,
+        ),
+      );
+    }
+    if (!active.supportsQuality(platform, quality)) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceQualityUnsupported,
+          message: '音源不支持所选音质',
           kind: AppErrorKind.unsupported,
           retryable: false,
         ),
@@ -542,16 +675,19 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       ),
     );
     _emit(_state.copyWith(resolvingCount: registry.pendingHostCount));
-    final deadline = RuntimeBudget.startMusicUrl(clock);
+    var settled = false;
     try {
-      final envelope = await gateway.requestMusicUrl(
-        RequestMusicUrlCommand(
-          runtimeGeneration: generation,
-          requestId: requestId,
-          platform: platform,
-          quality: quality,
-          musicInfo: musicInfo,
-          remainingBudgetMs: deadline.remainingBudgetMs,
+      call.check();
+      final envelope = await call.wait(
+        gateway.requestMusicUrl(
+          RequestMusicUrlCommand(
+            runtimeGeneration: generation,
+            requestId: requestId,
+            platform: platform,
+            quality: quality,
+            musicInfo: musicInfo,
+            remainingBudgetMs: call.deadline.remainingBudgetMs,
+          ),
         ),
       );
       final settlement = registry.settle(
@@ -561,19 +697,24 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         scriptSha256: sha,
         runtimeGeneration: generation,
       );
-      if (settlement.mustDiscard) {
+      if (settlement.mustDiscard ||
+          !_acceptsGeneration(active) ||
+          !_state.active.isReady) {
         // 代次已变（切源或崩溃）：迟到结果无效。
-        throw const SourceException(
-          AppError(
-            code: ErrorCodes.sourceCrashed,
-            message: '解析结果已失效（运行时已切换或崩溃）',
-            kind: AppErrorKind.conflict,
-            retryable: true,
-          ),
-        );
+        throw _staleResult;
       }
-      return envelope;
+      settled = true;
+      return ResolvedUrlEnvelope(
+        source: envelope.source,
+        action: envelope.action,
+        quality: envelope.quality,
+        url: envelope.url,
+        runtimeGeneration: generation,
+      );
     } finally {
+      if (!settled) {
+        unawaited(_cancelNative(requestId, generation));
+      }
       registry.cancel(requestId, RuntimeRequestChannel.host);
       gate.releaseResolution(requestId);
       if (!_disposed) {
@@ -582,13 +723,34 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  Future<void> _cancelNative(String requestId, int generation) async {
+    try {
+      await gateway
+          .cancelRequest(
+            CancelRequestCommand(
+              runtimeGeneration: generation,
+              requestId: requestId,
+            ),
+          )
+          .timeout(const Duration(seconds: 1));
+    } catch (_) {
+      // Native deadline/watchdog still owns termination if cancellation fails.
+    }
+  }
+
   // ---- 原生事件 ----
 
   void _onRuntimeEvent(RuntimeEvent event) {
     if (_disposed) return;
     switch (event) {
-      case RuntimeCrashEvent(:final reason, :final runtimeGeneration):
-        _handleCrash(runtimeGeneration, reason);
+      case RuntimeCrashEvent(
+        :final reason,
+        :final runtimeGeneration,
+        :final scriptId,
+      ):
+        if (scriptId == _state.active.scriptId) {
+          _handleCrash(runtimeGeneration, reason);
+        }
       case RuntimeLogEvent():
         // 脱敏日志不进状态机；如需诊断可另行接入日志 sink。
         break;
@@ -606,33 +768,58 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     registry.invalidateGeneration(crashedGeneration);
     gate.reset();
     final crashed = active.runtimeCrashed(reason: reason);
-    _emit(_state.copyWith(active: crashed, busy: false, resolvingCount: 0));
-    _persistCrashProjection(crashed);
-
-    // 最多自动恢复一次；用尽后停在 failed 等用户重试。
     final recovery = crashed.attemptAutomaticRecovery();
-    if (recovery == null) return;
-    final scriptId = recovery.scriptId;
-    if (scriptId == null) return;
-    if (_state.busy) return;
-    unawaited(_autoRecover(recovery, scriptId));
+    if (recovery == null) {
+      _emit(_state.copyWith(active: crashed, busy: false, resolvingCount: 0));
+      unawaited(_persistCrashProjection(crashed));
+      return;
+    }
+    // Publish the transition before any I/O; event and RPC failures share it.
+    _recoveryFrom = active;
+    _recoveryIntent = _sourceIntent;
+    _emit(_state.copyWith(active: recovery, busy: true, resolvingCount: 0));
+    _runtimeRecovery = _autoRecover(recovery);
   }
 
-  Future<void> _autoRecover(
-    ActiveSourceState recovery,
-    SourceScriptId scriptId,
-  ) async {
-    final record = await recordStore.byId(scriptId);
-    if (record == null || _disposed) return;
-    _emit(_state.copyWith(busy: true, active: recovery));
-    await _runHandshake(recovery, record);
+  Future<void> _autoRecover(ActiveSourceState recovery) async {
+    final call = RuntimeCall(clock: clock);
+    try {
+      final record = await call.wait(recordStore.byId(recovery.scriptId!));
+      if (!_acceptsGeneration(recovery) || !_state.active.isTransitioning) {
+        return;
+      }
+      if (record == null || record.scriptSha256 != recovery.scriptSha256) {
+        throw const SourceException(
+          AppError(
+            code: ErrorCodes.sourceInitFailed,
+            message: '音源记录已变化，请重新选择音源',
+            kind: AppErrorKind.conflict,
+            retryable: false,
+          ),
+        );
+      }
+      await _runTrackedHandshake(recovery, record, call: call);
+    } catch (error) {
+      if (_acceptsGeneration(recovery) && _state.active.isTransitioning) {
+        _emit(
+          _state.copyWith(
+            active: recovery.handshakeFailed(
+              error: _toAppError(error, '音源恢复失败，请重新激活音源'),
+            ),
+            busy: false,
+          ),
+        );
+      }
+    } finally {
+      call.cancellation.cancel();
+    }
   }
 
   Future<void> _persistCrashProjection(ActiveSourceState crashed) async {
     final scriptId = crashed.scriptId;
     if (scriptId == null) return;
     final record = await recordStore.byId(scriptId);
-    if (record == null) return;
+    if (record == null || !_acceptsGeneration(crashed)) return;
     final error = crashed.error;
     if (error == null) return;
     await _safeUpsert(
