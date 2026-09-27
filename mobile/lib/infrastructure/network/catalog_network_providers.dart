@@ -10,11 +10,15 @@ final platformRequestSchedulerProvider = Provider<PlatformRequestScheduler>(
   (ref) => PigeonRequestScheduler(),
 );
 
+final catalogCacheStoreProvider = Provider<CacheDao>(
+  (ref) => CacheDao(ref.watch(appDatabaseProvider)),
+);
+
 final platformCacheRepositoryProvider = Provider<PlatformCacheRepository>((
   ref,
 ) {
   final repository = PlatformCacheRepositoryImpl(
-    store: CacheDao(ref.watch(appDatabaseProvider)),
+    store: ref.watch(catalogCacheStoreProvider),
   );
   ref.onDispose(repository.dispose);
   return repository;

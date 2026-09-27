@@ -16,6 +16,7 @@ import 'package:noramusic/domain/services/music_platform_strategy.dart';
 class _Transport implements CatalogTransport {
   final calls = <Uri>[];
   final forms = <Map<String, String>?>[];
+  final bodies = <Map<String, Object?>?>[];
   late Object? Function(Uri) respond;
   @override
   Future<CatalogDocument> get(
@@ -29,6 +30,7 @@ class _Transport implements CatalogTransport {
   }) async {
     calls.add(uri);
     forms.add(form);
+    bodies.add(jsonBody);
     var data = respond(uri);
     if (decode != null) data = decode(data as String);
     validate(data);
@@ -426,35 +428,215 @@ void main() {
   });
 
   test(
-    'Kugou public HTML JSON is parsed without JS evaluation and warns subset',
+    'Kugou playlist uses server pages and maps filename-only rows',
     () async {
       final songs = [
         {
           'hash': hash1,
-          'songname': 'Synthetic',
-          'duration': 201000,
+          'filename': 'Artist - Synthetic - Live',
+          'duration': 201,
           'album_id': 55,
-          'authors': [
-            {'author_id': '7', 'author_name': 'Artist'},
-          ],
         },
       ];
-      transport.respond = (_) =>
-          '''
-      <script>var data=${jsonEncode(songs)}, other=1;
-      var specialInfo = {"id":700,"name":"Synthetic playlist"};</script>''';
+      transport.respond = (uri) => {
+        'status': 1,
+        'errcode': 0,
+        'data': uri.path.endsWith('/info')
+            ? {
+                'specialid': 700,
+                'specialname': 'Synthetic playlist',
+                'songcount': 21,
+                'global_specialid': 'collection_test',
+              }
+            : {'total': 21, 'info': songs},
+      };
       final result = await KugouCatalogAdapter(transport).getPlaylistTracks(
         CatalogEntityKey(
           source: SourceCode('kg'),
           remoteId: '700',
           kind: CatalogEntityKind.playlist,
         ),
-        PageRequest(),
+        PageRequest(page: 2),
         scope: scope(),
       );
       expect(result.items.single.duration, const Duration(seconds: 201));
-      expect(result.warnings.single.code, ErrorCodes.accessRestricted);
-      expect(transport.calls.single.scheme, 'https');
+      expect(result.items.single.title, 'Synthetic - Live');
+      expect(result.items.single.artists.single.name, 'Artist');
+      expect(result.warnings, isEmpty);
+      expect(result.pageInfo.total, 21);
+      expect(result.pageInfo.hasMore, isFalse);
+      expect(transport.calls.last.path, '/api/v5/special/song_v2');
+      expect(transport.calls.last.queryParameters['page'], '2');
+      expect(transport.calls.last.queryParameters['pagesize'], '20');
+      expect(
+        transport.calls.last.queryParameters['global_specialid'],
+        'collection_test',
+      );
+      expect(transport.calls.last.queryParameters['signature'], isNotEmpty);
+    },
+  );
+
+  test(
+    'Kugou truncated server page is retryable, never a complete subset',
+    () async {
+      transport.respond = (uri) => {
+        'status': 1,
+        'errcode': 0,
+        'data': uri.path.endsWith('/info')
+            ? {
+                'specialid': 700,
+                'specialname': 'Fixture',
+                'songcount': 40,
+                'global_specialid': 'collection_test',
+              }
+            : {'total': 40, 'info': []},
+      };
+      await expectLater(
+        KugouCatalogAdapter(transport).getPlaylistTracks(
+          CatalogEntityKey(
+            source: SourceCode('kg'),
+            remoteId: '700',
+            kind: CatalogEntityKind.playlist,
+          ),
+          PageRequest(),
+          scope: scope(),
+        ),
+        throwsA(
+          isA<CatalogException>()
+              .having((e) => e.error.code, 'code', ErrorCodes.paginationStalled)
+              .having((e) => e.error.retryable, 'retryable', isTrue),
+        ),
+      );
+    },
+  );
+
+  test(
+    'Kugou gcid resolves collection before loading the requested page',
+    () async {
+      transport.respond = (uri) => {
+        'status': 1,
+        'errcode': 0,
+        'data': switch (uri.path) {
+          '/v1/songlist/batch_decode' => {
+            'list': [
+              {'global_collection_id': 'collection_test'},
+            ],
+          },
+          '/api/v5/special/info_v2' => {
+            'specialname': 'Fixture',
+            'songcount': 1,
+          },
+          _ => {
+            'total': 1,
+            'info': [
+              {'hash': hash1, 'filename': 'Artist - Synthetic'},
+            ],
+          },
+        },
+      };
+      final result = await KugouCatalogAdapter(transport).getPlaylistTracks(
+        CatalogEntityKey(
+          source: SourceCode('kg'),
+          remoteId: 'gcid_test',
+          kind: CatalogEntityKind.playlist,
+        ),
+        PageRequest(),
+        scope: scope(),
+      );
+      expect(result.items, hasLength(1));
+      expect(result.pageInfo.hasMore, isFalse);
+      expect(transport.bodies.first!['data'], [
+        {'id': 'gcid_test', 'id_type': 2},
+      ]);
+    },
+  );
+
+  test(
+    'Tencent chart uses offset pagination beyond the old 300 row cap',
+    () async {
+      transport.respond = (uri) {
+        if (uri.path.endsWith('top.html')) {
+          return '<i data-tid="top/26" data-date="2026-09-27">';
+        }
+        final request = transport.bodies.last!;
+        final param = (request['toplist'] as Map)['param'] as Map;
+        final offset = param['offset'] as int;
+        expect(param['num'], 20);
+        expect(param.containsKey('begin'), isFalse);
+        return {
+          'code': 0,
+          'toplist': {
+            'code': 0,
+            'data': {
+              'data': {'totalNum': 325},
+              'songInfoList': List.generate(
+                offset == 320 ? 5 : 20,
+                (i) => {
+                  'mid': 'mid-${offset + i}',
+                  'id': offset + i,
+                  'title': 'Synthetic ${offset + i}',
+                  'album': <String, dynamic>{},
+                  'singer': [
+                    {'name': 'Artist'},
+                  ],
+                },
+              ),
+            },
+          },
+        };
+      };
+      final adapter = TencentCatalogAdapter(transport);
+      final key = CatalogEntityKey(
+        source: SourceCode('tx'),
+        remoteId: 'chart-26',
+        kind: CatalogEntityKind.playlist,
+      );
+      final page = await adapter.getPlaylistTracks(
+        key,
+        PageRequest(page: 16),
+        scope: scope(),
+      );
+      expect(page.items.first.key.remoteSongId, 'mid-300');
+      expect(page.pageInfo.total, 325);
+      expect(page.pageInfo.hasMore, isTrue);
+      final last = await adapter.getPlaylistTracks(
+        key,
+        PageRequest(page: 17),
+        scope: scope(),
+      );
+      expect(last.items, hasLength(5));
+      expect(last.pageInfo.hasMore, isFalse);
+    },
+  );
+
+  test(
+    'Migu requests all chart contents and rejects a truncated snapshot',
+    () async {
+      transport.respond = (uri) {
+        expect(uri.queryParameters['needAll'], '1');
+        return {
+          'code': '000000',
+          'columnInfo': {'contentsCount': 50, 'contents': []},
+        };
+      };
+      await expectLater(
+        MiguCatalogAdapter(transport).getPlaylistTracks(
+          CatalogEntityKey(
+            source: SourceCode('mg'),
+            remoteId: 'chart-1',
+            kind: CatalogEntityKind.playlist,
+          ),
+          PageRequest(),
+          scope: scope(),
+        ),
+        throwsA(
+          isA<CatalogException>().having(
+            (e) => e.error.code,
+            'code',
+            ErrorCodes.paginationStalled,
+          ),
+        ),
+      );
     },
   );
 

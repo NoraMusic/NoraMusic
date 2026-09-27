@@ -92,7 +92,7 @@ List<Map<String, dynamic>> qualityMetadata(
       },
 ];
 
-Uri? imageUri(Object? value) {
+Uri? imageUri(Object? value, {bool upgradeHttp = true}) {
   var raw = text(value);
   if (raw.isEmpty) return null;
   raw = raw.replaceAll('{size}', '400');
@@ -101,7 +101,7 @@ Uri? imageUri(Object? value) {
     final uri = Uri.parse(raw);
     if (uri.host.isEmpty) return null;
     return validatePublicCatalogUri(
-      uri.scheme == 'http' ? uri.replace(scheme: 'https') : uri,
+      upgradeHttp && uri.scheme == 'http' ? uri.replace(scheme: 'https') : uri,
       'cover',
     );
   } on FormatException {

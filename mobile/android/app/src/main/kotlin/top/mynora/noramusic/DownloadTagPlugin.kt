@@ -1,0 +1,88 @@
+package top.mynora.noramusic
+
+import android.os.Handler
+import android.os.Looper
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.images.AndroidArtwork
+import java.io.File
+import java.util.concurrent.Executors
+
+/** Only edits a private temporary copy. Publication belongs to the Dart download service. */
+class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+    private var channel: MethodChannel? = null
+    private var dataDir: File? = null
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        dataDir = binding.applicationContext.dataDir.canonicalFile
+        channel = MethodChannel(binding.binaryMessenger, "noramusic/download_tags")
+        channel!!.setMethodCallHandler(this)
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel?.setMethodCallHandler(null)
+        channel = null
+        dataDir = null
+        worker.shutdownNow()
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method != "write") {
+            result.notImplemented()
+            return
+        }
+        val root = dataDir
+        if (root == null) {
+            result.error("TAG_UNAVAILABLE", "Tag writer unavailable", null)
+            return
+        }
+        worker.execute {
+            val outcome = runCatching {
+                val path = call.argument<String>("path") ?: error("Missing path")
+                val file = File(path).canonicalFile
+                require(file.parentFile?.canonicalPath?.startsWith("${root.path}/") == true)
+                require(file.name.contains(".tag-") && file.isFile)
+                require(file.extension.lowercase() in setOf("mp3", "flac", "m4a"))
+                val deadline = call.argument<Number>("deadline")!!.toLong()
+                check(System.currentTimeMillis() <= deadline)
+                val audio = AudioFileIO.read(file)
+                val tag = audio.tagOrCreateAndSetDefault
+                val fields = mapOf(
+                    FieldKey.TITLE to call.argument<String>("title"),
+                    FieldKey.ARTIST to call.argument<String>("artist"),
+                    FieldKey.ALBUM to call.argument<String>("album"),
+                    FieldKey.LYRICS to call.argument<String>("lyrics"),
+                )
+                for ((key, value) in fields) {
+                    if (!value.isNullOrBlank()) tag.setField(key, value)
+                }
+                val cover = call.argument<ByteArray>("cover")
+                if (cover != null) {
+                    require(cover.isNotEmpty() && cover.size <= 5 * 1024 * 1024)
+                    tag.setField(AndroidArtwork().apply {
+                        binaryData = cover
+                        mimeType = call.argument<String>("coverMime") ?: "image/jpeg"
+                        pictureType = 3
+                    })
+                }
+                audio.commit()
+                check(System.currentTimeMillis() <= deadline)
+                val readBack = AudioFileIO.read(file).tag ?: error("Missing written tag")
+                for ((key, value) in fields) {
+                    if (!value.isNullOrBlank()) check(readBack.getFirst(key) == value)
+                }
+                if (cover != null) check(readBack.firstArtwork?.binaryData?.contentEquals(cover) == true)
+                true
+            }
+            main.post {
+                if (outcome.isSuccess) result.success(true)
+                else result.error("TAG_WRITE_FAILED", "Tag write or verification failed", null)
+            }
+        }
+    }
+}

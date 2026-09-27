@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
@@ -94,6 +96,21 @@ void main() {
           );
 
   group('TrackResolver 解析', () {
+    test('启动未完成时先等待恢复，不提前报音源未激活', () async {
+      final started = Completer<void>();
+      final runtime = FakeRuntime(const ActiveSourceState.idle());
+      final resolver = TrackResolver(
+        runtime: runtime,
+        ensureStarted: () => started.future,
+      );
+      final pending = resolver.resolve(_track());
+      await Future<void>.delayed(Duration.zero);
+      expect(runtime.calls, isEmpty);
+      runtime.setActive(ready({'320k'}));
+      started.complete();
+      expect((await pending).url, runtime.result.url);
+      expect(runtime.calls, hasLength(1));
+    });
     test('成功解析选交集中最高音质并写缓存', () async {
       final runtime = FakeRuntime(ready({'128k', '320k'}));
       final resolver = TrackResolver(runtime: runtime);
@@ -164,6 +181,31 @@ void main() {
       final resolved = await resolver.resolve(_track(hints: const []));
 
       expect(resolved.quality, 'flac');
+    });
+
+    test('流畅偏好不会被曲目无损提示升级', () async {
+      final resolver = TrackResolver(
+        runtime: FakeRuntime(ready({'128k', '320k', 'flac'})),
+      );
+      final result = await resolver.resolve(
+        _track(hints: const [AudioQuality.lossless]),
+        preferred: AudioQuality.standard,
+      );
+      expect(result.quality, '128k');
+    });
+
+    test('显式偏好不可用时不静默降级或升级', () {
+      final resolver = TrackResolver(runtime: FakeRuntime(ready({'320k'})));
+      expect(resolver.selectQuality(
+        declared: {'320k'},
+        hints: const [AudioQuality.high],
+        preferred: AudioQuality.lossless,
+      ), isNull);
+      expect(resolver.selectQuality(
+        declared: {'320k'},
+        hints: const [AudioQuality.high],
+        preferred: AudioQuality.standard,
+      ), isNull);
     });
 
     test('缓存超过 TTL 后重新解析', () async {

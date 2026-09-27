@@ -14,10 +14,48 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class TencentCatalogAdapter extends CatalogStrategy {
   TencentCatalogAdapter(this.transport);
   final CatalogTransport transport;
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) async {
+    List<PlaylistCategory> parse(Object? value) {
+      final tags = object(_root(value)['tags']);
+      checkCode(tags, 0);
+      return [
+        for (final rawGroup in array(object(tags['data'])['v_group']))
+          for (final raw in array(object(rawGroup)['v_item']))
+            PlaylistCategory(
+              id: requiredText(object(raw)['id']),
+              name: requiredText(object(raw)['name']),
+              group: requiredText(object(rawGroup)['group_name']),
+              hot: text(object(rawGroup)['group_name']) == '热门',
+            ),
+      ];
+    }
+
+    final response = await transport.get(
+      Uri.https('u.y.qq.com', '/cgi-bin/musicu.fcg', {
+        'format': 'json',
+        'data': jsonEncode({
+          'tags': {
+            'module': 'playlist.PlaylistAllCategoriesServer',
+            'method': 'get_all_categories',
+            'param': {'qq': ''},
+          },
+        }),
+      }),
+      scope: scope,
+      resource: 'playlistCategories',
+      validate: parse,
+    );
+    return parse(response.value);
+  }
+
   static const hosts = {'c.y.qq.com', 'u.y.qq.com'};
   static const headers = {'referer': 'https://y.qq.com/'};
   @override
@@ -392,7 +430,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     CatalogListRequest request, {
     required RequestScope scope,
   }) async {
-    requireList(request, newItems: true);
+    requireSource(request.source);
+    if (request.category != null) return _categorized(request, scope);
     final page = request.page;
     final start = (page.page - 1) * page.pageSize;
     void parse(Object? value) {
@@ -406,7 +445,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
 
     final response = await transport.get(
       _uri('/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg', {
-        'categoryId': '10000000',
+        'categoryId': request.category ?? '10000000',
         'sortId': request.sort == CatalogSort.hot ? '5' : '2',
         'sin': '$start',
         'ein': '${start + page.pageSize - 1}',
@@ -431,6 +470,78 @@ final class TencentCatalogAdapter extends CatalogStrategy {
       fetchedAt: response.fetchedAt,
       stale: response.stale,
       warnings: items.warnings,
+    );
+  }
+
+  Future<CatalogPage<Playlist>> _categorized(
+    CatalogListRequest request,
+    RequestScope scope,
+  ) async {
+    final id = int.tryParse(request.category!);
+    if (id == null) schema();
+    Map<String, dynamic> content(Object? value) {
+      final playlist = object(_root(value)['playlist']);
+      checkCode(playlist, 0);
+      return object(object(playlist['data'])['content']);
+    }
+
+    Playlist parse(Map<String, dynamic> row) {
+      final basic = object(row['basic']);
+      final cover = object(basic['cover']);
+      return makePlaylist(
+        code,
+        id: basic['tid'],
+        title: basic['title'],
+        cover: cover['medium_url'] ?? cover['default_url'],
+        description: basic['desc'],
+      );
+    }
+
+    final page = request.page;
+    final response = await transport.get(
+      Uri.https('u.y.qq.com', '/cgi-bin/musicu.fcg', {
+        'format': 'json',
+        'data': jsonEncode({
+          'comm': {'cv': 1602, 'ct': 20},
+          'playlist': {
+            'module': 'playlist.PlayListCategoryServer',
+            'method': 'get_category_content',
+            'param': {
+              'titleid': id,
+              'caller': '0',
+              'category_id': id,
+              'size': page.pageSize,
+              'page': page.page - 1,
+              'use_page': 1,
+            },
+          },
+        }),
+      }),
+      scope: scope,
+      resource: 'recommendedPlaylists',
+      validate: (value) {
+        final data = content(value);
+        count(data['total_cnt']);
+        mapItems(array(data['v_item']), parse, (p) => p.id);
+      },
+    );
+    final data = content(response.value);
+    final rows = array(data['v_item']);
+    final mapped = mapItems(rows, parse, (p) => p.id);
+    final total = count(data['total_cnt']);
+    return CatalogPage(
+      items: mapped.items,
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: total,
+        hasMore: page.page * page.pageSize < total,
+        providerRawCount: rows.length,
+        providerPageFingerprint: pageFingerprint(rows),
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: mapped.warnings,
     );
   }
 
@@ -595,10 +706,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     checkCode(section, 0);
     final data = object(section['data']);
     final songs = array(data['songInfoList']);
-    final info = object(data['data']);
-    if (songs.length != count(info['totalNum'])) {
-      throw catalogFailure(ErrorCodes.accessRestricted, 'QQ 仅返回部分榜单曲目');
-    }
+    count(object(data['data'])['totalNum']);
     return songs;
   }
 
@@ -628,18 +736,49 @@ final class TencentCatalogAdapter extends CatalogStrategy {
         'toplist': {
           'module': 'musicToplist.ToplistInfoServer',
           'method': 'GetDetail',
-          'param': {'topid': int.parse(id), 'num': 300, 'period': period},
+          'param': {
+            'topid': int.parse(id),
+            'num': page.pageSize,
+            'offset': (page.page - 1) * page.pageSize,
+            'period': period,
+          },
         },
         'comm': {'uin': 0, 'format': 'json', 'ct': 20, 'cv': 1859},
       },
-      validate: (v) => mapItems(_chartSongs(v), convert, (t) => t.key),
+      validate: (v) {
+        final rows = _chartSongs(v);
+        final data = object(object(_root(v)['toplist'])['data']);
+        final total = count(object(data['data'])['totalNum']);
+        final expected = (total - (page.page - 1) * page.pageSize).clamp(
+          0,
+          page.pageSize,
+        );
+        if (rows.length != expected) {
+          throw catalogFailure(
+            ErrorCodes.paginationStalled,
+            'QQ 榜单返回不完整，请重试当前页',
+          );
+        }
+        mapItems(rows, convert, (t) => t.key);
+      },
     );
-    return sliceCatalog(
-      response,
-      _chartSongs(response.value),
-      page,
-      convert,
-      (t) => t.key,
+    final rows = _chartSongs(response.value);
+    final mapped = mapItems(rows, convert, (t) => t.key);
+    final data = object(object(_root(response.value)['toplist'])['data']);
+    final total = count(object(data['data'])['totalNum']);
+    return CatalogPage(
+      items: mapped.items,
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: total,
+        hasMore: page.page * page.pageSize < total,
+        providerRawCount: rows.length,
+        providerPageFingerprint: pageFingerprint(rows),
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: mapped.warnings,
     );
   }
 

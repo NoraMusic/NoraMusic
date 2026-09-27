@@ -10,6 +10,7 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
 
 final DateTime testNow = DateTime.utc(2026, 9, 25, 12);
@@ -46,6 +47,10 @@ Playlist fakePlaylist({String id = 'digest-8__7001'}) => Playlist(
 
 /// 记录调用的受控策略，用于证明页面/仓储只依赖统一契约。
 final class RecordingPlatformStrategy implements MusicPlatformStrategy {
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) async => [];
   RecordingPlatformStrategy({
     required SourceCode platform,
     CatalogCapabilities? capabilities,

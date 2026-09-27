@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/nora_theme.dart';
 
 /// 背景氛围光斑：3 个 320px 模糊圆（蓝/青），26/32/38s 交替漂移。
 /// 深色模式下形成"顶部浓蓝向下消散"的观感，浅色模式几乎不可见。
@@ -44,14 +45,18 @@ class _AmbientBlobsState extends State<AmbientBlobs>
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = NoraThemeExtension.of(context).backgroundGradient.first;
+    final darkOpacity = ((1 - background.computeLuminance()) * 2).clamp(
+      0.0,
+      1.0,
+    );
     return RepaintBoundary(
       child: Stack(
         children: [
           _blob(
             _c1,
             const Color(0xFF3B82F6),
-            dark ? 0.45 : 0.03,
+            0.03 + 0.42 * darkOpacity,
             const Offset(-80, -60),
             const Offset(70, 50),
             1.15,
@@ -59,7 +64,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
           _blob(
             _c2,
             const Color(0xFF22D3EE),
-            dark ? 0.45 : 0.03,
+            0.03 + 0.42 * darkOpacity,
             null,
             const Offset(-60, -70),
             1.1,
@@ -67,7 +72,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
           _blob(
             _c3,
             const Color(0xFF0EA5E9),
-            dark ? 0.3 : 0.025,
+            0.025 + 0.275 * darkOpacity,
             const Offset(80, 320),
             const Offset(-50, 60),
             0.85,

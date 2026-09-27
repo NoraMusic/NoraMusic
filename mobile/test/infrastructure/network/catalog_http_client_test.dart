@@ -30,6 +30,8 @@ final class _Adapter implements HttpClientAdapter {
 final class _Scheduler implements PlatformRequestScheduler {
   final acquired = <Uri>[];
   final cooldowns = <(String, Uri, Duration)>[];
+  final priorities = <RequestPriority>[];
+  final lanes = <RequestBudgetLane>[];
   int active = 0;
   int released = 0;
   @override
@@ -41,6 +43,8 @@ final class _Scheduler implements PlatformRequestScheduler {
     RequestBudgetLane lane = RequestBudgetLane.music,
   }) async {
     acquired.add(uri);
+    priorities.add(priority);
+    lanes.add(lane);
     active++;
     return _Ticket(() {
       active--;
@@ -168,6 +172,73 @@ void main() {
     expect(result.headers['etag'], '"v1"');
     expect(scheduler.active, 0);
     expect(scheduler.released, 1);
+  });
+
+  test(
+    'transient timeout retries within a bounded attempt and retains priority',
+    () async {
+      var calls = 0;
+      dio.httpClientAdapter = _Adapter((options) async {
+        expect(options.receiveTimeout, const Duration(seconds: 4));
+        expect(options.sendTimeout, const Duration(seconds: 4));
+        if (++calls == 1) {
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.receiveTimeout,
+          );
+        }
+        return ResponseBody.fromString('{}', 200);
+      });
+      final scope = RequestScope(
+        requestId: 'cover',
+        generation: 0,
+        cancellation: CancellationSignal(),
+        deadline: DateTime.now().toUtc().add(const Duration(seconds: 10)),
+        priority: RequestPriority.metadata,
+      );
+      final result = await client.get(
+        uri,
+        platform: 'kw',
+        scope: scope,
+        attempts: HttpAttemptBudget(),
+      );
+      expect(result.body, '{}');
+      expect(calls, 2);
+      expect(scheduler.priorities, everyElement(RequestPriority.metadata));
+      expect(scheduler.lanes, everyElement(RequestBudgetLane.background));
+      expect(scheduler.active, 0);
+    },
+  );
+
+  test('cancellation during retry delay prevents the next attempt', () async {
+    final failed = Completer<void>();
+    dio.httpClientAdapter = _Adapter((_) async {
+      if (!failed.isCompleted) failed.complete();
+      return ResponseBody.fromString('', 503);
+    });
+    final scope = _scope();
+    final result = client.get(
+      uri,
+      platform: 'kw',
+      scope: scope,
+      attempts: HttpAttemptBudget(),
+    );
+    final rejected = expectLater(
+      result,
+      throwsA(
+        isA<CatalogException>().having(
+          (e) => e.error.code,
+          'code',
+          'Cancelled',
+        ),
+      ),
+    );
+    await failed.future;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    scope.cancellation.cancel();
+    await rejected;
+    expect(scheduler.acquired, hasLength(1));
+    expect(scheduler.active, 0);
   });
 
   test(

@@ -72,6 +72,7 @@ abstract interface class PlatformCacheStore {
   Future<CacheEntry?> read(String key);
   Future<void> write(CacheEntry entry);
   Future<void> remove(String key);
+  Future<void> clear(RequestScope scope);
 }
 
 typedef CacheLoader = Future<CacheResponse> Function(
@@ -90,5 +91,6 @@ abstract interface class PlatformCacheRepository {
     bool forceRefresh = false,
   });
   Future<void> invalidate(String key);
+  Future<void> clear(RequestScope scope);
   Future<void> dispose();
 }

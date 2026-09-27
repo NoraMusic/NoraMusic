@@ -18,7 +18,11 @@ final _kg = SourceCode('kg');
 
 Map<String, Object?> _validSources() => {
   'sources': {
-    'kw': {'type': 'music', 'actions': ['musicUrl'], 'qualitys': ['128k']},
+    'kw': {
+      'type': 'music',
+      'actions': ['musicUrl'],
+      'qualitys': ['128k'],
+    },
   },
 };
 
@@ -170,8 +174,13 @@ void main() {
   late FakeStore store;
   late FakeFileStore fileStore;
   late SourceManagerNotifier notifier;
+  Map<String, dynamic>? selection;
 
   SourceManagerNotifier build() => SourceManagerNotifier(
+    loadSelection: () async => selection,
+    saveSelection: (value) async {
+      selection = Map.of(value);
+    },
     recordStore: store,
     gateway: gateway,
     // 导入编排由 source_importer_test 覆盖；这里用真实导入器 + 假依赖，
@@ -189,11 +198,74 @@ void main() {
     gateway = FakeGateway();
     store = FakeStore();
     fileStore = FakeFileStore();
+    selection = null;
     notifier = build();
     await notifier.start();
   });
 
   tearDown(() => notifier.dispose());
+
+  group('启动恢复', () {
+    test('恢复最后成功选择而不是最新导入，重复启动只握手一次', () async {
+      final selected = _record(1);
+      await store.upsert(selected);
+      await notifier.activate(selected);
+      await store.upsert(_record(2));
+      notifier.dispose();
+      gateway.loadCalls.clear();
+      notifier = build();
+      await Future.wait([notifier.start(), notifier.start()]);
+      expect(gateway.loadCalls.single.scriptId, selected.id);
+      expect(notifier.active.isReady, isTrue);
+      await notifier.refresh();
+      expect(notifier.active.isReady, isTrue);
+      expect(
+        (await store.byId(selected.id))!.runtimeStatus,
+        SourceRuntimeStatus.ready,
+      );
+    });
+
+    test('显式停用后重启不自动启用', () async {
+      final selected = _record(1);
+      await store.upsert(selected);
+      await notifier.activate(selected);
+      await notifier.deactivate();
+      notifier.dispose();
+      gateway.loadCalls.clear();
+      notifier = build();
+      await notifier.start();
+      expect(gateway.loadCalls, isEmpty);
+      expect(notifier.active.phase, ActiveSourcePhase.idle);
+    });
+
+    test('恢复失败不会循环激活，允许手动重试', () async {
+      final selected = _record(1);
+      await store.upsert(selected);
+      await notifier.activate(selected);
+      notifier.dispose();
+      gateway.loadCalls.clear();
+      gateway.loadResult = {};
+      notifier = build();
+      await notifier.start();
+      await notifier.start();
+      expect(notifier.active.phase, ActiveSourcePhase.failed);
+      expect(gateway.loadCalls, hasLength(1));
+      gateway.loadResult = _validSources();
+      await notifier.retry();
+      expect(notifier.active.isReady, isTrue);
+      expect(gateway.loadCalls, hasLength(2));
+    });
+
+    test('脚本指纹改变后不自动激活', () async {
+      final selected = _record(1);
+      await store.upsert(selected);
+      selection = {'id': selected.id.value, 'sha': _sha(999)};
+      notifier.dispose();
+      notifier = build();
+      await notifier.start();
+      expect(gateway.loadCalls, isEmpty);
+    });
+  });
 
   group('激活', () {
     test('握手成功进入 ready 并把投影写回数据库', () async {
@@ -397,6 +469,29 @@ void main() {
       expect(gateway.musicCalls.single.runtimeGeneration, 1);
       expect(notifier.state.resolvingCount, 0);
       expect(notifier.registry.isEmpty, isTrue);
+    });
+
+    test('超过两个解析可同时进行并正确释放登记', () async {
+      final record = _record(1);
+      await store.upsert(record);
+      await notifier.activate(record);
+      final response = Completer<ResolvedUrlEnvelope>();
+      gateway.musicGate = response;
+      final pending = [
+        for (var i = 0; i < 8; i++)
+          notifier.resolveMusicUrl(
+            platform: _kw,
+            quality: '128k',
+            musicInfo: {'songId': '$i'},
+          ),
+      ];
+      await _settle();
+      expect(gateway.musicCalls, hasLength(8));
+      expect(notifier.state.resolvingCount, 8);
+      response.complete(gateway.musicResult);
+      await Future.wait(pending);
+      expect(notifier.state.resolvingCount, 0);
+      expect(notifier.gate.activeResolutions, 0);
     });
 
     test('停用后迟到的解析结果按失效代次丢弃', () async {

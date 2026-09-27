@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
@@ -7,38 +9,47 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/account/presentation/account_state.dart';
+import 'package:noramusic/features/settings/application/cache_storage.dart';
 
-class StoragePage extends ConsumerStatefulWidget {
+class StoragePage extends ConsumerWidget {
   const StoragePage({super.key});
-  @override
-  ConsumerState<StoragePage> createState() => _StoragePageState();
-}
-
-class _StoragePageState extends ConsumerState<StoragePage> {
-  late final TextEditingController _pattern;
-  @override
-  void initState() {
-    super.initState();
-    _pattern = TextEditingController(
-      text: ref.read(settingsProvider).downloadNamePattern,
-    );
-  }
 
   @override
-  void dispose() {
-    _pattern.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
+    final usage = ref.watch(cacheUsageProvider);
+    final maintenance = ref.watch(cacheMaintenanceProvider);
+    final cache = ref.read(cacheMaintenanceProvider.notifier);
+    final limit = usage.asData?.value.maxBytes;
+    final selected = cacheLimits.entries
+        .where((entry) => entry.value == limit)
+        .firstOrNull
+        ?.key;
     return SubPageScaffold(
       title: '存储与缓存',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const NoticeBar(text: '播放缓存与用户下载分开管理，当前暂无真实占用统计。'),
+          usage.when(
+            data: (value) => NoticeBar(
+              text:
+                  '目录与封面 ${(value.usedBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+                  ' / ${(value.maxBytes / (1024 * 1024)).round()} MB，用户下载独立保留。',
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (_, _) => TextButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: const Text('读取缓存占用失败，重试'),
+              onPressed: () => ref.invalidate(cacheUsageProvider),
+            ),
+          ),
+          if (maintenance.isLoading) const LinearProgressIndicator(),
+          if (maintenance.hasError)
+            TextButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: const Text('缓存操作失败，重试'),
+              onPressed: cache.retry,
+            ),
           const SizedBox(height: 18),
           const SectionTitle('缓存策略'),
           PanelCard(
@@ -52,11 +63,40 @@ class _StoragePageState extends ConsumerState<StoragePage> {
                       ref.read(settingsProvider.notifier).setAutoCache(v),
                 ),
                 const Divider(height: 1),
-                const ListTile(
+                ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('本地歌曲缓存'),
-                  subtitle: Text('暂无缓存文件'),
-                  trailing: MiniPillButton(label: '清除本地缓存', danger: true),
+                  title: const Text('目录与封面缓存'),
+                  subtitle: const Text('长期保留，空间不足时清理低频内容'),
+                  trailing: IconButton(
+                    tooltip: '清除目录与封面缓存',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: maintenance.isLoading
+                        ? null
+                        : () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('清除目录与封面缓存？'),
+                                content: const Text('不会删除下载文件、歌单或音源。'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, false),
+                                    child: const Text('取消'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, true),
+                                    child: const Text('清除'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (context.mounted && confirmed == true) {
+                              await cache.clear();
+                            }
+                          },
+                  ),
                 ),
               ],
             ),
@@ -64,111 +104,24 @@ class _StoragePageState extends ConsumerState<StoragePage> {
           const SizedBox(height: 18),
           const SectionTitle('缓存上限'),
           PanelCard(
-            child: ChipSelector(
-              options: const [
-                ('512MB', '512MB'),
-                ('1GB', '1GB'),
-                ('2GB', '2GB'),
-                ('4GB', '4GB'),
-              ],
-              selected: '1GB',
-              onChanged: (v) =>
-                  ref.read(settingsProvider.notifier).setCacheLimitLabel(v),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const SectionTitle('下载文件名格式'),
-          PanelCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final token in const [
-                      '%t',
-                      '%s',
-                      '%a',
-                      '%u',
-                      '%q',
-                      '%d',
-                    ])
-                      ActionChip(
-                        label: Text(token),
-                        onPressed: () {
-                          _pattern.text += token;
-                          ref
-                              .read(settingsProvider.notifier)
-                              .setDownloadNamePattern(_pattern.text);
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _pattern,
-                  onChanged: (v) => ref
-                      .read(settingsProvider.notifier)
-                      .setDownloadNamePattern(v),
-                  decoration: const InputDecoration(labelText: '文件名格式'),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '预览：半岛铁盒 - 周杰伦',
-                  style: TextStyle(
-                    color: NoraThemeExtension.of(context).textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          const SectionTitle('下载标签写入'),
-          PanelCard(
-            child: Column(
-              children: [
-                ToggleRow(
-                  title: '基础信息',
-                  description: '包括歌曲标题、艺术家、专辑名称等基本信息',
-                  value: s.metaBasic,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setMetaBasic(v),
-                ),
-                ToggleRow(
-                  title: '封面',
-                  description: '将专辑封面嵌入到音频文件中',
-                  value: s.metaCover,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setMetaCover(v),
-                ),
-                ToggleRow(
-                  title: '歌词信息',
-                  description: '将歌词信息写入音频文件的元信息中',
-                  value: s.metaLyrics,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setMetaLyrics(v),
-                ),
-                ToggleRow(
-                  title: '单独下载歌词文件',
-                  description: '同时保存独立的 LRC 歌词文件',
-                  value: s.separateLrc,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setSeparateLrc(v),
-                ),
-                ChipSelector(
-                  options: const [('标准LRC歌词', '标准LRC歌词'), ('逐字歌词', '逐字歌词')],
-                  selected: s.lyricFormat,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setLyricFormat(v),
-                ),
-              ],
+            child: IgnorePointer(
+              ignoring: maintenance.isLoading || selected == null,
+              child: ChipSelector(
+                options: const [
+                  ('512MB', '512MB'),
+                  ('1GB', '1GB'),
+                  ('2GB', '2GB'),
+                  ('4GB', '4GB'),
+                ],
+                selected: selected ?? '',
+                onChanged: cache.setLimit,
+              ),
             ),
           ),
           const SizedBox(height: 12),
           const NoticeBar(
             kind: NoticeBarKind.info,
-            text: '元数据补全与缓存清理由 P2 下载任务接入，当前设置仅保存偏好。',
+            text: '缓存占用达上限的 90% 时清理至 50%。用户下载独立保留。',
           ),
         ],
       ),
@@ -430,22 +383,23 @@ class DriveModePage extends ConsumerWidget {
             if (t == null)
               const Expanded(child: Center(child: Text('暂无播放')))
             else ...[
-              Container(
-                width: 220,
-                height: 220,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: t.coverGradient),
-                  borderRadius: NoraRadii.large,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  t.firstChar,
-                  style: const TextStyle(fontSize: 80, color: Colors.white),
+              Flexible(
+                child: CoverImage(
+                  semanticLabel: '${t.title} 封面',
+                  size: 180,
+                  image: p.catalogTrack?.coverUrl == null
+                      ? null
+                      : NetworkImage(p.catalogTrack!.coverUrl.toString()),
+                  title: t.title,
+                  gradientColors: t.coverGradient,
                 ),
               ),
               const SizedBox(height: 20),
               Text(
                 t.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
@@ -453,18 +407,29 @@ class DriveModePage extends ConsumerWidget {
               ),
               Text(
                 t.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: ext.textSecondary, fontSize: 18),
               ),
-              const Spacer(),
+              if (p.playbackError != null)
+                Text(
+                  p.playbackError!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ext.error),
+                ),
+              const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   IconButton(
+                    tooltip: '上一首',
                     iconSize: 48,
                     onPressed: () => ref.read(playerProvider.notifier).prev(),
                     icon: const Icon(Icons.skip_previous),
                   ),
                   IconButton(
+                    tooltip: p.isPlaying ? '暂停' : '播放',
                     iconSize: 72,
                     onPressed: () =>
                         ref.read(playerProvider.notifier).togglePlay(),
@@ -475,6 +440,7 @@ class DriveModePage extends ConsumerWidget {
                     ),
                   ),
                   IconButton(
+                    tooltip: '下一首',
                     iconSize: 48,
                     onPressed: () => ref.read(playerProvider.notifier).next(),
                     icon: const Icon(Icons.skip_next),
@@ -510,23 +476,20 @@ class SongInfoPage extends ConsumerWidget {
       );
     }
     final ext = NoraThemeExtension.of(context);
+    final catalog = p.catalogTracks[trackKey];
     return SubPageScaffold(
       title: '歌曲信息',
       backFallback: '/discover',
       child: Column(
         children: [
-          Container(
-            width: 210,
-            height: 210,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: t.coverGradient),
-              borderRadius: NoraRadii.large,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              t.firstChar,
-              style: const TextStyle(fontSize: 72, color: Colors.white),
-            ),
+          CoverImage(
+            semanticLabel: '${t.title} 封面',
+            size: 210,
+            title: t.title,
+            gradientColors: t.coverGradient,
+            image: catalog?.coverUrl == null
+                ? null
+                : NetworkImage(catalog!.coverUrl.toString()),
           ),
           const SizedBox(height: 14),
           Text(
@@ -540,19 +503,32 @@ class SongInfoPage extends ConsumerWidget {
               children: [
                 ListTile(
                   title: const Text('专辑'),
-                  trailing: Text(t.album ?? '未知'),
+                  subtitle: Text(catalog?.album?.title ?? t.album ?? '未知'),
                 ),
-                ListTile(title: const Text('来源'), trailing: Text(t.source)),
+                ListTile(
+                  title: const Text('来源'),
+                  subtitle: Text(SourceChip.nameOf(t.source)),
+                ),
                 ListTile(
                   title: const Text('时长'),
-                  trailing: Text(t.durationText),
+                  subtitle: Text(
+                    catalog != null && catalog.duration == null
+                        ? '未知'
+                        : t.durationText,
+                  ),
                 ),
+                if (catalog != null)
+                  ListTile(
+                    title: const Text('歌曲 ID'),
+                    subtitle: SelectableText(catalog.key.remoteSongId),
+                  ),
               ],
             ),
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: () => ref.read(playerProvider.notifier).playTrack(t),
+            onPressed: () =>
+                ref.read(playerProvider.notifier).playQueuedTrack(t.id),
             child: const Text('播放'),
           ),
         ],

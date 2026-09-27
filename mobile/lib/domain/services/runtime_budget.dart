@@ -131,12 +131,8 @@ abstract final class RuntimeBudget {
 abstract final class RuntimeLimits {
   static const int jsHeapBytes = 64 * 1024 * 1024;
   static const int jsStackBytes = 1 * 1024 * 1024;
-  static const int maxInFlightHttp = 4;
   static const int maxResponseBodyBytes = 8 * 1024 * 1024;
   static const int maxActiveTimers = 64;
-
-  /// 宿主解析并发：当前播放项优先于预加载。
-  static const int maxHostResolutions = 2;
 
   /// 事件帧上限；大脚本走只读文件描述符或分块传输，不塞进单次 Binder 消息。
   static const int maxEventFrameBytes = 256 * 1024;
@@ -145,23 +141,16 @@ abstract final class RuntimeLimits {
   static const int maxScriptBytes = 9000000;
 }
 
-/// 在途资源计数闸门。
-///
-/// 只判定"还能不能再发一个"，不实现真实网络；HTTP 与宿主解析分表计数，
-/// 避免 HTTP 回调误占播放解析额度。
+/// HTTP 与宿主解析只登记所有权，不限制并发；脚本 timer 保留安全上限。
 final class RuntimeConcurrencyGate {
   RuntimeConcurrencyGate({
-    this.maxInFlightHttp = RuntimeLimits.maxInFlightHttp,
-    this.maxHostResolutions = RuntimeLimits.maxHostResolutions,
     this.maxActiveTimers = RuntimeLimits.maxActiveTimers,
   }) {
-    if (maxInFlightHttp < 1 || maxHostResolutions < 1 || maxActiveTimers < 1) {
+    if (maxActiveTimers < 1) {
       throw FormatException('Concurrency limits must be positive');
     }
   }
 
-  final int maxInFlightHttp;
-  final int maxHostResolutions;
   final int maxActiveTimers;
 
   final Set<String> _http = {};
@@ -174,7 +163,6 @@ final class RuntimeConcurrencyGate {
 
   bool tryAcquireHttp(String requestId) {
     if (_http.contains(requestId)) return true;
-    if (_http.length >= maxInFlightHttp) return false;
     _http.add(requestId);
     return true;
   }
@@ -183,7 +171,6 @@ final class RuntimeConcurrencyGate {
 
   bool tryAcquireResolution(String requestId) {
     if (_resolutions.contains(requestId)) return true;
-    if (_resolutions.length >= maxHostResolutions) return false;
     _resolutions.add(requestId);
     return true;
   }

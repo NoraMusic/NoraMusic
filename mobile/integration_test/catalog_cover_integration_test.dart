@@ -8,11 +8,21 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
-import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
-Future<void> _loadImage(Uri uri, SourceCode source) async {
+Future<void> _loadImage(
+  ProviderContainer container,
+  Uri uri,
+  SourceCode source,
+) async {
   final loaded = Completer<void>();
-  final stream = catalogCover(uri, source).resolve(ImageConfiguration.empty);
+  final stream = CatalogNetworkImage(
+    uri: uri,
+    platform: source.value,
+    scheduler: container.read(platformRequestSchedulerProvider),
+    cache: container.read(platformCacheRepositoryProvider),
+  ).resolve(ImageConfiguration.empty);
   final listener = ImageStreamListener(
     (image, _) {
       image.dispose();
@@ -56,14 +66,14 @@ void main() {
     expect(playlists.items, isNotEmpty);
     for (final playlist in playlists.items.take(2)) {
       expect(playlist.coverUrl, isNotNull);
-      await _loadImage(playlist.coverUrl!, source);
+      await _loadImage(container, playlist.coverUrl!, source);
     }
     final charts = await repository.charts(
       CatalogListRequest(source: source, page: PageRequest(pageSize: 3)),
       scope: scope,
     );
     expect(charts.items, isNotEmpty);
-    await _loadImage(charts.items.first.coverUrl!, source);
+    await _loadImage(container, charts.items.first.coverUrl!, source);
     final tracks = await repository.playlistTracks(
       CatalogEntityKey(
         source: source,
@@ -76,7 +86,7 @@ void main() {
     expect(tracks.items, isNotEmpty);
     for (final track in tracks.items) {
       expect(track.coverUrl, isNotNull);
-      await _loadImage(track.coverUrl!, source);
+      await _loadImage(container, track.coverUrl!, source);
     }
   });
 
@@ -113,6 +123,6 @@ void main() {
     expect(tracks.items, isNotEmpty);
     final cover = await repository.cover(tracks.items.first, scope: scope);
     expect(cover, isNotNull);
-    await _loadImage(cover!.uri, source);
+    await _loadImage(container, cover!.uri, source);
   });
 }

@@ -8,6 +8,7 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 /// 单平台目录策略。
 ///
@@ -23,6 +24,10 @@ abstract interface class MusicPlatformStrategy {
   String get adapterVersion;
 
   CatalogCapabilities get capabilities;
+
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  });
 
   /// 按动作声明分页规则，不能只有一套平台页码。
   PlatformPageRules pageRulesFor(CatalogOperation operation);

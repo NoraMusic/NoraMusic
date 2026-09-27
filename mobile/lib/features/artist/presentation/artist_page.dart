@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
@@ -20,14 +21,7 @@ class ArtistPage extends ConsumerWidget {
     final artist = MockDiscoverData.artistById(artistId);
     if (artist == null) {
       return Scaffold(
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: ext.backgroundGradient,
-            ),
-          ),
+        body: NoraPageBackdrop(
           child: SafeArea(
             child: Column(
               children: [
@@ -39,9 +33,7 @@ class ArtistPage extends ConsumerWidget {
                     onBack: () => routeBack(context, '/discover'),
                   ),
                 ),
-                const Expanded(
-                  child: Center(child: Text('歌手不存在')),
-                ),
+                const Expanded(child: Center(child: Text('歌手不存在'))),
               ],
             ),
           ),
@@ -56,14 +48,7 @@ class ArtistPage extends ConsumerWidget {
     );
 
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
@@ -87,7 +72,8 @@ class ArtistPage extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: songs.firstOrNull?.coverGradient ??
+                        colors:
+                            songs.firstOrNull?.coverGradient ??
                             [ext.accent, ext.accentSecondary],
                       ),
                       shape: BoxShape.circle,
@@ -125,10 +111,12 @@ class ArtistPage extends ConsumerWidget {
                           .toggleFollow(artist.name);
                     },
                     style: FilledButton.styleFrom(
-                      backgroundColor:
-                          followed ? ext.surfaceVariant : ext.accent,
-                      foregroundColor:
-                          followed ? ext.textSecondary : Colors.white,
+                      backgroundColor: followed
+                          ? ext.surfaceVariant
+                          : ext.accent,
+                      foregroundColor: followed
+                          ? ext.textSecondary
+                          : Colors.white,
                     ),
                     child: Text(followed ? '已关注' : '+ 关注'),
                   ),
@@ -139,8 +127,10 @@ class ArtistPage extends ConsumerWidget {
               const SizedBox(height: 6),
               if (songs.isEmpty)
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 44, horizontal: 12),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 44,
+                    horizontal: 12,
+                  ),
                   child: Text(
                     '暂无该歌手的歌曲',
                     textAlign: TextAlign.center,
@@ -169,8 +159,9 @@ class ArtistPage extends ConsumerWidget {
                     for (final album in albums)
                       _AlbumCard(
                         album: album,
-                        onTap: () =>
-                            context.push('/album/${Uri.encodeComponent(album.id)}'),
+                        onTap: () => context.push(
+                          '/album/${Uri.encodeComponent(album.id)}',
+                        ),
                       ),
                   ],
                 ),
@@ -188,10 +179,11 @@ class ArtistPage extends ConsumerWidget {
     List<MockTrack> songs,
     int index,
   ) {
-    ref.read(playerProvider.notifier).playQueue(songs, startTrack: songs[index]);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('正在播放: ${songs[index].title}')),
-    );
+    ref
+        .read(playerProvider.notifier)
+        .playQueue(songs, startTrack: songs[index]);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('正在播放: ${songs[index].title}')));
   }
 }
 
@@ -229,10 +221,7 @@ class _SubPageTop extends StatelessWidget {
               ),
             ),
           ),
-          _CircleIconButton(
-            icon: Icons.share,
-            onTap: onShare,
-          ),
+          _CircleIconButton(icon: Icons.share, onTap: onShare),
         ],
       ),
     );

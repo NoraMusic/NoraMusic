@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -57,7 +58,6 @@ class SubPageScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
     final top = SubPageTop(
       title: title,
       trailing: trailing,
@@ -84,16 +84,7 @@ class SubPageScaffold extends StatelessWidget {
       );
     }
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
-        child: SafeArea(child: body),
-      ),
+      body: NoraPageBackdrop(child: SafeArea(child: body)),
     );
   }
 }
@@ -254,7 +245,11 @@ class NoticeBar extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(fontSize: 13, color: ext.textPrimary, height: 1.4),
+              style: TextStyle(
+                fontSize: 13,
+                color: ext.textPrimary,
+                height: 1.4,
+              ),
             ),
           ),
           if (trailing != null) ...[const SizedBox(width: 8), trailing!],

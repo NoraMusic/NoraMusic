@@ -27,8 +27,9 @@ final class CatalogHttpClient {
     required Set<String> allowedHosts,
     Dio? dio,
     int Function()? jitterMs,
+    this.attemptTimeout = const Duration(seconds: 4),
   }) : allowedHosts = Set.unmodifiable(allowedHosts),
-       _dio = dio ?? Dio(),
+       _dio = dio ?? Dio(BaseOptions(connectTimeout: attemptTimeout)),
        _jitterMs = jitterMs ?? (() => Random.secure().nextInt(501)) {
     if (dio == null) attachLogarteDio(_dio);
   }
@@ -37,6 +38,7 @@ final class CatalogHttpClient {
   final Set<String> allowedHosts;
   final Dio _dio;
   final int Function() _jitterMs;
+  final Duration attemptTimeout;
 
   Future<CacheResponse> get(
     Uri uri, {
@@ -44,7 +46,7 @@ final class CatalogHttpClient {
     required RequestScope scope,
     required HttpAttemptBudget attempts,
     Map<String, String> headers = const {},
-    RequestPriority priority = RequestPriority.user,
+    RequestPriority? priority,
     String Function(Uint8List)? decodeBody,
   }) => read(
     uri,
@@ -65,7 +67,7 @@ final class CatalogHttpClient {
     Map<String, String> headers = const {},
     Map<String, String>? form,
     Map<String, Object?>? jsonBody,
-    RequestPriority priority = RequestPriority.user,
+    RequestPriority? priority,
     String Function(Uint8List)? decodeBody,
   }) async {
     if (form != null && jsonBody != null) {
@@ -98,7 +100,12 @@ final class CatalogHttpClient {
             deadline: DateTime.now().toUtc().add(lifetime.deadline.remaining),
             cancellation: scope.cancellation,
           ),
-          priority: priority,
+          priority: priority ?? scope.priority,
+          lane:
+              (priority ?? scope.priority).index >=
+                  RequestPriority.metadata.index
+              ? RequestBudgetLane.background
+              : RequestBudgetLane.music,
         );
         Duration? retryDelay;
         try {
@@ -119,8 +126,12 @@ final class CatalogHttpClient {
                 responseType: ResponseType.stream,
                 followRedirects: false,
                 validateStatus: (status) => status != null,
-                sendTimeout: lifetime.deadline.remaining,
-                receiveTimeout: lifetime.deadline.remaining,
+                sendTimeout: attemptTimeout < lifetime.deadline.remaining
+                    ? attemptTimeout
+                    : lifetime.deadline.remaining,
+                receiveTimeout: attemptTimeout < lifetime.deadline.remaining
+                    ? attemptTimeout
+                    : lifetime.deadline.remaining,
                 headers: headers,
                 extra: const {'logarteSkip': true},
               ),
@@ -200,7 +211,7 @@ final class CatalogHttpClient {
               requestBody: jsonBody ?? form,
               statusCode: status,
               responseHeaders: metadata,
-              responseBody: body,
+              responseBody: decodeBody == null ? body : '[binary response]',
               sentAt: networkStartedAt,
             );
             return CacheResponse(status: status, headers: metadata, body: body);
@@ -214,11 +225,19 @@ final class CatalogHttpClient {
                 DioExceptionType.sendTimeout,
               }.contains(error.type) ||
               attempts.exhausted) {
-            throw requestFailure('CatalogUnavailable');
+            throw requestFailure(
+              {
+                    DioExceptionType.connectionTimeout,
+                    DioExceptionType.receiveTimeout,
+                    DioExceptionType.sendTimeout,
+                  }.contains(error.type)
+                  ? 'SourceTimeout'
+                  : 'CatalogUnavailable',
+            );
           }
           retryDelay = _backoff(retries++);
         } catch (_) {
-          // Stop the underlying socket before releasing its concurrency slot.
+          // Stop the underlying socket before releasing ownership.
           cancel.cancel();
           rethrow;
         } finally {

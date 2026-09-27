@@ -4,7 +4,8 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/runtime_budget.dart';
 
-enum RequestPriority { playback, user, metadata, preload }
+export 'package:noramusic/domain/models/request_scope.dart'
+    show RequestPriority;
 
 enum RequestBudgetLane { music, media, background }
 
@@ -39,7 +40,11 @@ CatalogException requestFailure(String code) => CatalogException(
       _ => '目录请求未完成',
     },
     kind: code == 'SourceTimeout' ? AppErrorKind.timeout : AppErrorKind.network,
-    retryable: code == 'SourceTimeout' || code == 'RateLimited',
+    retryable: {
+      'SourceTimeout',
+      'RateLimited',
+      'CatalogUnavailable',
+    }.contains(code),
   ),
 );
 

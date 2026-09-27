@@ -931,6 +931,42 @@ class $CatalogCachesTable extends CatalogCaches
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _byteSizeMeta = const VerificationMeta(
+    'byteSize',
+  );
+  @override
+  late final GeneratedColumn<int> byteSize = GeneratedColumn<int>(
+    'byte_size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _accessCountMeta = const VerificationMeta(
+    'accessCount',
+  );
+  @override
+  late final GeneratedColumn<int> accessCount = GeneratedColumn<int>(
+    'access_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _lastAccessedAtMeta = const VerificationMeta(
+    'lastAccessedAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastAccessedAt = GeneratedColumn<int>(
+    'last_accessed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     cacheKey,
@@ -943,6 +979,9 @@ class $CatalogCachesTable extends CatalogCaches
     fetchedAt,
     lastValidatedAt,
     expiresAt,
+    byteSize,
+    accessCount,
+    lastAccessedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1054,6 +1093,30 @@ class $CatalogCachesTable extends CatalogCaches
     } else if (isInserting) {
       context.missing(_expiresAtMeta);
     }
+    if (data.containsKey('byte_size')) {
+      context.handle(
+        _byteSizeMeta,
+        byteSize.isAcceptableOrUnknown(data['byte_size']!, _byteSizeMeta),
+      );
+    }
+    if (data.containsKey('access_count')) {
+      context.handle(
+        _accessCountMeta,
+        accessCount.isAcceptableOrUnknown(
+          data['access_count']!,
+          _accessCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_accessed_at')) {
+      context.handle(
+        _lastAccessedAtMeta,
+        lastAccessedAt.isAcceptableOrUnknown(
+          data['last_accessed_at']!,
+          _lastAccessedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1103,6 +1166,18 @@ class $CatalogCachesTable extends CatalogCaches
         DriftSqlType.int,
         data['${effectivePrefix}expires_at'],
       )!,
+      byteSize: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}byte_size'],
+      )!,
+      accessCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}access_count'],
+      )!,
+      lastAccessedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_accessed_at'],
+      )!,
     );
   }
 
@@ -1123,6 +1198,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
   final int fetchedAt;
   final int lastValidatedAt;
   final int expiresAt;
+  final int byteSize;
+  final int accessCount;
+  final int lastAccessedAt;
   const CatalogCacheRow({
     required this.cacheKey,
     required this.platformCode,
@@ -1134,6 +1212,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
     required this.fetchedAt,
     required this.lastValidatedAt,
     required this.expiresAt,
+    required this.byteSize,
+    required this.accessCount,
+    required this.lastAccessedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1148,6 +1229,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
     map['fetched_at'] = Variable<int>(fetchedAt);
     map['last_validated_at'] = Variable<int>(lastValidatedAt);
     map['expires_at'] = Variable<int>(expiresAt);
+    map['byte_size'] = Variable<int>(byteSize);
+    map['access_count'] = Variable<int>(accessCount);
+    map['last_accessed_at'] = Variable<int>(lastAccessedAt);
     return map;
   }
 
@@ -1163,6 +1247,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
       fetchedAt: Value(fetchedAt),
       lastValidatedAt: Value(lastValidatedAt),
       expiresAt: Value(expiresAt),
+      byteSize: Value(byteSize),
+      accessCount: Value(accessCount),
+      lastAccessedAt: Value(lastAccessedAt),
     );
   }
 
@@ -1182,6 +1269,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
       fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
       lastValidatedAt: serializer.fromJson<int>(json['lastValidatedAt']),
       expiresAt: serializer.fromJson<int>(json['expiresAt']),
+      byteSize: serializer.fromJson<int>(json['byteSize']),
+      accessCount: serializer.fromJson<int>(json['accessCount']),
+      lastAccessedAt: serializer.fromJson<int>(json['lastAccessedAt']),
     );
   }
   @override
@@ -1198,6 +1288,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
       'fetchedAt': serializer.toJson<int>(fetchedAt),
       'lastValidatedAt': serializer.toJson<int>(lastValidatedAt),
       'expiresAt': serializer.toJson<int>(expiresAt),
+      'byteSize': serializer.toJson<int>(byteSize),
+      'accessCount': serializer.toJson<int>(accessCount),
+      'lastAccessedAt': serializer.toJson<int>(lastAccessedAt),
     };
   }
 
@@ -1212,6 +1305,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
     int? fetchedAt,
     int? lastValidatedAt,
     int? expiresAt,
+    int? byteSize,
+    int? accessCount,
+    int? lastAccessedAt,
   }) => CatalogCacheRow(
     cacheKey: cacheKey ?? this.cacheKey,
     platformCode: platformCode ?? this.platformCode,
@@ -1223,6 +1319,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
     fetchedAt: fetchedAt ?? this.fetchedAt,
     lastValidatedAt: lastValidatedAt ?? this.lastValidatedAt,
     expiresAt: expiresAt ?? this.expiresAt,
+    byteSize: byteSize ?? this.byteSize,
+    accessCount: accessCount ?? this.accessCount,
+    lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
   );
   CatalogCacheRow copyWithCompanion(CatalogCachesCompanion data) {
     return CatalogCacheRow(
@@ -1248,6 +1347,13 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
           ? data.lastValidatedAt.value
           : this.lastValidatedAt,
       expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      byteSize: data.byteSize.present ? data.byteSize.value : this.byteSize,
+      accessCount: data.accessCount.present
+          ? data.accessCount.value
+          : this.accessCount,
+      lastAccessedAt: data.lastAccessedAt.present
+          ? data.lastAccessedAt.value
+          : this.lastAccessedAt,
     );
   }
 
@@ -1263,7 +1369,10 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
           ..write('headersJson: $headersJson, ')
           ..write('fetchedAt: $fetchedAt, ')
           ..write('lastValidatedAt: $lastValidatedAt, ')
-          ..write('expiresAt: $expiresAt')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('byteSize: $byteSize, ')
+          ..write('accessCount: $accessCount, ')
+          ..write('lastAccessedAt: $lastAccessedAt')
           ..write(')'))
         .toString();
   }
@@ -1280,6 +1389,9 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
     fetchedAt,
     lastValidatedAt,
     expiresAt,
+    byteSize,
+    accessCount,
+    lastAccessedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1294,7 +1406,10 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
           other.headersJson == this.headersJson &&
           other.fetchedAt == this.fetchedAt &&
           other.lastValidatedAt == this.lastValidatedAt &&
-          other.expiresAt == this.expiresAt);
+          other.expiresAt == this.expiresAt &&
+          other.byteSize == this.byteSize &&
+          other.accessCount == this.accessCount &&
+          other.lastAccessedAt == this.lastAccessedAt);
 }
 
 class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
@@ -1308,6 +1423,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
   final Value<int> fetchedAt;
   final Value<int> lastValidatedAt;
   final Value<int> expiresAt;
+  final Value<int> byteSize;
+  final Value<int> accessCount;
+  final Value<int> lastAccessedAt;
   final Value<int> rowid;
   const CatalogCachesCompanion({
     this.cacheKey = const Value.absent(),
@@ -1320,6 +1438,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
     this.fetchedAt = const Value.absent(),
     this.lastValidatedAt = const Value.absent(),
     this.expiresAt = const Value.absent(),
+    this.byteSize = const Value.absent(),
+    this.accessCount = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CatalogCachesCompanion.insert({
@@ -1333,6 +1454,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
     required int fetchedAt,
     required int lastValidatedAt,
     required int expiresAt,
+    this.byteSize = const Value.absent(),
+    this.accessCount = const Value.absent(),
+    this.lastAccessedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : cacheKey = Value(cacheKey),
        platformCode = Value(platformCode),
@@ -1355,6 +1479,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
     Expression<int>? fetchedAt,
     Expression<int>? lastValidatedAt,
     Expression<int>? expiresAt,
+    Expression<int>? byteSize,
+    Expression<int>? accessCount,
+    Expression<int>? lastAccessedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1368,6 +1495,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
       if (fetchedAt != null) 'fetched_at': fetchedAt,
       if (lastValidatedAt != null) 'last_validated_at': lastValidatedAt,
       if (expiresAt != null) 'expires_at': expiresAt,
+      if (byteSize != null) 'byte_size': byteSize,
+      if (accessCount != null) 'access_count': accessCount,
+      if (lastAccessedAt != null) 'last_accessed_at': lastAccessedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1383,6 +1513,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
     Value<int>? fetchedAt,
     Value<int>? lastValidatedAt,
     Value<int>? expiresAt,
+    Value<int>? byteSize,
+    Value<int>? accessCount,
+    Value<int>? lastAccessedAt,
     Value<int>? rowid,
   }) {
     return CatalogCachesCompanion(
@@ -1396,6 +1529,9 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
       fetchedAt: fetchedAt ?? this.fetchedAt,
       lastValidatedAt: lastValidatedAt ?? this.lastValidatedAt,
       expiresAt: expiresAt ?? this.expiresAt,
+      byteSize: byteSize ?? this.byteSize,
+      accessCount: accessCount ?? this.accessCount,
+      lastAccessedAt: lastAccessedAt ?? this.lastAccessedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1433,6 +1569,15 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
     if (expiresAt.present) {
       map['expires_at'] = Variable<int>(expiresAt.value);
     }
+    if (byteSize.present) {
+      map['byte_size'] = Variable<int>(byteSize.value);
+    }
+    if (accessCount.present) {
+      map['access_count'] = Variable<int>(accessCount.value);
+    }
+    if (lastAccessedAt.present) {
+      map['last_accessed_at'] = Variable<int>(lastAccessedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1452,7 +1597,199 @@ class CatalogCachesCompanion extends UpdateCompanion<CatalogCacheRow> {
           ..write('fetchedAt: $fetchedAt, ')
           ..write('lastValidatedAt: $lastValidatedAt, ')
           ..write('expiresAt: $expiresAt, ')
+          ..write('byteSize: $byteSize, ')
+          ..write('accessCount: $accessCount, ')
+          ..write('lastAccessedAt: $lastAccessedAt, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CacheSettingsTable extends CacheSettings
+    with TableInfo<$CacheSettingsTable, CacheSetting> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CacheSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxBytesMeta = const VerificationMeta(
+    'maxBytes',
+  );
+  @override
+  late final GeneratedColumn<int> maxBytes = GeneratedColumn<int>(
+    'max_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1024 * 1024 * 1024),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, maxBytes];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cache_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CacheSetting> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('max_bytes')) {
+      context.handle(
+        _maxBytesMeta,
+        maxBytes.isAcceptableOrUnknown(data['max_bytes']!, _maxBytesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CacheSetting map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CacheSetting(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      maxBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_bytes'],
+      )!,
+    );
+  }
+
+  @override
+  $CacheSettingsTable createAlias(String alias) {
+    return $CacheSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class CacheSetting extends DataClass implements Insertable<CacheSetting> {
+  final int id;
+  final int maxBytes;
+  const CacheSetting({required this.id, required this.maxBytes});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['max_bytes'] = Variable<int>(maxBytes);
+    return map;
+  }
+
+  CacheSettingsCompanion toCompanion(bool nullToAbsent) {
+    return CacheSettingsCompanion(id: Value(id), maxBytes: Value(maxBytes));
+  }
+
+  factory CacheSetting.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CacheSetting(
+      id: serializer.fromJson<int>(json['id']),
+      maxBytes: serializer.fromJson<int>(json['maxBytes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'maxBytes': serializer.toJson<int>(maxBytes),
+    };
+  }
+
+  CacheSetting copyWith({int? id, int? maxBytes}) =>
+      CacheSetting(id: id ?? this.id, maxBytes: maxBytes ?? this.maxBytes);
+  CacheSetting copyWithCompanion(CacheSettingsCompanion data) {
+    return CacheSetting(
+      id: data.id.present ? data.id.value : this.id,
+      maxBytes: data.maxBytes.present ? data.maxBytes.value : this.maxBytes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CacheSetting(')
+          ..write('id: $id, ')
+          ..write('maxBytes: $maxBytes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, maxBytes);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CacheSetting &&
+          other.id == this.id &&
+          other.maxBytes == this.maxBytes);
+}
+
+class CacheSettingsCompanion extends UpdateCompanion<CacheSetting> {
+  final Value<int> id;
+  final Value<int> maxBytes;
+  const CacheSettingsCompanion({
+    this.id = const Value.absent(),
+    this.maxBytes = const Value.absent(),
+  });
+  CacheSettingsCompanion.insert({
+    this.id = const Value.absent(),
+    this.maxBytes = const Value.absent(),
+  });
+  static Insertable<CacheSetting> custom({
+    Expression<int>? id,
+    Expression<int>? maxBytes,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (maxBytes != null) 'max_bytes': maxBytes,
+    });
+  }
+
+  CacheSettingsCompanion copyWith({Value<int>? id, Value<int>? maxBytes}) {
+    return CacheSettingsCompanion(
+      id: id ?? this.id,
+      maxBytes: maxBytes ?? this.maxBytes,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (maxBytes.present) {
+      map['max_bytes'] = Variable<int>(maxBytes.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CacheSettingsCompanion(')
+          ..write('id: $id, ')
+          ..write('maxBytes: $maxBytes')
           ..write(')'))
         .toString();
   }
@@ -1463,6 +1800,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $SourceRecordsTable sourceRecords = $SourceRecordsTable(this);
   late final $CatalogCachesTable catalogCaches = $CatalogCachesTable(this);
+  late final $CacheSettingsTable cacheSettings = $CacheSettingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1470,6 +1808,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     sourceRecords,
     catalogCaches,
+    cacheSettings,
   ];
 }
 
@@ -1868,6 +2207,9 @@ typedef $$CatalogCachesTableCreateCompanionBuilder =
       required int fetchedAt,
       required int lastValidatedAt,
       required int expiresAt,
+      Value<int> byteSize,
+      Value<int> accessCount,
+      Value<int> lastAccessedAt,
       Value<int> rowid,
     });
 typedef $$CatalogCachesTableUpdateCompanionBuilder =
@@ -1882,6 +2224,9 @@ typedef $$CatalogCachesTableUpdateCompanionBuilder =
       Value<int> fetchedAt,
       Value<int> lastValidatedAt,
       Value<int> expiresAt,
+      Value<int> byteSize,
+      Value<int> accessCount,
+      Value<int> lastAccessedAt,
       Value<int> rowid,
     });
 
@@ -1941,6 +2286,21 @@ class $$CatalogCachesTableFilterComposer
 
   ColumnFilters<int> get expiresAt => $composableBuilder(
     column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get byteSize => $composableBuilder(
+    column: $table.byteSize,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get accessCount => $composableBuilder(
+    column: $table.accessCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2003,6 +2363,21 @@ class $$CatalogCachesTableOrderingComposer
     column: $table.expiresAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get byteSize => $composableBuilder(
+    column: $table.byteSize,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get accessCount => $composableBuilder(
+    column: $table.accessCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CatalogCachesTableAnnotationComposer
@@ -2055,6 +2430,19 @@ class $$CatalogCachesTableAnnotationComposer
 
   GeneratedColumn<int> get expiresAt =>
       $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<int> get byteSize =>
+      $composableBuilder(column: $table.byteSize, builder: (column) => column);
+
+  GeneratedColumn<int> get accessCount => $composableBuilder(
+    column: $table.accessCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastAccessedAt => $composableBuilder(
+    column: $table.lastAccessedAt,
+    builder: (column) => column,
+  );
 }
 
 class $$CatalogCachesTableTableManager
@@ -2098,6 +2486,9 @@ class $$CatalogCachesTableTableManager
                 Value<int> fetchedAt = const Value.absent(),
                 Value<int> lastValidatedAt = const Value.absent(),
                 Value<int> expiresAt = const Value.absent(),
+                Value<int> byteSize = const Value.absent(),
+                Value<int> accessCount = const Value.absent(),
+                Value<int> lastAccessedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CatalogCachesCompanion(
                 cacheKey: cacheKey,
@@ -2110,6 +2501,9 @@ class $$CatalogCachesTableTableManager
                 fetchedAt: fetchedAt,
                 lastValidatedAt: lastValidatedAt,
                 expiresAt: expiresAt,
+                byteSize: byteSize,
+                accessCount: accessCount,
+                lastAccessedAt: lastAccessedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2124,6 +2518,9 @@ class $$CatalogCachesTableTableManager
                 required int fetchedAt,
                 required int lastValidatedAt,
                 required int expiresAt,
+                Value<int> byteSize = const Value.absent(),
+                Value<int> accessCount = const Value.absent(),
+                Value<int> lastAccessedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CatalogCachesCompanion.insert(
                 cacheKey: cacheKey,
@@ -2136,6 +2533,9 @@ class $$CatalogCachesTableTableManager
                 fetchedAt: fetchedAt,
                 lastValidatedAt: lastValidatedAt,
                 expiresAt: expiresAt,
+                byteSize: byteSize,
+                accessCount: accessCount,
+                lastAccessedAt: lastAccessedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -2172,6 +2572,138 @@ typedef $$CatalogCachesTableProcessedTableManager =
       CatalogCacheRow,
       PrefetchHooks Function()
     >;
+typedef $$CacheSettingsTableCreateCompanionBuilder =
+    CacheSettingsCompanion Function({Value<int> id, Value<int> maxBytes});
+typedef $$CacheSettingsTableUpdateCompanionBuilder =
+    CacheSettingsCompanion Function({Value<int> id, Value<int> maxBytes});
+
+class $$CacheSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $CacheSettingsTable> {
+  $$CacheSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxBytes => $composableBuilder(
+    column: $table.maxBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CacheSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CacheSettingsTable> {
+  $$CacheSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxBytes => $composableBuilder(
+    column: $table.maxBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CacheSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CacheSettingsTable> {
+  $$CacheSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get maxBytes =>
+      $composableBuilder(column: $table.maxBytes, builder: (column) => column);
+}
+
+class $$CacheSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CacheSettingsTable,
+          CacheSetting,
+          $$CacheSettingsTableFilterComposer,
+          $$CacheSettingsTableOrderingComposer,
+          $$CacheSettingsTableAnnotationComposer,
+          $$CacheSettingsTableCreateCompanionBuilder,
+          $$CacheSettingsTableUpdateCompanionBuilder,
+          (
+            CacheSetting,
+            BaseReferences<_$AppDatabase, $CacheSettingsTable, CacheSetting>,
+          ),
+          CacheSetting,
+          PrefetchHooks Function()
+        > {
+  $$CacheSettingsTableTableManager(_$AppDatabase db, $CacheSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CacheSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CacheSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CacheSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<int> maxBytes = const Value.absent(),
+          }) => CacheSettingsCompanion(id: id, maxBytes: maxBytes),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<int> maxBytes = const Value.absent(),
+          }) => CacheSettingsCompanion.insert(id: id, maxBytes: maxBytes),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CacheSettingsTable, CacheSetting>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CacheSettingsTable,
+                    CacheSetting
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CacheSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CacheSettingsTable,
+      CacheSetting,
+      $$CacheSettingsTableFilterComposer,
+      $$CacheSettingsTableOrderingComposer,
+      $$CacheSettingsTableAnnotationComposer,
+      $$CacheSettingsTableCreateCompanionBuilder,
+      $$CacheSettingsTableUpdateCompanionBuilder,
+      (
+        CacheSetting,
+        BaseReferences<_$AppDatabase, $CacheSettingsTable, CacheSetting>,
+      ),
+      CacheSetting,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2180,4 +2712,6 @@ class $AppDatabaseManager {
       $$SourceRecordsTableTableManager(_db, _db.sourceRecords);
   $$CatalogCachesTableTableManager get catalogCaches =>
       $$CatalogCachesTableTableManager(_db, _db.catalogCaches);
+  $$CacheSettingsTableTableManager get cacheSettings =>
+      $$CacheSettingsTableTableManager(_db, _db.cacheSettings);
 }

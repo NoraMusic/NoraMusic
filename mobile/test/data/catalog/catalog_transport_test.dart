@@ -12,6 +12,8 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 
 class _Store implements PlatformCacheStore {
+  @override
+  Future<void> clear(RequestScope scope) async => entries.clear();
   final entries = <String, CacheEntry>{};
   @override
   Future<CacheEntry?> read(String key) async => entries[key];
@@ -144,10 +146,7 @@ void main() {
       expect(wire.calls, hasLength(9));
       expect(store.entries, hasLength(9));
       for (final entry in store.entries.values) {
-        expect(
-          entry.expiresAt.difference(entry.fetchedAt).inSeconds,
-          inInclusiveRange(1800, 3600),
-        );
+        expect(entry.expiresAt, DateTime.utc(9999));
       }
     },
   );

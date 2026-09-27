@@ -10,16 +10,22 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/features/library/application/audio_file_format.dart';
+import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 
 typedef DownloadTrackLoader = Future<Track> Function(Track, RequestScope);
-typedef DownloadUrlResolver = Future<String> Function(Track);
+typedef DownloadUrlResolver = Future<ResolvedTrackUrl> Function(Track);
 
 abstract interface class TrackDownloadService {
   Future<String> download(
     Track track,
     ServiceCall call, {
+    DownloadRules rules = const DownloadRules(),
+    DateTime? createdAt,
     required void Function(int received, int total) onProgress,
   });
 }
@@ -29,12 +35,8 @@ final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
     loadTrack: (track, scope) => ref
         .read(musicCatalogRepositoryProvider)
         .trackDetails(track.key, scope: scope),
-    resolveUrl: (track) async =>
-        (await ref.read(trackResolverProvider).reResolve(track)).url,
-    directory: () async {
-      final root = await getApplicationDocumentsDirectory();
-      return Directory('${root.path}/NoraMusic/downloads');
-    },
+    resolveUrl: (track) => ref.read(trackResolverProvider).reResolve(track),
+    directory: ref.watch(localAudioDirectoriesProvider).downloads,
   );
   ref.onDispose(service.dispose);
   return service;
@@ -71,6 +73,8 @@ class FileTrackDownloadService implements TrackDownloadService {
   Future<String> download(
     Track track,
     ServiceCall call, {
+    DownloadRules rules = const DownloadRules(),
+    DateTime? createdAt,
     required void Function(int received, int total) onProgress,
   }) async {
     final cancellation = CancellationSignal();
@@ -90,12 +94,33 @@ class FileTrackDownloadService implements TrackDownloadService {
             ),
           ).timeout(const Duration(seconds: 12)),
         );
+      } else if (rules.namePattern.contains('%a') && track.album == null) {
+        try {
+          playable = await call.wait(
+            loadTrack(
+              track,
+              RequestScope(
+                requestId: 'download-details-${track.key}',
+                generation: 0,
+                deadline: DateTime.now().toUtc().add(
+                  const Duration(seconds: 12),
+                ),
+                cancellation: cancellation,
+              ),
+            ).timeout(const Duration(seconds: 12)),
+          );
+        } on ServiceFailure {
+          rethrow;
+        } catch (_) {
+          // Missing filename metadata must not prevent a playable download.
+          playable = track;
+        }
       }
-      final url = await call.wait(
+      final resolved = await call.wait(
         resolveUrl(playable).timeout(const Duration(seconds: 20)),
       );
       call.check();
-      var uri = Uri.parse(url);
+      var uri = Uri.parse(resolved.url);
       Response<ResponseBody>? response;
       for (var redirects = 0; redirects <= 5; redirects++) {
         validatePublicCatalogUri(uri, 'download');
@@ -163,11 +188,36 @@ class FileTrackDownloadService implements TrackDownloadService {
       }
       final extension = audioExtension(header);
       // Validate before publishing; error pages and partial files stay invisible.
-      final digest = await call.wait(sha256.bind(temporary.openRead()).first);
+      await call.wait(sha256.bind(temporary.openRead()).first);
       call.check();
-      final target = '${dir.path}/$key-$digest.$extension';
-      await temporary.rename(target);
-      return target;
+      final name = renderDownloadName(
+        rules.namePattern,
+        playable,
+        source: resolved.platform.value,
+        quality: resolved.quality,
+        date: createdAt ?? DateTime.now(),
+      );
+      for (var attempt = 0; attempt < 1000; attempt++) {
+        call.check();
+        final suffix = attempt == 0 ? '' : ' ($attempt)';
+        final target = File(p.join(dir.path, '$name$suffix.$extension'));
+        try {
+          await target.create(exclusive: true);
+        } on PathExistsException {
+          continue;
+        }
+        try {
+          call.check();
+          await temporary.rename(target.path);
+          return target.path;
+        } catch (_) {
+          if (await target.exists() && await target.length() == 0) {
+            await target.delete();
+          }
+          rethrow;
+        }
+      }
+      throw const FileSystemException('No available download name');
     } finally {
       cancellation.cancel();
       if (temporary != null && await temporary.exists()) {
@@ -175,21 +225,4 @@ class FileTrackDownloadService implements TrackDownloadService {
       }
     }
   }
-}
-
-String audioExtension(List<int> bytes) {
-  bool starts(String value, [int offset = 0]) =>
-      bytes.length >= offset + value.length &&
-      value.codeUnits.indexed.every(
-        (entry) => bytes[offset + entry.$1] == entry.$2,
-      );
-  if (starts('fLaC')) return 'flac';
-  if (starts('OggS')) return 'ogg';
-  if (starts('RIFF') && starts('WAVE', 8)) return 'wav';
-  if (starts('ftyp', 4)) return 'm4a';
-  if (starts('ID3')) return 'mp3';
-  if (bytes.length >= 4 && bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0) {
-    return bytes[1] & 0x16 == 0x10 ? 'aac' : 'mp3';
-  }
-  throw const FormatException('Unsupported audio container');
 }

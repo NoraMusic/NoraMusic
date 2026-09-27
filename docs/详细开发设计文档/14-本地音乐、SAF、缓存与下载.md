@@ -273,6 +273,8 @@ created
 
 ## 16. 元数据补全策略
 
+当前主动下载路径先使用独立的 `DownloadRules`（文件名模板、基础信息/封面/歌词标签、独立 LRC），标签三项延续已展示设置的默认开启；仅在保存音频后处理，失败显示标签待处理而不重下音频。本节下述 `MetadataPolicy` 默认值属于尚未完整交付的 P2 补全流程，不覆盖当前用户下载规则。
+
 ```text
 MetadataPolicy {
   enabled: true

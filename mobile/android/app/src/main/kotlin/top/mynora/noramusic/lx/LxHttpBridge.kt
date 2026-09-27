@@ -4,12 +4,12 @@ import android.net.Uri
 import android.os.SystemClock
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.Semaphore
 import org.json.JSONObject
 
 /**
@@ -25,10 +25,9 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
   )
 
   private val executor: ExecutorService =
-    Executors.newFixedThreadPool(LxProtocol.MAX_IN_FLIGHT_HTTP) { runnable ->
+    Executors.newCachedThreadPool { runnable ->
       Thread(runnable, "lx-http").apply { isDaemon = true }
     }
-  private val inFlight = Semaphore(LxProtocol.MAX_IN_FLIGHT_HTTP)
   private val cancelled = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
   private val connections = java.util.concurrent.ConcurrentHashMap<String, HttpURLConnection>()
   private val tasks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -42,23 +41,16 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
     generation: Int,
     onDone: (Result) -> Unit,
   ) {
-    if (!inFlight.tryAcquire()) {
-      onDone(
-        Result(
-          errorJson = LxProtocol.errorJson("RateLimited", "too many in-flight script requests", true, null),
-          responseJson = null,
-          body = null,
-          bodyIsBase64 = false,
-        ),
-      )
-      return
-    }
+    val submittedAt = SystemClock.elapsedRealtime()
     tasks.add(id)
     executor.execute {
       try {
-        onDone(execute(id, url, optionsJson, remainingBudgetMs, requestId, generation))
+        val remaining = remainingBudgetMs - (SystemClock.elapsedRealtime() - submittedAt)
+        onDone(execute(id, url, optionsJson, remaining, requestId, generation))
       } catch (t: Throwable) {
-        val code = t.message?.takeIf {
+        val code = if (cancelled.contains(id)) "Cancelled"
+        else if (t is java.net.SocketTimeoutException) "SourceTimeout"
+        else t.message?.takeIf {
           it in setOf("Cancelled", "SourceTimeout", "RateLimited")
         } ?: "ResourceUnavailable"
         onDone(
@@ -73,7 +65,6 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
         connections.remove(id)?.disconnect()
         cancelled.remove(id)
         tasks.remove(id)
-        inFlight.release()
       }
     }
   }
@@ -107,6 +98,8 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
     val startedAt = SystemClock.elapsedRealtime()
     var current = url
     var hops = 0
+    var retries = 0
+    val retryableRead = resolveMethod(options) in setOf("GET", "HEAD")
     while (true) {
       if (cancelled.contains(id)) {
         return Result(LxProtocol.errorJson("Cancelled", "request cancelled", false, null), null, null, false)
@@ -157,6 +150,11 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
           ?: date?.minus(System.currentTimeMillis())?.coerceAtLeast(0) ?: 60_000
         budget.coolDown(ticket, duration)
       }
+      if (retryableRead && status in setOf(500, 502, 503, 504) && retries < 2) {
+        connections.remove(id)?.disconnect()
+        retryPause(id, ++retries, startedAt + remainingBudgetMs)
+        continue
+      }
       if (isRedirect(status)) {
         val location = connection.getHeaderField("Location") ?: break
         connection.disconnect()
@@ -185,12 +183,25 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
         body = if (bytes == null) null else if (isText) String(bytes, Charsets.UTF_8) else android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
         bodyIsBase64 = bytes != null && !isText,
       )
+      } catch (error: IOException) {
+        if (!retryableRead || retries >= 2) throw error
+        connections.remove(id)?.disconnect()
+        retryPause(id, ++retries, startedAt + remainingBudgetMs)
       } finally {
         connections.remove(id)?.disconnect()
         budget.release(ticket)
       }
     }
     return Result(LxProtocol.errorJson("ResourceUnavailable", "redirect loop", false, null), null, null, false)
+  }
+
+  private fun retryPause(id: String, attempt: Int, deadline: Long) {
+    val until = SystemClock.elapsedRealtime() + attempt * 200L
+    while (SystemClock.elapsedRealtime() < until) {
+      if (cancelled.contains(id)) throw IllegalStateException("Cancelled")
+      if (SystemClock.elapsedRealtime() >= deadline) throw IllegalStateException("SourceTimeout")
+      Thread.sleep(25)
+    }
   }
 
   private fun readCapped(connection: HttpURLConnection, id: String, deadline: Long): ByteArray? {

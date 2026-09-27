@@ -1,7 +1,5 @@
 package top.mynora.noramusic.network
 
-import java.util.ArrayDeque
-
 /** Deterministic accounting core. All callers use one main-process instance. */
 internal class RequestBudgetLedger(private val now: () -> Long) {
   data class Request(
@@ -14,8 +12,6 @@ internal class RequestBudgetLedger(private val now: () -> Long) {
     val deadline: Long,
   )
   private class Bucket {
-    val starts = ArrayDeque<Long>()
-    var active = 0
     var cooldown = 0L
   }
   private val platforms = mutableMapOf<String, Bucket>()
@@ -25,7 +21,7 @@ internal class RequestBudgetLedger(private val now: () -> Long) {
   val inFlight: Int get() = active.size
 
   fun enqueue(request: Request): Boolean {
-    if (request.id in waiting || request.id in active || waiting.size >= 256) return false
+    if (request.id in waiting || request.id in active) return false
     waiting[request.id] = request
     return true
   }
@@ -50,23 +46,13 @@ internal class RequestBudgetLedger(private val now: () -> Long) {
         results.add(r to error)
         continue
       }
-      if (active.size >= 4 || buckets.any { !available(it, time) }) continue
-      if (r.lane != 0 && active.values.count { it.lane == r.lane } >= 2) continue
+      // Only upstream Retry-After can defer admission.
+      if (buckets.any { it.cooldown > time }) continue
       waiting.remove(r.id)
       active[r.id] = r
-      for (b in buckets) {
-        b.starts.addLast(time)
-        b.active++
-      }
       results.add(r to null)
     }
     return results
-  }
-
-  private fun available(b: Bucket, time: Long): Boolean {
-    while (b.starts.isNotEmpty() && b.starts.first <= time - 60_000) b.starts.removeFirst()
-    return b.active < 3 && b.cooldown <= time && b.starts.size < 40 &&
-      (b.starts.isEmpty() || time - b.starts.last >= 500)
   }
 
   fun cancel(id: String): Request? {
@@ -76,11 +62,7 @@ internal class RequestBudgetLedger(private val now: () -> Long) {
   }
 
   fun release(id: String) {
-    val r = active.remove(id) ?: return
-    for (platform in platformNames(r.platform, r.host)) {
-      platforms[platform]?.let { it.active-- }
-    }
-    hosts[r.host]?.let { it.active-- }
+    active.remove(id)
   }
 
   fun cancelOwner(owner: String): List<Request> {

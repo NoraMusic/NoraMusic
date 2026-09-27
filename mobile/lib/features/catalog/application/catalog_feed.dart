@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/app_error.dart';
@@ -258,7 +259,12 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
           for (final item in previous.playlists) item.id: item,
         for (final item in playlists) item.id: item,
       };
-      if (info.page != page ||
+      if ((query.kind == CatalogFeedKind.playlist &&
+              tracks.isEmpty &&
+              (info.hasMore ||
+                  (info.total != null &&
+                      (page - 1) * info.pageSize < info.total!))) ||
+          info.page != page ||
           (more &&
               info.providerPageFingerprint != null &&
               _pageFingerprints.contains(info.providerPageFingerprint)) ||
@@ -346,6 +352,7 @@ final chartPreviewProvider = FutureProvider.autoDispose
       ref.onDispose(cancellation.cancel);
       final scope = RequestScope(
         requestId: 'chart-preview-${key.sourceCode.value}-${key.remoteSongId}',
+        forceRefresh: ref.isRefresh,
         generation: 0,
         deadline: DateTime.now().toUtc().add(const Duration(seconds: 8)),
         cancellation: cancellation,
@@ -377,13 +384,17 @@ final catalogTrackCoverProvider = FutureProvider.autoDispose
       ref.onDispose(cancellation.cancel);
       final scope = RequestScope(
         requestId: 'track-cover-${track.key}',
+        priority: RequestPriority.metadata,
         generation: 0,
         deadline: DateTime.now().toUtc().add(const Duration(seconds: 30)),
         cancellation: cancellation,
       );
       try {
-        return await RequestLifetime(scope)
-            .wait(repository.cover(track, scope: scope));
+        final lifetime = RequestLifetime(scope);
+        // Start supplemental work after the content frame, even with animations.
+        await lifetime.wait(SchedulerBinding.instance.endOfFrame);
+        lifetime.check();
+        return await lifetime.wait(repository.cover(track, scope: scope));
       } finally {
         cancellation.cancel();
       }

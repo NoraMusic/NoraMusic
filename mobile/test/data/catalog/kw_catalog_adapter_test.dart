@@ -60,7 +60,7 @@ void main() {
       );
       expect(
         adapter.pageRulesFor(CatalogOperation.playlistTracks).hasMoreRule,
-        PlatformHasMoreRule.itemCount,
+        PlatformHasMoreRule.total,
       );
       expect(
         () => adapter.pageRulesFor(CatalogOperation.trackDetails),
@@ -209,6 +209,31 @@ void main() {
   });
 
   group('推荐与歌单', () {
+    test('歌单短页仍使用平台总数续页，末页不额外加载', () async {
+      mapper.playlistTracks = KwPageMapping<Track>(
+        items: [fakeTrack()],
+        providerRawCount: 1,
+        total: 40,
+      );
+      const key = CatalogEntityKey(
+        source: SourceCode.kw,
+        remoteId: 'digest-8__7001',
+        kind: CatalogEntityKind.playlist,
+      );
+      final first = await adapter.getPlaylistTracks(
+        key,
+        PageRequest(),
+        scope: testScope(),
+      );
+      expect(first.pageInfo.hasMore, isTrue);
+      final last = await adapter.getPlaylistTracks(
+        key,
+        PageRequest(page: 2),
+        scope: testScope(),
+      );
+      expect(last.pageInfo.hasMore, isFalse);
+      expect(last.pageInfo.total, 40);
+    });
     test('推荐歌单 pn 从 1 开始，排序映射平台枚举', () async {
       await adapter.recommendedPlaylists(
         CatalogListRequest(source: SourceCode.kw, page: PageRequest()),

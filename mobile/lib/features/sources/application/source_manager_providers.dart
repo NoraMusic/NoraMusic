@@ -9,6 +9,7 @@ import 'package:noramusic/infrastructure/lx/file_picker_script_source.dart';
 import 'package:noramusic/infrastructure/lx/online_script_source.dart';
 import 'package:noramusic/infrastructure/lx/lx_runtime_providers.dart';
 import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 
 /// 平台文件选择器实现。
 final scriptFileSourceProvider = Provider<ScriptFileSource>(
@@ -35,6 +36,10 @@ final class SourceManagerController extends Notifier<SourceManagerState> {
   @override
   SourceManagerState build() {
     final notifier = SourceManagerNotifier(
+      loadSelection: () async =>
+          ref.read(libraryPersistenceProvider).read('source-selection'),
+      saveSelection: (value) =>
+          ref.read(libraryPersistenceProvider).write('source-selection', value),
       recordStore: ref.watch(sourceRecordStoreProvider),
       gateway: ref.watch(lxRuntimeGatewayProvider),
       importer: ref.watch(sourceImporterProvider),
@@ -56,7 +61,7 @@ final sourceManagerProvider =
     );
 
 /// 曲目 -> 可播放 URL 解析器，复用音源 Notifier 作为运行时。
-final trackResolverProvider = Provider<TrackResolver>(
-  (ref) =>
-      TrackResolver(runtime: ref.watch(sourceManagerProvider.notifier).manager),
-);
+final trackResolverProvider = Provider<TrackResolver>((ref) {
+  final manager = ref.watch(sourceManagerProvider.notifier).manager;
+  return TrackResolver(runtime: manager, ensureStarted: manager.start);
+});

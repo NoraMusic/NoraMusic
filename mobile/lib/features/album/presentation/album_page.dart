@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
@@ -20,14 +21,7 @@ class AlbumPage extends ConsumerWidget {
     final album = MockDiscoverData.albumById(albumId);
     if (album == null) {
       return Scaffold(
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: ext.backgroundGradient,
-            ),
-          ),
+        body: NoraPageBackdrop(
           child: SafeArea(
             child: Column(
               children: [
@@ -39,9 +33,7 @@ class AlbumPage extends ConsumerWidget {
                     onShare: () {},
                   ),
                 ),
-                const Expanded(
-                  child: Center(child: Text('专辑不存在')),
-                ),
+                const Expanded(child: Center(child: Text('专辑不存在'))),
               ],
             ),
           ),
@@ -56,14 +48,7 @@ class AlbumPage extends ConsumerWidget {
     );
 
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
@@ -108,8 +93,9 @@ class AlbumPage extends ConsumerWidget {
                         const SizedBox(height: 7),
                         GestureDetector(
                           onTap: () {
-                            final artist = MockDiscoverData.artists
-                                .firstWhere((a) => a.name == album.artist);
+                            final artist = MockDiscoverData.artists.firstWhere(
+                              (a) => a.name == album.artist,
+                            );
                             context.push(
                               '/artist/${Uri.encodeComponent(artist.id)}',
                             );
@@ -169,17 +155,12 @@ class AlbumPage extends ConsumerWidget {
                           .read(playerProvider.notifier)
                           .toggleCollection(collectionId);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(faved ? '已取消收藏' : '已收藏'),
-                        ),
+                        SnackBar(content: Text(faved ? '已取消收藏' : '已收藏')),
                       );
                     },
                   ),
                   const SizedBox(width: 10),
-                  _ActionButton(
-                    icon: Icons.share,
-                    onTap: () {},
-                  ),
+                  _ActionButton(icon: Icons.share, onTap: () {}),
                 ],
               ),
               const SizedBox(height: 24),
@@ -220,9 +201,8 @@ class AlbumPage extends ConsumerWidget {
     ref
         .read(playerProvider.notifier)
         .playQueue(tracks, startTrack: tracks[index]);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('正在播放: ${tracks[index].title}')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('正在播放: ${tracks[index].title}')));
   }
 }
 
@@ -323,11 +303,7 @@ class _SourceTag extends StatelessWidget {
 }
 
 class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.onTap,
-    this.color,
-  });
+  const _ActionButton({required this.icon, required this.onTap, this.color});
 
   final IconData icon;
   final VoidCallback onTap;

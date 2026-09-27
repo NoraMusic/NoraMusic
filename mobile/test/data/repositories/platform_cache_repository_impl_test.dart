@@ -24,7 +24,6 @@ void main() {
   late CacheDao store;
   late PlatformCacheRepositoryImpl cache;
   late DateTime now;
-  var seconds = 1800;
   var calls = 0;
   final identity = CacheIdentity(
     platform: 'kw',
@@ -47,45 +46,42 @@ void main() {
 
   setUp(() {
     now = DateTime.utc(2026, 9, 26);
-    seconds = 1800;
     calls = 0;
     db = AppDatabase.forTesting(NativeDatabase.memory());
     store = CacheDao(db);
-    cache = PlatformCacheRepositoryImpl(
-      store: store,
-      clock: () => now,
-      lifetimeSeconds: () => seconds,
-    );
+    cache = PlatformCacheRepositoryImpl(store: store, clock: () => now);
   });
   tearDown(() async {
     await cache.dispose();
     await db.close();
   });
 
-  for (final ttl in [1800, 2700, 3600]) {
-    test('successful 200 persists $ttl seconds; reads do not renew', () async {
-      seconds = ttl;
-      final first = await cache.get(
-        identity,
-        scope: scope(),
-        load: load,
-        validate: validate,
-      );
-      expect(first.entry!.expiresAt, now.add(Duration(seconds: ttl)));
-      now = now.add(const Duration(minutes: 1));
-      final next = await cache.get(
-        identity,
-        scope: scope(),
-        load: load,
-        validate: validate,
-      );
-      expect(next.entry!.expiresAt, first.entry!.expiresAt);
-      expect(calls, 1);
-      expect(
-        (await store.read(cache.keyFor(identity)))!.expiresAt,
-        first.entry!.expiresAt,
-      );
-    });
+  for (final days in [1, 30, 3650]) {
+    test(
+      'successful 200 survives $days days; reads do not revalidate',
+      () async {
+        final first = await cache.get(
+          identity,
+          scope: scope(),
+          load: load,
+          validate: validate,
+        );
+        expect(first.entry!.expiresAt, DateTime.utc(9999));
+        now = now.add(Duration(days: days));
+        final next = await cache.get(
+          identity,
+          scope: scope(),
+          load: load,
+          validate: validate,
+        );
+        expect(next.entry!.expiresAt, first.entry!.expiresAt);
+        expect(calls, 1);
+        expect(
+          (await store.read(cache.keyFor(identity)))!.expiresAt,
+          first.entry!.expiresAt,
+        );
+      },
+    );
   }
 
   test(
@@ -140,32 +136,29 @@ void main() {
     },
   );
 
-  test(
-    '304 uses validators, preserves body/fetchedAt and draws new TTL',
-    () async {
-      final first = await cache.get(
-        identity,
-        scope: scope(),
-        load: load,
-        validate: validate,
-      );
-      now = now.add(const Duration(minutes: 31));
-      seconds = 2700;
-      final refreshed = await cache.get(
-        identity,
-        scope: scope(),
-        validate: validate,
-        load: (headers, _) async {
-          expect(headers['if-none-match'], '"v1"');
-          return CacheResponse(status: 304, headers: {'etag': '"v1"'});
-        },
-      );
-      expect(refreshed.entry!.body, first.entry!.body);
-      expect(refreshed.entry!.fetchedAt, first.entry!.fetchedAt);
-      expect(refreshed.entry!.lastValidatedAt, now);
-      expect(refreshed.entry!.expiresAt, now.add(const Duration(minutes: 45)));
-    },
-  );
+  test('manual refresh uses validators and preserves body/fetchedAt', () async {
+    final first = await cache.get(
+      identity,
+      scope: scope(),
+      load: load,
+      validate: validate,
+    );
+    now = now.add(const Duration(minutes: 31));
+    final refreshed = await cache.get(
+      identity,
+      scope: scope(),
+      forceRefresh: true,
+      validate: validate,
+      load: (headers, _) async {
+        expect(headers['if-none-match'], '"v1"');
+        return CacheResponse(status: 304, headers: {'etag': '"v1"'});
+      },
+    );
+    expect(refreshed.entry!.body, first.entry!.body);
+    expect(refreshed.entry!.fetchedAt, first.entry!.fetchedAt);
+    expect(refreshed.entry!.lastValidatedAt, now);
+    expect(refreshed.entry!.expiresAt, DateTime.utc(9999));
+  });
 
   test('304 without body retries once unconditionally', () async {
     var count = 0;
@@ -192,6 +185,7 @@ void main() {
     await cache.get(
       identity,
       scope: scope(),
+      forceRefresh: true,
       validate: validate,
       load: (headers, _) async {
         count++;
@@ -225,6 +219,7 @@ void main() {
       cache.get(
         identity,
         scope: scope(),
+        forceRefresh: true,
         validate: validate,
         load: (_, _) => Future.error(StateError('offline')),
       ),
@@ -325,6 +320,44 @@ void main() {
     expect(await store.read(cache.keyFor(identity)), isNull);
   });
 
+  test(
+    'clear cancels pending writes and late results cannot refill storage',
+    () async {
+      await cache.get(identity, scope: scope(), validate: validate, load: load);
+      final response = Completer<CacheResponse>();
+      final started = Completer<void>();
+      final result = cache.get(
+        identity,
+        scope: scope(),
+        forceRefresh: true,
+        validate: validate,
+        load: (_, _) {
+          started.complete();
+          return response.future;
+        },
+      );
+      final rejected = expectLater(result, throwsA(isA<CatalogException>()));
+      await started.future;
+      await cache.clear(scope());
+      response.complete(
+        CacheResponse(status: 200, headers: {}, body: '{"late":true}'),
+      );
+      await rejected;
+      await Future<void>.delayed(Duration.zero);
+      expect(await store.read(cache.keyFor(identity)), isNull);
+      expect(
+        (await cache.get(
+          identity,
+          scope: scope(),
+          validate: validate,
+          load: load,
+        )).entry!.body,
+        '{"value":1}',
+      );
+      expect(calls, 2);
+    },
+  );
+
   test('no-store and Vary wildcard never persist', () async {
     for (final headers in [
       {'cache-control': 'no-store'},
@@ -342,7 +375,7 @@ void main() {
   });
 
   test(
-    'no-cache always validates; Age and Date cap upstream lifetime',
+    'upstream freshness headers do not expire retained public snapshots',
     () async {
       final first = await cache.get(
         identity,
@@ -354,7 +387,7 @@ void main() {
           body: '{}',
         ),
       );
-      expect(first.entry!.expiresAt, now.add(const Duration(seconds: 90)));
+      expect(first.entry!.expiresAt, DateTime.utc(9999));
       await cache.invalidate(cache.keyFor(identity));
       final second = await cache.get(
         identity,
@@ -366,15 +399,12 @@ void main() {
           body: '{}',
         ),
       );
-      expect(second.phase, CachePhase.stale);
+      expect(second.phase, CachePhase.fresh);
       await cache.get(
         identity,
         scope: scope(),
         validate: validate,
-        load: (headers, _) async {
-          expect(headers['if-none-match'], '"v"');
-          return CacheResponse(status: 304, headers: {});
-        },
+        load: (_, _) async => throw StateError('must display cached snapshot'),
       );
     },
   );
@@ -393,7 +423,7 @@ void main() {
     expect(await store.read(cache.keyFor(identity)), isNull);
   });
 
-  test('random local cap is applied after upstream age calculation', () async {
+  test('upstream Age does not reduce retained lifetime', () async {
     final result = await cache.get(
       identity,
       scope: scope(),
@@ -404,11 +434,11 @@ void main() {
         body: '{}',
       ),
     );
-    expect(result.entry!.expiresAt, now.add(const Duration(minutes: 30)));
+    expect(result.entry!.expiresAt, DateTime.utc(9999));
   });
 
   test(
-    'malformed dates do not throw; malformed or duplicate max-age is stale',
+    'malformed freshness headers cannot invalidate validated data',
     () async {
       for (final directive in ['max-age=bad', 'max-age=60,max-age=600']) {
         await cache.invalidate(cache.keyFor(identity));
@@ -426,7 +456,7 @@ void main() {
             body: '{}',
           ),
         );
-        expect(result.phase, CachePhase.stale);
+        expect(result.phase, CachePhase.fresh);
       }
     },
   );

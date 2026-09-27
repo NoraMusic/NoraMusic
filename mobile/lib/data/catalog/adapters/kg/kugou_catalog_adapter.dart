@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:noramusic/data/catalog/adapters/kg/kugou_playlist_catalog.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_chart.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_metadata.dart';
@@ -15,10 +16,59 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class KugouCatalogAdapter extends CatalogStrategy {
-  KugouCatalogAdapter(this.transport);
+  KugouCatalogAdapter(this.transport, {CatalogTransport? playlistTransport})
+      : _playlistTransport = playlistTransport ?? transport;
   final CatalogTransport transport;
+  final CatalogTransport _playlistTransport;
+  late final _playlists = KugouPlaylistCatalog(_playlistTransport, _rankTrack);
+  static const playlistHeaders = KugouPlaylistCatalog.headers;
+  Map<String, dynamic> _categoryRoot(Object? value) {
+    final root = object(value);
+    checkCode({'code': root['status']}, 1);
+    return root;
+  }
+
+  Uri _categoryUri(Map<String, String> query) =>
+      Uri.http('www2.kugou.kugou.com', '/yueku/v9/special/getSpecial', query);
+
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) async {
+    List<PlaylistCategory> parse(Object? value) {
+      final data = object(_categoryRoot(value)['data']);
+      final groups = object(data['tagids']);
+      final rawHot = data['hotTag'];
+      final hot =
+          rawHot is Map<String, dynamic> && text(rawHot['status']) == '1'
+          ? object(rawHot['data']).values
+                .map((raw) => requiredText(object(raw)['special_id']))
+                .toSet()
+          : <String>{};
+      return [
+        for (final group in groups.entries)
+          for (final raw in array(object(group.value)['data']))
+            PlaylistCategory(
+              id: requiredText(object(raw)['id']),
+              name: requiredText(object(raw)['name']),
+              group: group.key,
+              hot: hot.contains(text(object(raw)['id'])),
+            ),
+      ];
+    }
+
+    final response = await transport.get(
+      _categoryUri({'is_smarty': '1'}),
+      scope: scope,
+      resource: 'playlistCategories',
+      validate: parse,
+    );
+    return parse(response.value);
+  }
+
   static const _chartDefinitions = [
     {'id': '8888', 'name': 'TOP500'},
     {'id': '23784', 'name': '网络榜'},
@@ -38,7 +88,10 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     'songsearch.kugou.com',
     'm.kugou.com',
     'www.kugou.com',
+    'www2.kugou.kugou.com',
     'mobilecdnbj.kugou.com',
+    'mobiles.kugou.com',
+    't.kugou.com',
   };
   @override
   SourceCode get code => SourceCode('kg');
@@ -204,6 +257,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     CatalogListRequest request, {
     required RequestScope scope,
   }) async {
+    if (request.category != null) return _categorized(request, scope);
     requireList(request);
     final response = await transport.get(
       Uri.https('m.kugou.com', '/plist/index&json=true', {
@@ -236,39 +290,61 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
-  Object? _decodePlaylist(String html) => {
-    'info': assignedJson(html, 'specialInfo'),
-    'songs': assignedJson(html, 'data'),
-  };
-  Playlist _playlistInfo(Object? value) {
-    final row = object(object(value)['info']);
-    return makePlaylist(
+  Future<CatalogPage<Playlist>> _categorized(
+    CatalogListRequest request,
+    RequestScope scope,
+  ) async {
+    requireSource(request.source);
+    final page = request.page;
+    final category = request.category!;
+    final info = await transport.get(
+      _categoryUri({'is_smarty': '1', 'cdn': 'cdn', 't': '5', 'c': category}),
+      scope: scope,
+      resource: 'playlistCategoryInfo',
+      validate: (value) {
+        final params = object(object(_categoryRoot(value)['data'])['params']);
+        count(params['total']);
+        if (count(params['pagesize']) < 1) schema();
+      },
+    );
+    final params = object(object(_categoryRoot(info.value)['data'])['params']);
+    final pageSize = count(params['pagesize']);
+    final total = count(params['total']);
+    List<dynamic> rows(Object? value) =>
+        array(_categoryRoot(value)['special_db']);
+    Playlist parse(Map<String, dynamic> row) => makePlaylist(
       code,
-      id: row['id'],
-      title: row['name'],
-      cover: row['image'],
+      id: row['specialid'],
+      title: row['specialname'],
+      cover: row['img'] ?? row['imgurl'],
       description: row['intro'],
     );
-  }
-
-  Future<CatalogDocument> _playlist(CatalogEntityKey key, RequestScope scope) {
-    requirePlaylist(key);
-    if (!RegExp(r'^\d+$').hasMatch(key.remoteId)) {
-      throw const FormatException('Invalid playlist ID');
-    }
-    return transport.get(
-      Uri.https('www.kugou.com', '/yy/special/single/${key.remoteId}.html'),
+    final response = await transport.get(
+      _categoryUri({
+        'is_ajax': '1',
+        'cdn': 'cdn',
+        't': '5',
+        'c': category,
+        'p': '${page.page}',
+      }),
       scope: scope,
-      resource: 'public-playlist-html',
-      decode: _decodePlaylist,
-      validate: (value) {
-        if (_playlistInfo(value).id != key.remoteId) schema();
-        mapItems(
-          array(object(value)['songs']),
-          (r) => mapTrack(r, playlist: true),
-          (t) => t.key,
-        );
-      },
+      resource: 'recommendedPlaylists',
+      validate: (value) => mapItems(rows(value), parse, (p) => p.id),
+    );
+    final mapped = mapItems(rows(response.value), parse, (p) => p.id);
+    return CatalogPage(
+      items: mapped.items,
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: pageSize,
+        total: total,
+        hasMore: page.page * pageSize < total,
+        providerRawCount: mapped.rawCount,
+        providerPageFingerprint: pageFingerprint(rows(response.value)),
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: mapped.warnings,
     );
   }
 
@@ -295,7 +371,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
       }
       return _chart(object(matches.first));
     }
-    return _playlistInfo((await _playlist(key, scope)).value);
+    return _playlists.playlist(key.remoteId, scope);
   }
 
   @override
@@ -308,38 +384,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     if (key.remoteId.startsWith('chart-')) {
       return _chartTracks(key, page, scope);
     }
-    final response = await _playlist(key, scope);
-    final rows = array(object(response.value)['songs']);
-    final selected = rows
-        .skip((page.page - 1) * page.pageSize)
-        .take(page.pageSize)
-        .toList();
-    final items = mapItems(
-      selected,
-      (r) => mapTrack(r, playlist: true),
-      (t) => t.key,
-    );
-    // The website exposes a public subset, not necessarily every track.
-    return CatalogPage(
-      items: items.items,
-      pageInfo: PageInfo(
-        page: page.page,
-        pageSize: page.pageSize,
-        total: rows.length,
-        providerRawCount: selected.length,
-        providerPageFingerprint: pageFingerprint(selected),
-        hasMore: page.page * page.pageSize < rows.length,
-      ),
-      fetchedAt: response.fetchedAt,
-      stale: response.stale,
-      warnings: [
-        ...items.warnings,
-        catalogFailure(
-          ErrorCodes.accessRestricted,
-          '酷狗仅展示公开网页提供的曲目，可能不是完整歌单',
-        ).error,
-      ],
-    );
+    return _playlists.tracks(key.remoteId, page, scope);
   }
 
   Map<String, dynamic> _rankData(Object? value) {
@@ -421,9 +466,19 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
-  Track _rankTrack(Map<String, dynamic> row) => mapTrack({
+  Track _rankTrack(Map<String, dynamic> row) {
+    final filename = text(row['filename']);
+    final separator = filename.indexOf(' - ');
+    final authors = array(row['authors'] ?? []);
+    final title = text(row['songname']).isNotEmpty
+        ? row['songname']
+        : separator < 0 ? filename : filename.substring(separator + 3);
+    final singer = text(row['singername']).isNotEmpty
+        ? text(row['singername'])
+        : separator < 0 ? '' : filename.substring(0, separator);
+    return mapTrack({
     'FileHash': row['hash'],
-    'SongName': row['songname'],
+    'SongName': title,
     'Duration': row['duration'],
     'AlbumID': row['album_id'],
     'AlbumName': row['remark'],
@@ -435,10 +490,12 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     'Image': row['imgurl'] ?? row['image'] ?? row['pic'],
     'trans_param': row['trans_param'],
     'Singers': [
-      for (final a in array(row['authors']))
+      for (final a in authors)
         {'name': object(a)['author_name'], 'id': object(a)['author_id']},
+      if (authors.isEmpty && singer.isNotEmpty) {'name': singer},
     ],
   });
+  }
 
   String _hashFrom(Track track) {
     final payload = track.providerPayload?.musicInfo['meta'];

@@ -6,6 +6,7 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 /// 页面向下的唯一目录入口。
 ///
@@ -15,6 +16,10 @@ import 'package:noramusic/domain/models/track.dart';
 /// `CatalogUnavailable`/`CatalogSchemaChanged`；真实空结果才返回 Empty。
 abstract interface class MusicCatalogRepository {
   CatalogCapabilities capabilities(SourceCode source);
+  Future<List<PlaylistCategory>> playlistCategories(
+    SourceCode source, {
+    required RequestScope scope,
+  });
   Future<CatalogSearchPage> search(
     SearchRequest request, {
     required RequestScope scope,

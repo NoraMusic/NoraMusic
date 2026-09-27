@@ -32,64 +32,65 @@ RequestScope _scope(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('native global/media tickets and queued cancellation', (
-    tester,
-  ) async {
-    final scheduler = PigeonRequestScheduler();
-    final held = <RequestTicket>[];
-    try {
-      for (var i = 0; i < 2; i++) {
-        held.add(
-          await scheduler.acquire(
-            platform: 'media$i',
-            uri: Uri.parse('https://media$i.example'),
-            scope: _scope('m$i'),
-            lane: RequestBudgetLane.media,
-          ),
+  testWidgets(
+    'native admits requests without client caps; honours cancellation',
+    (tester) async {
+      final scheduler = PigeonRequestScheduler();
+      final held = <RequestTicket>[];
+      try {
+        for (var i = 0; i < 12; i++) {
+          held.add(
+            await scheduler.acquire(
+              platform: 'media$i',
+              uri: Uri.parse('https://media$i.example'),
+              scope: _scope('m$i'),
+              lane: RequestBudgetLane.media,
+            ),
+          );
+        }
+        final waiting = _scope('cancel-media');
+        waiting.cancellation.cancel();
+        final queued = scheduler.acquire(
+          platform: 'media3',
+          uri: Uri.parse('https://media3.example'),
+          scope: waiting,
+          lane: RequestBudgetLane.media,
         );
-      }
-      final waiting = _scope('cancel-media');
-      final queued = scheduler.acquire(
-        platform: 'media3',
-        uri: Uri.parse('https://media3.example'),
-        scope: waiting,
-        lane: RequestBudgetLane.media,
-      );
-      final rejected = expectLater(queued, throwsA(isA<CatalogException>()));
-      waiting.cancellation.cancel();
-      await rejected;
-      for (var i = 0; i < 2; i++) {
-        held.add(
-          await scheduler.acquire(
-            platform: 'catalog$i',
-            uri: Uri.parse('https://catalog$i.example'),
-            scope: _scope('c$i'),
+        final rejected = expectLater(queued, throwsA(isA<CatalogException>()));
+        await rejected;
+        for (var i = 0; i < 2; i++) {
+          held.add(
+            await scheduler.acquire(
+              platform: 'catalog$i',
+              uri: Uri.parse('https://catalog$i.example'),
+              scope: _scope('c$i'),
+            ),
+          );
+        }
+        await expectLater(
+          scheduler.acquire(
+            platform: 'overflow',
+            uri: Uri.parse('https://overflow.example'),
+            scope: _scope('timeout', budget: Duration.zero),
           ),
+          throwsA(isA<CatalogException>()),
         );
+      } finally {
+        for (final ticket in held) {
+          await ticket.release();
+          await ticket.release();
+        }
       }
-      await expectLater(
-        scheduler.acquire(
-          platform: 'overflow',
-          uri: Uri.parse('https://overflow.example'),
-          scope: _scope('timeout', budget: const Duration(milliseconds: 100)),
-        ),
-        throwsA(isA<CatalogException>()),
+      final next = await scheduler.acquire(
+        platform: 'after-release',
+        uri: Uri.parse('https://after-release.example'),
+        scope: _scope('after'),
       );
-    } finally {
-      for (final ticket in held) {
-        await ticket.release();
-        await ticket.release();
-      }
-    }
-    final next = await scheduler.acquire(
-      platform: 'after-release',
-      uri: Uri.parse('https://after-release.example'),
-      scope: _scope('after'),
-    );
-    await next.release();
-  });
+      await next.release();
+    },
+  );
 
-  testWidgets('Dart and actual LX HTTP share one host start budget', (
+  testWidgets('Dart and LX HTTP retain shared request ownership', (
     tester,
   ) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -165,8 +166,7 @@ lx.send('inited', {sources:{kw:{type:'music',actions:['musicUrl'],qualitys:['128
       );
       expect(envelope.url, 'https://gate.example/audio.mp3');
       expect(received, hasLength(2));
-      // Allow device scheduling noise between admission and observed TCP traffic.
-      expect(received[1] - received[0], greaterThanOrEqualTo(850));
+      expect(received[1], greaterThanOrEqualTo(received[0]));
       await manager.deleteRecord(imported.record!);
     } finally {
       http.close(force: true);

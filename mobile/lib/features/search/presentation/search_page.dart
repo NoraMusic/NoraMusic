@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
@@ -24,6 +27,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   String _submitted = '';
   SearchType _type = SearchType.track;
   String? _initialSource;
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -31,21 +35,42 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _controller.text = widget.initialQuery?.trim() ?? '';
     _submitted = _controller.text;
     _initialSource = widget.initialSource;
+    _controller.addListener(_inputChanged);
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _controller.removeListener(_inputChanged);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
   void _submit(String value) {
+    _debounce?.cancel();
     final query = value.trim();
     if (query.isEmpty) return;
     _controller.text = query;
+    _debounce?.cancel();
     _focusNode.unfocus();
     setState(() => _submitted = query);
+  }
+
+  void _inputChanged() {
+    _debounce?.cancel();
+    final value = _controller.value;
+    final query = value.text.trim();
+    if (query == _submitted) return;
+    // Removing the previous feed releases its request subscription immediately.
+    setState(() => _submitted = '');
+    if (query.isEmpty ||
+        (value.composing.isValid && !value.composing.isCollapsed)) {
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) setState(() => _submitted = query);
+    });
   }
 
   @override
@@ -62,126 +87,124 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       });
     }
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ext.surface,
-                        borderRadius: NoraRadii.full,
-                        border: Border.all(color: ext.border),
-                      ),
-                      child: Row(
-                        children: [
-                          SourceChip(
-                            value: source,
-                            onTap: () => showSourcePickerSheet(
-                              context,
-                              sources: catalogSources,
-                              current: source,
-                              onSelect: (code) {
-                                setState(() => _initialSource = null);
-                                ref
-                                    .read(searchSourceProvider.notifier)
-                                    .set(code);
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _controller,
-                              focusNode: _focusNode,
-                              autofocus: _submitted.isEmpty,
-                              textInputAction: TextInputAction.search,
-                              decoration: const InputDecoration(
-                                hintText: '搜索音乐',
-                                border: InputBorder.none,
-                                isDense: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ext.surface,
+                          borderRadius: NoraRadii.full,
+                          border: Border.all(color: ext.border),
+                        ),
+                        child: Row(
+                          children: [
+                            SourceChip(
+                              value: source,
+                              onTap: () => showSourcePickerSheet(
+                                context,
+                                sources: catalogSources,
+                                current: source,
+                                onSelect: (code) {
+                                  setState(() => _initialSource = null);
+                                  ref
+                                      .read(searchSourceProvider.notifier)
+                                      .set(code);
+                                },
                               ),
-                              onChanged: (_) => setState(() => _submitted = ''),
-                              onSubmitted: _submit,
                             ),
-                          ),
-                          IconButton(
-                            tooltip: '搜索',
-                            icon: const Icon(Icons.search),
-                            onPressed: () => _submit(_controller.text),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _controller,
+                                focusNode: _focusNode,
+                                autofocus: _submitted.isEmpty,
+                                textInputAction: TextInputAction.search,
+                                decoration: const InputDecoration(
+                                  hintText: '搜索音乐',
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                ),
+                                onSubmitted: _submit,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '搜索',
+                              icon: const Icon(Icons.search),
+                              onPressed: () => _submit(_controller.text),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => routeBack(context, '/discover'),
-                    child: const Text('取消'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              if (_submitted.isEmpty) ...[
-                if (_controller.text.trim().isNotEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.search),
-                    title: Text('搜索「${_controller.text.trim()}」'),
-                    onTap: () => _submit(_controller.text),
-                  ),
-                SectionTitle(
-                  '搜索历史',
-                  trailing: IconButton(
-                    tooltip: '清空搜索历史',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: history.isEmpty ? null : _clearHistory,
-                  ),
-                ),
-                if (history.isEmpty) const Text('暂无搜索历史'),
-                for (final entry in history)
-                  ListTile(
-                    leading: const Icon(Icons.history),
-                    title: Text(entry),
-                    onTap: () => _submit(entry),
-                    trailing: IconButton(
-                      tooltip: '删除记录',
-                      icon: const Icon(Icons.close),
-                      onPressed: () => ref
-                          .read(searchHistoryProvider.notifier)
-                          .remove(entry),
+                    TextButton(
+                      onPressed: () => routeBack(context, '/discover'),
+                      child: const Text('取消'),
                     ),
-                  ),
-              ] else ...[
-                SegmentedButton<SearchType>(
-                  segments: const [
-                    ButtonSegment(value: SearchType.track, label: Text('单曲')),
-                    ButtonSegment(
-                      value: SearchType.playlist,
-                      label: Text('歌单'),
-                    ),
-                    ButtonSegment(value: SearchType.artist, label: Text('歌手')),
                   ],
-                  selected: {_type},
-                  onSelectionChanged: (value) =>
-                      setState(() => _type = value.single),
                 ),
-                const SizedBox(height: 16),
-                CatalogFeedBody(query: query),
+                const SizedBox(height: 20),
+                if (_submitted.isEmpty) ...[
+                  if (_controller.text.trim().isNotEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.search),
+                      title: Text('搜索「${_controller.text.trim()}」'),
+                      onTap: () => _submit(_controller.text),
+                    ),
+                  SectionTitle(
+                    '搜索历史',
+                    trailing: IconButton(
+                      tooltip: '清空搜索历史',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: history.isEmpty ? null : _clearHistory,
+                    ),
+                  ),
+                  if (history.isEmpty) const Text('暂无搜索历史'),
+                  for (final entry in history)
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: Text(entry),
+                      onTap: () => _submit(entry),
+                      trailing: IconButton(
+                        tooltip: '删除记录',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => ref
+                            .read(searchHistoryProvider.notifier)
+                            .remove(entry),
+                      ),
+                    ),
+                ] else ...[
+                  SegmentedButton<SearchType>(
+                    segments: const [
+                      ButtonSegment(value: SearchType.track, label: Text('单曲')),
+                      ButtonSegment(
+                        value: SearchType.playlist,
+                        label: Text('歌单'),
+                      ),
+                      ButtonSegment(
+                        value: SearchType.artist,
+                        label: Text('歌手'),
+                      ),
+                    ],
+                    selected: {_type},
+                    onSelectionChanged: (value) =>
+                        setState(() => _type = value.single),
+                  ),
+                  const SizedBox(height: 16),
+                  CatalogFeedBody(query: query),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

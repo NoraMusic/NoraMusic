@@ -28,6 +28,12 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (!flutterEngine.plugins.has(AudioEffectsPlugin::class.java)) {
+            flutterEngine.plugins.add(AudioEffectsPlugin())
+        }
+        if (!flutterEngine.plugins.has(DownloadTagPlugin::class.java)) {
+            flutterEngine.plugins.add(DownloadTagPlugin())
+        }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         RequestBudgetApi.setUp(messenger, RequestBudgetHost)
 

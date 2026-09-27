@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_mapper.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_discovery_catalog.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
@@ -13,6 +15,8 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
+import 'package:noramusic/infrastructure/persistence/app_database.dart';
+import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 
 class _Transport implements CatalogTransport {
   late Object? Function(Uri, RequestScope) respond;
@@ -124,6 +128,7 @@ void main() {
       return 'http://img1.kwcdn.kuwo.cn/11.jpg\n';
     };
     final result = await kw.songCover('11', scope);
+    expect(result.uri.scheme, 'http');
     expect(result.uri.path, '/11.jpg');
     expect(result.cacheKey, 'fixture-cache-key');
     expect(result.expiresAt, DateTime.utc(2026, 9, 26, 0, 45));
@@ -178,19 +183,36 @@ void main() {
     expect(track.coverUrl.toString(), 'https://p1.music.126.net/a.jpg');
   });
 
-  test('Netease image requests use public image headers only', () {
-    final image = catalogCover(
-      Uri.parse('https://p1.music.126.net/a.jpg'),
-      SourceCode('wy'),
-    ) as CatalogNetworkImage;
+  testWidgets('all platform images share persistent public cache', (
+    tester,
+  ) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    late CatalogNetworkImage image;
+    late CatalogNetworkImage kuwo;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: Consumer(
+          builder: (context, ref, _) {
+            image = catalogCover(
+              ref,
+              Uri.parse('https://p1.music.126.net/a.jpg'),
+              SourceCode('wy'),
+            ) as CatalogNetworkImage;
+            kuwo = catalogCover(
+              ref,
+              Uri.parse('http://img1.kuwo.cn/a.jpg'),
+              SourceCode.kw,
+            ) as CatalogNetworkImage;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
     expect(image.platform, 'wy');
     expect(CatalogNetworkImage.userAgent, startsWith('Mozilla/5.0 ('));
-    expect(
-      (catalogCover(
-        Uri.parse('http://img1.kuwo.cn/a.jpg'),
-        SourceCode.kw,
-      ) as NetworkImage).headers,
-      isNull,
-    );
+    expect(kuwo.platform, 'kw');
+    expect(identical(image.cache, kuwo.cache), isTrue);
   });
 }

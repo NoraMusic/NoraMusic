@@ -1,0 +1,98 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/core/logging/app_error_reporting.dart';
+import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
+
+class _LocalPlayback implements PlaybackService {
+  final events = StreamController<PlaybackState>.broadcast();
+  Track? played;
+  Object? failure;
+
+  @override
+  PlaybackState get currentPlaybackState =>
+      PlaybackState(processingState: AudioProcessingState.ready, playing: true);
+  @override
+  Stream<PlaybackState> get playbackStates => events.stream;
+  @override
+  Future<void> play(Track track, {AudioQuality? preferred}) async {
+    played = track;
+    if (failure != null) throw failure!;
+    events.add(currentPlaybackState);
+  }
+
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<void> seek(Duration position) async {}
+  @override
+  Future<void> setSpeed(double speed) async {}
+}
+
+void main() {
+  test(
+    'local track plays without online metadata; missing file reports error',
+    () async {
+      final now = DateTime.now().toUtc();
+      final track = Track(
+        key: SongKey(sourceCode: SourceCode.local, remoteSongId: 'local-file'),
+        title: 'Local song',
+        artists: const [ArtistRef.unknown],
+        sourceLabel: 'local',
+        createdAt: now,
+        updatedAt: now,
+      );
+      final playback = _LocalPlayback();
+      final logger = AppLogger(write: (_) {});
+      var lyricsRequests = 0;
+      var commentRequests = 0;
+      final container = ProviderContainer(
+        overrides: [
+          appLoggerProvider.overrideWithValue(logger),
+          audioPlaybackServiceProvider.overrideWithValue(playback),
+          playerLyricsLoaderProvider.overrideWith(
+            (ref) => (Track track, RequestScope scope) async {
+              lyricsRequests++;
+              return null as LyricsDocument?;
+            },
+          ),
+          playerCommentsLoaderProvider.overrideWith(
+            (ref) => (Track track, RequestScope scope, CommentSort sort) async {
+              commentRequests++;
+              return null as CommentsDocument?;
+            },
+          ),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await playback.events.close();
+      });
+      container.listen(playerProvider, (_, _) {});
+      final player = container.read(playerProvider.notifier);
+      await player.playCatalogTrack(track);
+      expect(playback.played?.key, track.key);
+      expect(container.read(playerProvider).catalogTrack?.key, track.key);
+      expect(lyricsRequests, 0);
+      expect(commentRequests, 0);
+
+      playback.failure = const FileSystemException('gone');
+      await player.playCatalogTrack(track);
+      expect(container.read(playerProvider).playbackError, contains('本地音频已移动'));
+    },
+  );
+}

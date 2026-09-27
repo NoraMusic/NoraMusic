@@ -6,11 +6,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/app/app.dart';
 import 'package:noramusic/app/app_container.dart';
+import 'package:noramusic/app/library_bootstrap.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
 Future<void> main() {
   final logger = AppLogger();
@@ -33,24 +37,36 @@ Future<void> _runApp(AppLogger logger) async {
     await audioHandler.configureSession();
     AppErrorReporting.install(logger);
     runApp(
-      ProviderScope(
-        overrides: [
-          audioHandlerProvider.overrideWithValue(audioHandler),
-          appLoggerProvider.overrideWithValue(logger),
-          playerLyricsLoaderProvider.overrideWith((ref) {
-            final repository = ref.watch(musicCatalogRepositoryProvider);
-            return (track, scope) => repository.lyrics(track, scope: scope);
-          }),
-          playerCommentsLoaderProvider.overrideWith((ref) {
-            final repository = ref.watch(musicCatalogRepositoryProvider);
-            return (track, scope, sort) =>
-                repository.comments(track, sort: sort, scope: scope);
-          }),
-        ],
-        child: NoraMusicApp(
-          createContainer: () => AppContainer.create(logger: logger),
-          onStartupError: (error, _) => logger.record('startup', error),
-          enableDebugConsole: true,
+      LibraryBootstrap(
+        builder: (persistence) => ProviderScope(
+          overrides: [
+            libraryPersistenceProvider.overrideWithValue(persistence),
+            audioHandlerProvider.overrideWithValue(audioHandler),
+            audioEffectSessionProvider.overrideWith(
+              (ref) => audioHandler.audioSessionIds,
+            ),
+            appLoggerProvider.overrideWithValue(logger),
+            playerLyricsLoaderProvider.overrideWith((ref) {
+              final repository = ref.watch(musicCatalogRepositoryProvider);
+              return (track, scope) => repository.lyrics(track, scope: scope);
+            }),
+            playerCommentsLoaderProvider.overrideWith((ref) {
+              final repository = ref.watch(musicCatalogRepositoryProvider);
+              return (track, scope, sort) =>
+                  repository.comments(track, sort: sort, scope: scope);
+            }),
+          ],
+          child: Consumer(
+            builder: (context, ref, _) {
+              ref.read(sourceManagerProvider);
+              ref.watch(audioEffectsProvider);
+              return NoraMusicApp(
+                createContainer: () => AppContainer.create(logger: logger),
+                onStartupError: (error, _) => logger.record('startup', error),
+                enableDebugConsole: true,
+              );
+            },
+          ),
         ),
       ),
     );

@@ -10,6 +10,7 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_discovery_catalog.dart';
@@ -74,6 +75,17 @@ final class KwPlaylistRef {
 /// 本类只负责动作到线协议请求的映射、分页规则和能力声明；HTTP 传输
 /// （P1-04）、缓存与调度（P1-03）在各自任务接入。
 final class KwCatalogAdapter implements MusicPlatformStrategy {
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) {
+    final catalog = discovery;
+    if (catalog == null) {
+      throw _unsupported('kw 未接入歌单分类', CatalogOperation.recommendedPlaylists);
+    }
+    return catalog.categories(scope);
+  }
+
   KwCatalogAdapter({
     required this.transport,
     required this.mapper,
@@ -99,13 +111,12 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     hasMoreRule: PlatformHasMoreRule.total,
   );
 
-  /// 歌单曲目按详情规则：zero-based，且平台可能重复返回条目，
-  /// 结束判据用原始条数而不是去重后条数。
+  /// 优先使用平台总数；缺失时才按原始条数判断，避免短页提前结束。
   static final PlatformPageRules playlistTrackRules = PlatformPageRules(
     firstPage: 0,
     pageSizeMode: PlatformPageSizeMode.variable,
     maxPageSize: 100,
-    hasMoreRule: PlatformHasMoreRule.itemCount,
+    hasMoreRule: PlatformHasMoreRule.total,
   );
 
   static const _pagedOperations = {

@@ -31,6 +31,8 @@ final class PigeonLxRuntimeGateway
 
   /// 原生兜底超时之上的宽限，避免 Dart 比原生 watchdog 先放弃。
   static const Duration _grace = Duration(milliseconds: 500);
+  // Android first binds the service (up to 8s), then starts the 10s handshake.
+  static const Duration _bindBudget = Duration(seconds: 8);
 
   @override
   Stream<RuntimeEvent> get events => _events.stream;
@@ -51,7 +53,7 @@ final class PigeonLxRuntimeGateway
               budgetMs: budget.inMilliseconds,
             ),
           )
-          .timeout(budget + _grace);
+          .timeout(_bindBudget + budget + _grace);
     } on TimeoutException {
       throw SourceException(_timeoutError('loadScript'));
     }
@@ -184,7 +186,10 @@ final class PigeonLxRuntimeGateway
           message: '解析信封与请求不一致',
           kind: AppErrorKind.conflict,
           retryable: false,
-          fieldErrors: {'expectedSource': command.platform.value, 'source': source},
+          fieldErrors: {
+            'expectedSource': command.platform.value,
+            'source': source,
+          },
         ),
       );
     }

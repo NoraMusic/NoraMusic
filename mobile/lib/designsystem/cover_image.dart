@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/fallback_image.dart';
 
 class CoverImage extends StatelessWidget {
   const CoverImage({
@@ -7,6 +8,7 @@ class CoverImage extends StatelessWidget {
     required this.semanticLabel,
     required this.size,
     this.image,
+    this.fallbackImage,
     this.placeholder,
     this.gradientColors,
     this.title,
@@ -16,6 +18,7 @@ class CoverImage extends StatelessWidget {
   final String semanticLabel;
   final double size;
   final ImageProvider? image;
+  final ImageProvider? fallbackImage;
   final Widget? placeholder;
   final List<Color>? gradientColors;
   final String? title;
@@ -50,20 +53,13 @@ class CoverImage extends StatelessWidget {
             borderRadius: borderRadius ?? NoraRadii.small,
             child: ColoredBox(
               color: colors.surfaceVariant,
-              child: image == null
-                  ? fallback
-                  : Image(
-                      image: image!,
-                      width: size,
-                      height: size,
-                      fit: BoxFit.cover,
-                      frameBuilder:
-                          (context, child, frame, loadedSynchronously) =>
-                              frame != null || loadedSynchronously
-                              ? child
-                              : fallback,
-                      errorBuilder: (context, error, stack) => fallback,
-                    ),
+              child: FallbackImage(
+                image: image,
+                fallbackImage: fallbackImage,
+                width: size,
+                height: size,
+                placeholder: fallback,
+              ),
             ),
           ),
         ),

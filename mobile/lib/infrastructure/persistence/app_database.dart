@@ -53,12 +53,24 @@ class CatalogCaches extends Table {
   IntColumn get fetchedAt => integer()();
   IntColumn get lastValidatedAt => integer()();
   IntColumn get expiresAt => integer()();
+  IntColumn get byteSize => integer().withDefault(const Constant(0))();
+  IntColumn get accessCount => integer().withDefault(const Constant(1))();
+  IntColumn get lastAccessedAt => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {cacheKey};
 }
 
-@DriftDatabase(tables: [SourceRecords, CatalogCaches])
+class CacheSettings extends Table {
+  IntColumn get id => integer()();
+  IntColumn get maxBytes =>
+      integer().withDefault(const Constant(1024 * 1024 * 1024))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [SourceRecords, CatalogCaches, CacheSettings])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'noramusic'));
 
@@ -66,13 +78,34 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.createTable(catalogCaches);
+      if (from == 2) {
+        await m.addColumn(catalogCaches, catalogCaches.byteSize);
+        await m.addColumn(catalogCaches, catalogCaches.accessCount);
+        await m.addColumn(catalogCaches, catalogCaches.lastAccessedAt);
+      }
+      if (from < 3) {
+        await m.createTable(cacheSettings);
+        await customStatement('''
+          UPDATE catalog_caches SET
+            byte_size = length(CAST(body AS BLOB)) + length(CAST(headers_json AS BLOB)),
+            last_accessed_at = last_validated_at
+        ''');
+      }
+    },
+    beforeOpen: (_) async {
+      final mode = await customSelect('PRAGMA auto_vacuum').getSingle();
+      if (mode.read<int>('auto_vacuum') != 1) {
+        // Reclaim deleted cache pages at commit, not just logical row space.
+        await customStatement('PRAGMA auto_vacuum = FULL');
+        await customStatement('VACUUM');
+      }
     },
   );
 }

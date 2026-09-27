@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_pages.dart';
-
-const _eqFreqs = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
-
-const _eqPresets = {
-  '流行': [2, 4, 6, 4, 0, -2, 0, 2, 4, 5],
-  '摇滚': [5, 4, 2, -2, -4, -2, 2, 5, 6, 6],
-  '古典': [4, 3, 0, 0, 0, 0, -2, -2, 0, 3],
-  '人声': [-2, -4, -2, 2, 5, 6, 5, 3, 1, 0],
-  '自定义': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-};
+import 'package:noramusic/domain/models/audio_effect_settings.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
 const _presetOrder = ['流行', '摇滚', '古典', '人声', '自定义'];
 
@@ -20,60 +15,43 @@ const _dspItems = [
   ('低音增强', '强化低频下潜与弹性'),
   ('环绕混响', '模拟厅堂空间感'),
   ('声道平衡', '校正左右声道偏差'),
-  ('响度均衡', '平滑不同歌曲间的音量差'),
+  ('动态压缩', '减小强弱音之间的响度差'),
 ];
 
-/// 音质与音效页,与原型 AudioEffectsScreen 一致(本地状态,待 P1 接入真实 DSP)。
-class AudioEffectsPage extends StatefulWidget {
+class AudioEffectsPage extends ConsumerStatefulWidget {
   const AudioEffectsPage({super.key, this.backFallback = '/settings'});
 
   final String backFallback;
 
   @override
-  State<AudioEffectsPage> createState() => _AudioEffectsPageState();
+  ConsumerState<AudioEffectsPage> createState() => _AudioEffectsPageState();
 }
 
-class _AudioEffectsPageState extends State<AudioEffectsPage> {
-  String _quality = '无损';
-  String _preset = '自定义';
-  List<int> _eq = List.of(_eqPresets['自定义']!);
-  final List<bool> _dsp = List.filled(_dspItems.length, false);
-
-  void _setPreset(String name) {
-    setState(() {
-      _preset = name;
-      _eq = List.of(_eqPresets[name]!);
-    });
-  }
-
-  void _onBand(int i, int db) {
-    setState(() {
-      _eq[i] = db;
-      _preset = '自定义';
-    });
-  }
-
-  void _resetAll() {
-    setState(() {
-      _quality = '无损';
-      _preset = '自定义';
-      _eq = List.of(_eqPresets['自定义']!);
-      _dsp.fillRange(0, _dsp.length, false);
-    });
-  }
+class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
+  AudioEffectsController get controller =>
+      ref.read(audioEffectsProvider.notifier);
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final state = ref.watch(audioEffectsProvider);
+    final settings = state.settings;
+    final caps = state.capabilities;
+    final dsp = [
+      settings.bass,
+      settings.reverb,
+      settings.balanceEnabled,
+      settings.compressor,
+    ];
+    final supported = [
+      caps.equalizer,
+      caps.reverb,
+      caps.balance,
+      caps.compressor,
+    ];
+    final ready = !state.loadError;
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
@@ -82,6 +60,24 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
                 title: '音质与音效',
                 onBack: () => routeBack(context, widget.backFallback),
               ),
+              if (state.loadError) const Text('音效设置读取失败，原有数据未覆盖。可使用“全部重置”恢复。'),
+              if (state.saveError != null || state.applyError != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        [
+                          state.saveError,
+                          state.applyError,
+                        ].whereType<String>().join('\n'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: controller.retry,
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
               const Padding(
                 padding: EdgeInsets.only(top: 4),
                 child: SectionTitle('音质偏好'),
@@ -89,12 +85,29 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  _qualityCard('流畅', '128kbps', '省流量,弱网首选'),
+                  _qualityCard(
+                    '流畅',
+                    '128kbps',
+                    '省流量,弱网首选',
+                    AudioQuality.standard,
+                  ),
                   const SizedBox(width: 10),
-                  _qualityCard('高品', '320kbps', '兼顾音质与流量'),
+                  _qualityCard('高品', '320kbps', '兼顾音质与流量', AudioQuality.high),
                   const SizedBox(width: 10),
-                  _qualityCard('无损', 'FLAC', '建议 Wi-Fi 环境'),
+                  _qualityCard(
+                    '无损',
+                    'FLAC',
+                    '建议 Wi-Fi 环境',
+                    AudioQuality.lossless,
+                  ),
                 ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '下次播放生效 · 来源不支持时提示，不自动升降音质',
+                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                ),
               ),
               const SizedBox(height: 24),
               SectionTitle(
@@ -109,6 +122,21 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
                 ),
               ),
               const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  state.pending
+                      ? '正在保存并应用…'
+                      : state.applyError != null
+                      ? '音效尚未生效'
+                      : state.sessionId == null
+                      ? '播放歌曲后检测设备音效能力'
+                      : caps.equalizer
+                      ? '音效已应用'
+                      : '当前设备不支持十段均衡器',
+                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                ),
+              ),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -126,13 +154,15 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    for (var i = 0; i < _eqFreqs.length; i++) ...[
+                    for (var i = 0; i < equalizerFrequencies.length; i++) ...[
                       if (i > 0) const SizedBox(width: 5),
                       Expanded(
                         child: _EqBand(
-                          freq: _eqFreqs[i],
-                          db: _eq[i],
-                          onChanged: (v) => _onBand(i, v),
+                          freq: equalizerFrequencies[i],
+                          db: settings.bands[i],
+                          onChanged: ready && caps.equalizer
+                              ? (v) => controller.setBand(i, v)
+                              : null,
                         ),
                       ),
                     ],
@@ -143,7 +173,10 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
               const SectionTitle('DSP 增强'),
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: ext.surface,
                   borderRadius: NoraRadii.medium,
@@ -155,9 +188,35 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
                     for (var i = 0; i < _dspItems.length; i++)
                       _DspRow(
                         title: _dspItems[i].$1,
-                        desc: _dspItems[i].$2,
-                        value: _dsp[i],
-                        onChanged: (v) => setState(() => _dsp[i] = v),
+                        desc: supported[i]
+                            ? _dspItems[i].$2
+                            : state.sessionId == null
+                            ? '等待播放会话'
+                            : '当前设备不可用',
+                        value: dsp[i],
+                        onChanged: ready && supported[i]
+                            ? (v) => controller.setDsp(i, v)
+                            : null,
+                      ),
+                    if (settings.balanceEnabled && caps.balance)
+                      Row(
+                        children: [
+                          const Text('左'),
+                          Expanded(
+                            child: Slider(
+                              key: const ValueKey('audio-balance'),
+                              value: settings.balance,
+                              min: -1,
+                              max: 1,
+                              divisions: 20,
+                              label: settings.balance == 0
+                                  ? '居中'
+                                  : '${(settings.balance.abs() * 100).round()}% ${settings.balance < 0 ? '左' : '右'}',
+                              onChanged: ready ? controller.setBalance : null,
+                            ),
+                          ),
+                          const Text('右'),
+                        ],
                       ),
                   ],
                 ),
@@ -167,7 +226,26 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
                 child: SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: _resetAll,
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('重置音质与音效？'),
+                          content: const Text('将恢复无损偏好、平直均衡器并关闭所有 DSP。'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('取消'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('重置'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true && mounted) controller.reset();
+                    },
                     child: const Text('全部重置'),
                   ),
                 ),
@@ -189,63 +267,73 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
     );
   }
 
-  Widget _qualityCard(String name, String line1, String line2) {
+  Widget _qualityCard(
+    String name,
+    String line1,
+    String line2,
+    AudioQuality quality,
+  ) {
     final ext = NoraThemeExtension.of(context);
-    final active = _quality == name;
+    final state = ref.read(audioEffectsProvider);
+    final active = state.settings.quality == quality;
     return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _quality = name),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          decoration: BoxDecoration(
-            gradient: active
-                ? LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      ext.accent.withValues(alpha: 0.12),
-                      ext.accentSecondary.withValues(alpha: 0.05),
-                    ],
-                  )
-                : null,
-            color: active ? null : ext.surface,
-            borderRadius: NoraRadii.medium,
-            border: Border.all(
-              color: active ? ext.accent : ext.border,
-              width: 1.5,
+      child: Semantics(
+        button: true,
+        selected: active,
+        child: InkWell(
+          onTap: state.loadError ? null : () => controller.setQuality(quality),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            decoration: BoxDecoration(
+              gradient: active
+                  ? LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        ext.accent.withValues(alpha: 0.12),
+                        ext.accentSecondary.withValues(alpha: 0.05),
+                      ],
+                    )
+                  : null,
+              color: active ? null : ext.surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(
+                color: active ? ext.accent : ext.border,
+                width: 1.5,
+              ),
+              boxShadow: active
+                  ? [
+                      BoxShadow(
+                        color: ext.accent.withValues(alpha: 0.18),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ]
+                  : null,
             ),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.18),
-                      blurRadius: 18,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: ext.textPrimary,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: ext.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                '$line1\n$line2',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: ext.textSecondary,
-                  height: 1.5,
+                const SizedBox(height: 5),
+                Text(
+                  '$line1\n$line2',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: ext.textSecondary,
+                    height: 1.5,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -254,34 +342,41 @@ class _AudioEffectsPageState extends State<AudioEffectsPage> {
 
   Widget _presetChip(String name) {
     final ext = NoraThemeExtension.of(context);
-    final active = _preset == name;
-    return GestureDetector(
-      onTap: () => _setPreset(name),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: active
-              ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
-              : null,
-          color: active ? null : ext.surfaceVariant,
-          borderRadius: NoraRadii.full,
-          boxShadow: active
-              ? [
-                  BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          name,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: active ? Colors.white : ext.textSecondary,
+    final state = ref.read(audioEffectsProvider);
+    final active = state.settings.preset == name;
+    final enabled = !state.loadError && state.capabilities.equalizer;
+    return Semantics(
+      button: true,
+      selected: active,
+      enabled: enabled,
+      child: InkWell(
+        onTap: enabled ? () => controller.setPreset(name) : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            gradient: active
+                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                : null,
+            color: active ? null : ext.surfaceVariant,
+            borderRadius: NoraRadii.full,
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: ext.accent.withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: active ? Colors.white : ext.textSecondary,
+            ),
           ),
         ),
       ),
@@ -346,7 +441,7 @@ class _EqBand extends StatefulWidget {
 
   final String freq;
   final int db;
-  final ValueChanged<int> onChanged;
+  final ValueChanged<int>? onChanged;
 
   @override
   State<_EqBand> createState() => _EqBandState();
@@ -361,94 +456,109 @@ class _EqBandState extends State<_EqBand> {
     final box = _key.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final y = box.globalToLocal(globalPos).dy;
-    final pct = (1 - y / box.size.height).clamp(0.0, 1.0);
+    final pct = (1 - (y - 7) / (box.size.height - 14)).clamp(0.0, 1.0);
     final db = ((pct - 0.5) * 24).round();
-    if (db != widget.db) widget.onChanged(db);
+    if (db != widget.db) widget.onChanged?.call(db);
   }
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final fillH = _h * (0.5 + widget.db / 24 * 0.5);
+    final fillH = 7 + (_h - 14) * ((widget.db + 12) / 24);
     final dur = _drag ? Duration.zero : const Duration(milliseconds: 400);
     return Column(
       children: [
-        SizedBox(
-          height: 12,
-          child: Center(
-            child: Text(
-              widget.db > 0 ? '+${widget.db}' : '${widget.db}',
-              style: TextStyle(fontSize: 9.5, color: ext.accent),
-            ),
+        Center(
+          child: Text(
+            widget.db > 0 ? '+${widget.db}' : '${widget.db}',
+            style: TextStyle(fontSize: 9.5, color: ext.accent),
           ),
         ),
         const SizedBox(height: 7),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragStart: (d) {
-            setState(() => _drag = true);
-            _apply(d.globalPosition);
-          },
-          onVerticalDragUpdate: (d) => _apply(d.globalPosition),
-          onVerticalDragEnd: (_) => setState(() => _drag = false),
-          onVerticalDragCancel: () => setState(() => _drag = false),
-          onTapDown: (d) => _apply(d.globalPosition),
-          child: Container(
-            key: _key,
-            width: 25,
-            height: _h,
-            decoration: BoxDecoration(
-              color: ext.surfaceVariant,
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: AnimatedContainer(
-                    duration: dur,
-                    curve: Curves.easeOutCubic,
-                    height: fillH,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [ext.accent, ext.accentSecondary],
-                      ),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                  ),
+        Semantics(
+          label: '${widget.freq} Hz',
+          value: '${widget.db} dB',
+          increasedValue: '${(widget.db + 1).clamp(-12, 12)} dB',
+          decreasedValue: '${(widget.db - 1).clamp(-12, 12)} dB',
+          onIncrease: widget.onChanged == null
+              ? null
+              : () => widget.onChanged!((widget.db + 1).clamp(-12, 12)),
+          onDecrease: widget.onChanged == null
+              ? null
+              : () => widget.onChanged!((widget.db - 1).clamp(-12, 12)),
+          child: IgnorePointer(
+            ignoring: widget.onChanged == null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: (d) {
+                setState(() => _drag = true);
+                _apply(d.globalPosition);
+              },
+              onVerticalDragUpdate: (d) => _apply(d.globalPosition),
+              onVerticalDragEnd: (_) => setState(() => _drag = false),
+              onVerticalDragCancel: () => setState(() => _drag = false),
+              onTapDown: (d) => _apply(d.globalPosition),
+              child: Container(
+                key: _key,
+                width: 25,
+                height: _h,
+                decoration: BoxDecoration(
+                  color: ext.surfaceVariant,
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                AnimatedPositioned(
-                  duration: dur,
-                  curve: Curves.easeOutCubic,
-                  left: 3,
-                  bottom: fillH - 7,
-                  child: Container(
-                    width: 19,
-                    height: 13,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(7),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: AnimatedContainer(
+                        duration: dur,
+                        curve: Curves.easeOutCubic,
+                        height: fillH,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [ext.accent, ext.accentSecondary],
+                          ),
+                          borderRadius: BorderRadius.circular(9),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                    AnimatedPositioned(
+                      duration: dur,
+                      curve: Curves.easeOutCubic,
+                      left: 3,
+                      bottom: fillH - 7,
+                      child: Container(
+                        width: 19,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(7),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
         const SizedBox(height: 7),
-        Text(widget.freq, style: TextStyle(fontSize: 9.5, color: ext.textSecondary)),
+        Text(
+          widget.freq,
+          style: TextStyle(fontSize: 9.5, color: ext.textSecondary),
+        ),
       ],
     );
   }
@@ -465,7 +575,7 @@ class _DspRow extends StatelessWidget {
   final String title;
   final String desc;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -560,10 +670,7 @@ class _EntryRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (badge != null) ...[
-                        const SizedBox(width: 6),
-                        badge!,
-                      ],
+                      if (badge != null) ...[const SizedBox(width: 6), badge!],
                     ],
                   ),
                   const SizedBox(height: 3),

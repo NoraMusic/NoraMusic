@@ -8,6 +8,7 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/music_platform_registry.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
@@ -20,6 +21,15 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
   const MusicCatalogRepositoryImpl({required this.registry});
 
   final MusicPlatformRegistry registry;
+
+  @override
+  Future<List<PlaylistCategory>> playlistCategories(
+    SourceCode source, {
+    required RequestScope scope,
+  }) => _strategyFor(
+    source,
+    CatalogOperation.recommendedPlaylists,
+  ).playlistCategories(scope: scope);
 
   @override
   CatalogCapabilities capabilities(SourceCode source) =>

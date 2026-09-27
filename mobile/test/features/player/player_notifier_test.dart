@@ -14,6 +14,8 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/library/application/listening_history.dart';
+import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
@@ -85,9 +87,11 @@ void main() {
   late List<String> logs;
   late PlayerLyricsLoader lyricsLoader;
   late PlayerCommentsLoader commentsLoader;
+  var listeningElapsed = Duration.zero;
   final track = fakeTrack(remoteSongId: '123');
 
   setUp(() {
+    listeningElapsed = Duration.zero;
     lyricsLoader = (_, _) async => null;
     commentsLoader = (_, _, _) async => null;
     logs = [];
@@ -98,6 +102,8 @@ void main() {
     );
     container = ProviderContainer(
       overrides: [
+        catalogTrackCoverProvider.overrideWith((ref, track) async => null),
+        listeningElapsedProvider.overrideWithValue(() => listeningElapsed),
         audioPlaybackServiceProvider.overrideWithValue(playback),
         appLoggerProvider.overrideWithValue(logger),
         playerLyricsLoaderProvider.overrideWith(
@@ -142,6 +148,52 @@ void main() {
     expect(logs.single, contains('playback.noActiveSource'));
     expect(logger.debugEntries.value.single, contains('SourceException'));
     expect(logs.join(), isNot(contains('private script details')));
+    expect(container.read(playerProvider).recentTracks, isEmpty);
+    expect(container.read(listeningHistoryProvider), isEmpty);
+  });
+
+  testWidgets('audio-ready time counts but seek, buffering and pause do not', (
+    tester,
+  ) async {
+    await notifier.playCatalogTrack(track);
+    await tester.pump(const Duration(seconds: 5));
+    listeningElapsed = const Duration(seconds: 5);
+    playback.emit(
+      PlaybackState(
+        processingState: AudioProcessingState.buffering,
+        playing: true,
+        updatePosition: const Duration(minutes: 4),
+      ),
+    );
+    await tester.pump();
+    final before = container.read(listeningHistoryProvider);
+    final milliseconds = before.fold<int>(
+      0,
+      (sum, entry) => sum + entry.milliseconds,
+    );
+    await tester.pump(const Duration(minutes: 5));
+    expect(
+      container
+          .read(listeningHistoryProvider)
+          .fold<int>(0, (sum, entry) => sum + entry.milliseconds),
+      milliseconds,
+    );
+    expect(milliseconds, 5000);
+    expect(container.read(playerProvider).recentTracks.single.key, track.key);
+    playback.emit(
+      PlaybackState(
+        processingState: AudioProcessingState.ready,
+        playing: false,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 5));
+    expect(
+      container
+          .read(listeningHistoryProvider)
+          .fold<int>(0, (sum, entry) => sum + entry.milliseconds),
+      milliseconds,
+    );
   });
 
   test(

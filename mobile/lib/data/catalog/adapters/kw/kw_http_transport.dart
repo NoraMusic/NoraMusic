@@ -23,6 +23,7 @@ final class KwHttpTransport implements KwCatalogTransport {
   static const hosts = {
     'search.kuwo.cn',
     'wapi.kuwo.cn',
+    'mobileinterfaces.kuwo.cn',
     'nplserver.kuwo.cn',
     'www.kuwo.cn',
     'qukudata.kuwo.cn',

@@ -52,12 +52,14 @@ final class TrackResolver {
     required ActiveSourceRuntime runtime,
     MonotonicClock? clock,
     ResolvedUrlCache? cache,
+    Future<void> Function()? ensureStarted,
   }) {
     final monotonic = clock ?? StopwatchMonotonicClock();
     return TrackResolver._(
       runtime: runtime,
       clock: monotonic,
       cache: cache ?? ResolvedUrlCache(clock: monotonic),
+      ensureStarted: ensureStarted,
     );
   }
 
@@ -65,11 +67,13 @@ final class TrackResolver {
     required this.runtime,
     required this.clock,
     required this.cache,
+    this.ensureStarted,
   });
 
   final ActiveSourceRuntime runtime;
   final MonotonicClock clock;
   final ResolvedUrlCache cache;
+  final Future<void> Function()? ensureStarted;
 
   /// AudioQuality -> LX 音质字符串。保留平台原始含义，不臆造档位。
   static const Map<AudioQuality, String> qualityStrings = {
@@ -107,6 +111,7 @@ final class TrackResolver {
     Track track, {
     AudioQuality? preferred,
   }) async {
+    await ensureStarted?.call();
     final active = runtime.active;
     if (!active.isReady) {
       throw SourceException(active.noActiveSourceError());
@@ -190,7 +195,7 @@ final class TrackResolver {
     );
   }
 
-  /// 音质选择：偏好 + 曲目提示与脚本声明求交集，取交集中最高档。
+  /// 显式偏好严格匹配脚本能力，不静默升级或降级。
   ///
   /// 没有任何偏好或提示时，退回脚本声明中的最高档；有提示但交集为空返回
   /// null，由调用方报 [ErrorCodes.sourceQualityUnsupported] 或请用户降质。
@@ -200,7 +205,11 @@ final class TrackResolver {
     AudioQuality? preferred,
   }) {
     if (declared.isEmpty) return null;
-    final wanted = <AudioQuality>[?preferred, ...hints];
+    if (preferred != null) {
+      final quality = qualityStrings[preferred];
+      return declared.contains(quality) ? quality : null;
+    }
+    final wanted = hints;
     final candidates = wanted
         .map((q) => qualityStrings[q])
         .whereType<String>()

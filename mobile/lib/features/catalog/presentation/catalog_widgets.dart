@@ -17,8 +17,9 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
-import 'package:noramusic/infrastructure/network/pigeon_request_scheduler.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 import 'package:noramusic/routing/route_ids.dart';
 
 const catalogSources = [
@@ -29,13 +30,13 @@ const catalogSources = [
   ('mg', '咪咕'),
 ];
 
-ImageProvider catalogCover(Uri url, SourceCode? source) => source?.value == 'wy'
-    ? CatalogNetworkImage(
-        uri: url,
-        platform: 'wy',
-        scheduler: PigeonRequestScheduler(),
-      )
-    : NetworkImage('$url');
+ImageProvider catalogCover(WidgetRef ref, Uri url, SourceCode? source) =>
+    CatalogNetworkImage(
+      uri: url,
+      platform: source?.value ?? 'public-image',
+      scheduler: ref.read(platformRequestSchedulerProvider),
+      cache: ref.read(platformCacheRepositoryProvider),
+    );
 
 class CatalogFeedBody extends ConsumerWidget {
   const CatalogFeedBody({
@@ -78,6 +79,7 @@ class CatalogFeedBody extends ConsumerWidget {
             playlist: playlist,
             source: query.source,
             tracks: state.tracks,
+            total: state.pageInfo?.total,
           ),
         if (state.stale)
           const Padding(
@@ -107,7 +109,9 @@ class CatalogFeedBody extends ConsumerWidget {
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 12,
                   mainAxisExtent:
-                      width + 20 + MediaQuery.textScalerOf(context).scale(64),
+                      width * 0.75 +
+                      23 +
+                      MediaQuery.textScalerOf(context).scale(64),
                 ),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) =>
@@ -141,12 +145,67 @@ class CatalogFeedBody extends ConsumerWidget {
   }
 }
 
-class _CatalogChartTile extends StatelessWidget {
+class CatalogChartsSliver extends ConsumerWidget {
+  const CatalogChartsSliver({
+    super.key,
+    required this.query,
+    this.limit,
+    this.showPagination = false,
+  });
+  final CatalogFeedQuery query;
+  final int? limit;
+  final bool showPagination;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(catalogFeedProvider(query));
+    final controller = ref.read(catalogFeedProvider(query).notifier);
+    if (!state.hasContent) {
+      return SliverToBoxAdapter(child: CatalogFeedBody(query: query));
+    }
+    final charts = limit == null
+        ? state.playlists
+        : state.playlists.take(limit!).toList();
+    return SliverList.builder(
+      itemCount: charts.length * 2 + 1,
+      itemBuilder: (context, index) {
+        if (index < charts.length * 2) {
+          final chart = charts[index ~/ 2];
+          return index.isEven ? _CatalogChartTile(chart) : _ChartPreview(chart);
+        }
+        return Column(
+          children: [
+            if (state.stale) const Text('当前显示缓存榜单'),
+            for (final warning in state.warnings) Text(warning.message),
+            if (state.error case final error?)
+              ErrorState(
+                title: '加载失败',
+                description: error.message,
+                actionLabel: error.retryable ? '重试' : null,
+                onAction: error.retryable ? controller.retry : null,
+              ),
+            if (state.loading)
+              const LoadingState(height: 90)
+            else if (showPagination &&
+                state.pageInfo?.hasMore == true &&
+                state.error == null)
+              OutlinedButton(
+                onPressed: controller.loadMore,
+                child: const Text('加载更多'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CatalogChartTile extends ConsumerWidget {
   const _CatalogChartTile(this.chart);
   final Playlist chart;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -169,7 +228,7 @@ class _CatalogChartTile extends StatelessWidget {
                   size: 76,
                   image: chart.coverUrl == null
                       ? null
-                      : catalogCover(chart.coverUrl!, chart.sourceCode),
+                      : catalogCover(ref, chart.coverUrl!, chart.sourceCode),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -215,7 +274,8 @@ class _ChartPreview extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: result.when(
-        loading: () => const LoadingState(height: 56, label: '加载榜单歌曲'),
+        skipError: true,
+        loading: () => const LoadingState(height: 228, label: '加载榜单歌曲'),
         error: (error, _) {
           final failure = catalogError(error);
           return Row(
@@ -234,6 +294,17 @@ class _ChartPreview extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (page.stale) const Text('当前显示缓存榜单'),
+            if (result.hasError)
+              Row(
+                children: [
+                  const Expanded(child: Text('刷新失败，保留缓存榜单')),
+                  IconButton(
+                    tooltip: '重试榜单歌曲',
+                    onPressed: () => ref.invalidate(provider),
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
+              ),
             for (var i = 0; i < page.items.length && i < 3; i++)
               CatalogTrackRow(track: page.items[i], rank: i + 1),
             if (page.items.isEmpty) const Text('此榜单暂无歌曲'),
@@ -250,11 +321,13 @@ class _PlaylistHero extends ConsumerWidget {
     required this.playlist,
     required this.source,
     required this.tracks,
+    required this.total,
   });
 
   final Playlist playlist;
   final String source;
   final List<Track> tracks;
+  final int? total;
 
   String get _collectionId =>
       'catalog-playlist:${playlist.sourceCode?.value ?? source}:${playlist.id}';
@@ -264,9 +337,11 @@ class _PlaylistHero extends ConsumerWidget {
     final ext = NoraThemeExtension.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sourceName = SourceChip.nameOf(source);
-    final faved = ref.watch(
-      playerProvider.select((s) => s.savedCollections.contains(_collectionId)),
-    );
+    ref.watch(libraryProvider);
+    final library = ref.read(libraryProvider.notifier);
+    final busy = library.collecting(_collectionId);
+    final saving = library.savingCollection(_collectionId);
+    final faved = library.byId(_collectionId) != null && !saving;
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: [
@@ -307,7 +382,7 @@ class _PlaylistHero extends ConsumerWidget {
                       opacity: isDark ? 0.55 : 0.22,
                       child: ImageFiltered(
                         imageFilter: ImageFilter.blur(sigmaX: 46, sigmaY: 46),
-                        child: _heroBg(),
+                        child: _heroBg(ref),
                       ),
                     ),
                   ),
@@ -335,10 +410,14 @@ class _PlaylistHero extends ConsumerWidget {
                   ),
                   child: CoverImage(
                     semanticLabel: '${playlist.title} 封面',
-                    size: 118,
+                    size: 132,
                     image: playlist.coverUrl == null
                         ? null
-                        : catalogCover(playlist.coverUrl!, playlist.sourceCode),
+                        : catalogCover(
+                            ref,
+                            playlist.coverUrl!,
+                            playlist.sourceCode,
+                          ),
                     gradientColors: playlist.coverUrl == null
                         ? const [Color(0xFF334155), Color(0xFF38BDF8)]
                         : null,
@@ -408,7 +487,9 @@ class _PlaylistHero extends ConsumerWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            '${tracks.length} 首',
+                            total == null
+                                ? '已加载 ${tracks.length} 首'
+                                : '已加载 ${tracks.length} 首，共 $total 首',
                             style: TextStyle(
                               fontSize: 11,
                               color: ext.textSecondary,
@@ -487,12 +568,16 @@ class _PlaylistHero extends ConsumerWidget {
                               color: Colors.white,
                             ),
                             const SizedBox(width: 7),
-                            Text(
-                              '播放全部 (${tracks.length})',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
+                            Flexible(
+                              child: Text(
+                                '播放全部 (${tracks.length})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ],
@@ -503,16 +588,31 @@ class _PlaylistHero extends ConsumerWidget {
                 ),
                 const SizedBox(width: 10),
                 _HeroActionButton(
-                  icon: faved ? Icons.favorite : Icons.favorite_border,
+                  icon: busy
+                      ? Icons.close
+                      : faved
+                      ? Icons.favorite
+                      : Icons.favorite_border,
                   color: faved ? NoraColors.favPink : ext.textPrimary,
-                  tooltip: faved ? '取消收藏' : '收藏',
+                  tooltip: saving
+                      ? '正在保存'
+                      : busy
+                      ? '取消收藏任务'
+                      : faved
+                      ? '取消收藏'
+                      : '收藏',
                   onTap: () {
-                    ref
-                        .read(playerProvider.notifier)
-                        .toggleCollection(_collectionId);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(faved ? '已取消收藏' : '已收藏')),
-                    );
+                    if (saving) return;
+                    if (busy) {
+                      library.cancelCollection(_collectionId);
+                    } else if (faved) {
+                      library.removePlaylist(_collectionId);
+                    } else {
+                      library.collectPlaylist(
+                        playlist,
+                        playlist.sourceCode?.value ?? source,
+                      );
+                    }
                   },
                 ),
                 const SizedBox(width: 10),
@@ -530,17 +630,38 @@ class _PlaylistHero extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 14),
+            if (busy)
+              Text(
+                saving
+                    ? '正在保存歌单…'
+                    : '正在收藏，已读取 ${library.collectionProgress(_collectionId)} 首',
+              ),
+            if (library.collectionError(_collectionId) case final String error)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(error, style: TextStyle(color: ext.error)),
+                  ),
+                  TextButton(
+                    onPressed: () => library.collectPlaylist(
+                      playlist,
+                      playlist.sourceCode?.value ?? source,
+                    ),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
           ],
         ),
       ],
     );
   }
 
-  Widget _heroBg() {
+  Widget _heroBg(WidgetRef ref) {
     final coverUrl = playlist.coverUrl;
     if (coverUrl != null) {
       return Image(
-        image: catalogCover(coverUrl, playlist.sourceCode),
+        image: catalogCover(ref, coverUrl, playlist.sourceCode),
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => _gradBg(),
       );
@@ -638,38 +759,104 @@ class _PlaylistTile extends StatelessWidget {
   final Playlist playlist;
   @override
   Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
     final source = playlist.sourceCode!.value;
-    return InkWell(
-      onTap: () => context.push(
-        RouteIds.playlist('$source:${Uri.encodeComponent(playlist.id)}'),
+    return Container(
+      decoration: BoxDecoration(
+        color: ext.surface,
+        borderRadius: NoraRadii.medium,
+        boxShadow: NoraColors.cardShadow,
       ),
-      borderRadius: NoraRadii.small,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: CoverImage(
-              semanticLabel: '${playlist.title} 封面',
-              size: double.infinity,
-              image: playlist.coverUrl == null
-                  ? null
-                  : catalogCover(playlist.coverUrl!, playlist.sourceCode),
+      child: ClipRRect(
+        borderRadius: NoraRadii.medium,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => context.push(
+              RouteIds.playlist('$source:${Uri.encodeComponent(playlist.id)}'),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: _TileCover(playlist: playlist),
+                    ),
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.play_arrow,
+                          size: 17,
+                          color: Color(0xFF1A2230),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        playlist.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      _HeroTag(SourceChip.nameOf(source)),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            playlist.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            SourceChip.nameOf(source),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TileCover extends ConsumerWidget {
+  const _TileCover({required this.playlist});
+
+  final Playlist playlist;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
+    final coverUrl = playlist.coverUrl;
+    final placeholder = ColoredBox(
+      color: ext.surfaceVariant,
+      child: Center(
+        child: Icon(Icons.music_note, color: ext.textSecondary, size: 32),
+      ),
+    );
+    return Semantics(
+      label: '${playlist.title} 封面',
+      image: true,
+      child: ExcludeSemantics(
+        child: coverUrl == null
+            ? placeholder
+            : Image(
+                image: catalogCover(ref, coverUrl, playlist.sourceCode),
+                fit: BoxFit.cover,
+                frameBuilder: (context, child, frame, loadedSynchronously) =>
+                    frame != null || loadedSynchronously ? child : placeholder,
+                errorBuilder: (context, error, stack) => placeholder,
+              ),
       ),
     );
   }
@@ -692,9 +879,12 @@ class CatalogTrackRow extends ConsumerWidget {
       ].join(' · '),
       source: track.key.sourceCode.value,
       rank: rank,
+      coverSize: 52,
+      coverRadius: 12,
+      verticalPadding: NoraSpacing.s12,
       cover: coverUrl == null
           ? null
-          : catalogCover(coverUrl, track.key.sourceCode),
+          : catalogCover(ref, coverUrl, track.key.sourceCode),
       onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
       onMore: () => showCatalogTrackActions(context, track),
     );

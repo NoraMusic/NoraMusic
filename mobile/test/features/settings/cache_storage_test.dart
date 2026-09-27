@@ -1,0 +1,73 @@
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
+import 'package:noramusic/features/settings/application/cache_storage.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
+import 'package:noramusic/infrastructure/persistence/app_database.dart';
+import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'storage actions persist limits and clear only ordinary cache',
+    () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final container = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+      );
+      final sub = container.listen(cacheMaintenanceProvider, (_, _) {});
+      try {
+        await db.customStatement('''
+        INSERT INTO source_records (id, display_name, script_version, script_sha256,
+          script_file_name, import_type, imported_at, runtime_status)
+        VALUES ('source', 'fixture', '1', 'hash', 'fixture.js', 'localFile', 1, 'imported')
+      ''');
+        final controller = container.read(cacheMaintenanceProvider.notifier);
+        await controller.setLimit('512MB');
+        expect(container.read(cacheMaintenanceProvider).hasError, isFalse);
+        expect(
+          (await container.read(catalogCacheStoreProvider).usage()).maxBytes,
+          cacheLimits['512MB'],
+        );
+        final scope = RequestScope(
+          requestId: 'seed',
+          generation: 0,
+          cancellation: CancellationSignal(),
+          deadline: DateTime.now().toUtc().add(const Duration(seconds: 10)),
+        );
+        await container
+            .read(platformCacheRepositoryProvider)
+            .get(
+              CacheIdentity(
+                platform: 'kw',
+                adapterVersion: '1',
+                resourceType: 'json',
+                parameters: {},
+              ),
+              scope: scope,
+              validate: (_) {},
+              load: (_, _) async =>
+                  CacheResponse(status: 200, headers: {}, body: '{}'),
+            );
+        expect(
+          (await container.read(catalogCacheStoreProvider).usage()).usedBytes,
+          greaterThan(0),
+        );
+        await controller.clear();
+        expect(container.read(cacheMaintenanceProvider).hasError, isFalse);
+        expect(
+          (await container.read(catalogCacheStoreProvider).usage()).usedBytes,
+          0,
+        );
+        expect((await db.select(db.sourceRecords).get()).single.id, 'source');
+      } finally {
+        sub.close();
+        container.dispose();
+        await db.close();
+      }
+    },
+  );
+}

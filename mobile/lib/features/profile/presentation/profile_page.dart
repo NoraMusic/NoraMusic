@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
@@ -23,14 +24,7 @@ class ProfilePage extends ConsumerWidget {
     final state = ref.watch(profileProvider);
     return Scaffold(
       key: const ValueKey('route-profile'),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: NoraThemeExtension.of(context).backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: switch (state) {
             PageLoading() => const Center(child: CircularProgressIndicator()),

@@ -52,6 +52,7 @@ flutter {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    implementation("net.jthink:jaudiotagger:3.0.1")
     // LX 脚本运行时：QuickJS 绑定（锁定 3.2.3，含 arm64-v8a/armeabi-v7a/x86/x86_64）。
     implementation("wang.harlon.quickjs:wrapper-android:3.2.3")
     // Pigeon 生成的 FlutterApi 使用 suspend 函数，需要协程运行时。

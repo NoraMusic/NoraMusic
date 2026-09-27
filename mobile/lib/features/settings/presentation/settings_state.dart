@@ -13,12 +13,6 @@ class AppSettings {
     this.defaultPlatform = 'agg',
     this.cacheLimitLabel = '1GB',
     this.autoCache = true,
-    this.metaBasic = true,
-    this.metaCover = true,
-    this.metaLyrics = true,
-    this.separateLrc = false,
-    this.lyricFormat = '逐字歌词',
-    this.downloadNamePattern = '%t - %s',
   });
 
   /// 环境氛围动效。
@@ -52,24 +46,6 @@ class AppSettings {
   /// 自动缓存播放过的歌曲。
   final bool autoCache;
 
-  /// 元数据策略:基础信息。
-  final bool metaBasic;
-
-  /// 元数据策略:封面。
-  final bool metaCover;
-
-  /// 元数据策略:歌词。
-  final bool metaLyrics;
-
-  /// 歌词单独保存为 .lrc 文件。
-  final bool separateLrc;
-
-  /// 歌词格式偏好(如「逐字歌词」「逐行歌词」)。
-  final String lyricFormat;
-
-  /// 下载文件命名模板,%t=标题 %s=歌手。
-  final String downloadNamePattern;
-
   AppSettings copyWith({
     bool? ambientEffects,
     double? fontScale,
@@ -81,12 +57,6 @@ class AppSettings {
     String? defaultPlatform,
     String? cacheLimitLabel,
     bool? autoCache,
-    bool? metaBasic,
-    bool? metaCover,
-    bool? metaLyrics,
-    bool? separateLrc,
-    String? lyricFormat,
-    String? downloadNamePattern,
   }) => AppSettings(
     ambientEffects: ambientEffects ?? this.ambientEffects,
     fontScale: fontScale ?? this.fontScale,
@@ -100,12 +70,6 @@ class AppSettings {
     defaultPlatform: defaultPlatform ?? this.defaultPlatform,
     cacheLimitLabel: cacheLimitLabel ?? this.cacheLimitLabel,
     autoCache: autoCache ?? this.autoCache,
-    metaBasic: metaBasic ?? this.metaBasic,
-    metaCover: metaCover ?? this.metaCover,
-    metaLyrics: metaLyrics ?? this.metaLyrics,
-    separateLrc: separateLrc ?? this.separateLrc,
-    lyricFormat: lyricFormat ?? this.lyricFormat,
-    downloadNamePattern: downloadNamePattern ?? this.downloadNamePattern,
   );
 }
 
@@ -130,13 +94,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setCacheLimitLabel(String v) =>
       state = state.copyWith(cacheLimitLabel: v);
   void setAutoCache(bool v) => state = state.copyWith(autoCache: v);
-  void setMetaBasic(bool v) => state = state.copyWith(metaBasic: v);
-  void setMetaCover(bool v) => state = state.copyWith(metaCover: v);
-  void setMetaLyrics(bool v) => state = state.copyWith(metaLyrics: v);
-  void setSeparateLrc(bool v) => state = state.copyWith(separateLrc: v);
-  void setLyricFormat(String v) => state = state.copyWith(lyricFormat: v);
-  void setDownloadNamePattern(String v) =>
-      state = state.copyWith(downloadNamePattern: v);
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(

@@ -76,14 +76,14 @@ const settingsSearchIndex = <SettingsSearchItem>[
     title: '存储与缓存',
     group: '下载与存储',
     route: '/settings/storage',
-    keywords: '下载 存储 缓存 清理',
+    keywords: '存储 缓存 清理',
     icon: Icons.download_rounded,
   ),
   SettingsSearchItem(
     title: '下载管理',
     group: '音乐库',
     route: '/library/downloads',
-    keywords: '下载管理 任务',
+    keywords: '下载 下载管理 任务 文件名格式 标签写入 歌词文件',
     icon: Icons.download_for_offline_outlined,
   ),
   SettingsSearchItem(
@@ -291,10 +291,7 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
           if (results.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 40),
-              child: EmptyState(
-                title: '没有匹配的设置项',
-                description: '换个关键词试试',
-              ),
+              child: EmptyState(title: '没有匹配的设置项', description: '换个关键词试试'),
             )
           else
             for (final item in results) _ResultRow(item),

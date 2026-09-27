@@ -32,6 +32,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     required this.importer,
     this.onlineSource,
     required this.fileStore,
+    this.loadSelection,
+    this.saveSelection,
     this.handshakeParser = const SourceHandshakeParser(),
     MonotonicClock? clock,
   }) : clock = clock ?? StopwatchMonotonicClock(),
@@ -43,6 +45,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   final SourceImporter importer;
   final OnlineScriptSource? onlineSource;
   final ScriptFileStore fileStore;
+  final Future<Map<String, dynamic>?> Function()? loadSelection;
+  final Future<void> Function(Map<String, dynamic>)? saveSelection;
   final SourceHandshakeParser handshakeParser;
   final MonotonicClock clock;
   final RuntimeRequestRegistry registry;
@@ -53,6 +57,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   bool _disposed = false;
   CancellationSignal? _onlineCancellation;
   int _requestSeq = 0;
+  Future<void>? _starting;
 
   SourceManagerState get state => _state;
 
@@ -69,9 +74,59 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   }
 
   /// 订阅原生事件并开始首次加载。幂等：重复调用不会重复订阅。
-  Future<void> start() async {
+  Future<void> start() => _starting ??= _start();
+
+  Future<void> _start() async {
+    if (_disposed) return;
     _events ??= gateway.events.listen(_onRuntimeEvent);
-    await refresh();
+    _emit(_state.copyWith(loading: true));
+    try {
+      final saved = await loadSelection?.call().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      final oldRecords = await recordStore.loadAll().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      // Migrate only a previously successful selection, never the first import.
+      final previous = oldRecords.where((r) => r.activatedAt != null).toList()
+        ..sort((a, b) => b.activatedAt!.compareTo(a.activatedAt!));
+      final selectedId = saved == null
+          ? previous.firstOrNull?.id.value
+          : saved['id'] as String?;
+      if (saved == null && previous.isNotEmpty) {
+        await saveSelection?.call({
+          'id': previous.first.id.value,
+          'sha': previous.first.scriptSha256,
+        });
+      }
+      await recordStore.demoteStaleReady().timeout(const Duration(seconds: 10));
+      if (_disposed) return;
+      final records = await recordStore.loadAll().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      _emit(_state.copyWith(records: records, loading: false));
+      if (_state.active.phase != ActiveSourcePhase.idle) return;
+      final selected = records
+          .where(
+            (r) =>
+                r.id.value == selectedId &&
+                (saved == null || r.scriptSha256 == saved['sha']),
+          )
+          .firstOrNull;
+      if (selected != null) await activate(selected);
+    } catch (error) {
+      if (!_disposed) {
+        _emit(
+          _state.copyWith(
+            loading: false,
+            importError: _toAppError(error, '音源恢复失败，请重试'),
+          ),
+        );
+      }
+    }
   }
 
   void dispose() {
@@ -83,11 +138,10 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     gate.reset();
   }
 
-  /// 重新读取记录列表。启动时先把上一进程遗留的 `ready` 降级。
+  /// 重新读取记录列表，不清除当前进程已经握手成功的 ready 投影。
   Future<void> refresh() async {
     _emit(_state.copyWith(loading: true, clearImportError: true));
     try {
-      await recordStore.demoteStaleReady();
       final records = await recordStore.loadAll();
       _emit(_state.copyWith(records: records, loading: false));
     } catch (_) {
@@ -233,6 +287,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     try {
       final isActive = _state.active.scriptId == record.id;
       if (isActive) {
+        await saveSelection?.call({'id': null});
         await _disposeRuntime(DisposeReason.scriptRemoved);
         _emit(_state.copyWith(active: _state.active.deactivate()));
       }
@@ -251,7 +306,9 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
 
   /// 激活一个已导入脚本：加载并握手，成功后把 `ready` 投影写回数据库。
   Future<void> activate(SourceRecord record) async {
-    if (_state.busy || _state.isTransitioning) return;
+    if (_disposed || _state.loading || _state.busy || _state.isTransitioning) {
+      return;
+    }
     final pending = _state.active.phase == ActiveSourcePhase.ready
         ? _state.active.beginSwitch(
             scriptId: record.id,
@@ -294,6 +351,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     if (_state.busy || _state.active.phase == ActiveSourcePhase.idle) return;
     _emit(_state.copyWith(busy: true));
     try {
+      await saveSelection?.call({'id': null});
       await _disposeRuntime(DisposeReason.userDeactivated);
       final generation = _state.active.runtimeGeneration;
       registry.invalidateGeneration(generation);
@@ -312,14 +370,17 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     final generation = pending.runtimeGeneration;
     try {
       final fileRef = await fileStore.absolutePath(record.scriptFileName);
-      final sources = await gateway.loadScript(
-        LoadScriptCommand(
-          runtimeGeneration: generation,
-          scriptId: record.id,
-          scriptSha256: record.scriptSha256,
-          scriptFileReference: fileRef,
-        ),
-      );
+      if (!_acceptsGeneration(pending)) return;
+      final sources = await gateway
+          .loadScript(
+            LoadScriptCommand(
+              runtimeGeneration: generation,
+              scriptId: record.id,
+              scriptSha256: record.scriptSha256,
+              scriptFileReference: fileRef,
+            ),
+          )
+          .timeout(const Duration(seconds: 20));
       // 迟到的旧代次结果不得覆盖新状态。
       if (!_acceptsGeneration(pending)) {
         return;
@@ -345,6 +406,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         ),
       );
       await _persistReady(record, ready, readyAt);
+      if (_acceptsGeneration(pending)) {
+        await saveSelection?.call({
+          'id': record.id.value,
+          'sha': record.scriptSha256,
+        });
+      }
     } on SourceException catch (e) {
       if (_acceptsGeneration(pending)) {
         await _failActivation(pending, e.error, record);
@@ -433,7 +500,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
 
   // ---- 解析 musicUrl（05c 的 TrackResolver 建立在此之上）----
 
-  /// 解析一首歌的可播放 URL。带代次登记、并发闸门与预算兜底；
+  /// 解析一首歌的可播放 URL。带代次登记、取消与预算兜底；
   /// 平台或音质不被激活源支持时立即失败，不发起跨进程请求。
   @override
   Future<ResolvedUrlEnvelope> resolveMusicUrl({
@@ -441,6 +508,10 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     required String quality,
     required Map<String, Object?> musicInfo,
   }) async {
+    await start();
+    if (_disposed) {
+      throw SourceException(_state.active.noActiveSourceError());
+    }
     final active = _state.active;
     if (!active.isReady) {
       throw SourceException(active.noActiveSourceError());
@@ -460,16 +531,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     final generation = active.runtimeGeneration;
     final requestId = 'host-${++_requestSeq}';
 
-    if (!gate.tryAcquireResolution(requestId)) {
-      throw const SourceException(
-        AppError(
-          code: ErrorCodes.rateLimited,
-          message: '解析并发已满，请稍后重试',
-          kind: AppErrorKind.network,
-          retryable: true,
-        ),
-      );
-    }
+    gate.tryAcquireResolution(requestId);
     registry.register(
       RuntimeRequestToken(
         requestId: requestId,

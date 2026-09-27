@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,13 +8,27 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/features/library/application/collect_playlist.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
+import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/features/library/application/download_metadata.dart';
+import 'package:noramusic/features/library/presentation/download_rules_panel.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/listening_history.dart';
+import 'package:noramusic/features/library/application/playlist_import.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -22,13 +37,36 @@ final class LibraryPlaylist {
     required this.id,
     required this.title,
     this.tracks = const [],
+    this.coverUrl,
+    this.origins = const {PlaylistOrigin.local},
+    this.platform,
   });
   final String id;
   final String title;
   final List<Track> tracks;
+  final Uri? coverUrl;
+  final Set<PlaylistOrigin> origins;
+  final String? platform;
 
-  LibraryPlaylist copyWith({List<Track>? tracks}) =>
-      LibraryPlaylist(id: id, title: title, tracks: tracks ?? this.tracks);
+  String get originLabel => [
+    if (platform != null) SourceChip.nameOf(platform!),
+    if (origins.contains(PlaylistOrigin.collected)) '发现收藏',
+    if (origins.contains(PlaylistOrigin.imported)) '平台导入',
+    if (origins.contains(PlaylistOrigin.local)) '本地创建',
+    if (origins.contains(PlaylistOrigin.legacyPlatform)) '收藏/导入（旧记录）',
+  ].join(' · ');
+
+  LibraryPlaylist copyWith({
+    List<Track>? tracks,
+    Set<PlaylistOrigin>? origins,
+  }) => LibraryPlaylist(
+    id: id,
+    title: title,
+    tracks: tracks ?? this.tracks,
+    coverUrl: coverUrl,
+    origins: origins ?? this.origins,
+    platform: platform,
+  );
 }
 
 enum DownloadTaskStatus {
@@ -47,6 +85,10 @@ final class DownloadTask {
     this.status = DownloadTaskStatus.queued,
     this.message = '等待下载',
     this.path,
+    this.rules = const DownloadRules(),
+    this.createdAt,
+    this.metadataStatus = 'idle',
+    this.metadataMessage = '',
   });
 
   final String id;
@@ -54,17 +96,27 @@ final class DownloadTask {
   final DownloadTaskStatus status;
   final String message;
   final String? path;
+  final DownloadRules rules;
+  final DateTime? createdAt;
+  final String metadataStatus;
+  final String metadataMessage;
 
   DownloadTask copyWith({
     DownloadTaskStatus? status,
     String? message,
     String? path,
+    String? metadataStatus,
+    String? metadataMessage,
   }) => DownloadTask(
     id: id,
     track: track,
     status: status ?? this.status,
     message: message ?? this.message,
     path: path ?? this.path,
+    rules: rules,
+    createdAt: createdAt,
+    metadataStatus: metadataStatus ?? this.metadataStatus,
+    metadataMessage: metadataMessage ?? this.metadataMessage,
   );
 }
 
@@ -76,16 +128,235 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         call.cancel();
       }
       _downloadCalls.clear();
+      for (final call in _metadataCalls.values) {
+        call.cancel();
+      }
+      _metadataCalls.clear();
+      for (final cancellation in _collections.values) {
+        cancellation.cancel();
+      }
+      _collections.clear();
     });
+    _restore();
     return const PageContent(null);
   }
 
   final _playlists = <LibraryPlaylist>[];
   final _downloads = <DownloadTask>[];
   final _downloadCalls = <String, ServiceCall>{};
+  final _metadataCalls = <String, ServiceCall>{};
+  final _collections = <String, CancellationSignal>{};
+  final _collectionProgress = <String, int>{};
+  final _collectionErrors = <String, String>{};
+  final _savingCollections = <String>{};
+  bool collecting(String id) => _collections.containsKey(id);
+  bool savingCollection(String id) => _savingCollections.contains(id);
+  int collectionProgress(String id) => _collectionProgress[id] ?? 0;
+  String? collectionError(String id) => _collectionErrors[id];
+
+  void cancelCollection(String id) {
+    if (_savingCollections.contains(id)) return;
+    _collections.remove(id)?.cancel();
+    _collectionProgress.remove(id);
+    state = PageContent<void>(null);
+  }
+
+  Future<void> collectPlaylist(Playlist playlist, String source) async {
+    final id = collectedPlaylistId(source, playlist.id);
+    if (collecting(id) || byId(id) != null) return;
+    final cancellation = CancellationSignal();
+    _collections[id] = cancellation;
+    _collectionErrors.remove(id);
+    _collectionProgress[id] = 0;
+    state = PageContent<void>(null);
+    final scope = RequestScope(
+      requestId: 'collect-$id-${DateTime.now().microsecondsSinceEpoch}',
+      generation: 0,
+      cancellation: cancellation,
+      deadline: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+    );
+    bool current() =>
+        ref.mounted &&
+        _collections[id] == cancellation &&
+        !cancellation.isCancelled;
+    var inserted = false;
+    try {
+      final tracks = await collectPlaylistTracks(
+        ref.read(musicCatalogRepositoryProvider),
+        CatalogEntityKey(
+          source: SourceCode(source),
+          remoteId: playlist.id,
+          kind: CatalogEntityKind.playlist,
+        ),
+        scope,
+        onProgress: (count) {
+          if (!current()) return;
+          _collectionProgress[id] = count;
+          state = PageContent<void>(null);
+        },
+      );
+      if (!current() || byId(id) != null) return;
+      _savingCollections.add(id);
+      _playlists.add(
+        LibraryPlaylist(
+          id: id,
+          title: playlist.title,
+          tracks: tracks,
+          coverUrl: playlist.coverUrl,
+          origins: const {PlaylistOrigin.collected},
+          platform: source,
+        ),
+      );
+      inserted = true;
+      state = PageContent<void>(null);
+      await _persistence.write(LibraryPersistence.id, _document().toJson());
+    } catch (error) {
+      if (!current()) return;
+      if (inserted) {
+        _playlists.removeWhere((item) => item.id == id);
+        // Queue rollback after any timed-out write; preserve concurrent edits.
+        _persist();
+      }
+      _collectionErrors[id] = error is CatalogException
+          ? error.error.message
+          : '收藏失败，请重试';
+    } finally {
+      cancellation.cancel();
+      if (ref.mounted && _collections[id] == cancellation) {
+        _collections.remove(id);
+        _collectionProgress.remove(id);
+        _savingCollections.remove(id);
+        state = PageContent<void>(null);
+      }
+    }
+  }
+
+  late final LibraryPersistence _persistence = ref.read(
+    libraryPersistenceProvider,
+  );
   int downloadParallel = 2;
   List<LibraryPlaylist> get playlists => List.unmodifiable(_playlists);
   List<DownloadTask> get downloads => List.unmodifiable(_downloads);
+
+  void _restore() {
+    final document = _persistence.load();
+    _playlists
+      ..clear()
+      ..addAll(
+        document.playlists.map(
+          (item) => LibraryPlaylist(
+            id: item.id,
+            title: item.title,
+            tracks: item.tracks,
+            coverUrl: item.coverUrl,
+            origins: item.origins,
+            platform: item.platform,
+          ),
+        ),
+      );
+    _downloads
+      ..clear()
+      ..addAll(
+        document.downloads.map(
+          (item) => DownloadTask(
+            id: item.id,
+            track: item.track,
+            status: {'queued', 'resolving', 'downloading'}.contains(item.status)
+                ? DownloadTaskStatus.failed
+                : DownloadTaskStatus.values.byName(item.status),
+            message:
+                {'queued', 'resolving', 'downloading'}.contains(item.status)
+                ? '上次下载已中断，点击重试'
+                : item.message,
+            path: item.path,
+            rules: item.rules,
+            createdAt: item.createdAt,
+            metadataStatus: item.metadataStatus == 'writing'
+                ? 'pending'
+                : item.metadataStatus,
+            metadataMessage: item.metadataStatus == 'writing'
+                ? '上次标签处理已中断'
+                : item.metadataMessage,
+          ),
+        ),
+      );
+  }
+
+  void _persist() {
+    _persistence.save(_document());
+  }
+
+  LibraryDocument _document() => LibraryDocument(
+    playlists: [
+      for (final item in _playlists)
+        StoredPlaylist(
+          id: item.id,
+          title: item.title,
+          tracks: item.tracks,
+          coverUrl: item.coverUrl,
+          origins: item.origins,
+          platform: item.platform,
+        ),
+    ],
+    downloads: [
+      for (final item in _downloads)
+        StoredDownload(
+          id: item.id,
+          track: item.track,
+          status: item.status.name,
+          message: item.message,
+          path: item.path,
+          rules: item.rules,
+          createdAt: item.createdAt,
+          metadataStatus: item.metadataStatus,
+          metadataMessage: item.metadataMessage,
+        ),
+    ],
+  );
+
+  final _importWrites = <String, Future<void>>{};
+
+  Future<void> importPlaylist(ImportedPlaylist preview) {
+    if (collecting(preview.localId)) {
+      return Future.error(
+        StateError('Playlist collection is still in progress'),
+      );
+    }
+    return _importWrites.putIfAbsent(preview.localId, () async {
+      try {
+        if (!_playlists.any((item) => item.id == preview.localId)) {
+          _playlists.add(
+            LibraryPlaylist(
+              id: preview.localId,
+              title: preview.playlist.title,
+              tracks: preview.tracks,
+              coverUrl: preview.playlist.coverUrl,
+              origins: const {PlaylistOrigin.imported},
+              platform: preview.key.source.value,
+            ),
+          );
+          state = const PageContent<void>(null);
+        } else {
+          final index = _playlists.indexWhere(
+            (item) => item.id == preview.localId,
+          );
+          final existing = _playlists[index];
+          _playlists[index] = existing.copyWith(
+            origins: Set.unmodifiable({
+              ...existing.origins.where(
+                (origin) => origin != PlaylistOrigin.legacyPlatform,
+              ),
+              PlaylistOrigin.imported,
+            }),
+          );
+          state = PageContent<void>(null);
+        }
+        await _persistence.write(LibraryPersistence.id, _document().toJson());
+      } finally {
+        _importWrites.remove(preview.localId);
+      }
+    });
+  }
 
   bool createPlaylist(String title) {
     final value = title.trim();
@@ -99,12 +370,18 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       ),
     );
     state = PageContent<void>(null);
+    _persist();
     return true;
   }
 
   void removePlaylist(String id) {
+    if (_importWrites.containsKey(id)) return;
+    if (savingCollection(id)) return;
+    cancelCollection(id);
+    _collectionErrors.remove(id);
     _playlists.removeWhere((item) => item.id == id);
     state = PageContent<void>(null);
+    _persist();
   }
 
   bool addTrack(String playlistId, Track track) {
@@ -121,6 +398,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       ..clear()
       ..addAll(next);
     state = PageContent<void>(null);
+    _persist();
     return true;
   }
 
@@ -143,9 +421,12 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     final task = DownloadTask(
       id: 'download-${DateTime.now().microsecondsSinceEpoch}',
       track: track,
+      rules: ref.read(downloadRulesProvider).rules,
+      createdAt: DateTime.now(),
     );
     _downloads.add(task);
     state = PageContent<void>(null);
+    _persist();
     _pumpDownloads();
     return true;
   }
@@ -166,6 +447,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
             .download(
               task.track,
               call,
+              rules: task.rules,
+              createdAt: task.createdAt,
               onProgress: (received, total) {
                 if (!active() || call.cancelled) return;
                 final progress = total > 0
@@ -181,15 +464,21 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               },
             ),
       );
-      if (!active()) return;
-      _updateDownload(
-        task.id,
-        task.copyWith(
-          status: DownloadTaskStatus.completed,
-          message: '下载完成',
-          path: path,
-        ),
+      if (!active()) {
+        await File(path).delete().catchError((Object _) => File(path));
+        return;
+      }
+      final completed = task.copyWith(
+        status: DownloadTaskStatus.completed,
+        message: '下载完成',
+        path: path,
+        metadataStatus: task.rules.needsMetadata ? 'pending' : 'complete',
+        metadataMessage: task.rules.needsMetadata ? '标签待处理' : '',
       );
+      _updateDownload(task.id, completed);
+      if (task.rules.needsMetadata) {
+        unawaited(_runMetadata(completed));
+      }
     } catch (error) {
       if (!active()) return;
       _updateDownload(
@@ -229,6 +518,61 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _pumpDownloads();
   }
 
+  void retryMetadata(String id) {
+    final task = _downloads.where((item) => item.id == id).firstOrNull;
+    if (task == null ||
+        task.status != DownloadTaskStatus.completed ||
+        task.metadataStatus != 'pending' ||
+        task.path == null ||
+        _metadataCalls.containsKey(id)) {
+      return;
+    }
+    unawaited(_runMetadata(task));
+  }
+
+  Future<void> _runMetadata(DownloadTask task) async {
+    if (_metadataCalls.containsKey(task.id) || task.path == null) return;
+    final call = ServiceCall(timeout: const Duration(minutes: 2));
+    _metadataCalls[task.id] = call;
+    bool active() => ref.mounted && identical(_metadataCalls[task.id], call);
+    _updateDownload(
+      task.id,
+      task.copyWith(metadataStatus: 'writing', metadataMessage: '正在写入下载标签'),
+    );
+    try {
+      final outcome = await call.wait(
+        ref
+            .read(downloadMetadataServiceProvider)
+            .process(task.track, task.path!, task.rules, call),
+      );
+      if (!active()) return;
+      _updateDownload(
+        task.id,
+        task.copyWith(
+          metadataStatus: outcome.pendingReason == null
+              ? 'complete'
+              : 'pending',
+          metadataMessage: outcome.pendingReason == null
+              ? '标签已写入'
+              : '标签待处理：${outcome.pendingReason}',
+        ),
+      );
+    } catch (_) {
+      if (active()) {
+        _updateDownload(
+          task.id,
+          task.copyWith(
+            metadataStatus: 'pending',
+            metadataMessage: '标签待处理：处理失败，请重试',
+          ),
+        );
+      }
+    } finally {
+      call.finish();
+      if (active()) _metadataCalls.remove(task.id);
+    }
+  }
+
   void cancelDownload(String id) {
     final call = _downloadCalls.remove(id);
     final task = _downloads.where((item) => item.id == id).firstOrNull;
@@ -265,8 +609,14 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     if (!ref.mounted) return;
     final index = _downloads.indexWhere((item) => item.id == id);
     if (index < 0) return;
+    final statusChanged =
+        _downloads[index].status != next.status ||
+        _downloads[index].metadataStatus != next.metadataStatus ||
+        _downloads[index].metadataMessage != next.metadataMessage ||
+        _downloads[index].path != next.path;
     _downloads[index] = next;
     state = PageContent<void>(null);
+    if (statusChanged) _persist();
   }
 
   LibraryPlaylist? byId(String id) =>
@@ -283,7 +633,9 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryProvider);
-    final favorites = ref.watch(playerProvider).favorites.length;
+    final localCount = ref.watch(localMusicProvider).files.length;
+    final player = ref.watch(playerProvider);
+    final favorites = player.favorites.length;
     final playlists = ref.watch(libraryProvider.notifier).playlists;
     return LibraryScaffold(
       key: const ValueKey('route-library'),
@@ -309,15 +661,18 @@ class LibraryPage extends ConsumerWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              _Tile('本地音乐', '未扫描', Icons.library_music, const [
+              _Tile('本地音乐', '$localCount 首', Icons.library_music, const [
                 Color(0xFF34D399),
                 Color(0xFF0EA5E9),
               ], () => context.push('/library/local')),
               const SizedBox(width: 10),
-              _Tile('最近播放', '无记录', Icons.history, const [
-                Color(0xFFFBBF24),
-                Color(0xFFF97316),
-              ], () => context.push('/library/recent')),
+              _Tile(
+                '最近播放',
+                '${player.recentTracks.length} 首',
+                Icons.history,
+                const [Color(0xFFFBBF24), Color(0xFFF97316)],
+                () => context.push('/library/recent'),
+              ),
               const SizedBox(width: 10),
               _Tile(
                 '下载管理',
@@ -339,18 +694,28 @@ class LibraryPage extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
           SectionTitle(
-            '自建歌单',
-            trailing: TextButton(
-              onPressed: () => context.push('/library/playlists'),
-              child: const Text('管理 ›'),
+            '我的歌单',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: '新建本地歌单',
+                  onPressed: () => showCreatePlaylistDialog(context, ref),
+                  icon: const Icon(Icons.add),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/library/playlists'),
+                  child: const Text('管理 ›'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
           if (playlists.isEmpty)
             const _InlineEmpty(
               icon: Icons.queue_music_outlined,
-              title: '还没有自建歌单',
-              description: '创建一个歌单，稍后可以从播放器或收藏中加入歌曲。',
+              title: '还没有歌单',
+              description: '暂无收藏、导入或本地创建的歌单。',
             )
           else
             for (final playlist in playlists)
@@ -475,8 +840,8 @@ class UserPlaylistsPage extends ConsumerWidget {
           if (playlists.isEmpty)
             const _InlineEmpty(
               icon: Icons.queue_music_outlined,
-              title: '还没有自建歌单',
-              description: '创建歌单后，它只保存在当前应用会话中。',
+              title: '还没有歌单',
+              description: '暂无收藏、导入或本地创建的歌单。',
             )
           else
             for (final playlist in playlists)
@@ -520,33 +885,49 @@ class UserPlaylistsPage extends ConsumerWidget {
   }
 }
 
-class PlaylistImportPage extends StatefulWidget {
+class PlaylistImportPage extends ConsumerStatefulWidget {
   const PlaylistImportPage({super.key});
 
   @override
-  State<PlaylistImportPage> createState() => _PlaylistImportPageState();
+  ConsumerState<PlaylistImportPage> createState() => _PlaylistImportPageState();
 }
 
-class _PlaylistImportPageState extends State<PlaylistImportPage> {
+class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   final _controller = TextEditingController();
   String _source = 'kw';
   bool _checking = false;
   String? _message;
+  CancellationSignal? _cancellation;
+  ImportedPlaylist? _preview;
+  bool _saving = false;
+  bool _saved = false;
+  int _count = 0;
+
+  void _reset() {
+    _cancellation?.cancel();
+    _cancellation = null;
+    _checking = false;
+    _preview = null;
+    _saved = false;
+    _message = null;
+  }
 
   @override
   void dispose() {
+    _cancellation?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   Future<void> _paste() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!mounted) return;
+    if (!mounted || _saving) return;
     final text = data?.text?.trim() ?? '';
     setState(() {
       if (text.isEmpty) {
         _message = '剪贴板为空，请先复制歌单链接。';
       } else {
+        _reset();
         _controller.text = text;
         _message = null;
       }
@@ -560,15 +941,60 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       return;
     }
     setState(() {
+      _reset();
       _checking = true;
+      _count = 0;
+    });
+    final cancel = _cancellation = CancellationSignal();
+    bool active() =>
+        mounted && identical(_cancellation, cancel) && !cancel.isCancelled;
+    try {
+      final preview = await ref
+          .read(playlistImportServiceProvider)
+          .preview(
+            _controller.text,
+            _source,
+            RequestScope(
+              requestId: 'playlist-import',
+              generation: 0,
+              deadline: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+              cancellation: cancel,
+            ),
+            onProgress: (count) {
+              if (active()) setState(() => _count = count);
+            },
+          );
+      if (active()) setState(() => _preview = preview);
+    } catch (error) {
+      if (active()) {
+        setState(
+          () => _message = switch (error) {
+            FormatException() => error.message,
+            CatalogException() => error.error.message,
+            _ => '读取歌单失败，请重试',
+          },
+        );
+      }
+    } finally {
+      if (active()) setState(() => _checking = false);
+      cancel.cancel();
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || _preview == null || _saved) return;
+    setState(() {
+      _saving = true;
       _message = null;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _message = '平台歌单解析尚未接入，本次不会创建歌单。';
-    });
+    try {
+      await ref.read(libraryProvider.notifier).importPlaylist(_preview!);
+      if (mounted) setState(() => _saved = true);
+    } catch (_) {
+      if (mounted) setState(() => _message = '本地保存失败，请重试保存');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -594,7 +1020,11 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
           _SourceGrid(
             value: _source,
             onChanged: (value) {
-              setState(() => _source = value);
+              if (_saving) return;
+              setState(() {
+                _reset();
+                _source = value;
+              });
             },
           ),
           const SizedBox(height: 22),
@@ -602,6 +1032,8 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _controller,
+            enabled: !_saving,
+            onChanged: (_) => setState(_reset),
             maxLines: 2,
             decoration: InputDecoration(
               hintText: '粘贴分享链接或输入歌单 ID',
@@ -609,7 +1041,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
               fillColor: ext.surface,
               prefixIcon: const Icon(Icons.link),
               suffixIcon: TextButton(
-                onPressed: _paste,
+                onPressed: _saving ? null : _paste,
                 child: const Text('粘贴'),
               ),
               suffixIconConstraints: const BoxConstraints(
@@ -640,7 +1072,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
           ),
           const SizedBox(height: 6),
           FilledButton(
-            onPressed: _checking ? null : _check,
+            onPressed: _checking || _saving ? null : _check,
             style: FilledButton.styleFrom(
               backgroundColor: ext.accent,
               foregroundColor: Colors.white,
@@ -649,11 +1081,42 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            child: Text(_checking ? '解析中…' : '解析歌单'),
+            child: Text(_checking ? '已读取 $_count 首…' : '解析歌单'),
           ),
+          if (_checking)
+            TextButton(
+              onPressed: () => setState(_reset),
+              child: const Text('取消'),
+            ),
+          if (_preview case final preview?) ...[
+            const SizedBox(height: 14),
+            Text(
+              preview.playlist.title,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text('${preview.tracks.length} 首'),
+            for (final track in preview.tracks.take(5))
+              ListTile(
+                title: Text(
+                  track.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            FilledButton(
+              onPressed: _saving || _saved ? null : _save,
+              child: Text(
+                _saved
+                    ? '已保存到音乐库'
+                    : _saving
+                    ? '正在保存…'
+                    : '确认导入',
+              ),
+            ),
+          ],
           if (_message != null) ...[
             const SizedBox(height: 14),
-            _Unavailable(title: '暂不可导入', description: _message!),
+            _Unavailable(title: '导入未完成', description: _message!),
           ],
           const SizedBox(height: 14),
           const Center(child: Text('仅用于读取公开歌单信息，不保存你的账号密码')),
@@ -708,63 +1171,278 @@ class PlaylistRefreshPage extends ConsumerWidget {
   }
 }
 
-class LocalMusicPage extends StatelessWidget {
+class LocalMusicPage extends ConsumerStatefulWidget {
   const LocalMusicPage({super.key});
 
   @override
-  Widget build(BuildContext context) => LibraryScaffold(
-    title: '本地音乐',
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
-      children: [
-        _ScanPanel(onScan: () {}),
-        const _Notice(text: '尚未通过 SAF 授权访问本地目录。'),
-        TextField(
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: '搜索本地歌曲',
+  ConsumerState<LocalMusicPage> createState() => _LocalMusicPageState();
+}
+
+class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) unawaited(ref.read(localMusicProvider.notifier).refresh());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final local = ref.watch(localMusicProvider);
+    ref.watch(libraryProvider);
+    final completedDownloads = {
+      for (final task in ref.read(libraryProvider.notifier).downloads)
+        if (task.status == DownloadTaskStatus.completed && task.path != null)
+          task.path!: task.track,
+    };
+    final playingKey = ref.watch(playerProvider).catalogTrack?.key;
+    final files = local.files.where((file) {
+      final track = file.withDownloadMetadata(completedDownloads[file.path]);
+      return track.title.toLowerCase().contains(_query.toLowerCase()) ||
+          track.artists.any(
+            (artist) =>
+                artist.name.toLowerCase().contains(_query.toLowerCase()),
+          );
+    }).toList();
+    return LibraryScaffold(
+      title: '本地音乐',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          _ScanPanel(
+            local: local,
+            onScan: () => ref.read(localMusicProvider.notifier).refresh(),
+            onCancel: () => ref.read(localMusicProvider.notifier).cancel(),
           ),
-        ),
-        const _InlineEmpty(
-          icon: Icons.library_music_outlined,
-          title: '没有本地歌曲',
-          description: '授权目录并完成扫描后，歌曲会显示在这里。',
-        ),
-      ],
-    ),
+          if (local.files.any((file) => file.origin == LocalAudioOrigin.cache))
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: _Notice(text: '音频缓存尚无完整性证明，暂不能作为离线歌曲播放；已完成下载不受影响。'),
+            ),
+          const SizedBox(height: 14),
+          TextField(
+            onChanged: (value) => setState(() => _query = value.trim()),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: '搜索本地歌曲',
+            ),
+          ),
+          if (local.error != null) ...[
+            const SizedBox(height: 16),
+            _Notice(text: local.error!),
+          ],
+          if (local.scanning && local.files.isEmpty) ...[
+            const SizedBox(height: 30),
+            const Center(child: CircularProgressIndicator()),
+          ],
+          if (local.scanned && files.isEmpty) ...[
+            const SizedBox(height: 20),
+            _InlineEmpty(
+              icon: Icons.library_music_outlined,
+              title: _query.isEmpty ? '没有本地歌曲' : '没有匹配的歌曲',
+              description: _query.isEmpty
+                  ? '下载目录和音频缓存目录中暂无可读取的歌曲。'
+                  : '试试其他关键词。',
+            ),
+          ],
+          for (final file in files)
+            _LocalTrackRow(
+              key: ValueKey('local-${file.track.key}'),
+              track: file.withDownloadMetadata(completedDownloads[file.path]),
+              origin: file.origin,
+              isPlaying: playingKey == file.track.key,
+              onTap: file.origin == LocalAudioOrigin.download
+                  ? (track) => ref
+                        .read(playerProvider.notifier)
+                        .playCatalogTrack(track)
+                  : null,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LocalTrackRow extends StatelessWidget {
+  const _LocalTrackRow({
+    super.key,
+    required this.track,
+    required this.origin,
+    required this.isPlaying,
+    required this.onTap,
+  });
+
+  final Track track;
+  final LocalAudioOrigin origin;
+  final bool isPlaying;
+  final ValueChanged<Track>? onTap;
+
+  @override
+  Widget build(BuildContext context) => TrackRow(
+    title: track.title,
+    artist:
+        track.artists.length == 1 && track.artists.first == ArtistRef.unknown
+        ? '未知艺人'
+        : track.artists.map((artist) => artist.name).join(' / '),
+    source: origin == LocalAudioOrigin.download ? '下载' : '未验证缓存',
+    cover: track.coverUrl == null
+        ? null
+        : NetworkImage(track.coverUrl.toString()),
+    isPlaying: isPlaying,
+    onTap: onTap == null ? null : () => onTap!(track),
   );
 }
 
-class RecentPage extends StatelessWidget {
+class RecentPage extends ConsumerStatefulWidget {
   const RecentPage({super.key});
 
   @override
-  Widget build(BuildContext context) => LibraryScaffold(
-    title: '最近播放',
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
-      children: [
-        Row(
-          children: [
-            _Metric('0', '今日听歌', NoraThemeExtension.of(context).textPrimary),
-            const SizedBox(width: 10),
-            _Metric('0', '本周听歌', NoraThemeExtension.of(context).textPrimary),
-            const SizedBox(width: 10),
-            _Metric('暂无', '最常听歌手', NoraThemeExtension.of(context).textPrimary),
-          ],
-        ),
-        const SizedBox(height: 16),
-        const _ChartPlaceholder(),
-        const SizedBox(height: 14),
-        const _ProtoSegment(items: ['最近播放', '最常播放']),
-        const _InlineEmpty(
-          icon: Icons.history,
-          title: '还没有播放历史',
-          description: '有效播放记录将在播放能力接入后显示在这里。',
-        ),
-      ],
-    ),
-  );
+  ConsumerState<RecentPage> createState() => _RecentPageState();
+}
+
+class _RecentPageState extends ConsumerState<RecentPage> {
+  bool _frequent = false;
+  Timer? _dayRefresh;
+
+  @override
+  void initState() {
+    super.initState();
+    _dayRefresh = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _dayRefresh?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = ref.watch(playerProvider).recentTracks;
+    final now = DateTime.now();
+    final summary = ListeningSummary(ref.watch(listeningHistoryProvider), now);
+    final tracks = _frequent ? summary.frequent : recent;
+    final colors = NoraThemeExtension.of(context);
+    final maximum = summary.dailyMilliseconds.fold<int>(
+      0,
+      (a, b) => a > b ? a : b,
+    );
+    return LibraryScaffold(
+      title: '最近播放',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Metric(
+                listeningDuration(summary.todayMilliseconds),
+                '今日听歌',
+                colors.textPrimary,
+              ),
+              const SizedBox(width: 10),
+              _Metric(
+                listeningDuration(summary.weekMilliseconds),
+                '本周听歌',
+                colors.textPrimary,
+              ),
+              const SizedBox(width: 10),
+              _Metric(summary.topArtist ?? '暂无', '最常听歌手', colors.textPrimary),
+            ],
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 152,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Semantics(
+                      label:
+                          '周${const ['一', '二', '三', '四', '五', '六', '日'][i]}：${listeningDuration(summary.dailyMilliseconds[i])}',
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Tooltip(
+                            message: listeningDuration(
+                              summary.dailyMilliseconds[i],
+                            ),
+                            child: Container(
+                              key: ValueKey('listening-bar-$i'),
+                              width: 24,
+                              height: maximum == 0
+                                  ? 0
+                                  : 110 *
+                                        summary.dailyMilliseconds[i] /
+                                        maximum,
+                              decoration: BoxDecoration(
+                                color: i == now.weekday - 1
+                                    ? colors.accent
+                                    : colors.textSecondary.withValues(
+                                        alpha: 0.3,
+                                      ),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            const ['一', '二', '三', '四', '五', '六', '日'][i],
+                            style: TextStyle(
+                              color: i == now.weekday - 1
+                                  ? colors.accent
+                                  : colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('最近播放')),
+              ButtonSegment(value: true, label: Text('最常播放')),
+            ],
+            selected: {_frequent},
+            showSelectedIcon: false,
+            onSelectionChanged: (value) =>
+                setState(() => _frequent = value.single),
+          ),
+          const SizedBox(height: 16),
+          if (tracks.isEmpty)
+            const _InlineEmpty(
+              icon: Icons.history,
+              title: '还没有播放历史',
+              description: '还没有播放记录。',
+            ),
+          for (final track in tracks)
+            TrackRow(
+              title: track.title,
+              artist: track.artists.map((artist) => artist.name).join(' / '),
+              source: track.key.sourceCode.value,
+              cover: track.coverUrl == null
+                  ? null
+                  : NetworkImage(track.coverUrl.toString()),
+              duration: _frequent
+                  ? '${summary.playCounts[track.key.toString()]} 次'
+                  : null,
+              onTap: () =>
+                  ref.read(playerProvider.notifier).playCatalogTrack(track),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class DownloadsPage extends ConsumerWidget {
@@ -798,6 +1476,7 @@ class DownloadsPage extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
+          const DownloadRulesPanel(),
           _DownloadToolbar(
             parallel: controller.downloadParallel,
             onParallelChanged: controller.setDownloadParallel,
@@ -849,7 +1528,18 @@ class DownloadsPage extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.download_done),
               title: Text(task.track.title),
-              subtitle: Text(task.message),
+              subtitle: Text(
+                task.metadataStatus == 'idle' || task.metadataMessage.isEmpty
+                    ? task.message
+                    : '${task.message} · ${task.metadataMessage}',
+              ),
+              trailing: task.metadataStatus == 'pending'
+                  ? IconButton(
+                      tooltip: '仅重试标签',
+                      onPressed: () => controller.retryMetadata(task.id),
+                      icon: const Icon(Icons.refresh),
+                    )
+                  : null,
             ),
           const SizedBox(height: 18),
           if (tasks.isEmpty) const _SectionEmpty('暂无用户下载任务'),
@@ -875,7 +1565,7 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
     final playlist = ref.read(libraryProvider.notifier).byId(playlistId);
     final ext = NoraThemeExtension.of(context);
     return LibraryScaffold(
-      title: playlist?.title ?? '自建歌单',
+      title: playlist?.title ?? '我的歌单',
       trailing: playlist == null
           ? null
           : TextButton(
@@ -904,13 +1594,16 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
                 CoverImage(
                   semanticLabel: '${playlist.title} 封面',
                   size: 92,
+                  image: playlist.coverUrl == null
+                      ? null
+                      : NetworkImage(playlist.coverUrl.toString()),
                   title: playlist.title,
                   gradientColors: _gradient(playlist.title),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
-                    '${playlist.title}\n${playlist.tracks.length} 首 · 仅本机会话',
+                    '${playlist.title}\n${playlist.tracks.length} 首 · ${playlist.originLabel}',
                     style: const TextStyle(fontSize: 14, height: 1.6),
                   ),
                 ),
@@ -1015,23 +1708,8 @@ class LibraryScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: dark ? const [0, 0.4, 1] : null,
-            colors: dark
-                ? const [
-                    Color(0xFF223D6A),
-                    Color(0xFF151A21),
-                    Color(0xFF135C70),
-                  ]
-                : ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: Column(
             children: [
@@ -1061,6 +1739,27 @@ class LibraryScaffold extends StatelessWidget {
                   ),
                 ),
               Expanded(child: child),
+              Consumer(
+                builder: (context, ref, _) {
+                  final persistence = ref.read(libraryPersistenceProvider);
+                  return ValueListenableBuilder<String?>(
+                    valueListenable: persistence.error,
+                    builder: (context, error, _) => error == null
+                        ? const SizedBox.shrink()
+                        : ListTile(
+                            title: Text(error),
+                            trailing: TextButton(
+                              onPressed: () async {
+                                try {
+                                  await persistence.retry();
+                                } catch (_) {}
+                              },
+                              child: const Text('重试'),
+                            ),
+                          ),
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -1212,12 +1911,25 @@ class _PlaylistRow extends StatelessWidget {
           leading: CoverImage(
             semanticLabel: '${playlist.title} 封面',
             size: 56,
+            image: playlist.coverUrl == null
+                ? null
+                : NetworkImage(playlist.coverUrl.toString()),
             title: playlist.title,
             gradientColors: _gradient(playlist.title),
             borderRadius: NoraRadii.medium,
           ),
           title: Text(playlist.title),
-          subtitle: const Text('0 首'),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${playlist.tracks.length} 首'),
+              const SizedBox(height: 3),
+              Text(
+                playlist.originLabel,
+                style: TextStyle(fontSize: 12, color: ext.textSecondary),
+              ),
+            ],
+          ),
           trailing: onDelete == null
               ? const Icon(Icons.chevron_right)
               : IconButton(
@@ -1273,8 +1985,14 @@ class _SummaryCard extends StatelessWidget {
 }
 
 class _ScanPanel extends StatelessWidget {
-  const _ScanPanel({required this.onScan});
+  const _ScanPanel({
+    required this.local,
+    required this.onScan,
+    required this.onCancel,
+  });
+  final LocalMusicState local;
   final VoidCallback onScan;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) => _Surface(
@@ -1283,21 +2001,32 @@ class _ScanPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text('扫描目录'),
+            const Text('应用音乐目录'),
             const Spacer(),
-            const NoraBadge('未授权', kind: NoraBadgeKind.blocked),
+            Text('${local.files.length} 首'),
           ],
         ),
         const SizedBox(height: 8),
         Text(
-          '没有已授权目录',
+          '自动读取应用下载与音频缓存目录，不需要选择目录。缓存文件可能随清理消失。',
           style: TextStyle(
             fontSize: 12,
             color: NoraThemeExtension.of(context).textSecondary,
           ),
         ),
         const SizedBox(height: 12),
-        _GradientButton(label: '选择目录（即将支持）', onTap: onScan),
+        if (local.scanning)
+          OutlinedButton.icon(
+            onPressed: onCancel,
+            icon: const Icon(Icons.stop),
+            label: const Text('停止扫描'),
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: onScan,
+            icon: const Icon(Icons.refresh),
+            label: Text(local.error == null ? '刷新' : '重试扫描'),
+          ),
       ],
     ),
   );
@@ -1549,9 +2278,12 @@ class _FormatPanel extends StatelessWidget {
       'qs': '汽水',
     };
     final examples = switch (source) {
-      'kw' ||
-      'kg' => const ['数字 ID：123456789', '完整链接：对应平台的公开歌单分享链接', '手机链接：分享页短链'],
-      'qs' => const ['在汽水音乐 App 中打开歌单 → 分享 → 复制链接'],
+      'kw' => const ['数字 ID：123456789', '完整链接：公开歌单分享链接（不支持短链）'],
+      'kg' => const [
+        '歌单 specialid 或 gcid',
+        '完整链接：含 specialid 或 gcid 的歌单链接（不支持分享码）',
+      ],
+      'qs' => const ['汽水歌单导入暂不可用'],
       _ => const ['歌单 ID：123456789', '分享链接：对应平台的公开歌单分享链接'],
     };
     return _Surface(
@@ -1569,81 +2301,6 @@ class _FormatPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ProtoSegment extends StatelessWidget {
-  const _ProtoSegment({required this.items});
-  final List<String> items;
-
-  @override
-  Widget build(BuildContext context) => _Surface(
-    padding: const EdgeInsets.all(3),
-    child: Row(
-      children: [
-        for (var i = 0; i < items.length; i++)
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                gradient: i == 0
-                    ? LinearGradient(
-                        colors: [
-                          NoraThemeExtension.of(context).accent,
-                          NoraThemeExtension.of(context).accentSecondary,
-                        ],
-                      )
-                    : null,
-                borderRadius: NoraRadii.small,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                items[i],
-                style: TextStyle(
-                  color: i == 0
-                      ? Colors.white
-                      : NoraThemeExtension.of(context).textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-class _ChartPlaceholder extends StatelessWidget {
-  const _ChartPlaceholder();
-
-  @override
-  Widget build(BuildContext context) => _Surface(
-    child: SizedBox(
-      height: 92,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final height in [0.3, 0.5, 0.4, 0.7, 0.55, 0.85, 0.45])
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                child: FractionallySizedBox(
-                  heightFactor: height,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: NoraThemeExtension.of(context).surfaceVariant,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(6),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _Metric extends StatelessWidget {

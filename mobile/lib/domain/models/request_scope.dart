@@ -1,5 +1,7 @@
 import 'dart:async';
 
+enum RequestPriority { playback, user, metadata, preload }
+
 final class CancellationSignal {
   final _cancelled = Completer<void>();
 
@@ -18,6 +20,7 @@ final class RequestScope {
     required this.deadline,
     required this.cancellation,
     this.forceRefresh = false,
+    this.priority = RequestPriority.user,
   }) {
     if (requestId.trim().isEmpty || generation < 0 || !deadline.isUtc) {
       throw FormatException('Invalid request scope');
@@ -29,6 +32,7 @@ final class RequestScope {
   final DateTime deadline;
   final CancellationSignal cancellation;
   final bool forceRefresh;
+  final RequestPriority priority;
 
   bool get isCancelled => cancellation.isCancelled;
   Duration remaining(DateTime now) {

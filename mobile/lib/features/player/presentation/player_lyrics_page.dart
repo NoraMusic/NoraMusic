@@ -7,6 +7,7 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
+import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 class PlayerLyricsPage extends ConsumerStatefulWidget {
@@ -18,15 +19,8 @@ class PlayerLyricsPage extends ConsumerStatefulWidget {
 
 class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
   int _fontIndex = 1;
-  final _controller = ScrollController();
 
   static const _fontSizes = [12.0, 15.0, 19.0];
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +31,16 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     final catalogTrack = state.catalogTrack;
     final lyrics = state.lyrics;
     final progress = state.progress;
-    final currentIndex = _currentIndex(progress, lyrics);
+    final lines = catalogTrack == null
+        ? MockDiscoverData.lyrics
+              .map(
+                (line) => LyricLine(
+                  start: Duration(seconds: line.seconds),
+                  text: line.text,
+                ),
+              )
+              .toList()
+        : lyrics?.lines ?? const <LyricLine>[];
 
     return Scaffold(
       body: Stack(
@@ -110,78 +113,22 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                       ],
                       stops: [0, 0.16, 0.84, 1],
                     ).createShader(rect),
-                    child: ListView.builder(
-                      controller: _controller,
-                      padding: const EdgeInsets.symmetric(vertical: 46),
-                      itemCount:
-                          state.lyricsLoading || state.lyricsError != null
-                          ? 1
-                          : catalogTrack == null
-                          ? MockDiscoverData.lyrics.length
-                          : lyrics == null || lyrics.lines.isEmpty
-                          ? 1
-                          : lyrics.lines.length,
-                      itemBuilder: (context, i) {
-                        if (state.lyricsLoading) {
-                          return const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 80),
-                            child: Center(child: CircularProgressIndicator()),
-                          );
-                        }
-                        if (state.lyricsError != null) {
-                          return PlayerLyricsStatus(
-                            message: state.lyricsError!,
-                            onRetry: () =>
-                                ref.read(playerProvider.notifier).retryLyrics(),
-                          );
-                        }
-                        if (catalogTrack != null &&
-                            (lyrics == null || lyrics.lines.isEmpty)) {
-                          return PlayerLyricsStatus(
-                            message: '暂无歌词',
-                            onRetry: () =>
-                                ref.read(playerProvider.notifier).retryLyrics(),
-                          );
-                        }
-                        final cur = i == currentIndex;
-                        return AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 350),
-                          style: TextStyle(
-                            fontSize: cur
-                                ? _fontSizes[_fontIndex] + 5
-                                : _fontSizes[_fontIndex],
-                            fontWeight: cur ? FontWeight.w800 : FontWeight.w400,
-                            color: cur
-                                ? ext.textPrimary
-                                : (isDark
-                                      ? const Color(0xFF8A94A6)
-                                      : const Color(0xFF4E586A)),
-                            height: 1.5,
-                            decoration: TextDecoration.none,
-                            shadows: cur
-                                ? [
-                                    Shadow(
-                                      color: ext.accent.withValues(alpha: 0.45),
-                                      blurRadius: 24,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 8,
+                    child: state.lyricsLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : state.lyricsError != null || lines.isEmpty
+                        ? Center(
+                            child: PlayerLyricsStatus(
+                              message: state.lyricsError ?? '暂无歌词',
+                              onRetry: () => ref
+                                  .read(playerProvider.notifier)
+                                  .retryLyrics(),
                             ),
-                            child: Text(
-                              catalogTrack == null
-                                  ? MockDiscoverData.lyrics[i].text
-                                  : lyrics!.lines[i].text,
-                              textAlign: TextAlign.center,
-                            ),
+                          )
+                        : CenteredLyrics(
+                            lines: lines,
+                            position: Duration(seconds: progress),
+                            fontSize: _fontSizes[_fontIndex],
                           ),
-                        );
-                      },
-                    ),
                   ),
                 ),
               ],
@@ -190,22 +137,6 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
         ],
       ),
     );
-  }
-
-  int _currentIndex(int progress, LyricsDocument? lyrics) {
-    if (lyrics != null) {
-      var idx = 0;
-      for (var i = 0; i < lyrics.lines.length; i++) {
-        if (lyrics.lines[i].start.inSeconds <= progress) idx = i;
-      }
-      return idx;
-    }
-    final mockLyrics = MockDiscoverData.lyrics;
-    var idx = 0;
-    for (var i = 0; i < mockLyrics.length; i++) {
-      if (mockLyrics[i].seconds <= progress) idx = i;
-    }
-    return idx;
   }
 }
 

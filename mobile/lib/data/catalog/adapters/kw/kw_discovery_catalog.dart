@@ -9,6 +9,7 @@ import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 /// Discovery-only endpoints stay outside page widgets and share catalog budgets.
 final class KwDiscoveryCatalog {
@@ -39,16 +40,62 @@ final class KwDiscoveryCatalog {
     return root['data'];
   }
 
-  List<Map<String, dynamic>> _tags(Object? value) {
-    if (value is List) {
-      return [for (final item in value) ..._tags(item)];
+  List<PlaylistCategory> _categories(Object? value, {bool hot = false}) {
+    final result = <PlaylistCategory>[];
+    for (final rawGroup in array(_data(value))) {
+      final group = object(rawGroup);
+      for (final raw in array(group['data'])) {
+        final row = object(raw);
+        final type = requiredText(row['digest']);
+        // Only expose types whose list protocol is implemented.
+        if (type != '10000' && type != '43') continue;
+        result.add(
+          PlaylistCategory(
+            id: '${requiredText(row['id'])}-$type',
+            name: requiredText(row['name']),
+            group: hot ? '' : text(group['name']),
+            hot: hot,
+          ),
+        );
+      }
     }
-    final row = object(value);
+    return result;
+  }
+
+  Future<List<PlaylistCategory>> categories(RequestScope scope) async {
+    final results = await Future.wait([
+      for (final hot in [false, true])
+        transport.get(
+          Uri.https(
+            'wapi.kuwo.cn',
+            '/api/pc/classify/playlist/${hot ? 'getRcmTagList' : 'getTagList'}',
+            {
+              'cmd': 'rcm_keyword_playlist',
+              'user': '0',
+              'prod': 'kwplayer_pc_9.0.5.0',
+              'vipver': '9.0.5.0',
+              'source': 'kwplayer_pc_9.0.5.0',
+              'loginUid': '0',
+              'loginSid': '0',
+            },
+          ),
+          scope: scope,
+          resource: 'playlistCategories',
+          validate: (value) => _categories(value, hot: hot),
+        ),
+    ]);
+    final all = _categories(results[0].value);
+    final hot = _categories(results[1].value, hot: true);
+    final hotIds = hot.map((tag) => tag.id).toSet();
     return [
-      if (text(row['id']).isNotEmpty && text(row['name']).isNotEmpty) row,
-      for (final key in ['data', 'list', 'child'])
-        if (row[key] is List || row[key] is Map<String, dynamic>)
-          ..._tags(row[key]),
+      for (final tag in all)
+        PlaylistCategory(
+          id: tag.id,
+          name: tag.name,
+          group: tag.group,
+          hot: hotIds.contains(tag.id),
+        ),
+      ...hot.where((tag) => !all.any((other) => tag.id == other.id)),
     ];
   }
 
@@ -56,25 +103,17 @@ final class KwDiscoveryCatalog {
     CatalogListRequest request,
     RequestScope scope,
   ) async {
-    final tags = await transport.get(
-      Uri.https('wapi.kuwo.cn', '/api/pc/classify/playlist/getTagList'),
-      scope: scope,
-      resource: 'playlistCategories',
-      validate: (v) => _tags(_data(v)),
-    );
-    final matches = _tags(_data(tags.value))
-        .where((tag) => text(tag['name']) == request.category)
-        .toList();
-    if (matches.isEmpty) {
-      throw catalogFailure(ErrorCodes.catalogUnsupported, '酷我暂无此歌单分类');
-    }
-    final tag = matches.first;
+    final match = RegExp(r'^(\d+)-(10000|43)$')
+        .firstMatch(request.category ?? '');
+    if (match == null) schema();
+    final id = match.group(1)!;
+    if (match.group(2) == '43') return _collection(id, request, scope);
     KwPageMapping<Playlist> parse(Object? v) => mapper.mapRecommendedPlaylists(
       KwCatalogResponse(statusCode: 200, body: v),
     );
     final response = await transport.get(
       Uri.https('wapi.kuwo.cn', '/api/pc/classify/playlist/getTagPlayList', {
-        'id': requiredText(tag['id']),
+        'id': id,
         'pn': '${request.page.page}',
         'rn': '${request.page.pageSize}',
         'order': request.sort == CatalogSort.newItems ? 'new' : 'hot',
@@ -93,6 +132,54 @@ final class KwDiscoveryCatalog {
         total: total,
         hasMore: request.page.page * request.page.pageSize < total,
         providerRawCount: mapped.providerRawCount,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: mapped.warnings,
+    );
+  }
+
+  Future<CatalogPage<Playlist>> _collection(
+    String id,
+    CatalogListRequest request,
+    RequestScope scope,
+  ) async {
+    List<dynamic> rows(Object? value) => [
+      for (final section in array(value))
+        for (final item in array(object(section)['list']))
+          if ({'songlist', 'list', 'album'}.contains(object(item)['type']))
+            item,
+    ];
+    Playlist parse(Map<String, dynamic> row) => makePlaylist(
+      SourceCode.kw,
+      id: 'digest-${requiredText(row['digest'])}__${requiredText(row['id'])}',
+      title: row['name'],
+      cover: row['pic'] ?? row['img'],
+      description: row['desc'],
+    );
+    final response = await transport.get(
+      Uri.https('mobileinterfaces.kuwo.cn', '/er.s', {
+        'type': 'get_pc_qz_data',
+        'f': 'web',
+        'id': id,
+        'prod': 'pc',
+      }),
+      scope: scope,
+      resource: 'recommendedPlaylists',
+      validate: (value) => mapItems(rows(value), parse, (p) => p.id),
+    );
+    final mapped = mapItems(rows(response.value), parse, (p) => p.id);
+    final page = request.page;
+    return CatalogPage(
+      items: mapped.items
+          .skip((page.page - 1) * page.pageSize)
+          .take(page.pageSize)
+          .toList(),
+      pageInfo: PageInfo(
+        page: page.page,
+        pageSize: page.pageSize,
+        total: mapped.items.length,
+        hasMore: page.page * page.pageSize < mapped.items.length,
       ),
       fetchedAt: response.fetchedAt,
       stale: response.stale,
@@ -299,7 +386,7 @@ final class KwDiscoveryCatalog {
       resource: 'trackCover',
       decode: (body) => body.trim(),
       validate: (value) {
-        if (imageUri(value) == null) schema();
+        if (imageUri(value, upgradeHttp: false) == null) schema();
       },
     );
     final expiresAt = response.expiresAt;
@@ -308,7 +395,8 @@ final class KwDiscoveryCatalog {
     return CoverResource(
       sourceCode: SourceCode.kw,
       remoteId: id,
-      uri: imageUri(response.value)!,
+      // Match LX: the image server's returned scheme is part of the resource.
+      uri: imageUri(response.value, upgradeHttp: false)!,
       fetchedAt: response.fetchedAt,
       expiresAt: expiresAt,
       etag: response.etag,

@@ -6,7 +6,8 @@ import 'package:noramusic/domain/services/runtime_request_registry.dart';
 void main() {
   final scriptId = SourceScriptId('123e4567-e89b-12d3-a456-426614174000');
   final otherScriptId = SourceScriptId('223e4567-e89b-12d3-a456-426614174000');
-  const hash = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  const hash =
+      'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
   RuntimeRequestToken token(
     String requestId,
@@ -98,10 +99,7 @@ void main() {
       expect(httpSettlement.isAccepted, isTrue);
       expect(registry.pendingHttpCount, 0);
       expect(registry.pendingHostCount, 1);
-      expect(
-        registry.isPending('r1', RuntimeRequestChannel.host),
-        isTrue,
-      );
+      expect(registry.isPending('r1', RuntimeRequestChannel.host), isTrue);
     });
 
     test('取消后到达的结果按未知请求丢弃', () {
@@ -307,43 +305,42 @@ void main() {
     test('限额是固定值，不随脚本声明改变', () {
       expect(RuntimeLimits.jsHeapBytes, 64 * 1024 * 1024);
       expect(RuntimeLimits.jsStackBytes, 1024 * 1024);
-      expect(RuntimeLimits.maxInFlightHttp, 4);
       expect(RuntimeLimits.maxResponseBodyBytes, 8 * 1024 * 1024);
       expect(RuntimeLimits.maxActiveTimers, 64);
-      expect(RuntimeLimits.maxHostResolutions, 2);
       expect(RuntimeLimits.maxEventFrameBytes, 256 * 1024);
       expect(RuntimeLimits.maxScriptBytes, 9000000);
     });
   });
 
-  group('并发闸门', () {
-    test('HTTP 在途上限 4，同 requestId 重复获取幂等', () {
+  group('在途所有权', () {
+    test('HTTP 不限制并发，同 requestId 重复获取幂等', () {
       final gate = RuntimeConcurrencyGate();
 
-      for (var index = 0; index < 4; index++) {
+      for (var index = 0; index < 100; index++) {
         expect(gate.tryAcquireHttp('h$index'), isTrue);
       }
-      expect(gate.tryAcquireHttp('h4'), isFalse);
-      expect(gate.inFlightHttp, 4);
+      expect(gate.inFlightHttp, 100);
 
       expect(gate.tryAcquireHttp('h0'), isTrue);
-      expect(gate.inFlightHttp, 4);
+      expect(gate.inFlightHttp, 100);
 
       gate.releaseHttp('h0');
-      expect(gate.inFlightHttp, 3);
-      expect(gate.tryAcquireHttp('h4'), isTrue);
+      expect(gate.inFlightHttp, 99);
+      expect(gate.tryAcquireHttp('h0'), isTrue);
+      expect(gate.inFlightHttp, 100);
     });
 
-    test('宿主解析上限 2，当前项优先于预加载由调用方决定', () {
+    test('宿主解析不限制并发，重复登记和释放幂等', () {
       final gate = RuntimeConcurrencyGate();
 
       expect(gate.tryAcquireResolution('current'), isTrue);
       expect(gate.tryAcquireResolution('preload'), isTrue);
-      expect(gate.tryAcquireResolution('another'), isFalse);
-      expect(gate.activeResolutions, 2);
+      expect(gate.tryAcquireResolution('another'), isTrue);
+      expect(gate.activeResolutions, 3);
 
       gate.releaseResolution('current');
       expect(gate.tryAcquireResolution('another'), isTrue);
+      expect(gate.activeResolutions, 2);
     });
 
     test('HTTP 与宿主解析分表计数，互不占用', () {
@@ -384,14 +381,6 @@ void main() {
     });
 
     test('非正限额是配置错误', () {
-      expect(
-        () => RuntimeConcurrencyGate(maxInFlightHttp: 0),
-        throwsFormatException,
-      );
-      expect(
-        () => RuntimeConcurrencyGate(maxHostResolutions: 0),
-        throwsFormatException,
-      );
       expect(
         () => RuntimeConcurrencyGate(maxActiveTimers: -1),
         throwsFormatException,

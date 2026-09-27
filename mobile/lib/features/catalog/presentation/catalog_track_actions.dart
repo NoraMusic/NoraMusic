@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 Future<void> showCatalogTrackActions(BuildContext context, Track track) {
@@ -31,7 +32,7 @@ class CatalogTrackActions extends ConsumerWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(28, 18, 28, 22),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,23 +47,32 @@ class CatalogTrackActions extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 16),
             Text(
-              '${track.title} - ${track.artists.map((artist) => artist.name).join(' / ')}',
-              maxLines: 3,
+              track.title,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: ext.textPrimary,
-                fontSize: 23,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 3),
+            Text(
+              track.artists.map((artist) => artist.name).join(' / '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: ext.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            Divider(height: 1, color: ext.border),
+            const SizedBox(height: 4),
             _Action(
-              icon: Icons.more_horiz,
+              icon: Icons.playlist_add,
               title: '加入歌单',
               reason: '选择一个本地歌单保存',
-              onTap: () => _choosePlaylist(context, ref),
+              onTap: () => choosePlaylist(context, ref, track),
             ),
             _Action(
               icon: Icons.play_arrow_outlined,
@@ -74,7 +84,7 @@ class CatalogTrackActions extends ConsumerWidget {
               },
             ),
             _Action(
-              icon: Icons.playlist_add,
+              icon: Icons.queue_music,
               title: '加入队列',
               reason: '追加到播放队列末尾',
               onTap: () {
@@ -102,7 +112,11 @@ class CatalogTrackActions extends ConsumerWidget {
     );
   }
 
-  Future<void> _choosePlaylist(BuildContext context, WidgetRef ref) async {
+  static Future<void> choosePlaylist(
+    BuildContext context,
+    WidgetRef ref,
+    Track track,
+  ) async {
     final notifier = ref.read(libraryProvider.notifier);
     final selected = await showDialog<LibraryPlaylist>(
       context: context,
@@ -134,6 +148,24 @@ class CatalogTrackActions extends ConsumerWidget {
     );
     if (!context.mounted || selected == null) return;
     final added = notifier.addTrack(selected.id, track);
+    final persistence = ref.read(libraryPersistenceProvider);
+    try {
+      await persistence.flush().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('歌单保存超时，请在音乐库重试保存')),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    if (persistence.error.value != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(persistence.error.value!)),
+      );
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(added ? '已加入「${selected.title}」' : '歌曲已在歌单中')),
@@ -166,35 +198,21 @@ class _Action extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(14),
           child: SizedBox(
-            height: 76,
+            height: 52,
             child: Row(
               children: [
-                Icon(icon, size: 26, color: ext.textSecondary),
-                const SizedBox(width: 24),
+                Icon(icon, size: 22, color: ext.textSecondary),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w500,
-                          color: ext.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        reason,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: ext.textSecondary,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: ext.textPrimary,
+                    ),
                   ),
                 ),
               ],

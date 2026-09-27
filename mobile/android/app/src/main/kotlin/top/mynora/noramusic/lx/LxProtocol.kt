@@ -62,9 +62,6 @@ internal object LxProtocol {
   /** 设计文档 13：单响应体 8 MiB。 */
   const val MAX_RESPONSE_BODY_BYTES = 8L * 1024 * 1024
 
-  /** 设计文档 13：在途 HTTP 4。 */
-  const val MAX_IN_FLIGHT_HTTP = 4
-
   /** 设计文档 13：活动 timer 64。 */
   const val MAX_ACTIVE_TIMERS = 64
 

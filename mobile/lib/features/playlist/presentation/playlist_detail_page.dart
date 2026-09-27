@@ -2,40 +2,82 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/system_repository.dart';
-import 'package:noramusic/designsystem/ambient_blobs.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
-class PlaylistDetailPage extends ConsumerWidget {
+class PlaylistDetailPage extends ConsumerStatefulWidget {
   const PlaylistDetailPage({super.key, required this.playlistId});
   final String playlistId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
+}
+
+class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
+  final _scrollController = ScrollController();
+  bool _checkScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_scheduleLoadMore);
+  }
+
+  @override
+  void didUpdateWidget(covariant PlaylistDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playlistId != widget.playlistId &&
+        _scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
+  void _scheduleLoadMore() {
+    if (_checkScheduled) return;
+    _checkScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkScheduled = false;
+      if (!mounted || !_scrollController.hasClients) return;
+      if (_scrollController.position.extentAfter > 320) return;
+      CatalogFeedQuery query;
+      try {
+        query = playlistQuery(widget.playlistId);
+      } on FormatException {
+        return;
+      }
+      ref.read(catalogFeedProvider(query).notifier).loadMore();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     CatalogFeedQuery? query;
     try {
-      query = playlistQuery(playlistId);
+      query = playlistQuery(widget.playlistId);
     } on FormatException {
       // Local playlist IDs belong to the library, not a platform.
     }
     final selected = query;
+    if (selected != null) {
+      ref.watch(catalogFeedProvider(selected));
+      _scheduleLoadMore();
+    }
     final ext = NoraThemeExtension.of(context);
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: Stack(
           children: [
-            const AmbientBlobs(),
             SafeArea(
               child: Column(
                 children: [
@@ -94,6 +136,7 @@ class PlaylistDetailPage extends ConsumerWidget {
                         }
                       },
                       child: ListView(
+                        controller: _scrollController,
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
                         children: [
@@ -121,7 +164,7 @@ class PlaylistDetailPage extends ConsumerWidget {
     final call = ServiceCall();
     try {
       await const SystemRepository().shareText(
-        'NoraMusic 歌单\n$playlistId',
+        'NoraMusic 歌单\n${widget.playlistId}',
         call,
       );
     } catch (_) {

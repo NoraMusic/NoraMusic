@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/assistant/presentation/ai_state.dart';
@@ -92,14 +93,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     final configured = ref.watch(aiConfigProvider).configured;
     final canSend = configured && !_generating;
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: ext.backgroundGradient,
-          ),
-        ),
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: Column(
             children: [
@@ -215,9 +209,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                           child: Icon(
                             Icons.send_rounded,
                             size: 17,
-                            color: canSend
-                                ? Colors.white
-                                : ext.textSecondary,
+                            color: canSend ? Colors.white : ext.textSecondary,
                           ),
                         ),
                       ),
@@ -341,9 +333,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: me
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.start,
+        mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
           if (!me) ...[_avatar(ext, false), const SizedBox(width: 9)],
           Flexible(
@@ -483,9 +473,8 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
     _testTimer = Timer(const Duration(milliseconds: 800), () {
       if (!mounted) return;
       setState(() => _testing = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('P2 接入真实连通性测试')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('P2 接入真实连通性测试')));
     });
   }
 
@@ -501,9 +490,8 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
       selection: TextSelection.collapsed(offset: saved.maskedKey.length),
     );
     setState(() {});
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('配置已保存')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('配置已保存')));
   }
 
   @override

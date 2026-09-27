@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
@@ -52,11 +53,7 @@ class TogetherPage extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 148),
         children: [
-          const PageHead(
-            '一起听',
-            sub: '和朋友实时同步听歌',
-            trailing: NoraBadge('Beta'),
-          ),
+          const PageHead('一起听', sub: '和朋友实时同步听歌', trailing: NoraBadge('Beta')),
           const SizedBox(height: 12),
           _HeroPanel(
             onCreate: () => context.push('/together/create'),
@@ -64,9 +61,7 @@ class TogetherPage extends ConsumerWidget {
           ),
           if (!loggedIn) ...[
             const SizedBox(height: 16),
-            _LoginNotice(
-              onGoLogin: () => context.push('/account'),
-            ),
+            _LoginNotice(onGoLogin: () => context.push('/account')),
           ],
           const SizedBox(height: 24),
           SectionTitle(
@@ -78,10 +73,7 @@ class TogetherPage extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           if (hub.recentRefs.isEmpty)
-            const _InlineEmpty(
-              title: '暂无最近房间',
-              description: '创建或加入房间后会显示在这里',
-            )
+            const _InlineEmpty(title: '暂无最近房间', description: '创建或加入房间后会显示在这里')
           else
             for (final entry in hub.recentRefs.take(3))
               _RoomSummaryRow(
@@ -536,7 +528,6 @@ class _JoinField extends StatelessWidget {
   }
 }
 
-
 class RecentRoomsPage extends ConsumerWidget {
   const RecentRoomsPage({super.key});
 
@@ -599,8 +590,9 @@ class RecentRoomsPage extends ConsumerWidget {
                 fallbackName: entry.name,
                 codeFirst: true,
                 icon: Icons.headset,
-                onDelete: () =>
-                    ref.read(roomHubProvider.notifier).removeRecent(entry.roomId),
+                onDelete: () => ref
+                    .read(roomHubProvider.notifier)
+                    .removeRecent(entry.roomId),
                 onTap: () => _enterRoom(context, ref, entry.roomId),
               ),
         ],
@@ -608,7 +600,6 @@ class RecentRoomsPage extends ConsumerWidget {
     );
   }
 }
-
 
 class RoomPage extends ConsumerStatefulWidget {
   const RoomPage({
@@ -698,7 +689,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                         ),
                         _RequestModeBadge(
                           needsApproval:
-                              ref.read(roomHubProvider).room(widget.roomId)
+                              ref
+                                  .read(roomHubProvider)
+                                  .room(widget.roomId)
                                   ?.needApproval ==
                               true,
                         ),
@@ -967,11 +960,13 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                   const SizedBox(height: 10),
                   _InviteCopyRow(
                     icon: Icons.chat_bubble_outline,
-                    text: '我正在 NoraMusic 的「${room.name}』一起听，房间 ID ${room.id}，快来加入！',
+                    text:
+                        '我正在 NoraMusic 的「${room.name}』一起听，房间 ID ${room.id}，快来加入！',
                     onCopy: () {
                       Clipboard.setData(
                         ClipboardData(
-                          text: '我正在 NoraMusic 的「${room.name}』一起听，房间 ID ${room.id}，快来加入！',
+                          text:
+                              '我正在 NoraMusic 的「${room.name}』一起听，房间 ID ${room.id}，快来加入！',
                         ),
                       );
                       _feedback('分享文案已复制');
@@ -1069,8 +1064,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
               room: room,
               onRequest: _requestTrack,
               onRemove: (entry) => _run(
-                widget.session
-                    .submit('room.queue.remove', {'roomItemId': entry.id}),
+                widget.session.submit('room.queue.remove', {
+                  'roomItemId': entry.id,
+                }),
               ),
             ),
           if (_tab == 1)
@@ -1142,7 +1138,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
       _feedback('队列至少需要两首歌才能切换');
       return;
     }
-    final currentIndex = queue.indexWhere((item) => item.id == room.currentItemId);
+    final currentIndex = queue.indexWhere(
+      (item) => item.id == room.currentItemId,
+    );
     final base = currentIndex < 0 ? 0 : currentIndex;
     final target = queue[(base + direction + queue.length) % queue.length];
     unawaited(
@@ -1173,7 +1171,6 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     );
   }
 }
-
 
 class RoomSettingsPage extends ConsumerStatefulWidget {
   const RoomSettingsPage({super.key, required this.roomId});
@@ -1260,10 +1257,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
           _SettingsCard(
             children: [
               _InfoLine(label: '房间名称', value: room.name),
-              _InfoLine(
-                label: '房间类型',
-                value: room.isDuo ? '双人亲密房' : '多人房',
-              ),
+              _InfoLine(label: '房间类型', value: room.isDuo ? '双人亲密房' : '多人房'),
               _InfoLine(label: '房主', value: room.owner),
               _InfoLine(
                 label: '我的身份',
@@ -1315,9 +1309,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
             ],
           ),
           const SizedBox(height: 10),
-          const _InfoBanner(
-            text: '当前服务端不支持创建后修改房间名称与权限，如需变更请解散后重新创建。',
-          ),
+          const _InfoBanner(text: '当前服务端不支持创建后修改房间名称与权限，如需变更请解散后重新创建。'),
           const SizedBox(height: 24),
           const SectionTitle('权限'),
           const SizedBox(height: 12),
@@ -1325,9 +1317,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
             children: [
               _SwitchRow(
                 title: '点歌需审批',
-                description: room.needApproval
-                    ? '你的点歌将进入待审核队列'
-                    : '你可以直接点歌入队',
+                description: room.needApproval ? '你的点歌将进入待审核队列' : '你可以直接点歌入队',
                 value: room.needApproval,
                 enabled: false,
               ),
@@ -1349,10 +1339,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.delete_outline, color: ext.error),
-                  title: Text(
-                    '解散房间',
-                    style: TextStyle(color: ext.error),
-                  ),
+                  title: Text('解散房间', style: TextStyle(color: ext.error)),
                   subtitle: const Text('解散后所有成员被移出'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _acting ? null : _dissolve,
@@ -1361,10 +1348,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.logout, color: ext.error),
-                  title: Text(
-                    '退出房间',
-                    style: TextStyle(color: ext.error),
-                  ),
+                  title: Text('退出房间', style: TextStyle(color: ext.error)),
                   subtitle: const Text('退出后可凭房间 ID 重新加入'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _acting ? null : _leave,
@@ -1390,7 +1374,10 @@ class _InfoLine extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
           Expanded(
             child: Text(
@@ -1407,7 +1394,6 @@ class _InfoLine extends StatelessWidget {
   }
 }
 
-
 class _TogetherScaffold extends StatelessWidget {
   const _TogetherScaffold({super.key, required this.child});
   final Widget child;
@@ -1415,16 +1401,7 @@ class _TogetherScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: NoraThemeExtension.of(context).backgroundGradient,
-          ),
-        ),
-        child: SafeArea(child: child),
-      ),
+      body: NoraPageBackdrop(child: SafeArea(child: child)),
     );
   }
 }
@@ -3184,7 +3161,6 @@ class _ConnectionBanner extends StatelessWidget {
     );
   }
 }
-
 
 class _InfoBanner extends StatelessWidget {
   const _InfoBanner({required this.text});

@@ -1,14 +1,21 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/features/player/application/playback_options.dart';
+import 'package:noramusic/features/player/presentation/player_cast_sheet.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
+import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -34,7 +41,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   int _lyricFontIndex = 1;
   late final AnimationController _haloController;
   late final AnimationController _breathController;
-  final _lyricScroll = ScrollController();
 
   static const _lyricFontSizes = [12.0, 15.0, 19.0];
 
@@ -55,7 +61,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   void dispose() {
     _haloController.dispose();
     _breathController.dispose();
-    _lyricScroll.dispose();
     super.dispose();
   }
 
@@ -65,7 +70,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
-    final cover = catalogTrack?.coverUrl == null
+    final coverUri = catalogTrack == null
+        ? null
+        : ref
+                  .watch(catalogTrackCoverProvider(catalogTrack))
+                  .asData
+                  ?.value
+                  ?.uri ??
+              catalogTrack.coverUrl;
+    final cover = coverUri == null ? null : NetworkImage(coverUri.toString());
+    final originalCover = catalogTrack?.coverUrl == null
         ? null
         : NetworkImage(catalogTrack!.coverUrl.toString());
     final title = catalogTrack?.title ?? track.title;
@@ -89,7 +103,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       body: Stack(
         children: [
           Positioned.fill(
-            child: _PlayerBackground(track: track, image: cover),
+            child: _PlayerBackground(
+              track: track,
+              image: cover,
+              fallbackImage: originalCover,
+            ),
           ),
           SafeArea(
             child: Padding(
@@ -166,7 +184,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                 ref.read(playerProvider.notifier).retryLyrics(),
                             progress: cur,
                             fontSize: _lyricFontSizes[_lyricFontIndex],
-                            controller: _lyricScroll,
                             onTapCover: () =>
                                 setState(() => _showLyric = false),
                             onFontSize: () => setState(
@@ -181,12 +198,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             haloController: _haloController,
                             breathController: _breathController,
                             image: cover,
+                            fallbackImage: originalCover,
                             onTapLyric: () {
                               setState(() => _showLyric = true);
-                              Future.delayed(
-                                const Duration(milliseconds: 60),
-                                _scrollLyric,
-                              );
                             },
                           ),
                   ),
@@ -426,7 +440,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final currentRate = ref.read(playerProvider).rate;
     final i = _rateOptions.indexOf(currentRate);
     final next = _rateOptions[(i + 1) % _rateOptions.length];
-    ref.read(playerProvider.notifier).setRate(next);
+    ref.read(playbackOptionsProvider.notifier).setSpeed(next);
   }
 
   void _goArtist(BuildContext context, MockTrack track) {
@@ -443,40 +457,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     context.push('/artist/${Uri.encodeComponent(artist.id)}');
   }
 
-  int _currentLyricIndex(int progress) {
-    final state = ref.read(playerProvider);
-    if (state.catalogTrack != null) {
-      final lines = state.lyrics?.lines ?? const <LyricLine>[];
-      var idx = 0;
-      for (var i = 0; i < lines.length; i++) {
-        if (lines[i].start.inSeconds <= progress) idx = i;
-      }
-      return idx;
-    }
-    final mockLyrics = MockDiscoverData.lyrics;
-    var idx = 0;
-    for (var i = 0; i < mockLyrics.length; i++) {
-      if (mockLyrics[i].seconds <= progress) idx = i;
-    }
-    return idx;
-  }
-
-  void _scrollLyric() {
-    if (!_lyricScroll.hasClients) return;
-    final idx = _currentLyricIndex(ref.read(playerProvider).progress);
-    final target = (idx * 40.0) - 150;
-    _lyricScroll.animateTo(
-      target.clamp(0.0, _lyricScroll.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-    );
-  }
-
   void _showMoreSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => const _PlayerMoreSheet(),
-    );
+    showNoraSheet(context, child: const PlayerMoreSheet());
   }
 }
 
@@ -507,10 +489,15 @@ class _TopButton extends StatelessWidget {
 }
 
 class _PlayerBackground extends StatelessWidget {
-  const _PlayerBackground({required this.track, this.image});
+  const _PlayerBackground({
+    required this.track,
+    this.image,
+    this.fallbackImage,
+  });
 
   final MockTrack track;
   final ImageProvider? image;
+  final ImageProvider? fallbackImage;
 
   @override
   Widget build(BuildContext context) {
@@ -520,25 +507,19 @@ class _PlayerBackground extends StatelessWidget {
       children: [
         ImageFiltered(
           imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-          child: image == null
-              ? Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: track.coverGradient,
-                    ),
-                  ),
-                )
-              : Image(
-                  image: image!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: track.coverGradient),
-                    ),
-                  ),
+          child: FallbackImage(
+            image: image,
+            fallbackImage: fallbackImage,
+            placeholder: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: track.coverGradient,
                 ),
+              ),
+            ),
+          ),
         ),
         Container(
           decoration: BoxDecoration(
@@ -564,6 +545,7 @@ class _CoverView extends StatelessWidget {
     required this.breathController,
     required this.onTapLyric,
     this.image,
+    this.fallbackImage,
   });
 
   final MockTrack track;
@@ -572,6 +554,7 @@ class _CoverView extends StatelessWidget {
   final AnimationController breathController;
   final VoidCallback onTapLyric;
   final ImageProvider? image;
+  final ImageProvider? fallbackImage;
 
   @override
   Widget build(BuildContext context) {
@@ -644,6 +627,7 @@ class _CoverView extends StatelessWidget {
                         semanticLabel: '${track.title} 封面',
                         size: 262,
                         image: image,
+                        fallbackImage: fallbackImage,
                         gradientColors: track.coverGradient,
                         title: track.title,
                         borderRadius: BorderRadius.zero,
@@ -665,7 +649,6 @@ class _LyricView extends StatelessWidget {
     required this.track,
     required this.progress,
     required this.fontSize,
-    required this.controller,
     required this.onTapCover,
     required this.onFontSize,
     required this.onRetry,
@@ -678,7 +661,6 @@ class _LyricView extends StatelessWidget {
   final MockTrack track;
   final int progress;
   final double fontSize;
-  final ScrollController controller;
   final VoidCallback onTapCover;
   final VoidCallback onFontSize;
   final VoidCallback onRetry;
@@ -687,28 +669,18 @@ class _LyricView extends StatelessWidget {
   final bool lyricsLoading;
   final String? lyricsError;
 
-  int _currentIndex() {
-    if (lyrics != null) {
-      var idx = 0;
-      for (var i = 0; i < lyrics!.lines.length; i++) {
-        if (lyrics!.lines[i].start.inSeconds <= progress) idx = i;
-      }
-      return idx;
-    }
-    final mockLyrics = MockDiscoverData.lyrics;
-    var idx = 0;
-    for (var i = 0; i < mockLyrics.length; i++) {
-      if (mockLyrics[i].seconds <= progress) idx = i;
-    }
-    return idx;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final idx = _currentIndex();
-    final lines = lyrics?.lines ?? const <LyricLine>[];
+    final lines = useMockLyrics
+        ? MockDiscoverData.lyrics
+              .map(
+                (line) => LyricLine(
+                  start: Duration(seconds: line.seconds),
+                  text: line.text,
+                ),
+              )
+              .toList()
+        : lyrics?.lines ?? const <LyricLine>[];
     return Column(
       children: [
         Expanded(
@@ -724,72 +696,21 @@ class _LyricView extends StatelessWidget {
               ],
               stops: [0, 0.16, 0.84, 1],
             ).createShader(rect),
-            child: ListView.builder(
-              controller: controller,
-              padding: const EdgeInsets.symmetric(vertical: 46),
-              itemCount: lyricsLoading || lyricsError != null
-                  ? 1
-                  : useMockLyrics
-                  ? MockDiscoverData.lyrics.length
-                  : lines.isEmpty
-                  ? 1
-                  : lines.length,
-              itemBuilder: (context, i) {
-                if (lyricsLoading) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 80),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                if (lyricsError != null) {
-                  return PlayerLyricsStatus(
-                    message: lyricsError!,
-                    onRetry: onRetry,
-                  );
-                }
-                if (!useMockLyrics && lines.isEmpty) {
-                  return PlayerLyricsStatus(message: '暂无歌词', onRetry: onRetry);
-                }
-                final cur = i == idx;
-                return GestureDetector(
-                  onTap: onTapCover,
-                  child: AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 350),
-                    style: TextStyle(
-                      fontSize: cur ? fontSize + 5 : fontSize,
-                      fontWeight: cur ? FontWeight.w800 : FontWeight.w400,
-                      color: cur
-                          ? ext.textPrimary
-                          : (isDark
-                                ? const Color(0xFF8A94A6)
-                                : const Color(0xFF4E586A)),
-                      height: 1.5,
-                      decoration: TextDecoration.none,
-                      shadows: cur
-                          ? [
-                              Shadow(
-                                color: ext.accent.withValues(alpha: 0.45),
-                                blurRadius: 24,
-                              ),
-                            ]
-                          : null,
+            child: lyricsLoading
+                ? const Center(child: CircularProgressIndicator())
+                : lyricsError != null || lines.isEmpty
+                ? Center(
+                    child: PlayerLyricsStatus(
+                      message: lyricsError ?? '暂无歌词',
+                      onRetry: onRetry,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 8,
-                      ),
-                      child: Text(
-                        useMockLyrics
-                            ? MockDiscoverData.lyrics[i].text
-                            : lines[i].text,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                  )
+                : CenteredLyrics(
+                    lines: lines,
+                    position: Duration(seconds: progress),
+                    fontSize: fontSize,
+                    onTap: onTapCover,
                   ),
-                );
-              },
-            ),
           ),
         ),
         Padding(
@@ -855,8 +776,13 @@ class _ProgressBar extends StatelessWidget {
       children: [
         Text(
           _fmt(current),
-          style: TextStyle(fontSize: 11, color: ext.textSecondary),
+          style: TextStyle(
+            fontSize: 11,
+            color: ext.textSecondary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
+        const SizedBox(width: 10),
         Expanded(
           child: SizedBox(
             height: 18,
@@ -907,9 +833,14 @@ class _ProgressBar extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(width: 10),
         Text(
           _fmt(duration),
-          style: TextStyle(fontSize: 11, color: ext.textSecondary),
+          style: TextStyle(
+            fontSize: 11,
+            color: ext.textSecondary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );
@@ -961,16 +892,19 @@ class _BottomAction extends StatelessWidget {
   }
 }
 
-class _PlayerMoreSheet extends ConsumerWidget {
-  const _PlayerMoreSheet();
+class PlayerMoreSheet extends ConsumerWidget {
+  const PlayerMoreSheet({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
-    final rate = ref.watch(playerProvider).rate;
+    final player = ref.watch(playerProvider);
+    final rate = player.rate;
+    final options = ref.watch(playbackOptionsProvider);
+    final controller = ref.read(playbackOptionsProvider.notifier);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -984,6 +918,51 @@ class _PlayerMoreSheet extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 16),
+            Text(
+              '睡眠定时',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: ext.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final minutes in <int?>[null, 15, 30, 45, 60])
+                  _RateChip(
+                    label: minutes == null ? '关闭' : '$minutes 分钟',
+                    active: options.minutes == minutes,
+                    onTap: () => controller.setSleep(minutes),
+                  ),
+                _RateChip(
+                  label: '自定义',
+                  active:
+                      options.minutes != null &&
+                      ![15, 30, 45, 60].contains(options.minutes),
+                  onTap: () async {
+                    final minutes = await showDialog<int>(
+                      context: context,
+                      builder: (_) => const _CustomSleepDialog(),
+                    );
+                    if (context.mounted && minutes != null) {
+                      controller.setSleep(minutes);
+                    }
+                  },
+                ),
+              ],
+            ),
+            if (options.minutes != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '剩余 ${options.remaining.inMinutes}:${(options.remaining.inSeconds % 60).toString().padLeft(2, '0')}',
+                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                ),
+              ),
+            const SizedBox(height: 18),
             Text(
               '倍速播放',
               style: TextStyle(
@@ -1001,27 +980,59 @@ class _PlayerMoreSheet extends ConsumerWidget {
                   _RateChip(
                     label: r == 2.0 ? '2.0x' : '${r}x',
                     active: rate == r,
-                    onTap: () => ref.read(playerProvider.notifier).setRate(r),
+                    onTap: options.changingSpeed
+                        ? null
+                        : () => controller.setSpeed(r),
                   ),
               ],
             ),
             const SizedBox(height: 16),
+            if (options.error != null) ...[
+              Text(options.error!, style: TextStyle(color: ext.error)),
+              if (options.error!.startsWith('定时'))
+                TextButton(
+                  onPressed: controller.retryPause,
+                  child: const Text('重试暂停'),
+                ),
+            ],
+            Divider(color: ext.border),
             ListTile(
               leading: const Icon(Icons.time_to_leave),
               title: const Text('驾驶模式'),
               onTap: () {
+                final router = GoRouter.of(context);
                 Navigator.of(context).pop();
-                context.push('/drive-mode');
+                router.push('/drive-mode');
               },
+            ),
+            ListTile(
+              leading: const Icon(Icons.cast),
+              title: const Text('投屏播放'),
+              enabled: player.catalogTrack != null,
+              onTap: () =>
+                  showNoraSheet(context, child: const PlayerCastSheet()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.favorite_border),
+              title: const Text('加入歌单'),
+              enabled: player.catalogTrack != null,
+              onTap: player.catalogTrack == null
+                  ? null
+                  : () => CatalogTrackActions.choosePlaylist(
+                      context,
+                      ref,
+                      player.catalogTrack!,
+                    ),
             ),
             ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('歌曲信息'),
               onTap: () {
+                final router = GoRouter.of(context);
+                final track = player.currentTrack;
                 Navigator.of(context).pop();
-                final track = ref.read(playerProvider).currentTrack;
                 if (track != null) {
-                  context.push('/song/${track.id}/info');
+                  router.push('/song/${Uri.encodeComponent(track.id)}/info');
                 }
               },
             ),
@@ -1041,40 +1052,90 @@ class _RateChip extends StatelessWidget {
 
   final String label;
   final bool active;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: active
-              ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
-              : null,
-          color: active ? null : ext.surfaceVariant,
-          borderRadius: NoraRadii.full,
-          boxShadow: active
-              ? [
-                  BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: active ? Colors.white : ext.textSecondary,
+    return Semantics(
+      button: true,
+      selected: active,
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: NoraRadii.full,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            gradient: active
+                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                : null,
+            color: active ? null : ext.surfaceVariant,
+            borderRadius: NoraRadii.full,
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: ext.accent.withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: active ? Colors.white : ext.textSecondary,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _CustomSleepDialog extends StatefulWidget {
+  const _CustomSleepDialog();
+  @override
+  State<_CustomSleepDialog> createState() => _CustomSleepDialogState();
+}
+
+class _CustomSleepDialogState extends State<_CustomSleepDialog> {
+  final _text = TextEditingController();
+  String? _error;
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('自定义睡眠定时'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      keyboardType: TextInputType.number,
+      decoration: InputDecoration(labelText: '分钟（1–1440）', errorText: _error),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final value = int.tryParse(_text.text.trim());
+          if (value == null || value < 1 || value > 1440) {
+            setState(() => _error = '请输入 1 到 1440 的整数');
+          } else {
+            Navigator.pop(context, value);
+          }
+        },
+        child: const Text('确定'),
+      ),
+    ],
+  );
 }

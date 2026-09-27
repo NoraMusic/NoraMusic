@@ -546,7 +546,7 @@ void showShareMenuSheet(BuildContext context, MockTrack track) {
 /* ---------- 播放队列 ---------- */
 
 void showQueueSheet(BuildContext context) {
-  showNoraSheet(context, child: const QueuePanel());
+  showNoraSheet(context, heightFactor: 0.72, child: const QueuePanel());
 }
 
 /// 播放队列内容,弹层与 /player/queue 页面共用,与原型队列弹层一致。
@@ -593,17 +593,17 @@ class QueuePanel extends ConsumerWidget {
                 Text(
                   '播放队列 ',
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
                     color: ext.textPrimary,
                   ),
                 ),
                 Text(
                   '(${queue.length})',
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: ext.textSecondary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: ext.textPrimary,
                   ),
                 ),
               ],
@@ -612,7 +612,7 @@ class QueuePanel extends ConsumerWidget {
               onTap: clear,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
+                  horizontal: 12,
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
@@ -621,34 +621,65 @@ class QueuePanel extends ConsumerWidget {
                 ),
                 child: Text(
                   '清空',
-                  style: TextStyle(fontSize: 12, color: ext.error),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ext.error,
+                  ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        for (var i = 0; i < queue.length; i++)
-          _QueueRow(
-            index: i,
-            track: queue[i],
-            cover: state.catalogTracks[queue[i].id]?.coverUrl,
-            isCurrent: state.currentTrack?.id == queue[i].id,
-            playing: state.isPlaying,
-            onTap: () {
-              ref.read(playerProvider.notifier).playQueuedTrack(queue[i].id);
-              Navigator.of(context).maybePop();
-            },
-            onRemove: () =>
-                ref.read(playerProvider.notifier).removeFromQueue(queue[i].id),
+        const SizedBox(height: 12),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 4),
+            children: [
+              for (var i = 0; i < queue.length; i++)
+                _QueueRow(
+                  index: i,
+                  track: queue[i],
+                  cover: state.catalogTracks[queue[i].id]?.coverUrl,
+                  isCurrent: state.currentTrack?.id == queue[i].id,
+                  playing: state.isPlaying,
+                  onTap: () {
+                    ref
+                        .read(playerProvider.notifier)
+                        .playQueuedTrack(queue[i].id);
+                    Navigator.of(context).maybePop();
+                  },
+                  onRemove: () => ref
+                      .read(playerProvider.notifier)
+                      .removeFromQueue(queue[i].id),
+                ),
+            ],
           ),
+        ),
         Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: () => _showSavePlaylistSheet(context, ref),
-              child: const Text('保存为歌单'),
+          padding: const EdgeInsets.only(top: 12),
+          child: GestureDetector(
+            onTap: () => _showSavePlaylistSheet(context, ref),
+            child: Container(
+              height: 48,
+              decoration: BoxDecoration(
+                color: ext.surface,
+                borderRadius: NoraRadii.full,
+                border: Border.all(color: ext.border),
+                boxShadow:
+                    Theme.of(context).brightness == Brightness.dark
+                    ? null
+                    : NoraColors.cardShadow,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '保存为歌单',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: ext.textPrimary,
+                ),
+              ),
             ),
           ),
         ),
@@ -733,19 +764,23 @@ class _QueueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+        margin: const EdgeInsets.symmetric(vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: isCurrent ? ext.surfaceVariant : null,
-          borderRadius: NoraRadii.small,
+          color: isCurrent ? ext.surface : null,
+          borderRadius: NoraRadii.medium,
+          border: isCurrent ? Border.all(color: ext.border) : null,
+          boxShadow: isCurrent && !isDark ? NoraColors.cardShadow : null,
         ),
         child: Row(
           children: [
             SizedBox(
-              width: 20,
+              width: 18,
               child: isCurrent
                   ? Center(
                       child: SpectrumBars(playing: playing, color: ext.accent),
@@ -753,18 +788,19 @@ class _QueueRow extends StatelessWidget {
                   : Text(
                       '${index + 1}',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 11, color: ext.textSecondary),
                     ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             CoverImage(
               semanticLabel: '${track.title} 封面',
               size: 44,
               image: cover == null ? null : NetworkImage(cover.toString()),
               gradientColors: track.coverGradient,
               title: track.title,
+              borderRadius: BorderRadius.circular(10),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -774,12 +810,12 @@ class _QueueRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                       color: ext.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Row(
                     children: [
                       Flexible(
@@ -788,7 +824,7 @@ class _QueueRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11,
                             color: ext.textSecondary,
                           ),
                         ),
@@ -820,9 +856,9 @@ class _QueueRow extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: onRemove,
               child: SizedBox(
-                width: 30,
-                height: 30,
-                child: Icon(Icons.close, size: 14, color: ext.textSecondary),
+                width: 32,
+                height: 32,
+                child: Icon(Icons.close, size: 16, color: ext.textSecondary),
               ),
             ),
           ],

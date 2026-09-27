@@ -14,10 +14,38 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class NeteaseCatalogAdapter extends CatalogStrategy {
   NeteaseCatalogAdapter(this.transport);
   final CatalogTransport transport;
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) async {
+    List<PlaylistCategory> parse(Object? value) {
+      final root = _root(value);
+      final groups = object(root['categories']);
+      return [
+        for (final raw in array(root['sub']))
+          PlaylistCategory(
+            id: requiredText(object(raw)['name']),
+            name: requiredText(object(raw)['name']),
+            group: requiredText(groups[text(object(raw)['category'])]),
+            hot: object(raw)['hot'] == true,
+          ),
+      ];
+    }
+
+    final response = await transport.get(
+      _uri('playlist/catalogue', {}),
+      scope: scope,
+      resource: 'playlistCategories',
+      validate: parse,
+    );
+    return parse(response.value);
+  }
+
   static const hosts = {'music.163.com'};
   @override
   SourceCode get code => SourceCode('wy');

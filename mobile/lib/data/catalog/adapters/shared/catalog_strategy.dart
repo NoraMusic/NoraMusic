@@ -10,9 +10,14 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
 
 abstract class CatalogStrategy implements MusicPlatformStrategy {
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) async => unsupported();
   @override
   String get adapterVersion => '1';
   Never unsupported() =>

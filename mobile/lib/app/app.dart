@@ -100,20 +100,17 @@ class _ThemedApp extends ConsumerWidget {
       themeMode: ref.watch(themeModeProvider),
       routerConfig: router,
       builder: kDebugMode && enableDebugConsole
-          ? (context, child) => _LogarteHost(
-              router: router,
-              child: child ?? const SizedBox.shrink(),
-            )
+          ? (context, child) =>
+                _LogarteHost(child: child ?? const SizedBox.shrink())
           : null,
     );
   }
 }
 
 class _LogarteHost extends StatefulWidget {
-  const _LogarteHost({required this.child, required this.router});
+  const _LogarteHost({required this.child});
 
   final Widget child;
-  final GoRouter router;
 
   @override
   State<_LogarteHost> createState() => _LogarteHostState();
@@ -122,53 +119,40 @@ class _LogarteHost extends StatefulWidget {
 class _LogarteHostState extends State<_LogarteHost> {
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(child: widget.child),
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 96,
-          right: 16,
-          child: Material(
-            color: Colors.transparent,
-            child: Semantics(
-              button: true,
-              label: '打开调试工作台',
-              child: InkWell(
-                onTap: () {
-                  final navigatorContext =
-                      widget.router.routerDelegate.navigatorKey.currentContext;
-                  if (navigatorContext != null) {
-                    noraLogarte.openConsole(navigatorContext);
-                  }
-                },
-                borderRadius: BorderRadius.circular(16),
-                child: Ink(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF03A9F4),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x55000000),
-                        blurRadius: 12,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.terminal,
-                    color: Colors.white,
-                    size: 34,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+    return Overlay(
+      initialEntries: [
+        OverlayEntry(builder: (_) => _LogarteAttachment(child: widget.child)),
       ],
     );
   }
+}
+
+class _LogarteAttachment extends StatefulWidget {
+  const _LogarteAttachment({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_LogarteAttachment> createState() => _LogarteAttachmentState();
+}
+
+class _LogarteAttachmentState extends State<_LogarteAttachment> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) noraLogarte.attach(context: context, visible: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    noraLogarte.detachOverlay();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _StartupFailurePage extends StatelessWidget {

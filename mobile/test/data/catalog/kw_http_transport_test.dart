@@ -19,6 +19,8 @@ import '../../support/catalog_test_doubles.dart' show fakeTrack;
 import '../../support/kw_lyric_fixtures.dart';
 
 class _Store implements PlatformCacheStore {
+  @override
+  Future<void> clear(RequestScope scope) async => entries.clear();
   final entries = <String, CacheEntry>{};
   @override
   Future<CacheEntry?> read(String key) async => entries[key];

@@ -2,17 +2,9 @@ import 'package:flutter/material.dart';
 
 /// NoraMusic design tokens matching the prototype visual style.
 abstract final class NoraColors {
-  // Background gradient
-  static const bgGradientLight = [
-    Color(0xFFA8BEEE),
-    Color(0xFFCBE0F2),
-    Color(0xFFFFFFFF),
-  ];
-  static const bgGradientDark = [
-    Color(0xFF27396E),
-    Color(0xFF131B2C),
-    Color(0xFF0B0E13),
-  ];
+  // Background gradient(对齐原型的近中性底色,蓝色氛围由光斑层提供)
+  static const bgGradientLight = [Color(0xFFF7F6F3), Color(0xFFEFF1F5)];
+  static const bgGradientDark = [Color(0xFF0B0E13), Color(0xFF12161D)];
 
   // Surface colors
   static const surfaceLight = Color(0xFFFFFFFF);
@@ -250,9 +242,11 @@ class NoraThemeExtension extends ThemeExtension<NoraThemeExtension> {
   NoraThemeExtension lerp(ThemeExtension<NoraThemeExtension>? other, double t) {
     if (other is! NoraThemeExtension) return this;
     return NoraThemeExtension(
-      backgroundGradient: t < 0.5
-          ? backgroundGradient
-          : other.backgroundGradient,
+      backgroundGradient: _lerpGradient(
+        backgroundGradient,
+        other.backgroundGradient,
+        t,
+      ),
       surface: Color.lerp(surface, other.surface, t)!,
       surfaceVariant: Color.lerp(surfaceVariant, other.surfaceVariant, t)!,
       border: Color.lerp(border, other.border, t)!,
@@ -265,4 +259,10 @@ class NoraThemeExtension extends ThemeExtension<NoraThemeExtension> {
       error: Color.lerp(error, other.error, t)!,
     );
   }
+}
+
+/// 主题切换时背景渐变逐色平滑过渡;长度不一致时退回阶梯切换
+List<Color> _lerpGradient(List<Color> a, List<Color> b, double t) {
+  if (a.length != b.length) return t < 0.5 ? a : b;
+  return [for (var i = 0; i < a.length; i++) Color.lerp(a[i], b[i], t)!];
 }

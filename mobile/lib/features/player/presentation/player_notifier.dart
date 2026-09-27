@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
@@ -10,6 +11,9 @@ import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:just_audio/just_audio.dart';
@@ -40,6 +44,7 @@ final class PlayerState {
     this.followedArtists = const {},
     this.savedCollections = const {},
     this.createdPlaylists = const [],
+    this.recentTracks = const [],
   });
 
   final MockTrack? currentTrack;
@@ -70,6 +75,7 @@ final class PlayerState {
   final Set<String> followedArtists;
   final Set<String> savedCollections;
   final List<String> createdPlaylists;
+  final List<Track> recentTracks;
 
   PlayerState copyWith({
     MockTrack? currentTrack,
@@ -99,6 +105,7 @@ final class PlayerState {
     Set<String>? followedArtists,
     Set<String>? savedCollections,
     List<String>? createdPlaylists,
+    List<Track>? recentTracks,
   }) => PlayerState(
     currentTrack: clearCurrentTrack ? null : currentTrack ?? this.currentTrack,
     catalogTrack: clearCatalogTrack
@@ -126,6 +133,7 @@ final class PlayerState {
     followedArtists: followedArtists ?? this.followedArtists,
     savedCollections: savedCollections ?? this.savedCollections,
     createdPlaylists: createdPlaylists ?? this.createdPlaylists,
+    recentTracks: recentTracks ?? this.recentTracks,
   );
 
   bool get hasCurrentTrack => currentTrack != null;
@@ -145,9 +153,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
   int _playGeneration = 0;
   int? _pendingCatalogGeneration;
   int? _completedGeneration;
+  int? _recordedGeneration;
+
+  void _stopListening() {
+    ref
+        .read(listeningHistoryProvider.notifier)
+        .update(session: _playGeneration, audible: false);
+  }
 
   @override
   PlayerState build() {
+    ref.read(listeningHistoryProvider);
     ref.onDispose(() {
       _timer?.cancel();
       _audioSubscription?.cancel();
@@ -155,7 +171,39 @@ class PlayerNotifier extends Notifier<PlayerState> {
       _commentsCancellation?.cancel();
     });
     _tick();
-    return const PlayerState();
+    final saved = ref.read(libraryPersistenceProvider).read('player-library');
+    if (saved == null) return const PlayerState();
+    return PlayerState(
+      favorites: (saved['favorites'] as List? ?? []).cast<String>().toSet(),
+      favoriteCatalogTracks: {
+        for (final value in saved['tracks'] as List? ?? [])
+          (value['key'] as String): restoreLibraryTrack(
+            Map<String, dynamic>.from(value as Map),
+          ),
+      },
+      followedArtists: (saved['artists'] as List? ?? []).cast<String>().toSet(),
+      savedCollections: (saved['collections'] as List? ?? [])
+          .cast<String>()
+          .toSet(),
+      createdPlaylists: (saved['playlists'] as List? ?? []).cast<String>(),
+      recentTracks: [
+        for (final value in saved['recent'] as List? ?? [])
+          restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
+      ],
+    );
+  }
+
+  void _saveLibrary() {
+    ref.read(libraryPersistenceProvider).savePlayer({
+      'favorites': state.favorites.toList(),
+      'tracks': state.favoriteCatalogTracks.values
+          .map(storeLibraryTrack)
+          .toList(),
+      'artists': state.followedArtists.toList(),
+      'collections': state.savedCollections.toList(),
+      'playlists': state.createdPlaylists,
+      'recent': state.recentTracks.map(storeLibraryTrack).toList(),
+    });
   }
 
   void _tick() {
@@ -218,6 +266,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         state.catalogTrack?.key == track.key) {
       return;
     }
+    _stopListening();
     final generation = ++_playGeneration;
     _pendingCatalogGeneration = generation;
     final mock = _catalogQueueItem(track);
@@ -234,8 +283,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
       progress: 0,
       clearLyrics: true,
     );
-    unawaited(_loadLyrics(track, generation));
-    unawaited(_loadComments(track, generation, sort: CommentSort.hot));
+    if (track.key.sourceCode != SourceCode.local) {
+      unawaited(_loadLyrics(track, generation));
+      unawaited(_loadComments(track, generation, sort: CommentSort.hot));
+    }
     PlaybackService? service;
     try {
       final playback = ref.read(audioPlaybackServiceProvider);
@@ -250,6 +301,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
     } catch (error) {
       if (ref.mounted && generation == _playGeneration) {
+        _stopListening();
         ref.read(appLoggerProvider).record(playbackFailurePhase(error), error);
         state = state.copyWith(
           isPlaying: false,
@@ -281,6 +333,26 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // Resolving and failed attempts own their state until an explicit retry.
     // just_audio can emit idle/position events after stop has completed.
     final processing = snapshot.processingState;
+    final audible =
+        snapshot.playing && processing == AudioProcessingState.ready;
+    ref
+        .read(listeningHistoryProvider.notifier)
+        .update(
+          track: state.catalogTrack,
+          session: _playGeneration,
+          audible: audible,
+        );
+    if (audible && _recordedGeneration != _playGeneration) {
+      _recordedGeneration = _playGeneration;
+      final track = state.catalogTrack!;
+      state = state.copyWith(
+        recentTracks: [
+          track,
+          ...state.recentTracks.where((item) => item.key != track.key),
+        ].take(200).toList(),
+      );
+      _saveLibrary();
+    }
     if (processing == AudioProcessingState.error) {
       ref
           .read(appLoggerProvider)
@@ -312,6 +384,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void _leaveCatalogPlayback() {
+    _stopListening();
     ++_playGeneration;
     _pendingCatalogGeneration = null;
     _lyricsCancellation?.cancel();
@@ -593,11 +666,49 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(mode: modes[nextIndex]);
   }
 
-  void setRate(double rate) {
-    if (state.catalogTrack != null) {
-      unawaited(ref.read(audioPlaybackServiceProvider).setSpeed(rate));
+  bool _ratePending = false;
+  Future<void> setRate(double rate) async {
+    if (_ratePending || ![0.5, 0.75, 1.0, 1.25, 1.5, 2.0].contains(rate)) {
+      return;
     }
-    state = state.copyWith(rate: rate);
+    _ratePending = true;
+    try {
+      if (state.catalogTrack != null) {
+        await ref
+            .read(audioPlaybackServiceProvider)
+            .setSpeed(rate)
+            .timeout(const Duration(seconds: 5));
+      }
+      if (ref.mounted) state = state.copyWith(rate: rate);
+    } finally {
+      _ratePending = false;
+    }
+  }
+
+  Future<void> expireSleepTimer() async {
+    int generation;
+    // Invalidate an in-flight song resolve before stopping it.
+    if (_pendingCatalogGeneration != null) {
+      ++_playGeneration;
+      generation = _playGeneration;
+      _pendingCatalogGeneration = null;
+      await ref
+          .read(audioPlaybackServiceProvider)
+          .stop()
+          .timeout(const Duration(seconds: 5));
+    } else if (state.catalogTrack != null) {
+      generation = _playGeneration;
+      await ref
+          .read(audioPlaybackServiceProvider)
+          .pause()
+          .timeout(const Duration(seconds: 5));
+    } else {
+      generation = _playGeneration;
+    }
+    if (ref.mounted && generation == _playGeneration) {
+      _stopListening();
+      state = state.copyWith(isPlaying: false, isLoading: false);
+    }
   }
 
   void toggleFav(String id) {
@@ -617,6 +728,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       favorites: set,
       favoriteCatalogTracks: catalogTracks,
     );
+    _saveLibrary();
   }
 
   bool isFav(String id) => state.favorites.contains(id);
@@ -629,6 +741,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       set.add(artistName);
     }
     state = state.copyWith(followedArtists: set);
+    _saveLibrary();
   }
 
   bool isFollowed(String artistName) =>
@@ -642,6 +755,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       set.add(id);
     }
     state = state.copyWith(savedCollections: set);
+    _saveLibrary();
   }
 
   bool isCollectionSaved(String id) => state.savedCollections.contains(id);
@@ -655,6 +769,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(
       createdPlaylists: [...state.createdPlaylists, trimmed],
     );
+    _saveLibrary();
     return true;
   }
 
@@ -662,6 +777,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final next = state.createdPlaylists.where((item) => item != name).toList();
     if (next.length == state.createdPlaylists.length) return;
     state = state.copyWith(createdPlaylists: next);
+    _saveLibrary();
   }
 
   void addToQueue(MockTrack track) {
@@ -757,6 +873,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 }
 
 String playbackFailureMessage(Object error) => switch (error) {
+  FileSystemException() => '本地音频已移动、被清理或不可读取，请刷新本地音乐',
   SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
     '音源未激活，请到“音源与插件”开启已导入的音源后重试',
   SourceException(:final error) => error.message,

@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/playlist_card.dart';
 import 'package:noramusic/designsystem/setting_row.dart';
@@ -26,10 +28,7 @@ void main() {
     );
     final context = tester.element(find.text('theme'));
     expect(Theme.of(context).brightness, Brightness.light);
-    expect(
-      NoraThemeExtension.of(context).accent,
-      NoraColors.accentLight,
-    );
+    expect(NoraThemeExtension.of(context).accent, NoraColors.accentLight);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
@@ -41,6 +40,47 @@ void main() {
     expect(
       NoraThemeExtension.of(tester.element(find.text('theme'))).accent,
       NoraColors.accentDark,
+    );
+  });
+
+  testWidgets('page backdrop and ambient opacity animate with theme', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NoraTheme.light,
+        darkTheme: NoraTheme.dark,
+        themeMode: ThemeMode.light,
+        home: const Scaffold(body: NoraPageBackdrop(child: SizedBox.expand())),
+      ),
+    );
+    final backdrop = find.byType(NoraPageBackdrop);
+    expect(find.byType(AmbientBlobs), findsOneWidget);
+    final light = NoraThemeExtension.of(tester.element(backdrop));
+    expect(light.backgroundGradient, NoraColors.bgGradientLight);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: NoraTheme.light,
+        darkTheme: NoraTheme.dark,
+        themeMode: ThemeMode.dark,
+        home: const Scaffold(body: NoraPageBackdrop(child: SizedBox.expand())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final middle = NoraThemeExtension.of(tester.element(backdrop));
+    expect(
+      middle.backgroundGradient.first,
+      isNot(NoraColors.bgGradientLight.first),
+    );
+    expect(
+      middle.backgroundGradient.first,
+      isNot(NoraColors.bgGradientDark.first),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      NoraThemeExtension.of(tester.element(backdrop)).backgroundGradient,
+      NoraColors.bgGradientDark,
     );
   });
 

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:noramusic/domain/models/app_error.dart';
@@ -11,26 +10,22 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
 final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
-  PlatformCacheRepositoryImpl({
-    required this.store,
-    DateTime Function()? clock,
-    int Function()? lifetimeSeconds,
-  }) : _clock = clock ?? _utcNow,
-       _lifetimeSeconds =
-           lifetimeSeconds ?? (() => 1800 + Random.secure().nextInt(1801));
+  PlatformCacheRepositoryImpl({required this.store, DateTime Function()? clock})
+    : _clock = clock ?? _utcNow;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
+  static final retainedUntil = DateTime.utc(9999);
   final PlatformCacheStore store;
   final DateTime Function() _clock;
-  final int Function() _lifetimeSeconds;
   final _flights = <String, _Flight>{};
-  final _states = <String, CacheSnapshot>{};
   final _events = StreamController<(String, CacheSnapshot)>.broadcast(
     sync: true,
   );
   final _locks = <String, Future<void>>{};
   final _generations = <String, int>{};
   bool _disposed = false;
+  int _epoch = 0;
+  Future<void>? _clearing;
 
   @override
   String keyFor(CacheIdentity identity) {
@@ -66,31 +61,23 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
   Stream<CacheSnapshot> watchCacheState(String key) => Stream.multi((sink) {
     var eventReceived = false;
     var cancelled = false;
-    Timer? expiry;
     void publish(CacheSnapshot snapshot) {
       if (cancelled || _disposed) return;
-      expiry?.cancel();
       final entry = snapshot.entry;
       final current = snapshot.phase == CachePhase.fresh
           ? _snapshot(entry)
           : snapshot;
       sink.addSync(current);
-      if (current.phase == CachePhase.fresh && entry != null) {
-        expiry = Timer(entry.expiresAt.difference(_clock()), () {
-          publish(CacheSnapshot(phase: CachePhase.stale, entry: entry));
-        });
-      }
     }
 
     final sub = _events.stream
-        .where((e) => e.$1 == key)
+        .where((e) => e.$1 == key || e.$1 == '*')
         .listen(
           (e) {
             eventReceived = true;
             publish(e.$2);
           },
           onDone: () {
-            expiry?.cancel();
             sink.close();
           },
         );
@@ -98,32 +85,24 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
       if (cancelled || _disposed) return;
       try {
         final entry = await store.read(key);
-        if (!eventReceived) publish(_states[key] ?? _snapshot(entry));
+        if (!eventReceived) publish(_snapshot(entry));
       } catch (error, stack) {
         if (!cancelled && !_disposed) sink.addError(error, stack);
       }
     });
     sink.onCancel = () {
       cancelled = true;
-      expiry?.cancel();
       return sub.cancel();
     };
   });
 
   CacheSnapshot _snapshot(CacheEntry? entry) => CacheSnapshot(
-    phase: entry == null
-        ? CachePhase.absent
-        : _clock().isBefore(entry.expiresAt)
-        ? CachePhase.fresh
-        : CachePhase.stale,
+    phase: entry == null ? CachePhase.absent : CachePhase.fresh,
     entry: entry,
   );
 
   void _emit(String key, CacheSnapshot state) {
     if (_disposed) return;
-    _states.remove(key);
-    _states[key] = state;
-    if (_states.length > 128) _states.remove(_states.keys.first);
     _events.add((key, state));
   }
 
@@ -137,15 +116,18 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
   }) async {
     if (_disposed) throw StateError('Cache repository disposed');
     final lifetime = RequestLifetime(scope)..check();
+    final clearing = _clearing;
+    if (clearing != null) await lifetime.wait(clearing);
+    final epoch = _epoch;
     final key = keyFor(identity);
     final generation = _generations[key] ?? 0;
     var cached = await lifetime.wait(store.read(key));
-    if ((_generations[key] ?? 0) != generation || _disposed) {
+    if ((_generations[key] ?? 0) != generation ||
+        _disposed ||
+        epoch != _epoch) {
       throw requestFailure('Cancelled');
     }
-    if (!forceRefresh &&
-        cached != null &&
-        _clock().isBefore(cached.expiresAt)) {
+    if (!forceRefresh && cached != null) {
       try {
         validate(cached.body);
         return _snapshot(cached);
@@ -161,12 +143,14 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
       }
     }
     lifetime.check();
-    if ((_generations[key] ?? 0) != generation || _disposed) {
+    if ((_generations[key] ?? 0) != generation ||
+        _disposed ||
+        epoch != _epoch) {
       throw requestFailure('Cancelled');
     }
     var flight = _flights[key];
     if (flight == null) {
-      flight = _Flight(scope.generation);
+      flight = _Flight(scope.generation, scope.priority);
       _flights[key] = flight;
       final current = flight;
       current.result = _refresh(identity, key, current, cached, load, validate);
@@ -216,6 +200,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
       generation: flight.generation,
       deadline: DateTime.now().toUtc().add(const Duration(seconds: 120)),
       cancellation: flight.cancel,
+      priority: flight.priority,
     );
     final lifetime = RequestLifetime(scope);
     _emit(key, CacheSnapshot(phase: CachePhase.refreshing, entry: cached));
@@ -277,7 +262,13 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         }.contains(key),
       );
       final now = _clock();
-      final policy = _CachePolicy(headers, now, _lifetimeSeconds());
+      final noStore =
+          (headers['cache-control'] ?? '')
+              .split(',')
+              .any((value) => value.trim().toLowerCase() == 'no-store') ||
+          (headers['vary'] ?? '')
+              .split(',')
+              .any((value) => value.trim() == '*');
       final entry = CacheEntry(
         key: key,
         platform: identity.platform,
@@ -288,11 +279,11 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         headers: Map.unmodifiable(headers),
         fetchedAt: revalidated ? cached!.fetchedAt : now,
         lastValidatedAt: now,
-        expiresAt: now.add(policy.ttl),
+        expiresAt: retainedUntil,
       );
       await _serial(key, () async {
         if (!_current(key, flight)) return;
-        if (policy.noStore) {
+        if (noStore) {
           await store.remove(key);
         } else {
           await store.write(entry);
@@ -309,7 +300,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
       final result = _snapshot(entry);
       _emit(
         key,
-        policy.noStore ? const CacheSnapshot(phase: CachePhase.absent) : result,
+        noStore ? const CacheSnapshot(phase: CachePhase.absent) : result,
       );
       return result;
     } catch (error) {
@@ -339,7 +330,26 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
   }
 
   @override
+  Future<void> clear(RequestScope scope) {
+    if (_disposed) throw StateError('Cache repository disposed');
+    if (_clearing case final current?) return current;
+    RequestLifetime(scope).check();
+    _epoch++;
+    for (final flight in _flights.values) {
+      flight.cancel.cancel();
+    }
+    _flights.clear();
+    final result = _clearing = () async {
+      await Future.wait(_locks.values.toList());
+      await store.clear(scope);
+      _emit('*', const CacheSnapshot(phase: CachePhase.absent));
+    }();
+    return result.whenComplete(() => _clearing = null);
+  }
+
+  @override
   Future<void> dispose() async {
+    if (_disposed) return;
     _disposed = true;
     for (final flight in _flights.values) {
       flight.cancel.cancel();
@@ -351,69 +361,10 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
 }
 
 final class _Flight {
-  _Flight(this.generation);
+  _Flight(this.generation, this.priority);
   final int generation;
+  final RequestPriority priority;
   final cancel = CancellationSignal();
   int subscribers = 0;
   late final Future<CacheSnapshot> result;
-}
-
-final class _CachePolicy {
-  _CachePolicy(Map<String, String> headers, DateTime now, int randomSeconds) {
-    if (randomSeconds < 1800 || randomSeconds > 3600) {
-      throw ArgumentError('TTL must be between 1800 and 3600 seconds');
-    }
-    final directives = <String, String>{};
-    var ambiguousMaxAge = false;
-    for (final part in (headers['cache-control'] ?? '').split(',')) {
-      final index = part.indexOf('=');
-      final name = (index < 0 ? part : part.substring(0, index))
-          .trim()
-          .toLowerCase();
-      if (name == 'max-age' && directives.containsKey(name)) {
-        ambiguousMaxAge = true;
-      }
-      directives[name] = index < 0
-          ? ''
-          : part.substring(index + 1).trim().replaceAll('"', '');
-    }
-    noStore =
-        directives.containsKey('no-store') ||
-        (headers['vary'] ?? '').split(',').any((v) => v.trim() == '*');
-    int? allowedSeconds;
-    final maxAge = int.tryParse(directives['max-age'] ?? '');
-    if (maxAge != null) allowedSeconds = maxAge;
-    final date = _httpDate(headers['date']);
-    final expires = _httpDate(headers['expires']);
-    if (maxAge == null && expires != null) {
-      allowedSeconds = expires.difference(date ?? now).inSeconds;
-    }
-    final age = max(
-      int.tryParse(headers['age'] ?? '') ?? 0,
-      date == null ? 0 : now.difference(date).inSeconds,
-    );
-    ttl = Duration(
-      seconds: allowedSeconds == null
-          ? randomSeconds
-          : max(0, min(randomSeconds, allowedSeconds - max(0, age))),
-    );
-    if (directives.containsKey('no-cache') || noStore) ttl = Duration.zero;
-    if (ambiguousMaxAge ||
-        (directives.containsKey('max-age') && maxAge == null)) {
-      ttl = Duration.zero;
-    }
-  }
-  late final bool noStore;
-  late Duration ttl;
-
-  static DateTime? _httpDate(String? raw) {
-    if (raw == null) return null;
-    try {
-      return HttpDate.parse(raw);
-    } on HttpException {
-      return null;
-    } on FormatException {
-      return null;
-    }
-  }
 }

@@ -40,7 +40,7 @@ internal object RequestBudgetHost : RequestBudgetApi {
         SystemClock.elapsedRealtime() + request.remainingMs.coerceIn(0, 120_000),
       )
       if (!ledger.enqueue(r)) {
-        done(BudgetReply(null, "RateLimited"))
+        done(BudgetReply(null, "DuplicateRequest"))
       } else {
         callbacks[r.id] = done
         drain()

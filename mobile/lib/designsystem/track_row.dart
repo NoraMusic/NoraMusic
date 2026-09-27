@@ -17,6 +17,9 @@ class TrackRow extends StatelessWidget {
     this.duration,
     this.onTap,
     this.onMore,
+    this.coverSize = 52,
+    this.coverRadius = 10,
+    this.verticalPadding = NoraSpacing.s8,
   });
 
   final String title;
@@ -31,6 +34,9 @@ class TrackRow extends StatelessWidget {
   final String? duration;
   final VoidCallback? onTap;
   final VoidCallback? onMore;
+  final double coverSize;
+  final double coverRadius;
+  final double verticalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -76,16 +82,16 @@ class TrackRow extends StatelessWidget {
                 onTap: onTap,
                 borderRadius: NoraRadii.small,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: NoraSpacing.s8),
+                  padding: EdgeInsets.symmetric(vertical: verticalPadding),
                   child: Row(
                     children: [
                       CoverImage(
                         semanticLabel: '$title 封面',
-                        size: 44,
+                        size: coverSize,
                         image: cover,
                         gradientColors: gradientColors,
                         title: title,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(coverRadius),
                       ),
                       const SizedBox(width: NoraSpacing.s12),
                       Expanded(
@@ -154,7 +160,7 @@ class TrackRow extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(10),
                     child: Icon(
-                      Icons.more_horiz,
+                      Icons.more_vert,
                       size: 18,
                       color: colors.textSecondary,
                     ),

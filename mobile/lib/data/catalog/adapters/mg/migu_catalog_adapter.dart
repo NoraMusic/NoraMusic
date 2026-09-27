@@ -12,10 +12,51 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class MiguCatalogAdapter extends CatalogStrategy {
   MiguCatalogAdapter(this.transport);
   final CatalogTransport transport;
+  @override
+  Future<List<PlaylistCategory>> playlistCategories({
+    required RequestScope scope,
+  }) async {
+    List<PlaylistCategory> parse(Object? value) {
+      final groups = array(_data(value));
+      List<dynamic> texts(Object? raw) {
+        final values = array(object(raw)['texts']);
+        if (values.length < 2) schema();
+        return values;
+      }
+
+      return [
+        for (var index = 0; index < groups.length; index++)
+          for (final raw in array(object(groups[index])['content']))
+            PlaylistCategory(
+              id: requiredText(texts(raw)[1]),
+              name: requiredText(texts(raw)[0]),
+              group: index == 0
+                  ? ''
+                  : requiredText(
+                      object(object(groups[index])['header'])['title'],
+                    ),
+              hot: index == 0,
+            ),
+      ];
+    }
+
+    final response = await transport.get(
+      Uri.https(
+        'app.c.nf.migu.cn',
+        '/pc/v1.0/template/musiclistplaza-taglist/release',
+      ),
+      scope: scope,
+      resource: 'playlistCategories',
+      validate: parse,
+    );
+    return parse(response.value);
+  }
+
   static const hosts = {
     'app.c.nf.migu.cn',
     'app.u.nf.migu.cn',
@@ -348,6 +389,7 @@ final class MiguCatalogAdapter extends CatalogStrategy {
     CatalogListRequest request, {
     required RequestScope scope,
   }) async {
+    if (request.category != null) return _categorized(request, scope);
     requireList(request);
     final response = await transport.get(
       _uri('/pc/bmw/page-data/music-index-show/v2.0', {'templateVersion': '1'}),
@@ -376,6 +418,75 @@ final class MiguCatalogAdapter extends CatalogStrategy {
       fetchedAt: response.fetchedAt,
       stale: response.stale,
       warnings: items.warnings,
+    );
+  }
+
+  Future<CatalogPage<Playlist>> _categorized(
+    CatalogListRequest request,
+    RequestScope scope,
+  ) async {
+    requireSource(request.source);
+    List<Map<String, dynamic>> rows(Object? value) {
+      final data = object(_data(value));
+      final result = <Map<String, dynamic>>[];
+      void collect(List<dynamic> children) {
+        for (final raw in children) {
+          final row = object(raw);
+          if (row['contents'] is List) {
+            collect(array(row['contents']));
+          } else if (text(row['resType']) == '2021') {
+            result.add(row);
+          }
+        }
+      }
+
+      if (data['contents'] is List) {
+        collect(array(data['contents']));
+      } else {
+        final sections = array(data['contentItemList']);
+        if (sections.length < 2) schema();
+        for (final raw in array(object(sections[1])['itemList'])) {
+          final row = object(raw);
+          result.add({
+            'resId': object(row['logEvent'])['contentId'],
+            'txt': row['title'],
+            'img': row['imageUrl'],
+          });
+        }
+      }
+      return result;
+    }
+
+    final response = await transport.get(
+      Uri.https(
+        'app.c.nf.migu.cn',
+        '/pc/v1.0/template/musiclistplaza-listbytag/release',
+        {
+          'pageNumber': '${request.page.page}',
+          'templateVersion': '2',
+          'tagId': request.category!,
+        },
+      ),
+      scope: scope,
+      resource: 'recommendedPlaylists',
+      validate: (value) => mapItems(rows(value), _recommendation, (p) => p.id),
+    );
+    final raw = rows(response.value);
+    final mapped = mapItems(raw, _recommendation, (p) => p.id);
+    return CatalogPage(
+      items: mapped.items,
+      pageInfo: PageInfo(
+        page: request.page.page,
+        pageSize: request.page.pageSize,
+        hasMore:
+            raw.isNotEmpty &&
+            text(object(_data(response.value))['nextPageUrl']).isNotEmpty,
+        providerRawCount: raw.length,
+        providerPageFingerprint: pageFingerprint(raw),
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: mapped.warnings,
     );
   }
 
@@ -517,7 +628,14 @@ final class MiguCatalogAdapter extends CatalogStrategy {
   List<dynamic> _chartSongs(Object? value) {
     final root = object(value);
     checkCode(root, '000000');
-    return array(object(root['columnInfo'])['contents']);
+    final info = object(root['columnInfo']);
+    final rows = array(info['contents']);
+    if (info['contentsCount'] != null &&
+        rows.length != count(info['contentsCount'])) {
+      throw catalogFailure(
+        ErrorCodes.paginationStalled, '咪咕榜单返回不完整，请重试');
+    }
+    return rows;
   }
 
   Track _chartTrack(Map<String, dynamic> entry) {
@@ -556,7 +674,7 @@ final class MiguCatalogAdapter extends CatalogStrategy {
       Uri.https(
         'app.c.nf.migu.cn',
         '/MIGUM2.0/v1.0/content/querycontentbyId.do',
-        {'columnId': chartId(key.remoteId), 'needAll': '0'},
+        {'columnId': chartId(key.remoteId), 'needAll': '1'},
       ),
       scope: scope,
       resource: 'chartTracks',

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
@@ -7,9 +8,12 @@ import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
 /// The process-wide audio handler. It is created by [main] so Android can
 /// reconnect to the same handler when the app is backgrounded.
@@ -24,6 +28,8 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   return AudioPlaybackService(
     handler,
     ref.watch(musicCatalogRepositoryProvider),
+    preferredQuality: () => ref.read(audioEffectsProvider).settings.quality,
+    resolveLocal: ref.watch(localMusicRepositoryProvider).resolve,
   );
 });
 
@@ -39,10 +45,17 @@ abstract interface class PlaybackService {
 }
 
 final class AudioPlaybackService implements PlaybackService {
-  AudioPlaybackService(this.handler, this.catalog);
+  AudioPlaybackService(
+    this.handler,
+    this.catalog, {
+    this.preferredQuality,
+    this.resolveLocal,
+  });
 
   final NoraAudioHandler handler;
   final MusicCatalogRepository catalog;
+  final AudioQuality Function()? preferredQuality;
+  final Future<Uri> Function(SongKey)? resolveLocal;
   CancellationSignal? _pending;
   int _generation = 0;
 
@@ -58,7 +71,8 @@ final class AudioPlaybackService implements PlaybackService {
     final cancellation = _pending = CancellationSignal();
     try {
       var playable = track;
-      if (track.providerPayload == null) {
+      if (track.key.sourceCode != SourceCode.local &&
+          track.providerPayload == null) {
         final scope = RequestScope(
           requestId: 'playback-detail-$generation',
           generation: generation,
@@ -70,7 +84,19 @@ final class AudioPlaybackService implements PlaybackService {
             .timeout(const Duration(seconds: 12));
       }
       if (cancellation.isCancelled || generation != _generation) return;
-      await handler.playTrack(playable, preferred: preferred);
+      final localUri = track.key.sourceCode == SourceCode.local
+          ? await (resolveLocal ??
+                    (_) => Future<Uri>.error(
+                      StateError('Local music repository unavailable'),
+                    ))(track.key)
+                .timeout(const Duration(seconds: 20))
+          : null;
+      if (cancellation.isCancelled || generation != _generation) return;
+      await handler.playTrack(
+        playable,
+        preferred: preferred ?? preferredQuality?.call(),
+        localUri: localUri,
+      );
     } finally {
       if (generation == _generation) _pending = null;
       cancellation.cancel();
@@ -125,6 +151,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   final AudioPlayer _player;
+  Stream<int?> get audioSessionIds => _player.androidAudioSessionIdStream;
   final _subscriptions = <StreamSubscription<Object?>>[];
   TrackResolver? _resolver;
   Duration _position = Duration.zero;
@@ -141,9 +168,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await session.configure(const AudioSessionConfiguration.music());
   }
 
-  Future<void> playTrack(Track track, {AudioQuality? preferred}) async {
+  Future<void> playTrack(
+    Track track, {
+    AudioQuality? preferred,
+    Uri? localUri,
+  }) async {
     final resolver = _resolver;
-    if (resolver == null) {
+    if (localUri == null && resolver == null) {
       throw StateError('Track resolver has not been bound');
     }
     final operation = ++_operation;
@@ -151,10 +182,19 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _trackLoaded = false;
     await _player.stop();
     if (operation != _operation) return;
-    final resolved = await resolver
-        .resolve(track, preferred: preferred)
-        .timeout(const Duration(seconds: 15));
+    final uri =
+        localUri ??
+        Uri.parse(
+          (await resolver!
+                  .resolve(track, preferred: preferred)
+                  .timeout(const Duration(seconds: 15)))
+              .url,
+        );
     if (operation != _operation) return;
+    if (localUri != null &&
+        (!uri.isScheme('file') || !await File.fromUri(uri).exists())) {
+      throw FileSystemException('本地音频已移动或被清理');
+    }
 
     _position = Duration.zero;
     final item = MediaItem(
@@ -168,7 +208,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     mediaItem.add(item);
     try {
       await _player
-          .setAudioSource(AudioSource.uri(Uri.parse(resolved.url)))
+          .setAudioSource(AudioSource.uri(uri))
           .timeout(const Duration(seconds: 15));
       if (operation != _operation) return;
       _trackLoaded = true;

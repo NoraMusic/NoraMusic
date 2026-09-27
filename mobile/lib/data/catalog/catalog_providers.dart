@@ -60,7 +60,14 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
         mapper,
       ),
     ),
-    KugouCatalogAdapter(transport('kg', KugouCatalogAdapter.hosts)),
+    KugouCatalogAdapter(
+      transport('kg', KugouCatalogAdapter.hosts),
+      playlistTransport: transport(
+        'kg',
+        KugouCatalogAdapter.hosts,
+        headers: KugouCatalogAdapter.playlistHeaders,
+      ),
+    ),
     TencentCatalogAdapter(
       transport(
         'tx',

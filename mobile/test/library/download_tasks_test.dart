@@ -1,53 +1,64 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/features/library/application/download_metadata.dart';
+import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 
 import '../support/catalog_test_doubles.dart';
 import '../support/download_test_service.dart';
 
-void main() {
-  testWidgets('download failure is visible and retry reaches completed state', (
-    tester,
-  ) async {
-    final service = FakeDownloadService()
-      ..respond = (_, _, _) async => throw TimeoutException('fixture');
-    final container = ProviderContainer(
-      overrides: [trackDownloadServiceProvider.overrideWithValue(service)],
-    );
-    final controller = container.read(libraryProvider.notifier);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: MaterialApp(theme: NoraTheme.dark, home: const DownloadsPage()),
-      ),
-    );
-    controller.createDownloadTask(fakeTrack());
-    await tester.pumpAndSettle();
-    expect(find.text('音源解析超时，请重试'), findsOneWidget);
-    expect(find.text('正在解析音源'), findsNothing);
-    service.respond = (_, _, progress) async {
-      progress(50, 100);
-      return 'completed.mp3';
-    };
-    await tester.tap(find.byTooltip('重试下载'));
-    await tester.pumpAndSettle();
-    expect(find.text('下载完成'), findsOneWidget);
-    expect(service.calls, 2);
-    expect(controller.downloads.single.path, 'completed.mp3');
-    expect(controller.createDownloadTask(fakeTrack()), isFalse);
-    await tester.pumpWidget(const SizedBox());
-    container.dispose();
-  });
+Future<void> waitFor(bool Function() ready) async {
+  for (var i = 0; i < 100 && !ready(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  expect(ready(), isTrue);
+}
 
-  testWidgets(
+void main() {
+  test(
+    'download failure is visible and retry reaches completed state',
+    () async {
+      final service = FakeDownloadService()
+        ..respond = (_, _, _) async => throw TimeoutException('fixture');
+      final metadata = FakeMetadataService();
+      final container = ProviderContainer(
+        overrides: [
+          trackDownloadServiceProvider.overrideWithValue(service),
+          downloadMetadataServiceProvider.overrideWithValue(metadata),
+        ],
+      );
+      final controller = container.read(libraryProvider.notifier);
+      controller.createDownloadTask(fakeTrack());
+      await waitFor(
+        () => controller.downloads.single.status == DownloadTaskStatus.failed,
+      );
+      expect(controller.downloads.single.message, '音源解析超时，请重试');
+      service.respond = (_, _, progress) async {
+        progress(50, 100);
+        return 'completed.mp3';
+      };
+      controller.retryDownload(controller.downloads.single.id);
+      await waitFor(
+        () =>
+            controller.downloads.single.status ==
+                DownloadTaskStatus.completed &&
+            controller.downloads.single.metadataStatus == 'complete',
+      );
+      expect(service.calls, 2);
+      expect(controller.downloads.single.path, 'completed.mp3');
+      expect(controller.createDownloadTask(fakeTrack()), isFalse);
+      container.dispose();
+    },
+  );
+
+  test(
     'cancel discards late progress and completion, retry is idempotent',
-    (tester) async {
+    () async {
       final pending = Completer<String>();
       late ServiceCall firstCall;
       late void Function(int, int) progress;
@@ -58,37 +69,113 @@ void main() {
           return pending.future;
         };
       final container = ProviderContainer(
-        overrides: [trackDownloadServiceProvider.overrideWithValue(service)],
+        overrides: [
+          trackDownloadServiceProvider.overrideWithValue(service),
+          downloadMetadataServiceProvider.overrideWithValue(
+            FakeMetadataService(),
+          ),
+        ],
       );
       final controller = container.read(libraryProvider.notifier);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: NoraTheme.light,
-            home: const DownloadsPage(),
-          ),
-        ),
-      );
       controller.createDownloadTask(fakeTrack());
       expect(controller.createDownloadTask(fakeTrack()), isFalse);
-      await tester.pump();
-      await tester.tap(find.byTooltip('取消下载'));
-      await tester.pump();
+      await waitFor(() => service.calls == 1);
+      controller.cancelDownload(controller.downloads.single.id);
       expect(firstCall.cancelled, isTrue);
       expect(controller.downloads.single.status, DownloadTaskStatus.cancelled);
       progress(100, 100);
       pending.complete('late.mp3');
-      await tester.pumpAndSettle();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(controller.downloads.single.status, DownloadTaskStatus.cancelled);
-      expect(find.text('下载完成'), findsNothing);
       service.respond = (_, _, _) async => 'retried.mp3';
-      await tester.tap(find.byTooltip('重试下载'));
-      await tester.pumpAndSettle();
+      controller.retryDownload(controller.downloads.single.id);
+      await waitFor(
+        () =>
+            controller.downloads.single.status == DownloadTaskStatus.completed,
+      );
       expect(controller.downloads.single.path, 'retried.mp3');
       expect(service.calls, 2);
-      await tester.pumpWidget(const SizedBox());
       container.dispose();
     },
   );
+
+  test('metadata retry never starts a second audio download', () async {
+    final service = FakeDownloadService();
+    final metadata = FakeMetadataService()
+      ..outcome = const MetadataOutcome(pendingReason: '逐字歌词');
+    final container = ProviderContainer(
+      overrides: [
+        trackDownloadServiceProvider.overrideWithValue(service),
+        downloadMetadataServiceProvider.overrideWithValue(metadata),
+      ],
+    );
+    final controller = container.read(libraryProvider.notifier);
+    controller.createDownloadTask(fakeTrack());
+    await waitFor(
+      () =>
+          controller.downloads.single.metadataStatus == 'pending' &&
+          controller.downloads.single.status == DownloadTaskStatus.completed,
+    );
+    metadata.outcome = const MetadataOutcome();
+    controller.retryMetadata(controller.downloads.single.id);
+    await waitFor(
+      () => controller.downloads.single.metadataStatus == 'complete',
+    );
+    expect(service.calls, 1);
+    expect(metadata.calls, 2);
+    container.dispose();
+  });
+
+  test('task creation and restart retry retain the original rules', () async {
+    final persistence = LibraryPersistence();
+    final failed = FakeDownloadService()
+      ..respond = (_, _, _) async => throw TimeoutException('fixture');
+    final first = ProviderContainer(
+      overrides: [
+        libraryPersistenceProvider.overrideWithValue(persistence),
+        trackDownloadServiceProvider.overrideWithValue(failed),
+        downloadMetadataServiceProvider.overrideWithValue(
+          FakeMetadataService(),
+        ),
+      ],
+    );
+    final original = const DownloadRules(
+      namePattern: '%u - %t',
+      cover: false,
+      lyrics: false,
+    );
+    first.read(downloadRulesProvider.notifier).update(original);
+    final controller = first.read(libraryProvider.notifier);
+    controller.createDownloadTask(fakeTrack());
+    await waitFor(
+      () => controller.downloads.single.status == DownloadTaskStatus.failed,
+    );
+    final createdAt = controller.downloads.single.createdAt;
+    first
+        .read(downloadRulesProvider.notifier)
+        .update(const DownloadRules(namePattern: '%a - %s'));
+    await persistence.flush();
+    first.dispose();
+
+    final retried = FakeDownloadService();
+    final next = ProviderContainer(
+      overrides: [
+        libraryPersistenceProvider.overrideWithValue(persistence),
+        trackDownloadServiceProvider.overrideWithValue(retried),
+        downloadMetadataServiceProvider.overrideWithValue(
+          FakeMetadataService(),
+        ),
+      ],
+    );
+    final restored = next.read(libraryProvider.notifier);
+    expect(restored.downloads.single.rules.toJson(), original.toJson());
+    restored.retryDownload(restored.downloads.single.id);
+    await waitFor(
+      () => restored.downloads.single.status == DownloadTaskStatus.completed,
+    );
+    expect(retried.lastRules!.toJson(), original.toJson());
+    expect(retried.lastCreatedAt, createdAt);
+    next.dispose();
+    persistence.dispose();
+  });
 }
