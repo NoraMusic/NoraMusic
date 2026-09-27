@@ -188,10 +188,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     segments: const [
                       ButtonSegment(value: SearchType.track, label: Text('单曲')),
                       ButtonSegment(
-                        value: SearchType.playlist,
-                        label: Text('歌单'),
-                      ),
-                      ButtonSegment(
                         value: SearchType.artist,
                         label: Text('歌手'),
                       ),

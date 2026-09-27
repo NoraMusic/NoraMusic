@@ -7,8 +7,11 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/track_selection.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {
@@ -25,6 +28,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
   bool _checkScheduled = false;
   late AnimationController _headerController;
   late Animation<double> _headerAnimation;
+  bool _selectMode = false;
+  final Set<String> _selected = {};
 
   @override
   void initState() {
@@ -49,7 +54,60 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
       _scrollController.jumpTo(0);
       _headerController.reset();
       _headerController.forward();
+      _selectMode = false;
+      _selected.clear();
     }
+  }
+
+  void _enterSelect(Track track) => setState(() {
+    _selectMode = true;
+    _selected.add(track.key.toString());
+  });
+
+  void _toggleSelect(Track track) => setState(() {
+    final key = track.key.toString();
+    if (!_selected.remove(key)) _selected.add(key);
+  });
+
+  void _cancelSelect() => setState(() {
+    _selectMode = false;
+    _selected.clear();
+  });
+
+  void _toggleAll(CatalogFeedQuery query) => setState(() {
+    final keys = ref
+        .read(catalogFeedProvider(query))
+        .tracks
+        .map((track) => track.key.toString())
+        .toSet();
+    if (keys.isNotEmpty && _selected.length == keys.length) {
+      _selected.clear();
+    } else {
+      _selected
+        ..clear()
+        ..addAll(keys);
+    }
+  });
+
+  void _downloadSelected(CatalogFeedQuery query) {
+    final chosen = ref
+        .read(catalogFeedProvider(query))
+        .tracks
+        .where((track) => _selected.contains(track.key.toString()))
+        .toList();
+    final result = ref
+        .read(libraryProvider.notifier)
+        .createDownloadTasks(chosen);
+    _cancelSelect();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.skipped == 0
+              ? '已加入 ${result.created} 首下载任务'
+              : '已加入 ${result.created} 首下载任务，${result.skipped} 首已在下载或已完成',
+        ),
+      ),
+    );
   }
 
   void _scheduleLoadMore() {
@@ -208,13 +266,28 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     CatalogFeedQuery query,
     NoraThemeExtension ext,
   ) {
+    final tracks = ref.watch(catalogFeedProvider(query)).tracks;
     return ListView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
       children: [
+        if (_selectMode && tracks.isNotEmpty)
+          TrackSelectionBar(
+            selectedCount: _selected.length,
+            allSelected: _selected.length == tracks.length,
+            onToggleAll: () => _toggleAll(query),
+            onDownload: () => _downloadSelected(query),
+            onCancel: _cancelSelect,
+          ),
         // 歌曲列表
-        CatalogFeedBody(query: query),
+        CatalogFeedBody(
+          query: query,
+          selectMode: _selectMode,
+          selectedKeys: _selected,
+          onTrackLongPress: _enterSelect,
+          onTrackSelectToggle: _toggleSelect,
+        ),
       ],
     );
   }

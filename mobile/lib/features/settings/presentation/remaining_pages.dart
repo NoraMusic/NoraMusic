@@ -365,93 +365,230 @@ class DriveModePage extends ConsumerWidget {
   const DriveModePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = ref.watch(playerProvider);
     final ext = NoraThemeExtension.of(context);
-    final t = p.currentTrack;
+    final state = ref.watch(playerProvider);
+    final track = state.currentTrack;
+    final playing = state.isPlaying;
+
     return Scaffold(
       backgroundColor: ext.backgroundGradient.first,
       body: SafeArea(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.topLeft,
-              child: IconButton(
-                onPressed: () => context.pop(),
-                icon: const Icon(Icons.close),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 顶部栏
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    onPressed: () => context.pop(),
+                    icon: Icon(Icons.close, color: ext.textPrimary, size: 28),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: ext.accent.withValues(alpha: 0.15),
+                      borderRadius: NoraRadii.full,
+                      border: Border.all(color: ext.accent.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.time_to_leave, size: 18, color: ext.accent),
+                        const SizedBox(width: 6),
+                        Text(
+                          '驾驶模式',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: ext.accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 48),
+                ],
               ),
-            ),
-            if (t == null)
-              const Expanded(child: Center(child: Text('暂无播放')))
-            else ...[
-              Flexible(
-                child: CoverImage(
-                  semanticLabel: '${t.title} 封面',
-                  size: 180,
-                  image: p.catalogTrack?.coverUrl == null
-                      ? null
-                      : NetworkImage(p.catalogTrack!.coverUrl.toString()),
-                  title: t.title,
-                  gradientColors: t.coverGradient,
+
+              const Spacer(),
+
+              // 封面和曲目信息
+              if (track != null) ...[
+                Center(
+                  child: Container(
+                    width: 220,
+                    height: 220,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: track.coverGradient,
+                      ),
+                      borderRadius: NoraRadii.large,
+                      boxShadow: [
+                        BoxShadow(
+                          color: track.coverGradient[0].withValues(alpha: 0.4),
+                          blurRadius: 40,
+                          offset: const Offset(0, 20),
+                        ),
+                      ],
+                    ),
+                    child: state.catalogTrack?.coverUrl != null
+                        ? ClipRRect(
+                            borderRadius: NoraRadii.large,
+                            child: Image(
+                              image: NetworkImage(state.catalogTrack!.coverUrl.toString()),
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.music_note,
+                            size: 80,
+                            color: Colors.white,
+                          ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                t.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                t.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: ext.textSecondary, fontSize: 18),
-              ),
-              if (p.playbackError != null)
+                const SizedBox(height: 32),
                 Text(
-                  p.playbackError!,
+                  track.title,
+                  textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: ext.error),
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: ext.textPrimary,
+                    height: 1.2,
+                  ),
                 ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+                Text(
+                  track.artist,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    color: ext.textSecondary,
+                  ),
+                ),
+              ] else
+                const Expanded(
+                  child: Center(
+                    child: Text('暂无播放'),
+                  ),
+                ),
+
+              const Spacer(),
+
+              // 大按钮控制区
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  IconButton(
-                    tooltip: '上一首',
-                    iconSize: 48,
+                  // 上一首
+                  _DrivingButton(
+                    icon: Icons.skip_previous,
                     onPressed: () => ref.read(playerProvider.notifier).prev(),
-                    icon: const Icon(Icons.skip_previous),
+                    size: 72,
                   ),
-                  IconButton(
-                    tooltip: p.isPlaying ? '暂停' : '播放',
-                    iconSize: 72,
-                    onPressed: () =>
-                        ref.read(playerProvider.notifier).togglePlay(),
-                    icon: Icon(
-                      p.isPlaying
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_filled,
-                    ),
+                  const SizedBox(width: 24),
+                  // 播放/暂停
+                  _DrivingButton(
+                    icon: playing ? Icons.pause : Icons.play_arrow,
+                    onPressed: () => ref.read(playerProvider.notifier).togglePlay(),
+                    size: 96,
+                    gradient: true,
                   ),
-                  IconButton(
-                    tooltip: '下一首',
-                    iconSize: 48,
+                  const SizedBox(width: 24),
+                  // 下一首
+                  _DrivingButton(
+                    icon: Icons.skip_next,
                     onPressed: () => ref.read(playerProvider.notifier).next(),
-                    icon: const Icon(Icons.skip_next),
+                    size: 72,
                   ),
                 ],
               ),
-              const SizedBox(height: 30),
-              const Text('驾驶模式', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 20),
+
+              const SizedBox(height: 40),
+
+              // 提示信息
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: ext.warning.withValues(alpha: 0.1),
+                  borderRadius: NoraRadii.medium,
+                  border: Border.all(color: ext.warning.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, size: 20, color: ext.warning),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '专注驾驶，注意安全',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ext.warning,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrivingButton extends StatelessWidget {
+  const _DrivingButton({
+    required this.icon,
+    required this.onPressed,
+    required this.size,
+    this.gradient = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onPressed;
+  final double size;
+  final bool gradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return GestureDetector(
+      onTap: onPressed,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: gradient
+              ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+              : null,
+          color: gradient ? null : ext.surface,
+          shape: BoxShape.circle,
+          border: gradient ? null : Border.all(color: ext.border, width: 2),
+          boxShadow: gradient
+              ? [
+                  BoxShadow(
+                    color: ext.accent.withValues(alpha: 0.4),
+                    blurRadius: 30,
+                    offset: const Offset(0, 12),
+                  ),
+                ]
+              : null,
+        ),
+        child: Icon(
+          icon,
+          size: size * 0.45,
+          color: gradient ? Colors.white : ext.textPrimary,
         ),
       ),
     );
@@ -463,76 +600,210 @@ class SongInfoPage extends ConsumerWidget {
   final String trackKey;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
     final p = ref.watch(playerProvider);
     final t = [
       ...p.queue,
       if (p.currentTrack != null) p.currentTrack!,
     ].where((x) => x.id == trackKey).firstOrNull;
+
     if (t == null) {
       return SubPageScaffold(
         title: '歌曲信息',
         backFallback: '/discover',
-        child: const Center(child: Text('未找到该歌曲\n可能已不在当前队列中')),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.music_off, size: 64, color: ext.textSecondary),
+              const SizedBox(height: 16),
+              Text(
+                '未找到该歌曲',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: ext.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '可能已不在当前队列中',
+                style: TextStyle(fontSize: 14, color: ext.textSecondary),
+              ),
+            ],
+          ),
+        ),
       );
     }
-    final ext = NoraThemeExtension.of(context);
+
     final catalog = p.catalogTracks[trackKey];
+
     return SubPageScaffold(
       title: '歌曲信息',
       backFallback: '/discover',
       child: Column(
         children: [
+          // 封面
           CoverImage(
             semanticLabel: '${t.title} 封面',
-            size: 210,
+            size: 200,
             title: t.title,
             gradientColors: t.coverGradient,
             image: catalog?.coverUrl == null
                 ? null
                 : NetworkImage(catalog!.coverUrl.toString()),
+            borderRadius: BorderRadius.circular(20),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 20),
+
+          // 标题和艺术家
           Text(
             t.title,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: ext.textPrimary,
+            ),
           ),
-          Text(t.artist, style: TextStyle(color: ext.textSecondary)),
-          const SizedBox(height: 16),
-          PanelCard(
+          const SizedBox(height: 8),
+          Text(
+            t.artist,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16, color: ext.textSecondary),
+          ),
+
+          const SizedBox(height: 24),
+
+          // 信息卡片
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: ext.surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: ext.border),
+            ),
             child: Column(
               children: [
-                ListTile(
-                  title: const Text('专辑'),
-                  subtitle: Text(catalog?.album?.title ?? t.album ?? '未知'),
+                _InfoRow(
+                  icon: Icons.album_outlined,
+                  label: '专辑',
+                  value: catalog?.album?.title ?? t.album ?? '未知',
                 ),
-                ListTile(
-                  title: const Text('来源'),
-                  subtitle: Text(SourceChip.nameOf(t.source)),
+                const SizedBox(height: 12),
+                _InfoRow(
+                  icon: Icons.source_outlined,
+                  label: '来源',
+                  value: SourceChip.nameOf(t.source),
                 ),
-                ListTile(
-                  title: const Text('时长'),
-                  subtitle: Text(
-                    catalog != null && catalog.duration == null
-                        ? '未知'
-                        : t.durationText,
+                const SizedBox(height: 12),
+                _InfoRow(
+                  icon: Icons.access_time,
+                  label: '时长',
+                  value: catalog != null && catalog.duration == null
+                      ? '未知'
+                      : t.durationText,
+                ),
+                if (catalog != null) ...[
+                  const SizedBox(height: 12),
+                  _InfoRow(
+                    icon: Icons.fingerprint,
+                    label: '歌曲 ID',
+                    value: catalog.key.remoteSongId,
+                    selectable: true,
                   ),
-                ),
-                if (catalog != null)
-                  ListTile(
-                    title: const Text('歌曲 ID'),
-                    subtitle: SelectableText(catalog.key.remoteSongId),
-                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () =>
-                ref.read(playerProvider.notifier).playQueuedTrack(t.id),
-            child: const Text('播放'),
+
+          const SizedBox(height: 20),
+
+          // 播放按钮
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () =>
+                  ref.read(playerProvider.notifier).playQueuedTrack(t.id),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                backgroundColor: ext.accent,
+              ),
+              icon: const Icon(Icons.play_arrow, size: 24),
+              label: const Text('播放', style: TextStyle(fontSize: 16)),
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.selectable = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool selectable;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: ext.accent.withValues(alpha: 0.1),
+            borderRadius: NoraRadii.small,
+          ),
+          child: Icon(icon, size: 20, color: ext.accent),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ext.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              selectable
+                  ? SelectableText(
+                      value,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: ext.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    )
+                  : Text(
+                      value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: ext.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

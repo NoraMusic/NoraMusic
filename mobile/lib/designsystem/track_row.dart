@@ -20,6 +20,10 @@ class TrackRow extends StatelessWidget {
     this.coverSize = 52,
     this.coverRadius = 10,
     this.verticalPadding = NoraSpacing.s8,
+    this.selectMode = false,
+    this.selected = false,
+    this.onLongPress,
+    this.onSelectToggle,
   });
 
   final String title;
@@ -38,17 +42,39 @@ class TrackRow extends StatelessWidget {
   final double coverRadius;
   final double verticalPadding;
 
+  /// 多选模式：为 true 时行首显示复选框，点击整行切换选中而非播放。
+  final bool selectMode;
+  final bool selected;
+
+  /// 长按进入多选模式的回调；非多选模式下也生效。
+  final VoidCallback? onLongPress;
+
+  /// 多选模式下点击行的选中切换回调。
+  final VoidCallback? onSelectToggle;
+
   @override
   Widget build(BuildContext context) {
     final colors = NoraThemeExtension.of(context);
     final text = Theme.of(context).textTheme;
     return Semantics(
       container: true,
-      selected: isPlaying,
+      selected: selectMode ? selected : isPlaying,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: NoraSpacing.s8),
         child: Row(
           children: [
+            if (selectMode) ...[
+              Icon(
+                selected
+                    ? Icons.check_circle
+                    : Icons.radio_button_unchecked,
+                size: 22,
+                color: selected
+                    ? colors.accent
+                    : colors.textSecondary.withValues(alpha: 0.6),
+              ),
+              const SizedBox(width: 10),
+            ],
             if (rank != null) ...[
               SizedBox(
                 width: 22,
@@ -79,7 +105,8 @@ class TrackRow extends StatelessWidget {
             ],
             Expanded(
               child: InkWell(
-                onTap: onTap,
+                onTap: selectMode ? onSelectToggle : onTap,
+                onLongPress: onLongPress,
                 borderRadius: NoraRadii.small,
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: verticalPadding),
@@ -151,7 +178,7 @@ class TrackRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (onMore != null)
+            if (onMore != null && !selectMode)
               Tooltip(
                 message: '$title 更多操作',
                 child: GestureDetector(

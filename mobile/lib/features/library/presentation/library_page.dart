@@ -13,6 +13,8 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/designsystem/track_selection.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
@@ -24,6 +26,7 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/features/library/application/collect_playlist.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
@@ -434,6 +437,54 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return true;
   }
 
+  /// 批量创建下载任务。返回去重后的新建数与跳过数（已在下载中/已完成/重复）。
+  /// 无法下载的演示曲目应由调用方在传入前过滤。失败/已取消的既有任务会被重试。
+  ({int created, int skipped}) createDownloadTasks(List<Track> tracks) {
+    var created = 0;
+    var skipped = 0;
+    var changed = false;
+    final seen = <String>{};
+    final micros = DateTime.now().microsecondsSinceEpoch;
+    var index = 0;
+    for (final track in tracks) {
+      final key = track.key.toString();
+      if (!seen.add(key)) {
+        skipped++;
+        continue;
+      }
+      final existing = _downloads
+          .where((item) => item.track.key == track.key)
+          .firstOrNull;
+      if (existing != null) {
+        if (existing.status == DownloadTaskStatus.failed ||
+            existing.status == DownloadTaskStatus.cancelled) {
+          retryDownload(existing.id);
+          created++;
+          changed = true;
+        } else {
+          skipped++;
+        }
+        continue;
+      }
+      _downloads.add(
+        DownloadTask(
+          id: 'download-$micros-${index++}',
+          track: track,
+          rules: ref.read(downloadRulesProvider).rules,
+          createdAt: DateTime.now(),
+        ),
+      );
+      created++;
+      changed = true;
+    }
+    if (changed) {
+      state = PageContent<void>(null);
+      _persist();
+      _pumpDownloads();
+    }
+    return (created: created, skipped: skipped);
+  }
+
   Future<void> _runDownload(DownloadTask task) async {
     if (_downloadCalls.containsKey(task.id)) return;
     final call = ServiceCall(timeout: const Duration(minutes: 5));
@@ -795,11 +846,68 @@ class LibraryPage extends ConsumerWidget {
   }
 }
 
-class FavoritesPage extends ConsumerWidget {
+class FavoritesPage extends ConsumerStatefulWidget {
   const FavoritesPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FavoritesPage> createState() => _FavoritesPageState();
+}
+
+class _FavoritesPageState extends ConsumerState<FavoritesPage> {
+  bool _selectMode = false;
+  final Set<String> _selected = {};
+
+  String _keyOf(Object track) =>
+      track is Track ? track.key.toString() : (track as MockTrack).id;
+
+  void _enterSelect(String key) => setState(() {
+    _selectMode = true;
+    _selected.add(key);
+  });
+
+  void _toggleSelect(String key) => setState(() {
+    if (!_selected.remove(key)) _selected.add(key);
+  });
+
+  void _cancelSelect() => setState(() {
+    _selectMode = false;
+    _selected.clear();
+  });
+
+  void _toggleAll(List<Object> tracks) => setState(() {
+    final keys = tracks.map(_keyOf).toSet();
+    if (_selected.length == keys.length) {
+      _selected.clear();
+    } else {
+      _selected
+        ..clear()
+        ..addAll(keys);
+    }
+  });
+
+  void _downloadSelected(List<Object> tracks) {
+    final chosen = tracks
+        .whereType<Track>()
+        .where((track) => _selected.contains(track.key.toString()))
+        .toList();
+    final mockSkipped = tracks
+        .whereType<MockTrack>()
+        .where((track) => _selected.contains(track.id))
+        .length;
+    final result = ref
+        .read(libraryProvider.notifier)
+        .createDownloadTasks(chosen);
+    _cancelSelect();
+    final parts = <String>['已加入 ${result.created} 首下载任务'];
+    if (result.skipped > 0) parts.add('${result.skipped} 首已在下载或已完成');
+    if (mockSkipped > 0) parts.add('$mockSkipped 首演示曲目不支持下载');
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(parts.join('，'))));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final player = ref.watch(playerProvider);
     final tracks = player.favorites
         .map(
@@ -834,6 +942,14 @@ class FavoritesPage extends ConsumerWidget {
                   },
           ),
           const SizedBox(height: 12),
+          if (_selectMode && tracks.isNotEmpty)
+            TrackSelectionBar(
+              selectedCount: _selected.length,
+              allSelected: _selected.length == tracks.length,
+              onToggleAll: () => _toggleAll(tracks),
+              onDownload: () => _downloadSelected(tracks),
+              onCancel: _cancelSelect,
+            ),
           if (tracks.isEmpty)
             const _InlineEmpty(
               icon: Icons.favorite_border,
@@ -851,14 +967,17 @@ class FavoritesPage extends ConsumerWidget {
                   source: track.source,
                   gradientColors: track.coverGradient,
                   duration: track.durationText,
+                  selectMode: _selectMode,
+                  selected: _selected.contains(track.id),
+                  onLongPress: () => _enterSelect(track.id),
+                  onSelectToggle: () => _toggleSelect(track.id),
                   onTap: () => ref
                       .read(playerProvider.notifier)
                       .playQueue(
                         tracks.whereType<MockTrack>().toList(),
                         startTrack: track,
                       ),
-                  onMore: () =>
-                      ref.read(playerProvider.notifier).toggleFav(track.id),
+                  onMore: () => _showMockFavoriteActions(context, ref, track),
                 )
               else if (track is Track)
                 TrackRow(
@@ -872,13 +991,164 @@ class FavoritesPage extends ConsumerWidget {
                   cover: track.coverUrl == null
                       ? null
                       : NetworkImage(track.coverUrl.toString()),
+                  selectMode: _selectMode,
+                  selected: _selected.contains(track.key.toString()),
+                  onLongPress: () => _enterSelect(track.key.toString()),
+                  onSelectToggle: () => _toggleSelect(track.key.toString()),
                   onTap: () =>
                       ref.read(playerProvider.notifier).playCatalogTrack(track),
-                  onMore: () => ref
-                      .read(playerProvider.notifier)
-                      .toggleFav(track.key.toString()),
+                  onMore: () => showCatalogTrackActions(context, track),
                 ),
         ],
+      ),
+    );
+  }
+}
+
+/// 收藏页演示曲目(MockTrack)的三个点菜单。MockTrack 没有 catalog TrackKey,
+/// 无法加入歌单/下载,故只提供与发现弹窗样式一致的播放类操作。
+void _showMockFavoriteActions(
+  BuildContext context,
+  WidgetRef ref,
+  MockTrack track,
+) {
+  showNoraSheet(context, child: _MockFavoriteActions(track: track));
+}
+
+class _MockFavoriteActions extends ConsumerWidget {
+  const _MockFavoriteActions({required this.track});
+
+  final MockTrack track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = NoraThemeExtension.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: ext.surfaceVariant,
+            borderRadius: NoraRadii.medium,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: track.coverGradient),
+                  borderRadius: NoraRadii.small,
+                ),
+                child: const Icon(
+                  Icons.music_note,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ext.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        _MockFavoriteAction(
+          icon: Icons.play_arrow_outlined,
+          title: '下一首播放',
+          reason: '插入当前播放歌曲之后',
+          onTap: () {
+            ref.read(playerProvider.notifier).playNext(track);
+            Navigator.of(context).pop();
+          },
+        ),
+        _MockFavoriteAction(
+          icon: Icons.queue_music,
+          title: '加入队列',
+          reason: '追加到播放队列末尾',
+          onTap: () {
+            ref.read(playerProvider.notifier).addToQueue(track);
+            Navigator.of(context).pop();
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _MockFavoriteAction extends StatelessWidget {
+  const _MockFavoriteAction({
+    required this.icon,
+    required this.title,
+    required this.reason,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String reason;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Semantics(
+      button: true,
+      label: '$title，$reason',
+      child: Tooltip(
+        message: reason,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                Icon(icon, size: 22, color: ext.textSecondary),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: ext.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1064,23 +1334,39 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final inputBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: ext.border),
-    );
     return LibraryScaffold(
       title: '导入歌单',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
-          Text(
-            '选择来源平台，并填写歌单链接或 ID',
-            style: TextStyle(
-              fontSize: 13,
-              color: NoraThemeExtension.of(context).textSecondary,
+          // 顶部说明
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: ext.accent.withValues(alpha: 0.08),
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: ext.accent.withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, size: 18, color: ext.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '选择来源平台，并填写歌单链接或 ID',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: ext.accent,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
+
+          // 平台选择网格
           _SourceGrid(
             value: _source,
             onChanged: (value) {
@@ -1091,99 +1377,363 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               });
             },
           ),
-          const SizedBox(height: 22),
-          const SectionTitle('歌单链接 / ID'),
+          const SizedBox(height: 24),
+
+          // 输入区域标题
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: ext.accent.withValues(alpha: 0.12),
+                  borderRadius: NoraRadii.small,
+                ),
+                child: Icon(Icons.link, size: 16, color: ext.accent),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '歌单链接 / ID',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: ext.textPrimary,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _controller,
-            enabled: !_saving,
-            onChanged: (_) => setState(_reset),
-            maxLines: 2,
-            decoration: InputDecoration(
-              hintText: '粘贴分享链接或输入歌单 ID',
-              filled: true,
-              fillColor: ext.surface,
-              prefixIcon: const Icon(Icons.link),
-              suffixIcon: TextButton(
-                onPressed: _saving ? null : _paste,
-                child: const Text('粘贴'),
-              ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 0,
-                minHeight: 0,
-              ),
-              border: inputBorder,
-              enabledBorder: inputBorder,
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: ext.accent),
+
+          // 输入框
+          Container(
+            decoration: BoxDecoration(
+              color: ext.surface,
+              borderRadius: NoraRadii.medium,
+              border: Border.all(color: ext.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: TextField(
+              controller: _controller,
+              enabled: !_saving,
+              onChanged: (_) => setState(_reset),
+              maxLines: 2,
+              style: TextStyle(fontSize: 14, color: ext.textPrimary),
+              decoration: InputDecoration(
+                hintText: '粘贴分享链接或输入歌单 ID',
+                hintStyle: TextStyle(color: ext.textSecondary),
+                filled: false,
+                contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                prefixIcon: Padding(
+                  padding: const EdgeInsets.only(left: 12, right: 8),
+                  child: Icon(Icons.link, color: ext.textSecondary, size: 20),
+                ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 0,
+                  minHeight: 0,
+                ),
+                suffixIcon: Container(
+                  margin: const EdgeInsets.all(6),
+                  child: FilledButton(
+                    onPressed: _saving ? null : _paste,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      minimumSize: Size.zero,
+                      backgroundColor: ext.accent,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: NoraRadii.small,
+                      ),
+                    ),
+                    child: const Text('粘贴', style: TextStyle(fontSize: 13)),
+                  ),
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+
+          // 格式说明
           _FormatPanel(source: _source),
           const SizedBox(height: 14),
-          TextButton.icon(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => const AlertDialog(
-                title: Text('如何获取歌单链接'),
-                content: Text('在对应平台打开歌单，使用“分享 → 复制链接”。'),
+
+          // 帮助链接
+          Center(
+            child: TextButton.icon(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('如何获取歌单链接'),
+                  content: const Text('在对应平台打开歌单，使用”分享 → 复制链接”。'),
+                  actions: [
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('知道了'),
+                    ),
+                  ],
+                ),
+              ),
+              icon: Icon(Icons.help_outline, size: 18, color: ext.accent),
+              label: Text(
+                '如何获取歌单链接？',
+                style: TextStyle(fontSize: 13, color: ext.accent),
               ),
             ),
-            icon: const Icon(Icons.help_outline, size: 17),
-            label: const Text('如何获取歌单链接？'),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
+
+          // 解析按钮
           FilledButton(
             onPressed: _checking || _saving ? null : _check,
             style: FilledButton.styleFrom(
               backgroundColor: ext.accent,
               foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(48),
+              minimumSize: const Size.fromHeight(52),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: NoraRadii.medium,
               ),
             ),
-            child: Text(_checking ? '已读取 $_count 首…' : '解析歌单'),
+            child: _checking
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text('已读取 $_count 首…', style: TextStyle(fontSize: 15)),
+                    ],
+                  )
+                : Text('解析歌单', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           ),
+
+          // 取消按钮
           if (_checking)
-            TextButton(
-              onPressed: () => setState(_reset),
-              child: const Text('取消'),
-            ),
-          if (_preview case final preview?) ...[
-            const SizedBox(height: 14),
-            Text(
-              preview.playlist.title,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            Text('${preview.tracks.length} 首'),
-            for (final track in preview.tracks.take(5))
-              ListTile(
-                title: Text(
-                  track.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextButton(
+                onPressed: () => setState(_reset),
+                child: const Text('取消解析'),
               ),
+            ),
+
+          // 预览结果
+          if (_preview case final preview?) ...[
+            const SizedBox(height: 24),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ext.surface,
+                borderRadius: NoraRadii.medium,
+                border: Border.all(color: ext.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [ext.accent, ext.accentSecondary],
+                          ),
+                          borderRadius: NoraRadii.small,
+                        ),
+                        child: Icon(Icons.playlist_play, color: Colors.white, size: 20),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              preview.playlist.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: ext.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '共 ${preview.tracks.length} 首歌曲',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: ext.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (preview.tracks.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Divider(height: 1, color: ext.border),
+                    const SizedBox(height: 8),
+                    Text(
+                      '预览前 ${preview.tracks.take(5).length} 首：',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: ext.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final track in preview.tracks.take(5))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: ext.accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                track.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: ext.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             FilledButton(
               onPressed: _saving || _saved ? null : _save,
-              child: Text(
-                _saved
-                    ? '已保存到音乐库'
-                    : _saving
-                    ? '正在保存…'
-                    : '确认导入',
+              style: FilledButton.styleFrom(
+                backgroundColor: _saved ? ext.success : ext.accent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(
+                  borderRadius: NoraRadii.medium,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (_saved)
+                    Icon(Icons.check_circle, size: 20)
+                  else if (_saving)
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    ),
+                  if (_saved || _saving) const SizedBox(width: 10),
+                  Text(
+                    _saved
+                        ? '已保存到音乐库'
+                        : _saving
+                        ? '正在保存…'
+                        : '确认导入',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ),
             ),
           ],
+
+          // 错误消息
           if (_message != null) ...[
-            const SizedBox(height: 14),
-            _Unavailable(title: '导入未完成', description: _message!),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ext.error.withValues(alpha: 0.08),
+                borderRadius: NoraRadii.medium,
+                border: Border.all(color: ext.error.withValues(alpha: 0.2)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.error_outline, size: 20, color: ext.error),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '导入未完成',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: ext.error,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _message!,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: ext.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-          const SizedBox(height: 14),
-          const Center(child: Text('仅用于读取公开歌单信息，不保存你的账号密码')),
+
+          const SizedBox(height: 24),
+
+          // 底部说明
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: ext.surfaceVariant,
+              borderRadius: NoraRadii.medium,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.lock_outline, size: 16, color: ext.textSecondary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '仅用于读取公开歌单信息，不保存你的账号密码',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ext.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1375,6 +1925,8 @@ class RecentPage extends ConsumerStatefulWidget {
 class _RecentPageState extends ConsumerState<RecentPage> {
   bool _frequent = false;
   Timer? _dayRefresh;
+  bool _selectMode = false;
+  final Set<String> _selected = {};
 
   @override
   void initState() {
@@ -1388,6 +1940,50 @@ class _RecentPageState extends ConsumerState<RecentPage> {
   void dispose() {
     _dayRefresh?.cancel();
     super.dispose();
+  }
+
+  void _enterSelect(String key) => setState(() {
+    _selectMode = true;
+    _selected.add(key);
+  });
+
+  void _toggleSelect(String key) => setState(() {
+    if (!_selected.remove(key)) _selected.add(key);
+  });
+
+  void _cancelSelect() => setState(() {
+    _selectMode = false;
+    _selected.clear();
+  });
+
+  void _toggleAll(List<Track> tracks) => setState(() {
+    final keys = tracks.map((track) => track.key.toString()).toSet();
+    if (_selected.length == keys.length) {
+      _selected.clear();
+    } else {
+      _selected
+        ..clear()
+        ..addAll(keys);
+    }
+  });
+
+  void _downloadSelected(List<Track> tracks) {
+    final chosen = tracks
+        .where((track) => _selected.contains(track.key.toString()))
+        .toList();
+    final result = ref
+        .read(libraryProvider.notifier)
+        .createDownloadTasks(chosen);
+    _cancelSelect();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.skipped == 0
+              ? '已加入 ${result.created} 首下载任务'
+              : '已加入 ${result.created} 首下载任务，${result.skipped} 首已在下载或已完成',
+        ),
+      ),
+    );
   }
 
   @override
@@ -1488,6 +2084,14 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                 setState(() => _frequent = value.single),
           ),
           const SizedBox(height: 16),
+          if (_selectMode && tracks.isNotEmpty)
+            TrackSelectionBar(
+              selectedCount: _selected.length,
+              allSelected: _selected.length == tracks.length,
+              onToggleAll: () => _toggleAll(tracks),
+              onDownload: () => _downloadSelected(tracks),
+              onCancel: _cancelSelect,
+            ),
           if (tracks.isEmpty)
             const _InlineEmpty(
               icon: Icons.history,
@@ -1496,6 +2100,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
             ),
           for (final track in tracks)
             TrackRow(
+              key: ValueKey('recent-${track.key}'),
               title: track.title,
               artist: track.artists.map((artist) => artist.name).join(' / '),
               source: track.key.sourceCode.value,
@@ -1505,6 +2110,10 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               duration: _frequent
                   ? '${summary.playCounts[track.key.toString()]} 次'
                   : null,
+              selectMode: _selectMode,
+              selected: _selected.contains(track.key.toString()),
+              onLongPress: () => _enterSelect(track.key.toString()),
+              onSelectToggle: () => _toggleSelect(track.key.toString()),
               onTap: () =>
                   ref.read(playerProvider.notifier).playCatalogTrack(track),
             ),
@@ -1522,6 +2131,8 @@ class DownloadsPage extends ConsumerWidget {
     ref.watch(libraryProvider);
     final controller = ref.read(libraryProvider.notifier);
     final tasks = controller.downloads;
+    final ext = NoraThemeExtension.of(context);
+
     final running = tasks
         .where(
           (task) => {
@@ -1540,83 +2151,269 @@ class DownloadsPage extends ConsumerWidget {
     final completed = tasks
         .where((task) => task.status == DownloadTaskStatus.completed)
         .toList();
+
     return LibraryScaffold(
       title: '下载管理',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
           const DownloadRulesPanel(),
+          const SizedBox(height: 6),
+
+          // 工具栏卡片
           _DownloadToolbar(
             parallel: controller.downloadParallel,
             onParallelChanged: controller.setDownloadParallel,
           ),
-          SectionTitle('下载中', trailing: Text('${running.length}')),
+          const SizedBox(height: 20),
+
+          // 下载中
+          _buildSectionHeader(
+            context,
+            '下载中',
+            running.length,
+            Icons.downloading,
+            ext.accent,
+          ),
+          const SizedBox(height: 8),
           if (running.isEmpty)
-            const _SectionEmpty('暂无进行中的任务')
+            _buildEmptyState(
+              context,
+              Icons.download_outlined,
+              '暂无进行中的任务',
+            )
           else
-            for (final task in running)
-              ListTile(
-                leading: const Icon(Icons.download_outlined),
-                title: Text(task.track.title),
-                subtitle: Text(task.message),
-                trailing: IconButton(
-                  tooltip: '取消下载',
-                  onPressed: () => controller.cancelDownload(task.id),
-                  icon: const Icon(Icons.close),
-                ),
-              ),
-          SectionTitle('失败', trailing: Text('${failed.length}')),
-          if (failed.isEmpty) const _SectionEmpty('暂无失败任务'),
-          for (final task in failed)
-            ListTile(
-              leading: const Icon(Icons.error_outline),
-              title: Text(task.track.title),
-              subtitle: Text(task.message),
-              trailing: IconButton(
-                tooltip: '重试下载',
-                onPressed: () => controller.retryDownload(task.id),
-                icon: const Icon(Icons.refresh),
+            ...running.map(
+              (task) => _DownloadTaskCard(
+                track: task.track,
+                message: task.message,
+                status: task.status,
+                onAction: () => controller.cancelDownload(task.id),
+                actionIcon: Icons.close,
+                actionLabel: '取消',
               ),
             ),
-          if (cancelled.isNotEmpty)
-            SectionTitle('已取消', trailing: Text('${cancelled.length}')),
-          for (final task in cancelled)
-            ListTile(
-              leading: const Icon(Icons.cancel_outlined),
-              title: Text(task.track.title),
-              subtitle: Text(task.message),
-              trailing: IconButton(
-                tooltip: '重试下载',
-                onPressed: () => controller.retryDownload(task.id),
-                icon: const Icon(Icons.refresh),
+
+          const SizedBox(height: 20),
+
+          // 失败
+          _buildSectionHeader(
+            context,
+            '失败',
+            failed.length,
+            Icons.error_outline,
+            ext.error,
+          ),
+          const SizedBox(height: 8),
+          if (failed.isEmpty)
+            _buildEmptyState(
+              context,
+              Icons.check_circle_outline,
+              '暂无失败任务',
+            )
+          else
+            ...failed.map(
+              (task) => _DownloadTaskCard(
+                track: task.track,
+                message: task.message,
+                status: task.status,
+                onAction: () => controller.retryDownload(task.id),
+                actionIcon: Icons.refresh,
+                actionLabel: '重试',
               ),
             ),
-          SectionTitle('已完成', trailing: Text('${completed.length}')),
-          if (completed.isEmpty) const _SectionEmpty('暂无已完成下载'),
-          for (final task in completed)
-            ListTile(
-              leading: const Icon(Icons.download_done),
-              title: Text(task.track.title),
-              subtitle: Text(
-                task.metadataStatus == 'idle' || task.metadataMessage.isEmpty
+
+          if (cancelled.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            _buildSectionHeader(
+              context,
+              '已取消',
+              cancelled.length,
+              Icons.cancel_outlined,
+              ext.textSecondary,
+            ),
+            const SizedBox(height: 8),
+            ...cancelled.map(
+              (task) => _DownloadTaskCard(
+                track: task.track,
+                message: task.message,
+                status: task.status,
+                onAction: () => controller.retryDownload(task.id),
+                actionIcon: Icons.refresh,
+                actionLabel: '重试',
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 20),
+
+          // 已完成
+          _buildSectionHeader(
+            context,
+            '已完成',
+            completed.length,
+            Icons.download_done,
+            ext.success,
+          ),
+          const SizedBox(height: 8),
+          if (completed.isEmpty)
+            _buildEmptyState(
+              context,
+              Icons.download_done,
+              '暂无已完成下载',
+            )
+          else
+            ...completed.map(
+              (task) => _DownloadTaskCard(
+                track: task.track,
+                message: task.metadataStatus == 'idle' || task.metadataMessage.isEmpty
                     ? task.message
                     : '${task.message} · ${task.metadataMessage}',
+                status: task.status,
+                onAction: task.metadataStatus == 'pending'
+                    ? () => controller.retryMetadata(task.id)
+                    : null,
+                actionIcon: Icons.refresh,
+                actionLabel: '重试标签',
               ),
-              trailing: task.metadataStatus == 'pending'
-                  ? IconButton(
-                      tooltip: '仅重试标签',
-                      onPressed: () => controller.retryMetadata(task.id),
-                      icon: const Icon(Icons.refresh),
-                    )
-                  : null,
             ),
-          const SizedBox(height: 18),
-          if (tasks.isEmpty) const _SectionEmpty('暂无用户下载任务'),
-          const _Notice(text: '播放缓存不会出现在下载列表。只有用户明确点击下载才会创建任务。'),
-          const ListTile(
-            leading: Icon(Icons.cached_outlined),
-            title: Text('播放缓存'),
-            subtitle: Text('与用户下载资产分开管理。'),
+
+          const SizedBox(height: 24),
+
+          // 底部提示
+          if (tasks.isEmpty)
+            _buildEmptyState(
+              context,
+              Icons.cloud_download_outlined,
+              '暂无用户下载任务',
+            ),
+
+          const _Notice(
+            text: '播放缓存不会出现在下载列表。只有用户明确点击下载才会创建任务。',
+          ),
+
+          // 播放缓存说明
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: ext.surfaceVariant,
+              borderRadius: NoraRadii.medium,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: ext.surface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.cached_outlined,
+                    size: 22,
+                    color: ext.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '播放缓存',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ext.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '与用户下载资产分开管理。',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ext.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(
+    BuildContext context,
+    String title,
+    int count,
+    IconData icon,
+    Color color,
+  ) {
+    final ext = NoraThemeExtension.of(context);
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: NoraRadii.small,
+          ),
+          child: Icon(icon, size: 16, color: color),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: ext.textPrimary,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: ext.surfaceVariant,
+            borderRadius: NoraRadii.full,
+          ),
+          child: Text(
+            '$count',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: ext.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState(
+    BuildContext context,
+    IconData icon,
+    String text,
+  ) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          Icon(
+            icon,
+            size: 40,
+            color: ext.textSecondary.withValues(alpha: 0.3),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              color: ext.textSecondary,
+            ),
           ),
         ],
       ),
@@ -2425,30 +3222,89 @@ class _DownloadToolbar extends StatelessWidget {
   final ValueChanged<int> onParallelChanged;
 
   @override
-  Widget build(BuildContext context) => _Surface(
-    child: Row(
-      children: [
-        Text(
-          '并行',
-          style: TextStyle(color: NoraThemeExtension.of(context).textSecondary),
-        ),
-        const SizedBox(width: 8),
-        _Stepper(value: parallel, onChanged: onParallelChanged),
-        const Spacer(),
-        const Text('音质：自动'),
-        TextButton(
-          onPressed: null,
-          child: Text(
-            '清空',
-            style: TextStyle(
-              color: NoraThemeExtension.of(context).error
-                  .withValues(alpha: 0.4),
-            ),
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: ext.surface,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: Column(
+        children: [
+          // 第一行：并行任务
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: ext.accent.withValues(alpha: 0.1),
+                  borderRadius: NoraRadii.small,
+                ),
+                child: Icon(Icons.settings_outlined, size: 18, color: ext.accent),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '并行任务',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: ext.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              _Stepper(value: parallel, onChanged: onParallelChanged),
+            ],
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 12),
+          Divider(height: 1, color: ext.border),
+          const SizedBox(height: 12),
+
+          // 第二行：音质和清空
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: ext.success.withValues(alpha: 0.08),
+                    borderRadius: NoraRadii.small,
+                    border: Border.all(color: ext.success.withValues(alpha: 0.2)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.high_quality, size: 16, color: ext.success),
+                      const SizedBox(width: 6),
+                      Text(
+                        '音质：自动',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: ext.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: null,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  side: BorderSide(color: ext.border),
+                ),
+                icon: Icon(Icons.delete_outline, size: 16),
+                label: Text('清空', style: TextStyle(fontSize: 13)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Stepper extends StatelessWidget {
@@ -2721,22 +3577,6 @@ class _Metric extends StatelessWidget {
   );
 }
 
-class _SectionEmpty extends StatelessWidget {
-  const _SectionEmpty(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 12,
-        color: NoraThemeExtension.of(context).textSecondary,
-      ),
-    ),
-  );
-}
-
 class _InlineEmpty extends StatelessWidget {
   const _InlineEmpty({
     required this.icon,
@@ -2974,5 +3814,187 @@ Future<void> showCreatePlaylistDialog(
   if (!ref.read(libraryProvider.notifier).createPlaylist(result)) {
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('歌单名称不能为空或已存在')));
+  }
+}
+
+class _DownloadTaskCard extends StatelessWidget {
+  const _DownloadTaskCard({
+    required this.track,
+    required this.message,
+    required this.status,
+    this.onAction,
+    this.actionIcon,
+    this.actionLabel,
+  });
+
+  final Track track;
+  final String message;
+  final DownloadTaskStatus status;
+  final VoidCallback? onAction;
+  final IconData? actionIcon;
+  final String? actionLabel;
+
+  Color _getStatusColor(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    switch (status) {
+      case DownloadTaskStatus.queued:
+      case DownloadTaskStatus.resolving:
+      case DownloadTaskStatus.downloading:
+        return ext.accent;
+      case DownloadTaskStatus.failed:
+        return ext.error;
+      case DownloadTaskStatus.cancelled:
+        return ext.textSecondary;
+      case DownloadTaskStatus.completed:
+        return ext.success;
+    }
+  }
+
+  IconData _getStatusIcon() {
+    switch (status) {
+      case DownloadTaskStatus.queued:
+      case DownloadTaskStatus.resolving:
+      case DownloadTaskStatus.downloading:
+        return Icons.downloading;
+      case DownloadTaskStatus.failed:
+        return Icons.error_outline;
+      case DownloadTaskStatus.cancelled:
+        return Icons.cancel_outlined;
+      case DownloadTaskStatus.completed:
+        return Icons.check_circle_outline;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    final statusColor = _getStatusColor(context);
+    final statusIcon = _getStatusIcon();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: ext.surface,
+        borderRadius: NoraRadii.medium,
+        border: Border.all(color: ext.border),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: NoraRadii.medium,
+          onTap: onAction,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                // 状态图标
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        statusColor.withValues(alpha: 0.2),
+                        statusColor.withValues(alpha: 0.1),
+                      ],
+                    ),
+                    borderRadius: NoraRadii.small,
+                  ),
+                  child: Icon(statusIcon, size: 22, color: statusColor),
+                ),
+                const SizedBox(width: 14),
+
+                // 曲目信息
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: ext.textPrimary,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        message,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ext.textSecondary,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 操作按钮
+                if (onAction != null && actionIcon != null) ...[
+                  const SizedBox(width: 12),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: ext.surfaceVariant,
+                      borderRadius: NoraRadii.small,
+                    ),
+                    child: Icon(
+                      actionIcon,
+                      size: 18,
+                      color: ext.textPrimary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionEmptyCard extends StatelessWidget {
+  const _SectionEmptyCard({
+    required this.icon,
+    required this.text,
+  });
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      decoration: BoxDecoration(
+        color: ext.surfaceVariant,
+        borderRadius: NoraRadii.medium,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 18, color: ext.textSecondary.withValues(alpha: 0.6)),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              color: ext.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

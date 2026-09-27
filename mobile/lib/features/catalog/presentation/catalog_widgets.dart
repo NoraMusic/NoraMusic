@@ -47,11 +47,21 @@ class CatalogFeedBody extends ConsumerWidget {
     this.playlistLimit,
     this.showPagination = true,
     this.chartLayout = false,
+    this.selectMode = false,
+    this.selectedKeys = const {},
+    this.onTrackLongPress,
+    this.onTrackSelectToggle,
   });
   final CatalogFeedQuery query;
   final int? playlistLimit;
   final bool showPagination;
   final bool chartLayout;
+
+  /// 多选模式（默认关闭，仅歌单详情页启用，不影响发现首页/搜索/榜单）。
+  final bool selectMode;
+  final Set<String> selectedKeys;
+  final void Function(Track track)? onTrackLongPress;
+  final void Function(Track track)? onTrackSelectToggle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -126,7 +136,18 @@ class CatalogFeedBody extends ConsumerWidget {
             },
           ),
         for (var i = 0; i < state.tracks.length; i++)
-          CatalogTrackRow(track: state.tracks[i], rank: i + 1),
+          CatalogTrackRow(
+            track: state.tracks[i],
+            rank: i + 1,
+            selectMode: selectMode,
+            selected: selectedKeys.contains(state.tracks[i].key.toString()),
+            onLongPress: onTrackLongPress == null
+                ? null
+                : () => onTrackLongPress!(state.tracks[i]),
+            onSelectToggle: onTrackSelectToggle == null
+                ? null
+                : () => onTrackSelectToggle!(state.tracks[i]),
+          ),
         if (state.error case final error?)
           ErrorState(
             title: '加载失败',
@@ -1162,9 +1183,21 @@ class _TileCover extends ConsumerWidget {
 }
 
 class CatalogTrackRow extends ConsumerWidget {
-  const CatalogTrackRow({super.key, required this.track, this.rank});
+  const CatalogTrackRow({
+    super.key,
+    required this.track,
+    this.rank,
+    this.selectMode = false,
+    this.selected = false,
+    this.onLongPress,
+    this.onSelectToggle,
+  });
   final Track track;
   final int? rank;
+  final bool selectMode;
+  final bool selected;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onSelectToggle;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final coverUrl =
@@ -1184,6 +1217,10 @@ class CatalogTrackRow extends ConsumerWidget {
       cover: coverUrl == null
           ? null
           : catalogCover(ref, coverUrl, track.key.sourceCode),
+      selectMode: selectMode,
+      selected: selected,
+      onLongPress: onLongPress,
+      onSelectToggle: onSelectToggle,
       onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
       onMore: () => showCatalogTrackActions(context, track),
     );

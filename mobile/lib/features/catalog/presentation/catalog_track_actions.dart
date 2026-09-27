@@ -1,23 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 Future<void> showCatalogTrackActions(BuildContext context, Track track) {
-  return showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    backgroundColor: Theme.of(context).brightness == Brightness.dark
-        ? NoraColors.bgGradientDark.last
-        : NoraColors.surfaceLight,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
-    builder: (_) => CatalogTrackActions(track: track),
+  return showNoraSheet(
+    context,
+    child: CatalogTrackActions(track: track),
   );
 }
 
@@ -29,86 +22,100 @@ class CatalogTrackActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 曲目信息卡片
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: ext.surfaceVariant,
+            borderRadius: NoraRadii.medium,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: ext.textSecondary.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
+                  gradient: LinearGradient(
+                    colors: [ext.accent, ext.accentSecondary],
+                  ),
+                  borderRadius: NoraRadii.small,
+                ),
+                child: const Icon(Icons.music_note, color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: ext.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      track.artists.map((artist) => artist.name).join(' / '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              track.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: ext.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              track.artists.map((artist) => artist.name).join(' / '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: ext.textSecondary),
-            ),
-            const SizedBox(height: 10),
-            Divider(height: 1, color: ext.border),
-            const SizedBox(height: 4),
-            _Action(
-              icon: Icons.playlist_add,
-              title: '加入歌单',
-              reason: '选择一个本地歌单保存',
-              onTap: () => choosePlaylist(context, ref, track),
-            ),
-            _Action(
-              icon: Icons.play_arrow_outlined,
-              title: '下一首播放',
-              reason: '插入当前播放歌曲之后',
-              onTap: () {
-                ref.read(playerProvider.notifier).playCatalogNext(track);
-                Navigator.of(context).pop();
-              },
-            ),
-            _Action(
-              icon: Icons.queue_music,
-              title: '加入队列',
-              reason: '追加到播放队列末尾',
-              onTap: () {
-                ref.read(playerProvider.notifier).enqueueCatalogTrack(track);
-                Navigator.of(context).pop();
-              },
-            ),
-            _Action(
-              icon: Icons.download_outlined,
-              title: '下载',
-              reason: '创建用户下载任务',
-              onTap: () {
-                final created = ref
-                    .read(libraryProvider.notifier)
-                    .createDownloadTask(track);
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
-                );
-              },
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 16),
+
+        // 操作按钮列表
+        _Action(
+          icon: Icons.playlist_add,
+          title: '加入歌单',
+          reason: '选择一个本地歌单保存',
+          onTap: () => choosePlaylist(context, ref, track),
+        ),
+        _Action(
+          icon: Icons.play_arrow_outlined,
+          title: '下一首播放',
+          reason: '插入当前播放歌曲之后',
+          onTap: () {
+            ref.read(playerProvider.notifier).playCatalogNext(track);
+            Navigator.of(context).pop();
+          },
+        ),
+        _Action(
+          icon: Icons.queue_music,
+          title: '加入队列',
+          reason: '追加到播放队列末尾',
+          onTap: () {
+            ref.read(playerProvider.notifier).enqueueCatalogTrack(track);
+            Navigator.of(context).pop();
+          },
+        ),
+        _Action(
+          icon: Icons.download_outlined,
+          title: '下载',
+          reason: '创建用户下载任务',
+          onTap: () {
+            final created = ref
+                .read(libraryProvider.notifier)
+                .createDownloadTask(track);
+            Navigator.of(context).pop();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
+            );
+          },
+        ),
+      ],
     );
   }
 

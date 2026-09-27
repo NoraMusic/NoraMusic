@@ -20,7 +20,6 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
-import 'package:noramusic/features/player/presentation/sleep_timer_sheet.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -470,11 +469,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           icon: Icons.equalizer,
                           label: '音效',
                           onTap: () => context.push('/player/effects'),
-                        ),
-                        _BottomAction(
-                          icon: Icons.bedtime,
-                          label: '定时',
-                          onTap: () => showSleepTimerSheet(context),
                         ),
                         _BottomAction(
                           icon: Icons.share,
