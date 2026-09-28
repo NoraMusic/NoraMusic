@@ -55,7 +55,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen>
               )
               .toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         const SubPageTop('本地音乐'),
         CardBox(

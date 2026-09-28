@@ -61,7 +61,7 @@ class _RecognitionScreenState extends State<RecognitionScreen>
         ? '点击开始识别'
         : (_stage == 1 ? '正在聆听…' : '识别完成 · 1 个结果');
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('听歌识曲'),
         Padding(

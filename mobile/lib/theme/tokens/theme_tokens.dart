@@ -1,0 +1,267 @@
+import 'package:flutter/material.dart';
+
+import 'color_tokens.dart';
+import 'component_tokens.dart';
+import 'space_tokens.dart';
+import 'type_tokens.dart';
+
+/// 全应用**唯一**的 `ThemeExtension`。聚合 §6 的全部 token:
+/// 颜色 + 排版 + 间距 + 形状 + 高度 + 阴影 + 动效 + 组件形态。
+///
+/// 取值入口只有一个 —— `NoraTokens.of(context)`。页面因此不存在
+/// 「主题改不到的东西」:凡是能影响视觉的值都在这里。
+///
+/// ```dart
+/// final t = NoraTokens.of(context);
+/// Text(title, style: t.typo.title.copyWith(color: t.colors.textPrimary));
+/// ```
+///
+/// 注意字段名是 [typo] 而不是 `type` —— `ThemeExtension` 已经声明了
+/// `Object get type`(返回泛型参数),同名会冲突。
+class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
+  const NoraThemeTokens({
+    required this.id,
+    required this.name,
+    required this.brightness,
+    required this.colors,
+    required this.typo,
+    required this.space,
+    required this.shape,
+    required this.heights,
+    required this.elevation,
+    required this.motion,
+    required this.components,
+  });
+
+  /// 稳定主题 id。用于持久化与「已安装主题」索引。
+  final String id;
+
+  /// 展示名。
+  final String name;
+
+  final Brightness brightness;
+
+  final NoraColorTokens colors;
+  final NoraTypeTokens typo;
+  final NoraSpace space;
+  final NoraShape shape;
+  final NoraHeights heights;
+  final NoraElevation elevation;
+  final NoraMotion motion;
+  final NoraComponentTokens components;
+
+  /// 从最近的 `Theme` 取 token。**这是页面与组件唯一的取值入口。**
+  ///
+  /// 找不到扩展时回退到内置默认,而不是抛异常 —— 主题包损坏、或测试直接
+  /// 挂载裸 `MaterialApp` 时页面仍应能渲染,只是呈现默认外观。
+  static NoraThemeTokens of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<NoraThemeTokens>() ?? lightFallback;
+  }
+
+  static NoraThemeTokens? maybeOf(BuildContext context) =>
+      Theme.of(context).extension<NoraThemeTokens>();
+
+  /// 兜底 token。本期只实现浅色一套,因此无论 `brightness` 为何都返回
+  /// 浅色 token —— 宁可整套用浅色渲染,也不要让页面拿到半套值。
+  static final NoraThemeTokens lightFallback = _buildLightFallback();
+
+  static const NoraColorTokens _fallbackColors = NoraColorTokens(
+    canvas: Color(0xFFFAF9F7),
+    canvasElevated: Color(0xFFFFFFFF),
+    surface: Color(0xFFFFFFFF),
+    surfaceSunken: Color(0xFFF2F0EC),
+    hairline: Color(0x12000000),
+    hairlineStrong: Color(0x1F000000),
+    textPrimary: Color(0xFF17181A),
+    textSecondary: Color(0xFF6B6E76),
+    textTertiary: Color(0xFF9A9CA3),
+    textOnAccent: Color(0xFFFFFFFF),
+    accent: Color(0xFF2F6BFF),
+    accentPress: Color(0xFF2455D6),
+    accentSubtle: Color(0x1A2F6BFF),
+    success: Color(0xFF1F9D5B),
+    successSubtle: Color(0x1A1F9D5B),
+    warning: Color(0xFFC77A16),
+    warningSubtle: Color(0x1AC77A16),
+    danger: Color(0xFFD64545),
+    dangerSubtle: Color(0x1AD64545),
+    scrim: Color(0x73000000),
+    shadow: Color(0x0F000000),
+    currentPlaying: Color(0xFF2F6BFF),
+    rankFirst: Color(0xFFE0A32E),
+    rankSecond: Color(0xFF9AA3AF),
+    rankThird: Color(0xFFC08457),
+  );
+
+  static NoraThemeTokens _buildLightFallback() => NoraThemeTokens(
+    id: 'nora-light',
+    name: 'Nora Light',
+    brightness: Brightness.light,
+    colors: _fallbackColors,
+    typo: NoraTypeTokens.light,
+    space: NoraSpace.standard,
+    shape: NoraShape.standard,
+    heights: NoraHeights.standard,
+    elevation: NoraElevation.standard(_fallbackColors.shadow),
+    motion: NoraMotion.standard,
+    components: NoraComponentTokens.derived(
+      space: NoraSpace.standard,
+      shape: NoraShape.standard,
+    ),
+  );
+
+  /// 主题包 token 的 schema 版本。接入在线主题时必须校验。
+  static const int schemaVersion = 1;
+
+  /// 派生一份新 token。因为全部字段都是可选的命名参数,这个实现同时也
+  /// 满足 `ThemeExtension` 要求的无参 `copyWith()`。
+  @override
+  NoraThemeTokens copyWith({
+    String? id,
+    String? name,
+    Brightness? brightness,
+    NoraColorTokens? colors,
+    NoraTypeTokens? typo,
+    NoraSpace? space,
+    NoraShape? shape,
+    NoraHeights? heights,
+    NoraElevation? elevation,
+    NoraMotion? motion,
+    NoraComponentTokens? components,
+  }) => NoraThemeTokens(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    brightness: brightness ?? this.brightness,
+    colors: colors ?? this.colors,
+    typo: typo ?? this.typo,
+    space: space ?? this.space,
+    shape: shape ?? this.shape,
+    heights: heights ?? this.heights,
+    elevation: elevation ?? this.elevation,
+    motion: motion ?? this.motion,
+    components: components ?? this.components,
+  );
+
+  /// 用一组新的颜色重建 token,并把随颜色派生的值同步刷新。
+  /// 主题包通常只需给出颜色,形态沿用默认。
+  NoraThemeTokens withColors(NoraColorTokens next) => copyWith(
+    colors: next,
+    elevation: NoraElevation.standard(next.shadow),
+    components: NoraComponentTokens.derived(space: space, shape: shape),
+  );
+
+  @override
+  NoraThemeTokens lerp(
+    covariant ThemeExtension<NoraThemeTokens>? other,
+    double t,
+  ) {
+    if (other is! NoraThemeTokens) return this;
+    return NoraThemeTokens(
+      // id / name 不插值:过渡到一半的主题没有「半个名字」的语义。
+      id: t < 0.5 ? id : other.id,
+      name: t < 0.5 ? name : other.name,
+      brightness: t < 0.5 ? brightness : other.brightness,
+      colors: NoraColorTokens.lerp(colors, other.colors, t),
+      typo: NoraTypeTokens.lerp(typo, other.typo, t),
+      space: NoraSpace.lerp(space, other.space, t),
+      shape: NoraShape.lerp(shape, other.shape, t),
+      heights: NoraHeights.lerp(heights, other.heights, t),
+      elevation: NoraElevation(
+        none: BoxShadow.lerpList(elevation.none, other.elevation.none, t)!,
+        raised: BoxShadow.lerpList(elevation.raised, other.elevation.raised, t)!,
+      ),
+      motion: t < 0.5 ? motion : other.motion,
+      components: t < 0.5 ? components : other.components,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'schemaVersion': schemaVersion,
+    'id': id,
+    'name': name,
+    'brightness': brightness.name,
+    'colors': colors.toJson(),
+    'typo': typo.toJson(),
+    'space': space.toJson(),
+    'shape': shape.toJson(),
+    'heights': heights.toJson(),
+  };
+
+  /// 从主题包 JSON 构造,缺失部分回退到 [fallback]。
+  ///
+  /// **内置主题也走这条路径**,保证「内置 = 可安装」同构:任何能被内置主题
+  /// 表达的外观,第三方主题包都能表达。
+  factory NoraThemeTokens.fromJson(
+    Map<String, dynamic> json, {
+    NoraThemeTokens? fallback,
+  }) {
+    final base = fallback ?? lightFallback;
+
+    Map<String, dynamic>? asMap(Object? raw) => raw is Map
+        ? raw.map((k, v) => MapEntry(k.toString(), v))
+        : null;
+
+    final colorsRaw = asMap(json['colors']);
+    final colors = colorsRaw == null
+        ? base.colors
+        : NoraColorTokens.fromJson(colorsRaw, fallback: base.colors);
+
+    final typoRaw = asMap(json['typo']);
+    final spaceRaw = asMap(json['space']);
+    final shapeRaw = asMap(json['shape']);
+    final heightsRaw = asMap(json['heights']);
+
+    final space = spaceRaw == null
+        ? base.space
+        : NoraSpace.fromJson(spaceRaw, fallback: base.space);
+    final shape = shapeRaw == null
+        ? base.shape
+        : NoraShape.fromJson(shapeRaw, fallback: base.shape);
+
+    return NoraThemeTokens(
+      id: json['id'] is String ? json['id'] as String : base.id,
+      name: json['name'] is String ? json['name'] as String : base.name,
+      // 本期只支持浅色主题包;深色包在安装校验阶段就会被拒绝,
+      // 这里强制浅色以免漏进一个「亮度声明与实际 token 不符」的状态。
+      brightness: Brightness.light,
+      colors: colors,
+      typo: typoRaw == null
+          ? base.typo
+          : NoraTypeTokens.fromJson(typoRaw, fallback: base.typo),
+      space: space,
+      shape: shape,
+      heights: heightsRaw == null
+          ? base.heights
+          : NoraHeights.fromJson(heightsRaw, fallback: base.heights),
+      elevation: NoraElevation.standard(colors.shadow),
+      motion: base.motion,
+      components: NoraComponentTokens.derived(space: space, shape: shape),
+    );
+  }
+}
+
+/// 主题包解析 / 校验失败的可读原因。用于「从本地安装」的错误提示 ——
+/// 校验失败绝不半应用,只回一条可展示的原因。
+class NoraThemeBundleException implements Exception {
+  const NoraThemeBundleException(this.message, {this.detail});
+
+  final String message;
+  final String? detail;
+
+  @override
+  String toString() => detail == null
+      ? 'NoraThemeBundleException: $message'
+      : 'NoraThemeBundleException: $message ($detail)';
+}
+
+/// 取值入口的**短名别名**。
+///
+/// 页面里写 `NoraTokens.of(context)` 而不是 `NoraThemeTokens.of(context)`:
+/// 这个表达式会在几乎每个 widget 的 `build()` 里出现一次,名字短一半的
+/// 收益是可读性上的,而不是审美上的。
+///
+/// 用 `typedef` 而不是新建子类 —— 子类会成为一个**不同的类型**,导致
+/// `Theme.of(context).extension<NoraThemeTokens>()` 查不到用别名构造的扩展。
+/// 别名则在类型系统里完全等价,两者可以互相赋值、互相传给泛型参数。
+typedef NoraTokens = NoraThemeTokens;

@@ -34,7 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('设置'),
         RiseIn(

@@ -194,7 +194,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         const SubPageTop('云同步'),
         if (!appState.loggedIn) ..._empty() else ..._main(),

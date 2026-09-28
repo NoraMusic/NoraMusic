@@ -1,0 +1,817 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/data/cloud/cloud_http.dart';
+import 'package:noramusic/data/cloud/cloud_session_client.dart';
+import 'package:noramusic/data/together/room_protocol.dart';
+import 'package:noramusic/features/together/application/room_hub_providers.dart';
+import 'package:noramusic/features/together/application/room_session.dart';
+import 'package:path_provider/path_provider.dart';
+
+/// 一起听视图模型。真实状态来自 Go 服务端（backend/internal/server/rooms.go），
+/// 点歌与播放使用真实平台歌曲的安全快照。
+
+@immutable
+class RoomTrackView {
+  const RoomTrackView(
+    this.id,
+    this.title,
+    this.artist, {
+    required this.album,
+    required this.durationSeconds,
+    this.assetPath,
+  });
+
+  factory RoomTrackView.fromWire(RoomTrack track) => RoomTrackView(
+    track.key,
+    track.title,
+    track.artistNames.join(' / '),
+    album: track.albumTitle ?? '默认专辑',
+    durationSeconds: ((track.durationMs ?? 0) / 1000).round(),
+  );
+
+  final String id;
+  final String title;
+  final String artist;
+  final String album;
+  final int durationSeconds;
+
+  /// 本地演示歌曲的封面资源；服务端曲目无本地图时为 null（显示占位）。
+  final String? assetPath;
+
+  RoomTrack toWire() => RoomTrack(
+    key: id,
+    title: title,
+    artistNames: [artist],
+    albumTitle: album,
+    durationMs: durationSeconds * 1000,
+  );
+}
+
+@immutable
+class RoomQueueEntry {
+  const RoomQueueEntry(this.id, this.track, this.requestedBy);
+  final String id;
+  final RoomTrackView track;
+  final String requestedBy;
+}
+
+@immutable
+class RoomMemberView {
+  const RoomMemberView(
+    this.name, {
+    required this.role,
+    required this.color,
+    this.online = true,
+  });
+
+  final String name;
+
+  /// 展示角色：房主 / 管理员 / 成员。
+  final String role;
+  final Color color;
+  final bool online;
+}
+
+@immutable
+class RoomMessage {
+  const RoomMessage(
+    this.id,
+    this.text, {
+    this.system = false,
+    this.author = '我',
+    this.fromMe = false,
+  });
+
+  final String id;
+  final String text;
+  final bool system;
+  final String author;
+  final bool fromMe;
+}
+
+const List<Color> memberPalette = [
+  Color(0xFF3B82F6),
+  Color(0xFF22D3EE),
+  Color(0xFFF59E0B),
+  Color(0xFF34D399),
+  Color(0xFFF472B6),
+  Color(0xFF8B5CF6),
+  Color(0xFFEF4444),
+  Color(0xFF14B8A6),
+];
+
+/// 房间视图模型：由服务端快照 + 本地连接状态合成。
+@immutable
+class LiveRoom {
+  const LiveRoom({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.isDuo,
+    required this.isOwner,
+    required this.owner,
+    required this.needApproval,
+    required this.allowInvite,
+    required this.members,
+    required this.queue,
+    required this.requests,
+    required this.messages,
+    required this.playing,
+    required this.progressSeconds,
+    required this.onlineCount,
+    required this.durationSeconds,
+    required this.connection,
+    required this.roomClosed,
+    required this.lastErrorCode,
+    required this.canControlPlayback,
+    required this.currentItemId,
+  });
+
+  final String id;
+
+  /// 加入凭据展示：服务端 roomId 即口令（无 6 位短码）。
+  final String code;
+  final String name;
+  final bool isDuo;
+  final bool isOwner;
+  final String owner;
+
+  /// 当前用户点歌是否进入审批流（服务端：非 owner/admin 只能 request-song）。
+  final bool needApproval;
+  final bool allowInvite;
+  final List<RoomMemberView> members;
+  final List<RoomQueueEntry> queue;
+  final List<RoomQueueEntry> requests;
+  final List<RoomMessage> messages;
+  final bool playing;
+  final int progressSeconds;
+  final int durationSeconds;
+  final int onlineCount;
+  final RoomConnectionStatus connection;
+  final bool roomClosed;
+  final String? lastErrorCode;
+
+  /// owner/admin 才有播放控制权限（服务端最终裁决，这里只用于 UI 提示）。
+  final bool canControlPlayback;
+  final String? currentItemId;
+
+  RoomQueueEntry? get currentItem {
+    final id = currentItemId;
+    if (id == null || id.isEmpty) return null;
+    for (final entry in queue) {
+      if (entry.id == id) return entry;
+    }
+    return null;
+  }
+}
+
+/// 最近房间本地记录（服务端没有房间列表接口，加入凭据只能本地保存）。
+class RecentRoomRef {
+  const RecentRoomRef({
+    required this.roomId,
+    required this.name,
+    this.accessCode,
+    required this.lastSeenAt,
+    this.partition,
+  });
+
+  final String roomId;
+  final String name;
+
+  /// code_required 房间的口令（仅创建者/加入者本机保留，服务端不回传）。
+  final String? accessCode;
+  final DateTime lastSeenAt;
+  final String? partition;
+
+  Map<String, dynamic> toJson() => {
+    'roomId': roomId,
+    'name': name,
+    if (accessCode != null) 'accessCode': accessCode,
+    'lastSeenAt': lastSeenAt.toIso8601String(),
+    'partition': partition,
+  };
+
+  factory RecentRoomRef.fromJson(Map<String, dynamic> json) => RecentRoomRef(
+    roomId: json['roomId'] as String,
+    name: json['name'] as String? ?? '',
+    accessCode: json['accessCode'] as String?,
+    partition: json['partition'] as String?,
+    lastSeenAt:
+        DateTime.tryParse(json['lastSeenAt'] as String? ?? '') ??
+        DateTime.now(),
+  );
+}
+
+abstract interface class RoomHubStore {
+  Future<void> saveRecents(List<RecentRoomRef> refs);
+  Future<List<RecentRoomRef>> loadRecents();
+}
+
+class FileRoomHubStore implements RoomHubStore {
+  FileRoomHubStore(this.fileName);
+
+  final String fileName;
+
+  Future<File> _file() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/$fileName');
+  }
+
+  @override
+  Future<void> saveRecents(List<RecentRoomRef> refs) async {
+    final file = await _file();
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(
+      jsonEncode([for (final ref in refs) ref.toJson()]),
+      flush: true,
+    );
+    await temporary.rename(file.path);
+  }
+
+  @override
+  Future<List<RecentRoomRef>> loadRecents() async {
+    try {
+      final file = await _file();
+      if (!file.existsSync()) return const [];
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded)
+          if (item is Map<String, dynamic>) RecentRoomRef.fromJson(item),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+}
+
+@immutable
+class RoomHubState {
+  const RoomHubState({
+    this.rooms = const {},
+    this.recentRefs = const [],
+    this.sessions = const {},
+    this.currentId,
+    this.busy = false,
+    this.storageError,
+  });
+
+  final Map<String, LiveRoom> rooms;
+  final List<RecentRoomRef> recentRefs;
+
+  /// 打开的房间会话（roomId → session）；页面通过 session 监听实时状态。
+  final Map<String, RoomSession> sessions;
+  final String? currentId;
+
+  /// 创建 / 加入请求进行中（防重复提交）。
+  final bool busy;
+  final String? storageError;
+
+  List<String> get recentIds => [for (final ref in recentRefs) ref.roomId];
+
+  LiveRoom? room(String id) => rooms[id];
+  LiveRoom? get current => currentId == null ? null : room(currentId!);
+  RoomSession? session(String id) => sessions[id];
+}
+
+class RoomHubNotifier extends Notifier<RoomHubState> {
+  static final RegExp _roomIdPattern = RegExp(r'^room_[A-Za-z0-9]{16,64}$');
+  static final RegExp _accessCodePattern = RegExp(r'^[A-Za-z0-9_-]{6,64}$');
+
+  late final RoomHubStore _store = ref.read(roomHubStoreProvider);
+  late final RoomsRestClient _rest = ref.read(roomsRestClientProvider);
+  late final RoomSocketConnector _connectSocket = ref.read(
+    roomSocketConnectorProvider,
+  );
+  late final CloudSessionClient _sessionClient = ref.read(cloudSessionProvider);
+  final OperationIdGenerator _opIds = OperationIdGenerator();
+  final Random _random = Random();
+  bool _recentsLoaded = false;
+  final Completer<void> _recentsReady = Completer<void>();
+
+  /// 已打开会话的镜像；onDispose 里禁止读 [state]，用此集合兜底释放。
+  final Set<RoomSession> _openSessions = {};
+  String? _partition;
+  int _identityGeneration = 0;
+  List<RecentRoomRef> _allRecents = [];
+  Future<void> _saveTail = Future.value();
+  String? _retryCreateBody;
+  String? _retryCreateId;
+
+  /// 最近房间本地记录加载完成（供深链进房前等待，避免误判 NOT_MEMBER）。
+  Future<void> get recentsReady => _recentsReady.future;
+
+  @override
+  RoomHubState build() {
+    _partition = _sessionClient.partition;
+    _sessionClient.addListener(_identityChanged);
+    ref.onDispose(() {
+      _sessionClient.removeListener(_identityChanged);
+      for (final session in _openSessions.toList()) {
+        session.dispose();
+      }
+      _openSessions.clear();
+    });
+    unawaited(_loadRecents());
+    return const RoomHubState();
+  }
+
+  Future<void> _loadRecents() async {
+    List<RecentRoomRef> refs;
+    try {
+      await _sessionClient.ready.timeout(const Duration(seconds: 15));
+      refs = await _store.loadRecents().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      if (!_recentsReady.isCompleted) _recentsReady.complete();
+      return;
+    }
+    if (!ref.mounted) return;
+    _partition = _sessionClient.partition;
+    _allRecents = refs;
+    if (!_recentsLoaded) {
+      _recentsLoaded = true;
+      state = RoomHubState(
+        rooms: state.rooms,
+        recentRefs: refs
+            .where((item) => _partition != null && item.partition == _partition)
+            .toList(),
+        sessions: state.sessions,
+        currentId: state.currentId,
+      );
+    }
+    if (!_recentsReady.isCompleted) _recentsReady.complete();
+  }
+
+  void _identityChanged() {
+    if (!ref.mounted || _partition == _sessionClient.partition) return;
+    _partition = _sessionClient.partition;
+    _identityGeneration++;
+    for (final session in _openSessions) {
+      session.dispose();
+    }
+    _openSessions.clear();
+    _retryCreateBody = null;
+    _retryCreateId = null;
+    state = RoomHubState(
+      recentRefs: [
+        for (final item in _allRecents)
+          if (_partition != null && item.partition == _partition) item,
+      ],
+    );
+  }
+
+  Future<void> _saveRecents(List<RecentRoomRef> refs) {
+    _allRecents = [
+      ..._allRecents.where((item) => item.partition != _partition),
+      ...refs,
+    ];
+    final snapshot = List<RecentRoomRef>.of(_allRecents);
+    final next = _saveTail.then((_) => _store.saveRecents(snapshot));
+    _saveTail = next.catchError((Object _) {});
+    return next;
+  }
+
+  void _persistInBackground(List<RecentRoomRef> refs) {
+    final generation = _identityGeneration;
+    unawaited(
+      _saveRecents(refs).catchError((Object _) {
+        if (!ref.mounted || generation != _identityGeneration) return;
+        state = RoomHubState(
+          rooms: state.rooms,
+          recentRefs: state.recentRefs,
+          sessions: state.sessions,
+          currentId: state.currentId,
+          busy: state.busy,
+          storageError: '最近房间保存失败，请重试',
+        );
+      }),
+    );
+  }
+
+  Future<void> retryRecentSave() async {
+    await _saveRecents(state.recentRefs);
+    if (ref.mounted) _setBusy(state.busy);
+  }
+
+  String? get myUserId => _sessionClient.data.account?.id;
+
+  bool get loggedIn => _sessionClient.loggedIn;
+
+  void cancelEntry() {
+    if (!ref.mounted || !state.busy) return;
+    _identityGeneration++;
+    _sessionClient.cancelRequests();
+    _setBusy(false);
+  }
+
+  String nextAccessCode() {
+    String code;
+    do {
+      code = (100000 + _random.nextInt(900000)).toString();
+    } while (state.rooms.values.any((room) => room.code == code));
+    return code;
+  }
+
+  /// 创建房间：POST /rooms → 打开会话 → 记录最近房间。
+  /// 返回错误码（null = 成功，此时 currentId 已指向新房）。
+  Future<String?> createRoom({
+    required String name,
+    required bool duo,
+    required String accessCode,
+    required bool allowInvite,
+  }) async {
+    await recentsReady;
+    if (!ref.mounted) return 'SESSION_CLOSED';
+    if (state.busy) return 'BUSY';
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.runes.length > 30) return 'INVALID_ROOM';
+    if (!_sessionClient.loggedIn) return 'NOT_LOGGED_IN';
+    if (accessCode.isNotEmpty && !_accessCodePattern.hasMatch(accessCode)) {
+      return 'INVALID_ROOM';
+    }
+    _setBusy(true);
+    final generation = _identityGeneration;
+    try {
+      final body = jsonEncode([trimmed, duo, accessCode]);
+      if (_retryCreateBody != body) {
+        _retryCreateBody = body;
+        _retryCreateId = _opIds.next();
+      }
+      final created = await _rest.createRoom(
+        operationId: _retryCreateId!,
+        name: trimmed,
+        duo: duo,
+        accessCode: accessCode.isEmpty ? null : accessCode,
+      );
+      if (!ref.mounted || generation != _identityGeneration) {
+        return 'SESSION_CLOSED';
+      }
+      final session = _openSession(
+        roomId: created.roomId,
+        name: created.name,
+        accessCode: accessCode.isEmpty ? null : accessCode,
+      );
+      session.accessCode = accessCode.isEmpty ? null : accessCode;
+      await _pushRecent(
+        RecentRoomRef(
+          roomId: created.roomId,
+          name: created.name,
+          accessCode: accessCode.isEmpty ? null : accessCode,
+          lastSeenAt: DateTime.now(),
+          partition: _partition,
+        ),
+      );
+      _retryCreateBody = null;
+      return null;
+    } on CloudHttpException catch (error) {
+      return error.code;
+    } on CloudTransportException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'LOCAL_OPERATION_FAILED';
+    } finally {
+      if (ref.mounted && generation == _identityGeneration) _setBusy(false);
+    }
+  }
+
+  /// 加入房间：POST /rooms/join → 打开会话 → 记录最近房间。
+  Future<String?> joinRoom({
+    required String roomId,
+    String accessCode = '',
+  }) async {
+    await recentsReady;
+    if (!ref.mounted) return 'SESSION_CLOSED';
+    if (state.busy) return 'BUSY';
+    final id = roomId.trim();
+    if (!_roomIdPattern.hasMatch(id)) return 'INVALID_ROOM_ID';
+    if (!_sessionClient.loggedIn) return 'NOT_LOGGED_IN';
+    _setBusy(true);
+    final generation = _identityGeneration;
+    try {
+      final snapshot = await _rest.joinRoom(
+        operationId: _opIds.next(),
+        roomId: id,
+        accessCode: accessCode.isEmpty ? null : accessCode,
+      );
+      if (!ref.mounted || generation != _identityGeneration) {
+        return 'SESSION_CLOSED';
+      }
+      final session = _openSession(
+        roomId: snapshot.roomId,
+        name: snapshot.name,
+        accessCode: accessCode.isEmpty ? null : accessCode,
+      );
+      session.accessCode = accessCode.isEmpty ? null : accessCode;
+      await _pushRecent(
+        RecentRoomRef(
+          roomId: snapshot.roomId,
+          name: snapshot.name,
+          accessCode: accessCode.isEmpty ? null : accessCode,
+          lastSeenAt: DateTime.now(),
+          partition: _partition,
+        ),
+      );
+      return null;
+    } on CloudHttpException catch (error) {
+      return error.code;
+    } on CloudTransportException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'LOCAL_OPERATION_FAILED';
+    } finally {
+      if (ref.mounted && generation == _identityGeneration) _setBusy(false);
+    }
+  }
+
+  /// 从最近房间重新进入（服务端成员关系仍在，直接开 WS；
+  /// 403 时回退到 REST join 复活成员记录）。
+  Future<String?> rejoinRecent(String roomId) async {
+    await recentsReady;
+    final existing = state.sessions[roomId];
+    if (existing != null && !_isSessionDead(existing)) return null;
+    final known = state.recentRefs
+        .where((ref) => ref.roomId == roomId)
+        .firstOrNull;
+    return joinRoom(roomId: roomId, accessCode: known?.accessCode ?? '');
+  }
+
+  static bool _isSessionDead(RoomSession session) =>
+      session.state.connection == RoomConnectionStatus.closed;
+
+  RoomSession _openSession({
+    required String roomId,
+    required String name,
+    String? accessCode,
+  }) {
+    for (final old in state.sessions.keys.toList()) {
+      _dropSession(old, removeRecent: false);
+    }
+    final session = RoomSession(
+      roomId: roomId,
+      rest: _rest,
+      connectSocket: _connectSocket,
+      sessionClient: _sessionClient,
+      accessCode: accessCode,
+      localName: name,
+      opIds: _opIds,
+    );
+    session.addListener(() => _syncRoom(roomId));
+    _openSessions.add(session);
+    unawaited(session.connect());
+    state = RoomHubState(
+      rooms: state.rooms,
+      recentRefs: state.recentRefs,
+      sessions: {...state.sessions, roomId: session},
+      currentId: roomId,
+      busy: state.busy,
+    );
+    _syncRoom(roomId);
+    return session;
+  }
+
+  /// 页面导航前置：仅标记当前房间（会话不存在时由页面触发 rejoinRecent）。
+  void enter(String id) {
+    if (state.currentId == id) return;
+    state = RoomHubState(
+      rooms: state.rooms,
+      recentRefs: state.recentRefs,
+      sessions: state.sessions,
+      currentId: id,
+      busy: state.busy,
+    );
+  }
+
+  /// 离开并解散（owner）：发送 room.leave，服务端关房广播。
+  Future<void> dissolve(String roomId) async {
+    final session = state.sessions[roomId];
+    if (session != null) {
+      await session.leaveAndClose();
+    }
+    _dropSession(roomId, removeRecent: true);
+  }
+
+  /// 成员主动退出：发送 room.leave 标记离开。
+  Future<void> leaveRoom(String roomId) async {
+    final session = state.sessions[roomId];
+    if (session != null) {
+      await session.leaveAndClose();
+    }
+    _dropSession(roomId, removeRecent: false);
+  }
+
+  /// 返回上级页面：只断开本地 WS，不通知服务端（成员关系保留，可重进）。
+  void closeSession(String roomId) => _dropSession(roomId, removeRecent: false);
+
+  void _dropSession(String roomId, {required bool removeRecent}) {
+    final session = state.sessions[roomId];
+    if (session != null) _openSessions.remove(session);
+    session?.dispose();
+    final sessions = {...state.sessions}..remove(roomId);
+    final rooms = {...state.rooms}..remove(roomId);
+    var refs = state.recentRefs;
+    if (removeRecent) {
+      refs = refs.where((ref) => ref.roomId != roomId).toList();
+      _persistInBackground(refs);
+    }
+    state = RoomHubState(
+      rooms: rooms,
+      recentRefs: refs,
+      sessions: sessions,
+      currentId: state.currentId == roomId ? null : state.currentId,
+      busy: state.busy,
+    );
+  }
+
+  void removeRecent(String id) {
+    final refs = state.recentRefs.where((ref) => ref.roomId != id).toList();
+    state = RoomHubState(
+      rooms: state.rooms,
+      recentRefs: refs,
+      sessions: state.sessions,
+      currentId: state.currentId,
+      busy: state.busy,
+    );
+    _persistInBackground(refs);
+  }
+
+  void clearRecent() {
+    state = RoomHubState(
+      rooms: state.rooms,
+      sessions: state.sessions,
+      currentId: state.currentId,
+      busy: state.busy,
+    );
+    _persistInBackground(const []);
+  }
+
+  Future<void> _pushRecent(RecentRoomRef ref) async {
+    final refs = [
+      ref,
+      ...state.recentRefs.where((item) => item.roomId != ref.roomId),
+    ].take(20).toList();
+    state = RoomHubState(
+      rooms: state.rooms,
+      recentRefs: refs,
+      sessions: state.sessions,
+      currentId: state.currentId,
+      busy: state.busy,
+    );
+    await _saveRecents(refs);
+  }
+
+  void _setBusy(bool busy) {
+    state = RoomHubState(
+      rooms: state.rooms,
+      recentRefs: state.recentRefs,
+      sessions: state.sessions,
+      currentId: state.currentId,
+      busy: busy,
+    );
+  }
+
+  void _syncRoom(String roomId) {
+    final session = state.sessions[roomId];
+    if (session == null) return;
+    final view = buildRoomView(session, _sessionClient.data.account?.id);
+    if (view == null) return;
+    state = RoomHubState(
+      rooms: {...state.rooms, roomId: view},
+      recentRefs: state.recentRefs,
+      sessions: state.sessions,
+      currentId: state.currentId,
+      busy: state.busy,
+    );
+  }
+
+  /// 快照 + 会话状态 → 页面视图模型。
+  @visibleForTesting
+  static LiveRoom? buildRoomView(RoomSession session, String? myUserId) {
+    final snapshot = session.snapshot;
+    final state = session.state;
+    if (snapshot == null) {
+      return LiveRoom(
+        id: session.roomId,
+        code: session.roomId,
+        name: session.localName ?? '房间',
+        isDuo: false,
+        isOwner: false,
+        owner: '',
+        needApproval: false,
+        allowInvite: true,
+        members: const [],
+        queue: const [],
+        requests: const [],
+        messages: const [],
+        playing: false,
+        progressSeconds: 0,
+        durationSeconds: 1,
+        onlineCount: 0,
+        connection: state.connection,
+        roomClosed: state.roomClosed,
+        lastErrorCode: state.lastError?.code,
+        canControlPlayback: false,
+        currentItemId: null,
+      );
+    }
+    final me = myUserId ?? '';
+    final myRole = snapshot.members
+        .where((member) => member.userId == me)
+        .map((member) => member.role)
+        .firstOrNull;
+    final isOwner = snapshot.ownerId == me;
+    final isPrivileged = isOwner || myRole == 'admin';
+    final members = <RoomMemberView>[
+      for (final member in snapshot.members)
+        RoomMemberView(
+          displayName(member.userId, me),
+          role: roleLabel(member.role),
+          color:
+              memberPalette[member.userId.hashCode.abs() %
+                  memberPalette.length],
+          online: true,
+        ),
+    ];
+    final playback = snapshot.playback;
+    final elapsedMs = playback.elapsedMs(session.serverNowMs);
+    final currentItemId = playback.currentItemId.isEmpty
+        ? null
+        : playback.currentItemId;
+    final currentTrack = currentItemId == null
+        ? null
+        : snapshot.queue
+              .where((item) => item.roomItemId == currentItemId)
+              .firstOrNull;
+    return LiveRoom(
+      id: snapshot.roomId,
+      code: snapshot.roomId,
+      name: snapshot.name,
+      isDuo: snapshot.isDuo,
+      isOwner: isOwner,
+      owner: displayName(snapshot.ownerId, me),
+      needApproval: !isPrivileged,
+      allowInvite: true,
+      members: members,
+      queue: [
+        for (final item in snapshot.queue)
+          RoomQueueEntry(
+            item.roomItemId,
+            RoomTrackView.fromWire(item.track),
+            displayName(item.requestedBy, me),
+          ),
+      ],
+      requests: [
+        for (final item in snapshot.requests)
+          RoomQueueEntry(
+            item.requestId,
+            RoomTrackView.fromWire(item.track),
+            displayName(item.requestedBy, me),
+          ),
+      ],
+      messages: [
+        for (final message in snapshot.messages)
+          RoomMessage(
+            message.messageId,
+            message.text,
+            author: displayName(message.senderId, me),
+            fromMe: message.senderId == me,
+          ),
+      ],
+      playing: playback.isPlaying,
+      progressSeconds: max(0, elapsedMs ~/ 1000),
+      durationSeconds: max(
+        1,
+        ((currentTrack?.track.durationMs ?? 0) / 1000).round(),
+      ),
+      onlineCount: snapshot.members.length,
+      connection: state.connection,
+      roomClosed: state.roomClosed || snapshot.status == 'closed',
+      lastErrorCode: state.lastError?.code,
+      canControlPlayback: isPrivileged,
+      currentItemId: currentItemId,
+    );
+  }
+
+  static String roleLabel(String role) => switch (role) {
+    'owner' => '房主',
+    'admin' => '管理员',
+    _ => '成员',
+  };
+
+  /// 服务端只有 userId（账号 id）；自己显示「我」，他人取可读前缀。
+  static String displayName(String userId, String me) {
+    if (userId == me && userId.isNotEmpty) return '我';
+    if (userId.contains('@')) return userId.split('@').first;
+    if (userId.length > 12) return userId.substring(0, 10);
+    return userId.isEmpty ? '成员' : userId;
+  }
+}
+
+/// 房间 Hub：最近房间（本地持久化）+ 打开的会话 + 视图模型。
+final roomHubProvider = NotifierProvider<RoomHubNotifier, RoomHubState>(
+  RoomHubNotifier.new,
+);

@@ -66,7 +66,7 @@ class _LxSyncScreenState extends State<LxSyncScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('LX 同步', trailing: const AppBadge('开发中', kind: 'dev')),
         RiseIn(

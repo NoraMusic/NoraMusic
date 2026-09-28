@@ -228,7 +228,7 @@ class _SettingsSearchScreenState extends State<SettingsSearchScreen> {
               )
               .toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('设置搜索'),
         Container(

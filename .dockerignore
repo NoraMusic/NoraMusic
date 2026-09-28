@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.dart_tool
+**/.dart_tool
+build
+**/build
+reference-project
+prototype
+mobile/android/local.properties
+mobile/android/key.properties
+**/*.apk
+**/*.aab
+!.release/
+!.release/**

@@ -68,7 +68,7 @@ class _AudioEffectsScreenState extends State<AudioEffectsScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('音质与音效'),
         RiseIn(

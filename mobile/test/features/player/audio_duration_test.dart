@@ -1,0 +1,180 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/domain/models/track.dart';
+
+import '../../support/catalog_test_doubles.dart';
+
+class _Player implements AudioPlayer {
+  final durations = StreamController<Duration?>.broadcast();
+  final loads = <Completer<Duration?>>[];
+  @override
+  Duration? duration;
+  @override
+  bool playing = false;
+  @override
+  ProcessingState processingState = ProcessingState.idle;
+  @override
+  Duration get bufferedPosition => Duration.zero;
+  @override
+  double get speed => 1;
+  @override
+  Stream<Duration> get positionStream => const Stream.empty();
+  @override
+  Stream<Duration?> get durationStream => durations.stream;
+  @override
+  Stream<PlayerState> get playerStateStream => const Stream.empty();
+  @override
+  Stream<PlaybackEvent> get playbackEventStream => const Stream.empty();
+  @override
+  Stream<PlayerException> get errorStream => const Stream.empty();
+
+  void emitDuration(Duration? value) {
+    duration = value;
+    durations.add(value);
+  }
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource source, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) {
+    processingState = ProcessingState.loading;
+    final reply = Completer<Duration?>();
+    loads.add(reply);
+    return reply.future;
+  }
+
+  @override
+  Future<void> play() async => playing = true;
+  @override
+  Future<void> stop() async => playing = false;
+  @override
+  Future<void> dispose() => durations.close();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _flush() async {
+  for (var i = 0; i < 10; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Player player;
+  late NoraAudioHandler handler;
+  late Directory directory;
+  late File file;
+  final track = fakeTrack(remoteSongId: 'duration');
+
+  setUp(() async {
+    player = _Player();
+    handler = NoraAudioHandler(player: player);
+    directory = await Directory.systemTemp.createTemp('nora-duration-');
+    file = await File('${directory.path}/synthetic.mp3').create();
+  });
+  tearDown(() async {
+    await handler.dispose();
+    await directory.delete(recursive: true);
+  });
+
+  test(
+    'notification keeps original song identity and uses the resource artwork',
+    () async {
+      final resource = Track(
+        key: fakeTrack(remoteSongId: 'resource').key,
+        title: 'Resource',
+        artists: track.artists,
+        sourceLabel: track.sourceLabel,
+        coverUrl: Uri.parse('https://images.example.org/resource.jpg'),
+        createdAt: testNow,
+        updatedAt: testNow,
+      );
+      final play = handler.playTrack(
+        resource,
+        originalTrack: track,
+        localUri: file.uri,
+      );
+      await _flush();
+      player.loads.single.complete(const Duration(seconds: 210));
+      await play;
+      expect(handler.mediaItem.value!.id, track.key.toString());
+      expect(handler.mediaItem.value!.title, track.title);
+      expect(handler.mediaItem.value!.artUri, resource.coverUrl);
+    },
+  );
+
+  test(
+    'load result updates system media duration, late valid events refine it',
+    () async {
+      final play = handler.playTrack(track, localUri: file.uri);
+      await _flush();
+      expect(player.loads, hasLength(1));
+      player.emitDuration(const Duration(seconds: 999));
+      await _flush();
+      expect(handler.mediaItem.value!.duration, isNull);
+      player.loads.single.complete(const Duration(seconds: 210));
+      await play;
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 210));
+      player.emitDuration(const Duration(seconds: 212));
+      await _flush();
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 212));
+      player.emitDuration(null);
+      player.emitDuration(Duration.zero);
+      await _flush();
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 212));
+    },
+  );
+
+  test('unknown load duration can become available after ready', () async {
+    final play = handler.playTrack(track, localUri: file.uri);
+    await _flush();
+    player.loads.single.complete(null);
+    await play;
+    expect(handler.mediaItem.value!.duration, isNull);
+    player.emitDuration(const Duration(seconds: 90));
+    await _flush();
+    expect(handler.mediaItem.value!.duration, const Duration(seconds: 90));
+  });
+
+  test(
+    'old load completion cannot overwrite the next track duration',
+    () async {
+      final first = handler.playTrack(track, localUri: file.uri);
+      await _flush();
+      final next = fakeTrack(remoteSongId: 'next');
+      final second = handler.playTrack(next, localUri: file.uri);
+      await _flush();
+      expect(player.loads, hasLength(2));
+      player.loads.last.complete(const Duration(seconds: 90));
+      await second;
+      player.loads.first.complete(const Duration(seconds: 300));
+      await first;
+      expect(handler.mediaItem.value!.id, next.key.toString());
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 90));
+      player.duration = const Duration(seconds: 90);
+      player.durations.add(const Duration(seconds: 300));
+      await _flush();
+      expect(handler.mediaItem.value!.duration, const Duration(seconds: 90));
+    },
+  );
+
+  test('stopped load and duration callbacks cannot resurrect media', () async {
+    final play = handler.playTrack(track, localUri: file.uri);
+    await _flush();
+    await handler.stop();
+    player.loads.single.complete(const Duration(seconds: 300));
+    await play;
+    player.emitDuration(const Duration(seconds: 999));
+    await _flush();
+    expect(handler.mediaItem.value!.duration, isNull);
+    expect(player.playing, isFalse);
+  });
+}

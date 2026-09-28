@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NoraMusic 自适应图标 - 背景层（108dp 画布）
+  深色玻璃底板，取自 NoraColors.bgGradientDark：12161D → 0B0E13 → 0E1626。
+  整层铺满，让系统裁成圆形/方圆形时都不会漏出透明边。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M0,0 h108 v108 h-108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0" android:startY="0"
+                android:endX="108" android:endY="108">
+                <item android:offset="0.0" android:color="#FF12161D"/>
+                <item android:offset="0.6" android:color="#FF0B0E13"/>
+                <item android:offset="1.0" android:color="#FF0E1626"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 左上角的蓝色氛围光斑，对应 ambient_blobs 的 3B82F6 -->
+    <path android:pathData="M0,0 h108 v108 h-108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="26" android:centerY="22" android:gradientRadius="62">
+                <item android:offset="0.0" android:color="#663B82F6"/>
+                <item android:offset="1.0" android:color="#003B82F6"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右下角的青色氛围光斑，对应 22D3EE -->
+    <path android:pathData="M0,0 h108 v108 h-108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="74" android:centerY="80" android:gradientRadius="66">
+                <item android:offset="0.0" android:color="#5922D3EE"/>
+                <item android:offset="1.0" android:color="#0022D3EE"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

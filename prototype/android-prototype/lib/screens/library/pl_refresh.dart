@@ -51,7 +51,7 @@ class _PlRefreshScreenState extends State<PlRefreshScreen> {
     final add = _resolve(_addIds);
     final del = _resolve(_delIds);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop(
           '检查更新',

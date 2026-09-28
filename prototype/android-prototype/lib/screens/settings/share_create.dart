@@ -23,7 +23,7 @@ class _ShareCreateScreenState extends State<ShareCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('创建分享', trailing: const AppBadge('开发中', kind: 'dev')),
         const SectionTitle('分享内容'),

@@ -1,0 +1,262 @@
+import 'package:noramusic/domain/models/active_source_state.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/runtime_bridge.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/resolved_url_cache.dart';
+import 'package:noramusic/domain/services/runtime_budget.dart';
+
+/// 解析所需的运行时能力抽象。
+///
+/// domain 层的 [TrackResolver] 只依赖它，不依赖具体 controller；音源管理
+/// Notifier 实现该接口，把"当前激活态 + 代次校验后的 musicUrl 解析"暴露出来。
+abstract interface class ActiveSourceRuntime {
+  /// 当前激活音源的运行时真相。
+  ActiveSourceState get active;
+
+  /// 解析 musicUrl，带代次登记与预算兜底；失败抛 [SourceException]。
+  Future<ResolvedUrlEnvelope> resolveMusicUrl({
+    required SourceCode platform,
+    required String quality,
+    required Map<String, Object?> musicInfo,
+    RuntimeCall? call,
+  });
+}
+
+/// 一次成功解析的结果。
+final class ResolvedTrackUrl {
+  const ResolvedTrackUrl({
+    required this.key,
+    required this.url,
+    required this.quality,
+    required this.platform,
+    required this.fromCache,
+    required this.runtimeGeneration,
+  });
+
+  final SongKey key;
+  final String url;
+  final String quality;
+  final SourceCode platform;
+  final bool fromCache;
+  final int runtimeGeneration;
+}
+
+/// 曲目 -> 可播放 URL 的解析器。
+///
+/// 只负责能力/音质校验、音质交集选择、URL 短缓存与失效重解析；真正的跨进程
+/// 请求、代次登记与预算由 [ActiveSourceRuntime]（音源 Notifier）承担。不接入
+/// 任何真实平台搜索：musicInfo 来自 [Track.providerPayload]，缺失即失败，
+/// 绝不臆造字段。
+final class TrackResolver {
+  factory TrackResolver({
+    required ActiveSourceRuntime runtime,
+    MonotonicClock? clock,
+    ResolvedUrlCache? cache,
+    Future<void> Function()? ensureStarted,
+  }) {
+    final monotonic = clock ?? StopwatchMonotonicClock();
+    return TrackResolver._(
+      runtime: runtime,
+      clock: monotonic,
+      cache: cache ?? ResolvedUrlCache(clock: monotonic),
+      ensureStarted: ensureStarted,
+    );
+  }
+
+  TrackResolver._({
+    required this.runtime,
+    required this.clock,
+    required this.cache,
+    this.ensureStarted,
+  });
+
+  final ActiveSourceRuntime runtime;
+  final MonotonicClock clock;
+  final ResolvedUrlCache cache;
+  final Future<void> Function()? ensureStarted;
+
+  /// AudioQuality -> LX 音质字符串。保留平台原始含义，不臆造档位。
+  static const Map<AudioQuality, String> qualityStrings = {
+    AudioQuality.hires: 'flac24bit',
+    AudioQuality.lossless: 'flac',
+    AudioQuality.high: '320k',
+    AudioQuality.standard: '128k',
+  };
+
+  static const Map<String, int> _qualityRank = {
+    'flac24bit': 4,
+    'flac': 3,
+    '320k': 2,
+    '128k': 1,
+  };
+
+  /// 解析一首歌的可播放 URL。命中未过期缓存则直接返回，不发起跨进程请求。
+  Future<ResolvedTrackUrl> resolve(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  }) async {
+    final call = RuntimeCall(clock: clock, cancellation: cancellation);
+    try {
+      call.check();
+      return await _resolve(track, preferred: preferred, call: call);
+    } finally {
+      if (cancellation == null) call.cancellation.cancel();
+    }
+  }
+
+  /// 播放失败 / 403 / 410 后的有界重解析：先失效该曲目缓存，再解析一次。
+  ///
+  /// 只做一次，不循环重试；调用方负责限制重解析次数，避免崩溃或限流时打转。
+  Future<ResolvedTrackUrl> reResolve(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  }) {
+    cache.invalidate(track.key);
+    return resolve(track, preferred: preferred, cancellation: cancellation);
+  }
+
+  /// 主动失效某曲目的缓存 URL。
+  void invalidate(SongKey key, {String? quality}) =>
+      cache.invalidate(key, quality: quality);
+
+  Future<ResolvedTrackUrl> _resolve(
+    Track track, {
+    AudioQuality? preferred,
+    required RuntimeCall call,
+  }) async {
+    final start = ensureStarted;
+    if (start != null) await call.wait(start());
+    call.check();
+    final active = runtime.active;
+    if (!active.isReady) {
+      throw SourceException(active.noActiveSourceError());
+    }
+    final platform = track.key.sourceCode;
+    if (!active.supports(platform, RuntimeProtocol.actionMusicUrl)) {
+      throw SourceException(
+        AppError(
+          code: ErrorCodes.sourcePlatformUnsupported,
+          message: '激活音源不支持平台 ${platform.value}',
+          kind: AppErrorKind.unsupported,
+          retryable: false,
+        ),
+      );
+    }
+    final payload = track.providerPayload;
+    if (payload == null) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.metadataIncomplete,
+          message: '曲目缺少解析所需的提供方元数据',
+          kind: AppErrorKind.validation,
+          retryable: false,
+        ),
+      );
+    }
+    final declared =
+        active.capabilities[platform]?.qualities ?? const <String>{};
+    final quality = selectQuality(
+      declared: declared,
+      hints: track.qualityHints,
+      preferred: preferred,
+    );
+    if (quality == null) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceQualityUnsupported,
+          message: '激活音源不支持该曲目声明的音质',
+          kind: AppErrorKind.unsupported,
+          retryable: false,
+        ),
+      );
+    }
+
+    final cached = cache.get(track.key, quality);
+    if (cached != null &&
+        cached.runtimeGeneration == active.runtimeGeneration) {
+      return ResolvedTrackUrl(
+        key: track.key,
+        url: cached.url,
+        quality: quality,
+        platform: platform,
+        fromCache: true,
+        runtimeGeneration: cached.runtimeGeneration,
+      );
+    }
+
+    final envelope = await call.wait(
+      runtime.resolveMusicUrl(
+        platform: platform,
+        quality: quality,
+        musicInfo: payload.musicInfo,
+        call: call,
+      ),
+    );
+    final current = runtime.active;
+    final generation = envelope.runtimeGeneration ?? active.runtimeGeneration;
+    if (!current.isReady ||
+        current.scriptId != active.scriptId ||
+        current.scriptSha256 != active.scriptSha256 ||
+        current.runtimeGeneration != generation) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceCrashed,
+          message: '音源已切换，旧解析结果已丢弃',
+          kind: AppErrorKind.conflict,
+          retryable: true,
+        ),
+      );
+    }
+    cache.put(
+      track.key,
+      ResolvedUrlCacheEntry(
+        url: envelope.url,
+        quality: quality,
+        platform: platform,
+        resolvedAt: clock.now(),
+        runtimeGeneration: generation,
+      ),
+    );
+    return ResolvedTrackUrl(
+      key: track.key,
+      url: envelope.url,
+      quality: quality,
+      platform: platform,
+      fromCache: false,
+      runtimeGeneration: generation,
+    );
+  }
+
+  /// 显式偏好严格匹配脚本能力，不静默升级或降级。
+  ///
+  /// 没有任何偏好或提示时，退回脚本声明中的最高档；有提示但交集为空返回
+  /// null，由调用方报 [ErrorCodes.sourceQualityUnsupported] 或请用户降质。
+  String? selectQuality({
+    required Set<String> declared,
+    required List<AudioQuality> hints,
+    AudioQuality? preferred,
+  }) {
+    if (declared.isEmpty) return null;
+    if (preferred != null) {
+      final quality = qualityStrings[preferred];
+      return declared.contains(quality) ? quality : null;
+    }
+    final wanted = hints;
+    final candidates = wanted
+        .map((q) => qualityStrings[q])
+        .whereType<String>()
+        .where(declared.contains)
+        .toSet();
+    if (candidates.isNotEmpty) return _highest(candidates);
+    if (wanted.isEmpty) return _highest(declared);
+    return null;
+  }
+
+  String _highest(Iterable<String> qualities) => qualities.reduce(
+    (a, b) => (_qualityRank[a] ?? 0) >= (_qualityRank[b] ?? 0) ? a : b,
+  );
+}

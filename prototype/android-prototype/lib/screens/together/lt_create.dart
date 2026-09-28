@@ -61,7 +61,7 @@ class _LtCreateScreenState extends State<LtCreateScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         const SubPageTop('创建房间'),
         const SectionTitle('房间类型'),

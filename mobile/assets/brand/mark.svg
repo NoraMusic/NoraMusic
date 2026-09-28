@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"
+     role="img" aria-label="NoraMusic">
+  <title>NoraMusic 标记</title>
+  <defs>
+    <!-- accentLight 2563EB → 3B82F6 → accentSecondaryDark 22D3EE -->
+    <linearGradient id="mark" gradientUnits="userSpaceOnUse"
+                    x1="96" y1="400" x2="400" y2="120">
+      <stop offset="0%"   stop-color="#2563EB"/>
+      <stop offset="45%"  stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+
+    <!-- 连音横梁 + 三根长短不一的符干 + 左侧符头。
+         颜色由引用处提供，组内不写 fill/stroke。 -->
+    <g id="glyph" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cx="143" cy="352" rx="52" ry="40" transform="rotate(-18 143 352)"/>
+      <path d="M152 176 L402 138" fill="none" stroke-width="36"/>
+      <rect x="153" y="157" width="34" height="195" rx="17"/>
+      <rect x="257" y="141" width="34" height="135" rx="17"/>
+      <rect x="355" y="127" width="34" height="193" rx="17"/>
+    </g>
+  </defs>
+
+  <!-- 柔光叠在标记下方，给纯色背景上的标记一点体积感 -->
+  <g filter="url(#glow)" opacity="0.45">
+    <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+  </g>
+  <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+</svg>

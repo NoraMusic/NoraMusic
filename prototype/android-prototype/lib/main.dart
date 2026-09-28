@@ -87,6 +87,7 @@ class _Shell extends StatelessWidget {
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final chromeHidden = router.chromeHidden;
+    final chromeClearance = chromeHidden ? 0.0 : 160 + bottomPad;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
@@ -118,6 +119,7 @@ class _Shell extends StatelessWidget {
               const AmbientBlobs(),
               // 当前屏幕(进入动画:opacity + translateX(20→0) .25s)
               Positioned.fill(
+                bottom: chromeClearance,
                 child: MediaQuery.removePadding(
                   context: context,
                   removeTop: true,
@@ -143,6 +145,24 @@ class _Shell extends StatelessWidget {
                   ),
                 ),
               ),
+              if (!chromeHidden)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: chromeClearance,
+                  height: 18,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [C.bg.withValues(alpha: 0), C.bg],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // 全局 chrome:底部导航 + 迷你播放条 + AI 悬浮球
               if (!chromeHidden) ...[
                 Positioned(

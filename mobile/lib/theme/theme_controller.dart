@@ -1,0 +1,217 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/theme_registry.dart';
+import 'package:noramusic/theme/theme_repository.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
+
+/// 主题控制器的状态。
+@immutable
+class ThemeState {
+  const ThemeState({
+    required this.active,
+    required this.installed,
+    this.isTransitioning = false,
+    this.error,
+  });
+
+  /// 当前生效的主题。**永远非空** —— 任何解析失败都在构造 state 时
+  /// 回退到内置默认,页面不必处理「没有主题」的分支。
+  final AppTheme active;
+
+  /// 已安装(本地 / 在线)的主题,不含内置。
+  final List<AppTheme> installed;
+
+  final bool isTransitioning;
+
+  /// 最近一次安装 / 激活失败的**可展示**原因。成功后清空。
+  final String? error;
+
+  /// 主题商店列表:内置在前,已安装在后。
+  List<AppTheme> get catalog => ThemeRegistry.merge(installed);
+
+  bool get isDefault => active.id == ThemeRegistry.defaultId;
+
+  ThemeState copyWith({
+    AppTheme? active,
+    List<AppTheme>? installed,
+    bool? isTransitioning,
+    Object? error = _sentinel,
+  }) => ThemeState(
+    active: active ?? this.active,
+    installed: installed ?? this.installed,
+    isTransitioning: isTransitioning ?? this.isTransitioning,
+    error: identical(error, _sentinel) ? this.error : error as String?,
+  );
+
+  static const Object _sentinel = Object();
+}
+
+/// 主题控制器。取代旧的 `theme_manager.dart` + `theme_mode_controller.dart`。
+///
+/// 职责只有四件:**读盘恢复**、**激活**、**安装 / 卸载**、**重置**。
+/// 视觉决策一概不做 —— 那是 `AppTheme.build()` 与设计系统组件的事。
+class ThemeController extends Notifier<ThemeState> {
+  @override
+  ThemeState build() {
+    final repository = ref.read(themeRepositoryProvider);
+    final installed = _loadInstalled(repository);
+    return ThemeState(
+      active: _restoreActive(repository, installed),
+      installed: installed,
+    );
+  }
+
+  /// 恢复已安装主题。损坏的条目直接丢弃(不阻塞启动,也不留在列表里
+  /// 让用户点到一个永远装不上的主题)。
+  List<AppTheme> _loadInstalled(ThemeRepository repository) => [
+    for (final record in repository.readInstalled()) ?record.toTheme(),
+  ];
+
+  /// 恢复激活主题。三种情况都回退到内置默认:
+  /// 从未设置、指向已不存在的主题、主题包损坏。
+  AppTheme _restoreActive(
+    ThemeRepository repository,
+    List<AppTheme> installed,
+  ) {
+    final record = repository.readActive();
+    if (record == null) return _defaultTheme;
+
+    final found = ThemeRegistry.find(record.id, installed);
+    if (found != null) return found;
+
+    // 持久化里带着 bundle(非内置主题),就地解析一次 —— 用于
+    // 「已安装列表损坏但激活主题本身还在」的容错。
+    //
+    // id 必须用记录里的 `record.id`,不能听 bundle 自称的 —— 与
+    // [InstalledThemeRecord.toTheme] 同一条规则:外部 bundle 的 id 是不可信的,
+    // 放行会让下一轮 merge 把激活主题认成内置主题而丢掉。
+    final bundle = record.bundle;
+    if (bundle != null) {
+      try {
+        return TokenAppTheme(
+          tokens: NoraThemeTokens.fromJson(bundle).copyWith(id: record.id),
+          source: AppThemeSource.local,
+        );
+      } on Object {
+        // 落到下面的默认主题。
+      }
+    }
+    return _defaultTheme;
+  }
+
+  AppTheme get _defaultTheme =>
+      ThemeRegistry.builtin.firstWhere((t) => t.id == ThemeRegistry.defaultId);
+
+  /// 激活一个已安装 / 内置主题。
+  ///
+  /// 主题不存在时只设置 [ThemeState.error] 而不改变当前外观 ——
+  /// 「切换失败」不该表现为「界面变成了另一套东西」。
+  Future<void> activate(String id) async {
+    final target = ThemeRegistry.find(id, state.installed);
+    if (target == null) {
+      state = state.copyWith(error: '主题不存在: $id');
+      return;
+    }
+    if (target.id == state.active.id) return;
+
+    // 先切状态再落盘,保证用户看到即时反馈;写失败不回收外观,
+    // 只上报错误(下次冷启动会回到持久化里的主题)。
+    state = state.copyWith(active: target, isTransitioning: true, error: null);
+    try {
+      await ref
+          .read(themeRepositoryProvider)
+          .writeActive(id: target.id, bundle: _bundleFor(target));
+      state = state.copyWith(isTransitioning: false);
+    } on Object catch (e) {
+      state = state.copyWith(isTransitioning: false, error: '主题保存失败:$e');
+    }
+  }
+
+  /// 内置主题不需要 bundle;已安装主题必须带,否则重启后找不到。
+  Map<String, dynamic>? _bundleFor(AppTheme theme) =>
+      theme.source == AppThemeSource.builtin ? null : theme.tokens.toJson();
+
+  /// 从主题包文本安装。失败时抛出 [NoraThemeBundleException],
+  /// 由调用方(设置页)转成可读提示。
+  Future<AppTheme> install(
+    String rawBundle, {
+    AppThemeSource source = AppThemeSource.local,
+  }) async {
+    final theme = ThemeBundleCodec.parse(rawBundle, source: source);
+
+    // 先提交状态,再落盘 —— 与 [activate] 同一条规则。
+    //
+    // 两个并发安装(用户在两次选择器之间连点)若都在 await 之前读 state、
+    // await 之后再写,就会各自基于同一份旧列表算出 next,后写的那份把先装的
+    // 那套从内存和磁盘上一起抹掉。这里同步提交,第二次安装读到的是第一次的
+    // 结果。写失败时不回滚:主题已经装上了,回收列表只会让用户看到「装完
+    // 消失了」,错误交给 [ThemeState.error] 与持久化错误通道上报。
+    final next = [...state.installed.where((t) => t.id != theme.id), theme];
+    state = state.copyWith(installed: next, error: null);
+
+    await _writeInstalled(next);
+    return theme;
+  }
+
+  /// 把已安装列表整体写回持久化。
+  Future<void> _writeInstalled(List<AppTheme> themes) =>
+      ref.read(themeRepositoryProvider).writeInstalled([
+        for (final t in themes)
+          InstalledThemeRecord(
+            id: t.id,
+            source: t.source,
+            bundle: t.tokens.toJson(),
+          ),
+      ]);
+
+  /// 卸载一个已安装主题。卸载当前激活主题时自动回退到内置默认。
+  Future<void> uninstall(String id) async {
+    if (ThemeRegistry.isBuiltin(id)) {
+      state = state.copyWith(error: '内置主题无法卸载');
+      return;
+    }
+    final next = [
+      for (final t in state.installed)
+        if (t.id != id) t,
+    ];
+    if (next.length == state.installed.length) return;
+
+    // 同 [install]:先提交状态再落盘,避免与并发安装互相覆盖。
+    // 先摘掉这一条再激活默认主题,否则 activate 会在还带着待卸载主题的
+    // 列表里查找 defaultId(能找到,但顺序上更易读)。
+    state = state.copyWith(installed: next, error: null);
+    await _writeInstalled(next);
+
+    if (state.active.id == id) {
+      await activate(ThemeRegistry.defaultId);
+    }
+  }
+
+  /// 「恢复默认外观」= 激活内置默认主题。
+  Future<void> resetToDefault() => activate(ThemeRegistry.defaultId);
+
+  /// 清除一次性错误提示。
+  void clearError() {
+    if (state.error != null) state = state.copyWith(error: null);
+  }
+}
+
+final themeControllerProvider = NotifierProvider<ThemeController, ThemeState>(
+  ThemeController.new,
+);
+
+/// 当前生效的主题。`app.dart` 只 watch 这一个 provider。
+final activeThemeProvider = Provider<AppTheme>(
+  (ref) => ref.watch(themeControllerProvider).active,
+);
+
+/// 主题商店列表(内置 + 已安装)。
+final themeCatalogProvider = Provider<List<AppTheme>>(
+  (ref) => ref.watch(themeControllerProvider).catalog,
+);
+
+/// 是否正在切换主题,用于过渡动画。
+final themeTransitioningProvider = Provider<bool>(
+  (ref) => ref.watch(themeControllerProvider).isTransitioning,
+);

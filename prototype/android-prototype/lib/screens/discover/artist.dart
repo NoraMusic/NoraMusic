@@ -28,7 +28,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final followed = appState.followedArtists.contains(artistName);
     final fans = artistName == ARTIST_NAME ? ARTIST_FANS : '—';
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop(
           '歌手',

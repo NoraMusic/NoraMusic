@@ -1,0 +1,848 @@
+import 'dart:async';
+
+import 'package:noramusic/domain/models/active_source_state.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/runtime_bridge.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/source_record.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/repositories/source_record_store.dart';
+import 'package:noramusic/domain/services/lx_runtime_gateway.dart';
+import 'package:noramusic/domain/services/runtime_budget.dart';
+import 'package:noramusic/domain/services/runtime_request_registry.dart';
+import 'package:noramusic/domain/services/source_handshake_parser.dart';
+import 'package:noramusic/domain/services/source_importer.dart';
+import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/features/sources/application/source_manager_state.dart';
+
+/// 音源导入、激活与解析编排。
+///
+/// 只依赖 domain 抽象（记录仓库、运行时传输、导入器、握手解析器、单调时钟），
+/// 因此可用假实现完整单测，不触碰平台通道或数据库。核心不变量：
+///
+/// - 激活、导入、停用、替换互斥，重复点击在 [SourceManagerState.busy] 期间被忽略；
+/// - 每个跨进程结果都按 `scriptId + hash + 代次` 结算，切源或崩溃后的旧结果一律丢弃；
+/// - 崩溃后最多自动恢复一次（[ActiveSourceState.maxAutomaticRecoveries]），
+///   再次崩溃进入 `failed` 等用户显式重试，避免崩溃循环；
+/// - 数据库 `ready` 只是投影，进程重启由 [SourceRecordStore.demoteStaleReady] 降级。
+final class SourceManagerNotifier implements ActiveSourceRuntime {
+  SourceManagerNotifier({
+    required this.recordStore,
+    required this.gateway,
+    required this.importer,
+    this.onlineSource,
+    required this.fileStore,
+    this.loadSelection,
+    this.saveSelection,
+    this.handshakeParser = const SourceHandshakeParser(),
+    MonotonicClock? clock,
+  }) : clock = clock ?? StopwatchMonotonicClock(),
+       registry = RuntimeRequestRegistry(),
+       gate = RuntimeConcurrencyGate();
+
+  final SourceRecordStore recordStore;
+  final LxRuntimeGateway gateway;
+  final SourceImporter importer;
+  final OnlineScriptSource? onlineSource;
+  final ScriptFileStore fileStore;
+  final Future<Map<String, dynamic>?> Function()? loadSelection;
+  final Future<void> Function(Map<String, dynamic>)? saveSelection;
+  final SourceHandshakeParser handshakeParser;
+  final MonotonicClock clock;
+  final RuntimeRequestRegistry registry;
+  final RuntimeConcurrencyGate gate;
+
+  SourceManagerState _state = const SourceManagerState();
+  StreamSubscription<RuntimeEvent>? _events;
+  bool _disposed = false;
+  CancellationSignal? _onlineCancellation;
+  int _requestSeq = 0;
+  Future<void>? _starting;
+  Future<void>? _handshake;
+  Future<void>? _runtimeRecovery;
+  ActiveSourceState? _recoveryFrom;
+  int _sourceIntent = 0;
+  int? _recoveryIntent;
+
+  SourceManagerState get state => _state;
+
+  /// [ActiveSourceRuntime] 暴露的当前激活态。
+  @override
+  ActiveSourceState get active => _state.active;
+
+  /// 由 Riverpod Notifier 转发的状态写入钩子。
+  void Function(SourceManagerState)? onState;
+
+  void _emit(SourceManagerState next) {
+    _state = next;
+    if (!_disposed) onState?.call(next);
+  }
+
+  /// 订阅原生事件并开始首次加载。幂等：重复调用不会重复订阅。
+  Future<void> start() => _starting ??= _start();
+
+  Future<void> ensureReady() async {
+    await start();
+    if (_state.active.isTransitioning) {
+      await (_runtimeRecovery ?? _handshake);
+    }
+  }
+
+  Future<void> _start() async {
+    if (_disposed) return;
+    _events ??= gateway.events.listen(_onRuntimeEvent);
+    _emit(_state.copyWith(loading: true));
+    try {
+      final saved = await loadSelection?.call().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      final oldRecords = await recordStore.loadAll().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      // Migrate only a previously successful selection, never the first import.
+      final previous = oldRecords.where((r) => r.activatedAt != null).toList()
+        ..sort((a, b) => b.activatedAt!.compareTo(a.activatedAt!));
+      final selectedId = saved == null
+          ? previous.firstOrNull?.id.value
+          : saved['id'] as String?;
+      if (saved == null && previous.isNotEmpty) {
+        await saveSelection?.call({
+          'id': previous.first.id.value,
+          'sha': previous.first.scriptSha256,
+        });
+      }
+      await recordStore.demoteStaleReady().timeout(const Duration(seconds: 10));
+      if (_disposed) return;
+      final records = await recordStore.loadAll().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      _emit(_state.copyWith(records: records, loading: false));
+      if (_state.active.phase != ActiveSourcePhase.idle) return;
+      final selected = records
+          .where(
+            (r) =>
+                r.id.value == selectedId &&
+                (saved == null || r.scriptSha256 == saved['sha']),
+          )
+          .firstOrNull;
+      if (selected != null) await activate(selected);
+    } catch (error) {
+      if (!_disposed) {
+        _emit(
+          _state.copyWith(
+            loading: false,
+            importError: _toAppError(error, '音源恢复失败，请重试'),
+          ),
+        );
+      }
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _sourceIntent++;
+    _onlineCancellation?.cancel();
+    _events?.cancel();
+    _events = null;
+    registry.invalidateAll();
+    gate.reset();
+  }
+
+  /// 重新读取记录列表，不清除当前进程已经握手成功的 ready 投影。
+  Future<void> refresh() async {
+    _emit(_state.copyWith(loading: true, clearImportError: true));
+    try {
+      final records = await recordStore.loadAll();
+      _emit(_state.copyWith(records: records, loading: false));
+    } catch (_) {
+      _emit(_state.copyWith(loading: false));
+    }
+  }
+
+  // ---- 导入 ----
+
+  /// 选择并导入脚本。用户取消选择返回 null，不改变状态。
+  Future<SourceImportResult?> importScript() async {
+    if (_state.busy) return null;
+    _emit(_state.copyWith(busy: true, clearImportError: true));
+    try {
+      final result = await importer.pickAndImport();
+      if (result == null) return null;
+      final records = await recordStore.loadAll();
+      _emit(
+        _state.copyWith(
+          records: records,
+          busy: false,
+          pendingReplacement:
+              result.status == SourceImportStatus.needsConfirmation
+              ? result
+              : null,
+          clearPendingReplacement:
+              result.status != SourceImportStatus.needsConfirmation,
+          importError: result.isSuccess ? null : result.error,
+          clearImportError: result.isSuccess,
+        ),
+      );
+      return result;
+    } finally {
+      if (_state.busy) _emit(_state.copyWith(busy: false));
+    }
+  }
+
+  Future<SourceImportResult?> importFromUrl(Uri uri) async {
+    if (_state.busy || _disposed) return null;
+    _emit(_state.copyWith(busy: true, clearImportError: true));
+    final cancellation = _onlineCancellation = CancellationSignal();
+    try {
+      final picked = await onlineSource!.fetch(uri, cancellation: cancellation);
+      if (_disposed || cancellation.isCancelled) return null;
+      final result = await importer.import(
+        picked,
+        importType: SourceImportType.url,
+      );
+      if (_disposed) return null;
+      final records = await recordStore.loadAll();
+      _emit(
+        _state.copyWith(
+          records: records,
+          pendingReplacement:
+              result.status == SourceImportStatus.needsConfirmation
+              ? result
+              : null,
+          clearPendingReplacement:
+              result.status != SourceImportStatus.needsConfirmation,
+          importError: result.error,
+          clearImportError: result.error == null,
+        ),
+      );
+      return result;
+    } on SourceException catch (error) {
+      if (!_disposed) _emit(_state.copyWith(importError: error.error));
+      return null;
+    } catch (_) {
+      if (!_disposed) {
+        _emit(
+          _state.copyWith(
+            importError: const AppError(
+              code: ErrorCodes.sourceImportRejected,
+              message: '在线导入失败，请检查网络后重试',
+              kind: AppErrorKind.network,
+              retryable: true,
+            ),
+          ),
+        );
+      }
+      return null;
+    } finally {
+      cancellation.cancel();
+      _onlineCancellation = null;
+      if (!_disposed) _emit(_state.copyWith(busy: false));
+    }
+  }
+
+  /// 用户确认同名替换：提交新记录、删除旧记录与旧文件。
+  Future<void> confirmPendingReplacement() async {
+    final pending = _state.pendingReplacement;
+    if (pending == null || _state.busy) return;
+    final draft = pending.draft;
+    final conflict = pending.conflict;
+    final fileName = pending.pendingFileName;
+    if (draft == null || conflict == null || fileName == null) {
+      _emit(_state.copyWith(clearPendingReplacement: true));
+      return;
+    }
+    _emit(_state.copyWith(busy: true));
+    try {
+      await importer.confirmReplacement(
+        draft: draft,
+        pendingFileName: fileName,
+        conflict: conflict,
+      );
+      final records = await recordStore.loadAll();
+      _emit(
+        _state.copyWith(
+          records: records,
+          busy: false,
+          clearPendingReplacement: true,
+        ),
+      );
+    } catch (e) {
+      _emit(
+        _state.copyWith(
+          busy: false,
+          clearPendingReplacement: true,
+          importError: _toAppError(e, '替换音源失败'),
+        ),
+      );
+    }
+  }
+
+  /// 用户取消替换：删除暂存文件，保留旧记录。
+  Future<void> cancelPendingReplacement() async {
+    final pending = _state.pendingReplacement;
+    if (pending == null || _state.busy) return;
+    final fileName = pending.pendingFileName;
+    _emit(_state.copyWith(busy: true));
+    try {
+      if (fileName != null) await importer.cancelReplacement(fileName);
+    } finally {
+      _emit(_state.copyWith(busy: false, clearPendingReplacement: true));
+    }
+  }
+
+  /// 删除记录并清理其脚本文件。删除激活中的脚本会先停用运行时。
+  Future<void> deleteRecord(SourceRecord record) async {
+    if (_state.busy) return;
+    _emit(_state.copyWith(busy: true));
+    try {
+      final isActive = _state.active.scriptId == record.id;
+      if (isActive) {
+        _sourceIntent++;
+        await saveSelection?.call({'id': null});
+        await _disposeRuntime(DisposeReason.scriptRemoved);
+        _emit(_state.copyWith(active: _state.active.deactivate()));
+      }
+      await recordStore.delete(record.id);
+      await fileStore.delete(record.scriptFileName);
+      final records = await recordStore.loadAll();
+      _emit(_state.copyWith(records: records, busy: false));
+    } catch (e) {
+      _emit(
+        _state.copyWith(busy: false, importError: _toAppError(e, '删除音源失败')),
+      );
+    }
+  }
+
+  // ---- 激活 / 停用 / 重试 ----
+
+  /// 激活一个已导入脚本：加载并握手，成功后把 `ready` 投影写回数据库。
+  Future<void> activate(SourceRecord record) async {
+    if (_disposed || _state.loading || _state.busy || _state.isTransitioning) {
+      return;
+    }
+    _sourceIntent++;
+    _runtimeRecovery = null;
+    _recoveryFrom = null;
+    registry.invalidateAll();
+    final pending = _state.active.phase == ActiveSourcePhase.ready
+        ? _state.active.beginSwitch(
+            scriptId: record.id,
+            scriptSha256: record.scriptSha256,
+          )
+        : _state.active.beginActivation(
+            scriptId: record.id,
+            scriptSha256: record.scriptSha256,
+          );
+    _emit(
+      _state.copyWith(
+        busy: true,
+        active: pending,
+        handshakeDiagnostics: const [],
+      ),
+    );
+    await _runTrackedHandshake(pending, record);
+  }
+
+  /// 用户显式重试失败的激活：重新握手，自动恢复额度重新计。
+  Future<void> retry() async {
+    if (_state.busy || _state.active.phase != ActiveSourcePhase.failed) return;
+    final original = _state.active;
+    final scriptId = _state.active.scriptId;
+    if (scriptId == null) return;
+    final record = await recordStore.byId(scriptId);
+    if (record == null || !_acceptsGeneration(original) || _state.busy) return;
+    _sourceIntent++;
+    _runtimeRecovery = null;
+    _recoveryFrom = null;
+    final pending = _state.active.userRetry();
+    _emit(
+      _state.copyWith(
+        busy: true,
+        active: pending,
+        handshakeDiagnostics: const [],
+      ),
+    );
+    await _runTrackedHandshake(pending, record);
+  }
+
+  /// 停用当前激活源：释放运行时并撤销代次。
+  Future<void> deactivate() async {
+    if (_state.active.phase == ActiveSourcePhase.idle ||
+        (_state.busy &&
+            !(_state.active.isTransitioning && _runtimeRecovery != null))) {
+      return;
+    }
+    _sourceIntent++;
+    final generation = _state.active.runtimeGeneration;
+    registry.invalidateGeneration(generation);
+    _emit(_state.copyWith(busy: true, active: _state.active.deactivate()));
+    try {
+      await saveSelection?.call({'id': null});
+      await _disposeRuntime(
+        DisposeReason.userDeactivated,
+        generation: generation,
+      );
+      _emit(_state.copyWith(busy: false));
+    } catch (e) {
+      _emit(
+        _state.copyWith(busy: false, importError: _toAppError(e, '停用音源失败')),
+      );
+    }
+  }
+
+  Future<void> _runTrackedHandshake(
+    ActiveSourceState pending,
+    SourceRecord record, {
+    RuntimeCall? call,
+  }) {
+    late final Future<void> handshake;
+    handshake = _runHandshake(pending, record, call: call).whenComplete(() {
+      if (identical(_handshake, handshake)) {
+        _handshake = null;
+      }
+    });
+    _handshake = handshake;
+    return handshake;
+  }
+
+  Future<void> _runHandshake(
+    ActiveSourceState pending,
+    SourceRecord record, {
+    RuntimeCall? call,
+  }) async {
+    final generation = pending.runtimeGeneration;
+    try {
+      final path = fileStore.absolutePath(record.scriptFileName);
+      final fileRef = await (call?.wait(path) ?? path);
+      if (!_acceptsGeneration(pending) || !_state.active.isTransitioning) {
+        return;
+      }
+      call?.check();
+      final load = gateway
+          .loadScript(
+            LoadScriptCommand(
+              runtimeGeneration: generation,
+              scriptId: record.id,
+              scriptSha256: record.scriptSha256,
+              scriptFileReference: fileRef,
+            ),
+          )
+          .timeout(const Duration(seconds: 20));
+      final sources = await (call?.wait(load) ?? load);
+      // 迟到的旧代次结果不得覆盖新状态。
+      if (!_acceptsGeneration(pending) || !_state.active.isTransitioning) {
+        return;
+      }
+      final SourceHandshake handshake;
+      try {
+        handshake = handshakeParser.parse(sources);
+      } on SourceException catch (e) {
+        await _failActivation(pending, e.error, record);
+        return;
+      }
+      final readyAt = DateTime.now().toUtc();
+      final ready = pending.handshakeSucceeded(
+        capabilities: handshake.capabilities,
+        at: readyAt,
+      );
+      _emit(
+        _state.copyWith(
+          active: ready,
+          busy: false,
+          handshakeDiagnostics: handshake.diagnostics,
+          clearImportError: true,
+        ),
+      );
+      await _persistReady(record, ready, readyAt);
+      if (_acceptsGeneration(pending)) {
+        await saveSelection?.call({
+          'id': record.id.value,
+          'sha': record.scriptSha256,
+        });
+      }
+    } on SourceException catch (e) {
+      if (_acceptsGeneration(pending)) {
+        await _failActivation(pending, e.error, record);
+      }
+    } catch (e) {
+      if (_acceptsGeneration(pending)) {
+        await _failActivation(pending, _toAppError(e, '激活音源失败'), record);
+      }
+    }
+  }
+
+  Future<void> _failActivation(
+    ActiveSourceState pending,
+    AppError error,
+    SourceRecord record,
+  ) async {
+    _emit(
+      _state.copyWith(
+        active: pending.handshakeFailed(error: error),
+        busy: false,
+      ),
+    );
+    final failed = record.copyWith(
+      runtimeStatus: SourceRuntimeStatus.failed,
+      capabilities: const {},
+      runtimeGeneration: pending.runtimeGeneration,
+      error: error,
+      lastCheckedAt: DateTime.now().toUtc(),
+    );
+    await _safeUpsert(failed);
+    await _reloadRecords();
+  }
+
+  Future<void> _persistReady(
+    SourceRecord record,
+    ActiveSourceState ready,
+    DateTime readyAt,
+  ) async {
+    final projected = record.copyWith(
+      runtimeStatus: SourceRuntimeStatus.ready,
+      capabilities: ready.capabilities,
+      runtimeGeneration: ready.runtimeGeneration,
+      activatedAt: readyAt,
+      lastCheckedAt: readyAt,
+      clearError: true,
+    );
+    await _safeUpsert(projected);
+    await _reloadRecords();
+  }
+
+  Future<void> _safeUpsert(SourceRecord record) async {
+    try {
+      await recordStore.upsert(record);
+    } catch (_) {
+      // 投影写入失败不影响运行时真相；下次 refresh 会重新对齐。
+    }
+  }
+
+  Future<void> _reloadRecords() async {
+    try {
+      final records = await recordStore.loadAll();
+      if (!_disposed) _emit(_state.copyWith(records: records));
+    } catch (_) {}
+  }
+
+  Future<void> _disposeRuntime(DisposeReason reason, {int? generation}) async {
+    try {
+      await gateway.disposeRuntime(
+        DisposeRuntimeCommand(
+          runtimeGeneration: generation ?? _state.active.runtimeGeneration,
+          reason: reason,
+        ),
+      );
+    } catch (_) {
+      // 释放失败由原生 watchdog 兜底，不阻断上层状态推进。
+    }
+  }
+
+  bool _acceptsGeneration(ActiveSourceState pending) =>
+      !_disposed &&
+      _state.active.scriptId == pending.scriptId &&
+      _state.active.scriptSha256 == pending.scriptSha256 &&
+      _state.active.runtimeGeneration == pending.runtimeGeneration;
+
+  static const _staleResult = SourceException(
+    AppError(
+      code: ErrorCodes.sourceCrashed,
+      message: '解析结果已失效（运行时已切换或崩溃）',
+      kind: AppErrorKind.conflict,
+      retryable: true,
+    ),
+  );
+
+  bool _isRecoverableRuntimeError(AppError error) =>
+      error.code == ErrorCodes.sourceRuntimeUnavailable ||
+      (error.code == ErrorCodes.sourceCrashed &&
+          error.kind != AppErrorKind.conflict);
+
+  Future<void>? _recoverRuntimeOnce(ActiveSourceState expected, int intent) {
+    if (_disposed || intent != _sourceIntent) return null;
+    if (_recoveryIntent == intent &&
+        _recoveryFrom?.runtimeGeneration == expected.runtimeGeneration &&
+        _recoveryFrom?.scriptId == expected.scriptId &&
+        _recoveryFrom?.scriptSha256 == expected.scriptSha256) {
+      return _runtimeRecovery;
+    }
+    if (!_acceptsGeneration(expected)) return null;
+    _handleCrash(expected.runtimeGeneration, 'runtime unavailable');
+    return _state.active.isTransitioning ? _runtimeRecovery : null;
+  }
+
+  // ---- 解析 musicUrl（05c 的 TrackResolver 建立在此之上）----
+
+  /// 解析一首歌的可播放 URL。带代次登记、取消与预算兜底；
+  /// 平台或音质不被激活源支持时立即失败，不发起跨进程请求。
+  @override
+  Future<ResolvedUrlEnvelope> resolveMusicUrl({
+    required SourceCode platform,
+    required String quality,
+    required Map<String, Object?> musicInfo,
+    RuntimeCall? call,
+  }) async {
+    final operation = call ?? RuntimeCall(clock: clock);
+    try {
+      operation.check();
+      // Startup can activate the persisted selection, so capture intent after it.
+      await operation.wait(start());
+      final startedIntent = _sourceIntent;
+      if (_state.active.isTransitioning && _runtimeRecovery != null) {
+        await operation.wait(_runtimeRecovery!);
+      }
+      for (var attempt = 0; attempt < 2; attempt++) {
+        operation.check();
+        if (_disposed || startedIntent != _sourceIntent) throw _staleResult;
+        final expected = _state.active;
+        try {
+          return await _resolveMusicUrlOnce(
+            platform: platform,
+            quality: quality,
+            musicInfo: musicInfo,
+            call: operation,
+          );
+        } on SourceException catch (error) {
+          operation.check();
+          if (!_isRecoverableRuntimeError(error.error) ||
+              _disposed ||
+              startedIntent != _sourceIntent) {
+            rethrow;
+          }
+          final recovery = _recoverRuntimeOnce(expected, startedIntent);
+          if (attempt != 0 || recovery == null) rethrow;
+          await operation.wait(recovery);
+          if (!_state.active.isReady) {
+            throw SourceException(_state.active.error ?? error.error);
+          }
+        }
+      }
+      throw _staleResult;
+    } finally {
+      if (call == null) operation.cancellation.cancel();
+    }
+  }
+
+  Future<ResolvedUrlEnvelope> _resolveMusicUrlOnce({
+    required SourceCode platform,
+    required String quality,
+    required Map<String, Object?> musicInfo,
+    required RuntimeCall call,
+  }) async {
+    if (_disposed) {
+      throw SourceException(_state.active.noActiveSourceError());
+    }
+    final active = _state.active;
+    if (!active.isReady) {
+      throw SourceException(active.error ?? active.noActiveSourceError());
+    }
+    if (!active.supports(platform, RuntimeProtocol.actionMusicUrl)) {
+      throw SourceException(
+        AppError(
+          code: ErrorCodes.sourceInitFailed,
+          message: '激活音源不支持平台 ${platform.value}',
+          kind: AppErrorKind.unsupported,
+          retryable: false,
+        ),
+      );
+    }
+    if (!active.supportsQuality(platform, quality)) {
+      throw const SourceException(
+        AppError(
+          code: ErrorCodes.sourceQualityUnsupported,
+          message: '音源不支持所选音质',
+          kind: AppErrorKind.unsupported,
+          retryable: false,
+        ),
+      );
+    }
+    final scriptId = active.scriptId!;
+    final sha = active.scriptSha256!;
+    final generation = active.runtimeGeneration;
+    final requestId = 'host-${++_requestSeq}';
+
+    gate.tryAcquireResolution(requestId);
+    registry.register(
+      RuntimeRequestToken(
+        requestId: requestId,
+        channel: RuntimeRequestChannel.host,
+        scriptId: scriptId,
+        scriptSha256: sha,
+        runtimeGeneration: generation,
+      ),
+    );
+    _emit(_state.copyWith(resolvingCount: registry.pendingHostCount));
+    var settled = false;
+    try {
+      call.check();
+      final envelope = await call.wait(
+        gateway.requestMusicUrl(
+          RequestMusicUrlCommand(
+            runtimeGeneration: generation,
+            requestId: requestId,
+            platform: platform,
+            quality: quality,
+            musicInfo: musicInfo,
+            remainingBudgetMs: call.deadline.remainingBudgetMs,
+          ),
+        ),
+      );
+      final settlement = registry.settle(
+        channel: RuntimeRequestChannel.host,
+        requestId: requestId,
+        scriptId: scriptId,
+        scriptSha256: sha,
+        runtimeGeneration: generation,
+      );
+      if (settlement.mustDiscard ||
+          !_acceptsGeneration(active) ||
+          !_state.active.isReady) {
+        // 代次已变（切源或崩溃）：迟到结果无效。
+        throw _staleResult;
+      }
+      settled = true;
+      return ResolvedUrlEnvelope(
+        source: envelope.source,
+        action: envelope.action,
+        quality: envelope.quality,
+        url: envelope.url,
+        runtimeGeneration: generation,
+      );
+    } finally {
+      if (!settled) {
+        unawaited(_cancelNative(requestId, generation));
+      }
+      registry.cancel(requestId, RuntimeRequestChannel.host);
+      gate.releaseResolution(requestId);
+      if (!_disposed) {
+        _emit(_state.copyWith(resolvingCount: registry.pendingHostCount));
+      }
+    }
+  }
+
+  Future<void> _cancelNative(String requestId, int generation) async {
+    try {
+      await gateway
+          .cancelRequest(
+            CancelRequestCommand(
+              runtimeGeneration: generation,
+              requestId: requestId,
+            ),
+          )
+          .timeout(const Duration(seconds: 1));
+    } catch (_) {
+      // Native deadline/watchdog still owns termination if cancellation fails.
+    }
+  }
+
+  // ---- 原生事件 ----
+
+  void _onRuntimeEvent(RuntimeEvent event) {
+    if (_disposed) return;
+    switch (event) {
+      case RuntimeCrashEvent(
+        :final reason,
+        :final runtimeGeneration,
+        :final scriptId,
+      ):
+        if (scriptId == _state.active.scriptId) {
+          _handleCrash(runtimeGeneration, reason);
+        }
+      case RuntimeLogEvent():
+        // 脱敏日志不进状态机；如需诊断可另行接入日志 sink。
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _handleCrash(int crashedGeneration, String reason) {
+    final active = _state.active;
+    if (active.phase == ActiveSourcePhase.idle) return;
+    if (crashedGeneration != active.runtimeGeneration) return;
+
+    // 拒绝本代次全部在途请求，清计数。
+    registry.invalidateGeneration(crashedGeneration);
+    gate.reset();
+    final crashed = active.runtimeCrashed(reason: reason);
+    final recovery = crashed.attemptAutomaticRecovery();
+    if (recovery == null) {
+      _emit(_state.copyWith(active: crashed, busy: false, resolvingCount: 0));
+      unawaited(_persistCrashProjection(crashed));
+      return;
+    }
+    // Publish the transition before any I/O; event and RPC failures share it.
+    _recoveryFrom = active;
+    _recoveryIntent = _sourceIntent;
+    _emit(_state.copyWith(active: recovery, busy: true, resolvingCount: 0));
+    _runtimeRecovery = _autoRecover(recovery);
+  }
+
+  Future<void> _autoRecover(ActiveSourceState recovery) async {
+    final call = RuntimeCall(clock: clock);
+    try {
+      final record = await call.wait(recordStore.byId(recovery.scriptId!));
+      if (!_acceptsGeneration(recovery) || !_state.active.isTransitioning) {
+        return;
+      }
+      if (record == null || record.scriptSha256 != recovery.scriptSha256) {
+        throw const SourceException(
+          AppError(
+            code: ErrorCodes.sourceInitFailed,
+            message: '音源记录已变化，请重新选择音源',
+            kind: AppErrorKind.conflict,
+            retryable: false,
+          ),
+        );
+      }
+      await _runTrackedHandshake(recovery, record, call: call);
+    } catch (error) {
+      if (_acceptsGeneration(recovery) && _state.active.isTransitioning) {
+        _emit(
+          _state.copyWith(
+            active: recovery.handshakeFailed(
+              error: _toAppError(error, '音源恢复失败，请重新激活音源'),
+            ),
+            busy: false,
+          ),
+        );
+      }
+    } finally {
+      call.cancellation.cancel();
+    }
+  }
+
+  Future<void> _persistCrashProjection(ActiveSourceState crashed) async {
+    final scriptId = crashed.scriptId;
+    if (scriptId == null) return;
+    final record = await recordStore.byId(scriptId);
+    if (record == null || !_acceptsGeneration(crashed)) return;
+    final error = crashed.error;
+    if (error == null) return;
+    await _safeUpsert(
+      record.copyWith(
+        runtimeStatus: SourceRuntimeStatus.failed,
+        capabilities: const {},
+        runtimeGeneration: crashed.runtimeGeneration,
+        error: error,
+        lastCheckedAt: DateTime.now().toUtc(),
+      ),
+    );
+    await _reloadRecords();
+  }
+
+  AppError _toAppError(Object e, String fallbackMessage) {
+    if (e is SourceException) return e.error;
+    if (e is AppError) return e;
+    return AppError(
+      code: ErrorCodes.sourceInitFailed,
+      message: fallbackMessage,
+      kind: AppErrorKind.unknown,
+      retryable: true,
+      cause: e.toString(),
+    );
+  }
+}

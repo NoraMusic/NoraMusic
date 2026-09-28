@@ -1,0 +1,405 @@
+import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
+import 'package:noramusic/data/catalog/adapters/kw/kw_json.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/catalog_uri.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/provider_payload.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+
+final class KwCatalogJsonMapper implements KwCatalogMapper {
+  KwCatalogJsonMapper({DateTime Function()? clock})
+    : _clock = clock ?? (() => DateTime.now().toUtc());
+  final DateTime Function() _clock;
+
+  static CatalogException schema() => const CatalogException(
+    AppError(
+      code: ErrorCodes.catalogSchemaChanged,
+      message: '酷我返回的数据格式已变化',
+      kind: AppErrorKind.validation,
+      retryable: false,
+    ),
+  );
+
+  Map<String, dynamic> _root(KwCatalogResponse response) {
+    if (response.statusCode != 200) throw schema();
+    final body = response.body;
+    if (body is! Map<String, dynamic>) throw schema();
+    if (body['success'] == false) {
+      throw const CatalogException(
+        AppError(
+          code: ErrorCodes.accessRestricted,
+          message: '酷我拒绝了此请求',
+          kind: AppErrorKind.permission,
+          retryable: false,
+        ),
+      );
+    }
+    return body;
+  }
+
+  int _count(Object? value) {
+    final n = int.tryParse('$value');
+    if (n == null || n < 0) throw schema();
+    return n;
+  }
+
+  List<dynamic> _list(Object? value) {
+    if (value is! List) throw schema();
+    return value;
+  }
+
+  KwPageMapping<T> _map<T>(
+    List<dynamic> raw,
+    T Function(Map<String, dynamic>) convert, {
+    int? total,
+  }) {
+    final items = <T>[];
+    final ids = <Object>{};
+    final warnings = <AppError>[];
+    for (final item in raw) {
+      try {
+        if (item is! Map<String, dynamic>) throw schema();
+        final mapped = convert(item);
+        final id = switch (mapped) {
+          Track(:final key) => key,
+          Playlist(:final id) => id,
+          _ => throw StateError('Unsupported catalog item'),
+        };
+        if (ids.add(id)) items.add(mapped);
+      } on FormatException {
+        warnings.add(schema().error);
+      } on CatalogException catch (error) {
+        warnings.add(error.error);
+      }
+    }
+    if (raw.isNotEmpty && items.isEmpty) throw schema();
+    return KwPageMapping(
+      items: items,
+      providerRawCount: raw.length,
+      total: total,
+      warnings: warnings,
+    );
+  }
+
+  @override
+  KwPageMapping<Track> mapSearch(KwCatalogResponse response) {
+    final root = _root(response);
+    final total = _count(root['TOTAL']);
+    if (total > 0 && _count(root['SHOW']) == 0) throw schema();
+    final list = root['abslist'] ?? (total == 0 ? const [] : null);
+    return _map(_list(list), _track, total: total);
+  }
+
+  @override
+  KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response) {
+    final root = _root(response);
+    if ('${root['code']}' != '200' || root['data'] is! Map<String, dynamic>) {
+      throw schema();
+    }
+    final data = root['data'] as Map<String, dynamic>;
+    return _map(_list(data['data']), (item) {
+      final digest = kwText(item['digest']);
+      if (!{'5', '8', '13'}.contains(digest)) throw schema();
+      return _playlist(item, id: 'digest-${digest}__${_id(item['id'])}');
+    }, total: _count(data['total']));
+  }
+
+  Map<String, dynamic> _playlistRoot(KwCatalogResponse response) {
+    final root = _root(response);
+    if (root['result'] != 'ok') throw schema();
+    _count(root['total']);
+    _list(root['musiclist']);
+    return root;
+  }
+
+  @override
+  Playlist mapPlaylist(KwCatalogResponse response) {
+    final root = _playlistRoot(response);
+    return _playlist(root, id: 'digest-8__${_id(root['id'])}');
+  }
+
+  @override
+  KwPageMapping<Track> mapPlaylistTracks(KwCatalogResponse response) {
+    final root = _playlistRoot(response);
+    return _map(_list(root['musiclist']), _track, total: _count(root['total']));
+  }
+
+  @override
+  Track mapTrack(KwCatalogResponse response) {
+    final root = _root(response);
+    if ('${root['code']}' != '200' || root['data'] is! Map<String, dynamic>) {
+      throw schema();
+    }
+    return _track(root['data'] as Map<String, dynamic>);
+  }
+
+  Playlist _playlist(Map<String, dynamic> row, {required String id}) {
+    final title = kwText(row['name'] ?? row['title']);
+    if (title.isEmpty) throw schema();
+    final now = _clock();
+    return Playlist(
+      id: id,
+      kind: PlaylistKind.publicRecommendation,
+      title: title,
+      description: kwText(row['info'] ?? row['desc'])
+          .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
+      coverUrl: _image(row['img'] ?? row['pic']),
+      sourceCode: SourceCode.kw,
+      isPublic: true,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  String _id(Object? value) {
+    final id = kwText(value).replaceFirst(RegExp(r'^MUSIC_'), '');
+    if (!RegExp(r'^\d+$').hasMatch(id) || int.tryParse(id) == 0) throw schema();
+    return id;
+  }
+
+  Uri? _image(Object? value) {
+    var text = kwText(value);
+    if (text.isEmpty) return null;
+    if (text.startsWith('//')) text = 'http:$text';
+    if (!text.contains('://') &&
+        (text.startsWith('/') || text.contains('.jpg'))) {
+      text = 'http://$text';
+    }
+    try {
+      final uri = Uri.parse(text);
+      if (uri.host.isEmpty) return null;
+      return validatePublicCatalogUri(uri, 'cover');
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Track _track(Map<String, dynamic> row) {
+    final id = _id(
+      row['MUSICRID'] ?? row['id'] ?? row['rid'] ?? row['musicrid'],
+    );
+    final title = kwText(row['SONGNAME'] ?? row['name'] ?? row['NAME']);
+    final singer = kwText(row['ARTIST'] ?? row['artist']);
+    if (title.isEmpty || singer.isEmpty) throw schema();
+    final now = _clock();
+    final key = SongKey(sourceCode: SourceCode.kw, remoteSongId: id);
+    final album = kwText(row['ALBUM'] ?? row['album']);
+    final albumId = kwText(row['ALBUMID'] ?? row['albumid'] ?? row['albumId']);
+    final artistId = kwText(row['ARTISTID'] ?? row['artistid']);
+    final seconds = num.tryParse('${row['DURATION'] ?? row['duration']}');
+    final qualitys = <Map<String, dynamic>>[];
+    final hints = <AudioQuality>{};
+    final info = kwText(row['N_MINFO'] ?? row['MINFO'] ?? row['n_minfo']);
+    for (final entry in info.split(';')) {
+      final parts = <String, String>{};
+      for (final field in entry.split(',')) {
+        final colon = field.indexOf(':');
+        if (colon > 0) {
+          parts[field.substring(0, colon)] = field.substring(colon + 1);
+        }
+      }
+      final quality = switch ((parts['bitrate'], parts['format'])) {
+        ('128', 'mp3') => ('128k', AudioQuality.standard),
+        ('320', 'mp3') => ('320k', AudioQuality.high),
+        ('2000', 'flac') => ('flac', AudioQuality.lossless),
+        ('4000', 'flac') => ('flac24bit', AudioQuality.hires),
+        _ => null,
+      };
+      if (quality != null && hints.add(quality.$2)) {
+        qualitys.add({
+          'type': quality.$1,
+          if (parts['size'] != null) 'size': parts['size'],
+        });
+      }
+    }
+    final short = kwText(
+      row['web_albumpic_short'] ??
+          row['webAlbumpicShort'] ??
+          row['albumpic_short'] ??
+          row['albumPic'],
+    );
+    final image =
+        row['albumpic'] ??
+        row['albumPic'] ??
+        row['web_albumpic'] ??
+        row['webAlbumpic'] ??
+        row['pic'] ??
+        row['PIC'] ??
+        row['MUSICPIC'] ??
+        (short.isEmpty ? null : 'https://img1.kuwo.cn/star/albumcover/$short');
+    return Track(
+      key: key,
+      title: title,
+      artists: [
+        ArtistRef(
+          name: singer,
+          sourceCode: SourceCode.kw,
+          remoteId: RegExp(r'^\d+$').hasMatch(artistId) ? artistId : null,
+        ),
+      ],
+      album: album.isEmpty
+          ? null
+          : AlbumRef(
+              title: album,
+              sourceCode: SourceCode.kw,
+              remoteId: RegExp(r'^\d+$').hasMatch(albumId) ? albumId : null,
+            ),
+      duration: seconds != null && seconds.isFinite && seconds >= 0
+          ? Duration(milliseconds: (seconds * 1000).round())
+          : null,
+      coverUrl: _image(image),
+      sourceLabel: '酷我',
+      qualityHints: hints.toList(),
+      providerPayload: ProviderPayload(
+        key: key,
+        fetchedAt: now,
+        completeness: qualitys.isEmpty
+            ? PayloadCompleteness.partial
+            : PayloadCompleteness.complete,
+        musicInfo: {
+          'source': 'kw',
+          'songmid': id,
+          'name': title,
+          'singer': singer,
+          'meta': {
+            'songId': id,
+            'albumName': album,
+            'albumId': albumId,
+            'qualitys': qualitys,
+            '_qualitys': {
+              for (final quality in qualitys)
+                quality['type'] as String: quality,
+            },
+          },
+        },
+      ),
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  @override
+  List<LyricLine> mapLyrics(KwCatalogResponse response) {
+    final root = _root(response);
+    if (root.containsKey('lrc')) {
+      final text = root['lrc'];
+      if (text is! String) throw schema();
+      return _lrcLines(text);
+    }
+    final data = root['data'];
+    if (data is! Map<String, dynamic>) throw schema();
+    final raw = data['lrclist'];
+    if (raw == null) return const [];
+    if (raw is! List) throw schema();
+    final lines = <LyricLine>[];
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) throw schema();
+      final seconds = double.tryParse('${item['time']}');
+      final text = kwText(item['lineLyric']);
+      if (seconds == null || !seconds.isFinite || seconds < 0 || text.isEmpty) {
+        continue;
+      }
+      lines.add(
+        LyricLine(
+          start: Duration(microseconds: (seconds * 1000000).round()),
+          text: text,
+        ),
+      );
+    }
+    lines.sort((a, b) => a.start.compareTo(b.start));
+    return lines;
+  }
+
+  @override
+  KwCommentsMapping mapComments(
+    KwCatalogResponse response, {
+    CommentSort sort = CommentSort.hot,
+  }) {
+    final root = _root(response);
+    if ('${root['code']}' != '200') throw schema();
+    // Both arrays can be present, with the unrequested sort left empty.
+    final raw = root[sort == CommentSort.hot ? 'hot_comments' : 'comments'];
+    if (raw is! List) throw schema();
+    final items = <CommentItem>[];
+    for (final value in raw) {
+      if (value is! Map<String, dynamic>) continue;
+      final text = kwText(value['msg']);
+      final user = kwText(value['u_name']);
+      if (text.isEmpty || user.isEmpty) continue;
+      final timestamp = int.tryParse('${value['time']}');
+      items.add(
+        CommentItem(
+          id: kwText(value['id']),
+          userName: user,
+          text: text,
+          time: timestamp == null
+              ? ''
+              : DateTime.fromMillisecondsSinceEpoch(
+                  timestamp * 1000,
+                  isUtc: true,
+                ).toLocal().toString().substring(0, 16),
+          likes: int.tryParse('${value['like_num']}') ?? 0,
+          replies: _replies(value['child_comments']),
+        ),
+      );
+    }
+    if (raw.isNotEmpty && items.isEmpty) throw schema();
+    final total = _count(
+      root['comments_counts'] ?? root['hot_comments_counts'] ?? items.length,
+    );
+    return KwCommentsMapping(items: items, total: total);
+  }
+
+  List<LyricLine> _lrcLines(String text) {
+    final timestamp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
+    final wordTiming = RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>');
+    final offsetMatch = RegExp(r'\[offset:([+-]?\d+)\]').firstMatch(text);
+    final offset = int.tryParse(offsetMatch?.group(1) ?? '') ?? 0;
+    final lines = <LyricLine>[];
+    for (final row in text.split(RegExp(r'\r?\n'))) {
+      final times = timestamp.allMatches(row).toList();
+      if (times.isEmpty || times.first.start != 0) continue;
+      final content = kwText(
+        row.substring(times.last.end).replaceAll(wordTiming, ''),
+      );
+      if (content.isEmpty) continue;
+      for (final time in times) {
+        final seconds = int.parse(time[2]!);
+        if (seconds >= 60) throw schema();
+        final milliseconds =
+            (int.parse(time[1]!) * 60 + seconds) * 1000 +
+            int.parse((time[3] ?? '').padRight(3, '0')) +
+            offset;
+        lines.add(
+          LyricLine(
+            start: Duration(milliseconds: milliseconds < 0 ? 0 : milliseconds),
+            text: content,
+          ),
+        );
+      }
+    }
+    if (text.trim().isNotEmpty && lines.isEmpty) throw schema();
+    lines.sort((a, b) => a.start.compareTo(b.start));
+    return lines;
+  }
+
+  List<CommentReply> _replies(Object? raw) {
+    if (raw is! List) return const [];
+    return [
+      for (final value in raw)
+        if (value is Map<String, dynamic> &&
+            kwText(value['msg']).isNotEmpty &&
+            kwText(value['u_name']).isNotEmpty)
+          CommentReply(
+            id: kwText(value['id']),
+            userName: kwText(value['u_name']),
+            text: kwText(value['msg']),
+            time: '',
+            likes: int.tryParse('${value['like_num']}') ?? 0,
+          ),
+    ];
+  }
+}

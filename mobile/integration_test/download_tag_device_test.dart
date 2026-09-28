@@ -1,0 +1,43 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:noramusic/features/library/application/download_metadata.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Android writes and verifies M4A tags on a private copy', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final fixture = base64Decode(
+      const String.fromEnvironment('NORA_TAG_FIXTURE_BASE64'),
+    );
+    expect(fixture, isNotEmpty);
+    final directory = await Directory.systemTemp.createTemp('nora-tags-');
+    final copy = await File(
+      '${directory.path}/nora-test.tag-${DateTime.now().microsecondsSinceEpoch}.m4a',
+    ).writeAsBytes(fixture);
+    try {
+      final before = sha256.convert(await copy.readAsBytes());
+      await const AndroidDownloadTagWriter().write(
+        copy,
+        title: '测试标题',
+        artist: '测试艺人',
+        album: '测试专辑',
+        lyrics: '[00:01.00]测试歌词',
+        cover: base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/eioAAAAASUVORK5CYII=',
+        ),
+        coverMime: 'image/png',
+      );
+      expect(sha256.convert(await copy.readAsBytes()), isNot(before));
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  }, skip: const String.fromEnvironment('NORA_TAG_FIXTURE_BASE64').isEmpty);
+}

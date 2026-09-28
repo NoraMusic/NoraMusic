@@ -236,7 +236,7 @@ class _PlUserScreenState extends State<PlUserScreen> {
       child: Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
             children: [
               const SubPageTop('自建歌单'),
               RiseIn(

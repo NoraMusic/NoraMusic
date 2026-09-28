@@ -134,7 +134,7 @@ class _PlDetailScreenState extends State<PlDetailScreen> {
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 190),
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
             children: [
               RiseIn(index: 0, child: _hero(plat, author)),
               const SizedBox(height: 18),

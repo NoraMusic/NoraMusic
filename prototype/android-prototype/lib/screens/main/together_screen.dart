@@ -15,7 +15,7 @@ class TogetherScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         PageHead('一起听', sub: '和朋友实时同步听歌', trailing: const AppBadge('Beta')),
         // Hero

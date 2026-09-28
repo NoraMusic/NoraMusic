@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow HTTP media URLs from imported sources in all build variants. -->
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">search.kuwo.cn</domain>
+        <domain includeSubdomains="false">wapi.kuwo.cn</domain>
+        <domain includeSubdomains="false">nplserver.kuwo.cn</domain>
+        <domain includeSubdomains="false">www.kuwo.cn</domain>
+        <domain includeSubdomains="false">qukudata.kuwo.cn</domain>
+        <domain includeSubdomains="false">kbangserver.kuwo.cn</domain>
+        <domain includeSubdomains="false">img1.kuwo.cn</domain>
+        <domain includeSubdomains="false">artistpicserver.kuwo.cn</domain>
+        <domain includeSubdomains="true">kwcdn.kuwo.cn</domain>
+        <domain includeSubdomains="false">songsearch.kugou.com</domain>
+        <domain includeSubdomains="false">m.kugou.com</domain>
+        <domain includeSubdomains="false">www.kugou.com</domain>
+        <domain includeSubdomains="false">mobilecdnbj.kugou.com</domain>
+        <domain includeSubdomains="false">imge.kugou.com</domain>
+        <domain includeSubdomains="false">c.y.qq.com</domain>
+        <domain includeSubdomains="false">u.y.qq.com</domain>
+        <domain includeSubdomains="false">music.163.com</domain>
+        <domain includeSubdomains="true">music.126.net</domain>
+        <domain includeSubdomains="false">app.c.nf.migu.cn</domain>
+        <domain includeSubdomains="false">app.u.nf.migu.cn</domain>
+    </domain-config>
+</network-security-config>

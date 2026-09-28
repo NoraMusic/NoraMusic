@@ -1,0 +1,1402 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/services/source_switch_coordinator.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/library/application/listening_history.dart';
+import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:just_audio/just_audio.dart';
+
+enum PlaybackMode { sequence, listLoop, shuffle, singleLoop }
+
+final class PlayerState {
+  const PlayerState({
+    this.currentTrack,
+    this.catalogTrack,
+    this.resourceTrack,
+    this.catalogTracks = const {},
+    this.queue = const [],
+    this.isPlaying = false,
+    this.isLoading = false,
+    this.playbackError,
+    this.lyrics,
+    this.lyricsLoading = false,
+    this.lyricsError,
+    this.comments,
+    this.commentsLoading = false,
+    this.commentsError,
+    this.commentsSort = CommentSort.hot,
+    this.progress = 0,
+    this.playbackDuration,
+    this.mode = PlaybackMode.sequence,
+    this.rate = 1.0,
+    this.favorites = const {},
+    this.favoriteCatalogTracks = const {},
+    this.followedArtists = const {},
+    this.savedCollections = const {},
+    this.createdPlaylists = const [],
+    this.recentTracks = const [],
+  });
+
+  final MockTrack? currentTrack;
+  final Track? catalogTrack;
+  final Track? resourceTrack;
+
+  final Map<String, Track> catalogTracks;
+  List<Track> get catalogQueue => [
+    for (final item in queue)
+      if (item.id != currentTrack?.id && catalogTracks[item.id] != null)
+        catalogTracks[item.id]!,
+  ];
+  final List<MockTrack> queue;
+  final bool isPlaying;
+  final bool isLoading;
+  final String? playbackError;
+  final LyricsDocument? lyrics;
+  final bool lyricsLoading;
+  final String? lyricsError;
+  final CommentsDocument? comments;
+  final bool commentsLoading;
+  final String? commentsError;
+  final CommentSort commentsSort;
+  final int progress;
+  final Duration? playbackDuration;
+
+  /// The loaded resource owns the timeline, not the catalog's full-track hint.
+  Duration? get duration {
+    final value =
+        playbackDuration ??
+        (catalogTrack != null
+            ? catalogTrack!.duration
+            : currentTrack?.duration);
+    return value != null && value > Duration.zero ? value : null;
+  }
+
+  final PlaybackMode mode;
+  final double rate;
+  final Set<String> favorites;
+  final Map<String, Track> favoriteCatalogTracks;
+  final Set<String> followedArtists;
+  final Set<String> savedCollections;
+  final List<String> createdPlaylists;
+  final List<Track> recentTracks;
+
+  PlayerState copyWith({
+    MockTrack? currentTrack,
+    bool clearCurrentTrack = false,
+    Track? catalogTrack,
+    Track? resourceTrack,
+    bool clearResourceTrack = false,
+    bool clearCatalogTrack = false,
+    Map<String, Track>? catalogTracks,
+    List<MockTrack>? queue,
+    bool? isPlaying,
+    bool? isLoading,
+    String? playbackError,
+    bool clearPlaybackError = false,
+    LyricsDocument? lyrics,
+    bool? lyricsLoading,
+    String? lyricsError,
+    bool clearLyrics = false,
+    CommentsDocument? comments,
+    bool? commentsLoading,
+    String? commentsError,
+    bool clearComments = false,
+    CommentSort? commentsSort,
+    int? progress,
+    Duration? playbackDuration,
+    bool clearPlaybackDuration = false,
+    PlaybackMode? mode,
+    double? rate,
+    Set<String>? favorites,
+    Map<String, Track>? favoriteCatalogTracks,
+    Set<String>? followedArtists,
+    Set<String>? savedCollections,
+    List<String>? createdPlaylists,
+    List<Track>? recentTracks,
+  }) => PlayerState(
+    currentTrack: clearCurrentTrack ? null : currentTrack ?? this.currentTrack,
+    catalogTrack: clearCatalogTrack
+        ? null
+        : (catalogTrack ?? this.catalogTrack),
+    resourceTrack: clearResourceTrack
+        ? null
+        : resourceTrack ?? this.resourceTrack,
+    catalogTracks: catalogTracks ?? this.catalogTracks,
+    queue: queue ?? this.queue,
+    isPlaying: isPlaying ?? this.isPlaying,
+    isLoading: isLoading ?? this.isLoading,
+    playbackError: clearPlaybackError
+        ? null
+        : (playbackError ?? this.playbackError),
+    lyrics: clearLyrics ? null : (lyrics ?? this.lyrics),
+    lyricsLoading: lyricsLoading ?? this.lyricsLoading,
+    lyricsError: clearLyrics ? null : (lyricsError ?? this.lyricsError),
+    comments: clearComments ? null : (comments ?? this.comments),
+    commentsLoading: commentsLoading ?? this.commentsLoading,
+    commentsError: clearComments ? null : (commentsError ?? this.commentsError),
+    commentsSort: commentsSort ?? this.commentsSort,
+    progress: progress ?? this.progress,
+    playbackDuration: clearPlaybackDuration
+        ? null
+        : playbackDuration ?? this.playbackDuration,
+    mode: mode ?? this.mode,
+    rate: rate ?? this.rate,
+    favorites: favorites ?? this.favorites,
+    favoriteCatalogTracks: favoriteCatalogTracks ?? this.favoriteCatalogTracks,
+    followedArtists: followedArtists ?? this.followedArtists,
+    savedCollections: savedCollections ?? this.savedCollections,
+    createdPlaylists: createdPlaylists ?? this.createdPlaylists,
+    recentTracks: recentTracks ?? this.recentTracks,
+  );
+
+  bool get hasCurrentTrack => currentTrack != null;
+
+  int get currentIndex {
+    final current = currentTrack;
+    if (current == null) return -1;
+    return queue.indexWhere((t) => t.id == current.id);
+  }
+}
+
+class PlayerNotifier extends Notifier<PlayerState> {
+  String? _roomId;
+  Future<void> Function(String, Duration?)? _roomControl;
+
+  void attachRoom(
+    String id, {
+    Future<void> Function(String, Duration?)? control,
+  }) {
+    _roomId = id;
+    _roomControl = control;
+  }
+
+  void detachRoom(String id) {
+    if (_roomId != id) return;
+    _roomId = null;
+    _roomControl = null;
+    if (!ref.mounted) return;
+    if (_audioSubscription != null || _engineSubscription != null) {
+      final service = ref.read(audioPlaybackServiceProvider);
+      if (service is RoomAudioService) {
+        (service as RoomAudioService).bindRoomControl(null);
+      }
+    }
+    if (_pendingCatalogGeneration != null) {
+      scheduleMicrotask(() {
+        if (ref.mounted && _roomId == null) _leaveCatalogPlayback();
+      });
+    }
+  }
+
+  Future<void> stopRoomPlayback(String id) async {
+    if (_roomId != id || state.catalogTrack == null) return;
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    await ref.read(audioPlaybackServiceProvider).stop();
+    if (ref.mounted && _roomId == id) {
+      state = state.copyWith(isPlaying: false, isLoading: false);
+    }
+  }
+
+  Future<void> playRoomTrack(String id, Track track) async {
+    if (_roomId != id) return;
+    await playCatalogTrack(track, roomId: id);
+  }
+
+  Future<void> cancelRoomResolution(String id) async {
+    if (!ref.mounted || _roomId != id || _pendingCatalogGeneration == null) {
+      return;
+    }
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    await ref
+        .read(audioPlaybackServiceProvider)
+        .stop()
+        .timeout(const Duration(seconds: 5));
+  }
+
+  void _sendRoomControl(String type, [Duration? position]) {
+    final control = _roomControl;
+    if (control == null) return;
+    unawaited(
+      control(type, position).catchError((Object error) {
+        if (ref.mounted && _roomId != null) {
+          ref.read(appLoggerProvider).record('room.control', error);
+        }
+      }),
+    );
+  }
+
+  Future<void> applyRoomControl(
+    String id,
+    Duration position,
+    bool playing,
+  ) async {
+    if (_roomId != id) return;
+    final service = ref.read(audioPlaybackServiceProvider);
+    final duration = state.duration;
+    if (duration != null && position > duration) position = duration;
+    await service.seek(position).timeout(const Duration(seconds: 5));
+    if (_roomId != id) return;
+    if (playing) {
+      unawaited(service.resume().catchError((Object _) {}));
+    } else {
+      await service.pause().timeout(const Duration(seconds: 5));
+    }
+  }
+
+  Timer? _timer;
+  StreamSubscription<PlaybackState>? _audioSubscription;
+  StreamSubscription<MediaItem?>? _mediaSubscription;
+  StreamSubscription<PlaybackResourceEvent>? _resourceSubscription;
+  StreamSubscription<PlaybackEngineEvent>? _engineSubscription;
+  CancellationSignal? _lyricsCancellation;
+  CancellationSignal? _commentsCancellation;
+  int _playGeneration = 0;
+  int? _pendingCatalogGeneration;
+  int? _completedGeneration;
+  int? _recordedGeneration;
+  int? _failedGeneration;
+  final _failedQueueKeys = <String>{};
+  Duration? _lastAudiblePosition;
+  bool _userPaused = false;
+
+  void _stopListening() {
+    ref
+        .read(listeningHistoryProvider.notifier)
+        .update(session: _playGeneration, audible: false);
+  }
+
+  @override
+  PlayerState build() {
+    ref.read(listeningHistoryProvider);
+    ref.onDispose(() {
+      _timer?.cancel();
+      _audioSubscription?.cancel();
+      _mediaSubscription?.cancel();
+      _resourceSubscription?.cancel();
+      _engineSubscription?.cancel();
+      _lyricsCancellation?.cancel();
+      _commentsCancellation?.cancel();
+    });
+    _tick();
+    final saved = ref.read(libraryPersistenceProvider).read('player-library');
+    if (saved == null) return const PlayerState();
+    return PlayerState(
+      favorites: (saved['favorites'] as List? ?? []).cast<String>().toSet(),
+      favoriteCatalogTracks: {
+        for (final value in saved['tracks'] as List? ?? [])
+          (value['key'] as String): restoreLibraryTrack(
+            Map<String, dynamic>.from(value as Map),
+          ),
+      },
+      followedArtists: (saved['artists'] as List? ?? []).cast<String>().toSet(),
+      savedCollections: (saved['collections'] as List? ?? [])
+          .cast<String>()
+          .toSet(),
+      createdPlaylists: (saved['playlists'] as List? ?? []).cast<String>(),
+      recentTracks: [
+        for (final value in saved['recent'] as List? ?? [])
+          restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
+      ],
+    );
+  }
+
+  void _saveLibrary() {
+    ref.read(libraryPersistenceProvider).savePlayer({
+      'favorites': state.favorites.toList(),
+      'tracks': state.favoriteCatalogTracks.values
+          .map(storeLibraryTrack)
+          .toList(),
+      'artists': state.followedArtists.toList(),
+      'collections': state.savedCollections.toList(),
+      'playlists': state.createdPlaylists,
+      'recent': state.recentTracks.map(storeLibraryTrack).toList(),
+    });
+  }
+
+  void _tick() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!state.isPlaying ||
+          state.currentTrack == null ||
+          state.catalogTrack != null) {
+        return;
+      }
+      final next = state.progress + 1;
+      final max = state.currentTrack!.duration.inSeconds;
+      if (next >= max) {
+        _autoNext();
+      } else {
+        state = state.copyWith(progress: next);
+      }
+    });
+  }
+
+  void _autoNext() {
+    if (_roomId != null) return;
+    switch (state.mode) {
+      case PlaybackMode.singleLoop:
+        if (state.catalogTrack case final track?) {
+          unawaited(playCatalogTrack(track));
+        } else {
+          state = state.copyWith(progress: 0);
+        }
+      case PlaybackMode.listLoop:
+        next(loop: true);
+      case PlaybackMode.shuffle:
+        _playRandom();
+      case PlaybackMode.sequence:
+        next();
+    }
+  }
+
+  void _playRandom() {
+    if (state.queue.isEmpty) return;
+    final nextIndex = Random().nextInt(state.queue.length);
+    playQueuedTrack(state.queue[nextIndex].id);
+  }
+
+  void playTrack(MockTrack track, {List<MockTrack>? queue}) {
+    if (_roomId != null) return;
+    _leaveCatalogPlayback();
+    state = state.copyWith(
+      currentTrack: track,
+      queue: queue ?? [track],
+      catalogTracks: const {},
+      isPlaying: true,
+      progress: 0,
+      clearPlaybackDuration: true,
+      clearLyrics: true,
+      clearComments: true,
+    );
+  }
+
+  /// Play a catalog track after resolving its provider payload to a real URL.
+  Future<void> playCatalogTrack(
+    Track track, {
+    String? roomId,
+    bool continuingFailureChain = false,
+  }) async {
+    if (_roomId != null && _roomId != roomId) return;
+    if (_pendingCatalogGeneration != null &&
+        state.catalogTrack?.key == track.key) {
+      return;
+    }
+    _stopListening();
+    if (!continuingFailureChain) _failedQueueKeys.clear();
+    _userPaused = false;
+    _lastAudiblePosition = null;
+    final generation = ++_playGeneration;
+    _pendingCatalogGeneration = generation;
+    final mock = _catalogQueueItem(track);
+    state = state.copyWith(
+      currentTrack: mock,
+      catalogTrack: track,
+      clearResourceTrack: true,
+      catalogTracks: {...state.catalogTracks, mock.id: track},
+      queue: state.queue.any((item) => item.id == mock.id)
+          ? state.queue
+          : [...state.queue, mock],
+      isPlaying: false,
+      isLoading: true,
+      clearPlaybackError: true,
+      progress: 0,
+      clearPlaybackDuration: true,
+      clearLyrics: true,
+    );
+    if (!track.requiresSourceMatching) {
+      unawaited(_loadLyrics(track, generation));
+    }
+    if (track.key.sourceCode != SourceCode.local &&
+        !track.requiresSourceMatching) {
+      unawaited(_loadComments(track, generation, sort: CommentSort.hot));
+    }
+    PlaybackService? service;
+    try {
+      final playback = ref.read(audioPlaybackServiceProvider);
+      service = playback;
+      if (playback is ResourcePlaybackService) {
+        final resources = playback as ResourcePlaybackService;
+        resources.bindLocalControl(_acceptLocalControl);
+        _engineSubscription ??= resources.engineEvents.listen((event) {
+          if (event.originalKey == state.catalogTrack?.key &&
+              event.generation == resources.playbackGeneration &&
+              event.operation == resources.resourceOperation) {
+            _acceptPlaybackSnapshot(event.state);
+          }
+        });
+      } else {
+        _audioSubscription ??= playback.playbackStates.listen(
+          _acceptPlaybackSnapshot,
+        );
+      }
+      _mediaSubscription ??= playback.mediaItems.listen(_acceptMediaItem);
+      if (playback is ResourcePlaybackService) {
+        _resourceSubscription ??= (playback as ResourcePlaybackService)
+            .resourceEvents
+            .listen(_acceptResource);
+      }
+      if (roomId != null && playback is RoomAudioService) {
+        final roomAudio = playback as RoomAudioService;
+        roomAudio.bindRoomControl(_roomControl);
+        await roomAudio
+            .prepareRoomTrack(track)
+            .timeout(const Duration(seconds: 32));
+      } else {
+        await playback
+            .play(track)
+            .timeout(
+              SourceSwitchCoordinator.maxResolutionBudget +
+                  const Duration(seconds: 35),
+            );
+      }
+      if (ref.mounted && generation == _playGeneration) {
+        _pendingCatalogGeneration = null;
+        _acceptMediaItem(playback.currentMediaItem);
+        _acceptPlaybackSnapshot(playback.currentPlaybackState);
+      }
+    } catch (error) {
+      if (ref.mounted && generation == _playGeneration) {
+        await _finishPlaybackFailure(error, generation, service);
+      }
+    } finally {
+      if (_pendingCatalogGeneration == generation) {
+        _pendingCatalogGeneration = null;
+      }
+    }
+  }
+
+  void _acceptResource(PlaybackResourceEvent event) {
+    final playback = ref.read(audioPlaybackServiceProvider);
+    if (!ref.mounted ||
+        state.catalogTrack?.key != event.originalKey ||
+        playback is! ResourcePlaybackService ||
+        event.generation !=
+            (playback as ResourcePlaybackService).playbackGeneration ||
+        _userPaused) {
+      return;
+    }
+    final previous = state.resourceTrack;
+    state = state.copyWith(resourceTrack: event.track);
+    final original = state.catalogTrack!;
+    if (previous?.key == event.track.key ||
+        (previous == null &&
+            original.key == event.track.key &&
+            !original.requiresSourceMatching)) {
+      return;
+    }
+    unawaited(_loadLyrics(original, _playGeneration));
+    unawaited(_loadComments(original, _playGeneration, sort: CommentSort.hot));
+  }
+
+  Future<void> _recoverPlaybackFailure(
+    Object error,
+    int generation,
+    Duration position,
+  ) async {
+    if (!ref.mounted ||
+        generation != _playGeneration ||
+        _failedGeneration == generation ||
+        _userPaused) {
+      return;
+    }
+    _failedGeneration = generation;
+    _pendingCatalogGeneration = generation;
+    _stopListening();
+    _lastAudiblePosition = null;
+    state = state.copyWith(isLoading: true, isPlaying: false);
+    final playback = ref.read(audioPlaybackServiceProvider);
+    try {
+      if (_roomId != null || playback is! ResourcePlaybackService) throw error;
+      await (playback as ResourcePlaybackService).recover(error, position);
+      if (!ref.mounted || generation != _playGeneration) return;
+      _pendingCatalogGeneration = null;
+      _failedGeneration = null;
+      state = state.copyWith(clearPlaybackError: true);
+      _acceptMediaItem(playback.currentMediaItem);
+      _acceptPlaybackSnapshot(playback.currentPlaybackState);
+    } catch (failure) {
+      await _finishPlaybackFailure(failure, generation, playback);
+    }
+  }
+
+  Future<void> _finishPlaybackFailure(
+    Object error,
+    int generation,
+    PlaybackService? service,
+  ) async {
+    if (!ref.mounted || generation != _playGeneration || _userPaused) {
+      return;
+    }
+    if (isResolutionCancelled(error)) {
+      _pendingCatalogGeneration = null;
+      state = state.copyWith(isLoading: false, isPlaying: false);
+      return;
+    }
+    _stopListening();
+    _pendingCatalogGeneration = generation;
+    ref.read(appLoggerProvider).record(playbackFailurePhase(error), error);
+    state = state.copyWith(
+      isPlaying: false,
+      isLoading: false,
+      playbackError: playbackFailureMessage(error),
+    );
+    try {
+      await service?.stop().timeout(const Duration(seconds: 3));
+    } catch (stopError) {
+      if (ref.mounted) {
+        ref.read(appLoggerProvider).record('playback.stop', stopError);
+      }
+    }
+    if (!ref.mounted || generation != _playGeneration || _userPaused) return;
+    _pendingCatalogGeneration = null;
+    if (_roomId != null || !ref.read(settingsProvider).skipOnPlaybackFailure) {
+      return;
+    }
+    final current = state.currentTrack;
+    if (current == null) return;
+    _failedQueueKeys.add(current.id);
+    final index = state.currentIndex;
+    final ordered = [
+      ...state.queue.skip(index < 0 ? 0 : index + 1),
+      if (state.mode == PlaybackMode.listLoop)
+        ...state.queue.take(index < 0 ? 0 : index),
+    ];
+    for (final item in ordered) {
+      if (_failedQueueKeys.contains(item.id)) continue;
+      final track = state.catalogTracks[item.id];
+      if (track == null) continue;
+      await playCatalogTrack(track, continuingFailureChain: true);
+      return;
+    }
+    state = state.copyWith(
+      isLoading: false,
+      isPlaying: false,
+      playbackError: '当前队列没有可继续播放的歌曲',
+    );
+  }
+
+  void _acceptMediaItem(MediaItem? item) {
+    if (!ref.mounted ||
+        _pendingCatalogGeneration != null ||
+        state.playbackError != null ||
+        state.catalogTrack == null ||
+        item?.id != state.catalogTrack!.key.toString()) {
+      return;
+    }
+    final playback = ref.read(audioPlaybackServiceProvider);
+    if (playback is ResourcePlaybackService &&
+        item?.extras?['playbackGeneration'] !=
+            (playback as ResourcePlaybackService).playbackGeneration) {
+      return;
+    }
+    final duration = item?.duration;
+    if (duration == null ||
+        duration <= Duration.zero ||
+        duration == state.playbackDuration) {
+      return;
+    }
+    state = state.copyWith(playbackDuration: duration);
+  }
+
+  void _acceptPlaybackSnapshot(PlaybackState snapshot) {
+    if (!ref.mounted ||
+        state.catalogTrack == null ||
+        _pendingCatalogGeneration != null ||
+        state.playbackError != null ||
+        _userPaused) {
+      return;
+    }
+    // Resolving and failed attempts own their state until an explicit retry.
+    // just_audio can emit idle/position events after stop has completed.
+    final processing = snapshot.processingState;
+    final audible =
+        snapshot.playing && processing == AudioProcessingState.ready;
+    if (audible) {
+      final previous = _lastAudiblePosition;
+      if (previous != null &&
+          snapshot.updatePosition - previous >= const Duration(seconds: 1)) {
+        _failedQueueKeys.clear();
+      }
+      if (previous == null ||
+          snapshot.updatePosition < previous ||
+          snapshot.updatePosition - previous >= const Duration(seconds: 1)) {
+        _lastAudiblePosition = snapshot.updatePosition;
+      }
+    }
+    ref
+        .read(listeningHistoryProvider.notifier)
+        .update(
+          track: state.catalogTrack,
+          session: _playGeneration,
+          audible: audible,
+        );
+    if (audible && _recordedGeneration != _playGeneration) {
+      _recordedGeneration = _playGeneration;
+      final track = state.catalogTrack!;
+      state = state.copyWith(
+        recentTracks: [
+          track,
+          ...state.recentTracks.where((item) => item.key != track.key),
+        ].take(200).toList(),
+      );
+      _saveLibrary();
+    }
+    if (processing == AudioProcessingState.error) {
+      unawaited(
+        _recoverPlaybackFailure(
+          PlaybackEngineFailure(snapshot.errorMessage ?? '音频加载失败，请重试'),
+          _playGeneration,
+          Duration(seconds: state.progress),
+        ),
+      );
+      return;
+    }
+    if (processing == AudioProcessingState.completed) {
+      if (_roomId != null) {
+        state = state.copyWith(
+          isPlaying: false,
+          progress: snapshot.updatePosition.inSeconds,
+        );
+        return;
+      }
+      if (_completedGeneration == _playGeneration) return;
+      _completedGeneration = _playGeneration;
+      _autoNext();
+      return;
+    }
+    state = state.copyWith(
+      isPlaying:
+          snapshot.playing &&
+          processing != AudioProcessingState.idle &&
+          processing != AudioProcessingState.error &&
+          processing != AudioProcessingState.completed,
+      isLoading:
+          processing == AudioProcessingState.loading ||
+          processing == AudioProcessingState.buffering,
+      playbackError: processing == AudioProcessingState.error
+          ? snapshot.errorMessage ?? '音频加载失败，请重试'
+          : null,
+      progress: snapshot.updatePosition.inSeconds,
+    );
+  }
+
+  void _leaveCatalogPlayback() {
+    _stopListening();
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    _lyricsCancellation?.cancel();
+    _lyricsCancellation = null;
+    _commentsCancellation?.cancel();
+    _commentsCancellation = null;
+    if (state.catalogTrack != null) {
+      unawaited(ref.read(audioPlaybackServiceProvider).stop());
+      state = state.copyWith(
+        clearCatalogTrack: true,
+        clearResourceTrack: true,
+        clearPlaybackDuration: true,
+        clearPlaybackError: true,
+        isLoading: false,
+        clearLyrics: true,
+        clearComments: true,
+      );
+    }
+  }
+
+  Future<void> retryLyrics() async {
+    final track = state.catalogTrack;
+    if (track == null || state.lyricsLoading) return;
+    await _loadLyrics(track, _playGeneration, forceRefresh: true);
+  }
+
+  Future<void> loadComments({
+    CommentSort? sort,
+    bool forceRefresh = false,
+  }) async {
+    final track = state.catalogTrack;
+    final selectedSort = sort ?? state.commentsSort;
+    if (track == null ||
+        (state.commentsLoading && selectedSort == state.commentsSort)) {
+      return;
+    }
+    await _loadComments(
+      track,
+      _playGeneration,
+      sort: selectedSort,
+      forceRefresh: forceRefresh,
+    );
+  }
+
+  Future<void> _loadLyrics(
+    Track track,
+    int generation, {
+    bool forceRefresh = false,
+  }) async {
+    _lyricsCancellation?.cancel();
+    final cancellation = _lyricsCancellation = CancellationSignal();
+    state = state.copyWith(lyricsLoading: true, clearLyrics: true);
+    final scope = RequestScope(
+      requestId: 'player-lyrics-$generation',
+      generation: generation,
+      deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+      cancellation: cancellation,
+      forceRefresh: forceRefresh,
+    );
+    try {
+      final lyrics =
+          await (track.key.sourceCode == SourceCode.local
+                  ? _loadLocalLyrics(track, scope, cancellation)
+                  : ref.read(playerLyricsLoaderProvider)(
+                      state.resourceTrack ?? track,
+                      scope,
+                    ))
+              .timeout(const Duration(seconds: 12));
+      if (!ref.mounted ||
+          generation != _playGeneration ||
+          state.catalogTrack?.key != track.key ||
+          cancellation.isCancelled) {
+        return;
+      }
+      state = state.copyWith(
+        lyrics: lyrics == null
+            ? null
+            : LyricsDocument(
+                trackKey: track.key,
+                lines: lyrics.lines,
+                translatedLines: lyrics.translatedLines,
+                romanizedLines: lyrics.romanizedLines,
+                sourceCode: lyrics.sourceCode,
+                fetchedAt: lyrics.fetchedAt,
+              ),
+        lyricsLoading: false,
+        clearLyrics: lyrics == null,
+      );
+    } on CatalogException catch (error) {
+      _setLyricsError(generation, track, cancellation, error.error.message);
+    } on TimeoutException {
+      _setLyricsError(generation, track, cancellation, '歌词加载超时，请重试');
+    } catch (_) {
+      _setLyricsError(generation, track, cancellation, '歌词加载失败，请重试');
+    } finally {
+      cancellation.cancel();
+      if (identical(_lyricsCancellation, cancellation)) {
+        _lyricsCancellation = null;
+      }
+    }
+  }
+
+  Future<LyricsDocument?> _loadLocalLyrics(
+    Track track,
+    RequestScope scope,
+    CancellationSignal cancellation,
+  ) async {
+    final files = ref.read(localMusicProvider).files;
+    final local = await ref
+        .read(localMusicRepositoryProvider)
+        .lyrics(track.key, files, cancellation);
+    if (local != null || cancellation.isCancelled) return local;
+    final path = files
+        .where((file) => file.track.key == track.key)
+        .firstOrNull
+        ?.path;
+    if (path == null) return null;
+    final source = ref
+        .read(libraryPersistenceProvider)
+        .load()
+        .downloads
+        .where((task) => task.path == path && task.status == 'completed')
+        .firstOrNull
+        ?.track;
+    if (source == null || source.key.sourceCode == SourceCode.local) {
+      return null;
+    }
+    final online = await ref.read(playerLyricsLoaderProvider)(source, scope);
+    if (online == null || cancellation.isCancelled) return null;
+    return LyricsDocument(
+      trackKey: track.key,
+      lines: online.lines,
+      translatedLines: online.translatedLines,
+      romanizedLines: online.romanizedLines,
+      sourceCode: online.sourceCode,
+      fetchedAt: online.fetchedAt,
+    );
+  }
+
+  void _setLyricsError(
+    int generation,
+    Track track,
+    CancellationSignal cancellation,
+    String message,
+  ) {
+    if (!ref.mounted ||
+        generation != _playGeneration ||
+        state.catalogTrack?.key != track.key ||
+        cancellation.isCancelled) {
+      return;
+    }
+    state = state.copyWith(lyricsLoading: false, lyricsError: message);
+  }
+
+  Future<void> _loadComments(
+    Track track,
+    int generation, {
+    required CommentSort sort,
+    bool forceRefresh = false,
+  }) async {
+    _commentsCancellation?.cancel();
+    final cancellation = _commentsCancellation = CancellationSignal();
+    state = state.copyWith(
+      commentsLoading: true,
+      clearComments: true,
+      commentsSort: sort,
+    );
+    final scope = RequestScope(
+      requestId: 'player-comments-$generation-${sort.name}',
+      generation: generation,
+      deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+      cancellation: cancellation,
+      forceRefresh: forceRefresh,
+    );
+    try {
+      final comments = await ref
+          .read(playerCommentsLoaderProvider)(
+            state.resourceTrack ?? track,
+            scope,
+            sort,
+          )
+          .timeout(const Duration(seconds: 12));
+      if (!ref.mounted ||
+          generation != _playGeneration ||
+          state.catalogTrack?.key != track.key ||
+          cancellation.isCancelled) {
+        return;
+      }
+      state = state.copyWith(
+        comments: comments == null
+            ? null
+            : CommentsDocument(
+                trackKey: track.key,
+                items: comments.items,
+                total: comments.total,
+                sort: comments.sort,
+                fetchedAt: comments.fetchedAt,
+              ),
+        commentsLoading: false,
+        clearComments: comments == null,
+      );
+    } on CatalogException catch (error) {
+      _setCommentsError(generation, track, cancellation, error.error.message);
+    } on TimeoutException {
+      _setCommentsError(generation, track, cancellation, '评论加载超时，请重试');
+    } catch (_) {
+      _setCommentsError(generation, track, cancellation, '评论加载失败，请重试');
+    } finally {
+      cancellation.cancel();
+      if (identical(_commentsCancellation, cancellation)) {
+        _commentsCancellation = null;
+      }
+    }
+  }
+
+  void _setCommentsError(
+    int generation,
+    Track track,
+    CancellationSignal cancellation,
+    String message,
+  ) {
+    if (!ref.mounted ||
+        generation != _playGeneration ||
+        state.catalogTrack?.key != track.key ||
+        cancellation.isCancelled) {
+      return;
+    }
+    state = state.copyWith(commentsLoading: false, commentsError: message);
+  }
+
+  void playQueue(List<MockTrack> queue, {MockTrack? startTrack}) {
+    if (_roomId != null) return;
+    if (queue.isEmpty) return;
+    _leaveCatalogPlayback();
+    final start = startTrack ?? queue.first;
+    state = state.copyWith(
+      currentTrack: start,
+      queue: queue,
+      catalogTracks: const {},
+      isPlaying: true,
+      progress: 0,
+    );
+  }
+
+  void togglePlay() {
+    if (_roomId != null) {
+      _sendRoomControl(state.isPlaying ? 'room.pause' : 'room.play');
+      return;
+    }
+    if (state.currentTrack == null) return;
+    if (state.catalogTrack != null) {
+      if (_pendingCatalogGeneration != null) return;
+      if (state.isPlaying) {
+        pause();
+      } else {
+        resume();
+      }
+      return;
+    }
+    state = state.copyWith(isPlaying: !state.isPlaying);
+  }
+
+  void pause() {
+    if (_roomId != null) {
+      _sendRoomControl('room.pause');
+      return;
+    }
+    if (state.catalogTrack != null) {
+      _userPaused = true;
+      _stopListening();
+      if (_pendingCatalogGeneration != null) {
+        ++_playGeneration;
+        _pendingCatalogGeneration = null;
+      }
+      state = state.copyWith(isPlaying: false, isLoading: false);
+      unawaited(ref.read(audioPlaybackServiceProvider).pause());
+    } else {
+      state = state.copyWith(isPlaying: false);
+    }
+  }
+
+  Future<void> _acceptLocalControl(String action, Duration? position) async {
+    if (!ref.mounted) return;
+    switch (action) {
+      case 'play':
+        resume();
+      case 'pause':
+        pause();
+      case 'seek':
+        if (position != null) seekSeconds(position.inSeconds);
+      case 'stop':
+        if (_roomId != null) {
+          _sendRoomControl('room.pause');
+          return;
+        }
+        _userPaused = true;
+        ++_playGeneration;
+        _pendingCatalogGeneration = null;
+        _stopListening();
+        state = state.copyWith(isPlaying: false, isLoading: false, progress: 0);
+        await ref.read(audioPlaybackServiceProvider).stop();
+    }
+  }
+
+  void resume() {
+    if (_roomId != null) {
+      _sendRoomControl('room.play');
+      return;
+    }
+    if (state.currentTrack == null) return;
+    _userPaused = false;
+    if (state.catalogTrack != null) {
+      if (_pendingCatalogGeneration != null) return;
+      final service = ref.read(audioPlaybackServiceProvider);
+      if (state.playbackError != null ||
+          service.currentPlaybackState.processingState ==
+              AudioProcessingState.error ||
+          service.currentPlaybackState.processingState ==
+              AudioProcessingState.idle) {
+        unawaited(playCatalogTrack(state.catalogTrack!));
+      } else {
+        unawaited(service.resume());
+      }
+      return;
+    }
+    state = state.copyWith(isPlaying: true);
+  }
+
+  void next({bool loop = false}) {
+    if (_roomId != null) {
+      _sendRoomControl('next');
+      return;
+    }
+    final queue = state.queue;
+    if (queue.isEmpty) return;
+    final index = state.currentIndex;
+    if (index < 0) {
+      playQueuedTrack(queue.first.id);
+      return;
+    }
+    final nextIndex = index + 1;
+    if (nextIndex < queue.length) {
+      playQueuedTrack(queue[nextIndex].id);
+    } else if (loop) {
+      playQueuedTrack(queue.first.id);
+    } else {
+      if (state.catalogTrack != null) {
+        unawaited(_acceptLocalControl('stop', null));
+      }
+      state = state.copyWith(isPlaying: false, progress: 0);
+    }
+  }
+
+  void prev() {
+    if (_roomId != null) {
+      _sendRoomControl('previous');
+      return;
+    }
+    final queue = state.queue;
+    if (queue.isEmpty) return;
+    final index = state.currentIndex;
+    if (index <= 0) {
+      playQueuedTrack(queue.first.id);
+      return;
+    }
+    playQueuedTrack(queue[index - 1].id);
+  }
+
+  void seekTo(double fraction) {
+    final duration = state.duration;
+    if (state.currentTrack == null ||
+        duration == null ||
+        !fraction.isFinite ||
+        _pendingCatalogGeneration != null) {
+      return;
+    }
+    final position = Duration(
+      milliseconds: (duration.inMilliseconds * fraction.clamp(0.0, 1.0))
+          .round(),
+    );
+    if (_roomId != null) {
+      _sendRoomControl('room.seek', position);
+      return;
+    }
+    if (state.catalogTrack != null) {
+      _lastAudiblePosition = null;
+      unawaited(ref.read(audioPlaybackServiceProvider).seek(position));
+      return;
+    }
+    state = state.copyWith(progress: position.inSeconds);
+  }
+
+  void seekSeconds(int seconds) {
+    if (_roomId != null) {
+      _sendRoomControl('room.seek', Duration(seconds: max(0, seconds)));
+      return;
+    }
+    if (state.currentTrack == null || _pendingCatalogGeneration != null) return;
+    final duration = state.duration;
+    final bounded = duration == null
+        ? max(0, seconds)
+        : seconds.clamp(0, duration.inSeconds);
+    if (state.catalogTrack != null) {
+      _lastAudiblePosition = null;
+      unawaited(
+        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: bounded)),
+      );
+      return;
+    }
+    state = state.copyWith(progress: bounded);
+  }
+
+  void cycleMode() {
+    if (_roomId != null) return;
+    const modes = PlaybackMode.values;
+    final nextIndex = (modes.indexOf(state.mode) + 1) % modes.length;
+    state = state.copyWith(mode: modes[nextIndex]);
+  }
+
+  bool _ratePending = false;
+  Future<void> setRate(double rate) async {
+    if (_roomId != null) return;
+    if (_ratePending || ![0.5, 0.75, 1.0, 1.25, 1.5, 2.0].contains(rate)) {
+      return;
+    }
+    _ratePending = true;
+    try {
+      if (state.catalogTrack != null) {
+        await ref
+            .read(audioPlaybackServiceProvider)
+            .setSpeed(rate)
+            .timeout(const Duration(seconds: 5));
+      }
+      if (ref.mounted) state = state.copyWith(rate: rate);
+    } finally {
+      _ratePending = false;
+    }
+  }
+
+  Future<void> expireSleepTimer() async {
+    _userPaused = true;
+    int generation;
+    // Invalidate an in-flight song resolve before stopping it.
+    if (_pendingCatalogGeneration != null) {
+      ++_playGeneration;
+      generation = _playGeneration;
+      _pendingCatalogGeneration = null;
+      await ref
+          .read(audioPlaybackServiceProvider)
+          .stop()
+          .timeout(const Duration(seconds: 5));
+    } else if (state.catalogTrack != null) {
+      generation = _playGeneration;
+      await ref
+          .read(audioPlaybackServiceProvider)
+          .pause()
+          .timeout(const Duration(seconds: 5));
+    } else {
+      generation = _playGeneration;
+    }
+    if (ref.mounted && generation == _playGeneration) {
+      _stopListening();
+      state = state.copyWith(isPlaying: false, isLoading: false);
+    }
+  }
+
+  void toggleFav(String id) {
+    final set = Set<String>.of(state.favorites);
+    final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
+    if (set.contains(id)) {
+      set.remove(id);
+      catalogTracks.remove(id);
+    } else {
+      set.add(id);
+      final current = state.catalogTrack;
+      if (current != null && current.key.toString() == id) {
+        catalogTracks[id] = current;
+      }
+    }
+    state = state.copyWith(
+      favorites: set,
+      favoriteCatalogTracks: catalogTracks,
+    );
+    _saveLibrary();
+  }
+
+  bool isFav(String id) => state.favorites.contains(id);
+
+  void toggleFollow(String artistName) {
+    final set = Set<String>.of(state.followedArtists);
+    if (set.contains(artistName)) {
+      set.remove(artistName);
+    } else {
+      set.add(artistName);
+    }
+    state = state.copyWith(followedArtists: set);
+    _saveLibrary();
+  }
+
+  bool isFollowed(String artistName) =>
+      state.followedArtists.contains(artistName);
+
+  void toggleCollection(String id) {
+    final set = Set<String>.of(state.savedCollections);
+    if (set.contains(id)) {
+      set.remove(id);
+    } else {
+      set.add(id);
+    }
+    state = state.copyWith(savedCollections: set);
+    _saveLibrary();
+  }
+
+  bool isCollectionSaved(String id) => state.savedCollections.contains(id);
+
+  /// 保存队列为自建歌单;名称为空或已存在时不重复创建,返回是否新建成功。
+  bool createPlaylist(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || state.createdPlaylists.contains(trimmed)) {
+      return false;
+    }
+    state = state.copyWith(
+      createdPlaylists: [...state.createdPlaylists, trimmed],
+    );
+    _saveLibrary();
+    return true;
+  }
+
+  void removePlaylist(String name) {
+    final next = state.createdPlaylists.where((item) => item != name).toList();
+    if (next.length == state.createdPlaylists.length) return;
+    state = state.copyWith(createdPlaylists: next);
+    _saveLibrary();
+  }
+
+  void addToQueue(MockTrack track) {
+    if (state.queue.any((t) => t.id == track.id)) return;
+    state = state.copyWith(queue: [...state.queue, track]);
+  }
+
+  void removeFromQueue(String id) {
+    if (_roomId != null) return;
+    final current = state.currentTrack;
+    final index = state.currentIndex;
+    final newQueue = state.queue.where((t) => t.id != id).toList();
+    final catalogTracks = {...state.catalogTracks}..remove(id);
+    state = state.copyWith(queue: newQueue, catalogTracks: catalogTracks);
+    if (current != null && current.id == id) {
+      if (newQueue.isEmpty) {
+        _leaveCatalogPlayback();
+        state = state.copyWith(
+          clearCurrentTrack: true,
+          isPlaying: false,
+          progress: 0,
+        );
+      } else {
+        playQueuedTrack(newQueue[index.clamp(0, newQueue.length - 1)].id);
+      }
+    }
+  }
+
+  void clearQueueKeepingCurrent() {
+    if (_roomId != null) return;
+    final current = state.currentTrack;
+    if (current == null) {
+      state = state.copyWith(queue: const [], catalogTracks: const {});
+      return;
+    }
+    state = state.copyWith(
+      queue: [current],
+      catalogTracks: {current.id: ?state.catalogTrack},
+    );
+  }
+
+  void playQueuedTrack(String id) {
+    if (_roomId != null) return;
+    final track = state.queue.where((t) => t.id == id).firstOrNull;
+    if (track == null) return;
+    final catalog = state.catalogTracks[id];
+    if (catalog != null) {
+      unawaited(playCatalogTrack(catalog));
+      return;
+    }
+    _leaveCatalogPlayback();
+    state = state.copyWith(currentTrack: track, progress: 0, isPlaying: true);
+  }
+
+  /// 用 [tracks] 整体替换当前播放队列,并从第一首开始播放。
+  Future<void> playCatalogQueue(List<Track> tracks, {Track? startTrack}) async {
+    if (_roomId != null) return;
+    if (tracks.isEmpty) return;
+    final items = [for (final track in tracks) _catalogQueueItem(track)];
+    state = state.copyWith(
+      queue: items,
+      catalogTracks: {
+        for (var index = 0; index < items.length; index++)
+          items[index].id: tracks[index],
+      },
+    );
+    await playCatalogTrack(
+      startTrack != null && tracks.any((t) => t.key == startTrack.key)
+          ? startTrack
+          : tracks.first,
+    );
+  }
+
+  void playNext(MockTrack track) {
+    final current = state.currentTrack;
+    if (current != null && current.id == track.id) return;
+    final queue = List<MockTrack>.of(state.queue);
+    queue.removeWhere((t) => t.id == track.id);
+    final currentIndex = queue.indexWhere((t) => t.id == current?.id);
+    final insertIndex = currentIndex < 0 ? 0 : currentIndex + 1;
+    queue.insert(insertIndex.clamp(0, queue.length), track);
+    state = state.copyWith(queue: queue);
+  }
+
+  void enqueueCatalogTrack(Track track) {
+    final item = _catalogQueueItem(track);
+    if (state.queue.any((value) => value.id == item.id)) return;
+    state = state.copyWith(
+      catalogTracks: {...state.catalogTracks, item.id: track},
+      queue: [...state.queue, item],
+    );
+  }
+
+  void playCatalogNext(Track track) {
+    if (state.currentTrack == null) {
+      unawaited(playCatalogTrack(track));
+      return;
+    }
+    final item = _catalogQueueItem(track);
+    state = state.copyWith(
+      catalogTracks: {...state.catalogTracks, item.id: track},
+    );
+    playNext(item);
+  }
+
+  MockTrack _catalogQueueItem(Track track) => MockTrack(
+    id: track.key.toString(),
+    title: track.title,
+    artist: track.artists.map((artist) => artist.name).join(' / '),
+    album: track.album?.title,
+    source: track.key.sourceCode.value,
+    duration: track.duration ?? Duration.zero,
+    coverGradient: const [Color(0xFF475569), Color(0xFF0EA5E9)],
+  );
+}
+
+final class PlaybackEngineFailure implements Exception {
+  const PlaybackEngineFailure(this.message);
+  final String message;
+}
+
+String playbackFailureMessage(Object error) => switch (error) {
+  PlaybackEngineFailure(:final message) => message,
+  FileSystemException() => '本地音频已移动、被清理或不可读取，请刷新本地音乐',
+  SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
+    '音源未激活，请到“音源与插件”开启已导入的音源后重试',
+  SourceException(:final error) => error.message,
+  CatalogException(:final error) => '无法获取曲目详情：${error.message}',
+  TimeoutException() => '获取播放资源超时，请重试',
+  PlayerException(:final code) => '音频加载失败（$code），请重试或更换音源',
+  _ => '播放失败，请重试或更换音源',
+};
+
+String playbackFailurePhase(Object error) => switch (error) {
+  PlaybackEngineFailure() => 'playback.audio',
+  SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
+    'playback.noActiveSource',
+  SourceException() => 'playback.resolve',
+  CatalogException() => 'playback.metadata',
+  PlayerException() => 'playback.audio',
+  TimeoutException() => 'playback.timeout',
+  _ => 'playback.start',
+};
+
+final playerProvider = NotifierProvider<PlayerNotifier, PlayerState>(
+  PlayerNotifier.new,
+);
+
+typedef PlayerLyricsLoader = Future<LyricsDocument?> Function(
+  Track track,
+  RequestScope scope,
+);
+
+final playerLyricsLoaderProvider = Provider<PlayerLyricsLoader>(
+  (ref) =>
+      (_, _) async => null,
+);
+
+typedef PlayerCommentsLoader = Future<CommentsDocument?> Function(
+  Track track,
+  RequestScope scope,
+  CommentSort sort,
+);
+
+final playerCommentsLoaderProvider = Provider<PlayerCommentsLoader>(
+  (ref) =>
+      (_, _, _) async => null,
+);

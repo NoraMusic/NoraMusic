@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
+
+/// 唯一的内置主题:**Nora Light**。
+///
+/// 设计签名:「纸感底色 + 无边界内容 + 单点强调」。
+///
+/// 实现上刻意**不直接写 token 字面量**,而是先声明一份 JSON 规格,
+/// 再经 [NoraThemeTokens.fromJson] 构造 —— 与第三方主题包完全同一条路径。
+/// 这样「内置主题能表达的,主题包都能表达」是结构上的事实,而不是承诺;
+/// 反过来说,任何只在代码里做得到、主题包做不到的外观修饰都不该存在。
+class NoraLightTheme implements AppTheme {
+  const NoraLightTheme();
+
+  @override
+  String get id => 'nora-light';
+
+  @override
+  String get name => 'Nora Light';
+
+  @override
+  String get description => '温和纸感底、无边界内容与单点强调的默认浅色主题';
+
+  @override
+  AppThemeSource get source => AppThemeSource.builtin;
+
+  @override
+  NoraThemeTokens get tokens => noraLightTokens;
+
+  @override
+  ThemeData build({VoidCallback? onChanged}) => buildThemeData(tokens);
+}
+
+/// 内置主题的 token。构造一次,全局复用。
+///
+/// 组件测试与设计系统预览直接用它,避免每次都搭一个 `MaterialApp`。
+final NoraThemeTokens noraLightTokens = NoraThemeTokens.fromJson(_spec);
+
+/// `Nora Light` 的完整规格(§6)。**格式与 `.noratheme` 主题包完全一致** ——
+/// 把这段 JSON 原样写进一个 `.noratheme` 文件,就是一个合法的第三方主题包。
+///
+/// 也正因如此,`ThemeBundleCodec.parse` 对这段内容只会做与内置主题
+/// 相同的处理,不存在「内置走特殊通道」的可能。
+const Map<String, dynamic> _spec = {
+  'schemaVersion': NoraThemeTokens.schemaVersion,
+  'id': 'nora-light',
+  'name': 'Nora Light',
+  'brightness': 'light',
+  // §6.2 —— 纸感底色 + 单点强调。
+  'colors': {
+    'canvas': '#FAF9F7',
+    'canvasElevated': '#FFFFFF',
+    'surface': '#FFFFFF',
+    'surfaceSunken': '#F2F0EC',
+    'hairline': '#12000000',
+    'hairlineStrong': '#1F000000',
+    'textPrimary': '#17181A',
+    'textSecondary': '#6B6E76',
+    'textTertiary': '#9A9CA3',
+    'textOnAccent': '#FFFFFF',
+    'accent': '#2F6BFF',
+    'accentPress': '#2455D6',
+    'accentSubtle': '#1A2F6BFF',
+    'success': '#1F9D5B',
+    'successSubtle': '#1A1F9D5B',
+    'warning': '#C77A16',
+    'warningSubtle': '#1AC77A16',
+    'danger': '#D64545',
+    'dangerSubtle': '#1AD64545',
+    'scrim': '#73000000',
+    'shadow': '#0F000000',
+    'currentPlaying': '#2F6BFF',
+    'rankFirst': '#E0A32E',
+    'rankSecond': '#9AA3AF',
+    'rankThird': '#C08457',
+  },
+  // §6.3 —— 系统字体;层级只由字号 / 字重 / 字距建立。
+  'typo': {
+    'display': {
+      'fontSize': 28,
+      'fontWeight': 700,
+      'letterSpacing': -0.5,
+      'height': 1.2,
+    },
+    'title': {
+      'fontSize': 22,
+      'fontWeight': 700,
+      'letterSpacing': -0.2,
+      'height': 1.25,
+    },
+    'heading': {'fontSize': 17, 'fontWeight': 600, 'height': 1.3},
+    'body': {'fontSize': 15, 'fontWeight': 500, 'height': 1.4},
+    'bodyStrong': {'fontSize': 15, 'fontWeight': 600, 'height': 1.4},
+    'caption': {'fontSize': 13, 'fontWeight': 400, 'height': 1.4},
+    'label': {
+      'fontSize': 11,
+      'fontWeight': 500,
+      'letterSpacing': 0.3,
+      'height': 1.2,
+    },
+    'numeric': {'fontSize': 13, 'fontWeight': 600, 'height': 1.2},
+  },
+  // §6.4 —— 4 的倍数;页面水平内边距固定 20。
+  'space': {
+    'xs': 4,
+    'sm': 8,
+    'md': 12,
+    'lg': 16,
+    'xl': 20,
+    'xxl': 24,
+    'huge': 32,
+    'pageH': 20,
+  },
+  'shape': {'xs': 6, 'sm': 10, 'md': 14, 'lg': 20, 'pill': 999},
+  'heights': {
+    'navBar': 56,
+    'miniPlayer': 60,
+    'rowCompact': 56,
+    'rowComfortable': 68,
+    'appBarCompact': 44,
+    'touchTarget': 48,
+    'coverLarge': 0.62,
+    'iconSm': 16,
+    'iconMd': 20,
+    'iconLg': 24,
+  },
+};

@@ -1,0 +1,55 @@
+name: noramusic
+description: "NoraMusic production Android client"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.4.3
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
+  go_router: ^18.0.1
+  dio: ^5.9.0
+  logarte: ^1.5.0
+  just_audio: ^0.10.5
+  audio_service: ^0.18.18
+  audio_session: ^0.2.2
+  crypto: ^3.0.7
+  # P1-05b 音源落盘与 P2 云端存储共用 Drift，版本取两侧约束的并集；
+  # drift_flutter ^0.3.1 要求 sqlite3_flutter_libs ^0.6.0+eol。
+  drift: ^2.32.0
+  drift_flutter: ^0.3.1
+  sqlite3_flutter_libs: ^0.6.0+eol
+  flutter_secure_storage: ^10.0.0
+  cryptography: ^2.7.0
+  uuid: ^4.5.3
+  file_picker: ^8.3.7
+  path_provider: ^2.1.6
+  path: ^1.9.0
+  record: ^6.1.0
+  xml: ^6.6.1
+  dlna_dart: ^0.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.16.1
+  freezed: ^4.0.2
+  json_serializable: ^6.14.1
+  pigeon: ^29.0.4
+  drift_dev: ^2.32.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/together/
+    - assets/brand/

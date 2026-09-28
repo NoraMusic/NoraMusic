@@ -40,7 +40,7 @@ class _NavSettingsScreenState extends State<NavSettingsScreen> {
     final fs = appState.fontScale;
     final fontIdx = fs < 1.0 ? 0 : (fs > 1.0 ? 2 : 1);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
       children: [
         SubPageTop('导航与交互'),
         const SectionTitle('交互'),
