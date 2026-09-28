@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -135,20 +136,7 @@ QishuiPage parseQishuiPage(String body, String id) {
   if (total == null || total < 0 || total > 10000) {
     throw const FormatException('汽水歌单数量无效或超过一万首');
   }
-  Uri? cover;
-  if (info['url_cover'] case final Map image) {
-    final urls = image['urls'];
-    if (urls is List && urls.isNotEmpty && image['uri'] is String) {
-      final candidate = Uri.tryParse(
-        '${urls.first}${image['uri']}~tplv-b829550vbb-crop-center:720:720.jpg',
-      );
-      if (candidate != null &&
-          {'http', 'https'}.contains(candidate.scheme) &&
-          candidate.userInfo.isEmpty) {
-        cover = candidate;
-      }
-    }
-  }
+  final cover = _qishuiCover(info['url_cover']);
   final now = DateTime.now().toUtc();
   final playlist = Playlist(
     id: id,
@@ -175,9 +163,11 @@ QishuiPage parseQishuiPage(String body, String id) {
       throw const FormatException('汽水歌曲缺少歌手');
     }
     final duration = int.tryParse('${track['duration']}');
-    final album = track['album'] is Map
-        ? (track['album'] as Map)['name']?.toString()
-        : null;
+    final album = track['album'];
+    final albumTitle = album is Map ? album['name']?.toString() : null;
+    final trackCover =
+        _qishuiCover(track['url_cover']) ??
+        (album is Map ? _qishuiCover(album['url_cover']) : null);
     tracks.add(
       Track(
         key: SongKey(
@@ -188,13 +178,13 @@ QishuiPage parseQishuiPage(String body, String id) {
         artists: artists
             .map((a) => ArtistRef(name: requiredText(object(a)['name'])))
             .toList(),
-        album: album == null || album.trim().isEmpty
+        album: albumTitle == null || albumTitle.trim().isEmpty
             ? null
-            : AlbumRef(title: album),
+            : AlbumRef(title: albumTitle),
         duration: duration != null && duration > 0
             ? Duration(milliseconds: duration)
             : null,
-        coverUrl: cover,
+        coverUrl: trackCover,
         sourceLabel: '汽水',
         importSource: SourceCode('qs'),
         createdAt: now,
@@ -208,4 +198,31 @@ QishuiPage parseQishuiPage(String body, String id) {
     total: total,
     nextCursor: root['next_cursor']?.toString() ?? '',
   );
+}
+
+Uri? _qishuiCover(Object? value) {
+  if (value case {'urls': final List urls}) {
+    final imageId = value['uri'];
+    for (final raw in urls) {
+      if (raw is! String) continue;
+      try {
+        var uri = Uri.parse(raw.trim());
+        if (uri.host.isEmpty) continue;
+        if (uri.path.isEmpty || uri.path.endsWith('/')) {
+          if (imageId is! String || imageId.trim().isEmpty) continue;
+          // Some responses provide a CDN base plus an image ID, others a URL.
+          final path = imageId.trim();
+          uri = uri.resolve(
+            path.contains('~')
+                ? path
+                : '$path~tplv-b829550vbb-crop-center:720:720.jpg',
+          );
+        }
+        return validatePublicCatalogUri(uri, 'qishui cover');
+      } on FormatException {
+        continue;
+      }
+    }
+  }
+  return null;
 }

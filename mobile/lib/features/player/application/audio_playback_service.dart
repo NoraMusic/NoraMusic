@@ -573,7 +573,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       artist: original.artists.map((artist) => artist.name).join(' / '),
       album: original.album?.title,
       duration: track.duration,
-      artUri: original.coverUrl,
+      artUri: track.coverUrl ?? original.coverUrl,
       extras: {
         'resourceKey': track.key.toString(),
         'playbackGeneration': ?generation,

@@ -6,18 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
+import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 
 import '../../support/catalog_test_doubles.dart';
 
 class TestPlayer extends PlayerNotifier {
-  TestPlayer(this.track);
+  TestPlayer(this.track, {this.resource});
   final Track track;
+  final Track? resource;
   @override
-  PlayerState build() => PlayerState(catalogTrack: track);
+  PlayerState build() =>
+      PlayerState(catalogTrack: track, resourceTrack: resource);
   void change(Track next) => state = PlayerState(catalogTrack: next);
 }
 
@@ -99,6 +103,48 @@ void main() {
     await tester.pump();
     expect(displayed(tester), track.coverUrl.toString());
   });
+
+  for (final mini in [false, true]) {
+    testWidgets(
+      'matched resource provides artwork without changing song identity mini=$mini',
+      (tester) async {
+        final original = fakeTrack(source: SourceCode('qs'));
+        final resource = withCover('matched');
+        final requested = <Track>[];
+        final container = ProviderContainer(
+          overrides: [
+            playerProvider.overrideWith(
+              () => TestPlayer(original, resource: resource),
+            ),
+            catalogTrackCoverProvider.overrideWith((ref, track) async {
+              requested.add(track);
+              return cover(track);
+            }),
+          ],
+        );
+        if (mini) {
+          addTearDown(container.dispose);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: NoraTheme.light,
+                home: const Scaffold(body: GlobalPlayerBar()),
+              ),
+            ),
+          );
+        } else {
+          await mount(tester, container);
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(requested, [resource]);
+        expect(displayed(tester), cover(resource).uri.toString());
+        expect(container.read(playerProvider).catalogTrack, same(original));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets('late cover from previous song cannot overwrite current song', (
     tester,

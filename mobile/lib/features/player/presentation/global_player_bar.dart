@@ -8,6 +8,7 @@ import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 
@@ -60,11 +61,18 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
         ? null
         : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
               localFile.tags;
+    final coverTrack = state.resourceTrack ?? catalogTrack;
+    final coverUri = coverTrack == null
+        ? null
+        : coverTrack.key.sourceCode == SourceCode.local
+        ? coverTrack.coverUrl
+        : ref.watch(catalogTrackCoverProvider(coverTrack)).asData?.value?.uri ??
+            coverTrack.coverUrl ?? catalogTrack?.coverUrl;
     final ImageProvider? cover = localTags?.artwork != null
         ? MemoryImage(localTags!.artwork!)
-        : catalogTrack?.coverUrl == null
+        : coverUri == null
         ? null
-        : NetworkImage(catalogTrack!.coverUrl.toString());
+        : NetworkImage(coverUri.toString());
     final isPlaying = state.isPlaying;
     final ext = NoraThemeExtension.of(context);
     final favKey = catalogTrack?.key.toString() ?? track?.id;

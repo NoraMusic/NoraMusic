@@ -90,6 +90,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
+    final coverTrack = state.resourceTrack ?? catalogTrack;
     final localFile = catalogTrack?.key.sourceCode == SourceCode.local
         ? ref
               .watch(localMusicProvider)
@@ -97,16 +98,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               .where((file) => file.track.key == catalogTrack!.key)
               .firstOrNull
         : null;
-    final coverUri = catalogTrack == null
+    final coverUri = coverTrack == null
         ? null
-        : catalogTrack.key.sourceCode == SourceCode.local
-        ? catalogTrack.coverUrl
+        : coverTrack.key.sourceCode == SourceCode.local
+        ? coverTrack.coverUrl
         : ref
-                  .watch(catalogTrackCoverProvider(catalogTrack))
+                  .watch(catalogTrackCoverProvider(coverTrack))
                   .asData
                   ?.value
                   ?.uri ??
-              catalogTrack.coverUrl;
+              coverTrack.coverUrl ?? catalogTrack?.coverUrl;
     final localTags = localFile == null
         ? null
         : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
@@ -116,9 +117,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         : coverUri == null
         ? null
         : NetworkImage(coverUri.toString());
-    final originalCover = catalogTrack?.coverUrl == null
+    final fallbackCover = coverTrack?.coverUrl ?? catalogTrack?.coverUrl;
+    final originalCover = fallbackCover == null
         ? null
-        : NetworkImage(catalogTrack!.coverUrl.toString());
+        : NetworkImage(fallbackCover.toString());
     final title = catalogTrack?.title ?? track.title;
     final artist = catalogTrack == null
         ? track.artist

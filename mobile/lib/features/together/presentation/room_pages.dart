@@ -18,6 +18,10 @@ import 'package:noramusic/features/together/application/room_session.dart';
 import 'package:noramusic/features/together/presentation/together_pages.dart'
     show roomErrorText;
 import 'package:noramusic/routing/route_pages.dart' show routeBack;
+import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart';
+import 'package:noramusic/features/together/presentation/room_ui_components.dart'
+    hide RoomMemberStrip, RoomEmptyState;
+import 'package:noramusic/features/together/presentation/room_entry_components.dart';
 
 class RoomEntryPage extends ConsumerStatefulWidget {
   const RoomEntryPage({super.key, required this.create});
@@ -776,64 +780,12 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               ),
                           ],
                         ),
-                        Column(
-                          children: [
-                            Expanded(
-                              child: ListView(
-                                children: [
-                                  if (room.messages.isEmpty)
-                                    const RoomEmptyState(
-                                      icon: Icons.chat_bubble_outline,
-                                      title: '暂无消息',
-                                    ),
-                                  for (final message in room.messages)
-                                    RoomChatBubble(message: message),
-                                ],
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      controller: chat,
-                                      maxLength: 500,
-                                      decoration: const InputDecoration(
-                                        hintText: '说点什么…',
-                                        counterText: '',
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: '发送',
-                                    icon: const Icon(Icons.send),
-                                    onPressed: enabled
-                                        ? () => run(() async {
-                                            final text = chat.text.trim();
-                                            if (text.isEmpty ||
-                                                utf8.encode(text).length >
-                                                    2048) {
-                                              return;
-                                            }
-                                            if (messageText != text) {
-                                              messageText = text;
-                                              messageId = OperationIdGenerator()
-                                                  .next();
-                                            }
-                                            await command('room.chat.send', {
-                                              'messageId': messageId,
-                                              'text': text,
-                                            });
-                                            chat.clear();
-                                            messageText = null;
-                                          })
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                        EnhancedChatTab(
+                          roomId: widget.roomId,
+                          enabled: enabled,
+                          onSendMessage: (type, payload) => run(() async {
+                            await command(type, payload);
+                          }),
                         ),
                       ],
                     ),

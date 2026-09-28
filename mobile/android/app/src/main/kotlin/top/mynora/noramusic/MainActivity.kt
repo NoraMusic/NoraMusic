@@ -61,9 +61,13 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "appInfo" -> {
                         val info = packageManager.getPackageInfo(packageName, 0)
+                        val abi = Build.SUPPORTED_ABIS.firstOrNull {
+                            it == "arm64-v8a" || it == "armeabi-v7a"
+                        } ?: "unsupported"
                         result.success(mapOf(
                             "version" to info.versionName,
                             "buildNumber" to if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else @Suppress("DEPRECATION") info.versionCode.toString(),
+                            "abi" to abi,
                             "sdk" to Build.VERSION.SDK_INT,
                             "microphonePermission" to
                                 (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)

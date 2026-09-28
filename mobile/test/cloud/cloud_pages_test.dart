@@ -26,7 +26,12 @@ void main() {
         .setMockMethodCallHandler(
           const MethodChannel('noramusic/system'),
           (call) async => call.method == 'appInfo'
-              ? {'version': '0.1.0', 'sdk': 36, 'microphonePermission': false}
+              ? {
+                  'version': '0.1.0',
+                  'abi': 'arm64-v8a',
+                  'sdk': 36,
+                  'microphonePermission': false,
+                }
               : null,
         );
   });

@@ -1,0 +1,223 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  IMAGE_NAME: mynora/nora-music
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Validate release metadata
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          CONFIGURED_MIN_VERSION: ${{ vars.NORA_MIN_SUPPORTED_VERSION }}
+          UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "Release tag must match vX.Y.Z: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          source_version="$(sed -n 's/^version:[[:space:]]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' mobile/pubspec.yaml | head -n 1)"
+          if [[ -z "$source_version" ]]; then
+            echo "Could not read the current mobile version" >&2
+            exit 1
+          fi
+          min_version="${CONFIGURED_MIN_VERSION:-0.1.0}"
+          if [[ ! "$min_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "NORA_MIN_SUPPORTED_VERSION must match X.Y.Z: $min_version" >&2
+            exit 1
+          fi
+          if [[ -z "$UPDATE_PUBLIC_KEY" ]]; then
+            echo "Repository variable NORA_UPDATE_PUBLIC_KEY is required" >&2
+            exit 1
+          fi
+          IFS=. read -r major minor patch <<< "$version"
+          IFS=. read -r source_major source_minor source_patch <<< "$source_version"
+          source_build_number=$((10#$source_major * 1000000 + 10#$source_minor * 1000 + 10#$source_patch))
+          build_number=$((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch))
+          if (( build_number <= source_build_number )); then
+            echo "Release version $version must be newer than mobile version $source_version" >&2
+            exit 1
+          fi
+          if (( build_number <= 0 || build_number >= 2100000000 )); then
+            echo "Version produces an invalid Android build number: $build_number" >&2
+            exit 1
+          fi
+          {
+            echo "RELEASE_TAG=$RELEASE_TAG"
+            echo "VERSION=$version"
+            echo "MIN_SUPPORTED_VERSION=$min_version"
+            echo "BUILD_NUMBER=$build_number"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Configure Android release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > mobile/android/upload-keystore.jks
+          cat > mobile/android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Test Flutter client
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-warnings --no-fatal-infos
+          flutter test
+
+      - name: Build split APKs
+        working-directory: mobile
+        env:
+          UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          flutter build apk \
+            --release \
+            --split-per-abi \
+            --target-platform android-arm,android-arm64 \
+            --build-name "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --dart-define=NORA_ENV=production \
+            --dart-define=NORA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+
+      - name: Prepare signed release bundle
+        shell: bash
+        env:
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+          RELEASE_NOTES: ${{ github.event.release.body }}
+        run: |
+          set -euo pipefail
+          test -n "$UPDATE_SIGNING_PRIVATE_KEY"
+          mkdir -p .release
+          armv7=".release/nora-music-${VERSION}-armeabi-v7a.apk"
+          arm64=".release/nora-music-${VERSION}-arm64-v8a.apk"
+          cp mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$armv7"
+          cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$arm64"
+          printf '%s' "$RELEASE_NOTES" | cut -c1-8192 > .release/release-notes.txt
+          go -C backend build -trimpath -o /tmp/noramusic-maint ./cmd/maint
+
+          sign_asset() {
+            local asset="$1"
+            UPDATE_SIGNING_PRIVATE_KEY="$UPDATE_SIGNING_PRIVATE_KEY" \
+              /tmp/noramusic-maint sign-update \
+              --asset "$asset" \
+              --version "$VERSION" \
+              --min-version "$MIN_SUPPORTED_VERSION"
+          }
+
+          armv7_meta="$(sign_asset "$armv7")"
+          arm64_meta="$(sign_asset "$arm64")"
+          armv7_sha="$(jq -r .sha256 <<< "$armv7_meta")"
+          armv7_size="$(jq -r .sizeBytes <<< "$armv7_meta")"
+          armv7_sig="$(jq -r .signature <<< "$armv7_meta")"
+          arm64_sha="$(jq -r .sha256 <<< "$arm64_meta")"
+          arm64_size="$(jq -r .sizeBytes <<< "$arm64_meta")"
+          arm64_sig="$(jq -r .signature <<< "$arm64_meta")"
+          jq -n \
+            --arg version "$VERSION" \
+            --arg min "$MIN_SUPPORTED_VERSION" \
+            --arg armv7_asset "$(basename "$armv7")" \
+            --arg armv7_sha "$armv7_sha" \
+            --argjson armv7_size "$armv7_size" \
+            --arg armv7_sig "$armv7_sig" \
+            --arg arm64_asset "$(basename "$arm64")" \
+            --arg arm64_sha "$arm64_sha" \
+            --argjson arm64_size "$arm64_size" \
+            --arg arm64_sig "$arm64_sig" \
+            --rawfile notes ".release/release-notes.txt" \
+            '{
+              releases: [
+                {
+                  abi: "armeabi-v7a",
+                  version: $version,
+                  minSupportedVersion: $min,
+                  releaseNotes: $notes,
+                  asset: $armv7_asset,
+                  sha256: $armv7_sha,
+                  sizeBytes: $armv7_size,
+                  signature: $armv7_sig
+                },
+                {
+                  abi: "arm64-v8a",
+                  version: $version,
+                  minSupportedVersion: $min,
+                  releaseNotes: $notes,
+                  asset: $arm64_asset,
+                  sha256: $arm64_sha,
+                  sizeBytes: $arm64_size,
+                  signature: $arm64_sig
+                }
+              ]
+            }' > .release/manifest.json
+
+      - name: Upload APKs to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            ".release/nora-music-${VERSION}-armeabi-v7a.apk" \
+            ".release/nora-music-${VERSION}-arm64-v8a.apk" \
+            --clobber
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push Docker images
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+            ${{ env.IMAGE_NAME }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}

@@ -117,7 +117,7 @@ abstract final class NoraColors {
   static const medalBronze = [rank3, rank3];
 
   /// → `NoraColorTokens.rankFirst`
-  static const favPink = Color(0xFFE0A32E);
+  static const favPink = Color(0xFFFF4081); // Material Pink A200
 
   /// → `NoraColorTokens.canvasElevated`(导航 / 迷你播放器磨砂面)
   static const glassLight = Color(0xEBFFFFFF);

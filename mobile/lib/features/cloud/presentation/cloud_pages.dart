@@ -58,6 +58,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   String? shareOperation;
   DateTime? shareExpiry;
   String? localVersion;
+  String? localAbi;
   String? _partition;
 
   @override
@@ -87,6 +88,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
             final info = await UpdateRepository(cloud).appInfo(call);
             call.check();
             localVersion = info['version'] as String?;
+            localAbi = info['abi'] as String?;
           }
           if (widget.shareId != null && cloud.base != null) {
             url.text = endpoint(cloud.base!, [
@@ -672,6 +674,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
 
   List<Widget> updateWidgets() => [
     Text('当前版本：${localVersion ?? '读取中'}'),
+    Text('设备架构：${_abiLabel(localAbi)}'),
     button('检查更新', (call) async {
       final result = await UpdateRepository(cloud).check(call);
       call.check();
@@ -684,7 +687,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
           : '发现新版本';
     }, icon: Icons.system_update),
     if (update != null && update!['version'] != null) ...[
-      Text('版本 ${update!['version']}'),
+      Text('版本 ${update!['version']} · 下载架构：${_abiLabel(update!['abi'])}'),
       Text(update!['releaseNotes'] as String? ?? ''),
       SelectableText(update!['sha256'] as String),
       if (update!['upToDate'] != true)
@@ -701,6 +704,14 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         ),
     ],
   ];
+
+  String _abiLabel(Object? abi) => switch (abi) {
+    'armeabi-v7a' => 'ARM 32 位',
+    'arm64-v8a' => 'ARM 64 位',
+    'universal' => '通用包',
+    _ => '读取中',
+  };
+
   List<Widget> diagnosticWidgets() => [
     button('本地诊断', (call) async {
       final value = await UpdateRepository(cloud).diagnostics(call);

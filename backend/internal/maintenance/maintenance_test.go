@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,9 +44,70 @@ func TestPublishUpdateRequiresValidSignature(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM update_manifests`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("published count %d: %v", count, err)
 	}
+	if err := PublishUpdate(context.Background(), db, dir, release); err != nil {
+		t.Fatalf("republishing identical update: %v", err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM update_manifests`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("republished count %d: %v", count, err)
+	}
 	release.Version = "1.2.0"
 	if err := PublishUpdate(context.Background(), db, dir, release); err == nil {
 		t.Fatal("accepted signature for different version")
+	}
+}
+
+func TestPublishBundlePublishesABIsIdempotently(t *testing.T) {
+	dir := t.TempDir()
+	db, err := storage.Open(filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pub, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey := base64.StdEncoding.EncodeToString(pub)
+	privateKey := base64.StdEncoding.EncodeToString(private)
+	entries := make([]BundleRelease, 0, 2)
+	for _, item := range []struct {
+		abi     string
+		content []byte
+	}{
+		{abi: ABIARMv7, content: []byte("armv7")},
+		{abi: ABIARM64, content: []byte("arm64")},
+	} {
+		name := item.abi + ".apk"
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, item.content, 0600); err != nil {
+			t.Fatal(err)
+		}
+		signed, err := SignAsset(path, "android", "2.0.0", "1.0.0", privateKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, BundleRelease{
+			ABI: item.abi, Version: "2.0.0", MinVersion: "1.0.0",
+			Asset: name, Signature: signed.Signature,
+		})
+	}
+	manifestPath := filepath.Join(dir, "manifest.json")
+	raw, err := json.Marshal(BundleManifest{Releases: entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifestPath, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishBundle(context.Background(), db, dir, manifestPath, publicKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishBundle(context.Background(), db, dir, manifestPath, publicKey); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM update_manifests`).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("published ABI count %d: %v", count, err)
 	}
 }
 

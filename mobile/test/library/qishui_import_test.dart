@@ -182,6 +182,106 @@ void main() {
   });
   tearDown(() => client.close());
 
+  test('playlist and individual album artwork stay separate', () {
+    final raw = jsonDecode(page(['1', '2'])) as Map<String, dynamic>;
+    raw['playlist']['url_cover'] = {
+      'urls': ['https://images.example.org/'],
+      'uri': 'playlist-cover',
+    };
+    for (final entry in raw['media_resources'] as List) {
+      if (entry['type'] != 'track') continue;
+      final track = entry['entity']['track_wrapper']['track'] as Map;
+      track['album'] = {
+        'name': 'Album ${track['id']}',
+        'url_cover': {
+          'urls': ['https://images.example.org/'],
+          'uri': 'album-${track['id']}',
+        },
+      };
+    }
+    final parsed = parseQishuiPage(jsonEncode(raw), '123');
+    expect(parsed.playlist.coverUrl!.path, startsWith('/playlist-cover~'));
+    expect(parsed.tracks.map((track) => track.coverUrl!.path), [
+      '/album-1~tplv-b829550vbb-crop-center:720:720.jpg',
+      '/album-2~tplv-b829550vbb-crop-center:720:720.jpg',
+    ]);
+    expect(parsed.tracks.map((track) => track.album!.title), [
+      'Album 1',
+      'Album 2',
+    ]);
+    expect(
+      parsed.tracks.every((track) => track.providerPayload == null),
+      isTrue,
+    );
+  });
+
+  test('full song cover URL is preserved and preferred over album artwork', () {
+    final raw = jsonDecode(page(['1'], total: 1)) as Map<String, dynamic>;
+    final track =
+        raw['media_resources'][1]['entity']['track_wrapper']['track'] as Map;
+    track['url_cover'] = {
+      'uri': 'must-not-be-appended',
+      'urls': ['https://images.example.org/song.jpg?size=720'],
+    };
+    track['album'] = {
+      'name': 'Album',
+      'url_cover': {
+        'urls': ['https://images.example.org/album.jpg'],
+      },
+    };
+    expect(
+      parseQishuiPage(jsonEncode(raw), '123').tracks.single.coverUrl.toString(),
+      'https://images.example.org/song.jpg?size=720',
+    );
+  });
+
+  test('missing or invalid song artwork never inherits the playlist image', () {
+    final raw = jsonDecode(page(['1', '2'])) as Map<String, dynamic>;
+    raw['playlist']['url_cover'] = {
+      'urls': ['https://images.example.org/playlist.jpg'],
+    };
+    final first =
+        raw['media_resources'][1]['entity']['track_wrapper']['track'] as Map;
+    first['url_cover'] = {
+      'urls': [
+        'file:///private/cover.jpg',
+        'https://images.example.org/cover.jpg?token=test',
+      ],
+    };
+    first['album'] = {
+      'name': 'Album',
+      'url_cover': {
+        'urls': ['https://images.example.org/'],
+      },
+    };
+    final parsed = parseQishuiPage(jsonEncode(raw), '123');
+    expect(parsed.playlist.coverUrl, isNotNull);
+    expect(parsed.tracks.every((track) => track.coverUrl == null), isTrue);
+  });
+
+  test('invalid first CDN candidate falls through to valid album artwork', () {
+    final raw = jsonDecode(page(['1'], total: 1)) as Map<String, dynamic>;
+    final track =
+        raw['media_resources'][1]['entity']['track_wrapper']['track'] as Map;
+    track['url_cover'] = {
+      'urls': ['broken'],
+    };
+    track['album'] = {
+      'url_cover': {
+        'uri': 'album~original.jpg',
+        'urls': [
+          null,
+          'https://user:password@images.example.org/',
+          'https://images.example.org/',
+        ],
+      },
+    };
+    expect(
+      parseQishuiPage(jsonEncode(raw), '123').tracks.single.coverUrl.toString(),
+      'https://images.example.org/album~original.jpg',
+    );
+  });
+
   test(
     'reads metadata pages without searching or verifying playback',
     () async {

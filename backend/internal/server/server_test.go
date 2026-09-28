@@ -715,6 +715,52 @@ func TestPublishedUpdate(t *testing.T) {
 	}
 }
 
+func TestPublishedUpdateSelectsRequestedABI(t *testing.T) {
+	c, s := setup(t, "invite-123")
+	pub, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey := base64.StdEncoding.EncodeToString(pub)
+	for _, item := range []struct {
+		abi     string
+		content []byte
+	}{
+		{maintenance.ABIARMv7, []byte("armv7-release")},
+		{maintenance.ABIARM64, []byte("arm64-release")},
+	} {
+		asset := filepath.Join(s.Config.DataDir, item.abi+".apk")
+		if err := os.WriteFile(asset, item.content, 0600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(item.content)
+		sig := ed25519.Sign(private, maintenance.SignedReleaseMessage(
+			"android", "3.0.0", "1.0.0", hex.EncodeToString(sum[:]), int64(len(item.content)),
+		))
+		if err := maintenance.PublishUpdate(t.Context(), s.DB, s.Config.DataDir, maintenance.Release{
+			Platform: "android", ABI: item.abi, Version: "3.0.0", MinVersion: "1.0.0",
+			SourceFile: asset, PublicKey: publicKey,
+			Signature: base64.StdEncoding.EncodeToString(sig),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, response := c.request("GET", "/api/v1/updates?platform=android&currentVersion=1.0.0&abi=arm64-v8a", nil)
+	if status != 200 {
+		t.Fatalf("arm64 update: %d %v", status, response)
+	}
+	data := response["data"].(map[string]any)
+	if data["abi"] != maintenance.ABIARM64 {
+		t.Fatalf("selected ABI %v", data["abi"])
+	}
+	status, response = c.request("GET", "/api/v1/updates?platform=android&currentVersion=1.0.0&abi=armeabi-v7a", nil)
+	if status != 200 || response["data"].(map[string]any)["abi"] != maintenance.ABIARMv7 {
+		t.Fatalf("armv7 update: %d %v", status, response)
+	}
+	status, response = c.request("GET", "/api/v1/updates?platform=android&currentVersion=1.0.0&abi=x86_64", nil)
+	expectCode(t, status, response, 400, "INVALID_ABI")
+}
+
 func multipartWriter(t *testing.T, body *bytes.Buffer, fields map[string]string, data []byte) string {
 	t.Helper()
 	writer := multipart.NewWriter(body)

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/domain/models/track.dart';
 
 import '../../support/catalog_test_doubles.dart';
 
@@ -83,6 +84,32 @@ void main() {
     await handler.dispose();
     await directory.delete(recursive: true);
   });
+
+  test(
+    'notification keeps original song identity and uses the resource artwork',
+    () async {
+      final resource = Track(
+        key: fakeTrack(remoteSongId: 'resource').key,
+        title: 'Resource',
+        artists: track.artists,
+        sourceLabel: track.sourceLabel,
+        coverUrl: Uri.parse('https://images.example.org/resource.jpg'),
+        createdAt: testNow,
+        updatedAt: testNow,
+      );
+      final play = handler.playTrack(
+        resource,
+        originalTrack: track,
+        localUri: file.uri,
+      );
+      await _flush();
+      player.loads.single.complete(const Duration(seconds: 210));
+      await play;
+      expect(handler.mediaItem.value!.id, track.key.toString());
+      expect(handler.mediaItem.value!.title, track.title);
+      expect(handler.mediaItem.value!.artUri, resource.coverUrl);
+    },
+  );
 
   test(
     'load result updates system media duration, late valid events refine it',

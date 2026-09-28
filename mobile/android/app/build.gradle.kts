@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.isFile) {
+    keystorePropertiesFile.inputStream().use(keystoreProperties::load)
+}
+val releaseStoreFile = keystoreProperties.getProperty("storeFile")
+    ?.let(rootProject::file)
+val hasReleaseSigning = releaseStoreFile?.isFile == true &&
+    !keystoreProperties.getProperty("storePassword").isNullOrEmpty() &&
+    !keystoreProperties.getProperty("keyAlias").isNullOrEmpty() &&
+    !keystoreProperties.getProperty("keyPassword").isNullOrEmpty()
 
 android {
     namespace = "top.mynora.noramusic"
@@ -33,9 +47,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                // Local builds stay usable before a production keystore is configured.
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

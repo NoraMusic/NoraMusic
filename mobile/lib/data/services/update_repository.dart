@@ -17,6 +17,7 @@ class UpdateRepository {
   final CloudRepository cloud;
   final String publicKey;
   static const native = MethodChannel('noramusic/system');
+  static const supportedAbis = {'armeabi-v7a', 'arm64-v8a'};
 
   Future<Map<String, dynamic>> appInfo(ServiceCall call) async {
     final result = await call.wait(
@@ -31,9 +32,11 @@ class UpdateRepository {
 
   Future<void> verify(Map<String, dynamic> release) async {
     try {
+      final abi = release['abi'];
       final key = base64Decode(publicKey);
       final signature = base64Decode(release['signature'] as String);
-      if (key.length != 32 ||
+      if ((abi != 'armeabi-v7a' && abi != 'arm64-v8a' && abi != 'universal') ||
+          key.length != 32 ||
           signature.length != 64 ||
           release['sizeBytes'] is! int ||
           (release['sizeBytes'] as int) <= 0 ||
@@ -59,19 +62,28 @@ class UpdateRepository {
 
   Future<Map<String, dynamic>> check(ServiceCall call) async {
     final info = await appInfo(call);
+    final version = info['version'];
+    final abi = info['abi'];
+    if (version is! String) {
+      throw const ServiceFailure('INVALID_RESPONSE');
+    }
+    if (abi is! String || !supportedAbis.contains(abi)) {
+      throw const ServiceFailure('UNSUPPORTED_ABI');
+    }
     final result = object(
       await cloud.request(
         'GET',
         ['updates'],
         call,
         authenticated: false,
-        query: {
-          'platform': 'android',
-          'currentVersion': info['version'] as String,
-        },
+        query: {'platform': 'android', 'currentVersion': version, 'abi': abi},
       ),
     );
     if (result['available'] == false) return result;
+    if (result['abi'] is! String ||
+        !{...supportedAbis, 'universal'}.contains(result['abi'])) {
+      throw const ServiceFailure('INVALID_RESPONSE');
+    }
     await verify(result);
     call.check();
     return result;
@@ -118,6 +130,7 @@ class UpdateRepository {
     final database = await cloud.store.customSelect('PRAGMA quick_check').get();
     return {
       'appVersion': info['version'],
+      'abi': info['abi'],
       'androidSdk': info['sdk'],
       'databaseVersion': cloud.store.schemaVersion,
       'databaseHealthy':

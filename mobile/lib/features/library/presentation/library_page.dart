@@ -28,6 +28,8 @@ import 'package:noramusic/features/library/application/collect_playlist.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
+import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
@@ -2642,34 +2644,44 @@ class _LibraryPlaylistDetailPageState
               )
             else
               for (final track in tracks)
-                TrackRow(
-                  key: ValueKey('playlist-${playlist.id}-${track.key}'),
-                  title: track.title,
-                  artist:
-                      '${track.artists.map((artist) => artist.name).join(' / ')}'
-                      '${isUnavailableImport(track) ? ' · 未匹配，暂不可播放' : ''}',
-                  album: isUnavailableImport(track)
-                      ? '未匹配 · 暂不可播放'
-                      : track.album?.title,
-                  source:
-                      track.importSource?.value ?? track.key.sourceCode.value,
-                  cover: track.coverUrl == null
-                      ? null
-                      : NetworkImage(track.coverUrl.toString()),
-                  selectMode: _selectMode,
-                  selected: _selected.contains(track.key.toString()),
-                  onLongPress: () => _enterSelect(track.key.toString()),
-                  onSelectToggle: () => _toggleSelect(track.key.toString()),
-                  onTap: isUnavailableImport(track)
-                      ? null
-                      : () => ref
-                            .read(playerProvider.notifier)
-                            .playCatalogQueue(
-                              tracks
-                                  .where((t) => !isUnavailableImport(t))
-                                  .toList(),
-                              startTrack: track,
-                            ),
+                Consumer(
+                  builder: (context, rowRef, _) {
+                    final cover = track.coverUrl ??
+                        rowRef
+                            .watch(catalogTrackCoverProvider(track))
+                            .asData
+                            ?.value
+                            ?.uri;
+                    return TrackRow(
+                      key: ValueKey('playlist-${playlist.id}-${track.key}'),
+                      title: track.title,
+                      artist:
+                          '${track.artists.map((artist) => artist.name).join(' / ')}'
+                          '${isUnavailableImport(track) ? ' · 未匹配，暂不可播放' : ''}',
+                      album: isUnavailableImport(track)
+                          ? '未匹配 · 暂不可播放'
+                          : track.album?.title,
+                      source: track.importSource?.value ??
+                          track.key.sourceCode.value,
+                      cover: cover == null
+                          ? null
+                          : catalogCover(rowRef, cover, track.key.sourceCode),
+                      selectMode: _selectMode,
+                      selected: _selected.contains(track.key.toString()),
+                      onLongPress: () => _enterSelect(track.key.toString()),
+                      onSelectToggle: () => _toggleSelect(track.key.toString()),
+                      onTap: isUnavailableImport(track)
+                          ? null
+                          : () => ref
+                                .read(playerProvider.notifier)
+                                .playCatalogQueue(
+                                  tracks
+                                      .where((t) => !isUnavailableImport(t))
+                                      .toList(),
+                                  startTrack: track,
+                                ),
+                    );
+                  },
                 ),
           ],
         ],

@@ -379,6 +379,15 @@ class _ProfileContent extends ConsumerWidget {
             },
           ),
           _ActionTile(
+            icon: Icons.system_update_alt_outlined,
+            title: '检查更新',
+            subtitle: '检查并安装最新版本',
+            onTap: () {
+              HapticFeedback.lightImpact();
+              context.push('/settings/update');
+            },
+          ),
+          _ActionTile(
             icon: Icons.info_outline,
             title: '关于',
             subtitle: 'NoraMusic v1.0.0',

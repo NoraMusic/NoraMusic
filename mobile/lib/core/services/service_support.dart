@@ -240,6 +240,7 @@ String failureText(Object error) {
     'SYNC_CURSOR_EXPIRED' => '同步游标已过期，请重新拉取云端快照',
     'PENDING_SYNC' => '此歌单有待同步修改，请先同步或处理冲突',
     'INSTALL_PERMISSION_REQUIRED' => '请允许安装应用后重试',
+    'UNSUPPORTED_ABI' => '当前设备架构暂不支持自动更新',
     'THIRD_PARTY_AUTH_INVALID' => '第三方服务拒绝凭据，请检查 API Key',
     'STREAM_INTERRUPTED' => '回复连接中断，可重试',
     'INVALID_PLAYLIST' => '歌单或歌曲信息不符合要求',

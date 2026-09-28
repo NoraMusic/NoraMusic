@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mynora/noramusic/backend/internal/maintenance"
 	"github.com/mynora/noramusic/backend/internal/storage"
 )
 
@@ -44,6 +45,13 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Query().Get("platform") != "android" {
 		return fail(400, "INVALID_PLATFORM")
 	}
+	abi := r.URL.Query().Get("abi")
+	if abi == "" {
+		abi = "universal"
+	}
+	if _, err := maintenance.NormalizeABI(abi); err != nil {
+		return fail(400, "INVALID_ABI")
+	}
 	current := r.URL.Query().Get("currentVersion")
 	if current == "" {
 		return fail(400, "INVALID_VERSION")
@@ -51,8 +59,10 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	if _, err := compareVersions(current, "0.0.0"); err != nil {
 		return err
 	}
-	rows, err := s.DB.QueryContext(r.Context(), `SELECT m.version,m.min_supported_version,m.asset_id,m.release_notes,m.signature,a.size_bytes,a.sha256
-		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id WHERE m.platform='android' ORDER BY m.published_at DESC LIMIT 1`)
+	rows, err := s.DB.QueryContext(r.Context(), `SELECT m.version,m.abi,m.min_supported_version,m.asset_id,m.release_notes,m.signature,a.size_bytes,a.sha256
+		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id
+		WHERE m.platform='android' AND (m.abi=? OR m.abi='universal')
+		ORDER BY CASE WHEN m.abi=? THEN 0 ELSE 1 END, m.published_at DESC LIMIT 1`, abi, abi)
 	if err != nil {
 		return err
 	}
@@ -61,16 +71,16 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 		respond(w, r, 200, map[string]any{"available": false})
 		return nil
 	}
-	var version, min, aid, notes, signature, sha string
+	var version, selectedABI, min, aid, notes, signature, sha string
 	var size int64
-	if err = rows.Scan(&version, &min, &aid, &notes, &signature, &size, &sha); err != nil {
+	if err = rows.Scan(&version, &selectedABI, &min, &aid, &notes, &signature, &size, &sha); err != nil {
 		return err
 	}
 	comparison, err := compareVersions(current, version)
 	if err != nil {
 		return err
 	}
-	respond(w, r, 200, map[string]any{"upToDate": comparison >= 0, "version": version, "minSupportedVersion": min, "assetId": aid, "releaseNotes": notes, "signature": signature, "sizeBytes": size, "sha256": sha})
+	respond(w, r, 200, map[string]any{"upToDate": comparison >= 0, "version": version, "abi": selectedABI, "minSupportedVersion": min, "assetId": aid, "releaseNotes": notes, "signature": signature, "sizeBytes": size, "sha256": sha})
 	return nil
 }
 
