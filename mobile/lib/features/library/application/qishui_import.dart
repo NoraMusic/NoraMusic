@@ -1,21 +1,18 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
-import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/library/application/playlist_reference.dart';
-import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
 bool isUnavailableImport(Track track) =>
-    track.key.sourceCode.value == 'import_unavailable';
+    track.key.sourceCode.value == 'import_unavailable' &&
+    !track.requiresSourceMatching;
 
 final qishuiImportProvider = Provider((ref) {
   final client = CatalogHttpClient(
@@ -26,23 +23,6 @@ final qishuiImportProvider = Provider((ref) {
   return QishuiImportService(
     client: client,
     references: ref.watch(playlistReferenceResolverProvider),
-    catalog: ref.watch(musicCatalogRepositoryProvider),
-    verify: (track, scope) async {
-      final lifetime = RequestLifetime(scope)..check();
-      // Cancellation terminates the actual runtime call when the import expires.
-      final cancellation = CancellationSignal();
-      scope.cancellation.whenCancelled.then((_) => cancellation.cancel());
-      try {
-        await lifetime.wait(
-          ref
-              .read(trackResolverProvider)
-              .resolve(track, cancellation: cancellation),
-        );
-        return true;
-      } finally {
-        cancellation.cancel();
-      }
-    },
   );
 });
 
@@ -52,19 +32,11 @@ typedef QishuiImportResult = ({
   List<Track> tracks,
 });
 
-/// Public metadata and explicit import-time matching, following NovaMusic.
-/// This does not enable automatic playback source switching.
+/// Import public metadata only. Resource matching belongs to playback.
 class QishuiImportService {
-  QishuiImportService({
-    required this.client,
-    required this.references,
-    required this.catalog,
-    required this.verify,
-  });
+  QishuiImportService({required this.client, required this.references});
   final CatalogHttpClient client;
   final PlaylistReferenceResolver references;
-  final MusicCatalogRepository catalog;
-  final Future<bool> Function(Track, RequestScope) verify;
 
   Future<QishuiImportResult> preview(
     String input,
@@ -122,85 +94,13 @@ class QishuiImportService {
     if (playlist == null || originals.isEmpty || originals.length != expected) {
       throw const FormatException('汽水歌单为空或未能完整读取');
     }
-    final tracks = <Track>[];
-    final matchedKeys = <SongKey>{};
-    for (final original in originals.values) {
-      lifetime.check();
-      onStage?.call('正在匹配歌曲 ${tracks.length + 1} / ${originals.length}');
-      final match = await _match(original, scope);
-      tracks.add(
-        match != null && matchedKeys.add(match.key) ? match : original,
-      );
-    }
     lifetime.check();
     return (
       key: key,
       playlist: playlist,
-      tracks: List<Track>.unmodifiable(tracks),
+      tracks: List<Track>.unmodifiable(originals.values),
     );
   }
-
-  Future<Track?> _match(Track original, RequestScope scope) async {
-    final lifetime = RequestLifetime(scope);
-    for (final source in ['kw', 'kg', 'tx', 'wy', 'mg']) {
-      lifetime.check();
-      try {
-        final result = await lifetime.wait(
-          catalog.search(
-            SearchRequest(
-              query: '${original.title} ${original.artists.first.name}',
-              source: SourceCode(source),
-              pageSize: 8,
-            ),
-            scope: scope,
-          ),
-        );
-        for (final candidate in rankQishuiMatches(original, result.tracks)) {
-          lifetime.check();
-          try {
-            if (await lifetime.wait(verify(candidate, scope))) return candidate;
-          } catch (_) {
-            lifetime.check();
-          }
-        }
-      } catch (_) {
-        lifetime.check(); // Never convert cancellation/deadline to an unavailable song.
-      }
-    }
-    return null;
-  }
-}
-
-List<Track> rankQishuiMatches(Track original, List<Track> candidates) {
-  String normalize(String value) => value.toLowerCase().replaceAll(
-    RegExp(r'[^\p{L}\p{N}]', unicode: true),
-    '',
-  );
-  final artists = original.artists.map((a) => normalize(a.name)).toSet();
-  final seen = <SongKey>{};
-  var matches = candidates
-      .where(
-        (candidate) =>
-            candidate.providerPayload != null &&
-            normalize(candidate.title) == normalize(original.title) &&
-            candidate.artists.any((a) => artists.contains(normalize(a.name))) &&
-            (original.duration == null ||
-                candidate.duration == null ||
-                (candidate.duration! - original.duration!).inMilliseconds
-                        .abs() <=
-                    max(10000, original.duration!.inMilliseconds ~/ 20)) &&
-            seen.add(candidate.key),
-      )
-      .toList();
-  final timed = matches
-      .where((t) => original.duration != null && t.duration != null)
-      .toList();
-  if (timed.isEmpty) return matches.length == 1 ? matches : [];
-  matches = timed;
-  int gap(Track t) => (t.duration! - original.duration!).inMilliseconds.abs();
-  matches.sort((a, b) => gap(a).compareTo(gap(b)));
-  if (matches.length > 1 && gap(matches[0]) == gap(matches[1])) return [];
-  return matches;
 }
 
 typedef QishuiPage = ({
@@ -281,8 +181,8 @@ QishuiPage parseQishuiPage(String body, String id) {
     tracks.add(
       Track(
         key: SongKey(
-          sourceCode: SourceCode('import_unavailable'),
-          remoteSongId: 'qs:${requiredText(track['id'])}',
+          sourceCode: SourceCode('qs'),
+          remoteSongId: requiredText(track['id']),
         ),
         title: requiredText(track['name']),
         artists: artists
@@ -295,7 +195,8 @@ QishuiPage parseQishuiPage(String body, String id) {
             ? Duration(milliseconds: duration)
             : null,
         coverUrl: cover,
-        sourceLabel: '汽水 · 未匹配',
+        sourceLabel: '汽水',
+        importSource: SourceCode('qs'),
         createdAt: now,
         updatedAt: now,
       ),

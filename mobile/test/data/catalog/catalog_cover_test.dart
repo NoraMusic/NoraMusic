@@ -128,6 +128,8 @@ void main() {
     transport.respond = (uri, _) {
       expect(uri.host, 'artistpicserver.kuwo.cn');
       expect(uri.queryParameters['rid'], '11');
+      expect(uri.queryParameters['pictype'], '1000');
+      expect(uri.queryParameters['size'], '1000');
       return 'http://img1.kwcdn.kuwo.cn/11.jpg\n';
     };
     final result = await kw.songCover('11', scope);

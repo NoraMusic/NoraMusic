@@ -56,17 +56,28 @@ class LibraryPersistence {
 
   LibraryDocument load() => LibraryDocument.fromJson(read(id) ?? {});
 
-  Future<void> write(String key, Map<String, dynamic> value) {
+  Future<void> write(String key, Map<String, dynamic> value) =>
+      _write(key, value, optimistic: true);
+
+  Future<void> writeConfirmed(String key, Map<String, dynamic> value) =>
+      _write(key, value, optimistic: false);
+
+  Future<void> _write(
+    String key,
+    Map<String, dynamic> value, {
+    required bool optimistic,
+  }) {
     if (_disposed) return Future.error(StateError('Library store closed'));
     final snapshot = Map<String, dynamic>.from(
       jsonDecode(jsonEncode(value)) as Map,
     );
-    _documents[key] = snapshot;
+    if (optimistic || store == null) _documents[key] = snapshot;
     if (store == null) return Future.value();
     final operation = _writes.then((_) async {
       if (store != null) {
         await store!.put(bucket, key, {'key': key, 'value': snapshot});
       }
+      if (!optimistic) _documents[key] = snapshot;
     });
     // Keep the actual SQLite operations serialized even if a caller times out.
     _writes = operation.catchError((Object _) {});
@@ -187,7 +198,16 @@ class StoredPlaylist {
   factory StoredPlaylist.fromJson(Map<String, dynamic> json) => StoredPlaylist(
     id: json['id'] as String,
     title: json['title'] as String,
-    tracks: _tracks(json['tracks']),
+    tracks: _tracks(json['tracks'])
+        .map(
+          (track) =>
+              (json['platform'] ??
+                      legacyPlaylistPlatform(json['id'] as String)) ==
+                  'qs'
+              ? track.withImportSource(SourceCode('qs'))
+              : track,
+        )
+        .toList(),
     origins: restorePlaylistOrigins(json),
     platform:
         json['platform'] as String? ??
@@ -217,6 +237,8 @@ class StoredDownload {
     this.rules = const DownloadRules(),
     this.createdAt,
     this.quality,
+    this.resourceTrack,
+    this.resolvedQuality,
     this.metadataStatus = 'idle',
     this.metadataMessage = '',
   });
@@ -228,6 +250,8 @@ class StoredDownload {
   final DownloadRules rules;
   final DateTime? createdAt;
   final String? quality;
+  final Track? resourceTrack;
+  final String? resolvedQuality;
   final String metadataStatus;
   final String metadataMessage;
 
@@ -259,6 +283,12 @@ class StoredDownload {
           ? null
           : DateTime.parse(json['createdAt'] as String),
       quality: _qualityName(json['quality']),
+      resourceTrack: json['resourceTrack'] == null
+          ? null
+          : restoreLibraryTrack(
+              Map<String, dynamic>.from(json['resourceTrack'] as Map),
+            ),
+      resolvedQuality: json['resolvedQuality'] as String?,
       metadataStatus: json['metadataStatus'] as String? ?? 'idle',
       metadataMessage: json['metadataMessage'] as String? ?? '',
     );
@@ -278,6 +308,9 @@ class StoredDownload {
     'rules': rules.toJson(),
     if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
     if (quality != null) 'quality': quality,
+    if (resourceTrack != null)
+      'resourceTrack': storeLibraryTrack(resourceTrack!),
+    if (resolvedQuality != null) 'resolvedQuality': resolvedQuality,
     'metadataStatus': metadataStatus,
     'metadataMessage': metadataMessage,
   };
@@ -293,6 +326,7 @@ List<Track> _tracks(Object? value) => value != null
 Map<String, dynamic> storeLibraryTrack(Track track) => {
   ...SharedTrackSnapshot.fromTrack(track).toJson(),
   'qualityHints': track.qualityHints.map((quality) => quality.name).toList(),
+  if (track.importSource != null) 'importSource': track.importSource!.value,
   if (track.providerPayload case final payload?)
     'providerPayload': {
       'fetchedAt': payload.fetchedAt.toIso8601String(),
@@ -304,6 +338,7 @@ Map<String, dynamic> storeLibraryTrack(Track track) => {
 Track restoreLibraryTrack(Map<String, dynamic> json) {
   final publicFields = Map<String, dynamic>.from(json)
     ..remove('providerPayload')
+    ..remove('importSource')
     ..remove('qualityHints');
   final snapshot = SharedTrackSnapshot.fromJson(publicFields);
   final now = DateTime.now().toUtc();
@@ -360,6 +395,9 @@ Track restoreLibraryTrack(Map<String, dynamic> json) {
     coverUrl: snapshot.coverUrl,
     sourceLabel: snapshot.key.sourceCode.value,
     providerPayload: payload,
+    importSource: json['importSource'] == null
+        ? null
+        : SourceCode(json['importSource'] as String),
     qualityHints: [
       for (final value in json['qualityHints'] as List? ?? [])
         AudioQuality.values.byName(value as String),

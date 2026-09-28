@@ -53,7 +53,8 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val audio = AudioFileIO.read(file)
                 if (call.method == "read") {
                     val tag = audio.tag
-                    val artwork = tag?.firstArtwork?.binaryData?.takeIf { it.size <= 8 * 1024 * 1024 }
+                    val includeArtwork = call.argument<Boolean>("includeArtwork") != false
+                    val artwork = if (includeArtwork) tag?.firstArtwork?.binaryData?.takeIf { it.size <= 8 * 1024 * 1024 } else null
                     fun field(key: FieldKey): String? = runCatching { tag?.getFirst(key) }.getOrNull()
                     val header = audio.audioHeader
                     fun headerValue(block: () -> Any?): String? =
@@ -63,7 +64,7 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                         "title" to field(FieldKey.TITLE),
                         "artist" to field(FieldKey.ARTIST),
                         "album" to field(FieldKey.ALBUM),
-                        "lyrics" to field(FieldKey.LYRICS),
+                        "lyrics" to if (includeArtwork) field(FieldKey.LYRICS) else null,
                         "artwork" to artwork,
                         "format" to headerValue { header.format },
                         "encoding" to headerValue { header.encodingType },

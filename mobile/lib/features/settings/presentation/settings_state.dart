@@ -14,6 +14,9 @@ class AppSettings {
     this.preloadPages = false,
     this.crossfade = false,
     this.autoSourceSwitchEnabled = false,
+    this.skipOnPlaybackFailure = false,
+    this.playbackSettingsError,
+    this.savingPlaybackSettings = false,
     this.defaultPlatform = 'agg',
     this.cacheLimitLabel = '1GB',
     this.autoCache = true,
@@ -42,9 +45,11 @@ class AppSettings {
   /// 切歌交叉淡入淡出。
   final bool crossfade;
 
-  /// 自动换源。doc09 §10 约束:默认 false,仅 /settings/sources 入口可开启,
-  /// 其他页面不得提供开关。
+  /// Playback, downloads and casting share the persisted source policy.
   final bool autoSourceSwitchEnabled;
+  final bool skipOnPlaybackFailure;
+  final String? playbackSettingsError;
+  final bool savingPlaybackSettings;
 
   /// 默认搜索平台,'agg' 表示聚合。
   final String defaultPlatform;
@@ -66,6 +71,9 @@ class AppSettings {
     bool? preloadPages,
     bool? crossfade,
     bool? autoSourceSwitchEnabled,
+    bool? skipOnPlaybackFailure,
+    String? playbackSettingsError,
+    bool? savingPlaybackSettings,
     String? defaultPlatform,
     String? cacheLimitLabel,
     bool? autoCache,
@@ -82,6 +90,10 @@ class AppSettings {
     crossfade: crossfade ?? this.crossfade,
     autoSourceSwitchEnabled:
         autoSourceSwitchEnabled ?? this.autoSourceSwitchEnabled,
+    skipOnPlaybackFailure: skipOnPlaybackFailure ?? this.skipOnPlaybackFailure,
+    playbackSettingsError: playbackSettingsError,
+    savingPlaybackSettings:
+        savingPlaybackSettings ?? this.savingPlaybackSettings,
     defaultPlatform: defaultPlatform ?? this.defaultPlatform,
     cacheLimitLabel: cacheLimitLabel ?? this.cacheLimitLabel,
     autoCache: autoCache ?? this.autoCache,
@@ -93,6 +105,16 @@ class AppSettings {
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() => AppSettings(
+    autoSourceSwitchEnabled:
+        ref
+            .read(libraryPersistenceProvider)
+            .read('playback-settings')?['autoSourceSwitchEnabled'] ==
+        true,
+    skipOnPlaybackFailure:
+        ref
+            .read(libraryPersistenceProvider)
+            .read('playback-settings')?['skipOnPlaybackFailure'] ==
+        true,
     ambientEffects:
         ref
             .read(libraryPersistenceProvider)
@@ -116,10 +138,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     unawaited(
       ref
           .read(libraryPersistenceProvider)
-          .write('theme-effects', {
-            'ambient': v,
-            'frosted': state.frostedGlass,
-          })
+          .write('theme-effects', {'ambient': v, 'frosted': state.frostedGlass})
           .catchError((Object _) {}),
     );
   }
@@ -145,9 +164,46 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPreloadPages(bool v) => state = state.copyWith(preloadPages: v);
   void setCrossfade(bool v) => state = state.copyWith(crossfade: v);
 
-  /// doc09 §10:仅 /settings/sources 入口可调用,默认 false。
-  void setAutoSourceSwitchEnabled(bool v) =>
-      state = state.copyWith(autoSourceSwitchEnabled: v);
+  Future<void> setAutoSourceSwitchEnabled(bool v) =>
+      _savePlaybackSettings(autoSourceSwitchEnabled: v);
+  Future<void> setSkipOnPlaybackFailure(bool v) =>
+      _savePlaybackSettings(skipOnPlaybackFailure: v);
+
+  Future<void> _savePlaybackSettings({
+    bool? autoSourceSwitchEnabled,
+    bool? skipOnPlaybackFailure,
+  }) async {
+    if (state.savingPlaybackSettings) return;
+    final next = state.copyWith(
+      autoSourceSwitchEnabled: autoSourceSwitchEnabled,
+      skipOnPlaybackFailure: skipOnPlaybackFailure,
+    );
+    state = state.copyWith(savingPlaybackSettings: true);
+    try {
+      await ref.read(libraryPersistenceProvider).writeConfirmed(
+        'playback-settings',
+        {
+          'autoSourceSwitchEnabled': next.autoSourceSwitchEnabled,
+          'skipOnPlaybackFailure': next.skipOnPlaybackFailure,
+        },
+      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          autoSourceSwitchEnabled: next.autoSourceSwitchEnabled,
+          skipOnPlaybackFailure: next.skipOnPlaybackFailure,
+          savingPlaybackSettings: false,
+        );
+      }
+    } catch (_) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          savingPlaybackSettings: false,
+          playbackSettingsError: '播放设置保存失败，请重试',
+        );
+      }
+    }
+  }
+
   void setDefaultPlatform(String v) =>
       state = state.copyWith(defaultPlatform: v);
   void setCacheLimitLabel(String v) =>

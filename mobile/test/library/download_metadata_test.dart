@@ -43,6 +43,32 @@ void main() {
   late Track enriched;
   late LyricsDocument lyrics;
   late FileDownloadMetadataService service;
+  final cover = Uint8List.fromList([
+    0x89,
+    0x50,
+    0x4e,
+    0x47,
+    0x0d,
+    0x0a,
+    0x1a,
+    0x0a,
+    0,
+    0,
+    0,
+    13,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0,
+    0,
+    3,
+    0xe8,
+    0,
+    0,
+    3,
+    0xe8,
+  ]);
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('nora-tags-');
@@ -70,7 +96,7 @@ void main() {
     service = FileDownloadMetadataService(
       loadDetails: (_, _) async => enriched,
       loadLyrics: (_, _) async => lyrics,
-      loadCover: (_, _) async => Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]),
+      loadCover: (_, _) async => cover,
       writer: writer,
     );
   });
@@ -92,6 +118,37 @@ void main() {
     expect(writer.lyrics, '[00:01.00]第一句\n');
     expect(await File('${dir.path}/track.lrc').readAsString(), writer.lyrics);
     expect((await audio.readAsBytes()).last, 2);
+  });
+
+  test('cover validation rejects thumbnails before tag writing', () async {
+    expect(hasCoverMinimumDimension(cover, minimum: 800), isTrue);
+    final thumbnail = Uint8List.fromList([
+      0x89,
+      0x50,
+      0x4e,
+      0x47,
+      0x0d,
+      0x0a,
+      0x1a,
+      0x0a,
+      0,
+      0,
+      0,
+      13,
+      0x49,
+      0x48,
+      0x44,
+      0x52,
+      0,
+      0,
+      1,
+      0xf4,
+      0,
+      0,
+      1,
+      0xf4,
+    ]);
+    expect(hasCoverMinimumDimension(thumbnail, minimum: 800), isFalse);
   });
 
   test('word-level preference does not create synthetic lyrics', () async {

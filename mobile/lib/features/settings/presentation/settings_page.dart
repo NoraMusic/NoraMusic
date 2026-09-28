@@ -72,12 +72,23 @@ class SettingsPage extends ConsumerWidget {
                 ),
                 ToggleRow(
                   title: '自动换源',
-                  description: '当前源播放失败时自动尝试其他平台 · 仅在播放失败时生效',
+                  description: '当前平台失败时尝试其他平台',
                   value: settings.autoSourceSwitchEnabled,
+                  enabled: !settings.savingPlaybackSettings,
                   onChanged: (v) => ref
                       .read(settingsProvider.notifier)
                       .setAutoSourceSwitchEnabled(v),
                 ),
+                ToggleRow(
+                  title: '失败继续下一首',
+                  value: settings.skipOnPlaybackFailure,
+                  enabled: !settings.savingPlaybackSettings,
+                  onChanged: ref
+                      .read(settingsProvider.notifier)
+                      .setSkipOnPlaybackFailure,
+                ),
+                if (settings.playbackSettingsError case final message?)
+                  NoticeBar(kind: NoticeBarKind.warn, text: message),
               ],
             ),
           ),

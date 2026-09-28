@@ -20,6 +20,7 @@ import 'package:noramusic/domain/services/lx_runtime_gateway.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
@@ -319,6 +320,28 @@ void main() {
   );
 
   testWidgets(
+    'failure skip is independent below auto switch at compact large text',
+    (tester) async {
+      final container = await boot(tester, width: 360, textScale: 2);
+      final skip = find.widgetWithText(ToggleRow, '失败继续下一首');
+      await reveal(tester, skip);
+      expect(
+        tester.getTopLeft(skip).dy,
+        greaterThan(
+          tester.getTopLeft(find.widgetWithText(ToggleRow, '自动换源')).dy,
+        ),
+      );
+      await tester.tap(
+        find.descendant(of: skip, matching: find.byType(Switch)),
+      );
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).skipOnPlaybackFailure, isTrue);
+      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'switch activates and deactivates; delete requires confirmation',
     (tester) async {
       final record = _record(1);
@@ -408,7 +431,9 @@ void main() {
     expect(find.textContaining('激活中'), findsOneWidget);
     expect(
       tester
-          .widget<NoraPrimaryButton>(find.byKey(const ValueKey('import-source')))
+          .widget<NoraPrimaryButton>(
+            find.byKey(const ValueKey('import-source')),
+          )
           .onPressed,
       isNull,
     );

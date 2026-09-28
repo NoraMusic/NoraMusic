@@ -9,6 +9,7 @@ class FakeDownloadService implements TrackDownloadService {
   DownloadRules? lastRules;
   DateTime? lastCreatedAt;
   AudioQuality? lastQuality;
+  Track? resourceTrack;
   Future<String> Function(Track, ServiceCall, void Function(int, int)) respond =
       (_, _, progress) async {
         progress(100, 100);
@@ -16,24 +17,29 @@ class FakeDownloadService implements TrackDownloadService {
       };
 
   @override
-  Future<String> download(
+  Future<TrackDownloadResult> download(
     Track track,
     ServiceCall call, {
     DownloadRules rules = const DownloadRules(),
     DateTime? createdAt,
     AudioQuality? quality,
     required void Function(int, int) onProgress,
-  }) {
+  }) async {
     calls++;
     lastRules = rules;
     lastCreatedAt = createdAt;
     lastQuality = quality;
-    return respond(track, call, onProgress);
+    return TrackDownloadResult(
+      path: await respond(track, call, onProgress),
+      resourceTrack: resourceTrack ?? track,
+      quality: '320k',
+    );
   }
 }
 
 class FakeMetadataService implements DownloadMetadataService {
   int calls = 0;
+  Track? lastTrack;
   MetadataOutcome outcome = const MetadataOutcome();
   @override
   Future<MetadataOutcome> process(
@@ -43,6 +49,7 @@ class FakeMetadataService implements DownloadMetadataService {
     ServiceCall call,
   ) async {
     calls++;
+    lastTrack = track;
     return outcome;
   }
 }

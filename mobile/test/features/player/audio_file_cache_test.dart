@@ -98,6 +98,33 @@ void main() {
     await file.writeAsBytes(List.filled(bytes.length, 0));
     expect(await cache.acquire(track, AudioQuality.standard), isNull);
   });
+  test(
+    'direct local cache playback rejects corruption and missing records',
+    () async {
+      serve();
+      final source = await download();
+      await source.close();
+      final lease = (await cache.acquire(track, null))!;
+      final file = lease.file;
+      lease.release();
+      final direct = (await cache.acquireFile(file.uri))!;
+      direct.release();
+      await file.writeAsBytes([...bytes.take(bytes.length - 1), 254]);
+      await expectLater(
+        cache.acquireFile(file.uri),
+        throwsA(isA<FileSystemException>()),
+      );
+      await file.writeAsBytes(bytes);
+      final record = (await root.list().toList()).whereType<File>().firstWhere(
+        (file) => file.path.endsWith('.json'),
+      );
+      await record.delete();
+      await expectLater(
+        cache.acquireFile(file.uri),
+        throwsA(isA<FileSystemException>()),
+      );
+    },
+  );
   test('clear defers deletion until playback lease is released', () async {
     serve();
     final source = await download();
@@ -147,7 +174,7 @@ void main() {
         await (await source.request()).stream.expand((v) => v).toList(),
         bytes,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 25));
+      await source.completion;
       expect(cache.lastError, isNotNull);
       expect(await cache.acquire(track, null), isNull);
       await source.close();

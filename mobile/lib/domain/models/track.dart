@@ -39,6 +39,7 @@ final class Track {
     List<AudioQuality> qualityHints = const [],
     this.metadataVersion = 1,
     this.providerPayload,
+    this.importSource,
     required this.createdAt,
     required this.updatedAt,
   }) : title = title.trim(),
@@ -77,8 +78,32 @@ final class Track {
   final List<AudioQuality> qualityHints;
   final int metadataVersion;
   final ProviderPayload? providerPayload;
+  final SourceCode? importSource;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  bool get requiresSourceMatching =>
+      importSource?.value == 'qs' ||
+      key.sourceCode.value == 'qs' ||
+      (key.sourceCode.value == 'import_unavailable' &&
+          key.remoteSongId.startsWith('qs:'));
+
+  Track withImportSource(SourceCode source) => Track(
+    key: key,
+    title: title,
+    artists: artists,
+    album: album,
+    duration: duration,
+    coverUrl: coverUrl,
+    explicit: explicit,
+    sourceLabel: sourceLabel,
+    qualityHints: qualityHints,
+    metadataVersion: metadataVersion,
+    providerPayload: providerPayload,
+    importSource: source,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
 }
 
 bool _isCredential(String key) => RegExp(

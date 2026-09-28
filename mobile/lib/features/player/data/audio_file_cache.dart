@@ -13,6 +13,8 @@ import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
+import 'package:noramusic/features/library/application/audio_file_checksum.dart';
+import 'package:path/path.dart' as p;
 
 typedef AudioFileValidator = Future<void> Function(File, Duration?);
 
@@ -48,27 +50,33 @@ class AudioFileCache {
     final entries = <(File, Map<String, dynamic>)>[];
     await for (final file in root.list(followLinks: false)) {
       if (file is! File || !file.path.endsWith('.json')) continue;
-      try {
-        final data =
-            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-        final name = data['file'] as String;
-        if (!RegExp(r'^[a-f0-9]{64}\.(mp3|flac|m4a|ogg|wav|aac)$')
-                .hasMatch(name) ||
-            data['validator'] != 1 ||
-            data['length'] is! int ||
-            (data['length'] as int) <= 0 ||
-            data['uses'] is! int ||
-            data['accessed'] is! int ||
-            data['checksum'] is! String ||
-            !RegExp(r'^[a-f0-9]{64}$').hasMatch(data['checksum'] as String)) {
-          continue;
-        }
-        entries.add((file, data));
-      } catch (_) {
-        // Interrupted or old records have no trustworthy completion evidence.
-      }
+      final data = await _readRecord(file);
+      if (data != null) entries.add((file, data));
     }
     return entries;
+  }
+
+  Future<Map<String, dynamic>?> _readRecord(File record) async {
+    try {
+      if (await record.length() > 256 * 1024) return null;
+      final data =
+          jsonDecode(await record.readAsString()) as Map<String, dynamic>;
+      final name = data['file'] as String;
+      if (!RegExp(r'^[a-f0-9]{64}\.(mp3|flac|m4a|ogg|wav|aac)$')
+              .hasMatch(name) ||
+          data['validator'] != 1 ||
+          data['length'] is! int ||
+          (data['length'] as int) <= 0 ||
+          data['uses'] is! int ||
+          data['accessed'] is! int ||
+          data['checksum'] is! String ||
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(data['checksum'] as String)) {
+        return null;
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<AudioCacheLease?> acquire(Track track, AudioQuality? preferred) =>
@@ -92,11 +100,8 @@ class AudioFileCache {
           if (_deleteOnRelease.containsKey(file.path)) continue;
           try {
             if (await file.length() != data['length'] ||
-                (await sha256
-                            .bind(file.openRead())
-                            .first
-                            .timeout(const Duration(seconds: 15)))
-                        .toString() !=
+                await audioFileChecksum(file.path)
+                        .timeout(const Duration(seconds: 15)) !=
                     data['checksum']) {
               await record.delete();
               if (_leases.containsKey(file.path)) {
@@ -121,22 +126,20 @@ class AudioFileCache {
   Future<AudioCacheLease?> acquireFile(Uri uri) => _serial(() async {
     if (!uri.isScheme('file')) return null;
     final file = File.fromUri(uri);
-    for (final (record, data) in await _entries()) {
-      if ('${record.parent.path}/${data['file']}' != file.path) continue;
-      if (_deleteOnRelease.containsKey(file.path)) return null;
-      if (await file.length() != data['length'] ||
-          (await sha256
-                      .bind(file.openRead())
-                      .first
-                      .timeout(const Duration(seconds: 15)))
-                  .toString() !=
-              data['checksum']) {
-        return null;
-      }
-      _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
-      return AudioCacheLease(file, () => release(file.path));
+    final root = await directory();
+    if (!p.equals(file.parent.absolute.path, root.absolute.path)) return null;
+    final data = await _readRecord(File(p.setExtension(file.path, '.json')));
+    if (data == null ||
+        data['file'] != p.basename(file.path) ||
+        _deleteOnRelease.containsKey(file.path) ||
+        await file.length() != data['length'] ||
+        await audioFileChecksum(file.path)
+                .timeout(const Duration(seconds: 15)) !=
+            data['checksum']) {
+      throw const FileSystemException('本地缓存已失效或未通过完整校验');
     }
-    return null;
+    _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
+    return AudioCacheLease(file, () => release(file.path));
   });
 
   void release(String path) {
@@ -474,7 +477,7 @@ class CachingAudioSource extends StreamAudioSource {
       _notify();
       // Unknown HTTP length alone cannot prove an entire offline asset.
       if (storeEnabled && length != null) {
-        final checksum = (await sha256.bind(file!.openRead()).first).toString();
+        final checksum = await audioFileChecksum(file!.path);
         final reader = await file!.open();
         late String extension;
         try {

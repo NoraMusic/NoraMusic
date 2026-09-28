@@ -28,7 +28,7 @@ class _DelayedTags implements LocalTagReader {
   final Completer<LocalAudioTags?> first;
 
   @override
-  Future<LocalAudioTags?> read(File file) =>
+  Future<LocalAudioTags?> read(File file, {bool includeArtwork = true}) =>
       file.path.contains('first') ? first.future : Future.value(null);
 }
 

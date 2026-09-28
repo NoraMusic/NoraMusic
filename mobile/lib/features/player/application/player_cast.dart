@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
-import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/data/services/cast_repository.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
-import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/domain/services/source_switch_coordinator.dart';
+import 'package:noramusic/features/sources/application/source_switch_providers.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
 typedef CastTrackResolver = Future<Uri> Function(Track, ServiceCall);
 
@@ -16,29 +17,16 @@ final castTrackResolverProvider = Provider<CastTrackResolver>((ref) {
     final cancellation = CancellationSignal();
     unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
     try {
-      final playable = track.providerPayload != null
-          ? track
-          : await call.wait(
-              ref
-                  .read(musicCatalogRepositoryProvider)
-                  .trackDetails(
-                    track.key,
-                    scope: RequestScope(
-                      requestId: 'cast-${track.key}',
-                      generation: 0,
-                      deadline: DateTime.now().toUtc().add(
-                        const Duration(seconds: 12),
-                      ),
-                      cancellation: cancellation,
-                    ),
-                  ),
-            );
-      call.check();
-      final result = await call.wait(
-        ref.read(trackResolverProvider).resolve(playable),
+      final session = ref
+          .read(sourceSwitchCoordinatorProvider)
+          .session(
+            track,
+            allowSwitch: ref.read(settingsProvider).autoSourceSwitchEnabled,
+            cancellation: cancellation,
+          );
+      return await call.wait(
+        session.run((resource, _) async => Uri.parse(resource.resolvedUrl.url)),
       );
-      call.check();
-      return Uri.parse(result.url);
     } finally {
       cancellation.cancel();
     }
@@ -90,9 +78,12 @@ class PlayerCastNotifier extends Notifier<PlayerCastState> {
     );
   }
 
-  Future<void> _run(Future<String> Function(ServiceCall) action) async {
+  Future<void> _run(
+    Future<String> Function(ServiceCall) action, {
+    Duration timeout = const Duration(seconds: 35),
+  }) async {
     if (state.busy) return;
-    final call = _call = ServiceCall(timeout: const Duration(seconds: 35));
+    final call = _call = ServiceCall(timeout: timeout);
     state = PlayerCastState(
       devices: state.devices,
       busy: true,
@@ -131,22 +122,34 @@ class PlayerCastNotifier extends Notifier<PlayerCastState> {
     return devices.isEmpty ? '未发现设备' : '请选择设备';
   });
 
-  Future<void> play(CastDevice device, Track track) => _run((call) async {
-    final uri = await ref.read(castTrackResolverProvider)(track, call);
-    call.check();
-    if (ref.read(playerProvider).catalogTrack?.key != track.key) {
-      return '歌曲已切换，请重新选择设备';
-    }
-    await _repository.play(device, uri, call, key: track.key.toString());
-    call.check();
-    if (!ref.mounted || ref.read(playerProvider).catalogTrack?.key != track.key) {
-      return '设备已接收原歌曲；手机歌曲已切换，未暂停手机';
-    }
-    // Only silence the phone after the renderer acknowledges playback.
-    await ref.read(playerProvider.notifier).expireSleepTimer();
-    call.check();
-    return '已发送到 ${device.name}';
-  });
+  Future<void> play(CastDevice device, Track track) => _run(
+    (call) async {
+      final uri = await ref.read(castTrackResolverProvider)(track, call);
+      call.check();
+      if (ref.read(playerProvider).catalogTrack?.key != track.key) {
+        return '歌曲已切换，请重新选择设备';
+      }
+      final control = ServiceCall(timeout: const Duration(seconds: 35));
+      unawaited(call.token.whenCancel.then((_) => control.cancel()));
+      try {
+        await _repository.play(device, uri, control, key: track.key.toString());
+      } finally {
+        control.cancel();
+      }
+      call.check();
+      if (!ref.mounted ||
+          ref.read(playerProvider).catalogTrack?.key != track.key) {
+        return '设备已接收原歌曲；手机歌曲已切换，未暂停手机';
+      }
+      // Only silence the phone after the renderer acknowledges playback.
+      await ref.read(playerProvider.notifier).expireSleepTimer();
+      call.check();
+      return '已发送到 ${device.name}';
+    },
+    timeout:
+        SourceSwitchCoordinator.maxResolutionBudget +
+        const Duration(seconds: 35),
+  );
 
   Future<void> pause() => _run((call) async {
     await _repository.pause(call);

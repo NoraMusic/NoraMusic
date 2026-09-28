@@ -10,11 +10,15 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/sources/application/source_switch_providers.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:path/path.dart' as p;
 
 typedef DownloadTrackLoader = Future<Track> Function(Track, RequestScope);
@@ -24,7 +28,7 @@ typedef DownloadUrlResolver = Future<ResolvedTrackUrl> Function(
 });
 
 abstract interface class TrackDownloadService {
-  Future<String> download(
+  Future<TrackDownloadResult> download(
     Track track,
     ServiceCall call, {
     DownloadRules rules = const DownloadRules(),
@@ -34,15 +38,27 @@ abstract interface class TrackDownloadService {
   });
 }
 
+final class TrackDownloadResult {
+  const TrackDownloadResult({
+    required this.path,
+    required this.resourceTrack,
+    required this.quality,
+  });
+  final String path;
+  final Track resourceTrack;
+  final String quality;
+}
+
 final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
   final service = FileTrackDownloadService(
     loadTrack: (track, scope) => ref
         .read(musicCatalogRepositoryProvider)
         .trackDetails(track.key, scope: scope),
-    resolveUrl: (track, {preferred}) => ref
-        .read(trackResolverProvider)
-        .reResolve(track, preferred: preferred),
+    resolveUrl: (track, {preferred}) =>
+        ref.read(trackResolverProvider).reResolve(track, preferred: preferred),
     directory: ref.watch(localAudioDirectoriesProvider).downloads,
+    coordinator: ref.watch(sourceSwitchCoordinatorProvider),
+    allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
   );
   ref.onDispose(service.dispose);
   return service;
@@ -55,6 +71,8 @@ class FileTrackDownloadService implements TrackDownloadService {
     required this.loadTrack,
     required this.resolveUrl,
     required this.directory,
+    this.coordinator,
+    this.allowSwitch,
     Dio? http,
   }) : http =
            http ??
@@ -71,12 +89,14 @@ class FileTrackDownloadService implements TrackDownloadService {
   final DownloadUrlResolver resolveUrl;
   final Future<Directory> Function() directory;
   final Dio http;
+  final SourceSwitchCoordinator? coordinator;
+  final bool Function()? allowSwitch;
   static const maxBytes = 512 * 1024 * 1024;
 
   void dispose() => http.close(force: true);
 
   @override
-  Future<String> download(
+  Future<TrackDownloadResult> download(
     Track track,
     ServiceCall call, {
     DownloadRules rules = const DownloadRules(),
@@ -84,12 +104,86 @@ class FileTrackDownloadService implements TrackDownloadService {
     AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   }) async {
+    final coordinator = this.coordinator;
+    if (coordinator == null) {
+      return _downloadDirect(
+        track,
+        call,
+        rules: rules,
+        createdAt: createdAt,
+        quality: quality,
+        onProgress: onProgress,
+      );
+    }
+    final cancellation = CancellationSignal();
+    unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
+    var remainingTransfer = const Duration(minutes: 5);
+    final session = coordinator.session(
+      track,
+      allowSwitch: allowSwitch?.call() ?? false,
+      cancellation: cancellation,
+      preferred: quality,
+    );
+    try {
+      return await session.run<TrackDownloadResult>(
+        (resource, scope) async {
+          call.check();
+          if (remainingTransfer <= Duration.zero) {
+            throw const ServiceFailure('TIMEOUT');
+          }
+          final transfer = ServiceCall(timeout: remainingTransfer);
+          unawaited(call.token.whenCancel.then((_) => transfer.cancel()));
+          unawaited(
+            scope.cancellation.whenCancelled.then((_) => transfer.cancel()),
+          );
+          final elapsed = Stopwatch()..start();
+          try {
+            return await transfer.wait(
+              _downloadDirect(
+                track,
+                transfer,
+                rules: rules,
+                createdAt: createdAt,
+                quality: quality,
+                onProgress: onProgress,
+                resource: resource,
+              ),
+            );
+          } finally {
+            remainingTransfer -= elapsed.elapsed;
+            transfer.cancel();
+          }
+        },
+        consumeWithinBudget: false,
+        canFallback: (error) =>
+            error is DioException ||
+            error is SocketException ||
+            error is HttpException ||
+            error is FormatException ||
+            error is TimeoutException ||
+            error is SourceException ||
+            error is CatalogException,
+      );
+    } finally {
+      cancellation.cancel();
+    }
+  }
+
+  Future<TrackDownloadResult> _downloadDirect(
+    Track track,
+    ServiceCall call, {
+    required DownloadRules rules,
+    DateTime? createdAt,
+    AudioQuality? quality,
+    required void Function(int received, int total) onProgress,
+    ResolvedTrackResource? resource,
+  }) async {
     final cancellation = CancellationSignal();
     unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
     File? temporary;
     try {
-      var playable = track;
-      if (track.providerPayload == null) {
+      var playable = resource?.resourceTrack ?? track;
+      if (resource == null && track.providerPayload == null) {
         playable = await call.wait(
           loadTrack(
             track,
@@ -101,11 +195,11 @@ class FileTrackDownloadService implements TrackDownloadService {
             ),
           ).timeout(const Duration(seconds: 12)),
         );
-      } else if (rules.namePattern.contains('%a') && track.album == null) {
+      } else if (rules.namePattern.contains('%a') && playable.album == null) {
         try {
           playable = await call.wait(
             loadTrack(
-              track,
+              playable,
               RequestScope(
                 requestId: 'download-details-${track.key}',
                 generation: 0,
@@ -120,14 +214,17 @@ class FileTrackDownloadService implements TrackDownloadService {
           rethrow;
         } catch (_) {
           // Missing filename metadata must not prevent a playable download.
-          playable = track;
+          playable = resource?.resourceTrack ?? track;
         }
       }
-      final resolved = await call.wait(
-        resolveUrl(playable, preferred: quality).timeout(
-          const Duration(seconds: 20),
-        ),
-      );
+      final resolved =
+          resource?.resolvedUrl ??
+          await call.wait<ResolvedTrackUrl>(
+            resolveUrl(
+              playable,
+              preferred: quality,
+            ).timeout(const Duration(seconds: 20)),
+          );
       call.check();
       var uri = Uri.parse(resolved.url);
       Response<ResponseBody>? response;
@@ -181,9 +278,15 @@ class FileTrackDownloadService implements TrackDownloadService {
           }),
         );
         await sink.flush();
-      } finally {
-        await sink.close();
+      } catch (_) {
+        try {
+          await sink.close();
+        } catch (_) {
+          // Preserve the transfer error if the failed stream closed the sink.
+        }
+        rethrow;
       }
+      await sink.close();
       call.check();
       if (received == 0 || (total >= 0 && received != total)) {
         throw const FormatException('Incomplete audio asset');
@@ -218,7 +321,11 @@ class FileTrackDownloadService implements TrackDownloadService {
         try {
           call.check();
           await temporary.rename(target.path);
-          return target.path;
+          return TrackDownloadResult(
+            path: target.path,
+            resourceTrack: playable,
+            quality: resolved.quality,
+          );
         } catch (_) {
           if (await target.exists() && await target.length() == 0) {
             await target.delete();

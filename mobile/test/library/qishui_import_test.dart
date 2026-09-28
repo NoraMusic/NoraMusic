@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+import 'package:noramusic/domain/services/track_matching_service.dart';
 import 'package:noramusic/features/library/application/playlist_reference.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 
@@ -13,6 +14,8 @@ import 'playlist_import_test.dart' show scope, Repository;
 import 'library_persistence_test.dart' show FailingStore;
 
 import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -144,6 +147,18 @@ class _Catalog extends Repository {
       : await searchResult!(request);
 }
 
+class _QueuePlayer extends PlayerNotifier {
+  List<Track> queued = [];
+  Track? start;
+  @override
+  PlayerState build() => const PlayerState();
+  @override
+  Future<void> playCatalogQueue(List<Track> tracks, {Track? startTrack}) async {
+    queued = tracks;
+    start = startTrack;
+  }
+}
+
 void main() {
   late CatalogHttpClient client;
   late QishuiImportService service;
@@ -159,8 +174,6 @@ void main() {
     service = QishuiImportService(
       client: client,
       references: PlaylistReferenceResolver((_) => client),
-      catalog: catalog,
-      verify: (_, _) async => true,
     );
     respond = (o) async => ResponseBody.fromString(
       page(o.uri.queryParameters['cursor'] == '0' ? ['1'] : ['2']),
@@ -169,18 +182,20 @@ void main() {
   });
   tearDown(() => client.close());
 
-  test('reads all cursor pages, matches verified candidates and preserves unavailable tracks', () async {
-    final stages = <String>[];
-    final result = await service.preview(link, scope(), onStage: stages.add);
-    expect(result.key.remoteId, '123');
-    expect(result.playlist.title, '汽水测试歌单');
-    expect(result.tracks.map((t) => t.key.sourceCode.value), [
-      'kw',
-      'import_unavailable',
-    ]);
-    expect(result.tracks.last.title, '歌曲2');
-    expect(stages.last, '正在匹配歌曲 2 / 2');
-  });
+  test(
+    'reads metadata pages without searching or verifying playback',
+    () async {
+      final stages = <String>[];
+      final result = await service.preview(link, scope(), onStage: stages.add);
+      expect(result.key.remoteId, '123');
+      expect(result.playlist.title, '汽水测试歌单');
+      expect(result.tracks.map((t) => t.key.sourceCode.value), ['qs', 'qs']);
+      expect(result.tracks.last.title, '歌曲2');
+      expect(result.tracks.every((t) => t.requiresSourceMatching), isTrue);
+      expect(result.tracks.every((t) => t.providerPayload == null), isTrue);
+      expect(stages.last, '已读取 2 / 2 首');
+    },
+  );
 
   test('official short link redirects to playlist and rejects non-playlist targets', () async {
     respond = (o) async => o.uri.host == 'qishui.douyin.com'
@@ -253,98 +268,137 @@ void main() {
       '123',
     ).tracks.single;
     expect(
-      rankQishuiMatches(original, [
+      rankTrackMatches(original, [
         candidate(title: '歌曲1 DJ Remix'),
         candidate(artist: '其他人'),
         candidate(duration: 230000),
       ]),
       isEmpty,
     );
+    expect(rankTrackMatches(original, [candidate(duration: 205000)]).length, 1);
     expect(
-      rankQishuiMatches(original, [candidate(duration: 205000)]).length,
-      1,
-    );
-    expect(
-      rankQishuiMatches(original, [
+      rankTrackMatches(original, [
         candidate(duration: null),
         candidate(duration: null, id: '10'),
       ]),
       isEmpty,
     );
     expect(
-      rankQishuiMatches(original, [candidate(), candidate(id: '10')]),
+      rankTrackMatches(original, [candidate(), candidate(id: '10')]),
       isEmpty,
     );
   });
 
-  test('failed audio verification preserves original metadata', () async {
-    service = QishuiImportService(
-      client: client,
-      references: PlaylistReferenceResolver((_) => client),
-      catalog: catalog,
-      verify: (_, _) async => false,
-    );
-    expect(
-      (await service.preview(link, scope())).tracks.every(isUnavailableImport),
-      isTrue,
-    );
-  });
+  test(
+    'import remains available when cross-platform search is unavailable',
+    () async {
+      catalog.searchResult = (_) => throw StateError('Search must not run');
+      final result = await PlaylistImportService(
+        catalog,
+        qishui: service,
+      ).preview(link, 'qs', scope());
+      expect(result.tracks.every((t) => t.requiresSourceMatching), isTrue);
+      expect(result.tracks.any(isUnavailableImport), isFalse);
+    },
+  );
 
-  test('cancellation during matching rejects late results instead of marking unavailable', () async {
-    final pending = Completer<CatalogSearchPage>();
-    catalog.searchResult = (_) => pending.future;
+  test('cancellation during page loading rejects late results', () async {
+    final pending = Completer<ResponseBody>();
+    respond = (_) => pending.future;
     final cancel = CancellationSignal();
     final work = service.preview(link, scope(cancel));
     final assertion = expectLater(work, throwsException);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     cancel.cancel();
     await assertion;
+    pending.complete(ResponseBody.fromString(page(['1', '2']), 200));
   });
 
-  test('mixed results restore from storage and reimport updates matches without duplicates', () async {
-    final store = FailingStore()..fail = false;
-    final persistence = LibraryPersistence(store);
-    final container = ProviderContainer(
-      overrides: [libraryPersistenceProvider.overrideWithValue(persistence)],
+  test(
+    'original identities survive storage and reimport without duplicates',
+    () async {
+      final store = FailingStore()..fail = false;
+      final persistence = LibraryPersistence(store);
+      final container = ProviderContainer(
+        overrides: [libraryPersistenceProvider.overrideWithValue(persistence)],
+      );
+      try {
+        final result = await service.preview(link, scope());
+        final library = container.read(libraryProvider.notifier);
+        await library.importPlaylist(
+          ImportedPlaylist(result.key, result.playlist, result.tracks),
+        );
+        final restored = LibraryPersistence(store);
+        await restored.initialize();
+        expect(restored.load().playlists.single.platform, 'qs');
+        expect(
+          restored.load().playlists.single.tracks.first.providerPayload,
+          isNull,
+        );
+        expect(
+          restored.load().playlists.single.tracks.last.requiresSourceMatching,
+          isTrue,
+        );
+        restored.dispose();
+        await library.importPlaylist(
+          ImportedPlaylist(result.key, result.playlist, [
+            result.tracks.first,
+            result.tracks.last,
+          ]),
+        );
+        expect(library.playlists.length, 1);
+        expect(library.playlists.single.tracks.length, 2);
+        expect(
+          library.playlists.single.tracks.every(
+            (t) => t.requiresSourceMatching,
+          ),
+          isTrue,
+        );
+      } finally {
+        container.dispose();
+        persistence.dispose();
+        await store.close();
+      }
+    },
+  );
+
+  test('legacy Qishui playlists keep keys and restore forced matching', () {
+    final legacyKey = SongKey(
+      sourceCode: SourceCode('import_unavailable'),
+      remoteSongId: 'qs:old',
     );
-    try {
-      final result = await service.preview(link, scope());
-      final library = container.read(libraryProvider.notifier);
-      await library.importPlaylist(
-        ImportedPlaylist(result.key, result.playlist, result.tracks),
-      );
-      final restored = LibraryPersistence(store);
-      await restored.initialize();
-      expect(restored.load().playlists.single.platform, 'qs');
-      expect(
-        restored.load().playlists.single.tracks.first.providerPayload,
-        isNotNull,
-      );
-      expect(
-        isUnavailableImport(restored.load().playlists.single.tracks.last),
-        isTrue,
-      );
-      restored.dispose();
-      await library.importPlaylist(
-        ImportedPlaylist(result.key, result.playlist, [
-          result.tracks.first,
-          candidate(title: '歌曲2', id: '10'),
-        ]),
-      );
-      expect(library.playlists.length, 1);
-      expect(library.playlists.single.tracks.any(isUnavailableImport), isFalse);
-    } finally {
-      container.dispose();
-      persistence.dispose();
-      await store.close();
-    }
+    final now = DateTime.now().toUtc();
+    final unavailable = Track(
+      key: legacyKey,
+      title: 'Legacy Song',
+      artists: const [ArtistRef(name: 'Artist')],
+      sourceLabel: '汽水',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final matched = candidate();
+    final restored = StoredPlaylist.fromJson({
+      'id': 'catalog-playlist:qs:123',
+      'title': 'Legacy',
+      'tracks': [storeLibraryTrack(unavailable), storeLibraryTrack(matched)],
+    });
+    expect(restored.tracks.map((t) => t.key), [legacyKey, matched.key]);
+    expect(restored.tracks.every((t) => t.requiresSourceMatching), isTrue);
+    expect(restored.tracks.any(isUnavailableImport), isFalse);
+    final roundTrip = StoredPlaylist.fromJson(restored.toJson());
+    expect(
+      roundTrip.tracks.every((t) => t.importSource?.value == 'qs'),
+      isTrue,
+    );
   });
 
   testWidgets(
-    'Qishui preview saves only on confirmation and unavailable rows cannot play',
+    'Qishui preview saves only on confirmation and pending rows can play',
     (tester) async {
+      final player = _QueuePlayer();
       final container = ProviderContainer(
         overrides: [
+          playerProvider.overrideWith(() => player),
           playlistImportServiceProvider.overrideWithValue(
             PlaylistImportService(catalog, qishui: service),
           ),
@@ -368,7 +422,7 @@ void main() {
       });
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('已验证 1 首可解析，1 首未匹配，保留为不可播放。'), findsOneWidget);
+      expect(find.text('已读取 2 首歌曲'), findsOneWidget);
       expect(container.read(libraryProvider.notifier).playlists, isEmpty);
       await tester.scrollUntilVisible(
         find.text('确认导入'),
@@ -391,10 +445,7 @@ void main() {
       final document = LibraryDocument.fromJson(
         container.read(libraryPersistenceProvider).read(LibraryPersistence.id)!,
       );
-      expect(
-        document.playlists.single.tracks.last.key.sourceCode.value,
-        'import_unavailable',
-      );
+      expect(document.playlists.single.tracks.last.key.sourceCode.value, 'qs');
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -405,11 +456,21 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('未匹配，暂不可播放'), findsOneWidget);
+      expect(find.textContaining('未匹配，暂不可播放'), findsNothing);
       final row = tester.widget<TrackRow>(
         find.byWidgetPredicate((w) => w is TrackRow && w.title == '歌曲2'),
       );
-      expect(row.onTap, isNull);
+      expect(row.onTap, isNotNull);
+      row.onTap!();
+      expect(player.queued.map((track) => track.title), ['歌曲1', '歌曲2']);
+      expect(player.start!.title, '歌曲2');
+      tester
+          .widget<NoraPrimaryButton>(
+            find.widgetWithText(NoraPrimaryButton, '播放全部'),
+          )
+          .onPressed!();
+      expect(player.queued, hasLength(2));
+      expect(player.start, isNull);
     },
   );
 }

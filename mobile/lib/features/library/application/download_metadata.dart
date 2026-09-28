@@ -85,11 +85,15 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
     loadLyrics: (track, scope) => catalog.lyrics(track, scope: scope),
     loadCover: (track, scope) async {
       final resource = await catalog.cover(track, scope: scope);
-      final uri = resource?.uri ?? track.coverUrl;
+      // The inline track URL is commonly a list thumbnail. Downloads must
+      // only embed the platform's dedicated cover resource.
+      final uri = resource?.uri;
       if (uri == null) return null;
       final identity = CacheIdentity(
         platform: track.key.sourceCode.value,
-        adapterVersion: '1',
+        // Bump this when the minimum embedded cover quality changes so an
+        // older thumbnail is never reused from the image cache.
+        adapterVersion: '2',
         resourceType: 'coverImage',
         parameters: {'url': uri.toString()},
         varyFingerprint: CatalogNetworkImage.userAgent,
@@ -138,7 +142,8 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
           bytes[1] == 0x50 &&
           bytes[2] == 0x4e &&
           bytes[3] == 0x47;
-      return bytes.length <= 5 * 1024 * 1024 && (jpeg || png) ? bytes : null;
+      if (bytes.length > 5 * 1024 * 1024 || (!jpeg && !png)) return null;
+      return hasCoverMinimumDimension(bytes, minimum: 800) ? bytes : null;
     },
     writer: const AndroidDownloadTagWriter(),
   );
@@ -343,3 +348,61 @@ String encodeLrc(LyricsDocument lyrics) {
 
   return '${lyrics.lines.map((line) => '${stamp(line.start)}${line.text}').join('\n')}\n';
 }
+
+bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
+  final dimensions = _coverDimensions(bytes);
+  return dimensions != null &&
+      dimensions.$1 >= minimum &&
+      dimensions.$2 >= minimum;
+}
+
+(int, int)? _coverDimensions(Uint8List bytes) {
+  if (bytes.length >= 24 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4e &&
+      bytes[3] == 0x47 &&
+      bytes[12] == 0x49 &&
+      bytes[13] == 0x48 &&
+      bytes[14] == 0x44 &&
+      bytes[15] == 0x52) {
+    final width = _u32(bytes, 16);
+    final height = _u32(bytes, 20);
+    return width > 0 && height > 0 ? (width, height) : null;
+  }
+  if (bytes.length < 4 || bytes[0] != 0xff || bytes[1] != 0xd8) return null;
+  var offset = 2;
+  while (offset + 9 < bytes.length) {
+    if (bytes[offset] != 0xff) {
+      offset++;
+      continue;
+    }
+    while (offset < bytes.length && bytes[offset] == 0xff) {
+      offset++;
+    }
+    if (offset >= bytes.length) return null;
+    final marker = bytes[offset++];
+    if (marker == 0xd9 || marker == 0xda) return null;
+    if (offset + 1 >= bytes.length) return null;
+    final length = (bytes[offset] << 8) | bytes[offset + 1];
+    if (length < 2 || offset + length > bytes.length) return null;
+    final isFrame =
+        marker >= 0xc0 && marker <= 0xc3 ||
+        marker >= 0xc5 && marker <= 0xc7 ||
+        marker >= 0xc9 && marker <= 0xcb ||
+        marker >= 0xcd && marker <= 0xcf;
+    if (isFrame && length >= 7) {
+      final height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+      final width = (bytes[offset + 5] << 8) | bytes[offset + 6];
+      return width > 0 && height > 0 ? (width, height) : null;
+    }
+    offset += length;
+  }
+  return null;
+}
+
+int _u32(Uint8List bytes, int offset) =>
+    (bytes[offset] << 24) |
+    (bytes[offset + 1] << 16) |
+    (bytes[offset + 2] << 8) |
+    bytes[offset + 3];

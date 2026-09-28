@@ -73,6 +73,13 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.refresh,
   ),
   SettingsSearchItem(
+    title: '失败继续下一首',
+    group: '播放',
+    route: '/settings/sources',
+    keywords: '失败 跳过 下一首 自动播放',
+    icon: Icons.skip_next,
+  ),
+  SettingsSearchItem(
     title: '存储与缓存',
     group: '下载与存储',
     route: '/settings/storage',

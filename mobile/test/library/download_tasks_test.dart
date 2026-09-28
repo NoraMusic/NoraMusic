@@ -11,6 +11,7 @@ import 'package:noramusic/features/library/presentation/library_page.dart';
 
 import '../support/catalog_test_doubles.dart';
 import '../support/download_test_service.dart';
+import '../support/source_switch_test_support.dart';
 
 Future<void> waitFor(bool Function() ready) async {
   for (var i = 0; i < 100 && !ready(); i++) {
@@ -20,6 +21,42 @@ Future<void> waitFor(bool Function() ready) async {
 }
 
 void main() {
+  test(
+    'download retains original identity and persists the actual tag source',
+    () async {
+      final original = matchingTrack('qs');
+      final resource = matchingTrack('kg');
+      final persistence = LibraryPersistence();
+      final metadata = FakeMetadataService();
+      final container = ProviderContainer(
+        overrides: [
+          libraryPersistenceProvider.overrideWithValue(persistence),
+          trackDownloadServiceProvider.overrideWithValue(
+            FakeDownloadService()..resourceTrack = resource,
+          ),
+          downloadMetadataServiceProvider.overrideWithValue(metadata),
+        ],
+      );
+      try {
+        final library = container.read(libraryProvider.notifier);
+        library.createDownloadTask(original);
+        await waitFor(
+          () => library.downloads.single.metadataStatus == 'complete',
+        );
+        expect(library.downloads.single.track.key, original.key);
+        expect(metadata.lastTrack!.key, resource.key);
+        await persistence.flush();
+        final restored = persistence.load().downloads.single;
+        expect(restored.track.key, original.key);
+        expect(restored.resourceTrack!.key, resource.key);
+        expect(restored.resolvedQuality, '320k');
+      } finally {
+        container.dispose();
+        persistence.dispose();
+      }
+    },
+  );
+
   test(
     'download failure is visible and retry reaches completed state',
     () async {

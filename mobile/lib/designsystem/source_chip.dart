@@ -63,6 +63,7 @@ class SourceChip extends StatelessWidget {
       'tx' => 'QQ',
       'wy' => '网易',
       'mg' => '咪咕',
+      'qs' => '汽水',
       _ => code,
     };
   }
@@ -94,11 +95,7 @@ class SourceChip extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(
-              Icons.keyboard_arrow_down,
-              size: 9,
-              color: ext.textSecondary,
-            ),
+            Icon(Icons.keyboard_arrow_down, size: 9, color: ext.textSecondary),
           ],
         ),
       ),

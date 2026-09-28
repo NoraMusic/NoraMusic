@@ -31,6 +31,7 @@ import 'package:noramusic/features/catalog/presentation/catalog_track_actions.da
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
+import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/library/presentation/download_rules_panel.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -95,6 +96,8 @@ final class DownloadTask {
     this.rules = const DownloadRules(),
     this.createdAt,
     this.quality,
+    this.resourceTrack,
+    this.resolvedQuality,
     this.metadataStatus = 'idle',
     this.metadataMessage = '',
   });
@@ -107,6 +110,8 @@ final class DownloadTask {
   final DownloadRules rules;
   final DateTime? createdAt;
   final AudioQuality? quality;
+  final Track? resourceTrack;
+  final String? resolvedQuality;
   final String metadataStatus;
   final String metadataMessage;
 
@@ -116,6 +121,8 @@ final class DownloadTask {
     String? path,
     String? metadataStatus,
     String? metadataMessage,
+    Track? resourceTrack,
+    String? resolvedQuality,
   }) => DownloadTask(
     id: id,
     track: track,
@@ -125,6 +132,8 @@ final class DownloadTask {
     rules: rules,
     createdAt: createdAt,
     quality: quality,
+    resourceTrack: resourceTrack ?? this.resourceTrack,
+    resolvedQuality: resolvedQuality ?? this.resolvedQuality,
     metadataStatus: metadataStatus ?? this.metadataStatus,
     metadataMessage: metadataMessage ?? this.metadataMessage,
   );
@@ -284,6 +293,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
             quality: item.quality == null
                 ? null
                 : AudioQuality.values.byName(item.quality!),
+            resourceTrack: item.resourceTrack,
+            resolvedQuality: item.resolvedQuality,
             metadataStatus: item.metadataStatus == 'writing'
                 ? 'pending'
                 : item.metadataStatus,
@@ -321,6 +332,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           path: item.path,
           rules: item.rules,
           createdAt: item.createdAt,
+          quality: item.quality?.name,
+          resourceTrack: item.resourceTrack,
+          resolvedQuality: item.resolvedQuality,
           metadataStatus: item.metadataStatus,
           metadataMessage: item.metadataMessage,
         ),
@@ -515,7 +529,11 @@ class LibraryNotifier extends Notifier<PageState<void>> {
 
   Future<void> _runDownload(DownloadTask task) async {
     if (_downloadCalls.containsKey(task.id)) return;
-    final call = ServiceCall(timeout: const Duration(minutes: 5));
+    final call = ServiceCall(
+      timeout:
+          SourceSwitchCoordinator.maxResolutionBudget +
+          const Duration(minutes: 5),
+    );
     _downloadCalls[task.id] = call;
     bool active() => ref.mounted && identical(_downloadCalls[task.id], call);
     _updateDownload(
@@ -523,7 +541,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       task.copyWith(status: DownloadTaskStatus.resolving, message: '正在解析音源'),
     );
     try {
-      final path = await call.wait(
+      final result = await call.wait(
         ref
             .read(trackDownloadServiceProvider)
             .download(
@@ -547,6 +565,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               },
             ),
       );
+      final path = result.path;
       if (!active()) {
         await File(path).delete().catchError((Object _) => File(path));
         return;
@@ -555,6 +574,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         status: DownloadTaskStatus.completed,
         message: '下载完成',
         path: path,
+        resourceTrack: result.resourceTrack,
+        resolvedQuality: result.quality,
         metadataStatus: task.rules.needsMetadata ? 'pending' : 'complete',
         metadataMessage: task.rules.needsMetadata ? '标签待处理' : '',
       );
@@ -626,7 +647,12 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       final outcome = await call.wait(
         ref
             .read(downloadMetadataServiceProvider)
-            .process(task.track, task.path!, task.rules, call),
+            .process(
+              task.resourceTrack ?? task.track,
+              task.path!,
+              task.rules,
+              call,
+            ),
       );
       if (!active()) return;
       _updateDownload(
@@ -698,6 +724,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         _downloads[index].metadataMessage != next.metadataMessage ||
         _downloads[index].path != next.path;
     _downloads[index] = next;
+    if (statusChanged && next.status == DownloadTaskStatus.completed) {
+      ref.read(localMusicRepositoryProvider).invalidate();
+    }
     state = PageContent<void>(null);
     if (statusChanged) _persist();
   }
@@ -750,11 +779,7 @@ class LibraryPage extends ConsumerWidget {
                     ),
                   ],
                 ),
-                child: const Icon(
-                  Icons.add,
-                  color: Colors.white,
-                  size: 22,
-                ),
+                child: const Icon(Icons.add, color: Colors.white, size: 22),
               ),
             ),
           ),
@@ -821,13 +846,10 @@ class LibraryPage extends ConsumerWidget {
               Expanded(
                 child: AnimatedGridItem(
                   index: 3,
-                  child: _GlassTile(
-                    '导入歌单',
-                    '平台导入',
-                    Icons.upload,
-                    const [Color(0xFFA855F7), Color(0xFFEC4899)],
-                    () => context.push('/library/playlists/import'),
-                  ),
+                  child: _GlassTile('导入歌单', '平台导入', Icons.upload, const [
+                    Color(0xFFA855F7),
+                    Color(0xFFEC4899),
+                  ], () => context.push('/library/playlists/import')),
                 ),
               ),
             ],
@@ -870,11 +892,8 @@ class LibraryPage extends ConsumerWidget {
                       onTap: () => context.push(
                         '/library/playlists/${Uri.encodeComponent(playlists[index].id)}',
                       ),
-                      onMore: () => _showPlaylistActions(
-                        context,
-                        ref,
-                        playlists[index],
-                      ),
+                      onMore: () =>
+                          _showPlaylistActions(context, ref, playlists[index]),
                     ),
                   ),
               ],
@@ -904,14 +923,16 @@ class LibraryPage extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text('${playlist.tracks.length} 首 · ${playlist.originLabel}'),
+            subtitle: Text(
+              '${playlist.tracks.length} 首 · ${playlist.originLabel}',
+            ),
           ),
           const Divider(height: 1),
           ListTile(
             leading: Icon(Icons.queue_music, color: ext.textPrimary),
             title: const Text('查看歌单'),
             onTap: () {
-              Navigator.pop(context);
+              Navigator.of(context, rootNavigator: true).pop();
               context.push(
                 '/library/playlists/${Uri.encodeComponent(playlist.id)}',
               );
@@ -921,7 +942,7 @@ class LibraryPage extends ConsumerWidget {
             leading: Icon(Icons.delete_outline, color: ext.error),
             title: Text('删除歌单', style: TextStyle(color: ext.error)),
             onTap: () async {
-              Navigator.pop(context);
+              Navigator.of(context, rootNavigator: true).pop();
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
@@ -1005,9 +1026,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     final parts = <String>['已加入 ${result.created} 首下载任务'];
     if (result.skipped > 0) parts.add('${result.skipped} 首已在下载或已完成');
     if (mockSkipped > 0) parts.add('$mockSkipped 首演示曲目不支持下载');
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(parts.join('，'))));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(parts.join('，'))));
   }
 
   @override
@@ -1172,10 +1192,7 @@ class _MockFavoriteActions extends ConsumerWidget {
                       track.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: ext.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
                     ),
                   ],
                 ),
@@ -1404,7 +1421,8 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
       final preview = await ref
           .read(playlistImportServiceProvider)
           .preview(
-            _source == 'kg' && _kugouCode &&
+            _source == 'kg' &&
+                    _kugouCode &&
                     RegExp(r'^\d+$').hasMatch(_controller.text.trim())
                 ? '酷狗码：${_controller.text.trim()}'
                 : _controller.text,
@@ -1412,7 +1430,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             RequestScope(
               requestId: 'playlist-import',
               generation: 0,
-              deadline: DateTime.now().toUtc().add(Duration(minutes: _source == 'qs' ? 10 : 2)),
+              deadline: DateTime.now().toUtc().add(const Duration(minutes: 2)),
               cancellation: cancel,
             ),
             onStage: (message) {
@@ -1569,7 +1587,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                   child: FilledButton(
                     onPressed: _saving ? null : _paste,
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       minimumSize: Size.zero,
                       backgroundColor: ext.accent,
                       foregroundColor: Colors.white,
@@ -1594,10 +1615,12 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               title: const Text('输入的是酷狗分享码'),
               subtitle: const Text('数字歌单 ID 请关闭此项；分享码可在酷狗歌单分享中复制'),
               value: _kugouCode,
-              onChanged: _saving ? null : (value) => setState(() {
-                _reset();
-                _kugouCode = value;
-              }),
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                      _reset();
+                      _kugouCode = value;
+                    }),
             ),
           // 格式说明
           _FormatPanel(source: _source),
@@ -1651,10 +1674,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             if (preview.key.source.value == 'qs')
               Padding(
                 padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  '已验证 ${preview.tracks.where((t) => !isUnavailableImport(t)).length} 首可解析，'
-                  '${preview.tracks.where(isUnavailableImport).length} 首未匹配，保留为不可播放。',
-                ),
+                child: Text('已读取 ${preview.tracks.length} 首歌曲'),
               ),
             const SizedBox(height: 24),
             Container(
@@ -1677,7 +1697,11 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                           ),
                           borderRadius: NoraRadii.small,
                         ),
-                        child: Icon(Icons.playlist_play, color: Colors.white, size: 20),
+                        child: Icon(
+                          Icons.playlist_play,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1796,10 +1820,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                         const SizedBox(height: 4),
                         Text(
                           _message!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: ext.error,
-                          ),
+                          style: TextStyle(fontSize: 13, color: ext.error),
                         ),
                       ],
                     ),
@@ -1825,10 +1846,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 Expanded(
                   child: Text(
                     '仅用于读取公开歌单信息，不保存你的账号密码',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: ext.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
                   ),
                 ),
               ],
@@ -1899,7 +1917,9 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      if (mounted) unawaited(ref.read(localMusicProvider.notifier).refresh());
+      if (mounted) {
+        unawaited(ref.read(localMusicProvider.notifier).ensureLoaded());
+      }
     });
   }
 
@@ -1912,110 +1932,108 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
         if (task.status == DownloadTaskStatus.completed && task.path != null)
           task.path!: task.track,
     };
-    final playingKey = ref.watch(playerProvider).catalogTrack?.key;
+    final playingKey = ref.watch(
+      playerProvider.select((state) => state.catalogTrack?.key),
+    );
+    final query = _query.toLowerCase();
     final files = local.files.where((file) {
       final track = file.withDownloadMetadata(completedDownloads[file.path]);
-      return track.title.toLowerCase().contains(_query.toLowerCase()) ||
+      return track.title.toLowerCase().contains(query) ||
           track.artists.any(
-            (artist) =>
-                artist.name.toLowerCase().contains(_query.toLowerCase()),
+            (artist) => artist.name.toLowerCase().contains(query),
           );
     }).toList();
     return LibraryScaffold(
       title: '本地音乐',
-      child: ListView(
+      child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
-        children: [
-          _ScanPanel(
-            local: local,
-            onScan: () => ref.read(localMusicProvider.notifier).refresh(),
-            onCancel: () => ref.read(localMusicProvider.notifier).cancel(),
-          ),
-          if (local.files.any((file) => file.origin == LocalAudioOrigin.cache && !file.verified))
-            const Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: _Notice(text: '部分旧缓存未通过完整校验，暂不能离线播放；完整缓存和下载可正常播放。'),
-            ),
-          const SizedBox(height: 14),
-          TextField(
-            onChanged: (value) => setState(() => _query = value.trim()),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: '搜索本地歌曲',
-            ),
-          ),
-          if (local.error != null) ...[
-            const SizedBox(height: 16),
-            _Notice(text: local.error!),
-          ],
-          if (local.scanning && local.files.isEmpty) ...[
-            const SizedBox(height: 30),
-            const Center(child: CircularProgressIndicator()),
-          ],
-          if (local.scanned && files.isEmpty) ...[
-            const SizedBox(height: 20),
-            _InlineEmpty(
-              icon: Icons.library_music_outlined,
-              title: _query.isEmpty ? '没有本地歌曲' : '没有匹配的歌曲',
-              description: _query.isEmpty
-                  ? '下载目录和音频缓存目录中暂无可读取的歌曲。'
-                  : '试试其他关键词。',
-            ),
-          ],
-          for (final file in files)
-            _LocalTrackRow(
+        itemCount: files.length + 1,
+        itemBuilder: (context, index) {
+          if (index > 0) {
+            final file = files[index - 1];
+            return _LocalTrackRow(
               key: ValueKey('local-${file.track.key}'),
+              file: file,
               track: file.withDownloadMetadata(completedDownloads[file.path]),
-              tags: file.tags,
-              origin: file.origin,
-              verified: file.verified,
               isPlaying: playingKey == file.track.key,
-              onTap: file.origin == LocalAudioOrigin.download || file.verified
-                  ? (track) => ref
-                        .read(playerProvider.notifier)
-                        .playCatalogTrack(track)
-                  : null,
-            ),
-        ],
+              onTap: (track) =>
+                  ref.read(playerProvider.notifier).playCatalogTrack(track),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ScanPanel(
+                local: local,
+                onScan: () => ref.read(localMusicProvider.notifier).refresh(),
+                onCancel: () => ref.read(localMusicProvider.notifier).cancel(),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                onChanged: (value) => setState(() => _query = value.trim()),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: '搜索本地歌曲',
+                ),
+              ),
+              if (local.error != null) ...[
+                const SizedBox(height: 16),
+                _Notice(text: local.error!),
+              ],
+              if (local.scanning && local.files.isEmpty) ...[
+                const SizedBox(height: 30),
+                const Center(child: CircularProgressIndicator()),
+              ],
+              if (local.scanned && files.isEmpty) ...[
+                const SizedBox(height: 20),
+                _InlineEmpty(
+                  icon: Icons.library_music_outlined,
+                  title: _query.isEmpty ? '没有本地歌曲' : '没有匹配的歌曲',
+                  description: _query.isEmpty ? '下载目录中暂无可读取的歌曲。' : '试试其他关键词。',
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class _LocalTrackRow extends StatelessWidget {
+class _LocalTrackRow extends ConsumerWidget {
   const _LocalTrackRow({
     super.key,
     required this.track,
-    required this.tags,
-    required this.origin,
-    this.verified = false,
+    required this.file,
     required this.isPlaying,
     required this.onTap,
   });
 
   final Track track;
-  final LocalAudioTags? tags;
-  final LocalAudioOrigin origin;
-  final bool verified;
+  final LocalAudioFile file;
   final bool isPlaying;
   final ValueChanged<Track>? onTap;
 
   @override
-  Widget build(BuildContext context) => TrackRow(
-    title: track.title,
-    artist:
-        track.artists.length == 1 && track.artists.first == ArtistRef.unknown
-        ? '未知艺人'
-        : track.artists.map((artist) => artist.name).join(' / '),
-    source: origin == LocalAudioOrigin.download ? '下载' : verified ? '播放缓存' : '未验证缓存',
-    cover: tags?.artwork != null
-        ? MemoryImage(tags!.artwork!)
-        : track.coverUrl == null
-        ? null
-        : NetworkImage(track.coverUrl.toString()),
-    isPlaying: isPlaying,
-    onTap: onTap == null ? null : () => onTap!(track),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tags =
+        ref.watch(localAudioTagsProvider(file)).asData?.value ?? file.tags;
+    return TrackRow(
+      title: track.title,
+      artist:
+          track.artists.length == 1 && track.artists.first == ArtistRef.unknown
+          ? '未知艺人'
+          : track.artists.map((artist) => artist.name).join(' / '),
+      source: '下载',
+      cover: tags?.artwork != null
+          ? MemoryImage(tags!.artwork!)
+          : track.coverUrl == null
+          ? null
+          : NetworkImage(track.coverUrl.toString()),
+      isPlaying: isPlaying,
+      onTap: onTap == null ? null : () => onTap!(track),
+    );
+  }
 }
 
 class RecentPage extends ConsumerStatefulWidget {
@@ -2224,11 +2242,7 @@ class DownloadsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (running.isEmpty)
-            _buildEmptyState(
-              context,
-              Icons.download_outlined,
-              '暂无进行中的任务',
-            )
+            _buildEmptyState(context, Icons.download_outlined, '暂无进行中的任务')
           else
             ...running.map(
               (task) => _DownloadTaskCard(
@@ -2253,11 +2267,7 @@ class DownloadsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (failed.isEmpty)
-            _buildEmptyState(
-              context,
-              Icons.check_circle_outline,
-              '暂无失败任务',
-            )
+            _buildEmptyState(context, Icons.check_circle_outline, '暂无失败任务')
           else
             ...failed.map(
               (task) => _DownloadTaskCard(
@@ -2304,16 +2314,14 @@ class DownloadsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           if (completed.isEmpty)
-            _buildEmptyState(
-              context,
-              Icons.download_done,
-              '暂无已完成下载',
-            )
+            _buildEmptyState(context, Icons.download_done, '暂无已完成下载')
           else
             ...completed.map(
               (task) => _DownloadTaskCard(
                 track: task.track,
-                message: task.metadataStatus == 'idle' || task.metadataMessage.isEmpty
+                message:
+                    task.metadataStatus == 'idle' ||
+                        task.metadataMessage.isEmpty
                     ? task.message
                     : '${task.message} · ${task.metadataMessage}',
                 status: task.status,
@@ -2335,9 +2343,7 @@ class DownloadsPage extends ConsumerWidget {
               '暂无用户下载任务',
             ),
 
-          const _Notice(
-            text: '播放缓存不会出现在下载列表。只有用户明确点击下载才会创建任务。',
-          ),
+          const _Notice(text: '播放缓存不会出现在下载列表。只有用户明确点击下载才会创建任务。'),
 
           // 播放缓存说明
           Container(
@@ -2439,29 +2445,15 @@ class DownloadsPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(
-    BuildContext context,
-    IconData icon,
-    String text,
-  ) {
+  Widget _buildEmptyState(BuildContext context, IconData icon, String text) {
     final ext = NoraThemeExtension.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
         children: [
-          Icon(
-            icon,
-            size: 40,
-            color: ext.textSecondary.withValues(alpha: 0.3),
-          ),
+          Icon(icon, size: 40, color: ext.textSecondary.withValues(alpha: 0.3)),
           const SizedBox(height: 12),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 13,
-              color: ext.textSecondary,
-            ),
-          ),
+          Text(text, style: TextStyle(fontSize: 13, color: ext.textSecondary)),
         ],
       ),
     );
@@ -2508,15 +2500,14 @@ class _LibraryPlaylistDetailPageState
   });
 
   void _downloadSelected(List<Track> tracks) {
-    // 未匹配的导入歌曲没有可解析的资源，不入队。
+    // 汽水元数据可按需匹配，只有其他明确不可用的导入条目被排除。
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
         .where((track) => !isUnavailableImport(track))
         .toList(growable: false);
     if (chosen.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('未匹配歌曲暂不可下载')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('未匹配歌曲暂不可下载')));
       return;
     }
     final result = ref
@@ -2559,9 +2550,8 @@ class _LibraryPlaylistDetailPageState
         .read(libraryProvider.notifier)
         .removeTracks(playlist.id, _selected);
     _cancelSelect();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('已移除 $removed 首歌曲')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已移除 $removed 首歌曲')));
   }
 
   @override
@@ -2625,7 +2615,13 @@ class _LibraryPlaylistDetailPageState
               label: '播放全部',
               icon: Icons.play_arrow,
               fullWidth: true,
-              onPressed: null,
+              onPressed: tracks.isEmpty
+                  ? null
+                  : () => ref
+                        .read(playerProvider.notifier)
+                        .playCatalogQueue(
+                          tracks.where((t) => !isUnavailableImport(t)).toList(),
+                        ),
             ),
             const SizedBox(height: 14),
             // 多选操作栏：长按歌曲后出现在「播放全部」下方
@@ -2649,10 +2645,14 @@ class _LibraryPlaylistDetailPageState
                 TrackRow(
                   key: ValueKey('playlist-${playlist.id}-${track.key}'),
                   title: track.title,
-                  artist: '${track.artists.map((artist) => artist.name).join(' / ')}'
+                  artist:
+                      '${track.artists.map((artist) => artist.name).join(' / ')}'
                       '${isUnavailableImport(track) ? ' · 未匹配，暂不可播放' : ''}',
-                  album: isUnavailableImport(track) ? '未匹配 · 暂不可播放' : track.album?.title,
-                  source: isUnavailableImport(track) ? 'qs' : track.key.sourceCode.value,
+                  album: isUnavailableImport(track)
+                      ? '未匹配 · 暂不可播放'
+                      : track.album?.title,
+                  source:
+                      track.importSource?.value ?? track.key.sourceCode.value,
                   cover: track.coverUrl == null
                       ? null
                       : NetworkImage(track.coverUrl.toString()),
@@ -2660,8 +2660,16 @@ class _LibraryPlaylistDetailPageState
                   selected: _selected.contains(track.key.toString()),
                   onLongPress: () => _enterSelect(track.key.toString()),
                   onSelectToggle: () => _toggleSelect(track.key.toString()),
-                  onTap: isUnavailableImport(track) ? null : () =>
-                      ref.read(playerProvider.notifier).playCatalogTrack(track),
+                  onTap: isUnavailableImport(track)
+                      ? null
+                      : () => ref
+                            .read(playerProvider.notifier)
+                            .playCatalogQueue(
+                              tracks
+                                  .where((t) => !isUnavailableImport(t))
+                                  .toList(),
+                              startTrack: track,
+                            ),
                 ),
           ],
         ],
@@ -2832,7 +2840,8 @@ class _GlassEntry extends StatefulWidget {
   State<_GlassEntry> createState() => _GlassEntryState();
 }
 
-class _GlassEntryState extends State<_GlassEntry> with SingleTickerProviderStateMixin {
+class _GlassEntryState extends State<_GlassEntry>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
@@ -2843,9 +2852,10 @@ class _GlassEntryState extends State<_GlassEntry> with SingleTickerProviderState
       vsync: this,
       duration: const Duration(milliseconds: 150),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.98,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -2918,11 +2928,7 @@ class _GlassEntryState extends State<_GlassEntry> with SingleTickerProviderState
                             ),
                           ],
                         ),
-                        child: Icon(
-                          widget.icon,
-                          color: Colors.white,
-                          size: 28,
-                        ),
+                        child: Icon(widget.icon, color: Colors.white, size: 28),
                       ),
                       const SizedBox(width: 16),
                       // 文字信息
@@ -2987,7 +2993,8 @@ class _GlassTile extends StatefulWidget {
   State<_GlassTile> createState() => _GlassTileState();
 }
 
-class _GlassTileState extends State<_GlassTile> with SingleTickerProviderStateMixin {
+class _GlassTileState extends State<_GlassTile>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
@@ -2998,9 +3005,10 @@ class _GlassTileState extends State<_GlassTile> with SingleTickerProviderStateMi
       vsync: this,
       duration: const Duration(milliseconds: 150),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.96,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -3061,11 +3069,7 @@ class _GlassTileState extends State<_GlassTile> with SingleTickerProviderStateMi
                         ),
                       ],
                     ),
-                    child: Icon(
-                      widget.icon,
-                      color: Colors.white,
-                      size: 23,
-                    ),
+                    child: Icon(widget.icon, color: Colors.white, size: 23),
                   ),
                   const SizedBox(width: 11),
                   Expanded(
@@ -3391,7 +3395,7 @@ class _ScanPanel extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          '自动读取应用下载与音频缓存目录，不需要选择目录。缓存文件可能随清理消失。',
+          '自动读取应用下载目录，不需要选择目录。播放缓存不会出现在本地音乐中。',
           style: TextStyle(
             fontSize: 12,
             color: NoraThemeExtension.of(context).textSecondary,
@@ -3446,7 +3450,11 @@ class _DownloadToolbar extends StatelessWidget {
                   color: ext.accent.withValues(alpha: 0.1),
                   borderRadius: NoraRadii.small,
                 ),
-                child: Icon(Icons.settings_outlined, size: 18, color: ext.accent),
+                child: Icon(
+                  Icons.settings_outlined,
+                  size: 18,
+                  color: ext.accent,
+                ),
               ),
               const SizedBox(width: 12),
               Text(
@@ -3470,11 +3478,16 @@ class _DownloadToolbar extends StatelessWidget {
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: ext.success.withValues(alpha: 0.08),
                     borderRadius: NoraRadii.small,
-                    border: Border.all(color: ext.success.withValues(alpha: 0.2)),
+                    border: Border.all(
+                      color: ext.success.withValues(alpha: 0.2),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -3719,15 +3732,8 @@ class _FormatPanel extends StatelessWidget {
     };
     final examples = switch (source) {
       'kw' => const ['数字 ID：123456789', '链接：公开歌单链接或含链接的分享文案'],
-      'kg' => const [
-        '歌单 ID、gcid 或公开歌单分享链接',
-        '数字分享码：打开上方分享码开关后输入',
-      ],
-      'qs' => const [
-        '支持汽水官方歌单分享链接与短链',
-        '将匹配其他平台并验证当前音源；未匹配歌曲保留为不可播放',
-        '重复确认导入会更新此歌单的匹配结果',
-      ],
+      'kg' => const ['歌单 ID、gcid 或公开歌单分享链接', '数字分享码：打开上方分享码开关后输入'],
+      'qs' => const ['支持汽水官方歌单分享链接与短链'],
       _ => const ['歌单 ID：123456789', '分享链接：对应平台的公开歌单分享链接'],
     };
     return _Surface(
@@ -4150,11 +4156,7 @@ class _DownloadTaskCard extends StatelessWidget {
                       color: ext.surfaceVariant,
                       borderRadius: NoraRadii.small,
                     ),
-                    child: Icon(
-                      actionIcon,
-                      size: 18,
-                      color: ext.textPrimary,
-                    ),
+                    child: Icon(actionIcon, size: 18, color: ext.textPrimary),
                   ),
                 ],
               ],

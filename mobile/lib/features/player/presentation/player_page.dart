@@ -107,8 +107,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   ?.value
                   ?.uri ??
               catalogTrack.coverUrl;
-    final ImageProvider? cover = localFile?.tags?.artwork != null
-        ? MemoryImage(localFile!.tags!.artwork!)
+    final localTags = localFile == null
+        ? null
+        : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
+              localFile.tags;
+    final ImageProvider? cover = localTags?.artwork != null
+        ? MemoryImage(localTags!.artwork!)
         : coverUri == null
         ? null
         : NetworkImage(coverUri.toString());

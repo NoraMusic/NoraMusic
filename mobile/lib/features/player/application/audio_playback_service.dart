@@ -14,8 +14,11 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/domain/services/source_switch_coordinator.dart';
+import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
 /// The process-wide audio handler. It is created by [main] so Android can
@@ -32,12 +35,16 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
     ref.watch(audioFileCacheProvider),
     () => ref.read(settingsProvider).autoCache,
   );
-  return AudioPlaybackService(
+  final service = AudioPlaybackService(
     handler,
     ref.watch(musicCatalogRepositoryProvider),
     preferredQuality: () => ref.read(audioEffectsProvider).settings.quality,
     resolveLocal: ref.watch(localMusicRepositoryProvider).resolve,
+    coordinator: ref.watch(sourceSwitchCoordinatorProvider),
+    allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
   );
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 abstract interface class PlaybackService {
@@ -58,20 +65,76 @@ abstract interface class RoomAudioService {
   void bindRoomControl(Future<void> Function(String, Duration?)? control);
 }
 
-final class AudioPlaybackService implements PlaybackService, RoomAudioService {
+final class PlaybackResourceEvent {
+  const PlaybackResourceEvent(this.originalKey, this.generation, this.track);
+  final SongKey originalKey;
+  final int generation;
+  final Track track;
+}
+
+final class PlaybackEngineEvent {
+  const PlaybackEngineEvent(
+    this.originalKey,
+    this.generation,
+    this.operation,
+    this.state,
+  );
+  final SongKey originalKey;
+  final int generation;
+  final int operation;
+  final PlaybackState state;
+}
+
+abstract interface class ResourcePlaybackService {
+  Track? get currentResourceTrack;
+  int get playbackGeneration;
+  int get resourceOperation;
+  Stream<PlaybackResourceEvent> get resourceEvents;
+  Stream<PlaybackEngineEvent> get engineEvents;
+  void bindLocalControl(Future<void> Function(String, Duration?)? control);
+  Future<void> recover(Object error, Duration position);
+}
+
+final class AudioPlaybackService
+    implements PlaybackService, RoomAudioService, ResourcePlaybackService {
   AudioPlaybackService(
     this.handler,
     this.catalog, {
     this.preferredQuality,
     this.resolveLocal,
+    this.coordinator,
+    this.allowSwitch,
   });
 
   final NoraAudioHandler handler;
   final MusicCatalogRepository catalog;
   final AudioQuality Function()? preferredQuality;
   final Future<Uri> Function(SongKey)? resolveLocal;
+  final SourceSwitchCoordinator? coordinator;
+  final bool Function()? allowSwitch;
   CancellationSignal? _pending;
   int _generation = 0;
+  bool _loading = false;
+  bool _room = false;
+  bool _paused = false;
+  SourceSwitchSession? _session;
+  final _resources = StreamController<PlaybackResourceEvent>.broadcast();
+  @override
+  Track? currentResourceTrack;
+  @override
+  int get playbackGeneration => _generation;
+  @override
+  int get resourceOperation => handler.operation;
+  @override
+  Stream<PlaybackResourceEvent> get resourceEvents => _resources.stream;
+  @override
+  Stream<PlaybackEngineEvent> get engineEvents => handler.engineEvents;
+
+  void _publishResource(Track original, Track resource, int generation) {
+    if (generation != _generation || _resources.isClosed) return;
+    currentResourceTrack = resource;
+    _resources.add(PlaybackResourceEvent(original.key, generation, resource));
+  }
 
   @override
   PlaybackState get currentPlaybackState => handler.playbackState.value;
@@ -96,6 +159,11 @@ final class AudioPlaybackService implements PlaybackService, RoomAudioService {
     handler.roomControl = control;
   }
 
+  @override
+  void bindLocalControl(Future<void> Function(String, Duration?)? control) {
+    handler.localControl = control;
+  }
+
   Future<void> _load(
     Track track, {
     AudioQuality? preferred,
@@ -104,9 +172,26 @@ final class AudioPlaybackService implements PlaybackService, RoomAudioService {
     _pending?.cancel();
     final generation = ++_generation;
     final cancellation = _pending = CancellationSignal();
+    _loading = true;
+    _paused = false;
+    _room = !startPlaying;
+    _session = null;
+    currentResourceTrack = null;
     try {
+      await handler.localStop();
+      if (cancellation.isCancelled || generation != _generation) return;
       var playable = track;
       final quality = preferred ?? preferredQuality?.call();
+      final session = _session =
+          track.key.sourceCode != SourceCode.local && coordinator != null
+          ? coordinator!.session(
+              track,
+              allowSwitch: allowSwitch?.call() ?? false,
+              cancellation: cancellation,
+              preferred: quality,
+              forceOriginal: !startPlaying,
+            )
+          : null;
       final cached = track.key.sourceCode == SourceCode.local
           ? null
           : await handler.acquireCached(track, quality);
@@ -115,14 +200,53 @@ final class AudioPlaybackService implements PlaybackService, RoomAudioService {
         return;
       }
       if (cached != null) {
-        await handler.playTrack(
-          track,
-          preferred: quality,
-          localUri: cached.file.uri,
-          cancellation: cancellation,
-          cacheLease: cached,
-          startPlaying: startPlaying,
-        );
+        try {
+          await handler.playTrack(
+            track,
+            preferred: quality,
+            localUri: cached.file.uri,
+            cancellation: cancellation,
+            cacheLease: cached,
+            startPlaying: startPlaying,
+            generation: generation,
+          );
+          _publishResource(track, track, generation);
+          return;
+        } catch (_) {
+          if (cancellation.isCancelled || generation != _generation) return;
+          // A damaged cached file must not disable online resolution.
+        }
+      }
+      if (session != null) {
+        // A successful match may already have verified offline audio.
+        final mapped = session.allowSwitch && track.requiresSourceMatching
+            ? coordinator!.matches.get(track)
+            : null;
+        if (mapped != null) {
+          final lease = await handler.acquireCached(mapped, quality);
+          if (cancellation.isCancelled || generation != _generation) {
+            lease?.release();
+            return;
+          }
+          if (lease != null) {
+            try {
+              await handler.playTrack(
+                mapped,
+                originalTrack: track,
+                localUri: lease.file.uri,
+                cacheLease: lease,
+                cancellation: cancellation,
+                startPlaying: startPlaying,
+                generation: generation,
+              );
+              _publishResource(track, mapped, generation);
+              return;
+            } catch (_) {
+              if (cancellation.isCancelled || generation != _generation) return;
+            }
+          }
+        }
+        await _playSession(session, generation, startPlaying: startPlaying);
         return;
       }
       if (track.key.sourceCode != SourceCode.local &&
@@ -152,17 +276,88 @@ final class AudioPlaybackService implements PlaybackService, RoomAudioService {
         localUri: localUri,
         cancellation: cancellation,
         startPlaying: startPlaying,
+        originalTrack: track,
+        generation: generation,
       );
+      _publishResource(track, playable, generation);
     } finally {
-      if (generation == _generation) _pending = null;
-      cancellation.cancel();
+      if (generation == _generation) _loading = false;
+    }
+  }
+
+  Future<void> _playSession(
+    SourceSwitchSession session,
+    int generation, {
+    bool startPlaying = true,
+    Duration position = Duration.zero,
+  }) async {
+    await session.run<void>((resource, scope) async {
+      try {
+        await handler.playTrack(
+          resource.resourceTrack,
+          originalTrack: resource.originalTrack,
+          resolvedResource: resource.resolvedUrl,
+          cancellation: scope.cancellation,
+          startPlaying: false,
+          generation: generation,
+        );
+        if (scope.isCancelled) throw requestFailure('Cancelled');
+        session.check();
+        if (generation != _generation) throw requestFailure('Cancelled');
+        final duration = handler.mediaItem.value?.duration;
+        if (position > Duration.zero) {
+          await handler.localSeek(
+            duration != null && position > duration ? duration : position,
+          );
+        }
+        if (scope.isCancelled) throw requestFailure('Cancelled');
+        session.check();
+        if (generation != _generation) throw requestFailure('Cancelled');
+        _publishResource(
+          resource.originalTrack,
+          resource.resourceTrack,
+          generation,
+        );
+        if (startPlaying && !_paused) {
+          unawaited(handler.localPlay().catchError((Object _) {}));
+        }
+      } catch (_) {
+        if (generation == _generation && !scope.isCancelled) {
+          await handler.localStop();
+        }
+        rethrow;
+      }
+    });
+  }
+
+  @override
+  Future<void> recover(Object error, Duration position) async {
+    final session = _session;
+    if (_room || _paused || session == null || _loading) throw error;
+    final generation = _generation;
+    session.check();
+    session.rejectCurrent(error);
+    _loading = true;
+    try {
+      await _playSession(session, generation, position: position);
+    } finally {
+      if (generation == _generation) _loading = false;
     }
   }
 
   @override
-  Future<void> pause() => handler.localPause();
+  Future<void> pause() {
+    _paused = true;
+    if (_loading) return stop();
+    return handler.localPause();
+  }
+
   @override
-  Future<void> resume() => handler.localPlay();
+  Future<void> resume() {
+    _paused = false;
+    return handler.localPlay();
+  }
+
   @override
   Future<void> seek(Duration position) => handler.localSeek(position);
   @override
@@ -172,13 +367,23 @@ final class AudioPlaybackService implements PlaybackService, RoomAudioService {
     ++_generation;
     _pending?.cancel();
     _pending = null;
-    return handler.stop();
+    _session = null;
+    _loading = false;
+    _paused = true;
+    return handler.localStop();
+  }
+
+  void dispose() {
+    _pending?.cancel();
+    handler.localControl = null;
+    unawaited(_resources.close());
   }
 }
 
 /// just_audio adapter used by both the Flutter UI and Android media controls.
 final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Future<void> Function(String, Duration?)? roomControl;
+  Future<void> Function(String, Duration?)? localControl;
   NoraAudioHandler({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
     _subscriptions.addAll([
       _player.positionStream.listen((position) {
@@ -193,8 +398,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _player.playerStateStream.listen((_) => _publishState()),
       _player.playbackEventStream.listen((_) => _publishState()),
       _player.errorStream.listen((error) {
+        if (!_trackLoaded) return;
         _playbackError = '音频加载失败（${error.code}），请重试或更换音源';
-        playbackState.add(
+        _emitState(
           playbackState.value.copyWith(
             processingState: AudioProcessingState.error,
             playing: false,
@@ -206,6 +412,22 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   final AudioPlayer _player;
+  final _engineEvents = StreamController<PlaybackEngineEvent>.broadcast();
+  Stream<PlaybackEngineEvent> get engineEvents => _engineEvents.stream;
+  SongKey? _originalKey;
+  int? _playbackGeneration;
+
+  void _emitState(PlaybackState state) {
+    playbackState.add(state);
+    final key = _originalKey;
+    final generation = _playbackGeneration;
+    if (key != null && generation != null && !_engineEvents.isClosed) {
+      _engineEvents.add(
+        PlaybackEngineEvent(key, generation, _operation, state),
+      );
+    }
+  }
+
   Stream<int?> get audioSessionIds => _player.androidAudioSessionIdStream;
   final _subscriptions = <StreamSubscription<Object?>>[];
   TrackResolver? _resolver;
@@ -251,6 +473,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   Duration _position = Duration.zero;
   int _operation = 0;
+  int get operation => _operation;
   String? _playbackError;
   bool _trackLoaded = false;
   CancellationSignal? _resolutionCancellation;
@@ -271,17 +494,32 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     CancellationSignal? cancellation,
     AudioCacheLease? cacheLease,
     bool startPlaying = true,
+    Track? originalTrack,
+    ResolvedTrackUrl? resolvedResource,
+    int? generation,
   }) async {
     final resolver = _resolver;
-    if (localUri == null && resolver == null) {
+    if (localUri == null && resolver == null && resolvedResource == null) {
       throw StateError('Track resolver has not been bound');
     }
     final operation = ++_operation;
+    _originalKey = (originalTrack ?? track).key;
+    _playbackGeneration = generation;
     _resolutionCancellation?.cancel();
     final resolutionCancellation = _resolutionCancellation =
         cancellation ?? CancellationSignal();
     _playbackError = null;
     _trackLoaded = false;
+    if (cancellation != null) {
+      unawaited(
+        cancellation.whenCancelled.then((_) {
+          if (operation == _operation && !_trackLoaded) {
+            ++_operation;
+            unawaited(_player.stop().catchError((Object _) {}));
+          }
+        }),
+      );
+    }
     mediaItem.add(null);
     final Uri uri;
     ResolvedTrackUrl? resolved;
@@ -304,11 +542,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       if (localUri != null) {
         uri = localUri;
       } else {
-        resolved = await resolver!.resolve(
-          track,
-          preferred: preferred,
-          cancellation: resolutionCancellation,
-        );
+        resolved =
+            resolvedResource ??
+            await resolver!.resolve(
+              track,
+              preferred: preferred,
+              cancellation: resolutionCancellation,
+            );
         uri = Uri.parse(resolved.url);
       }
     } finally {
@@ -326,13 +566,18 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     if (operation != _operation) return;
 
     _position = Duration.zero;
+    final original = originalTrack ?? track;
     final item = MediaItem(
-      id: track.key.toString(),
-      title: track.title,
-      artist: track.artists.map((artist) => artist.name).join(' / '),
-      album: track.album?.title,
+      id: original.key.toString(),
+      title: original.title,
+      artist: original.artists.map((artist) => artist.name).join(' / '),
+      album: original.album?.title,
       duration: track.duration,
-      artUri: track.coverUrl,
+      artUri: original.coverUrl,
+      extras: {
+        'resourceKey': track.key.toString(),
+        'playbackGeneration': ?generation,
+      },
     );
     mediaItem.add(item);
     try {
@@ -385,24 +630,43 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   @override
-  Future<void> play() => roomControl?.call('room.play', null) ?? localPlay();
+  Future<void> play() =>
+      roomControl?.call('room.play', null) ??
+      localControl?.call('play', null) ??
+      localPlay();
 
-  Future<void> localPlay() => _trackLoaded ? _player.play() : Future.value();
+  Future<void> localPlay() {
+    if (!_trackLoaded) return Future.value();
+    final operation = _operation;
+    return _player.play().catchError((Object error) {
+      if (operation != _operation) return;
+      _playbackError = '音频播放失败，请重试或更换音源';
+      _publishState();
+    });
+  }
 
   @override
-  Future<void> pause() => roomControl?.call('room.pause', null) ?? localPause();
+  Future<void> pause() =>
+      roomControl?.call('room.pause', null) ??
+      localControl?.call('pause', null) ??
+      localPause();
 
   Future<void> localPause() => _player.pause();
 
   @override
   Future<void> seek(Duration position) =>
-      roomControl?.call('room.seek', position) ?? localSeek(position);
+      roomControl?.call('room.seek', position) ??
+      localControl?.call('seek', position) ??
+      localSeek(position);
 
   Future<void> localSeek(Duration position) => _player.seek(position);
 
   @override
-  Future<void> stop() async {
+  Future<void> stop() => localControl?.call('stop', null) ?? localStop();
+
+  Future<void> localStop() async {
     ++_operation;
+    _playbackError = null;
     _resolutionCancellation?.cancel();
     _resolutionCancellation = null;
     _trackLoaded = false;
@@ -426,7 +690,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   void _publishState() {
     if (_playbackError case final message?) {
-      playbackState.add(
+      _emitState(
         playbackState.value.copyWith(
           processingState: AudioProcessingState.error,
           playing: false,
@@ -442,7 +706,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       ProcessingState.ready => AudioProcessingState.ready,
       ProcessingState.completed => AudioProcessingState.completed,
     };
-    playbackState.add(
+    _emitState(
       PlaybackState(
         controls: [
           if (_player.playing) MediaControl.pause else MediaControl.play,
@@ -475,6 +739,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       await subscription.cancel();
     }
     await _player.dispose();
+    await _engineEvents.close();
     await _releaseCache();
   }
 }

@@ -380,8 +380,8 @@ final class KwDiscoveryCatalog {
       Uri.http('artistpicserver.kuwo.cn', '/pic.web', {
         'corp': 'kuwo',
         'type': 'rid_pic',
-        'pictype': '500',
-        'size': '500',
+        'pictype': '1000',
+        'size': '1000',
         'rid': id,
       }),
       scope: scope,

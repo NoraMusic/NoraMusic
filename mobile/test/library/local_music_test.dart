@@ -29,7 +29,8 @@ class _Tags implements LocalTagReader {
   final LocalAudioTags? value;
 
   @override
-  Future<LocalAudioTags?> read(File file) async => value;
+  Future<LocalAudioTags?> read(File file, {bool includeArtwork = true}) async =>
+      value;
 }
 
 void main() {
@@ -52,7 +53,7 @@ void main() {
   tearDown(() async => root.delete(recursive: true));
 
   test(
-    'scans both managed directories and ignores partial/non-audio files',
+    'scans only downloads and ignores cache, partial, and non-audio files',
     () async {
       await File('${downloads.path}/一首歌.mp3').writeAsBytes([73, 68, 51, 1]);
       await File('${cache.path}/另一首.flac').writeAsBytes([102, 76, 97, 67, 1]);
@@ -62,11 +63,8 @@ void main() {
       final repository = LocalMusicRepository(directories);
       final files = await repository.scan(CancellationSignal());
 
-      expect(files.map((file) => file.track.title), ['一首歌', '另一首']);
-      expect(files.map((file) => file.origin), [
-        LocalAudioOrigin.download,
-        LocalAudioOrigin.cache,
-      ]);
+      expect(files.map((file) => file.track.title), ['一首歌']);
+      expect(files.single.origin, LocalAudioOrigin.download);
       final key = files.first.track.key;
       expect(await repository.resolve(key), File(files.first.path).uri);
       await File(files.first.path).delete();
@@ -157,7 +155,8 @@ void main() {
     final file = (await repository.scan(CancellationSignal())).single;
     expect(file.track.title, '标签标题');
     expect(file.track.artists.single.name, '标签歌手');
-    expect(file.tags!.artwork, artwork);
+    expect(file.tags!.artwork, isNull);
+    expect((await repository.readTags(file))!.artwork, artwork);
     expect(
       (await repository.lyrics(file.track.key, [
         file,
@@ -202,7 +201,7 @@ void main() {
   testWidgets('automatically scans, searches, and has no folder picker', (
     tester,
   ) async {
-    LocalAudioFile fixture(String title, LocalAudioOrigin origin) {
+    LocalAudioFile fixture(String title) {
       final now = DateTime.now().toUtc();
       return LocalAudioFile(
         track: Track(
@@ -214,17 +213,12 @@ void main() {
           updatedAt: now,
         ),
         path: '',
-        origin: origin,
-        tags: origin == LocalAudioOrigin.download
-            ? LocalAudioTags(artwork: Uint8List.fromList([1, 2, 3]))
-            : null,
+        origin: LocalAudioOrigin.download,
+        tags: LocalAudioTags(artwork: Uint8List.fromList([1, 2, 3])),
       );
     }
 
-    final files = [
-      fixture('Downloaded', LocalAudioOrigin.download),
-      fixture('Cached', LocalAudioOrigin.cache),
-    ];
+    final files = [fixture('Downloaded')];
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -238,17 +232,63 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Downloaded'), findsOneWidget);
-    expect(find.text('Cached'), findsOneWidget);
-    expect(find.textContaining('未通过完整校验'), findsOneWidget);
     final rows = tester.widgetList<TrackRow>(find.byType(TrackRow)).toList();
     expect(rows.first.onTap, isNotNull);
     expect(rows.first.cover, isA<MemoryImage>());
-    expect(rows.last.onTap, isNull);
     expect(find.text('选择目录（即将支持）'), findsNothing);
-    await tester.enterText(find.byType(TextField), 'Cached');
+    await tester.enterText(find.byType(TextField), 'Downloaded');
     await tester.pump();
-    expect(find.text('Downloaded'), findsNothing);
+    expect(find.text('Downloaded'), findsOneWidget);
     expect(find.byType(TrackRow), findsOneWidget);
-    expect(find.text('Cached'), findsNWidgets(2));
+    expect(find.text('Cached'), findsNothing);
+  });
+
+  testWidgets('long lists only request artwork for built rows', (tester) async {
+    final now = DateTime.now().toUtc();
+    final files = List.generate(
+      100,
+      (index) => LocalAudioFile(
+        track: Track(
+          key: SongKey(sourceCode: SourceCode.local, remoteSongId: '$index'),
+          title: 'Song $index',
+          artists: const [ArtistRef.unknown],
+          sourceLabel: 'local',
+          createdAt: now,
+          updatedAt: now,
+        ),
+        path: 'song-$index.mp3',
+        origin: LocalAudioOrigin.download,
+      ),
+    );
+    final loaded = <String>{};
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localMusicProvider.overrideWith(() => _FixtureLocalMusic(files)),
+          localAudioTagsProvider.overrideWith((ref, file) async {
+            loaded.add(file.path);
+            return null;
+          }),
+        ],
+        child: MaterialApp(
+          theme: NoraTheme.light,
+          home: const LocalMusicPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(loaded, isNotEmpty);
+    expect(loaded.length, lessThan(20));
+    expect(loaded, isNot(contains(files.last.path)));
+    await tester.enterText(find.byType(TextField), 'Song 99');
+    await tester.pump();
+    expect(loaded, contains(files.last.path));
+    expect(
+      find.descendant(
+        of: find.byType(TrackRow),
+        matching: find.text('Song 99'),
+      ),
+      findsOneWidget,
+    );
   });
 }

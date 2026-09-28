@@ -88,12 +88,13 @@ final songMetadataProvider = FutureProvider.family<SongMetadata, String>((
     var header = local?.tags?.header;
     if (header == null && _headerExtensions.contains(extension)) {
       try {
-        header = (await ref
-                .read(localMusicRepositoryProvider)
-                .tags
-                .read(handle)
-                .timeout(const Duration(seconds: 5)))
-            ?.header;
+        final repository = ref.read(localMusicRepositoryProvider);
+        header =
+            (await (local == null
+                        ? repository.tags.read(handle)
+                        : repository.readTags(local))
+                    .timeout(const Duration(seconds: 5)))
+                ?.header;
       } catch (_) {
         header = null;
       }

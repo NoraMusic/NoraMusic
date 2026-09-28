@@ -11,22 +11,40 @@ import 'package:noramusic/features/library/application/track_download_service.da
 import 'package:noramusic/features/library/application/download_rules.dart';
 
 import '../support/catalog_test_doubles.dart';
+import '../support/source_switch_test_support.dart';
 
 class _Adapter implements HttpClientAdapter {
   List<int> bytes = [73, 68, 51, ...List.filled(100, 0)];
   int? declaredSize;
+  final paths = <String>[];
+  Set<String> brokenPaths = {};
+  Future<ResponseBody> Function(RequestOptions, Future<void>?)? respond;
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? request,
     Future<void>? cancelFuture,
-  ) async => ResponseBody.fromBytes(
-    bytes,
-    200,
-    headers: {
-      'content-length': ['${declaredSize ?? bytes.length}'],
-    },
-  );
+  ) async {
+    paths.add(options.uri.path);
+    if (respond != null) return respond!(options, cancelFuture);
+    if (brokenPaths.contains(options.uri.path)) {
+      return ResponseBody.fromString(
+        '<html>Unavailable</html>',
+        200,
+        headers: {
+          'content-type': ['text/html'],
+        },
+      );
+    }
+    return ResponseBody.fromBytes(
+      bytes,
+      200,
+      headers: {
+        'content-length': ['${declaredSize ?? bytes.length}'],
+      },
+    );
+  }
+
   @override
   void close({bool force = false}) {}
 }
@@ -80,9 +98,9 @@ void main() {
       );
       expect(details, 1);
       expect(received.last, adapter.bytes.length);
-      expect(path.endsWith('.mp3'), isTrue);
-      expect(path, contains('kw - 受控测试歌曲 - 320k.mp3'));
-      expect(await File(path).readAsBytes(), adapter.bytes);
+      expect(path.path.endsWith('.mp3'), isTrue);
+      expect(path.path, contains('kw - 受控测试歌曲 - 320k.mp3'));
+      expect(await File(path.path).readAsBytes(), adapter.bytes);
       expect(await directory.list().length, 1);
     },
   );
@@ -106,6 +124,147 @@ void main() {
     );
     expect(requested, AudioQuality.lossless);
   });
+
+  test(
+    'Qishui download switches after invalid audio, saves actual resource',
+    () async {
+      final fixture = SourceSwitchFixture();
+      addTearDown(fixture.dispose);
+      service.dispose();
+      adapter.brokenPaths = {'/kw.mp3'};
+      service = FileTrackDownloadService(
+        loadTrack: (track, _) async => track,
+        resolveUrl: (_, {preferred}) async =>
+            throw StateError('Already resolved'),
+        directory: () async => directory,
+        coordinator: fixture.coordinator,
+        allowSwitch: () => false,
+        http: Dio()..httpClientAdapter = adapter,
+      );
+      final result = await service.download(
+        matchingTrack('qs'),
+        call,
+        onProgress: (_, _) {},
+      );
+      expect(result.resourceTrack.key.sourceCode.value, 'kg');
+      expect(result.quality, '320k');
+      expect(adapter.paths, ['/kw.mp3', '/kg.mp3']);
+      expect(await File(result.path).readAsBytes(), adapter.bytes);
+      expect(await directory.list().length, 1);
+    },
+  );
+
+  test(
+    'partial audio is discarded before downloading a different platform',
+    () async {
+      final fixture = SourceSwitchFixture();
+      addTearDown(fixture.dispose);
+      service.dispose();
+      adapter.respond = (options, _) async {
+        Stream<Uint8List> data() async* {
+          if (options.uri.path == '/kw.mp3') {
+            yield Uint8List.fromList([73, 68, 51, 1, 1, 1]);
+            throw DioException(
+              requestOptions: options,
+              type: DioExceptionType.connectionError,
+            );
+          }
+          expect(await directory.list().length, 0);
+          yield Uint8List.fromList(adapter.bytes);
+        }
+
+        return ResponseBody(
+          data(),
+          200,
+          headers: {
+            'content-length': ['${adapter.bytes.length}'],
+          },
+        );
+      };
+      service = FileTrackDownloadService(
+        loadTrack: (track, _) async => track,
+        resolveUrl: (_, {preferred}) async =>
+            throw StateError('Already resolved'),
+        directory: () async => directory,
+        coordinator: fixture.coordinator,
+        http: Dio()..httpClientAdapter = adapter,
+      );
+      final result = await service.download(
+        matchingTrack('qs'),
+        call,
+        onProgress: (_, _) {},
+      );
+      expect(result.resourceTrack.key.sourceCode.value, 'kg');
+      expect(await File(result.path).readAsBytes(), adapter.bytes);
+      expect(await directory.list().length, 1);
+    },
+  );
+
+  test(
+    'cancelling streamed download cleans temporary bytes without switching',
+    () async {
+      final fixture = SourceSwitchFixture();
+      addTearDown(fixture.dispose);
+      service.dispose();
+      final stream = StreamController<Uint8List>();
+      adapter.respond = (_, cancelled) async {
+        unawaited(cancelled!.then((_) => stream.close()));
+        scheduleMicrotask(() => stream.add(Uint8List.fromList(adapter.bytes)));
+        return ResponseBody(
+          stream.stream,
+          200,
+          headers: {
+            'content-length': ['${adapter.bytes.length * 2}'],
+          },
+        );
+      };
+      service = FileTrackDownloadService(
+        loadTrack: (track, _) async => track,
+        resolveUrl: (_, {preferred}) async =>
+            throw StateError('Already resolved'),
+        directory: () async => directory,
+        coordinator: fixture.coordinator,
+        http: Dio()..httpClientAdapter = adapter,
+      );
+      await expectLater(
+        service.download(
+          matchingTrack('qs'),
+          call,
+          onProgress: (_, _) => call.cancel(),
+        ),
+        throwsException,
+      );
+      for (var i = 0; i < 100 && await directory.list().length != 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(await directory.list().length, 0);
+      expect(fixture.catalog.searches, ['kw']);
+    },
+  );
+
+  test(
+    'filesystem failure does not trigger another platform download',
+    () async {
+      final fixture = SourceSwitchFixture();
+      addTearDown(fixture.dispose);
+      service.dispose();
+      service = FileTrackDownloadService(
+        loadTrack: (track, _) async => track,
+        resolveUrl: (_, {preferred}) async =>
+            throw StateError('Already resolved'),
+        directory: () async => throw const FileSystemException('Disk full'),
+        coordinator: fixture.coordinator,
+        allowSwitch: () => true,
+        http: Dio()..httpClientAdapter = adapter,
+      );
+      await expectLater(
+        service.download(matchingTrack('qs'), call, onProgress: (_, _) {}),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(fixture.catalog.searches, ['kw']);
+      expect(await directory.list().length, 0);
+    },
+  );
 
   test('HTML and truncated files fail without leaving an asset', () async {
     adapter.bytes = '<html>not audio</html>'.codeUnits;
@@ -160,11 +319,11 @@ void main() {
         call,
         onProgress: (_, _) {},
       );
-      expect(first, isNot(second));
-      expect(first, endsWith('受控测试歌曲 - 测试作者.mp3'));
-      expect(second, endsWith('受控测试歌曲 - 测试作者 (1).mp3'));
-      expect(await File(first).readAsBytes(), adapter.bytes);
-      expect(await File(second).readAsBytes(), adapter.bytes);
+      expect(first.path, isNot(second.path));
+      expect(first.path, endsWith('受控测试歌曲 - 测试作者.mp3'));
+      expect(second.path, endsWith('受控测试歌曲 - 测试作者 (1).mp3'));
+      expect(await File(first.path).readAsBytes(), adapter.bytes);
+      expect(await File(second.path).readAsBytes(), adapter.bytes);
     },
   );
 
@@ -175,9 +334,9 @@ void main() {
       service.download(fakeTrack(), call, onProgress: (_, _) {}),
       service.download(fakeTrack(), otherCall, onProgress: (_, _) {}),
     ]);
-    expect(paths.toSet().length, 2);
+    expect(paths.map((result) => result.path).toSet().length, 2);
     for (final path in paths) {
-      expect(await File(path).readAsBytes(), adapter.bytes);
+      expect(await File(path.path).readAsBytes(), adapter.bytes);
     }
   });
 
@@ -190,7 +349,7 @@ void main() {
       call,
       onProgress: (_, _) {},
     );
-    expect(path, endsWith('.m4a'));
-    expect(await File(path).readAsBytes(), adapter.bytes);
+    expect(path.path, endsWith('.m4a'));
+    expect(await File(path.path).readAsBytes(), adapter.bytes);
   });
 }

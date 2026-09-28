@@ -337,11 +337,24 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
           const SizedBox(height: NoraSpacing.s12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-            child: ToggleRow(
-              title: '自动换源',
-              description: '播放失败时尝试其他平台，默认关闭；超时和限流不触发。',
-              value: settings.autoSourceSwitchEnabled,
-              onChanged: settingsNotifier.setAutoSourceSwitchEnabled,
+            child: Column(
+              children: [
+                ToggleRow(
+                  title: '自动换源',
+                  description: '当前平台失败时尝试其他平台',
+                  value: settings.autoSourceSwitchEnabled,
+                  enabled: !settings.savingPlaybackSettings,
+                  onChanged: settingsNotifier.setAutoSourceSwitchEnabled,
+                ),
+                ToggleRow(
+                  title: '失败继续下一首',
+                  value: settings.skipOnPlaybackFailure,
+                  enabled: !settings.savingPlaybackSettings,
+                  onChanged: settingsNotifier.setSkipOnPlaybackFailure,
+                ),
+                if (settings.playbackSettingsError case final message?)
+                  NoticeBar(kind: NoticeBarKind.warn, text: message),
+              ],
             ),
           ),
           const SizedBox(height: NoraSpacing.s20),
