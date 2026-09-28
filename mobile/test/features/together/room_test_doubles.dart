@@ -73,7 +73,11 @@ CloudSessionClient fakeCloudSessionClient(String myUserId) =>
       store: InMemoryCloudSessionStore(
         CloudSessionData(
           serverUrl: 'http://localhost:8090/',
-          account: CloudAccountInfo(id: myUserId, email: 'me@x.com', role: 'user'),
+          account: CloudAccountInfo(
+            id: myUserId,
+            email: 'me@x.com',
+            role: 'user',
+          ),
           accessToken: 'token',
           refreshToken: 'refresh',
         ),
@@ -102,10 +106,9 @@ class FakeRoomsRestClient extends RoomsRestClient {
   final String ownerId;
   final String name;
 
-  RoomSnapshot get _snapshot =>
-      RoomSnapshot.fromJson(
-        fakeSnapshotJson(roomId: roomId, ownerId: ownerId, name: name),
-      );
+  RoomSnapshot get _snapshot => RoomSnapshot.fromJson(
+    fakeSnapshotJson(roomId: roomId, ownerId: ownerId, name: name),
+  );
 
   @override
   Future<RoomSnapshot> joinRoom({
@@ -185,8 +188,11 @@ roomSessionOverrides({
   required String roomId,
   String myUserId = 'user_me',
   String roomName = '测试房间',
+  FakeRoomSocketConnector? socketConnector,
 }) {
-  final connector = FakeRoomSocketConnector(roomId: roomId, ownerId: myUserId);
+  final connector =
+      socketConnector ??
+      FakeRoomSocketConnector(roomId: roomId, ownerId: myUserId);
   return [
     cloudSessionProvider.overrideWithValue(fakeCloudSessionClient(myUserId)),
     roomHubStoreProvider.overrideWithValue(
@@ -194,16 +200,13 @@ roomSessionOverrides({
         RecentRoomRef(
           roomId: roomId,
           name: roomName,
+          partition: 'http://localhost:8090/:$myUserId',
           lastSeenAt: DateTime.now(),
         ),
       ]),
     ),
     roomsRestClientProvider.overrideWithValue(
-      FakeRoomsRestClient(
-        roomId: roomId,
-        ownerId: myUserId,
-        name: roomName,
-      ),
+      FakeRoomsRestClient(roomId: roomId, ownerId: myUserId, name: roomName),
     ),
     roomSocketConnectorProvider.overrideWithValue(connector.connect),
   ];

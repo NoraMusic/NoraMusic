@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -275,7 +276,7 @@ func (s *Server) readRoomSnapshot(ctx context.Context, tx *sql.Tx, room, uid str
 	}
 	return map[string]any{
 		"room":    map[string]any{"roomId": room, "name": name, "type": kind, "status": status, "joinPolicy": policy, "ownerId": owner, "version": version},
-		"members": members, "queue": items, "playback": json.RawMessage(playback), "messages": messages, "requests": requests,
+		"members": members, "queue": items, "playback": json.RawMessage(playback), "messages": messages, "requests": requests, "serverTimeMs": now(),
 	}, nil
 }
 
@@ -371,6 +372,7 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 	if policy == "code_required" && !validPassword(stored, in.AccessCode) {
 		return fail(403, "ROOM_ACCESS_DENIED")
 	}
+	var joinedVersion int64
 	err = txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
 		var count int
 		var liveStatus string
@@ -393,8 +395,21 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 				return fail(409, "ROOM_FULL")
 			}
 		}
+		var existing int
+		if e := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM room_members WHERE room_id=? AND user_id=? AND left_at IS NULL`, in.RoomID, uid).Scan(&existing); e != nil {
+			return e
+		}
 		_, e := tx.ExecContext(r.Context(), `INSERT INTO room_members(room_id,user_id,role,joined_at) VALUES (?,?,'member',?)
 			ON CONFLICT(room_id,user_id) DO UPDATE SET left_at=NULL`, in.RoomID, uid, now())
+		if e != nil {
+			return e
+		}
+		if existing == 0 {
+			if _, e = tx.ExecContext(r.Context(), `UPDATE rooms SET version=version+1,updated_at=? WHERE id=?`, now(), in.RoomID); e != nil {
+				return e
+			}
+			e = tx.QueryRowContext(r.Context(), `SELECT version FROM rooms WHERE id=?`, in.RoomID).Scan(&joinedVersion)
+		}
 		return e
 	})
 	if err != nil {
@@ -403,6 +418,13 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 	snapshot, err := s.roomSnapshot(r.Context(), in.RoomID, uid)
 	if err != nil {
 		return err
+	}
+	if joinedVersion > 0 {
+		s.rooms.broadcast(in.RoomID, map[string]any{
+			"type": "room.members.changed", "roomId": in.RoomID,
+			"version": joinedVersion, "operationId": in.OperationID,
+			"payload": map[string]any{},
+		})
 	}
 	respond(w, r, 200, map[string]any{"room": snapshot, "connection": map[string]any{"websocketPath": "api/v1/rooms/" + in.RoomID + "/ws"}})
 	return nil
@@ -658,14 +680,24 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 				Track       trackSnapshot `json:"track"`
 				AfterItemID *string       `json:"afterItemId"`
 			}
-			if strictJSON(msg.Payload, &in) != nil || validTrack(in.Track) != nil {
+			if strictJSON(msg.Payload, &in) != nil || validTrack(in.Track) != nil || strings.HasPrefix(in.Track.Key, "demo:") {
 				return fail(400, "INVALID_TRACK_SNAPSHOT")
 			}
 			if role == "guest" {
 				return fail(403, "ROOM_FORBIDDEN")
 			}
+			if msg.Type == "room.queue.add" && role != "owner" && role != "admin" {
+				return fail(403, "ROOM_FORBIDDEN")
+			}
 			raw, _ := json.Marshal(in.Track)
 			if msg.Type == "room.request-song" {
+				var count int
+				if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM room_requests WHERE room_id=? AND status='pending'`, msg.RoomID).Scan(&count); err != nil {
+					return err
+				}
+				if count >= 100 {
+					return fail(409, "ROOM_REQUESTS_FULL")
+				}
 				requestID := id("request_")
 				_, err = tx.ExecContext(ctx, `INSERT INTO room_requests(id,room_id,requester_id,snapshot_json,status,created_at) VALUES (?,?,?,?,'pending',?)`,
 					requestID, msg.RoomID, uid, string(raw), now())
@@ -762,6 +794,22 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 				return err
 			}
 			_, err = tx.ExecContext(ctx, `UPDATE room_items SET position=position-1 WHERE room_id=? AND position>?`, msg.RoomID, removedPosition)
+			if err != nil {
+				return err
+			}
+			var previous string
+			if err = tx.QueryRowContext(ctx, `SELECT playback_json FROM rooms WHERE id=?`, msg.RoomID).Scan(&previous); err != nil {
+				return err
+			}
+			var playing struct {
+				CurrentItemID string `json:"currentItemId"`
+			}
+			if err = json.Unmarshal([]byte(previous), &playing); err != nil {
+				return err
+			}
+			if playing.CurrentItemID == in.RoomItemID {
+				_, err = tx.ExecContext(ctx, `UPDATE rooms SET playback_json='{}' WHERE id=?`, msg.RoomID)
+			}
 			payload = map[string]any{"roomItemId": in.RoomItemID}
 		case "room.queue.move":
 			if role != "owner" && role != "admin" {
@@ -846,7 +894,24 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 					return fail(404, "NOT_FOUND")
 				}
 			}
-			play := map[string]any{"currentItemId": in.RoomItemID, "positionMs": in.PositionMS, "serverTimeMs": now(), "isPlaying": msg.Type != "room.pause", "mode": "listLoop"}
+			isPlaying := msg.Type != "room.pause"
+			if msg.Type == "room.seek" {
+				var previous string
+				if err = tx.QueryRowContext(ctx, `SELECT playback_json FROM rooms WHERE id=?`, msg.RoomID).Scan(&previous); err != nil {
+					return err
+				}
+				var state struct {
+					IsPlaying bool `json:"isPlaying"`
+				}
+				if err = json.Unmarshal([]byte(previous), &state); err != nil {
+					return err
+				}
+				isPlaying = state.IsPlaying
+			}
+			if in.RoomItemID == "" {
+				return fail(400, "INVALID_ROOM_OPERATION")
+			}
+			play := map[string]any{"currentItemId": in.RoomItemID, "positionMs": in.PositionMS, "serverTimeMs": now(), "isPlaying": isPlaying, "mode": "listLoop"}
 			raw, _ := json.Marshal(play)
 			_, err = tx.ExecContext(ctx, `UPDATE rooms SET playback_json=? WHERE id=?`, string(raw), msg.RoomID)
 			payload = play

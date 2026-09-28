@@ -226,6 +226,8 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshSession() => _refresh();
+
   Future<void> _refresh() {
     if (_refreshing != null) return _refreshing!;
     final future = _doRefresh();

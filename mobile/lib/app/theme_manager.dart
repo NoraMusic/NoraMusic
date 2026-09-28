@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 
 /// 主题配置模型
 class ThemeConfig {
@@ -13,11 +14,7 @@ class ThemeConfig {
   final String name;
   final ColorPalette colors;
 
-  ThemeConfig copyWith({
-    String? id,
-    String? name,
-    ColorPalette? colors,
-  }) {
+  ThemeConfig copyWith({String? id, String? name, ColorPalette? colors}) {
     return ThemeConfig(
       id: id ?? this.id,
       name: name ?? this.name,
@@ -118,13 +115,7 @@ abstract final class NoraThemePresets {
   );
 
   /// 所有预设主题列表
-  static const List<ThemeConfig> all = [
-    nora,
-    ocean,
-    sunset,
-    forest,
-    mono,
-  ];
+  static const List<ThemeConfig> all = [nora, ocean, sunset, forest, mono];
 
   /// 根据ID获取主题
   static ThemeConfig? getById(String id) {
@@ -161,14 +152,14 @@ class ThemeManagerState {
 class ThemeManager extends Notifier<ThemeManagerState> {
   @override
   ThemeManagerState build() {
-    _loadSavedTheme();
-    return const ThemeManagerState(currentTheme: NoraThemePresets.nora);
-  }
-
-  /// 加载保存的主题
-  Future<void> _loadSavedTheme() async {
-    // TODO: 从 SharedPreferences 加载
-    // 暂时使用默认主题
+    final saved = ref.read(libraryPersistenceProvider).read('theme-palette');
+    return ThemeManagerState(
+      currentTheme:
+          NoraThemePresets.getById(
+            saved?['id'] is String ? saved!['id'] as String : '',
+          ) ??
+          NoraThemePresets.nora,
+    );
   }
 
   /// 切换主题
@@ -178,46 +169,26 @@ class ThemeManager extends Notifier<ThemeManagerState> {
       return;
     }
 
-    // 标记正在过渡
-    state = state.copyWith(isTransitioning: true);
-
-    // 等待动画完成
-    await Future.delayed(const Duration(milliseconds: 600));
-
-    // 更新主题
-    state = ThemeManagerState(
-      currentTheme: newTheme,
-      isTransitioning: false,
-    );
-
-    // TODO: 保存到 SharedPreferences
-  }
-
-  /// 更新自定义颜色
-  void updateColors(ColorPalette colors) {
-    final customTheme = state.currentTheme.copyWith(
-      id: 'custom',
-      name: '自定义',
-      colors: colors,
-    );
-
-    state = state.copyWith(currentTheme: customTheme);
-
-    // TODO: 保存到 SharedPreferences
+    state = ThemeManagerState(currentTheme: newTheme);
+    try {
+      await ref.read(libraryPersistenceProvider).write('theme-palette', {
+        'id': newTheme.id,
+      });
+    } catch (_) {
+      // The persistence error remains visible and its retry keeps the latest value.
+    }
   }
 
   /// 重置为默认主题
-  void resetToDefault() {
-    state = const ThemeManagerState(currentTheme: NoraThemePresets.nora);
-    // TODO: 清除 SharedPreferences
-  }
+  Future<void> resetToDefault() => switchTheme(NoraThemePresets.nora.id);
 }
 
 /// 主题管理器 Provider
-final themeManagerProvider =
-    NotifierProvider<ThemeManager, ThemeManagerState>(() {
-  return ThemeManager();
-});
+final themeManagerProvider = NotifierProvider<ThemeManager, ThemeManagerState>(
+  () {
+    return ThemeManager();
+  },
+);
 
 /// 当前主题配置 Provider
 final currentThemeConfigProvider = Provider<ThemeConfig>((ref) {

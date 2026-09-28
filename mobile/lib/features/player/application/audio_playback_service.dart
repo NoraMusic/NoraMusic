@@ -53,7 +53,12 @@ abstract interface class PlaybackService {
   Future<void> setSpeed(double speed);
 }
 
-final class AudioPlaybackService implements PlaybackService {
+abstract interface class RoomAudioService {
+  Future<void> prepareRoomTrack(Track track);
+  void bindRoomControl(Future<void> Function(String, Duration?)? control);
+}
+
+final class AudioPlaybackService implements PlaybackService, RoomAudioService {
   AudioPlaybackService(
     this.handler,
     this.catalog, {
@@ -79,6 +84,23 @@ final class AudioPlaybackService implements PlaybackService {
 
   @override
   Future<void> play(Track track, {AudioQuality? preferred}) async {
+    await _load(track, preferred: preferred);
+  }
+
+  @override
+  Future<void> prepareRoomTrack(Track track) =>
+      _load(track, startPlaying: false);
+
+  @override
+  void bindRoomControl(Future<void> Function(String, Duration?)? control) {
+    handler.roomControl = control;
+  }
+
+  Future<void> _load(
+    Track track, {
+    AudioQuality? preferred,
+    bool startPlaying = true,
+  }) async {
     _pending?.cancel();
     final generation = ++_generation;
     final cancellation = _pending = CancellationSignal();
@@ -99,6 +121,7 @@ final class AudioPlaybackService implements PlaybackService {
           localUri: cached.file.uri,
           cancellation: cancellation,
           cacheLease: cached,
+          startPlaying: startPlaying,
         );
         return;
       }
@@ -128,6 +151,7 @@ final class AudioPlaybackService implements PlaybackService {
         preferred: preferred ?? preferredQuality?.call(),
         localUri: localUri,
         cancellation: cancellation,
+        startPlaying: startPlaying,
       );
     } finally {
       if (generation == _generation) _pending = null;
@@ -136,11 +160,11 @@ final class AudioPlaybackService implements PlaybackService {
   }
 
   @override
-  Future<void> pause() => handler.pause();
+  Future<void> pause() => handler.localPause();
   @override
-  Future<void> resume() => handler.play();
+  Future<void> resume() => handler.localPlay();
   @override
-  Future<void> seek(Duration position) => handler.seek(position);
+  Future<void> seek(Duration position) => handler.localSeek(position);
   @override
   Future<void> setSpeed(double speed) => handler.setSpeed(speed);
   @override
@@ -154,6 +178,7 @@ final class AudioPlaybackService implements PlaybackService {
 
 /// just_audio adapter used by both the Flutter UI and Android media controls.
 final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
+  Future<void> Function(String, Duration?)? roomControl;
   NoraAudioHandler({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
     _subscriptions.addAll([
       _player.positionStream.listen((position) {
@@ -245,6 +270,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     Uri? localUri,
     CancellationSignal? cancellation,
     AudioCacheLease? cacheLease,
+    bool startPlaying = true,
   }) async {
     final resolver = _resolver;
     if (localUri == null && resolver == null) {
@@ -337,15 +363,17 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       if (operation != _operation) return;
       _trackLoaded = true;
       _updateMediaDuration(duration ?? _player.duration);
-      unawaited(
-        _player.play().catchError((Object error) {
-          if (operation != _operation) return;
-          _playbackError = error is PlayerException
-              ? '音频播放失败（${error.code}），请重试或更换音源'
-              : '音频播放失败，请重试或更换音源';
-          _publishState();
-        }),
-      );
+      if (startPlaying) {
+        unawaited(
+          _player.play().catchError((Object error) {
+            if (operation != _operation) return;
+            _playbackError = error is PlayerException
+                ? '音频播放失败（${error.code}），请重试或更换音源'
+                : '音频播放失败，请重试或更换音源';
+            _publishState();
+          }),
+        );
+      }
     } catch (_) {
       if (operation == _operation) {
         final previousCache = _takeCache();
@@ -357,13 +385,20 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   @override
-  Future<void> play() => _trackLoaded ? _player.play() : Future.value();
+  Future<void> play() => roomControl?.call('room.play', null) ?? localPlay();
+
+  Future<void> localPlay() => _trackLoaded ? _player.play() : Future.value();
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() => roomControl?.call('room.pause', null) ?? localPause();
+
+  Future<void> localPause() => _player.pause();
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) =>
+      roomControl?.call('room.seek', position) ?? localSeek(position);
+
+  Future<void> localSeek(Duration position) => _player.seek(position);
 
   @override
   Future<void> stop() async {

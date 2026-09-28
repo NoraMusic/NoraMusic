@@ -165,6 +165,92 @@ final class PlayerState {
 }
 
 class PlayerNotifier extends Notifier<PlayerState> {
+  String? _roomId;
+  Future<void> Function(String, Duration?)? _roomControl;
+
+  void attachRoom(
+    String id, {
+    Future<void> Function(String, Duration?)? control,
+  }) {
+    _roomId = id;
+    _roomControl = control;
+  }
+
+  void detachRoom(String id) {
+    if (_roomId != id) return;
+    _roomId = null;
+    _roomControl = null;
+    if (!ref.mounted) return;
+    if (_audioSubscription != null) {
+      final service = ref.read(audioPlaybackServiceProvider);
+      if (service is RoomAudioService) {
+        (service as RoomAudioService).bindRoomControl(null);
+      }
+    }
+    if (_pendingCatalogGeneration != null) {
+      scheduleMicrotask(() {
+        if (ref.mounted && _roomId == null) _leaveCatalogPlayback();
+      });
+    }
+  }
+
+  Future<void> stopRoomPlayback(String id) async {
+    if (_roomId != id || state.catalogTrack == null) return;
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    await ref.read(audioPlaybackServiceProvider).stop();
+    if (ref.mounted && _roomId == id) {
+      state = state.copyWith(isPlaying: false, isLoading: false);
+    }
+  }
+
+  Future<void> playRoomTrack(String id, Track track) async {
+    if (_roomId != id) return;
+    await playCatalogTrack(track, roomId: id);
+  }
+
+  Future<void> cancelRoomResolution(String id) async {
+    if (!ref.mounted || _roomId != id || _pendingCatalogGeneration == null) {
+      return;
+    }
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    await ref
+        .read(audioPlaybackServiceProvider)
+        .stop()
+        .timeout(const Duration(seconds: 5));
+  }
+
+  void _sendRoomControl(String type, [Duration? position]) {
+    final control = _roomControl;
+    if (control == null) return;
+    unawaited(
+      control(type, position).catchError((Object error) {
+        if (ref.mounted && _roomId != null) {
+          ref.read(appLoggerProvider).record('room.control', error);
+        }
+      }),
+    );
+  }
+
+  Future<void> applyRoomControl(
+    String id,
+    Duration position,
+    bool playing,
+  ) async {
+    if (_roomId != id) return;
+    final service = ref.read(audioPlaybackServiceProvider);
+    final duration = state.duration;
+    if (duration != null && position > duration) position = duration;
+    await service.seek(position).timeout(const Duration(seconds: 5));
+    if (_roomId != id) return;
+    if (playing) {
+      unawaited(service.resume().catchError((Object _) {}));
+    } else {
+      await service.pause().timeout(const Duration(seconds: 5));
+    }
+  }
+
   Timer? _timer;
   StreamSubscription<PlaybackState>? _audioSubscription;
   StreamSubscription<MediaItem?>? _mediaSubscription;
@@ -246,6 +332,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void _autoNext() {
+    if (_roomId != null) return;
     switch (state.mode) {
       case PlaybackMode.singleLoop:
         if (state.catalogTrack case final track?) {
@@ -269,6 +356,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void playTrack(MockTrack track, {List<MockTrack>? queue}) {
+    if (_roomId != null) return;
     _leaveCatalogPlayback();
     state = state.copyWith(
       currentTrack: track,
@@ -283,7 +371,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   /// Play a catalog track after resolving its provider payload to a real URL.
-  Future<void> playCatalogTrack(Track track) async {
+  Future<void> playCatalogTrack(Track track, {String? roomId}) async {
+    if (_roomId != null && _roomId != roomId) return;
     if (_pendingCatalogGeneration != null &&
         state.catalogTrack?.key == track.key) {
       return;
@@ -318,7 +407,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _acceptPlaybackSnapshot,
       );
       _mediaSubscription ??= playback.mediaItems.listen(_acceptMediaItem);
-      await playback.play(track).timeout(const Duration(seconds: 32));
+      if (roomId != null && playback is RoomAudioService) {
+        final roomAudio = playback as RoomAudioService;
+        roomAudio.bindRoomControl(_roomControl);
+        await roomAudio
+            .prepareRoomTrack(track)
+            .timeout(const Duration(seconds: 32));
+      } else {
+        await playback.play(track).timeout(const Duration(seconds: 32));
+      }
       if (ref.mounted && generation == _playGeneration) {
         _pendingCatalogGeneration = null;
         _acceptMediaItem(playback.currentMediaItem);
@@ -404,6 +501,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
           );
     }
     if (processing == AudioProcessingState.completed) {
+      if (_roomId != null) {
+        state = state.copyWith(
+          isPlaying: false,
+          progress: snapshot.updatePosition.inSeconds,
+        );
+        return;
+      }
       if (_completedGeneration == _playGeneration) return;
       _completedGeneration = _playGeneration;
       _autoNext();
@@ -633,6 +737,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void playQueue(List<MockTrack> queue, {MockTrack? startTrack}) {
+    if (_roomId != null) return;
     if (queue.isEmpty) return;
     _leaveCatalogPlayback();
     final start = startTrack ?? queue.first;
@@ -646,6 +751,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void togglePlay() {
+    if (_roomId != null) {
+      _sendRoomControl(state.isPlaying ? 'room.pause' : 'room.play');
+      return;
+    }
     if (state.currentTrack == null) return;
     if (state.catalogTrack != null) {
       if (_pendingCatalogGeneration != null) return;
@@ -660,6 +769,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void pause() {
+    if (_roomId != null) {
+      _sendRoomControl('room.pause');
+      return;
+    }
     if (state.catalogTrack != null) {
       unawaited(ref.read(audioPlaybackServiceProvider).pause());
     } else {
@@ -668,6 +781,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void resume() {
+    if (_roomId != null) {
+      _sendRoomControl('room.play');
+      return;
+    }
     if (state.currentTrack == null) return;
     if (state.catalogTrack != null) {
       if (_pendingCatalogGeneration != null) return;
@@ -685,6 +802,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void next({bool loop = false}) {
+    if (_roomId != null) {
+      _sendRoomControl('next');
+      return;
+    }
     final queue = state.queue;
     if (queue.isEmpty) return;
     final index = state.currentIndex;
@@ -703,6 +824,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void prev() {
+    if (_roomId != null) {
+      _sendRoomControl('previous');
+      return;
+    }
     final queue = state.queue;
     if (queue.isEmpty) return;
     final index = state.currentIndex;
@@ -725,6 +850,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
       milliseconds: (duration.inMilliseconds * fraction.clamp(0.0, 1.0))
           .round(),
     );
+    if (_roomId != null) {
+      _sendRoomControl('room.seek', position);
+      return;
+    }
     if (state.catalogTrack != null) {
       unawaited(ref.read(audioPlaybackServiceProvider).seek(position));
       return;
@@ -733,6 +862,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void seekSeconds(int seconds) {
+    if (_roomId != null) {
+      _sendRoomControl('room.seek', Duration(seconds: max(0, seconds)));
+      return;
+    }
     if (state.currentTrack == null || _pendingCatalogGeneration != null) return;
     final duration = state.duration;
     final bounded = duration == null
@@ -748,6 +881,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void cycleMode() {
+    if (_roomId != null) return;
     const modes = PlaybackMode.values;
     final nextIndex = (modes.indexOf(state.mode) + 1) % modes.length;
     state = state.copyWith(mode: modes[nextIndex]);
@@ -755,6 +889,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   bool _ratePending = false;
   Future<void> setRate(double rate) async {
+    if (_roomId != null) return;
     if (_ratePending || ![0.5, 0.75, 1.0, 1.25, 1.5, 2.0].contains(rate)) {
       return;
     }
@@ -873,6 +1008,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void removeFromQueue(String id) {
+    if (_roomId != null) return;
     final current = state.currentTrack;
     final index = state.currentIndex;
     final newQueue = state.queue.where((t) => t.id != id).toList();
@@ -893,6 +1029,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void clearQueueKeepingCurrent() {
+    if (_roomId != null) return;
     final current = state.currentTrack;
     if (current == null) {
       state = state.copyWith(queue: const [], catalogTracks: const {});
@@ -905,6 +1042,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void playQueuedTrack(String id) {
+    if (_roomId != null) return;
     final track = state.queue.where((t) => t.id == id).firstOrNull;
     if (track == null) return;
     final catalog = state.catalogTracks[id];
@@ -918,6 +1056,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// 用 [tracks] 整体替换当前播放队列,并从第一首开始播放。
   Future<void> playCatalogQueue(List<Track> tracks) async {
+    if (_roomId != null) return;
     if (tracks.isEmpty) return;
     final items = [for (final track in tracks) _catalogQueueItem(track)];
     state = state.copyWith(

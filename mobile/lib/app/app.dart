@@ -106,13 +106,19 @@ class _ThemedApp extends ConsumerWidget {
     // 根据主题配置构建ThemeData
     final lightTheme = NoraTheme.buildFromConfig(
       Brightness.light,
-      accentColors: themeConfig.colors.primary,
+      accentColors: [
+        themeConfig.colors.primary.first,
+        themeConfig.colors.secondary.first,
+      ],
       backgroundGradient: themeConfig.colors.backgroundLight,
     );
 
     final darkTheme = NoraTheme.buildFromConfig(
       Brightness.dark,
-      accentColors: themeConfig.colors.primary,
+      accentColors: [
+        themeConfig.colors.primary.last,
+        themeConfig.colors.secondary.last,
+      ],
       backgroundGradient: themeConfig.colors.backgroundDark,
     );
 

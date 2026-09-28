@@ -13,8 +13,7 @@ import 'package:noramusic/features/together/application/room_session.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// 一起听视图模型。真实状态来自 Go 服务端（backend/internal/server/rooms.go），
-/// 演示房间数据已移除；点歌目录在平台搜索（P1-04）交付前仍为本地演示歌曲，
-/// 以 `demo:` source 上报服务端（P1-04 后仅能解析真实平台 track）。
+/// 点歌与播放使用真实平台歌曲的安全快照。
 
 @immutable
 class RoomTrackView {
@@ -33,7 +32,6 @@ class RoomTrackView {
     track.artistNames.join(' / '),
     album: track.albumTitle ?? '默认专辑',
     durationSeconds: ((track.durationMs ?? 0) / 1000).round(),
-    assetPath: demoCoverForKey(track.key),
   );
 
   final String id;
@@ -52,57 +50,6 @@ class RoomTrackView {
     albumTitle: album,
     durationMs: durationSeconds * 1000,
   );
-}
-
-/// 点歌目录：P1-04 平台搜索交付前的本地演示歌曲。
-final List<RoomTrackView> demoTracks = [
-  RoomTrackView(
-    'demo:s_r014',
-    '夜曲',
-    '周杰伦',
-    album: '十一月的萧邦',
-    durationSeconds: 226,
-    assetPath: 'assets/together/s_r014.jpg',
-  ),
-  RoomTrackView(
-    'demo:s_r002',
-    'The Truth That You Leave',
-    'Pianoboy高至豪',
-    album: '默认专辑',
-    durationSeconds: 223,
-    assetPath: 'assets/together/s_r002.jpg',
-  ),
-  RoomTrackView(
-    'demo:s_r013',
-    '江南',
-    '林俊杰',
-    album: '第二天堂',
-    durationSeconds: 267,
-    assetPath: 'assets/together/s_r013.jpg',
-  ),
-  RoomTrackView(
-    'demo:s_r015',
-    '偏爱',
-    '张芸京',
-    album: '破天荒',
-    durationSeconds: 212,
-    assetPath: 'assets/together/s_r015.jpg',
-  ),
-  RoomTrackView(
-    'demo:s_r017',
-    '黄昏',
-    '周传雄',
-    album: 'Transfer',
-    durationSeconds: 344,
-    assetPath: 'assets/together/s_r017.jpg',
-  ),
-];
-
-String? demoCoverForKey(String key) {
-  for (final track in demoTracks) {
-    if (track.id == key) return track.assetPath;
-  }
-  return null;
 }
 
 @immutable
@@ -230,6 +177,7 @@ class RecentRoomRef {
     required this.name,
     this.accessCode,
     required this.lastSeenAt,
+    this.partition,
   });
 
   final String roomId;
@@ -238,18 +186,21 @@ class RecentRoomRef {
   /// code_required 房间的口令（仅创建者/加入者本机保留，服务端不回传）。
   final String? accessCode;
   final DateTime lastSeenAt;
+  final String? partition;
 
   Map<String, dynamic> toJson() => {
     'roomId': roomId,
     'name': name,
     if (accessCode != null) 'accessCode': accessCode,
     'lastSeenAt': lastSeenAt.toIso8601String(),
+    'partition': partition,
   };
 
   factory RecentRoomRef.fromJson(Map<String, dynamic> json) => RecentRoomRef(
     roomId: json['roomId'] as String,
     name: json['name'] as String? ?? '',
     accessCode: json['accessCode'] as String?,
+    partition: json['partition'] as String?,
     lastSeenAt:
         DateTime.tryParse(json['lastSeenAt'] as String? ?? '') ??
         DateTime.now(),
@@ -274,10 +225,12 @@ class FileRoomHubStore implements RoomHubStore {
   @override
   Future<void> saveRecents(List<RecentRoomRef> refs) async {
     final file = await _file();
-    await file.writeAsString(
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(
       jsonEncode([for (final ref in refs) ref.toJson()]),
       flush: true,
     );
+    await temporary.rename(file.path);
   }
 
   @override
@@ -305,6 +258,7 @@ class RoomHubState {
     this.sessions = const {},
     this.currentId,
     this.busy = false,
+    this.storageError,
   });
 
   final Map<String, LiveRoom> rooms;
@@ -316,6 +270,7 @@ class RoomHubState {
 
   /// 创建 / 加入请求进行中（防重复提交）。
   final bool busy;
+  final String? storageError;
 
   List<String> get recentIds => [for (final ref in recentRefs) ref.roomId];
 
@@ -333,9 +288,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
   late final RoomSocketConnector _connectSocket = ref.read(
     roomSocketConnectorProvider,
   );
-  late final CloudSessionClient _sessionClient = ref.read(
-    cloudSessionProvider,
-  );
+  late final CloudSessionClient _sessionClient = ref.read(cloudSessionProvider);
   final OperationIdGenerator _opIds = OperationIdGenerator();
   final Random _random = Random();
   bool _recentsLoaded = false;
@@ -343,13 +296,22 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
 
   /// 已打开会话的镜像；onDispose 里禁止读 [state]，用此集合兜底释放。
   final Set<RoomSession> _openSessions = {};
+  String? _partition;
+  int _identityGeneration = 0;
+  List<RecentRoomRef> _allRecents = [];
+  Future<void> _saveTail = Future.value();
+  String? _retryCreateBody;
+  String? _retryCreateId;
 
   /// 最近房间本地记录加载完成（供深链进房前等待，避免误判 NOT_MEMBER）。
   Future<void> get recentsReady => _recentsReady.future;
 
   @override
   RoomHubState build() {
+    _partition = _sessionClient.partition;
+    _sessionClient.addListener(_identityChanged);
     ref.onDispose(() {
+      _sessionClient.removeListener(_identityChanged);
       for (final session in _openSessions.toList()) {
         session.dispose();
       }
@@ -360,12 +322,24 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
   }
 
   Future<void> _loadRecents() async {
-    final refs = await _store.loadRecents();
+    List<RecentRoomRef> refs;
+    try {
+      await _sessionClient.ready.timeout(const Duration(seconds: 15));
+      refs = await _store.loadRecents().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      if (!_recentsReady.isCompleted) _recentsReady.complete();
+      return;
+    }
+    if (!ref.mounted) return;
+    _partition = _sessionClient.partition;
+    _allRecents = refs;
     if (!_recentsLoaded) {
       _recentsLoaded = true;
       state = RoomHubState(
         rooms: state.rooms,
-        recentRefs: refs,
+        recentRefs: refs
+            .where((item) => _partition != null && item.partition == _partition)
+            .toList(),
         sessions: state.sessions,
         currentId: state.currentId,
       );
@@ -373,9 +347,67 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     if (!_recentsReady.isCompleted) _recentsReady.complete();
   }
 
+  void _identityChanged() {
+    if (!ref.mounted || _partition == _sessionClient.partition) return;
+    _partition = _sessionClient.partition;
+    _identityGeneration++;
+    for (final session in _openSessions) {
+      session.dispose();
+    }
+    _openSessions.clear();
+    _retryCreateBody = null;
+    _retryCreateId = null;
+    state = RoomHubState(
+      recentRefs: [
+        for (final item in _allRecents)
+          if (_partition != null && item.partition == _partition) item,
+      ],
+    );
+  }
+
+  Future<void> _saveRecents(List<RecentRoomRef> refs) {
+    _allRecents = [
+      ..._allRecents.where((item) => item.partition != _partition),
+      ...refs,
+    ];
+    final snapshot = List<RecentRoomRef>.of(_allRecents);
+    final next = _saveTail.then((_) => _store.saveRecents(snapshot));
+    _saveTail = next.catchError((Object _) {});
+    return next;
+  }
+
+  void _persistInBackground(List<RecentRoomRef> refs) {
+    final generation = _identityGeneration;
+    unawaited(
+      _saveRecents(refs).catchError((Object _) {
+        if (!ref.mounted || generation != _identityGeneration) return;
+        state = RoomHubState(
+          rooms: state.rooms,
+          recentRefs: state.recentRefs,
+          sessions: state.sessions,
+          currentId: state.currentId,
+          busy: state.busy,
+          storageError: '最近房间保存失败，请重试',
+        );
+      }),
+    );
+  }
+
+  Future<void> retryRecentSave() async {
+    await _saveRecents(state.recentRefs);
+    if (ref.mounted) _setBusy(state.busy);
+  }
+
   String? get myUserId => _sessionClient.data.account?.id;
 
   bool get loggedIn => _sessionClient.loggedIn;
+
+  void cancelEntry() {
+    if (!ref.mounted || !state.busy) return;
+    _identityGeneration++;
+    _sessionClient.cancelRequests();
+    _setBusy(false);
+  }
 
   String nextAccessCode() {
     String code;
@@ -393,6 +425,8 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     required String accessCode,
     required bool allowInvite,
   }) async {
+    await recentsReady;
+    if (!ref.mounted) return 'SESSION_CLOSED';
     if (state.busy) return 'BUSY';
     final trimmed = name.trim();
     if (trimmed.isEmpty || trimmed.runes.length > 30) return 'INVALID_ROOM';
@@ -401,13 +435,22 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       return 'INVALID_ROOM';
     }
     _setBusy(true);
+    final generation = _identityGeneration;
     try {
+      final body = jsonEncode([trimmed, duo, accessCode]);
+      if (_retryCreateBody != body) {
+        _retryCreateBody = body;
+        _retryCreateId = _opIds.next();
+      }
       final created = await _rest.createRoom(
-        operationId: _opIds.next(),
+        operationId: _retryCreateId!,
         name: trimmed,
         duo: duo,
         accessCode: accessCode.isEmpty ? null : accessCode,
       );
+      if (!ref.mounted || generation != _identityGeneration) {
+        return 'SESSION_CLOSED';
+      }
       final session = _openSession(
         roomId: created.roomId,
         name: created.name,
@@ -420,31 +463,44 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
           name: created.name,
           accessCode: accessCode.isEmpty ? null : accessCode,
           lastSeenAt: DateTime.now(),
+          partition: _partition,
         ),
       );
+      _retryCreateBody = null;
       return null;
     } on CloudHttpException catch (error) {
       return error.code;
     } on CloudTransportException catch (error) {
       return error.message;
+    } catch (_) {
+      return 'LOCAL_OPERATION_FAILED';
     } finally {
-      _setBusy(false);
+      if (ref.mounted && generation == _identityGeneration) _setBusy(false);
     }
   }
 
   /// 加入房间：POST /rooms/join → 打开会话 → 记录最近房间。
-  Future<String?> joinRoom({required String roomId, String accessCode = ''}) async {
+  Future<String?> joinRoom({
+    required String roomId,
+    String accessCode = '',
+  }) async {
+    await recentsReady;
+    if (!ref.mounted) return 'SESSION_CLOSED';
     if (state.busy) return 'BUSY';
     final id = roomId.trim();
     if (!_roomIdPattern.hasMatch(id)) return 'INVALID_ROOM_ID';
     if (!_sessionClient.loggedIn) return 'NOT_LOGGED_IN';
     _setBusy(true);
+    final generation = _identityGeneration;
     try {
       final snapshot = await _rest.joinRoom(
         operationId: _opIds.next(),
         roomId: id,
         accessCode: accessCode.isEmpty ? null : accessCode,
       );
+      if (!ref.mounted || generation != _identityGeneration) {
+        return 'SESSION_CLOSED';
+      }
       final session = _openSession(
         roomId: snapshot.roomId,
         name: snapshot.name,
@@ -457,6 +513,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
           name: snapshot.name,
           accessCode: accessCode.isEmpty ? null : accessCode,
           lastSeenAt: DateTime.now(),
+          partition: _partition,
         ),
       );
       return null;
@@ -464,46 +521,23 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       return error.code;
     } on CloudTransportException catch (error) {
       return error.message;
+    } catch (_) {
+      return 'LOCAL_OPERATION_FAILED';
     } finally {
-      _setBusy(false);
+      if (ref.mounted && generation == _identityGeneration) _setBusy(false);
     }
   }
 
   /// 从最近房间重新进入（服务端成员关系仍在，直接开 WS；
   /// 403 时回退到 REST join 复活成员记录）。
   Future<String?> rejoinRecent(String roomId) async {
+    await recentsReady;
     final existing = state.sessions[roomId];
     if (existing != null && !_isSessionDead(existing)) return null;
     final known = state.recentRefs
         .where((ref) => ref.roomId == roomId)
         .firstOrNull;
-    if (!_sessionClient.loggedIn) return 'NOT_LOGGED_IN';
-    try {
-      final snapshot = await _rest.joinRoom(
-        operationId: _opIds.next(),
-        roomId: roomId,
-        accessCode: known?.accessCode,
-      );
-      final session = _openSession(
-        roomId: snapshot.roomId,
-        name: snapshot.name,
-        accessCode: known?.accessCode,
-      );
-      session.accessCode = known?.accessCode;
-      await _pushRecent(
-        RecentRoomRef(
-          roomId: snapshot.roomId,
-          name: snapshot.name,
-          accessCode: known?.accessCode,
-          lastSeenAt: DateTime.now(),
-        ),
-      );
-      return null;
-    } on CloudHttpException catch (error) {
-      return error.code;
-    } on CloudTransportException catch (error) {
-      return error.message;
-    }
+    return joinRoom(roomId: roomId, accessCode: known?.accessCode ?? '');
   }
 
   static bool _isSessionDead(RoomSession session) =>
@@ -514,7 +548,9 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     required String name,
     String? accessCode,
   }) {
-    state.sessions[roomId]?.dispose();
+    for (final old in state.sessions.keys.toList()) {
+      _dropSession(old, removeRecent: false);
+    }
     final session = RoomSession(
       roomId: roomId,
       rest: _rest,
@@ -580,7 +616,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     var refs = state.recentRefs;
     if (removeRecent) {
       refs = refs.where((ref) => ref.roomId != roomId).toList();
-      unawaited(_store.saveRecents(refs));
+      _persistInBackground(refs);
     }
     state = RoomHubState(
       rooms: rooms,
@@ -592,9 +628,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
   }
 
   void removeRecent(String id) {
-    final refs = state.recentRefs
-        .where((ref) => ref.roomId != id)
-        .toList();
+    final refs = state.recentRefs.where((ref) => ref.roomId != id).toList();
     state = RoomHubState(
       rooms: state.rooms,
       recentRefs: refs,
@@ -602,7 +636,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       currentId: state.currentId,
       busy: state.busy,
     );
-    unawaited(_store.saveRecents(refs));
+    _persistInBackground(refs);
   }
 
   void clearRecent() {
@@ -612,7 +646,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       currentId: state.currentId,
       busy: state.busy,
     );
-    unawaited(_store.saveRecents(const []));
+    _persistInBackground(const []);
   }
 
   Future<void> _pushRecent(RecentRoomRef ref) async {
@@ -627,7 +661,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       currentId: state.currentId,
       busy: state.busy,
     );
-    await _store.saveRecents(refs);
+    await _saveRecents(refs);
   }
 
   void _setBusy(bool busy) {
@@ -696,15 +730,14 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
         RoomMemberView(
           displayName(member.userId, me),
           role: roleLabel(member.role),
-          color: memberPalette[
-              member.userId.hashCode.abs() % memberPalette.length],
+          color:
+              memberPalette[member.userId.hashCode.abs() %
+                  memberPalette.length],
           online: true,
         ),
     ];
     final playback = snapshot.playback;
-    final elapsedMs = playback.elapsedMs(
-      DateTime.now().millisecondsSinceEpoch,
-    );
+    final elapsedMs = playback.elapsedMs(session.serverNowMs);
     final currentItemId = playback.currentItemId.isEmpty
         ? null
         : playback.currentItemId;

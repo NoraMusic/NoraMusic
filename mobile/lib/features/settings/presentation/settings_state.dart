@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
@@ -85,6 +87,11 @@ class AppSettings {
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() => AppSettings(
+    ambientEffects:
+        ref
+            .read(libraryPersistenceProvider)
+            .read('theme-effects')?['ambient'] !=
+        false,
     autoCache:
         ref
                 .read(libraryPersistenceProvider)
@@ -93,7 +100,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
         true,
   );
 
-  void setAmbientEffects(bool v) => state = state.copyWith(ambientEffects: v);
+  void setAmbientEffects(bool v) {
+    state = state.copyWith(ambientEffects: v);
+    unawaited(
+      ref
+          .read(libraryPersistenceProvider)
+          .write('theme-effects', {'ambient': v})
+          .catchError((Object _) {}),
+    );
+  }
+
   void setFontScale(double v) =>
       state = state.copyWith(fontScale: v.clamp(0.85, 1.2));
   void setHomeSwipe(bool v) => state = state.copyWith(homeSwipe: v);

@@ -28,6 +28,12 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: 18),
           const SectionTitle('外观与主题'),
           const SizedBox(height: 10),
+          EntryRow(
+            icon: Icons.palette_outlined,
+            title: '主题设置',
+            subtitle: '主题模式与配色',
+            onTap: () => context.push('/settings/theme'),
+          ),
           PanelCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,7 +197,7 @@ class SettingsPage extends ConsumerWidget {
             colors: const [Color(0xFF38BDF8), Color(0xFF2563EB)],
             title: '检查更新与关于',
             subtitle: 'NoraMusic',
-            onTap: () => context.push('/settings/update'),
+            onTap: () => context.push('/settings/about'),
           ),
         ],
       ),

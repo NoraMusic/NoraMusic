@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
@@ -47,12 +48,12 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
+      ProviderScope(child: MaterialApp(
         theme: NoraTheme.light,
         darkTheme: NoraTheme.dark,
         themeMode: ThemeMode.light,
         home: const Scaffold(body: NoraPageBackdrop(child: SizedBox.expand())),
-      ),
+      )),
     );
     final backdrop = find.byType(NoraPageBackdrop);
     expect(find.byType(AmbientBlobs), findsOneWidget);
@@ -60,12 +61,12 @@ void main() {
     expect(light.backgroundGradient, NoraColors.bgGradientLight);
 
     await tester.pumpWidget(
-      MaterialApp(
+      ProviderScope(child: MaterialApp(
         theme: NoraTheme.light,
         darkTheme: NoraTheme.dark,
         themeMode: ThemeMode.dark,
         home: const Scaffold(body: NoraPageBackdrop(child: SizedBox.expand())),
-      ),
+      )),
     );
     await tester.pump(const Duration(milliseconds: 100));
     final middle = NoraThemeExtension.of(tester.element(backdrop));

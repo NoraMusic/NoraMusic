@@ -9,13 +9,15 @@ import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_queue_page.dart';
-import 'package:noramusic/features/player/presentation/audio_effects_page.dart' as player_effects;
+import 'package:noramusic/features/player/presentation/audio_effects_page.dart'
+    as player_effects;
 import 'package:noramusic/features/playlist/presentation/playlist_detail_page.dart';
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
 import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
 import 'package:noramusic/features/settings/presentation/system_pages.dart';
@@ -25,9 +27,8 @@ import 'package:noramusic/features/assistant/presentation/assistant_pages.dart';
 import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/cloud/presentation/service_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
+import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
-import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -204,17 +205,17 @@ class AppRouter {
                     GoRoute(
                       path: 'create',
                       name: 'roomCreate',
-                      builder: (_, _) => const _PlaceholderPage(title: '创建房间'),
+                      builder: (_, _) => const RoomEntryPage(create: true),
                     ),
                     GoRoute(
                       path: 'join',
                       name: 'roomJoin',
-                      builder: (_, _) => const _PlaceholderPage(title: '加入房间'),
+                      builder: (_, _) => const RoomEntryPage(create: false),
                     ),
                     GoRoute(
                       path: 'recent',
                       name: 'recentRooms',
-                      builder: (_, _) => const _PlaceholderPage(title: '最近房间'),
+                      builder: (_, _) => const RecentRoomsPage(),
                     ),
                     _roomRoute(),
                   ],
@@ -271,6 +272,20 @@ class AppRouter {
                   AppRoutePaths.profile,
                   builder: (_, _) => const SettingsPage(),
                   routes: [
+                    _page(
+                      'theme',
+                      'themeSettings',
+                      '主题设置',
+                      '/settings',
+                      builder: (_, _) => const ThemeSettingsPage(),
+                    ),
+                    _page(
+                      'about',
+                      'about',
+                      '关于',
+                      '/settings',
+                      builder: (_, _) => const AboutPage(),
+                    ),
                     _page(
                       'search',
                       'settingsSearch',
@@ -568,9 +583,7 @@ class AppRouter {
     const end = Offset.zero;
     const curve = Curves.easeOutCubic;
 
-    final tween = Tween(begin: begin, end: end).chain(
-      CurveTween(curve: curve),
-    );
+    final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
     final offsetAnimation = animation.drive(tween);
 
     final fadeAnimation = CurvedAnimation(
@@ -580,10 +593,7 @@ class AppRouter {
 
     return FadeTransition(
       opacity: fadeAnimation,
-      child: SlideTransition(
-        position: offsetAnimation,
-        child: child,
-      ),
+      child: SlideTransition(position: offsetAnimation, child: child),
     );
   }
 
@@ -606,7 +616,7 @@ class AppRouter {
         builder: (_, state) {
           final roomId = state.pathParameters['roomId'];
           return RouteIds.validServerId(roomId)
-              ? _PlaceholderPage(title: '房间设置 $roomId')
+              ? RoomSettingsPage(roomId: roomId!)
               : const RouteErrorPage(
                   title: '路由参数无效',
                   fallback: AppRoutePaths.together,
@@ -648,7 +658,11 @@ class _BottomNav extends StatelessWidget {
 
   static const _items = [
     (icon: Icons.explore_outlined, filledIcon: Icons.explore, label: '发现'),
-    (icon: Icons.library_music_outlined, filledIcon: Icons.library_music, label: '音乐库'),
+    (
+      icon: Icons.library_music_outlined,
+      filledIcon: Icons.library_music,
+      label: '音乐库',
+    ),
     (icon: Icons.group_outlined, filledIcon: Icons.group, label: '一起听'),
     (icon: Icons.person_outline, filledIcon: Icons.person, label: '我的'),
   ];
@@ -671,53 +685,6 @@ class _BottomNav extends StatelessWidget {
               },
             ),
         ],
-      ),
-    );
-  }
-}
-
-// Placeholder page for unimplemented routes
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return Scaffold(
-      body: NoraPageBackdrop(
-        child: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.construction,
-                  size: 64,
-                  color: ext.textSecondary.withValues(alpha: 0.4),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: ext.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '功能开发中',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: ext.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

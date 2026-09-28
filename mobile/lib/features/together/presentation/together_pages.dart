@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,10 +6,9 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
-import 'package:noramusic/data/together/room_protocol.dart';
-import 'package:noramusic/features/account/presentation/account_state.dart';
+import 'package:noramusic/features/together/application/room_hub_providers.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
-import 'package:noramusic/features/together/application/room_session.dart';
+import 'package:noramusic/features/together/presentation/room_widgets.dart';
 
 /// 服务端错误码 → 可展示文案。
 String roomErrorText(String? code) => switch (code) {
@@ -31,6 +29,10 @@ String roomErrorText(String? code) => switch (code) {
   'AUTH_EXPIRED' => '登录已过期，请重新登录',
   'INVALID_ROOM_ID' => '房间 ID 格式不正确',
   'BUSY' => '正在处理上一个请求',
+  'INVALID_ROOM' => '请输入房间名称，口令需为 6 至 64 位字母、数字、下划线或短横线',
+  'CLOUD_NOT_CONFIGURED' => '请先配置云服务器',
+  'INVALID_TRACK_SNAPSHOT' => '这首歌曲不能加入共享队列',
+  'LOCAL_OPERATION_FAILED' => '本地保存失败，请重试',
   'CONNECT_FAILED' => '无法连接房间服务',
   _ => code == null ? '操作失败' : '操作失败($code)',
 };
@@ -70,62 +72,54 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
   @override
   Widget build(BuildContext context) {
     final hub = ref.watch(roomHubProvider);
-    final loggedIn = ref.watch(
-      accountSessionProvider.select((session) => session.loggedIn),
-    );
+    final loggedIn = ref.watch(roomCloudStateProvider).value?.loggedIn ?? false;
     final ext = NoraThemeExtension.of(context);
 
-    return Scaffold(
-      key: const ValueKey('route-together'),
-      body: NoraPageBackdrop(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
-            children: [
-              // Header
-              FadeTransition(
-                opacity: _headerAnimation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.2),
-                    end: Offset.zero,
-                  ).animate(_headerAnimation),
-                  child: _buildHeader(ext),
+    return RoomAppearance(
+      child: Scaffold(
+        key: const ValueKey('route-together'),
+        body: NoraPageBackdrop(
+          child: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+              children: [
+                // Header
+                FadeTransition(
+                  opacity: _headerAnimation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.2),
+                      end: Offset.zero,
+                    ).animate(_headerAnimation),
+                    child: _buildHeader(ext),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-              // Hero Panel
-              AnimatedListItem(
-                index: 0,
-                child: _buildHeroPanel(context, ext),
-              ),
-
-              // Login Notice
-              if (!loggedIn) ...[
-                const SizedBox(height: 16),
+                // Hero Panel
                 AnimatedListItem(
-                  index: 1,
-                  child: _buildLoginNotice(context, ext),
+                  index: 0,
+                  child: _buildHeroPanel(context, ext),
+                ),
+
+                // Login Notice
+                if (!loggedIn) ...[
+                  const SizedBox(height: 16),
+                  AnimatedListItem(
+                    index: 1,
+                    child: _buildLoginNotice(context, ext),
+                  ),
+                ],
+
+                const SizedBox(height: 28),
+
+                // Recent Rooms
+                AnimatedListItem(
+                  index: 2,
+                  child: _buildRecentRooms(context, ext, hub),
                 ),
               ],
-
-              const SizedBox(height: 28),
-
-              // Recent Rooms
-              AnimatedListItem(
-                index: 2,
-                child: _buildRecentRooms(context, ext, hub),
-              ),
-
-              const SizedBox(height: 28),
-
-              // Features
-              AnimatedListItem(
-                index: 3,
-                child: _buildFeatures(ext),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -170,77 +164,74 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
         const SizedBox(height: 4),
         Text(
           '和朋友实时同步听歌',
-          style: TextStyle(
-            fontSize: 14,
-            color: ext.textSecondary,
-          ),
+          style: TextStyle(fontSize: 14, color: ext.textSecondary),
         ),
       ],
     );
   }
 
   Widget _buildHeroPanel(BuildContext context, NoraThemeExtension ext) {
-    return GlassCard(
-      intensity: GlassIntensity.medium,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // Icon
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.headphones_rounded,
+                size: 24,
+                color: ext.accentSecondary,
               ),
-              child: Icon(
-                Icons.people,
-                size: 40,
-                color: Colors.white,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '此刻，一起听',
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: ext.textPrimary,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Buttons
-            Row(
-              children: [
-                Expanded(
-                  child: _ActionButton(
-                    icon: Icons.add,
-                    label: '创建房间',
-                    primary: true,
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      context.push('/together/create');
-                    },
-                  ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: _ActionButton(
+                  icon: Icons.add,
+                  primary: true,
+                  label: '创建房间',
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    context.push('/together/create');
+                  },
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ActionButton(
-                    icon: Icons.login,
-                    label: '加入房间',
-                    primary: false,
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      context.push('/together/join');
-                    },
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.login, size: 18),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: ext.textPrimary,
+                    side: BorderSide(color: ext.accent.withValues(alpha: .5)),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: NoraRadii.medium,
+                    ),
                   ),
+                  label: const Text('加入房间'),
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    context.push('/together/join');
+                  },
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -252,19 +243,12 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Icon(
-              Icons.info_outline,
-              size: 20,
-              color: ext.accent,
-            ),
+            Icon(Icons.info_outline, size: 20, color: ext.accent),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 '登录后可创建和加入房间',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: ext.textSecondary,
-                ),
+                style: TextStyle(fontSize: 13, color: ext.textSecondary),
               ),
             ),
             TextButton(
@@ -293,7 +277,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
   Widget _buildRecentRooms(
     BuildContext context,
     NoraThemeExtension ext,
-    dynamic hub,
+    RoomHubState hub,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,14 +285,10 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
         Row(
           children: [
             ShaderMask(
-              shaderCallback: (bounds) => LinearGradient(
-                colors: [ext.accent, ext.accentSecondary],
-              ).createShader(bounds),
-              child: Icon(
-                Icons.history,
-                size: 20,
-                color: Colors.white,
-              ),
+              shaderCallback: (bounds) =>
+                  LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                      .createShader(bounds),
+              child: Icon(Icons.history, size: 20, color: Colors.white),
             ),
             const SizedBox(width: 8),
             Text(
@@ -327,10 +307,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               },
               child: Text(
                 '历史 ›',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: ext.textSecondary,
-                ),
+                style: TextStyle(fontSize: 13, color: ext.textSecondary),
               ),
             ),
           ],
@@ -352,10 +329,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                     const SizedBox(height: 12),
                     Text(
                       '暂无最近房间',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: ext.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 14, color: ext.textSecondary),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -385,47 +359,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
-  Widget _buildFeatures(NoraThemeExtension ext) {
-    return GlassCard(
-      intensity: GlassIntensity.light,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Text(
-              '功能说明',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
-              ),
-            ),
-          ),
-          _FeatureItem(
-            icon: Icons.sync,
-            title: '实时同步',
-            description: '房主播放时，所有成员同步听歌',
-          ),
-          _FeatureItem(
-            icon: Icons.queue_music,
-            title: '共享队列',
-            description: '成员可以向房间添加歌曲',
-          ),
-          _FeatureItem(
-            icon: Icons.chat,
-            title: '房间聊天',
-            description: '和朋友边听边聊',
-          ),
-        ],
-      ),
-    );
-  }
-
   void _enterRoom(BuildContext context, String roomId) {
-    if (ref.read(roomHubProvider).session(roomId) == null) {
-      unawaited(ref.read(roomHubProvider.notifier).rejoinRecent(roomId));
-    }
     context.push('/together/room/$roomId');
   }
 }
@@ -459,9 +393,10 @@ class _ActionButtonState extends State<_ActionButton>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.96,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -486,21 +421,16 @@ class _ActionButtonState extends State<_ActionButton>
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             gradient: widget.primary
-                ? LinearGradient(
-                    colors: [ext.accent, ext.accentSecondary],
-                  )
+                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
                 : null,
             color: widget.primary
                 ? null
                 : isDark
-                    ? ext.surfaceVariant.withValues(alpha: 0.8)
-                    : ext.surfaceVariant.withValues(alpha: 0.5),
+                ? ext.surfaceVariant.withValues(alpha: 0.8)
+                : ext.surfaceVariant.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
             border: !widget.primary && isDark
-                ? Border.all(
-                    color: ext.border.withValues(alpha: 0.3),
-                    width: 1,
-                  )
+                ? Border.all(color: ext.border.withValues(alpha: 0.3), width: 1)
                 : null,
             boxShadow: widget.primary
                 ? [
@@ -562,7 +492,7 @@ class _RoomCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: ext.surfaceVariant.withValues(alpha: 0.3),
+          color: ext.surfaceVariant,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -576,11 +506,7 @@ class _RoomCard extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(
-                Icons.headset,
-                size: 24,
-                color: Colors.white,
-              ),
+              child: Icon(Icons.headset, size: 24, color: Colors.white),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -600,83 +526,16 @@ class _RoomCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     roomId,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: ext.textSecondary,
-                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
                   ),
                 ],
               ),
             ),
-            Icon(
-              Icons.arrow_forward_ios,
-              size: 16,
-              color: ext.textSecondary,
-            ),
+            Icon(Icons.arrow_forward_ios, size: 16, color: ext.textSecondary),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _FeatureItem extends StatelessWidget {
-  const _FeatureItem({
-    required this.icon,
-    required this.title,
-    required this.description,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: ext.surfaceVariant.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              icon,
-              size: 18,
-              color: ext.textPrimary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  description,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: ext.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

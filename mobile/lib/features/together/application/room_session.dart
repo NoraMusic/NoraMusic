@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -9,10 +10,17 @@ import 'package:noramusic/data/together/room_protocol.dart';
 enum RoomConnectionStatus { connecting, online, reconnecting, closed }
 
 class PendingRoomOp {
-  PendingRoomOp({required this.operationId, required this.type});
+  PendingRoomOp({
+    required this.operationId,
+    required this.type,
+    required this.payload,
+    required this.version,
+  });
 
   final String operationId;
   final String type;
+  final Map<String, dynamic> payload;
+  final int version;
   final Completer<void> completer = Completer<void>();
   Timer? deadline;
 }
@@ -73,6 +81,7 @@ class RoomSession extends ChangeNotifier {
   final RoomSocketConnector connectSocket;
   final CloudSessionClient sessionClient;
   final OperationIdGenerator _opIds;
+
   /// 创建者本地保留的口令（服务端不回传），重连 code_required 房间时使用。
   String? accessCode;
 
@@ -91,6 +100,14 @@ class RoomSession extends ChangeNotifier {
   bool _notifierDisposed = false;
   int _generation = 0;
   int _attempt = 0;
+  int _clockOffsetMs = 0;
+  bool _refreshing = false;
+  Timer? _snapshotDeadline;
+  Completer<void>? _backoff;
+  PendingRoomOp? _uncertain;
+  PendingRoomOp? _reconciled;
+
+  int get serverNowMs => DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
 
   static const _opTimeout = Duration(seconds: 15);
 
@@ -106,22 +123,45 @@ class RoomSession extends ChangeNotifier {
     if (snapshot == null || _state.connection != RoomConnectionStatus.online) {
       return Future.error(const RoomOpException('NOT_CONNECTED'));
     }
-    final opId = _opIds.next();
-    final pending = PendingRoomOp(operationId: opId, type: type);
+    if (_pending.isNotEmpty || _refreshing) {
+      return Future.error(const RoomOpException('BUSY'));
+    }
+    final reconciled = _reconciled;
+    if (reconciled != null &&
+        reconciled.type == type &&
+        jsonEncode(reconciled.payload) == jsonEncode(payload)) {
+      _reconciled = null;
+      return Future.value();
+    }
+    final old = _uncertain;
+    final replay =
+        old != null &&
+        old.type == type &&
+        jsonEncode(old.payload) == jsonEncode(payload);
+    final opId = replay ? old.operationId : _opIds.next();
+    final pending = PendingRoomOp(
+      operationId: opId,
+      type: type,
+      payload: Map.of(payload),
+      version: replay ? old.version : snapshot.version,
+    );
     _pending[opId] = pending;
     pending.deadline = Timer(_opTimeout, () => _expirePending(opId));
     _updatePendingCount();
     try {
-      _socket?.send({
+      if (_socket == null) throw const RoomOpException('NOT_CONNECTED');
+      _socket!.send({
         'type': type,
         'operationId': opId,
         'roomId': roomId,
-        'version': snapshot.version,
-        'payload': {'baseVersion': snapshot.version, ...payload},
+        'version': pending.version,
+        'payload': {...payload, 'baseVersion': pending.version},
       });
     } catch (error) {
-      _failPending(opId, RoomOpException('SEND_FAILED'));
-      return Future.error(error);
+      _uncertain = pending;
+      _failPending(opId, const RoomOpException('SEND_FAILED'));
+      _handleDisconnect(null);
+      return pending.completer.future;
     }
     return pending.completer.future;
   }
@@ -132,35 +172,33 @@ class RoomSession extends ChangeNotifier {
       !_disposed &&
       !_state.roomClosed &&
       _state.snapshot != null &&
+      _pending.isEmpty &&
+      !_refreshing &&
       _state.connection == RoomConnectionStatus.online;
 
   /// 主动拉取全量快照（VERSION_CONFLICT 恢复、手动刷新）。
   Future<void> refreshSnapshot() async {
+    if (_refreshing || _disposed) return;
+    _refreshing = true;
     final generation = _generation;
     try {
-      final fresh = await rest.fetchSnapshot(roomId);
+      final fresh = await rest
+          .fetchSnapshot(roomId)
+          .timeout(const Duration(seconds: 15));
       if (_disposed || generation != _generation) return;
       _replaceSnapshot(fresh);
-    } on CloudHttpException catch (error) {
+    } catch (error) {
       if (_disposed || generation != _generation) return;
-      _setState(
-        _state.copyWith(
-          lastError: RoomWireError(code: error.code),
-        ),
-      );
+      _setState(_state.copyWith(lastError: _toWireError(error)));
+    } finally {
+      _refreshing = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
   /// 正常离开：owner 触发解散（服务端关房），member 标记离开。
   Future<void> leaveAndClose() async {
-    if (_state.connection == RoomConnectionStatus.online &&
-        _state.snapshot != null) {
-      try {
-        await submit('room.leave', const {});
-      } on RoomOpException {
-        // 离开失败也要断开本地连接。
-      }
-    }
+    await submit('room.leave', const {});
     close();
   }
 
@@ -173,7 +211,10 @@ class RoomSession extends ChangeNotifier {
       _failPending(opId, const RoomOpException('SESSION_CLOSED'));
     }
     _setState(
-      _state.copyWith(connection: RoomConnectionStatus.closed, clearError: false),
+      _state.copyWith(
+        connection: RoomConnectionStatus.closed,
+        clearError: false,
+      ),
     );
     _disposed = true;
   }
@@ -219,7 +260,11 @@ class RoomSession extends ChangeNotifier {
         }
         _teardownSocket();
         _socket = connected.socket;
-        _attempt = 0;
+        _snapshotDeadline = Timer(const Duration(seconds: 10), () {
+          if (generation == _generation && !_disposed) {
+            _handleDisconnect(const RoomWireError(code: 'CONNECT_FAILED'));
+          }
+        });
         _subscription = connected.events.listen(
           (event) => _applyEvent(event, generation),
           onError: (Object error) {
@@ -237,7 +282,8 @@ class RoomSession extends ChangeNotifier {
         if (_disposed || generation != _generation) return;
         final wireError = _toWireError(error);
         // 登录态失效：先刷新令牌再重连；刷新失败则停止（避免无限重试）。
-        if (wireError.code == 'AUTH_EXPIRED' || wireError.code == 'NOT_LOGGED_IN') {
+        if (wireError.code == 'AUTH_EXPIRED' ||
+            wireError.code == 'NOT_LOGGED_IN') {
           try {
             await sessionClient.refresh();
           } catch (_) {
@@ -252,10 +298,19 @@ class RoomSession extends ChangeNotifier {
           continue;
         }
         if (!_shouldRetry(wireError)) {
+          if (wireError.code == 'ROOM_CLOSED' ||
+              wireError.code == 'ROOM_FORBIDDEN') {
+            for (final pending in _pending.values.toList()) {
+              if (pending.type == 'room.leave') {
+                _completePending(pending.operationId);
+              }
+            }
+          }
           _setState(
             _state.copyWith(
               connection: RoomConnectionStatus.closed,
               lastError: wireError,
+              roomClosed: wireError.code == 'ROOM_CLOSED',
             ),
           );
           return;
@@ -271,6 +326,7 @@ class RoomSession extends ChangeNotifier {
           ),
         );
         final waited = Completer<void>();
+        _backoff = waited;
         _reconnectTimer = Timer(delay, () {
           if (!waited.isCompleted) waited.complete();
         });
@@ -282,8 +338,10 @@ class RoomSession extends ChangeNotifier {
 
   static RoomWireError _toWireError(Object error) => switch (error) {
     RoomOpException(:final code) => RoomWireError(code: code),
-    CloudHttpException(:final code, :final retryable) =>
-      RoomWireError(code: code, retryable: retryable),
+    CloudHttpException(:final code, :final retryable) => RoomWireError(
+      code: code,
+      retryable: retryable,
+    ),
     _ => const RoomWireError(code: 'CONNECT_FAILED', retryable: true),
   };
 
@@ -294,6 +352,8 @@ class RoomSession extends ChangeNotifier {
       'ROOM_CLOSED',
       'ROOM_FORBIDDEN',
       'NOT_FOUND',
+      'SESSION_CLOSED',
+      'CANCELLED',
     };
     return !fatal.contains(error.code);
   }
@@ -311,7 +371,12 @@ class RoomSession extends ChangeNotifier {
       );
       return;
     }
-    unawaited(_runConnectLoop(_generation));
+    final generation = ++_generation;
+    _setState(_state.copyWith(connection: RoomConnectionStatus.reconnecting));
+    _reconnectTimer = Timer(
+      Duration(milliseconds: min(1000 * pow(2, _attempt++).toInt(), 30000)),
+      () => unawaited(_runConnectLoop(generation)),
+    );
   }
 
   void _applyEvent(RoomEnvelope event, int generation) {
@@ -319,6 +384,8 @@ class RoomSession extends ChangeNotifier {
       return; // 迟到 / 串房事件丢弃。
     }
     switch (event.type) {
+      case 'room.members.changed':
+        unawaited(refreshSnapshot());
       case 'room.snapshot':
         _applySnapshotEvent(event);
       case 'room.error':
@@ -333,8 +400,20 @@ class RoomSession extends ChangeNotifier {
   void _applySnapshotEvent(RoomEnvelope event) {
     try {
       final snapshot = RoomSnapshot.fromJson(event.payload);
+      if (snapshot.roomId != roomId ||
+          snapshot.version != event.version ||
+          snapshot.version < (_state.snapshot?.version ?? 0)) {
+        return;
+      }
+      _snapshotDeadline?.cancel();
+      _attempt = 0;
       _replaceSnapshot(snapshot);
-      _setState(_state.copyWith(connection: RoomConnectionStatus.online, clearError: true));
+      _setState(
+        _state.copyWith(
+          connection: RoomConnectionStatus.online,
+          clearError: true,
+        ),
+      );
       final committed = event.payload['committedOperations'];
       if (committed is List) {
         for (final raw in committed) {
@@ -342,50 +421,99 @@ class RoomSession extends ChangeNotifier {
             final receipt = RoomEnvelope.fromJson(
               Map<String, dynamic>.from(raw as Map),
             );
-            _applyReceipt(receipt, completePending: true);
+            if (receipt.roomId == roomId) {
+              _completePending(receipt.operationId);
+            }
           }
         }
       }
       // 快照即权威：仍未对账成功的挂起操作按冲突失败，调用方可重试。
       for (final opId in _pending.keys.toList()) {
+        _uncertain = _pending[opId];
         _failPending(opId, const RoomOpException('VERSION_CONFLICT'));
       }
     } on FormatException catch (error) {
       _setState(
         _state.copyWith(
-          lastError: RoomWireError(code: 'INVALID_SNAPSHOT', message: error.message),
+          lastError: RoomWireError(
+            code: 'INVALID_SNAPSHOT',
+            message: error.message,
+          ),
         ),
       );
+    } on TypeError {
+      _handleDisconnect(const RoomWireError(code: 'INVALID_SNAPSHOT'));
     }
   }
 
   void _applyErrorEvent(RoomEnvelope event) {
     final error = event.error ?? const RoomWireError(code: 'UNKNOWN');
     _failPending(event.operationId, RoomOpException(error.code));
+    _setState(_state.copyWith(lastError: error));
     if (error.code == 'VERSION_CONFLICT') {
+      if (_uncertain?.operationId == event.operationId) _uncertain = null;
       unawaited(refreshSnapshot());
     }
     if (error.code == 'ROOM_CLOSED') {
+      for (final pending in _pending.values.toList()) {
+        if (pending.type == 'room.leave') {
+          _completePending(pending.operationId);
+        }
+      }
+      _setState(_state.copyWith(roomClosed: true, lastError: error));
+    }
+    if (!_shouldRetry(error) &&
+        (error.code != 'ROOM_FORBIDDEN' || _state.snapshot == null)) {
+      _teardownSocket();
       _setState(
-        _state.copyWith(roomClosed: true, lastError: error),
+        _state.copyWith(
+          connection: RoomConnectionStatus.closed,
+          lastError: error,
+        ),
       );
+    }
+    if (error.code == 'AUTH_EXPIRED') {
+      _teardownSocket();
+      unawaited(_refreshAuth());
     }
     // AUTH_EXPIRED / ROOM_CLOSED 后服务端会主动断连，onDone 走重连或收敛。
   }
 
+  Future<void> _refreshAuth() async {
+    final generation = ++_generation;
+    _setState(_state.copyWith(connection: RoomConnectionStatus.reconnecting));
+    try {
+      await sessionClient.refresh();
+      if (!_disposed && generation == _generation) {
+        await _runConnectLoop(generation);
+      }
+    } catch (_) {
+      if (!_disposed && generation == _generation) {
+        _setState(
+          _state.copyWith(
+            connection: RoomConnectionStatus.closed,
+            lastError: const RoomWireError(code: 'AUTH_EXPIRED'),
+          ),
+        );
+      }
+    }
+  }
+
   void _applyLeaveReceipt(RoomEnvelope event) {
+    if (event.version <= (_state.snapshot?.version ?? 0)) {
+      _completePending(event.operationId);
+      return;
+    }
     final status = event.payload['status'];
     if (status == 'closed') {
       _completePending(event.operationId);
       _setState(
-        _state.copyWith(
-          roomClosed: true,
-          snapshot: _withStatus('closed'),
-        ),
+        _state.copyWith(roomClosed: true, snapshot: _withStatus('closed')),
       );
       return;
     }
     _completePending(event.operationId);
+    unawaited(refreshSnapshot());
   }
 
   RoomSnapshot? _withStatus(String status) {
@@ -412,6 +540,15 @@ class RoomSession extends ChangeNotifier {
     final snapshot = _state.snapshot;
     if (snapshot == null) {
       if (completePending) _completePending(event.operationId);
+      return;
+    }
+    if (event.version <= snapshot.version) {
+      if (completePending) _completePending(event.operationId);
+      return;
+    }
+    if (event.version != snapshot.version + 1) {
+      if (completePending) _completePending(event.operationId);
+      unawaited(refreshSnapshot());
       return;
     }
     try {
@@ -441,11 +578,15 @@ class RoomSession extends ChangeNotifier {
           position: payload['position'] as int? ?? queue.length,
           requestedBy: payload['requestedBy'] as String? ?? '',
         );
-        queue = [...queue.where((x) => x.roomItemId != item.roomItemId), item]
-          ..sort((a, b) => a.position.compareTo(b.position));
+        queue = [...queue]..insert(item.position.clamp(0, queue.length), item);
+        queue = _reindex(queue);
       case 'room.queue.remove':
         final removedId = payload['roomItemId'] as String?;
         queue = queue.where((x) => x.roomItemId != removedId).toList();
+        queue = _reindex(queue);
+        if (playback.currentItemId == removedId) {
+          playback = const RoomPlayback();
+        }
       case 'room.queue.move':
         // 服务端不回传全量顺序，移动后拉快照对齐（低频操作）。
         unawaited(refreshSnapshot());
@@ -503,10 +644,20 @@ class RoomSession extends ChangeNotifier {
   }
 
   void _replaceSnapshot(RoomSnapshot snapshot) {
+    if (snapshot.roomId != roomId) return;
     final current = _state.snapshot;
     // version 单调：旧快照直接丢弃（乱序回执防御）。
     if (current != null && snapshot.version < current.version) return;
-    _setState(_state.copyWith(snapshot: snapshot));
+    if (snapshot.serverNowMs != null) {
+      _clockOffsetMs =
+          snapshot.serverNowMs! - DateTime.now().millisecondsSinceEpoch;
+    }
+    _setState(
+      _state.copyWith(
+        snapshot: snapshot,
+        roomClosed: snapshot.status != 'active',
+      ),
+    );
   }
 
   void _expirePending(String operationId) {
@@ -518,11 +669,14 @@ class RoomSession extends ChangeNotifier {
     pending.completer.completeError(const RoomOpException('OPERATION_TIMEOUT'));
     _updatePendingCount();
     notifyListeners();
+    _handleDisconnect(null);
   }
 
   void _completePending(String operationId) {
+    if (_uncertain?.operationId == operationId) _uncertain = null;
     final pending = _pending.remove(operationId);
     if (pending == null) return;
+    if (pending.completer.isCompleted) _reconciled = pending;
     pending.deadline?.cancel();
     if (!pending.completer.isCompleted) pending.completer.complete();
     _updatePendingCount();
@@ -551,6 +705,12 @@ class RoomSession extends ChangeNotifier {
   }
 
   void _teardownSocket() {
+    _snapshotDeadline?.cancel();
+    _snapshotDeadline = null;
+    if (_backoff case final backoff? when !backoff.isCompleted) {
+      backoff.complete();
+    }
+    _backoff = null;
     _subscription?.cancel();
     _subscription = null;
     _socket?.close();
@@ -558,4 +718,14 @@ class RoomSession extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
   }
+
+  static List<RoomQueueItem> _reindex(List<RoomQueueItem> queue) => [
+    for (var i = 0; i < queue.length; i++)
+      RoomQueueItem(
+        roomItemId: queue[i].roomItemId,
+        track: queue[i].track,
+        position: i,
+        requestedBy: queue[i].requestedBy,
+      ),
+  ];
 }

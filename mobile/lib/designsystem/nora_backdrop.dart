@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 
 /// 页面统一背景:近中性线性渐变底 + 蓝/青氛围光斑(对齐原型 ambient 层)。
 /// 替代各页散写的 Container + LinearGradient(backgroundGradient)。
-class NoraPageBackdrop extends StatelessWidget {
+class NoraPageBackdrop extends ConsumerWidget {
   const NoraPageBackdrop({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
     return ColoredBox(
       color: ext.backgroundGradient.first,
@@ -26,7 +28,8 @@ class NoraPageBackdrop extends StatelessWidget {
               ),
             ),
           ),
-          const AmbientBlobs(),
+          if (ref.watch(settingsProvider.select((s) => s.ambientEffects)))
+            const AmbientBlobs(),
           child,
         ],
       ),

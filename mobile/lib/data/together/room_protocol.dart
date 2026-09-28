@@ -11,6 +11,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:noramusic/data/cloud/cloud_session_client.dart';
+import 'package:noramusic/domain/models/shared_track_snapshot.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
 
 final class RoomMember {
   const RoomMember({required this.userId, required this.role});
@@ -42,6 +45,26 @@ final class RoomTrack {
   final int? durationMs;
   final String? coverUrl;
 
+  factory RoomTrack.fromTrack(Track track) {
+    if (track.key.sourceCode == SourceCode.local ||
+        track.key.sourceCode.value == 'demo') {
+      throw const RoomOpException('INVALID_TRACK_SNAPSHOT');
+    }
+    return RoomTrack.fromJson(SharedTrackSnapshot.fromTrack(track).toJson());
+  }
+
+  Track toTrack() => Track(
+    key: SongKey.parse(key),
+    title: title,
+    artists: [for (final name in artistNames) ArtistRef(name: name)],
+    album: albumTitle == null ? null : AlbumRef(title: albumTitle!),
+    duration: durationMs == null ? null : Duration(milliseconds: durationMs!),
+    coverUrl: coverUrl == null ? null : Uri.tryParse(coverUrl!),
+    sourceLabel: SongKey.parse(key).sourceCode.value,
+    createdAt: DateTime.now().toUtc(),
+    updatedAt: DateTime.now().toUtc(),
+  );
+
   factory RoomTrack.fromJson(Map<String, dynamic> json) {
     if (json['schemaVersion'] != 1) {
       throw const FormatException('Invalid track snapshot schema');
@@ -67,8 +90,10 @@ final class RoomTrack {
       artistNames: List<String>.from(artists),
       albumTitle: json['albumTitle'] as String?,
       durationMs: durationMs is int && durationMs >= 0 ? durationMs : null,
-      coverUrl: coverUrl is String &&
-              (coverUrl.startsWith('http://') || coverUrl.startsWith('https://'))
+      coverUrl:
+          coverUrl is String &&
+              (coverUrl.startsWith('http://') ||
+                  coverUrl.startsWith('https://'))
           ? coverUrl
           : null,
     );
@@ -100,9 +125,7 @@ final class RoomQueueItem {
 
   factory RoomQueueItem.fromJson(Map<String, dynamic> json) => RoomQueueItem(
     roomItemId: json['roomItemId'] as String,
-    track: RoomTrack.fromJson(
-      Map<String, dynamic>.from(json['track'] as Map),
-    ),
+    track: RoomTrack.fromJson(Map<String, dynamic>.from(json['track'] as Map)),
     position: json['position'] as int,
     requestedBy: json['requestedBy'] as String,
   );
@@ -179,9 +202,8 @@ final class RoomPlayback {
   );
 
   /// 以 [nowMs]（本机时钟，须与服务端时钟大致对齐）推算播放进度。
-  int elapsedMs(int nowMs) => isPlaying
-      ? positionMs + max(0, nowMs - serverTimeMs)
-      : positionMs;
+  int elapsedMs(int nowMs) =>
+      isPlaying ? positionMs + max(0, nowMs - serverTimeMs) : positionMs;
 }
 
 final class RoomSnapshot {
@@ -198,6 +220,7 @@ final class RoomSnapshot {
     required this.playback,
     required this.messages,
     required this.requests,
+    this.serverNowMs,
   });
 
   final String roomId;
@@ -214,6 +237,7 @@ final class RoomSnapshot {
 
   /// 待审核点歌；服务端只向 owner/admin 下发。
   final List<RoomSongRequest> requests;
+  final int? serverNowMs;
 
   bool get isDuo => type == 'duo';
 
@@ -229,6 +253,7 @@ final class RoomSnapshot {
       joinPolicy: room['joinPolicy'] as String? ?? 'open',
       ownerId: room['ownerId'] as String,
       version: room['version'] as int,
+      serverNowMs: json['serverTimeMs'] as int?,
       members: [
         for (final member in (json['members'] as List? ?? const []))
           RoomMember.fromJson(Map<String, dynamic>.from(member as Map)),
@@ -238,9 +263,7 @@ final class RoomSnapshot {
           RoomQueueItem.fromJson(Map<String, dynamic>.from(item as Map)),
       ],
       playback: RoomPlayback.fromJson(
-        Map<String, dynamic>.from(
-          (json['playback'] as Map?) ?? const {},
-        ),
+        Map<String, dynamic>.from((json['playback'] as Map?) ?? const {}),
       ),
       messages: [
         for (final message in (json['messages'] as List? ?? const []))
@@ -336,10 +359,7 @@ class OperationIdGenerator {
   String next() {
     _sequence++;
     final stamp = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
-    final tail = _random
-        .nextInt(1 << 20)
-        .toRadixString(36)
-        .padLeft(4, '0');
+    final tail = _random.nextInt(1 << 20).toRadixString(36).padLeft(4, '0');
     return 'op-$stamp-${_sequence.toRadixString(36)}-$tail';
   }
 }
@@ -357,13 +377,17 @@ class RoomsRestClient {
     String? accessCode,
   }) async {
     final code = accessCode?.trim() ?? '';
-    final data = await _session.sendAuthed('POST', ['api', 'v1', 'rooms'], body: {
-      'operationId': operationId,
-      'name': name,
-      'type': duo ? 'duo' : 'multi',
-      'joinPolicy': code.isEmpty ? 'open' : 'code_required',
-      if (code.isNotEmpty) 'accessCode': code,
-    });
+    final data = await _session.sendAuthed(
+      'POST',
+      ['api', 'v1', 'rooms'],
+      body: {
+        'operationId': operationId,
+        'name': name,
+        'type': duo ? 'duo' : 'multi',
+        'joinPolicy': code.isEmpty ? 'open' : 'code_required',
+        if (code.isNotEmpty) 'accessCode': code,
+      },
+    );
     final room = Map<String, dynamic>.from(data['room'] as Map);
     return (
       roomId: room['roomId'] as String,
@@ -394,10 +418,12 @@ class RoomsRestClient {
   }
 
   Future<RoomSnapshot> fetchSnapshot(String roomId) async {
-    final data = await _session.sendAuthed(
-      'GET',
-      ['api', 'v1', 'rooms', roomId],
-    );
+    final data = await _session.sendAuthed('GET', [
+      'api',
+      'v1',
+      'rooms',
+      roomId,
+    ]);
     return RoomSnapshot.fromJson(data);
   }
 }
@@ -423,9 +449,10 @@ class _IoRoomSocket implements RoomSocket {
 
   @override
   void send(Map<String, dynamic> message) {
-    if (_socket.readyState == WebSocket.open) {
-      _socket.add(jsonEncode(message));
+    if (_socket.readyState != WebSocket.open) {
+      throw const RoomOpException('NOT_CONNECTED');
     }
+    _socket.add(jsonEncode(message));
   }
 
   @override
@@ -441,18 +468,52 @@ RoomSocketConnector ioRoomSocketConnector(CloudSessionClient session) {
     required List<String> operationIds,
     String? accessCode,
   }) async {
-    final url = session.endpoint(
-      ['api', 'v1', 'rooms', roomId, 'ws'],
-      websocket: true,
-    );
+    await session.ready;
+    final partition = session.partition;
+    final expiry = session.data.expiresAt;
+    if (expiry != null &&
+        expiry.isBefore(DateTime.now().add(const Duration(seconds: 30)))) {
+      await session.refresh();
+    }
+    if (partition != session.partition) {
+      throw const RoomOpException('SESSION_CLOSED');
+    }
+    // REST preserves structured 401/403/410 responses that a failed native
+    // WebSocket handshake otherwise reduces to a generic transport error.
+    await session.sendAuthed('GET', ['api', 'v1', 'rooms', roomId]);
+    if (partition != session.partition) {
+      throw const RoomOpException('SESSION_CLOSED');
+    }
+    final url = session.endpoint([
+      'api',
+      'v1',
+      'rooms',
+      roomId,
+      'ws',
+    ], websocket: true);
     final token = session.data.accessToken;
     if (token == null) {
       throw const RoomOpException('NOT_LOGGED_IN');
     }
-    final socket = await WebSocket.connect(
-      url.toString(),
-      headers: {'Authorization': 'Bearer $token'},
-    ).timeout(const Duration(seconds: 10));
+    var expired = false;
+    final connection =
+        WebSocket.connect(
+          url.toString(),
+          headers: {'Authorization': 'Bearer $token'},
+        ).then((socket) {
+          if (expired || partition != session.partition) {
+            socket.close();
+            throw const RoomOpException('SESSION_CLOSED');
+          }
+          return socket;
+        });
+    final socket = await connection.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {
+        expired = true;
+        throw const RoomOpException('CONNECT_FAILED');
+      },
+    );
     final controller = StreamController<RoomEnvelope>();
     socket.listen(
       (raw) {
@@ -464,6 +525,8 @@ RoomSocketConnector ioRoomSocketConnector(CloudSessionClient session) {
           }
         } on FormatException {
           // 非法帧丢弃，连接继续。
+        } on TypeError {
+          controller.addError(const RoomOpException('INVALID_RESPONSE'));
         }
       },
       onError: controller.addError,

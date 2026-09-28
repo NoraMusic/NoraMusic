@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:noramusic/data/cloud/cloud_http.dart';
 import 'package:noramusic/data/cloud/cloud_session_store.dart';
 
@@ -11,7 +13,7 @@ import 'package:noramusic/data/cloud/cloud_session_store.dart';
 /// - POST /api/v1/auth/register {email,password,inviteCode} → 同上
 /// - POST /api/v1/auth/refresh {refreshToken} → data.session（旧 token 一次性，重放吊销全会话）
 /// - accessToken TTL 15 分钟，过期返回 401 AUTH_EXPIRED。
-class CloudSessionClient {
+class CloudSessionClient extends ChangeNotifier {
   CloudSessionClient({required this.transport, required this.store}) {
     unawaited(store.warmUp());
     _data = store.load() ?? const CloudSessionData();
@@ -27,19 +29,20 @@ class CloudSessionClient {
   String? get baseUrl => _data.serverUrl;
 
   bool get loggedIn => _data.loggedIn;
+  Future<void> get ready => Future.value();
+  void cancelRequests() {}
+  String? get partition => loggedIn ? '$baseUrl:${data.account!.id}' : null;
 
   /// 拼接 REST/WS 端点：base 结尾 `/` 与相对路径（不以 `/` 开头）。
   Uri endpoint(List<String> segments, {bool websocket = false}) {
-    final base = _data.serverUrl;
+    final base = data.serverUrl;
     if (base == null) {
       throw const CloudTransportException('尚未配置云服务器');
     }
     final normalized = base.endsWith('/') ? base : '$base/';
     final uri = Uri.parse('$normalized${segments.join('/')}');
     if (!websocket) return uri;
-    return uri.replace(
-      scheme: uri.scheme == 'https' ? 'wss' : 'ws',
-    );
+    return uri.replace(scheme: uri.scheme == 'https' ? 'wss' : 'ws');
   }
 
   Future<void> setServerUrl(String url) async {
@@ -104,19 +107,17 @@ class CloudSessionClient {
   }
 
   Future<CloudAccountInfo> login(String email, String password) =>
-      _authenticate(
-        'login',
-        {'email': email.trim(), 'password': password},
-      );
+      _authenticate('login', {'email': email.trim(), 'password': password});
 
   Future<CloudAccountInfo> register(
     String email,
     String password,
     String inviteCode,
-  ) => _authenticate(
-    'register',
-    {'email': email.trim(), 'password': password, 'inviteCode': inviteCode},
-  );
+  ) => _authenticate('register', {
+    'email': email.trim(),
+    'password': password,
+    'inviteCode': inviteCode,
+  });
 
   Future<CloudAccountInfo> _authenticate(
     String path,
@@ -184,7 +185,9 @@ class CloudSessionClient {
     _data = _data.copyWith(
       accessToken: accessToken,
       refreshToken: newRefreshToken,
-      expiresAt: expiresAtRaw is String ? DateTime.tryParse(expiresAtRaw) : null,
+      expiresAt: expiresAtRaw is String
+          ? DateTime.tryParse(expiresAtRaw)
+          : null,
       account: account ?? _data.account,
     );
     await store.save(_data);

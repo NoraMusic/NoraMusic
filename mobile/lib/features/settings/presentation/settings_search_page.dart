@@ -145,7 +145,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
   SettingsSearchItem(
     title: '检查更新与关于',
     group: '关于',
-    route: '/settings/update',
+    route: '/settings/about',
     keywords: '更新 版本 关于',
     icon: Icons.system_update_alt_outlined,
   ),

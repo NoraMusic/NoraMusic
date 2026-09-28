@@ -63,10 +63,21 @@ class MainActivity : AudioServiceActivity() {
                         val info = packageManager.getPackageInfo(packageName, 0)
                         result.success(mapOf(
                             "version" to info.versionName,
+                            "buildNumber" to if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else @Suppress("DEPRECATION") info.versionCode.toString(),
                             "sdk" to Build.VERSION.SDK_INT,
                             "microphonePermission" to
                                 (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                         ))
+                    }
+                    "openProjectPage" -> {
+                        val page = call.argument<String>("page")
+                        val url = when (page) {
+                            "project" -> "https://github.com/mynora-dot/NoraMusic"
+                            "feedback" -> "https://github.com/mynora-dot/NoraMusic/issues"
+                            else -> throw IllegalArgumentException("Unsupported project page")
+                        }
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        result.success(null)
                     }
                     "multicast" -> {
                         if (call.argument<Boolean>("enabled") == true) {

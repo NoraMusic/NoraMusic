@@ -100,16 +100,15 @@ class _SocketHarness {
 
   void emit(RoomEnvelope envelope) => _current!.controller.add(envelope);
 
-  void emitSnapshot(Map<String, dynamic> json, {int version = 1}) =>
-      emit(
-        RoomEnvelope(
-          type: 'room.snapshot',
-          operationId: '',
-          roomId: _roomId,
-          version: version,
-          payload: json,
-        ),
-      );
+  void emitSnapshot(Map<String, dynamic> json, {int version = 1}) => emit(
+    RoomEnvelope(
+      type: 'room.snapshot',
+      operationId: '',
+      roomId: _roomId,
+      version: version,
+      payload: json,
+    ),
+  );
 
   /// 断开当前连接（触发 onDone → 会话重连）。
   void drop() {
@@ -201,6 +200,145 @@ Future<RoomSession> _connectedSession(
 }
 
 void main() {
+  group('completion regressions', () {
+    test('stale playback receipts cannot overwrite newer authority', () async {
+      final harness = _SocketHarness();
+      final session = await _connectedSession(harness);
+      addTearDown(session.dispose);
+      harness.emit(
+        const RoomEnvelope(
+          type: 'room.play',
+          operationId: 'remote-new',
+          roomId: _roomId,
+          version: 2,
+          payload: {
+            'currentItemId': 'new',
+            'positionMs': 1000,
+            'isPlaying': true,
+          },
+        ),
+      );
+      await _settle();
+      harness.emit(
+        const RoomEnvelope(
+          type: 'room.pause',
+          operationId: 'remote-old',
+          roomId: _roomId,
+          version: 1,
+          payload: {'currentItemId': 'old', 'isPlaying': false},
+        ),
+      );
+      await _settle();
+      expect(session.snapshot!.playback.currentItemId, 'new');
+      expect(session.snapshot!.playback.isPlaying, isTrue);
+    });
+
+    test(
+      'duplicate writes are rejected while confirmation is pending',
+      () async {
+        final harness = _SocketHarness();
+        final session = await _connectedSession(harness);
+        addTearDown(session.dispose);
+        final first = session.submit('room.chat.send', {
+          'messageId': 'one',
+          'text': 'hi',
+        });
+        final expectation = expectLater(first, throwsA(isA<RoomOpException>()));
+        await expectLater(
+          session.submit('room.chat.send', {'messageId': 'two', 'text': 'hi'}),
+          throwsA(isA<RoomOpException>().having((e) => e.code, 'code', 'BUSY')),
+        );
+        expect(harness.current.sent.length, 1);
+        session.close();
+        await expectation;
+      },
+    );
+
+    test('leave failure stays visible and retains the session', () async {
+      final harness = _SocketHarness();
+      final session = await _connectedSession(harness);
+      addTearDown(session.dispose);
+      final leaving = session.leaveAndClose();
+      final expectation = expectLater(leaving, throwsA(isA<RoomOpException>()));
+      harness.emit(
+        RoomEnvelope(
+          type: 'room.error',
+          operationId: harness.current.sent.last['operationId'] as String,
+          roomId: _roomId,
+          version: 1,
+          error: const RoomWireError(code: 'ROOM_FORBIDDEN'),
+        ),
+      );
+      await expectation;
+      expect(session.state.lastError?.code, 'ROOM_FORBIDDEN');
+    });
+
+    test(
+      'snapshot clock calibrates devices with different wall clocks',
+      () async {
+        final harness = _SocketHarness();
+        final session = await _connectedSession(harness);
+        addTearDown(session.dispose);
+        harness.emitSnapshot({
+          ..._snapshotJson(version: 2),
+          'serverTimeMs': 500000,
+          'playback': {
+            'currentItemId': 'song',
+            'serverTimeMs': 499000,
+            'positionMs': 3000,
+            'isPlaying': true,
+          },
+        }, version: 2);
+        await _settle();
+        expect(
+          session.snapshot!.playback.elapsedMs(session.serverNowMs),
+          closeTo(4000, 200),
+        );
+      },
+    );
+
+    test(
+      'committed old receipt only acknowledges and never mutates snapshot',
+      () async {
+        final harness = _SocketHarness();
+        final session = await _connectedSession(harness);
+        addTearDown(session.dispose);
+        final pending = session.submit('room.play', {
+          'roomItemId': 'old',
+          'positionMs': 0,
+        });
+        final id = harness.current.sent.last['operationId'] as String;
+        harness.emitSnapshot({
+          ..._snapshotJson(version: 4),
+          'playback': {'currentItemId': 'new', 'positionMs': 5000},
+          'committedOperations': [
+            {
+              'type': 'room.play',
+              'operationId': id,
+              'roomId': _roomId,
+              'version': 2,
+              'payload': {'currentItemId': 'old'},
+            },
+          ],
+        }, version: 4);
+        await pending;
+        expect(session.snapshot!.playback.currentItemId, 'new');
+        expect(session.state.pendingCount, 0);
+      },
+    );
+
+    test('mismatched snapshot room is discarded', () async {
+      final harness = _SocketHarness();
+      final session = await _connectedSession(harness);
+      addTearDown(session.dispose);
+      final json = _snapshotJson(version: 2);
+      (json['room'] as Map)['roomId'] = 'room_other';
+      harness.emitSnapshot(json, version: 2);
+      await _settle();
+      expect(session.snapshot!.version, 1);
+      expect(session.snapshot!.roomId, _roomId);
+    });
+  });
   group('RoomSession 连接与快照', () {
     test('收到 room.snapshot 后进入 online 并解析权威快照', () async {
       final harness = _SocketHarness();
@@ -380,6 +518,7 @@ void main() {
       expect(harness.connections.length, 1);
 
       harness.drop();
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
       await _settle();
 
       expect(harness.connectCount, 2, reason: '断线后应自动重连一次');

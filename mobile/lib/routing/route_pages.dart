@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
-import 'package:noramusic/features/together/presentation/together_pages.dart';
+import 'package:noramusic/features/together/presentation/room_pages.dart';
 
 /// Temporary destination while the feature page groups are built in P0-04.
 /// It proves that a route and its stable parameter are available to the page.
@@ -221,10 +221,27 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     final session = id == null ? null : hub.session(id);
     if (session == null) {
       return Scaffold(
+        appBar: AppBar(
+          title: const Text('一起听'),
+          leading: IconButton(
+            tooltip: '返回',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => routeBack(context, '/together'),
+          ),
+        ),
         body: Center(
           child: _unknownError == null
               ? const CircularProgressIndicator()
-              : const Text('房间不可用：请先登录或从最近房间进入'),
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('房间不可用：请先登录或重新加入'),
+                    TextButton(
+                      onPressed: () => context.push('/together/join'),
+                      child: const Text('加入房间'),
+                    ),
+                  ],
+                ),
         ),
       );
     }
@@ -233,20 +250,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_confirmLeave());
       },
-      child: Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.construction, size: 64),
-              const SizedBox(height: 16),
-              Text('房间页面 $id'),
-              const SizedBox(height: 8),
-              const Text('功能开发中'),
-            ],
-          ),
-        ),
-      ),
+      child: RoomPage(roomId: id!, onBack: _confirmLeave),
     );
   }
 }
