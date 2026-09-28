@@ -1629,33 +1629,11 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           const SizedBox(height: 10),
 
           // 解析按钮
-          FilledButton(
+          NoraPrimaryButton(
+            label: _checking ? (_stage ?? '已读取 $_count 首…') : '解析歌单',
+            loading: _checking,
+            fullWidth: true,
             onPressed: _checking || _saving ? null : _check,
-            style: FilledButton.styleFrom(
-              backgroundColor: ext.accent,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(
-                borderRadius: NoraRadii.medium,
-              ),
-            ),
-            child: _checking
-                ? Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(child: Text(_stage ?? '已读取 $_count 首…', style: TextStyle(fontSize: 15))),
-                    ],
-                  )
-                : Text('解析歌单', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           ),
 
           // 取消按钮
@@ -1775,41 +1753,16 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton(
+            NoraPrimaryButton(
+              label: _saved
+                  ? '已保存到音乐库'
+                  : _saving
+                  ? '正在保存…'
+                  : '确认导入',
+              icon: _saved ? Icons.check_circle : null,
+              loading: _saving,
+              fullWidth: true,
               onPressed: _saving || _saved ? null : _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: _saved ? ext.success : ext.accent,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(52),
-                shape: RoundedRectangleBorder(
-                  borderRadius: NoraRadii.medium,
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (_saved)
-                    Icon(Icons.check_circle, size: 20)
-                  else if (_saving)
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    ),
-                  if (_saved || _saving) const SizedBox(width: 10),
-                  Text(
-                    _saved
-                        ? '已保存到音乐库'
-                        : _saving
-                        ? '正在保存…'
-                        : '确认导入',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
             ),
           ],
 
@@ -2668,10 +2621,11 @@ class _LibraryPlaylistDetailPageState
                 child: Text('未匹配歌曲保留原始信息，暂不可播放。'),
               ),
             const SizedBox(height: 18),
-            FilledButton.icon(
+            NoraPrimaryButton(
+              label: '播放全部',
+              icon: Icons.play_arrow,
+              fullWidth: true,
               onPressed: null,
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('播放全部'),
             ),
             const SizedBox(height: 14),
             // 多选操作栏：长按歌曲后出现在「播放全部」下方
@@ -3540,14 +3494,10 @@ class _DownloadToolbar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              OutlinedButton.icon(
+              NoraSecondaryButton(
+                label: '清空',
+                icon: Icons.delete_outline,
                 onPressed: null,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  side: BorderSide(color: ext.border),
-                ),
-                icon: Icon(Icons.delete_outline, size: 16),
-                label: Text('清空', style: TextStyle(fontSize: 13)),
               ),
             ],
           ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
@@ -168,9 +169,10 @@ class CatalogFeedBody extends ConsumerWidget {
             state.error == null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            child: OutlinedButton(
+            child: NoraSecondaryButton(
+              label: '加载更多',
+              fullWidth: true,
               onPressed: controller.loadMore,
-              child: const Text('加载更多'),
             ),
           ),
       ],
@@ -221,9 +223,10 @@ class CatalogChartsSliver extends ConsumerWidget {
             else if (showPagination &&
                 state.pageInfo?.hasMore == true &&
                 state.error == null)
-              OutlinedButton(
+              NoraSecondaryButton(
+                label: '加载更多',
+                fullWidth: true,
                 onPressed: controller.loadMore,
-                child: const Text('加载更多'),
               ),
           ],
         );
