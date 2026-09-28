@@ -55,7 +55,7 @@ class CloudRepository extends ChangeNotifier {
 
   Future<void> _load() async {
     final raw = await secrets.read('cloud-config');
-    if (raw != null) base = serviceBase(raw);
+    if (raw != null) base = serviceBase(raw, allowHttp: true);
     if (serverId != null) {
       final saved = await secrets.read('session:$serverId');
       if (saved != null) {
@@ -84,7 +84,9 @@ class CloudRepository extends ChangeNotifier {
 
   Future<void> configure(String value) async {
     await ready;
-    final next = value.trim().isEmpty ? null : serviceBase(value);
+    final next = value.trim().isEmpty
+        ? null
+        : serviceBase(value, allowHttp: true);
     if (next?.pathSegments
             .where((p) => p.isNotEmpty)
             .toList()
@@ -113,7 +115,7 @@ class CloudRepository extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> probe(String value, ServiceCall call) async {
-    final uri = serviceBase(value);
+    final uri = serviceBase(value, allowHttp: true);
     final data = object(
       await request('GET', ['health'], call, authenticated: false, target: uri),
     );

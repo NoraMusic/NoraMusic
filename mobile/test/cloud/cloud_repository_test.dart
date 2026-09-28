@@ -81,17 +81,32 @@ void main() {
       'http://172.16.0.9/music',
       'http://localhost:8090',
     ]) {
-      expect(
-        serviceBase(value).scheme,
-        'http',
-        reason: value,
-      );
+      expect(serviceBase(value).scheme, 'http', reason: value);
     }
     // Public hosts stay https-only even in debug.
     expect(
       () => serviceBase('http://example.invalid/'),
       throwsA(isA<ServiceFailure>()),
     );
+  });
+
+  test('cloud accepts public HTTP and persists the selected scheme', () async {
+    await setup((r) {
+      expect(
+        r.uri.toString(),
+        'http://cloud.example.invalid:8080/nora/api/v1/health',
+      );
+      return success({'service': 'noramusic', 'apiVersion': 'v1'});
+    }, login: false);
+    final result = await repo.probe(
+      'http://cloud.example.invalid:8080/nora',
+      call(),
+    );
+    expect(result['apiVersion'], 'v1');
+    expect(repo.base!.scheme, 'https', reason: 'probe must not save');
+    await repo.configure('http://cloud.example.invalid:8080/nora');
+    expect(repo.base.toString(), 'http://cloud.example.invalid:8080/nora/');
+    expect(secrets.values['cloud-config'], repo.base.toString());
   });
 
   test(

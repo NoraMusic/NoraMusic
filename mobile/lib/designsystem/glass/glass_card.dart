@@ -26,6 +26,7 @@ class GlassCard extends StatelessWidget {
     this.margin,
     this.shadows,
     this.border,
+    this.tint,
     this.onTap,
   });
 
@@ -36,6 +37,9 @@ class GlassCard extends StatelessWidget {
   final EdgeInsets? margin;
   final List<BoxShadow>? shadows;
   final Border? border;
+
+  /// 着色卡面:覆盖默认的白/深底,用于同色系入口卡片(我的收藏等)。
+  final Color? tint;
   final VoidCallback? onTap;
 
   @override
@@ -46,7 +50,8 @@ class GlassCard extends StatelessWidget {
     // 根据强度获取模糊参数
     final blurSigma = _getBlurSigma();
     final opacity = _getOpacity(isDark);
-    final backgroundColor = _getBackgroundColor(isDark, opacity);
+    final backgroundColor =
+        tint ?? _getBackgroundColor(isDark, opacity);
 
     // 边框颜色
     final borderColor = isDark

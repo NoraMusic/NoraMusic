@@ -305,10 +305,10 @@ class BackupRepository {
 
   Future<Map<String, dynamic>> readShare(String link, ServiceCall call) async {
     // Validate the raw input before deep-link parsing normalizes it.
-    serviceBase(link);
+    serviceBase(link, allowHttp: true);
     final parsed = ShareDeepLink.parse(Uri.parse(link));
     if (parsed == null) throw const ServiceFailure('INVALID_SHARE');
-    final base = serviceBase(parsed.serverBase.toString());
+    final base = serviceBase(parsed.serverBase.toString(), allowHttp: true);
     final result = object(
       await cloud.request(
         'GET',

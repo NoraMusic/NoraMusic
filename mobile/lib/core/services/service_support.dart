@@ -100,7 +100,11 @@ Never transportFailure(DioException error, ServiceCall call) {
   });
 }
 
-Uri serviceBase(String input, {bool allowLoopbackHttp = false}) {
+Uri serviceBase(
+  String input, {
+  bool allowLoopbackHttp = false,
+  bool allowHttp = false,
+}) {
   final text = input.trim();
   // Inspect before Uri normalizes dot segments. Encoded separators are forbidden.
   final match = RegExp(r'^https?://[^/?#]+([^?#]*)').firstMatch(text);
@@ -130,7 +134,8 @@ Uri serviceBase(String input, {bool allowLoopbackHttp = false}) {
   final schemeAllowed =
       uri.scheme == 'https' ||
       (uri.scheme == 'http' &&
-          ((allowLoopbackHttp &&
+          (allowHttp ||
+              (allowLoopbackHttp &&
                   {'127.0.0.1', 'localhost', '::1'}.contains(uri.host)) ||
               (kDebugMode && _isPrivateHost(uri.host))));
   if (!schemeAllowed) {
@@ -221,7 +226,7 @@ String failureText(Object error) {
     'ACCOUNT_EXISTS' => '该邮箱已注册',
     'EMAIL_INVALID' => '邮箱格式不正确',
     'CLOUD_NOT_CONFIGURED' => '尚未配置云服务器',
-    'INVALID_SERVER_URL' => '请输入有效的 HTTPS 服务地址',
+    'INVALID_SERVER_URL' => '请输入有效的服务器域名或地址（可含端口和路径）',
     'THIRD_PARTY_NOT_CONFIGURED' => '请先配置第三方服务',
     'PERMISSION_REQUIRED' => '需要麦克风权限',
     'CONSENT_REQUIRED' => '需要同意上传音频片段',

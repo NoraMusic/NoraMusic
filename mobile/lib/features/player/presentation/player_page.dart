@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -34,6 +36,13 @@ const _modeIcons = {
 
 const _rateOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
+String _playbackModeLabel(PlaybackMode mode) => switch (mode) {
+  PlaybackMode.sequence => '顺序播放',
+  PlaybackMode.listLoop => '列表循环',
+  PlaybackMode.shuffle => '随机播放',
+  PlaybackMode.singleLoop => '单曲循环',
+};
+
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
 
@@ -49,6 +58,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   double _lyricOffsetSeconds = 0;
   late final AnimationController _haloController;
   late final AnimationController _breathController;
+  Timer? _modeNoticeTimer;
+  PlaybackMode? _modeNotice;
 
   static const _lyricFontSizes = [12.0, 15.0, 19.0];
 
@@ -69,6 +80,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   void dispose() {
     _haloController.dispose();
     _breathController.dispose();
+    _modeNoticeTimer?.cancel();
     super.dispose();
   }
 
@@ -324,6 +336,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           onTap: () {
                             HapticFeedback.lightImpact();
                             ref.read(playerProvider.notifier).cycleMode();
+                            final mode = ref.read(playerProvider).mode;
+                            _showModeNotice(mode);
                           },
                           child: SizedBox(
                             width: 46,
@@ -489,6 +503,33 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               ),
             ),
           ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.88, end: 1).animate(
+                        CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        ),
+                      ),
+                      child: child,
+                    ),
+                  ),
+                  child: _modeNotice == null
+                      ? const SizedBox.shrink(key: ValueKey('mode-hidden'))
+                      : _PlaybackModeNotice(
+                          key: ValueKey(_modeNotice),
+                          mode: _modeNotice!,
+                        ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -499,6 +540,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final i = _rateOptions.indexOf(currentRate);
     final next = _rateOptions[(i + 1) % _rateOptions.length];
     ref.read(playbackOptionsProvider.notifier).setSpeed(next);
+  }
+
+  void _showModeNotice(PlaybackMode mode) {
+    _modeNoticeTimer?.cancel();
+    setState(() => _modeNotice = mode);
+    _modeNoticeTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _modeNotice = null);
+    });
   }
 
   void _goArtist(BuildContext context, MockTrack track) {
@@ -517,6 +566,63 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   void _showMoreSheet(BuildContext context) {
     showNoraSheet(context, child: const PlayerMoreSheet());
+  }
+}
+
+class _PlaybackModeNotice extends StatelessWidget {
+  const _PlaybackModeNotice({super.key, required this.mode});
+
+  final PlaybackMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
+    return GlassCard(
+      intensity: GlassIntensity.heavy,
+      borderRadius: BorderRadius.circular(24),
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
+      border: Border.all(color: ext.accent.withValues(alpha: 0.28)),
+      shadows: [
+        BoxShadow(
+          color: ext.accent.withValues(alpha: 0.16),
+          blurRadius: 32,
+          spreadRadius: 2,
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: ext.accent.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: ext.accent.withValues(alpha: 0.34),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Icon(_modeIcons[mode], size: 24, color: ext.accent),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _playbackModeLabel(mode),
+            style: TextStyle(
+              color: ext.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '播放模式',
+            style: TextStyle(color: ext.textSecondary, fontSize: 11),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -992,6 +1098,7 @@ class _ProgressBarState extends State<_ProgressBar> {
                           duration: const Duration(milliseconds: 150),
                           height: _isDragging ? 6 : 4,
                           child: Stack(
+                            clipBehavior: Clip.none,
                             children: [
                               Container(
                                 decoration: BoxDecoration(
@@ -1012,26 +1119,37 @@ class _ProgressBarState extends State<_ProgressBar> {
                                   ),
                                 ),
                               ),
-                              if (_isDragging)
-                                Positioned(
-                                  left: cons.maxWidth * currentProgress - 6,
-                                  top: -3,
-                                  child: Container(
-                                    width: 12,
-                                    height: 12,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.2),
-                                          blurRadius: 4,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
+                              Positioned(
+                                left: (cons.maxWidth * currentProgress -
+                                        (_isDragging ? 6 : 4))
+                                    .clamp(
+                                      0.0,
+                                      cons.maxWidth - (_isDragging ? 12 : 8),
                                     ),
+                                top: _isDragging ? -3 : -2,
+                                child: Container(
+                                  key: const ValueKey('progress-thumb'),
+                                  width: _isDragging ? 12 : 8,
+                                  height: _isDragging ? 12 : 8,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: ext.accent,
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: ext.accent.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                        blurRadius: 5,
+                                        spreadRadius: 1,
+                                      ),
+                                    ],
                                   ),
                                 ),
+                              ),
                             ],
                           ),
                         ),

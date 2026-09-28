@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
@@ -20,13 +18,11 @@ class AudioEffectsPage extends ConsumerStatefulWidget {
 class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entranceController;
-  AudioEffectSettings _settings = AudioEffectSettings();
-  AudioEffectCapabilities _capabilities = const AudioEffectCapabilities();
-  int? _sessionId;
-  Timer? _debounce;
-  int _revision = 0;
-  bool _pending = false;
-  String? _error;
+  AudioEffectsState get _effects => ref.read(audioEffectsProvider);
+  AudioEffectSettings get _settings =>
+      _effects.temporarySettings ?? _effects.settings;
+  AudioEffectCapabilities get _capabilities => _effects.capabilities;
+  int? get _sessionId => _effects.sessionId;
 
   @override
   void initState() {
@@ -39,19 +35,13 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _entranceController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(audioEffectSessionProvider, (_, next) {
-      final session = next.asData?.value;
-      if (session == _sessionId) return;
-      _sessionId = session;
-      _scheduleApply();
-    });
+    ref.watch(audioEffectsProvider);
     final ext = NoraThemeExtension.of(context);
 
     return Scaffold(
@@ -85,21 +75,32 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
 
   Widget _status(NoraThemeExtension ext) {
     final text =
-        _error ??
+        _effects.applyError ??
         (_sessionId == null
-            ? '播放歌曲后即可试听，离开页面不会保存'
-            : _pending
-            ? '正在应用到当前播放会话…'
+            ? '播放歌曲后即可调节 · 仅作用当前歌曲'
+            : _effects.pending
+            ? '正在应用到当前歌曲…'
             : _capabilities.equalizer
-            ? '已应用到当前播放会话 · 临时设置'
+            ? '仅作用当前歌曲 · 切歌后恢复全局音效'
             : '当前设备不支持音效处理');
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-          text,
-          style: TextStyle(fontSize: 12, color: ext.textSecondary),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              text,
+              style: TextStyle(fontSize: 12, color: ext.textSecondary),
+            ),
+            if (_effects.applyError != null)
+              TextButton(
+                onPressed: () =>
+                    ref.read(audioEffectsProvider.notifier).retry(),
+                child: const Text('重试应用'),
+              ),
+          ],
         ),
       ),
     );
@@ -149,19 +150,21 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
                     ? _settings.preset == '自定义' &&
                           _settings.bands.every((value) => value == 0)
                     : _settings.preset == preset,
-                onTap: () => preset == '平直'
-                    ? _update(
-                        _settings.copyWith(
-                          preset: '自定义',
-                          bands: List.filled(10, 0),
-                        ),
-                      )
-                    : _update(
-                        _settings.copyWith(
-                          preset: preset,
-                          bands: equalizerPresets[preset],
-                        ),
-                      ),
+                onTap: _sessionId == null || !_capabilities.equalizer
+                    ? null
+                    : () => preset == '平直'
+                          ? _update(
+                              _settings.copyWith(
+                                preset: '自定义',
+                                bands: List.filled(10, 0),
+                              ),
+                            )
+                          : _update(
+                              _settings.copyWith(
+                                preset: preset,
+                                bands: equalizerPresets[preset],
+                              ),
+                            ),
               ),
           ],
         ),
@@ -243,50 +246,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     ),
   );
 
-  void _update(AudioEffectSettings settings) {
-    setState(() {
-      _settings = settings;
-      _error = null;
-      _pending = true;
-    });
-    _scheduleApply();
-  }
+  void _update(AudioEffectSettings settings) =>
+      ref.read(audioEffectsProvider.notifier).setTemporary(settings);
 
-  void _resetAll() => _update(AudioEffectSettings());
-
-  void _scheduleApply() {
-    final revision = ++_revision;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 120), () {
-      unawaited(_apply(revision));
-    });
-  }
-
-  Future<void> _apply(int revision) async {
-    if (!mounted || revision != _revision) return;
-    final session = _sessionId;
-    if (session == null) {
-      if (mounted) setState(() => _pending = false);
-      return;
-    }
-    try {
-      final capabilities = await ref
-          .read(audioEffectGatewayProvider)
-          .apply(session, _settings);
-      if (!mounted || revision != _revision || session != _sessionId) return;
-      setState(() {
-        _capabilities = capabilities;
-        _pending = false;
-        _error = null;
-      });
-    } catch (_) {
-      if (!mounted || revision != _revision) return;
-      setState(() {
-        _pending = false;
-        _error = '音效应用失败，请重试';
-      });
-    }
-  }
+  void _resetAll() => ref.read(audioEffectsProvider.notifier).resetTemporary();
 }
 
 class _Panel extends StatelessWidget {
@@ -427,7 +390,7 @@ class _PresetChip extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

@@ -15,6 +15,11 @@ final audioEffectSessionProvider = StreamProvider<int?>(
   (ref) => const Stream.empty(),
 );
 
+// Media identity is independent of the Android session, which may be reused.
+final audioEffectTrackProvider = StreamProvider<String?>(
+  (ref) => const Stream.empty(),
+);
+
 class AudioEffectsState {
   AudioEffectsState({
     required this.settings,
@@ -24,6 +29,7 @@ class AudioEffectsState {
     this.loadError = false,
     this.saveError,
     this.applyError,
+    this.temporarySettings,
   });
   final AudioEffectSettings settings;
   final AudioEffectCapabilities capabilities;
@@ -32,6 +38,7 @@ class AudioEffectsState {
   final bool loadError;
   final String? saveError;
   final String? applyError;
+  final AudioEffectSettings? temporarySettings;
 }
 
 final audioEffectsProvider =
@@ -45,6 +52,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
   int _revision = 0;
   bool _disposed = false;
   Future<void> _applications = Future.value();
+  AudioEffectSettings? _temporary;
 
   @override
   AudioEffectsState build() {
@@ -63,15 +71,27 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
         loadError: state.loadError,
         saveError: state.saveError,
         pending: true,
+        temporarySettings: _temporary,
       );
       _schedule();
     });
+    ref.listen(audioEffectTrackProvider, (previous, next) {
+      if (previous?.asData?.value == next.asData?.value || _temporary == null) {
+        return;
+      }
+      _temporary = null;
+      _change(state.settings, persist: false);
+    });
+    final session = ref.read(audioEffectSessionProvider).asData?.value;
+    if (session != null) _schedule();
     try {
       final json = store.read(storageKey);
       return AudioEffectsState(
         settings: json == null
             ? AudioEffectSettings()
             : AudioEffectSettings.fromJson(json),
+        sessionId: session,
+        pending: session != null,
       );
     } catch (_) {
       return AudioEffectsState(
@@ -115,7 +135,19 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
 
   void reset() => _change(AudioEffectSettings(), allowRecovery: true);
 
-  void _change(AudioEffectSettings settings, {bool allowRecovery = false}) {
+  void setTemporary(AudioEffectSettings settings) {
+    if (state.sessionId == null) return;
+    _temporary = settings;
+    _change(state.settings, persist: false);
+  }
+
+  void resetTemporary() => setTemporary(AudioEffectSettings());
+
+  void _change(
+    AudioEffectSettings settings, {
+    bool allowRecovery = false,
+    bool persist = true,
+  }) {
     if (state.loadError && !allowRecovery) return;
     state = AudioEffectsState(
       settings: settings,
@@ -124,24 +156,27 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
       pending: true,
       saveError: state.saveError,
       applyError: state.applyError,
+      temporarySettings: _temporary,
     );
-    _schedule();
+    _schedule(persist: persist);
   }
 
   void retry() => _schedule();
 
-  void _schedule() {
+  void _schedule({bool persist = true}) {
     final revision = ++_revision;
     _debounce?.cancel();
     // Session changes must also flush edits that were waiting in the debounce.
     _debounce = Timer(const Duration(milliseconds: 120), () {
-      unawaited(_flush(revision));
+      unawaited(_flush(revision, persist: persist));
     });
   }
 
-  Future<void> _flush(int revision) async {
+  Future<void> _flush(int revision, {required bool persist}) async {
     if (_disposed || revision != _revision || state.loadError) return;
     final settings = state.settings;
+    final temporary = _temporary;
+    final effective = temporary ?? settings;
     final session = state.sessionId;
     final store = ref.read(libraryPersistenceProvider);
     final gateway = ref.read(audioEffectGatewayProvider);
@@ -149,7 +184,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
     String? applyError;
     var capabilities = state.capabilities;
     try {
-      await store.write(storageKey, settings.toJson());
+      if (persist) await store.write(storageKey, settings.toJson());
     } catch (_) {
       saveError = '音效设置保存失败，退出应用可能丢失修改';
     }
@@ -158,7 +193,9 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
     final operation = _applications.then((_) async {
       if (_disposed || revision != _revision) return;
       try {
-        capabilities = await gateway.apply(session, settings);
+        capabilities = await gateway
+            .apply(session, effective)
+            .timeout(const Duration(seconds: 3));
       } catch (_) {
         applyError = '音效应用失败，当前输出未确认';
         capabilities = const AudioEffectCapabilities();
@@ -173,6 +210,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
       sessionId: session,
       saveError: saveError,
       applyError: applyError,
+      temporarySettings: temporary,
     );
   }
 }

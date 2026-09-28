@@ -95,6 +95,64 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets('server scheme and address save separately and restore', (
+    tester,
+  ) async {
+    Future<void> mountServer() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [cloudRepositoryProvider.overrideWithValue(cloud)],
+          child: MaterialApp(
+            theme: NoraTheme.light,
+            home: const CloudPage(section: CloudSection.server),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await mountServer();
+    expect(find.text('HTTPS'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '服务器域名或地址'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('HTTP'), findsOneWidget);
+    await tester.tap(find.text('HTTP'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(
+      find.widgetWithText(TextField, '服务器域名或地址'),
+      'music.example.invalid:8080/nora',
+    );
+    await tester.tap(find.text('保存服务器'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    expect(cloud.base.toString(), 'http://music.example.invalid:8080/nora/');
+    expect(find.text('配置已保存'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mountServer();
+    expect(find.text('HTTP'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'music.example.invalid:8080/nora/',
+    );
+    await tester.tap(find.text('清除配置'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    expect(cloud.base, isNull);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('playlist editor uses typed fields and validates empty title', (
     tester,
   ) async {

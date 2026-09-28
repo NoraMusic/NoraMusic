@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/app/theme_mode_controller.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
-import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
@@ -48,7 +46,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       category: _categorySource == source ? _category : '',
     );
     final chartQuery = chartsQuery(source);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       key: const ValueKey('route-discover'),
       body: NoraPageBackdrop(
@@ -79,20 +76,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       PageHead(
                         '发现',
                         sub: '来听点新鲜的',
-                        trailing: PressableWidget(
-                          onTap: () => ref
-                              .read(themeModeProvider.notifier)
-                              .toggle(Theme.of(context).brightness),
-                          child: IconButton(
-                            tooltip: isDark ? '切换到浅色模式' : '切换到深色模式',
-                            icon: Icon(
-                              isDark
-                                  ? Icons.wb_sunny_outlined
-                                  : Icons.dark_mode_outlined,
-                            ),
-                            onPressed: null,
-                          ),
-                        ),
                       ),
                       const SizedBox(height: 8),
                       // 搜索栏玻璃化

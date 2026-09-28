@@ -45,6 +45,9 @@ Future<void> _runApp(AppLogger logger) async {
             audioEffectSessionProvider.overrideWith(
               (ref) => audioHandler.audioSessionIds,
             ),
+            audioEffectTrackProvider.overrideWith(
+              (ref) => audioHandler.mediaItem.map((item) => item?.id).distinct(),
+            ),
             appLoggerProvider.overrideWithValue(logger),
             playerLyricsLoaderProvider.overrideWith((ref) {
               final repository = ref.watch(musicCatalogRepositoryProvider);

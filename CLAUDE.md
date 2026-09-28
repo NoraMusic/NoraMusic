@@ -1,3 +1,5 @@
+@AGENTS.md
+
 ## 文档落盘规则（Claude 专用，优先于分支目录规则）
 
 - Claude 写的任何文档一律放在 `docs/claude/`，不按分支拆分子目录。

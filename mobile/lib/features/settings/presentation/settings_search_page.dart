@@ -87,20 +87,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.download_for_offline_outlined,
   ),
   SettingsSearchItem(
-    title: '悬浮歌词',
-    group: '歌词',
-    route: '/settings/floating-lyrics',
-    keywords: '悬浮歌词 桌面歌词',
-    icon: Icons.lyrics_outlined,
-  ),
-  SettingsSearchItem(
-    title: '蓝牙歌词',
-    group: '歌词',
-    route: '/settings/bluetooth-lyrics',
-    keywords: '蓝牙歌词 车机 蓝牙',
-    icon: Icons.bluetooth,
-  ),
-  SettingsSearchItem(
     title: '音源管理',
     group: '音源与插件',
     route: '/settings/sources',

@@ -311,6 +311,7 @@ void main() {
       await tester.pump();
       expect(find.text('1:30'), findsOneWidget);
       expect(find.text('4:00'), findsNothing);
+      expect(find.byKey(const ValueKey('progress-thumb')), findsOneWidget);
       final progress = find.byKey(ValueKey(catalog.key.toString()));
       final gesture = find.descendant(
         of: progress,
@@ -341,6 +342,24 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('playback mode button shows the selected mode', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: NoraTheme.dark, home: const PlayerPage()),
+      ),
+    );
+
+    await tester.tap(find.byIcon(Icons.repeat_one).first);
+    await tester.pump();
+
+    expect(find.text('列表循环'), findsOneWidget);
+    expect(container.read(playerProvider).mode, PlaybackMode.listLoop);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('audio-ready time counts but seek, buffering and pause do not', (
     tester,

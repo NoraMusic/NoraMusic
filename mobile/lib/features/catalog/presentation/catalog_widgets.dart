@@ -13,6 +13,7 @@ import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
@@ -38,6 +39,9 @@ ImageProvider catalogCover(WidgetRef ref, Uri url, SourceCode? source) =>
       scheduler: ref.read(platformRequestSchedulerProvider),
       cache: ref.read(platformCacheRepositoryProvider),
     );
+
+Uri? catalogTrackCoverUri(Track track, CoverResource? supplemental) =>
+    track.coverUrl ?? supplemental?.uri;
 
 class CatalogFeedBody extends ConsumerWidget {
   const CatalogFeedBody({
@@ -123,9 +127,9 @@ class CatalogFeedBody extends ConsumerWidget {
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 12,
                   mainAxisExtent:
-                      width * 0.75 +
-                      23 +
-                      MediaQuery.textScalerOf(context).scale(64),
+                      width * 2 / 3 +
+                      18 +
+                      MediaQuery.textScalerOf(context).scale(40),
                 ),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) =>
@@ -467,6 +471,10 @@ class _ChartTrackRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
+    final coverUrl = catalogTrackCoverUri(
+      track,
+      ref.watch(catalogTrackCoverProvider(track)).asData?.value,
+    );
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -494,7 +502,7 @@ class _ChartTrackRow extends ConsumerWidget {
               child: SizedBox(
                 width: 34,
                 height: 34,
-                child: track.coverUrl == null
+                child: coverUrl == null
                     ? ColoredBox(
                         color: ext.surfaceVariant,
                         child: Icon(
@@ -506,7 +514,7 @@ class _ChartTrackRow extends ConsumerWidget {
                     : Image(
                         image: catalogCover(
                           ref,
-                          track.coverUrl!,
+                          coverUrl,
                           track.key.sourceCode,
                         ),
                         fit: BoxFit.cover,
@@ -1112,7 +1120,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                   Stack(
                     children: [
                       AspectRatio(
-                        aspectRatio: 4 / 3,
+                        aspectRatio: 3 / 2,
                         child: _TileCover(playlist: widget.playlist),
                       ),
                       // 增强渐变叠加效果
@@ -1149,8 +1157,6 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
-                              const SizedBox(height: 6),
-                              _HeroTag(SourceChip.nameOf(source)),
                             ],
                           ),
                         ),
@@ -1231,9 +1237,10 @@ class CatalogTrackRow extends ConsumerWidget {
   final VoidCallback? onSelectToggle;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final coverUrl =
-        track.coverUrl ??
-        ref.watch(catalogTrackCoverProvider(track)).asData?.value?.uri;
+    final coverUrl = catalogTrackCoverUri(
+      track,
+      ref.watch(catalogTrackCoverProvider(track)).asData?.value,
+    );
     return TrackRow(
       title: track.title,
       artist: [

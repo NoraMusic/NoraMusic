@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/domain/models/cover_resource.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
@@ -13,6 +16,34 @@ import '../../support/catalog_test_doubles.dart';
 import '../../support/download_test_service.dart';
 
 void main() {
+  test(
+    'catalog rows prefer an inline cover and fall back to supplemental cover',
+    () {
+      final track = fakeTrack();
+      final fetched = CoverResource(
+        sourceCode: SourceCode.kw,
+        remoteId: track.key.remoteSongId,
+        uri: Uri.parse('https://img.test/kw/${track.key.remoteSongId}.jpg'),
+        fetchedAt: testNow,
+        expiresAt: testNow.add(const Duration(minutes: 30)),
+        cacheKey: 'cover-${track.key}',
+      );
+      expect(catalogTrackCoverUri(track, fetched), fetched.uri);
+
+      final inline = Uri.parse('https://img.test/inline.jpg');
+      final withInline = Track(
+        key: track.key,
+        title: track.title,
+        artists: track.artists,
+        sourceLabel: track.sourceLabel,
+        coverUrl: inline,
+        createdAt: track.createdAt,
+        updatedAt: track.updatedAt,
+      );
+      expect(catalogTrackCoverUri(withInline, fetched), inline);
+    },
+  );
+
   testWidgets('catalog row more button opens the selected song actions', (
     tester,
   ) async {

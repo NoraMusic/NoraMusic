@@ -33,6 +33,7 @@ class CloudPage extends ConsumerStatefulWidget {
 
 class _CloudPageState extends ActionPageState<CloudPage> {
   final url = TextEditingController();
+  String serverScheme = 'https';
   final email = TextEditingController();
   final password = TextEditingController();
   final invite = TextEditingController();
@@ -70,7 +71,18 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         run((call) async {
           await call.wait(cloud.ready);
           call.check();
-          url.text = cloud.base?.toString() ?? '';
+          if (widget.section == CloudSection.server) {
+            final base = cloud.base;
+            if (base != null) {
+              setState(() => serverScheme = base.scheme);
+              url.text = base.toString().replaceFirst(
+                RegExp(r'^https?://'),
+                '',
+              );
+            }
+          } else {
+            url.text = cloud.base?.toString() ?? '';
+          }
           if (widget.section == CloudSection.update) {
             final info = await UpdateRepository(cloud).appInfo(call);
             call.check();
@@ -243,15 +255,57 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     ),
   ];
 
+  String get serverAddress => '$serverScheme://${url.text.trim()}';
+
   List<Widget> serverWidgets() => [
-    serviceField(url, 'HTTPS 服务器地址'),
+    Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 132,
+            child: DropdownButtonFormField<String>(
+              key: ValueKey(serverScheme),
+              initialValue: serverScheme,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: '协议',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'https', child: Text('HTTPS')),
+                DropdownMenuItem(value: 'http', child: Text('HTTP')),
+              ],
+              onChanged: busy
+                  ? null
+                  : (value) => setState(() => serverScheme = value!),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: url,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: '服务器域名或地址',
+                hintText: 'example.com:8080/noramusic',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    if (serverScheme == 'http') const Text('HTTP 为明文连接，账号和数据可能被他人读取。'),
     button('测试连接', (call) async {
-      final result = await cloud.probe(url.text, call);
+      final result = await cloud.probe(serverAddress, call);
       call.check();
       message = '连接成功 · ${result['apiVersion']}（尚未保存）';
     }, icon: Icons.network_check),
     button('保存服务器', (call) async {
-      await cloud.configure(url.text);
+      await cloud.configure(serverAddress);
       call.check();
       message = '配置已保存';
     }, icon: Icons.save_outlined),
