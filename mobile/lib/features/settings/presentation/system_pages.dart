@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/account/presentation/account_state.dart';
@@ -111,19 +112,11 @@ class _PermissionsPageState extends State<PermissionsPage> {
             text: '建议将 NoraMusic 加入系统「电池优化白名单」，避免后台播放被系统中断。',
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          NoraPrimaryButton(
+            label: _checking ? '检测中…' : '一键检测权限状态',
+            icon: _checking ? null : Icons.verified_user_outlined,
+            loading: _checking,
             onPressed: _check,
-            icon: _checking
-                ? const SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.verified_user_outlined, size: 18),
-            label: Text(_checking ? '检测中…' : '一键检测权限状态'),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -407,19 +400,11 @@ class _UpdatePageState extends ConsumerState<UpdatePage> {
                   style: TextStyle(fontSize: 12, color: ext.textSecondary),
                 ),
                 const SizedBox(height: 16),
-                FilledButton.icon(
+                NoraPrimaryButton(
+                  label: _checking ? '检查中…' : '检查更新',
+                  icon: _checking ? null : Icons.system_update_alt,
+                  loading: _checking,
                   onPressed: _checking ? null : () => _check(cloudAvailable),
-                  icon: _checking
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.system_update_alt, size: 18),
-                  label: Text(_checking ? '检查中…' : '检查更新'),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -824,10 +809,11 @@ class _BluetoothLyricsPageState extends State<BluetoothLyricsPage> {
             onChanged: (v) => setState(() => _format = v),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
+          NoraPrimaryButton(
+            label: _sending ? '发送中…' : '发送测试歌词',
+            icon: _sending ? null : Icons.send_outlined,
+            loading: _sending,
             onPressed: _sendTest,
-            icon: const Icon(Icons.send_outlined, size: 18),
-            label: Text(_sending ? '发送中…' : '发送测试歌词'),
           ),
         ],
       ),

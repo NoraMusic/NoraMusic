@@ -4,6 +4,7 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -199,32 +200,28 @@ class ShareCreatePage extends ConsumerWidget {
         const SectionTitle('分享链接'),
         const PanelCard(child: Text('提交后生成分享链接')),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () {
-              if (!ref.read(cloudAvailableProvider)) {
-                showNoraConfirmDialog(
-                  context,
-                  title: '需要云服务器',
-                  message: '分享通过你配置的自建云服务器创建。请先连接云服务器。',
-                ).then((ok) {
-                  if (ok == true && context.mounted) {
-                    context.push('/account/server');
-                  }
-                });
-              }
-            },
-            child: const Text('创建分享'),
-          ),
+        NoraPrimaryButton(
+          label: '创建分享',
+          fullWidth: true,
+          onPressed: () {
+            if (!ref.read(cloudAvailableProvider)) {
+              showNoraConfirmDialog(
+                context,
+                title: '需要云服务器',
+                message: '分享通过你配置的自建云服务器创建。请先连接云服务器。',
+              ).then((ok) {
+                if (ok == true && context.mounted) {
+                  context.push('/account/server');
+                }
+              });
+            }
+          },
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: () => context.push('/share/demo-poster'),
-            child: const Text('生成分享海报'),
-          ),
+        NoraSecondaryButton(
+          label: '生成分享海报',
+          fullWidth: true,
+          onPressed: () => context.push('/share/demo-poster'),
         ),
         const SizedBox(height: 18),
         const SectionTitle('进行中的分享'),
@@ -361,13 +358,11 @@ class _SharePosterPageState extends State<SharePosterPage> {
             ],
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () => ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('海报导出 P2 接入'))),
-              child: const Text('保存图片到相册'),
-            ),
+          NoraPrimaryButton(
+            label: '保存图片到相册',
+            fullWidth: true,
+            onPressed: () => ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('海报导出 P2 接入'))),
           ),
           const SizedBox(height: 12),
           PanelCard(
@@ -695,7 +690,10 @@ class _MetadataError extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: const Text('重试')),
+          NoraPrimaryButton(
+            label: '重试',
+            onPressed: onRetry,
+          ),
         ],
       ),
     );
@@ -881,17 +879,11 @@ class _SongMetadataBody extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: onPlay,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              backgroundColor: ext.accent,
-            ),
-            icon: const Icon(Icons.play_arrow, size: 24),
-            label: const Text('播放', style: TextStyle(fontSize: 16)),
-          ),
+        NoraPrimaryButton(
+          label: '播放',
+          icon: Icons.play_arrow,
+          fullWidth: true,
+          onPressed: onPlay,
         ),
       ],
     );

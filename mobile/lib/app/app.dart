@@ -4,12 +4,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
-import 'package:noramusic/app/theme_mode_controller.dart';
-import 'package:noramusic/app/theme_manager.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/routing/app_router.dart';
+import 'package:noramusic/theme/theme_controller.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -76,9 +75,9 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+        // 启动失败页也要用正式主题。这里不能 watch provider(容器还没建起来),
+        // 所以直接取内置默认主题 —— 它是同步可用的,不依赖任何异步初始化。
         theme: NoraTheme.light,
-        darkTheme: NoraTheme.dark,
-        themeMode: ThemeMode.dark,
         home: _StartupFailurePage(onRetry: _retry),
       );
     }
@@ -100,32 +99,15 @@ class _ThemedApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final themeConfig = ref.watch(currentThemeConfigProvider);
-    final themeMode = ref.watch(themeModeProvider);
-
-    // 根据主题配置构建ThemeData
-    final lightTheme = NoraTheme.buildFromConfig(
-      Brightness.light,
-      accentColors: [
-        themeConfig.colors.primary.first,
-        themeConfig.colors.secondary.first,
-      ],
-      backgroundGradient: themeConfig.colors.backgroundLight,
-    );
-
-    final darkTheme = NoraTheme.buildFromConfig(
-      Brightness.dark,
-      accentColors: [
-        themeConfig.colors.primary.last,
-        themeConfig.colors.secondary.last,
-      ],
-      backgroundGradient: themeConfig.colors.backgroundDark,
-    );
+    // 本应用只有一套浅色主题,所以不接 darkTheme / themeMode —— 系统深色
+    // 切换不在本期范围内。换主题 = 换 activeTheme,页面代码零改动。
+    final theme = ref.watch(activeThemeProvider);
+    final themeData = theme.build();
 
     return AnimatedTheme(
-      data: themeMode == ThemeMode.dark ? darkTheme : lightTheme,
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeInOutCubic,
+      data: themeData,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOutCubic,
       child: MaterialApp.router(
         title: 'NoraMusic',
         debugShowCheckedModeBanner: false,
@@ -135,9 +117,7 @@ class _ThemedApp extends ConsumerWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-        theme: lightTheme,
-        darkTheme: darkTheme,
-        themeMode: themeMode,
+        theme: themeData,
         routerConfig: router,
         builder: kDebugMode && enableDebugConsole
             ? (context, child) =>

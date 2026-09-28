@@ -10,6 +10,7 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
@@ -3444,16 +3445,18 @@ class _ScanPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (local.scanning)
-          OutlinedButton.icon(
+          NoraSecondaryButton(
+            label: '停止扫描',
+            icon: Icons.stop,
+            fullWidth: true,
             onPressed: onCancel,
-            icon: const Icon(Icons.stop),
-            label: const Text('停止扫描'),
           )
         else
-          OutlinedButton.icon(
+          NoraSecondaryButton(
+            label: local.error == null ? '刷新' : '重试扫描',
+            icon: Icons.refresh,
+            fullWidth: true,
             onPressed: onScan,
-            icon: const Icon(Icons.refresh),
-            label: Text(local.error == null ? '刷新' : '重试扫描'),
           ),
       ],
     ),

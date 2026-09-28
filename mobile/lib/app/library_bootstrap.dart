@@ -2,6 +2,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/theme/legacy/theme_config_migration.dart';
 
 /// Hydrate before exposing mutable controllers, so an empty first frame cannot
 /// overwrite the previous process's library.
@@ -28,6 +29,10 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
     );
     try {
       await store.initialize();
+      // 主题迁移必须在第一帧之前完成,否则旧 key 里的选择会在启动瞬间
+      // 表现为「没有主题」再被纠正,出现一次可看见的闪回。
+      // 迁移失败不阻塞启动:新 key 缺失时 ThemeController 会回退默认主题。
+      await migrateLegacyThemeKeys(store);
       if (!mounted) {
         store.dispose();
         return;

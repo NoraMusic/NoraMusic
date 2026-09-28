@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/player/application/player_cast.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -100,24 +101,18 @@ class PlayerCastSheet extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
+          NoraSecondaryButton(
+            label: '取消操作',
+            icon: Icons.close,
+            fullWidth: true,
             onPressed: controller.cancel,
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              side: BorderSide(color: ext.border),
-            ),
-            icon: const Icon(Icons.close, size: 18),
-            label: const Text('取消操作'),
           ),
         ] else
-          FilledButton.icon(
+          NoraPrimaryButton(
+            label: '扫描设备',
+            icon: Icons.radar,
+            fullWidth: true,
             onPressed: controller.scan,
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              backgroundColor: ext.accent,
-            ),
-            icon: const Icon(Icons.radar, size: 20),
-            label: const Text('扫描设备'),
           ),
 
         // 设备列表
@@ -229,31 +224,22 @@ class PlayerCastSheet extends ConsumerWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: NoraSecondaryButton(
+                        label: state.transport == 'playing' ? '暂停' : '继续',
+                        icon: state.transport == 'playing' ? Icons.pause : Icons.play_arrow,
                         onPressed: state.busy
                             ? null
                             : state.transport == 'playing'
                             ? controller.pause
                             : controller.resume,
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: ext.border),
-                        ),
-                        icon: Icon(
-                          state.transport == 'playing' ? Icons.pause : Icons.play_arrow,
-                          size: 18,
-                        ),
-                        label: Text(state.transport == 'playing' ? '暂停' : '继续'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: FilledButton.icon(
+                      child: NoraPrimaryButton(
+                        label: '停止',
+                        icon: Icons.stop,
                         onPressed: state.busy ? null : controller.stop,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: ext.error,
-                        ),
-                        icon: const Icon(Icons.stop, size: 18),
-                        label: const Text('停止'),
                       ),
                     ),
                   ],

@@ -7,6 +7,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 class AppSettings {
   const AppSettings({
     this.ambientEffects = true,
+    this.frostedGlass = true,
     this.fontScale = 1.0,
     this.homeSwipe = true,
     this.hidePlayerBarOnKeyboard = true,
@@ -22,6 +23,9 @@ class AppSettings {
 
   /// 环境氛围动效。
   final bool ambientEffects;
+
+  /// 磨玻璃效果（半透明卡片 + 背景模糊）。
+  final bool frostedGlass;
 
   /// 全局字体缩放(0.85 ~ 1.2)。
   final double fontScale;
@@ -55,6 +59,7 @@ class AppSettings {
 
   AppSettings copyWith({
     bool? ambientEffects,
+    bool? frostedGlass,
     double? fontScale,
     bool? homeSwipe,
     bool? hidePlayerBarOnKeyboard,
@@ -68,6 +73,7 @@ class AppSettings {
     bool? savingCacheSettings,
   }) => AppSettings(
     ambientEffects: ambientEffects ?? this.ambientEffects,
+    frostedGlass: frostedGlass ?? this.frostedGlass,
     fontScale: fontScale ?? this.fontScale,
     homeSwipe: homeSwipe ?? this.homeSwipe,
     hidePlayerBarOnKeyboard:
@@ -92,6 +98,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
             .read(libraryPersistenceProvider)
             .read('theme-effects')?['ambient'] !=
         false,
+    frostedGlass:
+        ref
+            .read(libraryPersistenceProvider)
+            .read('theme-effects')?['frosted'] !=
+        false,
     autoCache:
         ref
                 .read(libraryPersistenceProvider)
@@ -105,7 +116,23 @@ class SettingsNotifier extends Notifier<AppSettings> {
     unawaited(
       ref
           .read(libraryPersistenceProvider)
-          .write('theme-effects', {'ambient': v})
+          .write('theme-effects', {
+            'ambient': v,
+            'frosted': state.frostedGlass,
+          })
+          .catchError((Object _) {}),
+    );
+  }
+
+  void setFrostedGlass(bool v) {
+    state = state.copyWith(frostedGlass: v);
+    unawaited(
+      ref
+          .read(libraryPersistenceProvider)
+          .write('theme-effects', {
+            'ambient': state.ambientEffects,
+            'frosted': v,
+          })
           .catchError((Object _) {}),
     );
   }

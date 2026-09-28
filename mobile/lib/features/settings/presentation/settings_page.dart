@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/app/theme_mode_controller.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/theme/theme_controller.dart';
 
 /// 设置首页,与原型 SettingsScreen 一致。
-/// 主题模式写 [themeModeProvider],开关写 [settingsProvider](会话内持久)。
+///
+/// 主题相关的编辑动作**不在这一页** —— 这里是入口,点进 `/settings/theme`
+/// 才是主题商店。旧版本在这一页内嵌了「深色/浅色/跟随系统」三张卡,那是
+/// 调色板换肤时代的产物:本期只有一套浅色 token,「模式」已无从谈起。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key, this.backFallback = '/profile'});
 
@@ -17,7 +20,8 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
-    final themeMode = ref.watch(themeModeProvider);
+    // 只读名字,用来给入口行做副标题 —— 让用户不进子页也知道当前用的是哪套。
+    final activeThemeName = ref.watch(activeThemeProvider).name;
     return SubPageScaffold(
       title: '设置',
       backFallback: backFallback,
@@ -31,56 +35,17 @@ class SettingsPage extends ConsumerWidget {
           EntryRow(
             icon: Icons.palette_outlined,
             title: '主题设置',
-            subtitle: '主题模式与配色',
+            subtitle: '当前：$activeThemeName',
             onTap: () => context.push('/settings/theme'),
           ),
           PanelCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _CardLabel('主题模式'),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _ThemeCard(
-                      name: '深色',
-                      desc: '暗色背景\n夜间护眼',
-                      active: themeMode == ThemeMode.dark,
-                      onTap: () => ref
-                          .read(themeModeProvider.notifier)
-                          .setMode(ThemeMode.dark),
-                    ),
-                    const SizedBox(width: 10),
-                    _ThemeCard(
-                      name: '浅色',
-                      desc: '明亮背景\n日间清晰',
-                      active: themeMode == ThemeMode.light,
-                      onTap: () => ref
-                          .read(themeModeProvider.notifier)
-                          .setMode(ThemeMode.light),
-                    ),
-                    const SizedBox(width: 10),
-                    _ThemeCard(
-                      name: '跟随系统',
-                      desc: '随系统自动\n切换深浅色',
-                      active: themeMode == ThemeMode.system,
-                      onTap: () => ref
-                          .read(themeModeProvider.notifier)
-                          .setMode(ThemeMode.system),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: ToggleRow(
-                    title: '背景光效',
-                    description: '页面背景的蓝青氛围渐变层',
-                    value: settings.ambientEffects,
-                    onChanged: (v) =>
-                        ref.read(settingsProvider.notifier).setAmbientEffects(v),
-                  ),
-                ),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: ToggleRow(
+              title: '背景光效',
+              description: '页面背景的氛围层',
+              value: settings.ambientEffects,
+              onChanged: (v) =>
+                  ref.read(settingsProvider.notifier).setAmbientEffects(v),
             ),
           ),
           const SizedBox(height: 18),
@@ -235,108 +200,6 @@ class _FakeSearchBox extends StatelessWidget {
                 style: TextStyle(fontSize: 14, color: ext.textSecondary),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CardLabel extends StatelessWidget {
-  const _CardLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: ext.textPrimary,
-      ),
-    );
-  }
-}
-
-/// 主题模式卡:选中时 accent 1.5px 边框 + 淡渐变底 + 阴影。
-class _ThemeCard extends StatelessWidget {
-  const _ThemeCard({
-    required this.name,
-    required this.desc,
-    required this.active,
-    required this.onTap,
-  });
-
-  final String name;
-  final String desc;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: active,
-        label: name,
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            decoration: BoxDecoration(
-              gradient: active
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        ext.accent.withValues(alpha: 0.12),
-                        ext.accentSecondary.withValues(alpha: 0.05),
-                      ],
-                    )
-                  : null,
-              color: active ? null : ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(
-                color: active ? ext.accent : ext.border,
-                width: 1.5,
-              ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: ext.accent.withValues(alpha: 0.18),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: ext.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  desc,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: ext.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

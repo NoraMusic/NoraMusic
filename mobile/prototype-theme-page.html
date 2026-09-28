@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NoraMusic 主题设置 - 视觉原型</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      background: linear-gradient(180deg, #F8FAFB 0%, #F0F4F7 100%);
+      min-height: 100vh;
+      color: #1A2332;
+      overflow-x: hidden;
+    }
+
+    /* 背景呼吸动画 */
+    .ambient-blobs {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.12;
+    }
+
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      animation: float 20s ease-in-out infinite;
+    }
+
+    .blob-1 {
+      width: 400px;
+      height: 400px;
+      background: radial-gradient(circle, #0EA5E9 0%, transparent 70%);
+      top: -100px;
+      left: -100px;
+      animation-delay: 0s;
+    }
+
+    .blob-2 {
+      width: 350px;
+      height: 350px;
+      background: radial-gradient(circle, #8B5CF6 0%, transparent 70%);
+      bottom: -80px;
+      right: -80px;
+      animation-delay: 5s;
+    }
+
+    .blob-3 {
+      width: 300px;
+      height: 300px;
+      background: radial-gradient(circle, #06B6D4 0%, transparent 70%);
+      top: 40%;
+      right: 10%;
+      animation-delay: 10s;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      33% { transform: translate(30px, -30px) scale(1.1); }
+      66% { transform: translate(-20px, 20px) scale(0.9); }
+    }
+
+    /* 页面容器 */
+    .page-container {
+      position: relative;
+      z-index: 1;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px 18px 200px;
+      min-height: 100vh;
+    }
+
+    /* 顶部导航 */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      padding: 12px 0;
+    }
+
+    .back-button {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      border: none;
+      background: rgba(255, 255, 255, 0.7);
+      backdrop-filter: blur(20px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04),
+                  0 4px 12px rgba(0, 0, 0, 0.02);
+    }
+
+    .back-button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06),
+                  0 8px 20px rgba(0, 0, 0, 0.04);
+    }
+
+    .back-button:active {
+      transform: translateY(0);
+    }
+
+    .page-title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+    }
+
+    /* 卡片基础样式 - 磨玻璃 */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.75);
+      backdrop-filter: blur(20px) saturate(180%);
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04),
+                  0 8px 24px rgba(0, 0, 0, 0.06),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      padding: 18px;
+      margin-bottom: 16px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .glass-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06),
+                  0 12px 32px rgba(0, 0, 0, 0.08),
+                  inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    /* 当前主题卡片 */
+    .active-theme-card {
+      background: linear-gradient(135deg,
+                  rgba(14, 165, 233, 0.08) 0%,
+                  rgba(139, 92, 246, 0.06) 100%);
+      backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(14, 165, 233, 0.15);
+      padding: 20px;
+    }
+
+    .active-theme-card:hover {
+      border-color: rgba(14, 165, 233, 0.25);
+    }
+
+    .section-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748B;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .badge-active {
+      background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
+      color: white;
+      box-shadow: 0 2px 8px rgba(14, 165, 233, 0.25);
+    }
+
+    .theme-name {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 12px 0 6px;
+      letter-spacing: -0.2px;
+    }
+
+    .theme-description {
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.5;
+    }
+
+    /* 安装卡片 */
+    .install-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .install-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0EA5E9 0%, #06B6D4 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 24px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .install-card:hover .install-icon {
+      transform: scale(1.05);
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.4);
+    }
+
+    .install-info {
+      flex: 1;
+    }
+
+    .install-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .install-subtitle {
+      font-size: 12px;
+      color: #64748B;
+    }
+
+    /* 占位提示条 */
+    .notice-bar {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(14, 165, 233, 0.06);
+      border: 1px solid rgba(14, 165, 233, 0.12);
+    }
+
+    .notice-icon {
+      width: 20px;
+      height: 20px;
+      color: #0EA5E9;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .notice-text {
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.5;
+    }
+
+    /* 已安装主题列表 */
+    .installed-theme-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.5);
+      border: 1px solid rgba(0, 0, 0, 0.04);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .installed-theme-row:hover {
+      background: rgba(255, 255, 255, 0.8);
+      border-color: rgba(14, 165, 233, 0.15);
+      transform: translateX(4px);
+    }
+
+    .theme-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 600;
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+    }
+
+    .theme-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .theme-row-name {
+      font-size: 14.5px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .theme-row-source {
+      font-size: 11.5px;
+      color: #64748B;
+    }
+
+    .uninstall-button {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: none;
+      background: rgba(239, 68, 68, 0.08);
+      color: #EF4444;
+      font-size: 18px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      opacity: 0;
+    }
+
+    .installed-theme-row:hover .uninstall-button {
+      opacity: 1;
+    }
+
+    .uninstall-button:hover {
+      background: rgba(239, 68, 68, 0.15);
+      transform: scale(1.1);
+    }
+
+    /* 切换行 */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+    }
+
+    .toggle-info {
+      flex: 1;
+    }
+
+    .toggle-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+
+    .toggle-description {
+      font-size: 11.5px;
+      color: #64748B;
+    }
+
+    /* iOS 风格开关 */
+    .switch {
+      position: relative;
+      width: 48px;
+      height: 28px;
+      background: #CBD5E1;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: background 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .switch.active {
+      background: #0EA5E9;
+    }
+
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 24px;
+      height: 24px;
+      background: white;
+      border-radius: 50%;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+    }
+
+    .switch.active::after {
+      left: 22px;
+    }
+
+    /* 恢复按钮 */
+    .restore-button {
+      width: 100%;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(14, 165, 233, 0.3);
+      background: rgba(14, 165, 233, 0.04);
+      color: #0EA5E9;
+      font-size: 14.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .restore-button:hover {
+      background: rgba(14, 165, 233, 0.1);
+      border-color: rgba(14, 165, 233, 0.5);
+      transform: translateY(-1px);
+    }
+
+    .restore-button:active {
+      transform: translateY(0);
+    }
+
+    /* 空状态 */
+    .empty-state {
+      text-align: center;
+      padding: 32px 20px;
+      color: #94A3B8;
+    }
+
+    .empty-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+      opacity: 0.4;
+    }
+
+    .empty-text {
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    /* 页面进入动画 */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .glass-card {
+      animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+    }
+
+    .glass-card:nth-child(1) { animation-delay: 0.05s; }
+    .glass-card:nth-child(2) { animation-delay: 0.10s; }
+    .glass-card:nth-child(3) { animation-delay: 0.15s; }
+    .glass-card:nth-child(4) { animation-delay: 0.20s; }
+    .glass-card:nth-child(5) { animation-delay: 0.25s; }
+    .glass-card:nth-child(6) { animation-delay: 0.30s; }
+  </style>
+</head>
+<body>
+  <!-- 背景呼吸动画 -->
+  <div class="ambient-blobs">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <!-- 页面内容 -->
+  <div class="page-container">
+    <!-- 顶部导航 -->
+    <div class="top-bar">
+      <button class="back-button">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <h1 class="page-title">主题与外观</h1>
+    </div>
+
+    <!-- 当前主题 -->
+    <div class="glass-card active-theme-card">
+      <div class="section-label">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+          <path d="M7 0L9 5H14L10 8L11.5 14L7 10.5L2.5 14L4 8L0 5H5L7 0Z"/>
+        </svg>
+        当前主题
+      </div>
+      <span class="badge badge-active">使用中</span>
+      <div class="theme-name">Nora Light</div>
+      <div class="theme-description">温和纸感底、无边界内容与单点强调的默认浅色主题</div>
+    </div>
+
+    <!-- 从本地安装 -->
+    <div class="glass-card install-card" onclick="alert('打开文件选择器')">
+      <div class="install-icon">📦</div>
+      <div class="install-info">
+        <div class="install-title">从文件安装</div>
+        <div class="install-subtitle">选择 .noratheme 或 .json 主题文件</div>
+      </div>
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" style="color: #94A3B8;">
+        <path d="M7.5 5L12.5 10L7.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <!-- 在线主题商店占位 -->
+    <div class="glass-card">
+      <div class="install-card" style="opacity: 0.6; cursor: not-allowed;">
+        <div class="install-icon" style="background: linear-gradient(135deg, #94A3B8 0%, #64748B 100%);">🌐</div>
+        <div class="install-info">
+          <div class="install-title">在线主题商店</div>
+          <div class="install-subtitle">暂未开放</div>
+        </div>
+      </div>
+      <div class="notice-bar" style="margin-top: 12px;">
+        <svg class="notice-icon" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M10 0C4.48 0 0 4.48 0 10C0 15.52 4.48 20 10 20C15.52 20 20 15.52 20 10C20 4.48 15.52 0 10 0ZM10 15C9.45 15 9 14.55 9 14V10C9 9.45 9.45 9 10 9C10.55 9 11 9.45 11 10V14C11 14.55 10.55 15 10 15ZM11 7H9V5H11V7Z"/>
+        </svg>
+        <div class="notice-text">在线主题商店尚未开放，你可以从第三方获取 .noratheme 文件手动安装。</div>
+      </div>
+    </div>
+
+    <!-- 已安装主题 -->
+    <div class="glass-card">
+      <div class="section-label">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+          <path d="M2 0C0.9 0 0 0.9 0 2V12C0 13.1 0.9 14 2 14H12C13.1 14 14 13.1 14 12V2C14 0.9 13.1 0 12 0H2ZM2 2H12V12H2V2Z"/>
+        </svg>
+        已安装主题
+      </div>
+
+      <div class="installed-theme-row" onclick="alert('切换到 Ocean 主题')">
+        <div class="theme-avatar" style="background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);">O</div>
+        <div class="theme-info">
+          <div class="theme-row-name">Ocean</div>
+          <div class="theme-row-source">来自本地 · 1.2 MB</div>
+        </div>
+        <button class="uninstall-button" onclick="event.stopPropagation(); alert('确认卸载 Ocean？')">×</button>
+      </div>
+
+      <div class="installed-theme-row" onclick="alert('切换到 Forest 主题')">
+        <div class="theme-avatar" style="background: linear-gradient(135deg, #10B981 0%, #059669 100%);">F</div>
+        <div class="theme-info">
+          <div class="theme-row-name">Forest</div>
+          <div class="theme-row-source">来自本地 · 980 KB</div>
+        </div>
+        <button class="uninstall-button" onclick="event.stopPropagation(); alert('确认卸载 Forest？')">×</button>
+      </div>
+    </div>
+
+    <!-- 外观选项 -->
+    <div class="glass-card">
+      <div class="section-label">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+          <path d="M7 0L8.09 3.26L11.71 2.29L10.17 5.34L14 7L10.17 8.66L11.71 11.71L8.09 10.74L7 14L5.91 10.74L2.29 11.71L3.83 8.66L0 7L3.83 5.34L2.29 2.29L5.91 3.26L7 0Z"/>
+        </svg>
+        外观选项
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <div class="toggle-title">背景光效</div>
+          <div class="toggle-description">页面背景显示柔和的渐变呼吸动画</div>
+        </div>
+        <div class="switch active" onclick="this.classList.toggle('active')"></div>
+      </div>
+
+      <button class="restore-button" onclick="alert('恢复默认外观')" style="margin-top: 14px;">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
+          <path d="M9 3V0L5 4L9 8V5C11.76 5 14 7.24 14 10C14 10.65 13.87 11.26 13.64 11.83L14.83 13.02C15.55 11.96 16 10.54 16 9C16 6.24 13.76 4 11 4H9ZM9 15C6.24 15 4 12.76 4 10C4 9.35 4.13 8.74 4.36 8.17L3.17 6.98C2.45 8.04 2 9.46 2 11C2 13.76 4.24 16 7 16V19L11 15L7 11V14H9Z"/>
+        </svg>
+        恢复默认外观
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // 简单的交互逻辑演示
+    console.log('NoraMusic 主题页面原型已加载');
+
+    // 阻止背景动画在低性能设备上运行
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.querySelector('.ambient-blobs').style.display = 'none';
+    }
+  </script>
+</body>
+</html>

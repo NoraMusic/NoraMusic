@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
@@ -266,7 +267,7 @@ void main() {
     final button = find.byKey(const ValueKey('import-source'));
     await reveal(tester, button);
     expect(find.text('20/20'), findsOneWidget);
-    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    expect(tester.widget<NoraPrimaryButton>(button).onPressed, isNotNull);
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(picker.calls, 1);
@@ -407,7 +408,7 @@ void main() {
     expect(find.textContaining('激活中'), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const ValueKey('import-source')))
+          .widget<NoraPrimaryButton>(find.byKey(const ValueKey('import-source')))
           .onPressed,
       isNull,
     );

@@ -29,6 +29,7 @@ import 'package:noramusic/features/cloud/presentation/service_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
+import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -579,16 +580,18 @@ class AppRouter {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    const begin = Offset(0.03, 0);
+    // 轻微上浮动画：从 Y -1.5% 到 0
+    const begin = Offset(0, NoraAnimations.pageTransitionOffsetY);
     const end = Offset.zero;
-    const curve = Curves.easeOutCubic;
+    const curve = NoraAnimations.easeOutCubic;
 
     final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
     final offsetAnimation = animation.drive(tween);
 
+    // 淡入动画
     final fadeAnimation = CurvedAnimation(
       parent: animation,
-      curve: Curves.easeOut,
+      curve: NoraAnimations.easeOut,
     );
 
     return FadeTransition(

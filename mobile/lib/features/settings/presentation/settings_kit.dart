@@ -1,8 +1,14 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 /// 设置/账号域共享组件套件,还原 prototype/android-prototype 深色风格。
 /// 全部颜色取自 [NoraThemeExtension],明暗主题通用。
@@ -89,9 +95,9 @@ class SubPageScaffold extends StatelessWidget {
   }
 }
 
-/// 子页顶栏:38×38 圆形 surface 返回按钮 + 居中 15px w700 标题 + 右侧
+/// 子页顶栏:磨玻璃圆形返回按钮 + 居中 20px w600 标题 + 右侧
 /// [trailing] 或 38px 占位。返回逻辑为 [routeBack](context, [backFallback])。
-class SubPageTop extends StatelessWidget {
+class SubPageTop extends StatefulWidget {
   const SubPageTop({
     super.key,
     required this.title,
@@ -104,8 +110,17 @@ class SubPageTop extends StatelessWidget {
   final String backFallback;
 
   @override
+  State<SubPageTop> createState() => _SubPageTopState();
+}
+
+class _SubPageTopState extends State<SubPageTop> {
+  bool _isHovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -115,21 +130,73 @@ class SubPageTop extends StatelessWidget {
             label: '返回',
             child: Tooltip(
               message: '返回',
-              child: GestureDetector(
-                onTap: () => routeBack(context, backFallback),
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: ext.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: ext.border),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.arrow_back_ios_new,
-                    size: 16,
-                    color: ext.textPrimary,
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _isHovered = true),
+                onExit: (_) => setState(() => _isHovered = false),
+                child: GestureDetector(
+                  onTap: () => routeBack(context, widget.backFallback),
+                  child: AnimatedContainer(
+                    duration: NoraAnimations.standard,
+                    curve: NoraAnimations.easeOut,
+                    width: 36,
+                    height: 36,
+                    transform: Matrix4.identity()
+                      ..translateByVector3(Vector3(
+                        0.0,
+                        _isHovered ? NoraAnimations.hoverLiftSmall : 0.0,
+                        0.0,
+                      )),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.1)
+                                : Colors.white.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.15)
+                                  : Colors.white.withValues(alpha: 0.8),
+                              width: 1,
+                            ),
+                            boxShadow: _isHovered
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.06),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.04),
+                                      blurRadius: 20,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ]
+                                : [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.04),
+                                      blurRadius: 3,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.02),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.arrow_back_ios_new,
+                            size: 16,
+                            color: ext.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -137,63 +204,166 @@ class SubPageTop extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              title,
+              widget.title,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
                 color: ext.textPrimary,
+                letterSpacing: -0.3,
               ),
             ),
           ),
-          SizedBox(width: 38, child: Center(child: trailing)),
+          SizedBox(width: 38, child: Center(child: widget.trailing)),
         ],
       ),
     );
   }
 }
 
-/// 面板卡片,对应原型 CardBox:surface 底 + 1px border + 16 圆角 + 卡片阴影。
-class PanelCard extends StatelessWidget {
+/// 面板卡片:磨玻璃效果 + 多层阴影 + 悬浮动画。
+///
+/// [frosted] 启用磨玻璃(半透明底 + 背景模糊),默认 true,会自动响应全局设置。
+/// [hoverable] 启用鼠标悬浮上浮动画,默认 true。
+class PanelCard extends ConsumerStatefulWidget {
   const PanelCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(14),
+    this.padding = const EdgeInsets.all(18),
     this.onTap,
     this.margin,
+    this.frosted = true,
+    this.hoverable = true,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? margin;
+  final bool frosted;
+  final bool hoverable;
+
+  @override
+  ConsumerState<PanelCard> createState() => _PanelCardState();
+}
+
+class _PanelCardState extends ConsumerState<PanelCard> {
+  bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    Widget card = Container(
-      margin: margin,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
-        boxShadow: NoraColors.cardShadow,
-      ),
-      child: child,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    // 读取全局磨玻璃开关
+    final frostedEnabled = ref.watch(
+      settingsProvider.select((s) => s.frostedGlass),
     );
-    if (onTap != null) {
-      card = Semantics(
-        button: true,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: NoraRadii.medium,
+    final useFrosted = widget.frosted && frostedEnabled;
+
+    // 磨玻璃底色:浅色 75% 透明白,深色 60% 透明黑
+    final baseColor = useFrosted
+        ? (isDark
+            ? Colors.black.withValues(alpha: 0.6)
+            : ext.surface.withValues(alpha: 0.75))
+        : ext.surface;
+
+    // 边框:磨玻璃用半透明白边,实色用主题边框色
+    final borderColor = useFrosted
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.1)
+            : Colors.white.withValues(alpha: 0.2))
+        : ext.border;
+
+    // 多层柔和阴影
+    final shadows = _isHovered && widget.hoverable
+        ? [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 32,
+              offset: const Offset(0, 12),
+            ),
+          ]
+        : [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 3,
+              offset: const Offset(0, 1),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ];
+
+    Widget card = ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: useFrosted
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                margin: widget.margin,
+                padding: widget.padding,
+                decoration: BoxDecoration(
+                  color: baseColor,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: borderColor, width: 1),
+                  boxShadow: shadows,
+                ),
+                child: widget.child,
+              ),
+            )
+          : Container(
+              margin: widget.margin,
+              padding: widget.padding,
+              decoration: BoxDecoration(
+                color: baseColor,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: borderColor, width: 1),
+                boxShadow: shadows,
+              ),
+              child: widget.child,
+            ),
+    );
+
+    // 悬浮动画
+    if (widget.hoverable) {
+      card = MouseRegion(
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        child: AnimatedContainer(
+          duration: NoraAnimations.standard,
+          curve: NoraAnimations.easeOut,
+          transform: Matrix4.identity()
+            ..translateByVector3(Vector3(
+              0.0,
+              _isHovered ? NoraAnimations.hoverLiftMedium : 0.0,
+              0.0,
+            )),
           child: card,
         ),
       );
     }
+
+    if (widget.onTap != null) {
+      card = Semantics(
+        button: true,
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: card,
+        ),
+      );
+    }
+
     return card;
   }
 }
@@ -328,8 +498,8 @@ class ToggleRow extends StatelessWidget {
 }
 
 /// 功能入口行:42px [GradientIcon] + 15px w600 标题(可带 [NoraBadge])
-/// + 12px text2 副标题 + chevron_right;PanelCard 容器,margin bottom 10。
-class EntryRow extends StatelessWidget {
+/// + 12px text2 副标题 + chevron_right;PanelCard 容器,悬浮右移动画。
+class EntryRow extends StatefulWidget {
   const EntryRow({
     super.key,
     required this.icon,
@@ -339,6 +509,7 @@ class EntryRow extends StatelessWidget {
     this.badge,
     this.onTap,
     this.showChevron = true,
+    this.trailing,
   });
 
   /// 渐变图标配色,缺省为 accent → accentSecondary。
@@ -352,55 +523,85 @@ class EntryRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool showChevron;
 
+  /// 行尾自定义组件（如操作按钮），优先于 chevron。
+  final Widget? trailing;
+
+  @override
+  State<EntryRow> createState() => _EntryRowState();
+}
+
+class _EntryRowState extends State<EntryRow> {
+  bool _isHovered = false;
+
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    return PanelCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      onTap: onTap,
-      child: Row(
-        children: [
-          GradientIcon(
-            colors: colors ?? [ext.accent, ext.accentSecondary],
-            child: Icon(icon, size: 20, color: Colors.white),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: AnimatedContainer(
+        duration: NoraAnimations.standard,
+        curve: NoraAnimations.easeOut,
+        transform: Matrix4.identity()
+          ..translateByVector3(Vector3(
+            _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
+            0.0,
+            0.0,
+          )),
+        child: PanelCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          onTap: widget.onTap,
+          child: Row(
+            children: [
+              GradientIcon(
+                colors: widget.colors ?? [ext.accent, ext.accentSecondary],
+                child: Icon(widget.icon, size: 20, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: ext.textPrimary,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: ext.textPrimary,
+                            ),
+                          ),
                         ),
-                      ),
+                        if (widget.badge != null) ...[
+                          const SizedBox(width: 6),
+                          widget.badge!
+                        ],
+                      ],
                     ),
-                    if (badge != null) ...[const SizedBox(width: 6), badge!],
+                    if (widget.subtitle != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        widget.subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                      ),
+                    ],
                   ],
                 ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
-                  ),
-                ],
-              ],
-            ),
+              ),
+              if (widget.trailing != null)
+                widget.trailing!
+              else if (widget.showChevron)
+                Icon(Icons.chevron_right, size: 18, color: ext.textSecondary),
+            ],
           ),
-          if (showChevron)
-            Icon(Icons.chevron_right, size: 18, color: ext.textSecondary),
-        ],
+        ),
       ),
     );
   }
@@ -621,9 +822,8 @@ class NoraSlider extends StatelessWidget {
   }
 }
 
-/// 确认弹窗:surface 深色背景、圆角 22,TextButton 取消 +
-/// FilledButton 确认([danger] 时 error 色)。返回 true=确认,false=取消,
-/// null=点击外部关闭。
+/// 确认弹窗:磨玻璃背景、模糊遮罩、淡入+缩放动画。
+/// 返回 true=确认,false=取消,null=点击外部关闭。
 Future<bool?> showNoraConfirmDialog(
   BuildContext context, {
   required String title,
@@ -634,38 +834,110 @@ Future<bool?> showNoraConfirmDialog(
 }) {
   final ext = NoraThemeExtension.of(context);
   final isDark = Theme.of(context).brightness == Brightness.dark;
-  return showDialog<bool>(
+
+  return showGeneralDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: isDark ? NoraColors.glassDark : NoraColors.surfaceLight,
-      shape: const RoundedRectangleBorder(borderRadius: NoraRadii.large),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: ext.textPrimary,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black.withValues(alpha: 0.4),
+    transitionDuration: const Duration(milliseconds: 250),
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      // 淡入 + 弹性缩放动画
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: ScaleTransition(
+          scale: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutBack,
+          ).drive(Tween<double>(begin: 0.9, end: 1.0)),
+          child: child,
         ),
-      ),
-      content: Text(
-        message,
-        style: TextStyle(fontSize: 13, color: ext.textSecondary, height: 1.5),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(cancelText),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: danger ? ext.error : ext.accent,
-            minimumSize: const Size(72, 40),
+      );
+    },
+    pageBuilder: (context, animation, secondaryAnimation) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 340),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.black.withValues(alpha: 0.85)
+                      : ext.surface.withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : Colors.white.withValues(alpha: 0.2),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.15),
+                      blurRadius: 40,
+                      offset: const Offset(0, 20),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 标题
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: ext.textPrimary,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // 内容
+                    Text(
+                      message,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: ext.textSecondary,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    // 按钮组
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        NoraSecondaryButton(
+                          label: cancelText,
+                          onPressed: () => Navigator.of(context).pop(false),
+                        ),
+                        const SizedBox(width: 12),
+                        NoraPrimaryButton(
+                          label: okText,
+                          onPressed: () => Navigator.of(context).pop(true),
+                          gradientColors: danger
+                              ? [
+                                  ext.error,
+                                  Color.lerp(ext.error, Colors.red, 0.3)!
+                                ]
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(okText),
         ),
-      ],
-    ),
+      );
+    },
   );
 }
 

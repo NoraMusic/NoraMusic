@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/data/together/room_protocol.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/together/application/room_invitation.dart';
 import 'package:noramusic/features/together/presentation/room_invite_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
@@ -257,35 +258,17 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                     gradient: LinearGradient(colors: ext.sourceActionGradient),
                     borderRadius: NoraRadii.medium,
                   ),
-                  child: FilledButton.icon(
+                  child: NoraPrimaryButton(
                     key: const ValueKey('room-entry-submit'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      disabledBackgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      disabledForegroundColor: Colors.white70,
-                      minimumSize: const Size.fromHeight(50),
-                    ),
+                    label: busy
+                        ? '处理中'
+                        : widget.create
+                        ? '创建房间'
+                        : '加入房间',
+                    icon: widget.create ? Icons.add : Icons.login,
+                    loading: busy,
+                    fullWidth: true,
                     onPressed: busy || clipboardCall != null ? null : submit,
-                    icon: busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            widget.create ? Icons.add : Icons.login,
-                            size: 18,
-                          ),
-                    label: Text(
-                      busy
-                          ? '处理中'
-                          : widget.create
-                          ? '创建房间'
-                          : '加入房间',
-                    ),
                   ),
                 ),
                 TextButton(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
@@ -390,14 +391,12 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             onPressed: state.busy || state.loading ? null : _import,
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              key: const ValueKey('import-source-url'),
-              onPressed: state.busy || state.loading ? null : _importOnline,
-              icon: const Icon(Icons.link),
-              label: const Text('从链接导入'),
-            ),
+          NoraSecondaryButton(
+            key: const ValueKey('import-source-url'),
+            label: '从链接导入',
+            icon: Icons.link,
+            fullWidth: true,
+            onPressed: state.busy || state.loading ? null : _importOnline,
           ),
           if (atCapacity)
             Padding(
@@ -543,25 +542,12 @@ class _ImportButton extends StatelessWidget {
         color: onPressed == null ? ext.surfaceVariant : null,
         borderRadius: NoraRadii.medium,
       ),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          key: const ValueKey('import-source'),
-          onPressed: onPressed,
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.transparent,
-            disabledBackgroundColor: Colors.transparent,
-            foregroundColor: Colors.white,
-            minimumSize: const Size(48, 52),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          icon: const Icon(Icons.add),
-          label: const Text('导入自定义源'),
-        ),
+      child: NoraPrimaryButton(
+        key: const ValueKey('import-source'),
+        label: '导入自定义源',
+        icon: Icons.add,
+        fullWidth: true,
+        onPressed: onPressed,
       ),
     );
   }
