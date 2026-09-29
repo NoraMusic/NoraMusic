@@ -27,6 +27,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.5'
           cache: true
 
       - name: Run full Flutter suite (informational)
@@ -134,6 +135,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.5'
           cache: true
 
       - name: Configure Android release signing
@@ -182,13 +184,9 @@ jobs:
           UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          # Regenerate plugin registrant from scratch: a stale/incremental
-          # GeneratedPluginRegistrant.java on the runner can leak the dev-only
-          # integration_test plugin into the release compile.
           flutter clean
-          flutter pub get
+          # Keep pub enabled so release plugin registration excludes dev dependencies.
           flutter build apk \
-            --no-pub \
             --release \
             --split-per-abi \
             --target-platform android-arm,android-arm64 \
@@ -241,6 +239,19 @@ jobs:
                   releaseNotes: $notes, asset: $arm64_asset} + $arm64_meta)
               ]
             }' > .release/manifest.json
+
+      - name: Validate signed update bundle
+        shell: bash
+        env:
+          UPDATE_SIGNING_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          validation_dir="$(mktemp -d "$RUNNER_TEMP/nora-update-check.XXXXXX")"
+          trap 'rm -rf "$validation_dir"' EXIT
+          DATABASE_PATH="$validation_dir/noramusic.db" \
+            DATA_DIR="$validation_dir" \
+            /tmp/noramusic-maint publish-bundle \
+              --manifest "$GITHUB_WORKSPACE/.release/manifest.json"
 
       - name: Upload APKs and manifest to Actions
         uses: actions/upload-artifact@v4
