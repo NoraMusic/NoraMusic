@@ -343,11 +343,39 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
     final data = validate(response.value);
     final items = mapItems(array(data['songs'] ?? []), mapTrack, (t) => t.key);
+    var tracks = items.items;
+    final missingCovers = [
+      for (final track in tracks)
+        if (track.coverUrl == null) track.key.remoteSongId,
+    ];
+    if (missingCovers.isNotEmpty) {
+      try {
+        final details = await _details(missingCovers, scope);
+        final detailed = {
+          for (final track in mapItems(
+            array(_root(details.value)['songs']),
+            mapTrack,
+            (t) => t.key,
+          ).items)
+            track.key: track,
+        };
+        tracks = [
+          for (final track in tracks)
+            if (track.coverUrl == null && detailed[track.key]?.coverUrl != null)
+              detailed[track.key]!
+            else
+              track,
+        ];
+      } on CatalogException {
+        if (scope.isCancelled) rethrow;
+        // Search results remain usable when supplemental artwork fails.
+      }
+    }
     final total = count(data['songCount']);
     return CatalogSearchPage(
       query: request.query,
       source: code,
-      tracks: items.items,
+      tracks: tracks,
       pageInfo: PageInfo(
         page: request.page,
         pageSize: request.pageSize,

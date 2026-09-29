@@ -90,6 +90,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/share/{id}", wrap(s.getShare))
 		r.Get("/updates", wrap(s.updates))
 		r.Get("/updates/assets/{id}", wrap(s.updateAsset))
+		r.Get("/site/release", wrap(s.siteRelease))
 		r.Group(func(r chi.Router) {
 			r.Use(s.authorize)
 			r.Post("/auth/logout", wrap(s.logout))
@@ -113,6 +114,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/diagnostics", wrap(s.diagnostics))
 		})
 	})
+	r.Get("/", wrap(s.siteIndex))
+	r.Get("/download/apk", wrap(s.downloadAPK))
 	r.Get("/share/{id}", wrap(s.sharePage))
 	return r
 }
@@ -172,7 +175,7 @@ func requestDeadline(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet {
 			duration = 15 * time.Second
 		}
-		if strings.Contains(r.URL.Path, "/backup") || strings.Contains(r.URL.Path, "/updates/assets/") {
+		if strings.Contains(r.URL.Path, "/backup") || strings.Contains(r.URL.Path, "/updates/assets/") || strings.Contains(r.URL.Path, "/download/") {
 			duration = 120 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), duration)

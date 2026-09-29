@@ -11,7 +11,7 @@ class SourceLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
-    final isAll = code == 'all';
+    final isAll = code == 'all' || code == 'agg';
     final name = SourceChip.nameOf(code);
     return Container(
       width: size,
@@ -57,7 +57,7 @@ class SourceChip extends StatelessWidget {
 
   static String nameOf(String code) {
     return switch (code) {
-      'all' => '聚合',
+      'all' || 'agg' => '聚合',
       'kw' => '酷我',
       'kg' => '酷狗',
       'tx' => 'QQ',

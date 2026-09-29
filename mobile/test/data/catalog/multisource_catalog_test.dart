@@ -150,6 +150,71 @@ void main() {
     },
   );
 
+  test('Netease search fills missing covers with one detail request', () async {
+    final adapter = NeteaseCatalogAdapter(transport);
+    transport.respond = (uri) {
+      if (uri.path.contains('song/detail')) {
+        expect(jsonDecode(uri.queryParameters['ids']!), ['11', '12']);
+        return {
+          'code': 200,
+          'songs': [wyTrack('11'), wyTrack('12')],
+        };
+      }
+      return {
+        'code': 200,
+        'result': {
+          'songCount': 2,
+          'songs': [
+            for (final id in ['11', '12'])
+              {
+                ...wyTrack(id),
+                'album': {'id': 55, 'name': 'Test album', 'picId': 123},
+              },
+          ],
+        },
+      };
+    };
+    final result = await adapter.search(
+      SearchRequest(query: 'test', source: SourceCode('wy')),
+      scope: scope(),
+    );
+    expect(transport.calls.map((uri) => uri.path), [
+      '/api/search/get/web',
+      '/api/song/detail',
+    ]);
+    expect(
+      result.tracks.map((track) => track.coverUrl.toString()),
+      everyElement('https://p1.music.126.net/test.jpg'),
+    );
+  });
+
+  test('Netease search keeps tracks when cover detail fails', () async {
+    final adapter = NeteaseCatalogAdapter(transport);
+    transport.respond = (uri) {
+      if (uri.path.contains('song/detail')) {
+        throw catalogFailure(ErrorCodes.catalogUnavailable, 'unavailable');
+      }
+      return {
+        'code': 200,
+        'result': {
+          'songCount': 1,
+          'songs': [
+            {
+              ...wyTrack('11'),
+              'album': {'id': 55, 'name': 'Test album'},
+            },
+          ],
+        },
+      };
+    };
+    final result = await adapter.search(
+      SearchRequest(query: 'test', source: SourceCode('wy')),
+      scope: scope(),
+    );
+    expect(result.tracks.single.key.remoteSongId, '11');
+    expect(result.tracks.single.coverUrl, isNull);
+  });
+
   test(
     'Netease playlist batches exact IDs beyond initial detail subset',
     () async {

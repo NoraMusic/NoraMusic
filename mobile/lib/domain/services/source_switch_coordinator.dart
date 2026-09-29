@@ -8,6 +8,7 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+import 'package:noramusic/domain/services/playback_track_metadata.dart';
 import 'package:noramusic/domain/services/track_matching_service.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 
@@ -102,7 +103,7 @@ final class SourceSwitchSession {
   final bool allowSwitch;
   final bool forceOriginal;
   final CancellationSignal cancellation;
-  final AudioQuality? preferred;
+  AudioQuality? preferred;
   final attemptedPlatforms = <SourceCode>{};
   ResolvedTrackResource? current;
   Object? _lastError;
@@ -263,7 +264,11 @@ final class SourceSwitchSession {
       candidate = original.providerPayload != null
           ? original
           : await RequestLifetime(metadataScope).wait(
-              owner.catalog.trackDetails(original.key, scope: metadataScope),
+              playbackTrackMetadata(
+                owner.catalog,
+                original,
+                scope: metadataScope,
+              ),
             );
       if (candidate?.key != original.key) throw _unavailable;
     } else {

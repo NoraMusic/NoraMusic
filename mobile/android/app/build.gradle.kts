@@ -28,11 +28,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures {
-        // LxHttpBridge 用 BuildConfig.DEBUG 收紧明文 localhost 例外，仅 debug 放开。
-        buildConfig = true
-    }
-
     defaultConfig {
         applicationId = "top.mynora.noramusic"
         // You can update the following values to match your application needs.

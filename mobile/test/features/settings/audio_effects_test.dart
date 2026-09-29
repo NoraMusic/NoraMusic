@@ -51,6 +51,10 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  test('new audio settings default to high quality', () {
+    expect(AudioEffectSettings().quality, AudioQuality.high);
+  });
+
   test('settings validate ranges and round trip without mutable lists', () {
     final bands = List.filled(10, 3);
     final settings = AudioEffectSettings(bands: bands, balance: -0.5);

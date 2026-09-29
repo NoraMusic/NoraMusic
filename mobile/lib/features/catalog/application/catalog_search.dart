@@ -1,0 +1,188 @@
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+
+const catalogSearchSources = [
+  ('all', '聚合'),
+  ('kw', '酷我'),
+  ('kg', '酷狗'),
+  ('tx', 'QQ'),
+  ('wy', '网易'),
+  ('mg', '咪咕'),
+];
+
+typedef CatalogSearchResult = ({
+  CatalogSearchPage page,
+  Map<SourceCode, int?> nextPages,
+  Map<SourceCode, List<Track>> bufferedTracks,
+});
+
+const _tracksPerSource = 5;
+
+/// Searches registered sources concurrently while retaining each source's
+/// pagination position when another source fails or finishes early.
+Future<CatalogSearchResult> searchCatalog({
+  required MusicCatalogRepository repository,
+  required SearchRequest request,
+  required RequestScope scope,
+  required Iterable<SourceCode> registeredSources,
+  Map<SourceCode, int?>? nextPages,
+  Map<SourceCode, List<Track>> bufferedTracks = const {},
+}) async {
+  if (request.source.value != 'all') {
+    final page = await repository.search(request, scope: scope);
+    return (
+      page: page,
+      nextPages: page.pageInfo.hasMore
+          ? {request.source: request.page + 1}
+          : <SourceCode, int?>{},
+      bufferedTracks: const <SourceCode, List<Track>>{},
+    );
+  }
+
+  final pages =
+      nextPages ??
+      {
+        for (final source in registeredSources)
+          if (repository
+              .capabilities(source)
+              .searchTypes
+              .contains(request.type))
+            source: 1,
+      };
+  if (pages.isEmpty) {
+    throw const CatalogException(
+      AppError(
+        code: ErrorCodes.catalogUnsupported,
+        message: '暂无支持此搜索类型的平台',
+        kind: AppErrorKind.unsupported,
+        retryable: false,
+      ),
+    );
+  }
+  final results = await Future.wait([
+    for (final entry in pages.entries)
+      () async {
+        final pending = bufferedTracks[entry.key] ?? const <Track>[];
+        if (request.type == SearchType.track &&
+            (pending.length >= _tracksPerSource || entry.value == null)) {
+          return (
+            source: entry.key,
+            result: null as CatalogSearchPage?,
+            error: null as Object?,
+            pending: pending,
+          );
+        }
+        try {
+          final result = await repository.search(
+            SearchRequest(
+              query: request.query,
+              source: entry.key,
+              page: entry.value!,
+              pageSize: request.pageSize,
+              type: request.type,
+            ),
+            scope: scope,
+          );
+          return (
+            source: entry.key,
+            result: result,
+            error: null as Object?,
+            pending: pending,
+          );
+        } catch (error) {
+          return (
+            source: entry.key,
+            result: null as CatalogSearchPage?,
+            error: error as Object?,
+            pending: pending,
+          );
+        }
+      }(),
+  ]);
+  final successes = results.where((item) => item.error == null).toList();
+  if (successes.isEmpty) {
+    final error = results.first.error!;
+    if (error is CatalogException) throw error;
+    throw const CatalogException(
+      AppError(
+        code: ErrorCodes.catalogUnavailable,
+        message: '搜索失败，请重试',
+        kind: AppErrorKind.network,
+        retryable: true,
+      ),
+    );
+  }
+  final remaining = <SourceCode, int?>{};
+  final buffered = <SourceCode, List<Track>>{};
+  final warnings = <AppError>[];
+  final trackGroups = <List<Track>>[];
+  for (final item in results) {
+    if (item.error == null) {
+      final result = item.result;
+      if (request.type == SearchType.track) {
+        final tracks = [...item.pending, ...?result?.tracks];
+        trackGroups.add(tracks.take(_tracksPerSource).toList());
+        final leftover = tracks.skip(_tracksPerSource).toList();
+        if (leftover.isNotEmpty) buffered[item.source] = leftover;
+      }
+      final nextPage = result == null
+          ? pages[item.source]
+          : result.pageInfo.hasMore
+          ? pages[item.source]! + 1
+          : null;
+      if (nextPage != null || buffered.containsKey(item.source)) {
+        remaining[item.source] = nextPage;
+      }
+      if (result != null) warnings.addAll(result.warnings);
+    } else {
+      remaining[item.source] = pages[item.source]!;
+      if (item.pending.isNotEmpty) buffered[item.source] = item.pending;
+      warnings.add(
+        AppError(
+          code: ErrorCodes.catalogUnavailable,
+          message: '${item.source.value} 搜索失败，可加载更多重试',
+          kind: AppErrorKind.network,
+          retryable: true,
+        ),
+      );
+    }
+  }
+  final fetched = successes
+      .map((item) => item.result)
+      .whereType<CatalogSearchPage>()
+      .toList();
+  return (
+    page: CatalogSearchPage(
+      query: request.query,
+      source: request.source,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: request.type == SearchType.track
+            ? pages.length * _tracksPerSource
+            : request.pageSize,
+        hasMore: remaining.isNotEmpty,
+      ),
+      tracks: request.type == SearchType.track
+          ? [
+              for (var index = 0; index < _tracksPerSource; index++)
+                for (final group in trackGroups)
+                  if (index < group.length) group[index],
+            ]
+          : [for (final item in fetched) ...item.tracks],
+      artists: [for (final item in fetched) ...item.artists],
+      albums: [for (final item in fetched) ...item.albums],
+      playlists: [for (final item in fetched) ...item.playlists],
+      fetchedAt: fetched.isEmpty
+          ? DateTime.now().toUtc()
+          : fetched.first.fetchedAt,
+      stale: fetched.any((item) => item.stale),
+      warnings: warnings,
+    ),
+    nextPages: remaining,
+    bufferedTracks: buffered,
+  );
+}

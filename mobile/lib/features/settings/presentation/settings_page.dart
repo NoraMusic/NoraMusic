@@ -54,8 +54,8 @@ class SettingsPage extends ConsumerWidget {
           EntryRow(
             icon: Icons.equalizer,
             colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-            title: '音质偏好',
-            subtitle: '无损 · FLAC,建议 Wi-Fi 环境',
+            title: '最高音质',
+            subtitle: '播放与下载音质上限',
             onTap: () => context.push('/settings/effects'),
           ),
           PanelCard(

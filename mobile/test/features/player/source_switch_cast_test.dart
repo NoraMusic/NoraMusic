@@ -52,7 +52,7 @@ void main() {
         call,
       );
       expect(uri.path, '/kw.mp3');
-      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isFalse);
+      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isTrue);
       expect(container.read(playerProvider).queue, isEmpty);
     },
   );

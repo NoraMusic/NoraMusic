@@ -366,6 +366,9 @@ class DangerActionCard extends StatelessWidget {
 }
 
 /// 队列歌曲卡片（增强版）
+///
+/// 扁平行式布局，参照原型：仅当前播放项有浅色高亮底，
+/// 其余行无卡片边框，减少视觉噪音。
 class QueueTrackCard extends StatelessWidget {
   const QueueTrackCard({
     super.key,
@@ -387,18 +390,13 @@ class QueueTrackCard extends StatelessWidget {
     final ext = NoraThemeExtension.of(context);
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: isPlaying
-            ? ext.accent.withValues(alpha: 0.1)
-            : ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(
-          color: isPlaying
-              ? ext.accent.withValues(alpha: 0.3)
-              : ext.border.withValues(alpha: 0.5),
-        ),
-      ),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: isPlaying
+          ? BoxDecoration(
+              color: ext.surfaceVariant.withValues(alpha: 0.6),
+              borderRadius: NoraRadii.medium,
+            )
+          : null,
       child: ListTile(
         leading: Stack(
           alignment: Alignment.center,
@@ -407,24 +405,21 @@ class QueueTrackCard extends StatelessWidget {
               borderRadius: NoraRadii.small,
               child: Image.network(
                 track.coverUrl ?? '',
-                width: 48,
-                height: 48,
+                width: 44,
+                height: 44,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  width: 48,
-                  height: 48,
+                errorBuilder: (_, _, _) => Container(
+                  width: 44,
+                  height: 44,
                   color: ext.surfaceVariant,
-                  child: Icon(
-                    Icons.music_note,
-                    color: ext.textSecondary,
-                  ),
+                  child: Icon(Icons.music_note, color: ext.textSecondary),
                 ),
               ),
             ),
             if (isPlaying)
               Container(
-                width: 48,
-                height: 48,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   borderRadius: NoraRadii.small,
                   color: Colors.black.withValues(alpha: 0.5),
@@ -440,8 +435,8 @@ class QueueTrackCard extends StatelessWidget {
         title: Text(
           track.title,
           style: TextStyle(
-            fontSize: 14,
-            fontWeight: isPlaying ? FontWeight.w700 : FontWeight.w600,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
             color: isPlaying ? ext.accent : ext.textPrimary,
           ),
           maxLines: 1,
@@ -449,16 +444,33 @@ class QueueTrackCard extends StatelessWidget {
         ),
         subtitle: Text(
           '${track.artist} · ${track.requestedBy} 点歌',
-          style: TextStyle(
-            fontSize: 12,
-            color: ext.textSecondary,
-          ),
+          style: TextStyle(fontSize: 12, color: ext.textSecondary),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: canOperate
+        trailing: isPlaying
+            ? Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: ext.success.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '播放中',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: ext.success,
+                  ),
+                ),
+              )
+            : canOperate
             ? IconButton(
                 icon: Icon(Icons.more_vert, color: ext.textSecondary),
+                tooltip: '歌曲操作',
                 onPressed: onMenu,
               )
             : null,
@@ -505,10 +517,10 @@ class ApprovalRequestCard extends StatelessWidget {
     final ext = NoraThemeExtension.of(context);
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: ext.surfaceVariant.withValues(alpha: 0.5),
+        color: ext.surface,
         borderRadius: NoraRadii.medium,
         border: Border.all(color: ext.border),
       ),
@@ -519,17 +531,14 @@ class ApprovalRequestCard extends StatelessWidget {
             borderRadius: NoraRadii.small,
             child: Image.network(
               track.coverUrl ?? '',
-              width: 56,
-              height: 56,
+              width: 44,
+              height: 44,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 56,
-                height: 56,
+              errorBuilder: (_, _, _) => Container(
+                width: 44,
+                height: 44,
                 color: ext.surfaceVariant,
-                child: Icon(
-                  Icons.music_note,
-                  color: ext.textSecondary,
-                ),
+                child: Icon(Icons.music_note, color: ext.textSecondary),
               ),
             ),
           ),
@@ -544,36 +553,19 @@ class ApprovalRequestCard extends StatelessWidget {
                 Text(
                   track.title,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: ext.textPrimary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
-                  track.artist,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: ext.textSecondary,
-                  ),
+                  '${track.artist} · $requestedBy 点歌',
+                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(Icons.person_outline, size: 14, color: ext.textSecondary),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$requestedBy 点歌',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: ext.textSecondary,
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
@@ -581,25 +573,19 @@ class ApprovalRequestCard extends StatelessWidget {
 
           // 审批按钮（仅房主可见）
           if (isOwner) ...[
-            const SizedBox(width: 12),
-            Column(
-              children: [
-                // 同意按钮
-                _ApprovalButton(
-                  icon: Icons.check,
-                  color: ext.success,
-                  tooltip: '同意',
-                  onPressed: onApprove,
-                ),
-                const SizedBox(height: 8),
-                // 拒绝按钮
-                _ApprovalButton(
-                  icon: Icons.close,
-                  color: ext.error,
-                  tooltip: '拒绝',
-                  onPressed: onReject,
-                ),
-              ],
+            const SizedBox(width: 8),
+            _ApprovalButton(
+              icon: Icons.check,
+              color: ext.success,
+              tooltip: '同意',
+              onPressed: onApprove,
+            ),
+            const SizedBox(width: 8),
+            _ApprovalButton(
+              icon: Icons.close,
+              color: ext.error,
+              tooltip: '拒绝',
+              onPressed: onReject,
             ),
           ],
         ],
@@ -623,19 +609,20 @@ class _ApprovalButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        shape: BoxShape.circle,
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: IconButton(
-        icon: Icon(icon, size: 20),
+    return SizedBox.square(
+      dimension: 34,
+      child: Material(
         color: color,
-        tooltip: tooltip,
-        onPressed: onPressed,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: Tooltip(
+            message: tooltip,
+            child: Icon(icon, size: 16, color: Colors.white),
+          ),
+        ),
       ),
     );
   }

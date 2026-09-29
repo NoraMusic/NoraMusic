@@ -2,25 +2,31 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/data/together/room_protocol.dart';
+import 'package:noramusic/data/together/room_protocol.dart' hide RoomMember;
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/together/application/room_invitation.dart';
 import 'package:noramusic/features/together/presentation/room_invite_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
-import 'package:noramusic/features/together/presentation/room_widgets.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/together/presentation/room_widgets.dart'
+    hide RoomMemberStrip, RoomEmptyState;
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/application/room_playback.dart';
 import 'package:noramusic/features/together/application/room_search.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/features/together/application/room_session.dart';
 import 'package:noramusic/features/together/presentation/together_pages.dart'
     show roomErrorText;
 import 'package:noramusic/routing/route_pages.dart' show routeBack;
 import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart';
-import 'package:noramusic/features/together/presentation/room_ui_components.dart'
-    hide RoomMemberStrip, RoomEmptyState;
+import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 import 'package:noramusic/features/together/presentation/room_entry_components.dart';
 
 class RoomEntryPage extends ConsumerStatefulWidget {
@@ -435,6 +441,12 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     final position = playback?.elapsedMs(currentSession.serverNowMs) ?? 0;
     final duration = current?.track.durationMs ?? 0;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final favKey = current?.track.key;
+    final isFav =
+        favKey != null &&
+        ref.watch(
+          playerProvider.select((state) => state.favorites.contains(favKey)),
+        );
     return RoomAppearance(
       child: DefaultTabController(
         length: 3,
@@ -480,7 +492,11 @@ class _RoomPageState extends ConsumerState<RoomPage> {
             ],
           ),
           body: Padding(
-            padding: EdgeInsets.only(bottom: typing ? 0 : 156),
+            padding: EdgeInsets.only(
+              bottom: typing
+                  ? 0
+                  : 24 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
             child: NestedScrollView(
               headerSliverBuilder: (context, innerBoxIsScrolled) => [
                 SliverToBoxAdapter(
@@ -511,7 +527,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               : null,
                         ),
                       if (!typing && expandedPlayer) ...[
-                        RoomNowPlaying(
+                        EnhancedRoomNowPlaying(
                           title: current?.track.title ?? '共享队列暂无播放',
                           artist:
                               current?.track.artistNames.join(' / ') ??
@@ -549,98 +565,148 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                   }),
                                 )
                               : null,
+                          isFavorite: isFav,
+                          onToggleFavorite: current == null
+                              ? null
+                              : () {
+                                  HapticFeedback.lightImpact();
+                                  ref
+                                      .read(playerProvider.notifier)
+                                      .toggleFav(
+                                        current.track.key,
+                                        track: current.track.toTrack(),
+                                      );
+                                },
                           status: follower == null
-                              ? Text(
-                                  room.canControlPlayback ? '房主控制播放' : '跟随房间播放',
-                                  style: const TextStyle(fontSize: 11),
+                              ? RoomSyncStatus(
+                                  statusText: room.canControlPlayback
+                                      ? '房主控制播放'
+                                      : '跟随房间播放',
                                 )
                               : ListenableBuilder(
                                   listenable: follower,
-                                  builder: (context, _) => Row(
-                                    children: [
-                                      Icon(
-                                        follower.error == null
-                                            ? Icons.sync
-                                            : Icons.error_outline,
-                                        size: 14,
-                                        color: NoraThemeExtension.of(context)
-                                            .accentSecondary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          follower.error ??
-                                              switch (follower.status) {
-                                                LocalRoomPlaybackStatus
-                                                    .following =>
-                                                  '本机正在跟随',
-                                                LocalRoomPlaybackStatus
-                                                    .resolving =>
-                                                  '本机等待播放资源',
-                                                LocalRoomPlaybackStatus
-                                                    .blockedBySource =>
-                                                  '本机播放不可用',
-                                                LocalRoomPlaybackStatus
-                                                    .offline =>
-                                                  '本机已暂停跟随',
-                                              },
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: NoraThemeExtension.of(
-                                              context,
-                                            ).textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                      if (follower.error != null)
-                                        IconButton(
-                                          tooltip: '重试本机播放',
-                                          icon: const Icon(Icons.refresh),
-                                          onPressed: follower.retry,
-                                        ),
-                                    ],
+                                  builder: (context, _) => RoomSyncStatus(
+                                    statusText:
+                                        follower.error ??
+                                        switch (follower.status) {
+                                          LocalRoomPlaybackStatus.following =>
+                                            '本机正在跟随',
+                                          LocalRoomPlaybackStatus.resolving =>
+                                            '本机等待播放资源',
+                                          LocalRoomPlaybackStatus
+                                                .blockedBySource =>
+                                            '本机播放不可用',
+                                          LocalRoomPlaybackStatus.offline =>
+                                            '本机已暂停跟随',
+                                        },
+                                    hasError: follower.error != null,
+                                    onRetry: follower.error != null
+                                        ? follower.retry
+                                        : null,
                                   ),
                                 ),
                         ),
-                        RoomMemberStrip(members: room.members),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+                          child: Row(
+                            children: [
+                              const Text(
+                                '成员',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '${room.members.length} 位成员',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: NoraThemeExtension.of(
+                                    context,
+                                  ).textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        RoomMemberStrip(
+                          members: [
+                            for (final member in room.members)
+                              RoomMember(
+                                name: member.name,
+                                color: member.color,
+                                isOwner: member.role == '房主',
+                                online: member.online,
+                              ),
+                          ],
+                        ),
                       ],
                       if (!typing)
-                        Row(
-                          children: [
-                            const SizedBox(width: 12),
-                            IconButton(
-                              tooltip: expandedPlayer ? '收起播放区' : '展开播放区',
-                              icon: Icon(
-                                expandedPlayer
-                                    ? Icons.unfold_less
-                                    : Icons.unfold_more,
-                              ),
-                              onPressed: () => setState(
-                                () => expandedPlayer = !expandedPlayer,
-                              ),
+                        RoomActionBar(
+                          expanded: expandedPlayer,
+                          onToggleExpand: () => setState(
+                            () => expandedPlayer = !expandedPlayer,
+                          ),
+                          enabled: enabled,
+                          onAddSong: () => showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            builder: (_) => RoomAppearance(
+                              child: RoomSongPicker(roomId: room.id),
                             ),
-                            const Spacer(),
-                            TextButton.icon(
-                              label: const Text('点歌'),
-                              icon: const Icon(Icons.add),
-                              onPressed: enabled
-                                  ? () => showModalBottomSheet<void>(
-                                      context: context,
-                                      isScrollControlled: true,
-                                      useSafeArea: true,
-                                      builder: (_) => RoomAppearance(
-                                        child: RoomSongPicker(roomId: room.id),
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 12),
-                          ],
+                          ),
                         ),
                       if (error != null)
                         Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(error!),
+                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: NoraThemeExtension.of(
+                                context,
+                              ).error.withValues(alpha: 0.08),
+                              borderRadius: NoraRadii.medium,
+                              border: Border.all(
+                                color: NoraThemeExtension.of(
+                                  context,
+                                ).error.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.error_outline,
+                                  size: 16,
+                                  color: NoraThemeExtension.of(context).error,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    error!,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: NoraThemeExtension.of(
+                                        context,
+                                      ).error,
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => setState(() => error = null),
+                                  child: Icon(
+                                    Icons.close,
+                                    size: 16,
+                                    color: NoraThemeExtension.of(context).error,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                     ],
                   ),
@@ -648,28 +714,45 @@ class _RoomPageState extends ConsumerState<RoomPage> {
               ],
               body: Column(
                 children: [
-                  TabBar(
-                    tabs: [
-                      Tab(text: '队列 ${room.queue.length}'),
-                      Tab(text: '审批 ${room.requests.length}'),
-                      const Tab(text: '聊天'),
+                  RoomSegmentedTabs(
+                    items: [
+                      ('队列', room.queue.length, false),
+                      ('审批', room.requests.length, true),
+                      ('聊天', 0, false),
                     ],
                   ),
                   Expanded(
                     child: TabBarView(
                       children: [
                         ListView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           children: [
                             if (room.queue.isEmpty)
-                              const RoomEmptyState(
+                              RoomEmptyState(
                                 icon: Icons.queue_music,
-                                title: '暂无歌曲',
+                                title: '队列还是空的',
+                                description: '点几首歌，和成员一起听',
+                                action: RoomGradientPillButton(
+                                  icon: Icons.add,
+                                  label: '点歌',
+                                  enabled: enabled,
+                                  onTap: () => showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    useSafeArea: true,
+                                    builder: (_) => RoomAppearance(
+                                      child: RoomSongPicker(roomId: room.id),
+                                    ),
+                                  ),
+                                ),
                               ),
                             for (var i = 0; i < room.queue.length; i++)
-                              ListTile(
-                                leading: RoomArtwork(
-                                  size: 44,
-                                  url: snapshot?.queue
+                              QueueTrackCard(
+                                track: QueueTrack(
+                                  title: room.queue[i].track.title,
+                                  artist: room.queue[i].track.artist,
+                                  requestedBy: room.queue[i].requestedBy,
+                                  coverUrl: snapshot?.queue
                                       .where(
                                         (item) =>
                                             item.roomItemId == room.queue[i].id,
@@ -678,23 +761,12 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       ?.track
                                       .coverUrl,
                                 ),
-                                selected:
+                                isPlaying:
                                     room.queue[i].id == current?.roomItemId,
-                                title: Text(
-                                  room.queue[i].track.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${room.queue[i].track.artist} · ${room.queue[i].requestedBy} 点歌',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11),
-                                ),
+                                canOperate:
+                                    enabled &&
+                                    (room.canControlPlayback ||
+                                        room.queue[i].requestedBy == '我'),
                                 onTap: control
                                     ? () => run(
                                         () => command('room.play', {
@@ -703,80 +775,48 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                         }),
                                       )
                                     : null,
-                                trailing: PopupMenuButton<String>(
-                                  tooltip: '歌曲操作',
-                                  enabled:
-                                      enabled &&
-                                      (room.canControlPlayback ||
-                                          room.queue[i].requestedBy == '我'),
-                                  onSelected: (action) => run(
-                                    () => command(
-                                      action == 'move'
-                                          ? 'room.queue.move'
-                                          : 'room.queue.remove',
-                                      {
-                                        'roomItemId': room.queue[i].id,
-                                        if (action == 'move')
-                                          'afterItemId': i < 2
-                                              ? null
-                                              : room.queue[i - 2].id,
-                                      },
-                                    ),
-                                  ),
-                                  itemBuilder: (_) => [
-                                    if (room.canControlPlayback && i > 0)
-                                      const PopupMenuItem(
-                                        value: 'move',
-                                        child: Text('上移'),
-                                      ),
-                                    const PopupMenuItem(
-                                      value: 'remove',
-                                      child: Text('移除歌曲'),
-                                    ),
-                                  ],
-                                ),
+                                onMenu: () => _showQueueItemMenu(room, i),
                               ),
                           ],
                         ),
                         ListView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           children: [
                             if (room.requests.isEmpty)
                               const RoomEmptyState(
                                 icon: Icons.playlist_add_check,
                                 title: '暂无待审批的点歌申请',
+                                description: '成员点歌后会出现在这里，由房主审批',
                               ),
                             for (final request in room.requests)
-                              ListTile(
-                                title: Text(request.track.title),
-                                subtitle: Text('${request.requestedBy} · 待审批'),
-                                trailing: room.canControlPlayback
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          for (final approve in [true, false])
-                                            IconButton(
-                                              tooltip: approve ? '同意' : '拒绝',
-                                              icon: Icon(
-                                                approve
-                                                    ? Icons.check
-                                                    : Icons.close,
-                                              ),
-                                              onPressed: enabled
-                                                  ? () => run(
-                                                      () => command(
-                                                        'room.request-review',
-                                                        {
-                                                          'requestId':
-                                                              request.id,
-                                                          'approve': approve,
-                                                        },
-                                                      ),
-                                                    )
-                                                  : null,
-                                            ),
-                                        ],
+                              ApprovalRequestCard(
+                                track: QueueTrack(
+                                  title: request.track.title,
+                                  artist: request.track.artist,
+                                  requestedBy: request.requestedBy,
+                                  coverUrl: snapshot?.requests
+                                      .where(
+                                        (item) =>
+                                            item.requestId == request.id,
                                       )
-                                    : null,
+                                      .firstOrNull
+                                      ?.track
+                                      .coverUrl,
+                                ),
+                                requestedBy: request.requestedBy,
+                                isOwner: room.canControlPlayback,
+                                onApprove: () => run(
+                                  () => command('room.request-review', {
+                                    'requestId': request.id,
+                                    'approve': true,
+                                  }),
+                                ),
+                                onReject: () => run(
+                                  () => command('room.request-review', {
+                                    'requestId': request.id,
+                                    'approve': false,
+                                  }),
+                                ),
                               ),
                           ],
                         ),
@@ -811,6 +851,48 @@ class _RoomPageState extends ConsumerState<RoomPage> {
       }),
     );
   }
+
+  void _showQueueItemMenu(LiveRoom room, int i) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (_) => RoomAppearance(
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (room.canControlPlayback && i > 0)
+                ListTile(
+                  leading: const Icon(Icons.arrow_upward),
+                  title: const Text('上移'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    run(
+                      () => command('room.queue.move', {
+                        'roomItemId': room.queue[i].id,
+                        'afterItemId': i < 2 ? null : room.queue[i - 2].id,
+                      }),
+                    );
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('移除歌曲'),
+                onTap: () {
+                  Navigator.pop(context);
+                  run(
+                    () => command('room.queue.remove', {
+                      'roomItemId': room.queue[i].id,
+                    }),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class RoomSongPicker extends ConsumerStatefulWidget {
@@ -822,143 +904,431 @@ class RoomSongPicker extends ConsumerStatefulWidget {
 
 class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   final query = TextEditingController();
-  String source = 'kw';
-  bool busy = false;
+  String? source;
+  String? busyKey;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    query.addListener(() => setState(() {}));
+  }
+
   @override
   void dispose() {
     query.dispose();
     super.dispose();
   }
 
+  Future<void> _addTrack(Track track) async {
+    if (busyKey != null) return;
+    setState(() {
+      busyKey = track.key.toString();
+      error = null;
+    });
+    try {
+      final hub = ref.read(roomHubProvider);
+      final session = hub.session(widget.roomId);
+      if (session == null) {
+        throw const RoomOpException('SESSION_CLOSED');
+      }
+      final needApproval = hub.room(widget.roomId)?.needApproval == true;
+      await session.submit(
+        needApproval ? 'room.request-song' : 'room.queue.add',
+        {'track': RoomTrack.fromTrack(track).toJson()},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(needApproval ? '已提交点歌申请，等待房主审批' : '已加入共享队列'),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 1),
+          ),
+        );
+      }
+    } on RoomOpException catch (e) {
+      if (mounted) setState(() => error = roomErrorText(e.code));
+    } catch (_) {
+      if (mounted) setState(() => error = '点歌失败，请重试');
+    } finally {
+      if (mounted) setState(() => busyKey = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ext = NoraThemeExtension.of(context);
     final result = ref.watch(roomSearchProvider);
+    final defaultPlatform = ref.watch(
+      settingsProvider.select((settings) => settings.defaultPlatform),
+    );
+    final selectedSource =
+        source ?? (defaultPlatform == 'agg' ? 'all' : defaultPlatform);
+    final needApproval =
+        ref.watch(roomHubProvider).room(widget.roomId)?.needApproval == true;
+
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * .85,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Row(
+      child: Column(
+        children: [
+          // 顶部抓手
+          const SizedBox(height: 8),
+          Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: ext.border,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+
+          // 标题栏
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 12, 4),
+            child: Row(
               children: [
-                const Expanded(
-                  child: Text('点歌', style: TextStyle(fontSize: 20)),
+                Text(
+                  '点歌',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: ext.textPrimary,
+                  ),
                 ),
-                IconButton(
-                  tooltip: '关闭',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            DropdownButton<String>(
-              value: source,
-              isExpanded: true,
-              items: [
-                for (final entry in const {
-                  'kw': '酷我',
-                  'kg': '酷狗',
-                  'tx': 'QQ音乐',
-                  'wy': '网易云',
-                  'mg': '咪咕',
-                }.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => source = value);
-                ref
-                    .read(roomSearchProvider.notifier)
-                    .search(query.text, source);
-              },
-            ),
-            TextField(
-              controller: query,
-              decoration: const InputDecoration(labelText: '搜索歌曲或歌手'),
-              onChanged: (value) =>
-                  ref.read(roomSearchProvider.notifier).search(value, source),
-            ),
-            if (error != null) Text(error!),
-            if (result.error != null)
-              TextButton.icon(
-                onPressed: ref.read(roomSearchProvider.notifier).loadMore,
-                icon: const Icon(Icons.refresh),
-                label: Text(result.error!),
-              ),
-            if (result.loading) const LinearProgressIndicator(),
-            Expanded(
-              child: ListView(
-                children: [
-                  if (!result.loading && result.tracks.isEmpty)
-                    const ListTile(title: Text('暂无歌曲')),
-                  for (final track in result.tracks)
-                    ListTile(
-                      title: Text(track.title),
-                      subtitle: Text(
-                        track.artists.map((a) => a.name).join(' / '),
-                      ),
-                      trailing: IconButton(
-                        tooltip: '点歌',
-                        icon: const Icon(Icons.add),
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                setState(() {
-                                  busy = true;
-                                  error = null;
-                                });
-                                try {
-                                  final hub = ref.read(roomHubProvider);
-                                  final session = hub.session(widget.roomId);
-                                  if (session == null) {
-                                    throw const RoomOpException(
-                                      'SESSION_CLOSED',
-                                    );
-                                  }
-                                  await session.submit(
-                                    hub.room(widget.roomId)?.needApproval ==
-                                            true
-                                        ? 'room.request-song'
-                                        : 'room.queue.add',
-                                    {
-                                      'track': RoomTrack.fromTrack(track)
-                                          .toJson(),
-                                    },
-                                  );
-                                  if (context.mounted) Navigator.pop(context);
-                                } on RoomOpException catch (e) {
-                                  if (mounted) {
-                                    setState(
-                                      () => error = roomErrorText(e.code),
-                                    );
-                                  }
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(() => error = '点歌失败，请重试');
-                                  }
-                                } finally {
-                                  if (mounted) setState(() => busy = false);
-                                }
-                              },
+                const Spacer(),
+                Material(
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  color: ext.surfaceVariant.withValues(alpha: 0.6),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.pop(context),
+                    child: Padding(
+                      padding: const EdgeInsets.all(7),
+                      child: Icon(
+                        Icons.close,
+                        size: 17,
+                        color: ext.textSecondary,
                       ),
                     ),
-                  if (result.hasMore)
-                    TextButton(
-                      onPressed: result.loading
-                          ? null
-                          : ref.read(roomSearchProvider.notifier).loadMore,
-                      child: const Text('加载更多'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // 搜索框
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+            child: Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: ext.surfaceVariant.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: ext.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.search, size: 18, color: ext.textSecondary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: query,
+                      cursorColor: ext.accent,
+                      style: TextStyle(fontSize: 13.5, color: ext.textPrimary),
+                      decoration: InputDecoration(
+                        hintText: '搜索歌曲或歌手',
+                        hintStyle: TextStyle(
+                          fontSize: 13.5,
+                          color: ext.textSecondary,
+                        ),
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                        ),
+                      ),
+                      onChanged: (value) => ref
+                          .read(roomSearchProvider.notifier)
+                          .search(value, selectedSource),
+                    ),
+                  ),
+                  if (query.text.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        query.clear();
+                        ref
+                            .read(roomSearchProvider.notifier)
+                            .search('', selectedSource);
+                      },
+                      child: Icon(
+                        Icons.cancel,
+                        size: 16,
+                        color: ext.textSecondary,
+                      ),
                     ),
                 ],
               ),
             ),
+          ),
+
+          // 音源选择
+          SizedBox(
+            height: 32,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              itemCount: catalogSearchSources.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final (code, label) = catalogSearchSources[index];
+                final selected = code == selectedSource;
+                return GestureDetector(
+                  onTap: () {
+                    setState(() => source = code);
+                    ref
+                        .read(roomSearchProvider.notifier)
+                        .search(query.text, code);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(horizontal: 13),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? ext.accent.withValues(alpha: 0.12)
+                          : ext.surfaceVariant.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: selected
+                            ? ext.accent.withValues(alpha: 0.4)
+                            : ext.border,
+                      ),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? ext.accent : ext.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, size: 15, color: ext.error),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      error!,
+                      style: TextStyle(fontSize: 12, color: ext.error),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          const SizedBox(height: 8),
+          Divider(height: 1, color: ext.border),
+
+          // 搜索结果
+          Expanded(child: _buildResults(ext, result)),
+
+          // 底部提示
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: ext.border)),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: SafeArea(
+              top: false,
+              child: Text(
+                needApproval ? '点歌后将由房主审批加入队列' : '点歌后直接加入共享队列',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: ext.textSecondary),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResults(NoraThemeExtension ext, RoomSearchState result) {
+    if (result.loading && result.tracks.isEmpty) {
+      return const Center(
+        child: SizedBox.square(
+          dimension: 26,
+          child: CircularProgressIndicator(strokeWidth: 2.5),
+        ),
+      );
+    }
+    if (result.tracks.isEmpty) {
+      final searching = query.text.trim().isNotEmpty;
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ext.accent.withValues(alpha: 0.08),
+              ),
+              child: Icon(
+                searching ? Icons.search_off : Icons.music_note_outlined,
+                size: 26,
+                color: ext.accent,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              result.error != null
+                  ? result.error!
+                  : searching
+                  ? '没有找到相关歌曲'
+                  : '输入歌曲或歌手名称开始搜索',
+              style: TextStyle(fontSize: 13, color: ext.textSecondary),
+            ),
+            if (result.error != null) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => ref
+                    .read(roomSearchProvider.notifier)
+                    .search(query.text, source ?? 'all'),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('重试'),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      children: [
+        for (final track in result.tracks)
+          _buildTrackRow(ext, track),
+        if (result.error != null)
+          Center(
+            child: TextButton.icon(
+              onPressed: ref.read(roomSearchProvider.notifier).loadMore,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: Text(result.error!),
+            ),
+          )
+        else if (result.hasMore)
+          Center(
+            child: result.loading
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : TextButton(
+                    onPressed: ref.read(roomSearchProvider.notifier).loadMore,
+                    child: const Text('加载更多'),
+                  ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildTrackRow(NoraThemeExtension ext, Track track) {
+    final key = track.key.toString();
+    final adding = busyKey == key;
+    return InkWell(
+      onTap: () => _addTrack(track),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        child: Row(
+          children: [
+            RoomArtwork(size: 44, url: track.coverUrl?.toString()),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    track.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: ext.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (adding)
+              const SizedBox.square(
+                dimension: 30,
+                child: Padding(
+                  padding: EdgeInsets.all(5),
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              )
+            else
+              Material(
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                color: Colors.transparent,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => _addTrack(track),
+                  child: Ink(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: ext.sourceActionGradient,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.add,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 }
+
 
 class RoomSettingsPage extends ConsumerStatefulWidget {
   const RoomSettingsPage({super.key, required this.roomId});

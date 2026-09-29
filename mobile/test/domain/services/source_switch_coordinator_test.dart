@@ -268,14 +268,15 @@ void main() {
     expect(fixture.catalog.searches, isEmpty);
   });
 
-  test('explicit unsupported quality is not silently downgraded', () async {
+  test('maximum quality permits a lower available source quality', () async {
     final session = fixture.coordinator.session(
       matchingTrack('qs'),
       allowSwitch: true,
       cancellation: fixture.session(matchingTrack('qs')).cancellation,
       preferred: AudioQuality.lossless,
     );
-    await expectLater(resolve(session), throwsA(isA<SourceException>()));
-    expect(fixture.runtime.calls, isEmpty);
+    final resource = await resolve(session);
+    expect(resource.resolvedUrl.quality, '320k');
+    expect(fixture.runtime.calls, isNotEmpty);
   });
 }

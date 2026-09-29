@@ -1631,7 +1631,7 @@ class $CacheSettingsTable extends CacheSettings
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultValue: const Constant(1024 * 1024 * 1024),
+    defaultValue: const Constant(4 * 1024 * 1024 * 1024),
   );
   @override
   List<GeneratedColumn> get $columns => [id, maxBytes];

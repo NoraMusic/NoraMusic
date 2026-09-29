@@ -45,7 +45,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.blur_on,
   ),
   SettingsSearchItem(
-    title: '音质偏好',
+    title: '最高音质',
     group: '播放',
     route: '/settings/effects',
     keywords: '音质 无损 流畅 高品',

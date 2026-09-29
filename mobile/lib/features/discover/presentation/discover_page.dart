@@ -14,6 +14,7 @@ import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/features/discover/presentation/playlist_categories.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
 class DiscoverPage extends ConsumerStatefulWidget {
   const DiscoverPage({super.key});
@@ -30,6 +31,10 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     final source = ref.watch(discoverSourceProvider);
+    final defaultPlatform = ref.watch(
+      settingsProvider.select((settings) => settings.defaultPlatform),
+    );
+    final feedSource = discoveryCatalogSource(source, defaultPlatform);
     ref.listen(discoverSourceProvider, (previous, next) {
       if (previous != next) {
         setState(() {
@@ -41,11 +46,11 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       }
     });
     final query = recommendationsQuery(
-      source,
+      feedSource,
       CatalogSort.hot,
-      category: _categorySource == source ? _category : '',
+      category: _categorySource == feedSource ? _category : '',
     );
-    final chartQuery = chartsQuery(source);
+    final chartQuery = chartsQuery(feedSource);
     return Scaffold(
       key: const ValueKey('route-discover'),
       body: NoraPageBackdrop(
@@ -55,7 +60,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
               // Only existing previews rebuild; unseen charts stay unrequested.
               ref.invalidate(chartPreviewProvider);
               await Future.wait([
-                ref.read(playlistCategoriesProvider(source).notifier).refresh(),
+                ref
+                    .read(playlistCategoriesProvider(feedSource).notifier)
+                    .refresh(),
                 ref.read(catalogFeedProvider(query).notifier).refresh(),
                 ref.read(catalogFeedProvider(chartQuery).notifier).refresh(),
               ]);
@@ -73,10 +80,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                   ),
                   sliver: SliverList.list(
                     children: [
-                      PageHead(
-                        '发现',
-                        sub: '来听点新鲜的',
-                      ),
+                      PageHead('发现', sub: '来听点新鲜的'),
                       const SizedBox(height: 8),
                       // 搜索栏玻璃化
                       GlassCard(
@@ -123,15 +127,17 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       ),
                       const SizedBox(height: NoraSpacing.s16),
                       PlaylistCategories(
-                        key: ValueKey(source),
-                        source: source,
-                        selected: _categorySource == source ? _category : '',
+                        key: ValueKey(feedSource),
+                        source: feedSource,
+                        selected: _categorySource == feedSource
+                            ? _category
+                            : '',
                         onSelected: (id) {
                           if (ref.read(discoverSourceProvider) != source) {
                             return;
                           }
                           setState(() {
-                            _categorySource = source;
+                            _categorySource = feedSource;
                             _category = id;
                             _expanded = false;
                           });

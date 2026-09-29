@@ -38,6 +38,10 @@ void main() {
   });
   tearDown(() => db.close());
 
+  test('fresh cache uses a 4GB limit', () async {
+    expect((await store.usage()).maxBytes, 4 * 1024 * 1024 * 1024);
+  });
+
   test(
     '89% retained; 90% evicts low frequency then oldest down to 50%',
     () async {

@@ -1,0 +1,223 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
+
+import '../../support/catalog_test_doubles.dart';
+
+class _Repository implements MusicCatalogRepository {
+  final calls = <SearchRequest>[];
+  late Future<CatalogSearchPage> Function(SearchRequest) respond;
+
+  @override
+  CatalogCapabilities capabilities(SourceCode source) => CatalogCapabilities(
+    sourceCode: source,
+    searchTypes: source.value == 'mg' ? const {} : const {SearchType.track},
+  );
+
+  @override
+  Future<CatalogSearchPage> search(
+    SearchRequest request, {
+    required RequestScope scope,
+  }) {
+    calls.add(request);
+    return respond(request);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  late _Repository repository;
+  final kw = SourceCode.kw;
+  final kg = SourceCode('kg');
+  final mg = SourceCode('mg');
+  setUp(() => repository = _Repository());
+
+  CatalogSearchPage result(SearchRequest request, {bool more = false}) =>
+      CatalogSearchPage(
+        query: request.query,
+        source: request.source,
+        pageInfo: PageInfo(
+          page: request.page,
+          pageSize: request.pageSize,
+          hasMore: more,
+        ),
+        tracks: [
+          fakeTrack(source: request.source, remoteSongId: '${request.page}'),
+        ],
+        fetchedAt: DateTime.utc(2026, 9, 25),
+      );
+
+  Future<CatalogSearchResult> search({
+    int page = 1,
+    Map<SourceCode, int?>? nextPages,
+    Map<SourceCode, List<Track>> bufferedTracks = const {},
+  }) => searchCatalog(
+    repository: repository,
+    request: SearchRequest(
+      query: 'test',
+      source: SourceCode('all'),
+      page: page,
+    ),
+    scope: RequestScope(
+      requestId: 'aggregate-test',
+      generation: 1,
+      deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
+      cancellation: CancellationSignal(),
+    ),
+    registeredSources: [kw, kg, mg],
+    nextPages: nextPages,
+    bufferedTracks: bufferedTracks,
+  );
+
+  test('searches supported sources and retains source identities', () async {
+    repository.respond = (request) async => result(request);
+    final found = await search();
+    expect(repository.calls.map((item) => item.source), [kw, kg]);
+    expect(found.page.tracks.map((track) => track.key.sourceCode), [kw, kg]);
+    expect(found.nextPages, isEmpty);
+  });
+
+  test('only unfinished sources advance to the next page', () async {
+    repository.respond = (request) async =>
+        result(request, more: request.source == kg && request.page == 1);
+    final first = await search();
+    expect(first.page.pageInfo.hasMore, isTrue);
+    final second = await search(page: 2, nextPages: first.nextPages);
+    expect(repository.calls.map((item) => (item.source, item.page)), [
+      (kw, 1),
+      (kg, 1),
+      (kg, 2),
+    ]);
+    expect(second.page.pageInfo.hasMore, isFalse);
+  });
+
+  test(
+    'interleaves five tracks per source and retains fixed-size page overflow',
+    () async {
+      repository.respond = (request) async => CatalogSearchPage(
+        query: request.query,
+        source: request.source,
+        pageInfo: PageInfo(page: request.page, pageSize: 20, hasMore: false),
+        tracks: [
+          for (var index = 1; index <= 7; index++)
+            fakeTrack(source: request.source, remoteSongId: '$index'),
+        ],
+        fetchedAt: DateTime.utc(2026, 9, 25),
+      );
+      final first = await search();
+      expect(repository.calls.map((call) => call.pageSize), [20, 20]);
+      expect(first.page.tracks.map((track) => track.key.sourceCode), [
+        kw,
+        kg,
+        kw,
+        kg,
+        kw,
+        kg,
+        kw,
+        kg,
+        kw,
+        kg,
+      ]);
+      expect(first.page.tracks.map((track) => track.key.remoteSongId), [
+        '1',
+        '1',
+        '2',
+        '2',
+        '3',
+        '3',
+        '4',
+        '4',
+        '5',
+        '5',
+      ]);
+      expect(first.page.pageInfo.hasMore, isTrue);
+
+      final second = await search(
+        page: 2,
+        nextPages: first.nextPages,
+        bufferedTracks: first.bufferedTracks,
+      );
+      expect(repository.calls, hasLength(2));
+      expect(second.page.tracks.map((track) => track.key.remoteSongId), [
+        '6',
+        '6',
+        '7',
+        '7',
+      ]);
+      expect(second.page.pageInfo.hasMore, isFalse);
+    },
+  );
+
+  test('fetches provider page two only after four batches of twenty', () async {
+    repository.respond = (request) async => CatalogSearchPage(
+      query: request.query,
+      source: request.source,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: 20,
+        hasMore: request.page == 1,
+      ),
+      tracks: [
+        for (var index = 1; index <= 20; index++)
+          fakeTrack(
+            source: request.source,
+            remoteSongId: '${(request.page - 1) * 20 + index}',
+          ),
+      ],
+      fetchedAt: DateTime.utc(2026, 9, 25),
+    );
+    var batch = await search();
+    for (var page = 2; page <= 4; page++) {
+      batch = await search(
+        page: page,
+        nextPages: batch.nextPages,
+        bufferedTracks: batch.bufferedTracks,
+      );
+    }
+    expect(repository.calls.map((call) => call.page), [1, 1]);
+    expect(batch.page.tracks.first.key.remoteSongId, '16');
+    final fifth = await search(
+      page: 5,
+      nextPages: batch.nextPages,
+      bufferedTracks: batch.bufferedTracks,
+    );
+    expect(repository.calls.map((call) => call.page), [1, 1, 2, 2]);
+    expect(fifth.page.tracks.first.key.remoteSongId, '21');
+  });
+
+  test('partial failure keeps the failed source at its current page', () async {
+    repository.respond = (request) async {
+      if (request.source == kg && request.page == 1) {
+        throw const CatalogException(
+          AppError(
+            code: ErrorCodes.catalogUnavailable,
+            message: 'offline',
+            kind: AppErrorKind.network,
+            retryable: true,
+          ),
+        );
+      }
+      return result(request);
+    };
+    final first = await search();
+    expect(first.page.tracks.single.key.sourceCode, kw);
+    expect(first.page.warnings, hasLength(1));
+    expect(first.nextPages, {kg: 1});
+    repository.respond = (request) async => result(request);
+    final second = await search(page: 2, nextPages: first.nextPages);
+    expect(second.page.tracks.single.key.sourceCode, kg);
+    expect(repository.calls.last.page, 1);
+  });
+
+  test('all sources failing surfaces an error', () async {
+    repository.respond = (_) async => throw StateError('offline');
+    await expectLater(search(), throwsA(isA<CatalogException>()));
+  });
+}

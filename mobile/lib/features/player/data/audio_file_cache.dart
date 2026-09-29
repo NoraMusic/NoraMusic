@@ -31,7 +31,7 @@ class AudioFileCache {
   final changes = StreamController<void>.broadcast();
   Future<void> _queue = Future.value();
   String? lastError;
-  int maxBytes = 1024 * 1024 * 1024;
+  int maxBytes = 4 * 1024 * 1024 * 1024;
   Future<int> Function()? otherUsedBytes;
   Future<void> Function(int)? trimOtherCache;
 
@@ -69,6 +69,8 @@ class AudioFileCache {
           (data['length'] as int) <= 0 ||
           data['uses'] is! int ||
           data['accessed'] is! int ||
+          data['song'] is! String ||
+          data['quality'] is! String ||
           data['checksum'] is! String ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(data['checksum'] as String)) {
         return null;
@@ -79,49 +81,156 @@ class AudioFileCache {
     }
   }
 
-  Future<AudioCacheLease?> acquire(Track track, AudioQuality? preferred) =>
-      _serial(() async {
-        final quality = preferred == null
-            ? null
-            : TrackResolver.qualityStrings[preferred];
-        final entries = (await _entries())
-            .where(
-              (e) =>
-                  e.$2['song'] == track.key.toString() &&
-                  (quality == null || e.$2['quality'] == quality),
-            )
-            .toList();
-        entries.sort(
-          (a, b) =>
-              (b.$2['accessed'] as int).compareTo(a.$2['accessed'] as int),
-        );
-        for (final (record, data) in entries) {
-          final file = File('${record.parent.path}/${data['file']}');
-          if (_deleteOnRelease.containsKey(file.path)) continue;
-          try {
-            if (await file.length() != data['length'] ||
-                await audioFileChecksum(file.path)
-                        .timeout(const Duration(seconds: 15)) !=
-                    data['checksum']) {
-              await record.delete();
-              if (_leases.containsKey(file.path)) {
-                _deleteOnRelease[file.path] = record;
-              } else if (await file.exists()) {
-                await file.delete();
-              }
-              continue;
-            }
-            data['accessed'] = DateTime.now().millisecondsSinceEpoch;
-            data['uses'] = (data['uses'] as int) + 1;
-            await _writeRecord(record, data);
-            _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
-            return AudioCacheLease(file, () => release(file.path));
-          } on FileSystemException {
-            if (await record.exists()) await record.delete();
+  Future<AudioCacheLease?> acquire(
+    Track track,
+    AudioQuality? preferred,
+  ) => _serial(() async {
+    final ceiling = preferred == null
+        ? 4
+        : TrackResolver.qualityRank(TrackResolver.qualityStrings[preferred]!);
+    final entries = (await _entries())
+        .where(
+          (e) =>
+              e.$2['song'] == track.key.toString() &&
+              TrackResolver.qualityRank(e.$2['quality'] as String) > 0 &&
+              TrackResolver.qualityRank(e.$2['quality'] as String) <= ceiling,
+        )
+        .toList();
+    entries.sort((a, b) {
+      final rank = TrackResolver.qualityRank(b.$2['quality'] as String)
+          .compareTo(TrackResolver.qualityRank(a.$2['quality'] as String));
+      return rank != 0
+          ? rank
+          : (b.$2['accessed'] as int).compareTo(a.$2['accessed'] as int);
+    });
+    for (final (record, data) in entries) {
+      final file = File('${record.parent.path}/${data['file']}');
+      if (_deleteOnRelease.containsKey(file.path)) continue;
+      try {
+        if (await file.length() != data['length'] ||
+            await audioFileChecksum(file.path)
+                    .timeout(const Duration(seconds: 15)) !=
+                data['checksum']) {
+          await record.delete();
+          if (_leases.containsKey(file.path)) {
+            _deleteOnRelease[file.path] = record;
+          } else if (await file.exists()) {
+            await file.delete();
           }
+          continue;
         }
-        return null;
-      });
+        data['accessed'] = DateTime.now().millisecondsSinceEpoch;
+        data['uses'] = (data['uses'] as int) + 1;
+        await _writeRecord(record, data);
+        _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
+        return AudioCacheLease(file, () => release(file.path));
+      } on FileSystemException {
+        if (await record.exists()) await record.delete();
+      }
+    }
+    return null;
+  });
+
+  Future<CachedDownloadTransfer?> transferToDownload(
+    Track track,
+    AudioQuality maximum,
+    Directory destination, {
+    void Function()? check,
+  }) => _serial(() async {
+    check?.call();
+    final ceiling = TrackResolver.qualityRank(
+      TrackResolver.qualityStrings[maximum]!,
+    );
+    final entries =
+        (await _entries())
+            .where(
+              (entry) =>
+                  entry.$2['song'] == track.key.toString() &&
+                  TrackResolver.qualityRank(entry.$2['quality'] as String) >
+                      0 &&
+                  TrackResolver.qualityRank(entry.$2['quality'] as String) <=
+                      ceiling,
+            )
+            .toList()
+          ..sort(
+            (a, b) => TrackResolver.qualityRank(
+              b.$2['quality'] as String,
+            ).compareTo(TrackResolver.qualityRank(a.$2['quality'] as String)),
+          );
+    for (final (record, data) in entries) {
+      check?.call();
+      final file = File(p.join(record.parent.path, data['file'] as String));
+      if (_deleteOnRelease.containsKey(file.path)) continue;
+      try {
+        final length = data['length'] as int;
+        final ranges = data['coveredRanges'];
+        if (data['status'] != 200 ||
+            data['verifiedAt'] is! String ||
+            ranges is! List ||
+            ranges.length != 1 ||
+            ranges.single is! List ||
+            (ranges.single as List).length != 2 ||
+            ranges.single[0] != 0 ||
+            ranges.single[1] != length ||
+            length > 512 * 1024 * 1024 ||
+            await file.length() != length ||
+            await audioFileChecksum(file.path) != data['checksum']) {
+          continue;
+        }
+        final reader = await file.open();
+        late String extension;
+        try {
+          extension = audioExtension(await reader.read(16));
+        } finally {
+          await reader.close();
+        }
+        if (p.extension(file.path) != '.$extension') continue;
+        await validate(file, track.duration);
+      } on FileSystemException {
+        // An inaccessible cache entry must not prevent a fresh download.
+        continue;
+      } on FormatException {
+        // Only complete, independently verified assets can be promoted.
+        continue;
+      } on PlatformException {
+        // Native container validation failed; try the network.
+        continue;
+      }
+      check?.call();
+      await destination.create(recursive: true);
+      final temporary = File(
+        p.join(
+          destination.path,
+          '${fingerprint('${track.key}-${DateTime.now().microsecondsSinceEpoch}')}.part',
+        ),
+      );
+      try {
+        await file.copy(temporary.path);
+        if (await temporary.length() != data['length'] ||
+            await audioFileChecksum(temporary.path) != data['checksum']) {
+          throw const FormatException('Cache changed during transfer');
+        }
+        check?.call();
+        return CachedDownloadTransfer(
+          temporary,
+          data['quality'] as String,
+          () => _serial(() async {
+            if (await record.exists()) await record.delete();
+            if (_leases.containsKey(file.path)) {
+              _deleteOnRelease[file.path] = record;
+            } else if (await file.exists()) {
+              await file.delete();
+            }
+            changes.add(null);
+          }),
+        );
+      } catch (_) {
+        if (await temporary.exists()) await temporary.delete();
+        rethrow;
+      }
+    }
+    return null;
+  });
 
   Future<AudioCacheLease?> acquireFile(Uri uri) => _serial(() async {
     if (!uri.isScheme('file')) return null;
@@ -298,6 +407,15 @@ class AudioFileCache {
       }
     }
   });
+}
+
+class CachedDownloadTransfer {
+  CachedDownloadTransfer(this.file, this.quality, this._commit);
+  final File file;
+  final String quality;
+  final Future<void> Function() _commit;
+
+  Future<void> commit() => _commit();
 }
 
 class AudioCacheLease {

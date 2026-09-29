@@ -1,0 +1,373 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
+
+/// 主题商店数据仓库。
+///
+/// 负责从服务器获取主题列表、下载主题包。本期先用模拟数据，
+/// 为后续接入真实 API 预留接口。
+abstract class ThemeStoreRepository {
+  /// 获取主题商店列表。
+  Future<List<ThemeStoreItem>> fetchThemes();
+
+  /// 下载指定主题的主题包内容。
+  ///
+  /// 返回主题包的 JSON 字符串，可直接传给 [ThemeBundleCodec.parse]。
+  Future<String> downloadTheme(String themeId);
+
+  /// 搜索主题。
+  Future<List<ThemeStoreItem>> searchThemes(String query);
+}
+
+/// 模拟实现，用于开发和测试。
+///
+/// 提供一组精选主题，展示主题商店的完整交互流程。后续替换为
+/// 真实的网络请求实现。
+class MockThemeStoreRepository implements ThemeStoreRepository {
+  @override
+  Future<List<ThemeStoreItem>> fetchThemes() async {
+    // 模拟网络延迟
+    await Future.delayed(const Duration(milliseconds: 800));
+
+    return _mockThemes;
+  }
+
+  @override
+  Future<String> downloadTheme(String themeId) async {
+    await Future.delayed(const Duration(milliseconds: 1200));
+
+    final theme = _mockThemePackages[themeId];
+    if (theme == null) {
+      throw Exception('主题包不存在: $themeId');
+    }
+    return theme;
+  }
+
+  @override
+  Future<List<ThemeStoreItem>> searchThemes(String query) async {
+    await Future.delayed(const Duration(milliseconds: 500));
+
+    if (query.isEmpty) return _mockThemes;
+
+    final lowerQuery = query.toLowerCase();
+    return _mockThemes.where((theme) {
+      return theme.name.toLowerCase().contains(lowerQuery) ||
+          theme.description.toLowerCase().contains(lowerQuery) ||
+          theme.tags.any((tag) => tag.toLowerCase().contains(lowerQuery));
+    }).toList();
+  }
+}
+
+/// 模拟的主题商店列表。
+final List<ThemeStoreItem> _mockThemes = [
+  ThemeStoreItem(
+    id: 'midnight-blue',
+    name: 'Midnight Blue',
+    description: '午夜蓝调，深邃而神秘的夜间主题',
+    author: 'NoraMusic 设计团队',
+    version: '1.0.0',
+    previewColors: [0xFFE3F2FD, 0xFF1565C0, 0xFF0D47A1, 0xFF0A1929],
+    downloadUrl: 'https://themes.noramusic.app/midnight-blue.noratheme',
+    downloads: 1234,
+    rating: 4.8,
+    tags: ['深邃', '蓝色', '夜间'],
+  ),
+  ThemeStoreItem(
+    id: 'cherry-blossom',
+    name: 'Cherry Blossom',
+    description: '樱花飘落，春日限定浪漫主题（含背景图片）',
+    author: 'Sakura Studio',
+    version: '1.2.0',
+    previewColors: [0xFFFCE4EC, 0xFFE91E63, 0xFFC2185B, 0xFF4A148C],
+    downloadUrl: 'https://themes.noramusic.app/cherry-blossom.noratheme',
+    downloads: 2567,
+    rating: 4.9,
+    tags: ['粉色', '浪漫', '春天', '背景图'],
+  ),
+  ThemeStoreItem(
+    id: 'coffee-cream',
+    name: 'Coffee Cream',
+    description: '咖啡奶油，温暖舒适的中性主题',
+    author: 'Cafe Design',
+    version: '1.0.0',
+    previewColors: [0xFFF5F5DC, 0xFF8B4513, 0xFF654321, 0xFF3E2723],
+    downloadUrl: 'https://themes.noramusic.app/coffee-cream.noratheme',
+    downloads: 892,
+    rating: 4.6,
+    tags: ['棕色', '温暖', '中性'],
+  ),
+  ThemeStoreItem(
+    id: 'mint-fresh',
+    name: 'Mint Fresh',
+    description: '薄荷清新，夏日限定清爽主题',
+    author: 'Fresh Studio',
+    version: '1.1.0',
+    previewColors: [0xFFE0F2F1, 0xFF00897B, 0xFF00695C, 0xFF004D40],
+    downloadUrl: 'https://themes.noramusic.app/mint-fresh.noratheme',
+    downloads: 1456,
+    rating: 4.7,
+    tags: ['绿色', '清新', '夏天'],
+  ),
+  ThemeStoreItem(
+    id: 'lavender-dream',
+    name: 'Lavender Dream',
+    description: '薰衣草梦境，柔和优雅的紫色系',
+    author: 'Dream Design',
+    version: '1.0.0',
+    previewColors: [0xFFF3E5F5, 0xFF9C27B0, 0xFF7B1FA2, 0xFF4A148C],
+    downloadUrl: 'https://themes.noramusic.app/lavender-dream.noratheme',
+    downloads: 1789,
+    rating: 4.8,
+    tags: ['紫色', '优雅', '梦幻'],
+  ),
+  ThemeStoreItem(
+    id: 'golden-hour',
+    name: 'Golden Hour',
+    description: '黄金时刻，日落时分的温暖光辉（含背景图片）',
+    author: 'Sunset Studio',
+    version: '1.0.0',
+    previewColors: [0xFFFFF8E1, 0xFFFFA726, 0xFFF57C00, 0xFFE65100],
+    downloadUrl: 'https://themes.noramusic.app/golden-hour.noratheme',
+    downloads: 2103,
+    rating: 4.9,
+    tags: ['橙色', '温暖', '日落', '背景图'],
+  ),
+  ThemeStoreItem(
+    id: 'starry-night',
+    name: 'Starry Night',
+    description: '星空之夜，梵高风格的艺术主题（含背景图片）',
+    author: 'Art Studio',
+    version: '1.0.0',
+    previewColors: [0xFF1A237E, 0xFF3949AB, 0xFFFFEB3B, 0xFF0D47A1],
+    downloadUrl: 'https://themes.noramusic.app/starry-night.noratheme',
+    downloads: 3421,
+    rating: 5.0,
+    tags: ['深蓝', '艺术', '星空', '背景图'],
+  ),
+];
+
+/// 模拟的主题包内容（实际应用中从服务器下载）。
+final Map<String, String> _mockThemePackages = {
+  'midnight-blue': '''
+{
+  "schemaVersion": 1,
+  "id": "midnight-blue",
+  "name": "Midnight Blue",
+  "description": "午夜蓝调，深邃而神秘的夜间主题",
+  "brightness": "light",
+  "colors": {
+    "canvas": "#E3F2FD",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#BBDEFB",
+    "hairline": "#12000000",
+    "hairlineStrong": "#1F000000",
+    "textPrimary": "#0D47A1",
+    "textSecondary": "#1565C0",
+    "textTertiary": "#1976D2",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#1565C0",
+    "accentPress": "#0D47A1",
+    "accentSubtle": "#1A1565C0",
+    "success": "#00C853",
+    "successSubtle": "#1A00C853",
+    "warning": "#FFD600",
+    "warningSubtle": "#1AFFD600",
+    "danger": "#D50000",
+    "dangerSubtle": "#1AD50000",
+    "scrim": "#73000000",
+    "shadow": "#0F000000",
+    "currentPlaying": "#1565C0",
+    "rankFirst": "#FFD600",
+    "rankSecond": "#B0BEC5",
+    "rankThird": "#8D6E63"
+  }
+}
+''',
+  'cherry-blossom': '''
+{
+  "schemaVersion": 1,
+  "id": "cherry-blossom",
+  "name": "Cherry Blossom",
+  "description": "樱花飘落，春日限定浪漫主题",
+  "brightness": "light",
+  "backgroundImage": "https://images.unsplash.com/photo-1522383225653-ed111181a951?w=1200&q=80",
+  "backgroundImageOpacity": 0.15,
+  "backgroundImageBlur": 3.0,
+  "colors": {
+    "canvas": "#FCE4EC",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#F8BBD0",
+    "hairline": "#12000000",
+    "hairlineStrong": "#1F000000",
+    "textPrimary": "#880E4F",
+    "textSecondary": "#AD1457",
+    "textTertiary": "#C2185B",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#E91E63",
+    "accentPress": "#C2185B",
+    "accentSubtle": "#1AE91E63",
+    "success": "#00E676",
+    "successSubtle": "#1A00E676",
+    "warning": "#FFD740",
+    "warningSubtle": "#1AFFD740",
+    "danger": "#FF1744",
+    "dangerSubtle": "#1AFF1744",
+    "scrim": "#73000000",
+    "shadow": "#0F000000",
+    "currentPlaying": "#E91E63",
+    "rankFirst": "#FFD740",
+    "rankSecond": "#B0BEC5",
+    "rankThird": "#A1887F"
+  }
+}
+''',
+  'coffee-cream': '''
+{
+  "schemaVersion": 1,
+  "id": "coffee-cream",
+  "name": "Coffee Cream",
+  "description": "咖啡奶油，温暖舒适的中性主题",
+  "brightness": "light",
+  "colors": {
+    "canvas": "#F5F5DC",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#EFEBE9",
+    "hairline": "#12000000",
+    "hairlineStrong": "#1F000000",
+    "textPrimary": "#3E2723",
+    "textSecondary": "#5D4037",
+    "textTertiary": "#6D4C41",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#8B4513",
+    "accentPress": "#654321",
+    "accentSubtle": "#1A8B4513",
+    "success": "#66BB6A",
+    "successSubtle": "#1A66BB6A",
+    "warning": "#FFA726",
+    "warningSubtle": "#1AFFA726",
+    "danger": "#EF5350",
+    "dangerSubtle": "#1AEF5350",
+    "scrim": "#73000000",
+    "shadow": "#0F000000",
+    "currentPlaying": "#8B4513",
+    "rankFirst": "#FFD54F",
+    "rankSecond": "#BDBDBD",
+    "rankThird": "#A1887F"
+  }
+}
+''',
+  'mint-fresh': '''
+{
+  "schemaVersion": 1,
+  "id": "mint-fresh",
+  "name": "Mint Fresh",
+  "description": "薄荷清新，夏日限定清爽主题",
+  "brightness": "light",
+  "colors": {
+    "canvas": "#E0F2F1",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#B2DFDB",
+    "hairline": "#12000000",
+    "hairlineStrong": "#1F000000",
+    "textPrimary": "#004D40",
+    "textSecondary": "#00695C",
+    "textTertiary": "#00796B",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#00897B",
+    "accentPress": "#00695C",
+    "accentSubtle": "#1A00897B",
+    "success": "#00C853",
+    "successSubtle": "#1A00C853",
+    "warning": "#FFAB00",
+    "warningSubtle": "#1AFFAB00",
+    "danger": "#DD2C00",
+    "dangerSubtle": "#1ADD2C00",
+    "scrim": "#73000000",
+    "shadow": "#0F000000",
+    "currentPlaying": "#00897B",
+    "rankFirst": "#FFD600",
+    "rankSecond": "#B0BEC5",
+    "rankThird": "#8D6E63"
+  }
+}
+''',
+  'lavender-dream': '''
+{
+  "schemaVersion": 1,
+  "id": "lavender-dream",
+  "name": "Lavender Dream",
+  "description": "薰衣草梦境，柔和优雅的紫色系",
+  "brightness": "light",
+  "colors": {
+    "canvas": "#F3E5F5",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#E1BEE7",
+    "hairline": "#12000000",
+    "hairlineStrong": "#1F000000",
+    "textPrimary": "#4A148C",
+    "textSecondary": "#6A1B9A",
+    "textTertiary": "#7B1FA2",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#9C27B0",
+    "accentPress": "#7B1FA2",
+    "accentSubtle": "#1A9C27B0",
+    "success": "#00E676",
+    "successSubtle": "#1A00E676",
+    "warning": "#FFC400",
+    "warningSubtle": "#1AFFC400",
+    "danger": "#FF1744",
+    "dangerSubtle": "#1AFF1744",
+    "scrim": "#73000000",
+    "shadow": "#0F000000",
+    "currentPlaying": "#9C27B0",
+    "rankFirst": "#FFC400",
+    "rankSecond": "#B0BEC5",
+    "rankThird": "#8D6E63"
+  }
+}
+''',
+  'golden-hour': '''
+{
+  "schemaVersion": 1,
+  "id": "golden-hour",
+  "name": "Golden Hour",
+  "description": "黄金时刻，日落时分的温暖光辉",
+  "brightness": "light",
+  "colors": {
+    "canvas": "#FFF8E1",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#FFECB3",
+    "hairline": "#12000000",
+    "hairlineStrong": "#1F000000",
+    "textPrimary": "#E65100",
+    "textSecondary": "#EF6C00",
+    "textTertiary": "#F57C00",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#FFA726",
+    "accentPress": "#F57C00",
+    "accentSubtle": "#1AFFA726",
+    "success": "#76FF03",
+    "successSubtle": "#1A76FF03",
+    "warning": "#FFAB00",
+    "warningSubtle": "#1AFFAB00",
+    "danger": "#DD2C00",
+    "dangerSubtle": "#1ADD2C00",
+    "scrim": "#73000000",
+    "shadow": "#0F000000",
+    "currentPlaying": "#FFA726",
+    "rankFirst": "#FFD600",
+    "rankSecond": "#B0BEC5",
+    "rankThird": "#8D6E63"
+  }
+}
+''',
+};
+
+final themeStoreRepositoryProvider = Provider<ThemeStoreRepository>((ref) {
+  return MockThemeStoreRepository();
+});

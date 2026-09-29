@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
 enum SearchPageState { initial, suggest, result }
 
@@ -25,7 +26,12 @@ class SearchSegmentNotifier extends Notifier<String> {
 
 class SearchSourceNotifier extends Notifier<String> {
   @override
-  String build() => 'kw';
+  String build() {
+    final platform = ref.watch(
+      settingsProvider.select((settings) => settings.defaultPlatform),
+    );
+    return platform == 'agg' ? 'all' : platform;
+  }
 
   void set(String value) => state = value;
 }

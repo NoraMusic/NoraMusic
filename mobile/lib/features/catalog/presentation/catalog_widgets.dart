@@ -18,6 +18,7 @@ import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -25,13 +26,7 @@ import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 import 'package:noramusic/routing/route_ids.dart';
 
-const catalogSources = [
-  ('kw', '酷我'),
-  ('kg', '酷狗'),
-  ('tx', 'QQ'),
-  ('wy', '网易'),
-  ('mg', '咪咕'),
-];
+const catalogSources = catalogSearchSources;
 
 ImageProvider catalogCover(WidgetRef ref, Uri url, SourceCode? source) =>
     CatalogNetworkImage(

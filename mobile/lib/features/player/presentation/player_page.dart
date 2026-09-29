@@ -25,6 +25,7 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
+import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 const _modeIcons = {
@@ -1388,9 +1389,10 @@ class PlayerMoreSheet extends ConsumerWidget {
     WidgetRef ref,
     Track track,
   ) async {
+    final maximum = ref.read(audioEffectsProvider).settings.quality;
     final choice = await showDialog<_DownloadChoice>(
       context: context,
-      builder: (_) => _DownloadQualityDialog(track: track),
+      builder: (_) => _DownloadQualityDialog(track: track, maximum: maximum),
     );
     if (!context.mounted || choice == null) return;
     final created = ref
@@ -1419,15 +1421,18 @@ const _qualityLabels = {
 };
 
 class _DownloadQualityDialog extends StatelessWidget {
-  const _DownloadQualityDialog({required this.track});
+  const _DownloadQualityDialog({required this.track, required this.maximum});
 
   final Track track;
+  final AudioQuality maximum;
 
   @override
   Widget build(BuildContext context) {
     final hints = [
       for (final quality in AudioQuality.values)
-        if (track.qualityHints.contains(quality)) quality,
+        if (track.qualityHints.contains(quality) &&
+            quality.index <= maximum.index)
+          quality,
     ];
     return AlertDialog(
       title: const Text('选择音质'),
@@ -1437,7 +1442,7 @@ class _DownloadQualityDialog extends StatelessWidget {
           shrinkWrap: true,
           children: [
             ListTile(
-              title: const Text('自动（最高可用）'),
+              title: const Text('自动（不超过设置的最高音质）'),
               onTap: () => Navigator.pop(context, const _DownloadChoice(null)),
             ),
             for (final quality in hints)

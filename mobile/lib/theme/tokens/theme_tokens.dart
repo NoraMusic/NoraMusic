@@ -31,6 +31,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     required this.elevation,
     required this.motion,
     required this.components,
+    this.backgroundImage,
+    this.backgroundImageOpacity = 0.3,
+    this.backgroundImageBlur = 0.0,
   });
 
   /// 稳定主题 id。用于持久化与「已安装主题」索引。
@@ -49,6 +52,16 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
   final NoraElevation elevation;
   final NoraMotion motion;
   final NoraComponentTokens components;
+
+  /// 背景图片 URL 或本地资源路径。
+  /// 支持网络图片 (https://...)、本地资源 (assets/...)、或 base64 数据。
+  final String? backgroundImage;
+
+  /// 背景图片不透明度 (0.0 - 1.0)，默认 0.3。
+  final double backgroundImageOpacity;
+
+  /// 背景图片模糊程度 (0.0 - 20.0)，默认 0.0（不模糊）。
+  final double backgroundImageBlur;
 
   /// 从最近的 `Theme` 取 token。**这是页面与组件唯一的取值入口。**
   ///
@@ -129,6 +142,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     NoraElevation? elevation,
     NoraMotion? motion,
     NoraComponentTokens? components,
+    String? backgroundImage,
+    double? backgroundImageOpacity,
+    double? backgroundImageBlur,
   }) => NoraThemeTokens(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -141,6 +157,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     elevation: elevation ?? this.elevation,
     motion: motion ?? this.motion,
     components: components ?? this.components,
+    backgroundImage: backgroundImage ?? this.backgroundImage,
+    backgroundImageOpacity: backgroundImageOpacity ?? this.backgroundImageOpacity,
+    backgroundImageBlur: backgroundImageBlur ?? this.backgroundImageBlur,
   );
 
   /// 用一组新的颜色重建 token,并把随颜色派生的值同步刷新。
@@ -173,6 +192,10 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       ),
       motion: t < 0.5 ? motion : other.motion,
       components: t < 0.5 ? components : other.components,
+      // 背景图片在切换时直接切换，不插值
+      backgroundImage: t < 0.5 ? backgroundImage : other.backgroundImage,
+      backgroundImageOpacity: t < 0.5 ? backgroundImageOpacity : other.backgroundImageOpacity,
+      backgroundImageBlur: t < 0.5 ? backgroundImageBlur : other.backgroundImageBlur,
     );
   }
 
@@ -186,6 +209,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     'space': space.toJson(),
     'shape': shape.toJson(),
     'heights': heights.toJson(),
+    if (backgroundImage != null) 'backgroundImage': backgroundImage,
+    if (backgroundImageOpacity != 0.3) 'backgroundImageOpacity': backgroundImageOpacity,
+    if (backgroundImageBlur != 0.0) 'backgroundImageBlur': backgroundImageBlur,
   };
 
   /// 从主题包 JSON 构造,缺失部分回退到 [fallback]。
@@ -219,6 +245,17 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
         ? base.shape
         : NoraShape.fromJson(shapeRaw, fallback: base.shape);
 
+    // 背景图片相关字段
+    final backgroundImage = json['backgroundImage'] is String
+        ? json['backgroundImage'] as String
+        : null;
+    final backgroundImageOpacity = json['backgroundImageOpacity'] is num
+        ? (json['backgroundImageOpacity'] as num).toDouble()
+        : 0.3;
+    final backgroundImageBlur = json['backgroundImageBlur'] is num
+        ? (json['backgroundImageBlur'] as num).toDouble()
+        : 0.0;
+
     return NoraThemeTokens(
       id: json['id'] is String ? json['id'] as String : base.id,
       name: json['name'] is String ? json['name'] as String : base.name,
@@ -237,6 +274,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       elevation: NoraElevation.standard(colors.shadow),
       motion: base.motion,
       components: NoraComponentTokens.derived(space: space, shape: shape),
+      backgroundImage: backgroundImage,
+      backgroundImageOpacity: backgroundImageOpacity,
+      backgroundImageBlur: backgroundImageBlur,
     );
   }
 }

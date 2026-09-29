@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 
 void main() {
@@ -84,7 +87,9 @@ void main() {
       final lease = await reopened.acquire(track, AudioQuality.standard);
       expect(lease, isNotNull);
       expect(await lease!.file.readAsBytes(), bytes);
-      expect(await reopened.acquire(track, AudioQuality.lossless), isNull);
+      final lower = await reopened.acquire(track, AudioQuality.lossless);
+      expect(lower, isNotNull);
+      lower!.release();
       lease.release();
     },
   );
@@ -97,6 +102,172 @@ void main() {
     lease.release();
     await file.writeAsBytes(List.filled(bytes.length, 0));
     expect(await cache.acquire(track, AudioQuality.standard), isNull);
+  });
+  test(
+    'verified cache moves into downloads without a second HTTP request',
+    () async {
+      serve();
+      final source = await download('320k');
+      await source.close();
+      final destination = await Directory('${root.path}/downloads').create();
+      final service = FileTrackDownloadService(
+        loadTrack: (_, _) => throw StateError('Should not load details'),
+        resolveUrl: (_, {preferred}) =>
+            throw StateError('Should not resolve URL'),
+        directory: () async => destination,
+        audioCache: cache,
+        maximumQuality: () => AudioQuality.lossless,
+      );
+      addTearDown(service.dispose);
+      final result = await service.download(
+        track,
+        ServiceCall(),
+        onProgress: (_, _) {},
+      );
+      expect(result.quality, '320k');
+      expect(await File(result.path).readAsBytes(), bytes);
+      expect(await cache.usedBytes(), 0);
+      expect(requests, 1);
+    },
+  );
+  test(
+    'leased cache is copied then deleted when playback releases it',
+    () async {
+      serve();
+      final source = await download();
+      await source.close();
+      final lease = (await cache.acquire(track, AudioQuality.standard))!;
+      final destination = await Directory('${root.path}/downloads').create();
+      final transferred = await cache.transferToDownload(
+        track,
+        AudioQuality.lossless,
+        destination,
+      );
+      expect(transferred, isNotNull);
+      expect(await transferred!.file.readAsBytes(), bytes);
+      await transferred.commit();
+      expect(await cache.usedBytes(), 0);
+      expect(await lease.file.exists(), isTrue);
+      lease.release();
+      await cache.trim();
+      expect(await lease.file.exists(), isFalse);
+    },
+  );
+  test('failed publication leaves the verified cache intact', () async {
+    serve();
+    final source = await download();
+    await source.close();
+    final destination = await Directory('${root.path}/downloads').create();
+    final service = FileTrackDownloadService(
+      loadTrack: (_, _) => throw StateError('Should not load details'),
+      resolveUrl: (_, {preferred}) =>
+          throw StateError('Should not resolve URL'),
+      directory: () async => destination,
+      audioCache: cache,
+    );
+    addTearDown(service.dispose);
+    await expectLater(
+      service.download(
+        track,
+        ServiceCall(),
+        rules: const DownloadRules(namePattern: '%invalid'),
+        onProgress: (_, _) {},
+      ),
+      throwsFormatException,
+    );
+    expect(await cache.usedBytes(), bytes.length);
+    expect(await destination.list().toList(), isEmpty);
+  });
+  test('corrupt cache cannot be transferred', () async {
+    serve();
+    final source = await download();
+    await source.close();
+    final lease = (await cache.acquire(track, null))!;
+    final cached = lease.file;
+    lease.release();
+    await cached.writeAsBytes(List.filled(bytes.length, 0));
+    final destination = await Directory('${root.path}/downloads').create();
+    expect(
+      await cache.transferToDownload(track, AudioQuality.lossless, destination),
+      isNull,
+    );
+    expect(await destination.list().toList(), isEmpty);
+  });
+  test('cache without full transfer evidence cannot be transferred', () async {
+    serve();
+    final source = await download();
+    await source.close();
+    final record = (await root.list().toList()).whereType<File>().firstWhere(
+      (file) => file.path.endsWith('.json'),
+    );
+    final data =
+        jsonDecode(await record.readAsString()) as Map<String, dynamic>;
+    data['coveredRanges'] = [
+      [0, bytes.length - 1],
+    ];
+    await record.writeAsString(jsonEncode(data));
+    final destination = await Directory('${root.path}/downloads').create();
+    expect(
+      await cache.transferToDownload(track, AudioQuality.lossless, destination),
+      isNull,
+    );
+    expect(await cache.usedBytes(), bytes.length);
+  });
+  test('destination write failure preserves verified cache', () async {
+    serve();
+    final source = await download();
+    await source.close();
+    final blocked = File('${root.path}/blocked');
+    await blocked.writeAsString('not a directory');
+    await expectLater(
+      cache.transferToDownload(
+        track,
+        AudioQuality.lossless,
+        Directory(blocked.path),
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await cache.usedBytes(), bytes.length);
+    final lease = await cache.acquire(track, AudioQuality.lossless);
+    expect(lease, isNotNull);
+    lease!.release();
+  });
+  test(
+    'cancellation before cache commit restores the original entry',
+    () async {
+      serve();
+      final source = await download();
+      await source.close();
+      final destination = await Directory('${root.path}/downloads').create();
+      var checks = 0;
+      await expectLater(
+        cache.transferToDownload(
+          track,
+          AudioQuality.lossless,
+          destination,
+          check: () {
+            if (++checks == 4) throw StateError('cancelled');
+          },
+        ),
+        throwsStateError,
+      );
+      expect(await destination.list().toList(), isEmpty);
+      expect(await cache.usedBytes(), bytes.length);
+      final lease = await cache.acquire(track, null);
+      expect(lease, isNotNull);
+      lease!.release();
+    },
+  );
+  test('cache above quality ceiling is not transferred', () async {
+    serve();
+    final source = await download('flac');
+    await source.close();
+    final destination = await Directory('${root.path}/downloads').create();
+    expect(
+      await cache.transferToDownload(track, AudioQuality.high, destination),
+      isNull,
+    );
+    expect(await cache.usedBytes(), bytes.length);
   });
   test(
     'direct local cache playback rejects corruption and missing records',

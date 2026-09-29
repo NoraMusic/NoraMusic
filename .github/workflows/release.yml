@@ -71,6 +71,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Use official Gradle distribution on GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrapper=mobile/android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's#repo.huaweicloud.com/gradle/#services.gradle.org/distributions/#' "$wrapper"
+          grep -q 'services.gradle.org/distributions/gradle-' "$wrapper"
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -102,8 +113,8 @@ jobs:
         working-directory: mobile
         run: |
           flutter pub get
-          flutter analyze --no-fatal-warnings --no-fatal-infos
-          flutter test
+          flutter analyze --no-pub --no-fatal-warnings --no-fatal-infos
+          flutter test --no-pub
 
       - name: Build split APKs
         working-directory: mobile
@@ -112,6 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build apk \
+            --no-pub \
             --release \
             --split-per-abi \
             --target-platform android-arm,android-arm64 \
@@ -217,6 +229,8 @@ jobs:
           tags: |
             ${{ env.IMAGE_NAME }}:${{ env.VERSION }}
             ${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=nora-backend
+          cache-to: type=gha,mode=max,scope=nora-backend
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ env.VERSION }}

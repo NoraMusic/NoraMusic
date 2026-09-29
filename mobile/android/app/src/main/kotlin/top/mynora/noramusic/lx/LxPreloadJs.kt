@@ -163,8 +163,14 @@ internal object LxPreloadJs {
     var err = errJson ? JSON.parse(errJson) : null;
     var response = responseJson ? JSON.parse(responseJson) : null;
     if (response) {
+      response.statusCode = response.status;
+      response.url = response.finalUrl;
+      response.ok = response.status >= 200 && response.status < 300;
       if (bodyIsBase64) { response.body = body; response.bodyIsBase64 = true; }
-      else if (body !== null && body !== undefined) { response.body = body; }
+      else if (body !== null && body !== undefined) {
+        try { response.body = JSON.parse(body); }
+        catch (_) { response.body = body; }
+      }
     }
     callback(err, response, response ? response.body : undefined);
   };

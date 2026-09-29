@@ -123,7 +123,28 @@ class MatchingRuntime implements ActiveSourceRuntime {
   late ActiveSourceState active;
   final calls = <String>[];
   final cancellations = <CancellationSignal>[];
+  bool qualityInUrl = false;
   Future<void> Function(SourceCode, RuntimeCall?)? onResolve;
+
+  void setQualities(Set<String> qualities) {
+    active = active
+        .deactivate()
+        .beginActivation(
+          scriptId: SourceScriptId('00000000-0000-4000-8000-000000000001'),
+          scriptSha256: 'test-hash',
+        )
+        .handshakeSucceeded(
+          capabilities: {
+            for (final platform in SourceSwitchCoordinator.platformOrder)
+              SourceCode(platform): SourceCapability(
+                actions: const {'musicUrl'},
+                qualities: qualities,
+              ),
+          },
+          at: DateTime.utc(2026),
+        );
+  }
+
   @override
   Future<ResolvedUrlEnvelope> resolveMusicUrl({
     required SourceCode platform,
@@ -138,7 +159,8 @@ class MatchingRuntime implements ActiveSourceRuntime {
       source: platform,
       action: RuntimeProtocol.actionMusicUrl,
       quality: quality,
-      url: 'https://audio.example.org/${platform.value}.mp3',
+      url:
+          'https://audio.example.org/${platform.value}${qualityInUrl ? '-$quality' : ''}.mp3',
       runtimeGeneration: active.runtimeGeneration,
     );
   }

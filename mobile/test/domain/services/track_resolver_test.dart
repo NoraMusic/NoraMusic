@@ -251,7 +251,7 @@ void main() {
       expect(result.quality, '128k');
     });
 
-    test('显式偏好不可用时不静默降级或升级', () {
+    test('音质偏好是上限，允许降级但不升级', () {
       final resolver = TrackResolver(runtime: FakeRuntime(ready({'320k'})));
       expect(
         resolver.selectQuality(
@@ -259,7 +259,7 @@ void main() {
           hints: const [AudioQuality.high],
           preferred: AudioQuality.lossless,
         ),
-        isNull,
+        '320k',
       );
       expect(
         resolver.selectQuality(
@@ -269,6 +269,28 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('最高音质解析无资源时逐档尝试较低音质', () async {
+      final runtime = FakeRuntime(ready({'128k', '320k', 'flac'}))
+        ..error = const SourceException(
+          AppError(
+            code: ErrorCodes.resourceUnavailable,
+            message: 'Unavailable',
+            kind: AppErrorKind.notFound,
+            retryable: true,
+          ),
+        );
+      final resolver = TrackResolver(runtime: runtime);
+      await expectLater(
+        resolver.resolve(_track(), preferred: AudioQuality.lossless),
+        throwsA(isA<SourceException>()),
+      );
+      expect(runtime.calls.map((call) => call.quality), [
+        'flac',
+        '320k',
+        '128k',
+      ]);
     });
 
     test('缓存超过 TTL 后重新解析', () async {
@@ -336,12 +358,15 @@ void main() {
       expect(runtime.calls, isEmpty);
     });
 
-    test('音质交集为空抛 sourceQualityUnsupported', () async {
+    test('音源所有档位高于上限时抛 sourceQualityUnsupported', () async {
       final runtime = FakeRuntime(ready({'flac'}));
       final resolver = TrackResolver(runtime: runtime);
 
       await expectLater(
-        resolver.resolve(_track(hints: const [AudioQuality.standard])),
+        resolver.resolve(
+          _track(hints: const [AudioQuality.standard]),
+          preferred: AudioQuality.high,
+        ),
         throwsA(
           isA<SourceException>().having(
             (e) => e.error.code,

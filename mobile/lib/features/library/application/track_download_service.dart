@@ -16,8 +16,11 @@ import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/player/data/audio_file_cache.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
+import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:path/path.dart' as p;
 
@@ -59,12 +62,15 @@ final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
     directory: ref.watch(localAudioDirectoriesProvider).downloads,
     coordinator: ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
+    maximumQuality: () => ref.read(audioEffectsProvider).settings.quality,
+    audioCache: ref.watch(audioFileCacheProvider),
   );
   ref.onDispose(service.dispose);
   return service;
 });
 
-/// Explicit user downloads use their own transport and private asset directory.
+/// Explicit downloads publish to a private asset directory, reusing only
+/// independently verified playback cache entries.
 /// URLs and platform credentials are never persisted with the completed asset.
 class FileTrackDownloadService implements TrackDownloadService {
   FileTrackDownloadService({
@@ -73,6 +79,8 @@ class FileTrackDownloadService implements TrackDownloadService {
     required this.directory,
     this.coordinator,
     this.allowSwitch,
+    this.maximumQuality,
+    this.audioCache,
     Dio? http,
   }) : http =
            http ??
@@ -91,6 +99,8 @@ class FileTrackDownloadService implements TrackDownloadService {
   final Dio http;
   final SourceSwitchCoordinator? coordinator;
   final bool Function()? allowSwitch;
+  final AudioQuality Function()? maximumQuality;
+  final AudioFileCache? audioCache;
   static const maxBytes = 512 * 1024 * 1024;
 
   void dispose() => http.close(force: true);
@@ -104,6 +114,12 @@ class FileTrackDownloadService implements TrackDownloadService {
     AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   }) async {
+    final ceiling = maximumQuality?.call() ?? AudioQuality.hires;
+    final capped = quality == null || quality.index > ceiling.index
+        ? ceiling
+        : quality;
+    final cached = await _fromCache(track, call, rules, createdAt, capped);
+    if (cached != null) return cached;
     final coordinator = this.coordinator;
     if (coordinator == null) {
       return _downloadDirect(
@@ -111,7 +127,7 @@ class FileTrackDownloadService implements TrackDownloadService {
         call,
         rules: rules,
         createdAt: createdAt,
-        quality: quality,
+        quality: capped,
         onProgress: onProgress,
       );
     }
@@ -122,7 +138,7 @@ class FileTrackDownloadService implements TrackDownloadService {
       track,
       allowSwitch: allowSwitch?.call() ?? false,
       cancellation: cancellation,
-      preferred: quality,
+      preferred: capped,
     );
     try {
       return await session.run<TrackDownloadResult>(
@@ -139,12 +155,11 @@ class FileTrackDownloadService implements TrackDownloadService {
           final elapsed = Stopwatch()..start();
           try {
             return await transfer.wait(
-              _downloadDirect(
+              _downloadWithFallback(
                 track,
                 transfer,
                 rules: rules,
                 createdAt: createdAt,
-                quality: quality,
                 onProgress: onProgress,
                 resource: resource,
               ),
@@ -167,6 +182,182 @@ class FileTrackDownloadService implements TrackDownloadService {
     } finally {
       cancellation.cancel();
     }
+  }
+
+  Future<TrackDownloadResult?> _fromCache(
+    Track track,
+    ServiceCall call,
+    DownloadRules rules,
+    DateTime? createdAt,
+    AudioQuality ceiling,
+  ) async {
+    final cache = audioCache;
+    if (cache == null) return null;
+    final matched = coordinator?.matches.get(track);
+    for (final candidate in [track, ?matched]) {
+      call.check();
+      var namedTrack = candidate;
+      if (rules.namePattern.contains('%a') && candidate.album == null) {
+        final cancellation = CancellationSignal();
+        unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
+        try {
+          final scope = RequestScope(
+            requestId: 'download-cache-details-${candidate.key}',
+            generation: 0,
+            deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+            cancellation: cancellation,
+          );
+          final details = await call.wait(
+            loadTrack(candidate, scope).timeout(const Duration(seconds: 12)),
+          );
+          if (details.key == candidate.key) namedTrack = details;
+        } on ServiceFailure {
+          rethrow;
+        } catch (_) {
+          // Missing album details must not discard valid cached audio.
+        } finally {
+          cancellation.cancel();
+        }
+      }
+      final transferred = await cache.transferToDownload(
+        candidate,
+        ceiling,
+        await directory(),
+        check: call.check,
+      );
+      if (transferred == null) continue;
+      try {
+        call.check();
+        final result = await _publish(
+          transferred.file,
+          track: namedTrack,
+          source: candidate.key.sourceCode.value,
+          quality: transferred.quality,
+          rules: rules,
+          createdAt: createdAt,
+          call: call,
+        );
+        try {
+          await transferred.commit();
+        } catch (_) {
+          await File(result.path).delete();
+          rethrow;
+        }
+        return result;
+      } finally {
+        if (await transferred.file.exists()) await transferred.file.delete();
+      }
+    }
+    return null;
+  }
+
+  Future<TrackDownloadResult> _downloadWithFallback(
+    Track track,
+    ServiceCall call, {
+    required DownloadRules rules,
+    DateTime? createdAt,
+    required void Function(int received, int total) onProgress,
+    required ResolvedTrackResource resource,
+  }) async {
+    var current = resource;
+    while (true) {
+      try {
+        return await _downloadDirect(
+          track,
+          call,
+          rules: rules,
+          createdAt: createdAt,
+          onProgress: onProgress,
+          resource: current,
+        );
+      } catch (error) {
+        call.check();
+        if (error is! DioException &&
+            error is! SocketException &&
+            error is! HttpException &&
+            error is! FormatException &&
+            error is! TimeoutException) {
+          rethrow;
+        }
+        final declared =
+            coordinator
+                ?.resolver
+                .runtime
+                .active
+                .capabilities[current.resolvedUrl.platform]
+                ?.qualities ??
+            const <String>{};
+        final lower = TrackResolver.nextLowerQuality(
+          current.resolvedUrl.quality,
+          declared,
+        );
+        if (lower == null) rethrow;
+        final resolved = await call.wait(
+          resolveUrl(current.resourceTrack, preferred: lower),
+        );
+        if (TrackResolver.qualityRank(resolved.quality) >=
+            TrackResolver.qualityRank(current.resolvedUrl.quality)) {
+          rethrow;
+        }
+        current = ResolvedTrackResource(
+          originalTrack: track,
+          resourceTrack: current.resourceTrack,
+          resolvedUrl: resolved,
+        );
+      }
+    }
+  }
+
+  Future<TrackDownloadResult> _publish(
+    File temporary, {
+    required Track track,
+    required String source,
+    required String quality,
+    required DownloadRules rules,
+    required DateTime? createdAt,
+    required ServiceCall call,
+  }) async {
+    final handle = await temporary.open();
+    late List<int> header;
+    try {
+      header = await handle.read(16);
+    } finally {
+      await handle.close();
+    }
+    final extension = audioExtension(header);
+    final name = renderDownloadName(
+      rules.namePattern,
+      track,
+      source: source,
+      quality: quality,
+      date: createdAt ?? DateTime.now(),
+    );
+    final dir = await directory();
+    for (var attempt = 0; attempt < 1000; attempt++) {
+      call.check();
+      final suffix = attempt == 0 ? '' : ' ($attempt)';
+      final target = File(p.join(dir.path, '$name$suffix.$extension'));
+      try {
+        await target.create(exclusive: true);
+      } on PathExistsException {
+        continue;
+      }
+      try {
+        call.check();
+        await temporary.rename(target.path);
+        return TrackDownloadResult(
+          path: target.path,
+          resourceTrack: track,
+          quality: quality,
+        );
+      } catch (_) {
+        if (await target.exists() && await target.length() == 0) {
+          await target.delete();
+        }
+        rethrow;
+      }
+    }
+    throw const FileSystemException('No available download name');
   }
 
   Future<TrackDownloadResult> _downloadDirect(
@@ -291,49 +482,18 @@ class FileTrackDownloadService implements TrackDownloadService {
       if (received == 0 || (total >= 0 && received != total)) {
         throw const FormatException('Incomplete audio asset');
       }
-      final handle = await temporary.open();
-      late List<int> header;
-      try {
-        header = await handle.read(16);
-      } finally {
-        await handle.close();
-      }
-      final extension = audioExtension(header);
       // Validate before publishing; error pages and partial files stay invisible.
       await call.wait(sha256.bind(temporary.openRead()).first);
       call.check();
-      final name = renderDownloadName(
-        rules.namePattern,
-        playable,
+      return await _publish(
+        temporary,
+        track: playable,
         source: resolved.platform.value,
         quality: resolved.quality,
-        date: createdAt ?? DateTime.now(),
+        rules: rules,
+        createdAt: createdAt,
+        call: call,
       );
-      for (var attempt = 0; attempt < 1000; attempt++) {
-        call.check();
-        final suffix = attempt == 0 ? '' : ' ($attempt)';
-        final target = File(p.join(dir.path, '$name$suffix.$extension'));
-        try {
-          await target.create(exclusive: true);
-        } on PathExistsException {
-          continue;
-        }
-        try {
-          call.check();
-          await temporary.rename(target.path);
-          return TrackDownloadResult(
-            path: target.path,
-            resourceTrack: playable,
-            quality: resolved.quality,
-          );
-        } catch (_) {
-          if (await target.exists() && await target.length() == 0) {
-            await target.delete();
-          }
-          rethrow;
-        }
-      }
-      throw const FileSystemException('No available download name');
     } finally {
       cancellation.cancel();
       if (temporary != null && await temporary.exists()) {

@@ -1,0 +1,455 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/nora_animations.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/features/settings/presentation/settings_kit.dart';
+import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
+import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
+import 'package:noramusic/theme/theme_controller.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:vector_math/vector_math_64.dart' hide Colors;
+
+/// 在线主题商店页面。
+///
+/// 展示可下载的主题，支持预览、下载、安装和激活。
+/// 已安装的主题显示"已安装"标记，未安装的显示"下载"按钮。
+class ThemeStorePage extends ConsumerStatefulWidget {
+  const ThemeStorePage({super.key});
+
+  @override
+  ConsumerState<ThemeStorePage> createState() => _ThemeStorePageState();
+}
+
+class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+    final storeState = ref.watch(themeStoreControllerProvider);
+
+    return SubPageScaffold(
+      key: const ValueKey('route-themeStore'),
+      title: '主题商店',
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 搜索框
+            TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: '搜索主题...',
+                prefixIcon: Icon(Icons.search, color: c.textTertiary),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(Icons.clear, color: c.textTertiary),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                          ref
+                              .read(themeStoreControllerProvider.notifier)
+                              .refresh();
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: (value) {
+                setState(() => _searchQuery = value);
+                if (value.isEmpty) {
+                  ref.read(themeStoreControllerProvider.notifier).refresh();
+                }
+              },
+              onSubmitted: (value) {
+                if (value.isNotEmpty) {
+                  ref.read(themeStoreControllerProvider.notifier).search(value);
+                }
+              },
+            ),
+
+            const SizedBox(height: 20),
+
+            // 错误提示
+            if (storeState.error != null) ...[
+              NoticeBar(
+                kind: NoticeBarKind.warn,
+                text: storeState.error!,
+                trailing: TextButton(
+                  onPressed: () =>
+                      ref.read(themeStoreControllerProvider.notifier).refresh(),
+                  child: const Text('重试'),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // 加载状态
+            if (storeState.isLoading)
+              Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: t.space.huge),
+                  child: const CircularProgressIndicator(),
+                ),
+              )
+            else if (storeState.themes.isEmpty)
+              _EmptyState(
+                searchQuery: _searchQuery,
+                onRetry: () =>
+                    ref.read(themeStoreControllerProvider.notifier).refresh(),
+              )
+            else
+              // 主题列表
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SectionTitle(
+                    '精选主题',
+                    trailing: Text(
+                      '${storeState.themes.length} 套',
+                      style: t.typo.numeric.copyWith(color: c.textTertiary),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final theme in storeState.themes)
+                    _ThemeStoreCard(
+                      theme: theme,
+                      key: ValueKey(theme.id),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 主题商店卡片。
+class _ThemeStoreCard extends ConsumerStatefulWidget {
+  const _ThemeStoreCard({required this.theme, super.key});
+
+  final ThemeStoreItem theme;
+
+  @override
+  ConsumerState<_ThemeStoreCard> createState() => _ThemeStoreCardState();
+}
+
+class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+    final storeState = ref.watch(themeStoreControllerProvider);
+    final isInstalled = ref.watch(isThemeInstalledProvider(widget.theme.id));
+    final activeThemeId = ref.watch(themeControllerProvider).active.id;
+    final isActive = activeThemeId == widget.theme.id;
+
+    final isBusy = storeState.isBusy(widget.theme.id);
+    final isDownloading = storeState.isDownloading(widget.theme.id);
+    final isInstalling = storeState.isInstalling(widget.theme.id);
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: t.space.sm),
+        child: AnimatedContainer(
+          duration: NoraAnimations.standard,
+          curve: NoraAnimations.easeOut,
+          transform: Matrix4.identity()
+            ..translateByVector3(Vector3(
+              _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
+              0.0,
+              0.0,
+            )),
+          child: PanelCard(
+            padding: EdgeInsets.all(t.space.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    // 主题预览色块
+                    _ThemePreview(colors: widget.theme.previewColors),
+                    SizedBox(width: t.space.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  widget.theme.name,
+                                  style: t.typo.heading.copyWith(
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (isActive)
+                                NoraBadge('使用中', kind: NoraBadgeKind.ok)
+                              else if (isInstalled)
+                                NoraBadge('已安装', kind: NoraBadgeKind.dev),
+                            ],
+                          ),
+                          SizedBox(height: t.space.xs),
+                          Text(
+                            widget.theme.description,
+                            style: t.typo.caption.copyWith(color: c.textSecondary),
+                          ),
+                          SizedBox(height: t.space.xs),
+                          Row(
+                            children: [
+                              Icon(Icons.person_outline, size: 12, color: c.textTertiary),
+                              SizedBox(width: t.space.xs),
+                              Text(
+                                widget.theme.author,
+                                style: t.typo.label.copyWith(color: c.textTertiary),
+                              ),
+                              SizedBox(width: t.space.md),
+                              Icon(Icons.download_outlined, size: 12, color: c.textTertiary),
+                              SizedBox(width: t.space.xs),
+                              Text(
+                                '${widget.theme.downloads}',
+                                style: t.typo.label.copyWith(color: c.textTertiary),
+                              ),
+                              if (widget.theme.rating > 0) ...[
+                                SizedBox(width: t.space.md),
+                                Icon(Icons.star, size: 12, color: c.warning),
+                                SizedBox(width: t.space.xs),
+                                Text(
+                                  widget.theme.rating.toStringAsFixed(1),
+                                  style: t.typo.label.copyWith(color: c.textTertiary),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.theme.tags.isNotEmpty) ...[
+                  SizedBox(height: t.space.md),
+                  Wrap(
+                    spacing: t.space.xs,
+                    runSpacing: t.space.xs,
+                    children: [
+                      for (final tag in widget.theme.tags)
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: t.space.sm,
+                            vertical: t.space.xs / 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceSunken,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            tag,
+                            style: t.typo.label.copyWith(color: c.textSecondary),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                SizedBox(height: t.space.md),
+                // 操作按钮
+                Row(
+                  children: [
+                    if (isActive)
+                      Expanded(
+                        child: NoraSecondaryButton(
+                          onPressed: null,
+                          icon: Icons.check_circle,
+                          label: '当前使用',
+                          fullWidth: true,
+                        ),
+                      )
+                    else if (isInstalled)
+                      Expanded(
+                        child: NoraPrimaryButton(
+                          onPressed: () => _activateTheme(widget.theme.id),
+                          icon: Icons.palette_outlined,
+                          label: '应用',
+                          fullWidth: true,
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: NoraPrimaryButton(
+                          onPressed: isBusy ? null : () => _downloadAndInstall(),
+                          icon: isBusy ? null : Icons.download_outlined,
+                          label: isDownloading
+                              ? '下载中...'
+                              : isInstalling
+                                  ? '安装中...'
+                                  : '下载',
+                          fullWidth: true,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _downloadAndInstall() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final theme = await ref
+          .read(themeStoreControllerProvider.notifier)
+          .downloadAndInstall(widget.theme);
+
+      if (!mounted) return;
+
+      // 安装成功，询问是否立即应用
+      final shouldActivate = await showNoraConfirmDialog(
+        context,
+        title: '安装成功',
+        message: '「${theme.name}」已安装完成，是否立即应用？',
+        okText: '应用',
+        cancelText: '稍后',
+      );
+
+      if (shouldActivate == true && mounted) {
+        await ref.read(themeControllerProvider.notifier).activate(theme.id);
+        messenger?.showSnackBar(
+          SnackBar(content: Text('已应用主题「${theme.name}」')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text('安装失败: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _activateTheme(String themeId) async {
+    await ref.read(themeControllerProvider.notifier).activate(themeId);
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('已应用主题「${widget.theme.name}」')),
+      );
+    }
+  }
+}
+
+/// 主题预览色块。
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview({required this.colors});
+
+  final List<int> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+
+    // 取前4个颜色作为预览
+    final previewColors = colors.take(4).map((c) => Color(c)).toList();
+    if (previewColors.isEmpty) {
+      previewColors.addAll([c.canvas, c.accent, c.textPrimary]);
+    }
+
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.hairline, width: 1),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Row(
+          children: [
+            for (int i = 0; i < previewColors.length && i < 2; i++)
+              Expanded(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        color: previewColors[i * 2 % previewColors.length],
+                      ),
+                    ),
+                    if (i * 2 + 1 < previewColors.length)
+                      Expanded(
+                        child: Container(
+                          color: previewColors[i * 2 + 1],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 空状态。
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.searchQuery, required this.onRetry});
+
+  final String searchQuery;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: t.space.huge),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              searchQuery.isEmpty ? Icons.storefront_outlined : Icons.search_off,
+              size: 64,
+              color: c.textTertiary,
+            ),
+            SizedBox(height: t.space.md),
+            Text(
+              searchQuery.isEmpty ? '暂无主题' : '未找到相关主题',
+              style: t.typo.heading.copyWith(color: c.textSecondary),
+            ),
+            SizedBox(height: t.space.sm),
+            Text(
+              searchQuery.isEmpty ? '主题商店加载失败或暂无内容' : '试试其他关键词',
+              style: t.typo.caption.copyWith(color: c.textTertiary),
+            ),
+            if (searchQuery.isEmpty) ...[
+              SizedBox(height: t.space.lg),
+              NoraSecondaryButton(
+                onPressed: onRetry,
+                icon: Icons.refresh,
+                label: '重新加载',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1165,7 +1165,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
-  void toggleFav(String id) {
+  void toggleFav(String id, {Track? track}) {
     final set = Set<String>.of(state.favorites);
     final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
     if (set.contains(id)) {
@@ -1174,9 +1174,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
     } else {
       set.add(id);
       final current = state.catalogTrack;
-      if (current != null && current.key.toString() == id) {
-        catalogTracks[id] = current;
-      }
+      final metadata =
+          track ??
+          (current != null && current.key.toString() == id ? current : null);
+      if (metadata != null) catalogTracks[id] = metadata;
     }
     state = state.copyWith(
       favorites: set,
