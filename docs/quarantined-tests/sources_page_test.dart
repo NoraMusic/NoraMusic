@@ -27,7 +27,7 @@ import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/infrastructure/lx/lx_runtime_providers.dart';
 import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 
-import '../../support/catalog_test_doubles.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
 SourceRecord _record(int index, {String? name}) => SourceRecord(
   id: SourceScriptId(

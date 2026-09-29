@@ -10,7 +10,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 
-import '../support/catalog_test_doubles.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
 void main() {
   final track = fakeTrack();

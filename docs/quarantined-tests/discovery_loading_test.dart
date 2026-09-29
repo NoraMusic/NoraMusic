@@ -16,7 +16,7 @@ import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/search/presentation/search_page.dart';
 
-import '../../support/catalog_test_doubles.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
 class _Repository implements MusicCatalogRepository {
   final searches = <(SearchRequest, RequestScope)>[];

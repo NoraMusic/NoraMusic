@@ -22,7 +22,7 @@ import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 
-import '../../support/catalog_test_doubles.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
 class _Playback implements PlaybackService {
   final events = StreamController<PlaybackState>.broadcast();

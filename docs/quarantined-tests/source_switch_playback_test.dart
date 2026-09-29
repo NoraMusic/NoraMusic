@@ -17,7 +17,7 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart'
     as app;
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
-import '../../support/source_switch_test_support.dart';
+import '../../mobile/test/support/source_switch_test_support.dart';
 
 class _LocalTestHttp extends HttpOverrides {}
 

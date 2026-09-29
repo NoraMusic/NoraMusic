@@ -12,7 +12,7 @@ import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 
-import '../support/catalog_test_doubles.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
 void main() {
   final catalogOverride = musicPlatformStrategiesProvider.overrideWithValue([
