@@ -11,7 +11,7 @@ import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
 import 'package:noramusic/features/cloud/presentation/service_pages.dart';
 
-import 'test_support.dart';
+import '../../mobile/test/cloud/test_support.dart';
 
 void main() {
   late CloudRepository cloud;

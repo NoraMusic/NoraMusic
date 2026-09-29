@@ -10,8 +10,8 @@ import 'package:noramusic/domain/services/track_matching_service.dart';
 import 'package:noramusic/features/library/application/playlist_reference.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 
-import 'playlist_import_test.dart' show scope, Repository;
-import 'library_persistence_test.dart' show FailingStore;
+import '../../mobile/test/library/playlist_import_test.dart' show scope, Repository;
+import '../../mobile/test/library/library_persistence_test.dart' show FailingStore;
 
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';

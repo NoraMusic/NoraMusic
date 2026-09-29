@@ -16,10 +16,10 @@ import 'package:noramusic/data/services/third_party_repository.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 
-import '../cloud/test_support.dart';
-import '../support/catalog_test_doubles.dart';
+import '../../mobile/test/cloud/test_support.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
-import '../features/together/room_test_doubles.dart';
+import '../../mobile/test/features/together/room_test_doubles.dart';
 
 void main() {
   late CloudRepository cloud;

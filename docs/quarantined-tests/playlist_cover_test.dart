@@ -12,7 +12,7 @@ import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/persistence/app_database.dart';
 import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 
-import '../support/catalog_test_doubles.dart';
+import '../../mobile/test/support/catalog_test_doubles.dart';
 
 void main() {
   Future<void> mount(

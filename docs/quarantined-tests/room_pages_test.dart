@@ -16,7 +16,7 @@ import 'package:noramusic/features/together/presentation/room_widgets.dart';
 import 'package:noramusic/features/together/presentation/together_pages.dart';
 import 'package:noramusic/data/together/room_protocol.dart';
 
-import 'room_test_doubles.dart';
+import '../../mobile/test/features/together/room_test_doubles.dart';
 
 const roomId = 'room_abcdefgh0123456789';
 
