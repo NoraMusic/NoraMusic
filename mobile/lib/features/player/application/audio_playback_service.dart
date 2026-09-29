@@ -13,6 +13,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+import 'package:noramusic/domain/services/playback_track_metadata.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
@@ -181,7 +182,12 @@ final class AudioPlaybackService
       await handler.localStop();
       if (cancellation.isCancelled || generation != _generation) return;
       var playable = track;
-      final quality = preferred ?? preferredQuality?.call();
+      final ceiling = preferredQuality?.call();
+      final quality =
+          preferred == null ||
+              (ceiling != null && preferred.index > ceiling.index)
+          ? ceiling
+          : preferred;
       final session = _session =
           track.key.sourceCode != SourceCode.local && coordinator != null
           ? coordinator!.session(
@@ -257,9 +263,11 @@ final class AudioPlaybackService
           deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
           cancellation: cancellation,
         );
-        playable = await catalog
-            .trackDetails(track.key, scope: scope)
-            .timeout(const Duration(seconds: 12));
+        playable = await playbackTrackMetadata(
+          catalog,
+          track,
+          scope: scope,
+        ).timeout(const Duration(seconds: 12));
       }
       if (cancellation.isCancelled || generation != _generation) return;
       final localUri = track.key.sourceCode == SourceCode.local
@@ -272,7 +280,7 @@ final class AudioPlaybackService
       if (cancellation.isCancelled || generation != _generation) return;
       await handler.playTrack(
         playable,
-        preferred: preferred ?? preferredQuality?.call(),
+        preferred: quality,
         localUri: localUri,
         cancellation: cancellation,
         startPlaying: startPlaying,
@@ -293,14 +301,51 @@ final class AudioPlaybackService
   }) async {
     await session.run<void>((resource, scope) async {
       try {
-        await handler.playTrack(
-          resource.resourceTrack,
-          originalTrack: resource.originalTrack,
-          resolvedResource: resource.resolvedUrl,
-          cancellation: scope.cancellation,
-          startPlaying: false,
-          generation: generation,
-        );
+        var selected = resource.resolvedUrl;
+        while (true) {
+          try {
+            await handler.playTrack(
+              resource.resourceTrack,
+              originalTrack: resource.originalTrack,
+              resolvedResource: selected,
+              cancellation: scope.cancellation,
+              startPlaying: false,
+              generation: generation,
+            );
+            session.current = ResolvedTrackResource(
+              originalTrack: resource.originalTrack,
+              resourceTrack: resource.resourceTrack,
+              resolvedUrl: selected,
+            );
+            break;
+          } catch (_) {
+            if (scope.isCancelled || generation != _generation) rethrow;
+            final declared =
+                coordinator
+                    ?.resolver
+                    .runtime
+                    .active
+                    .capabilities[selected.platform]
+                    ?.qualities ??
+                const <String>{};
+            final lower = TrackResolver.nextLowerQuality(
+              selected.quality,
+              declared,
+            );
+            if (lower == null) rethrow;
+            await handler.localStop();
+            final downgraded = await coordinator!.resolver.reResolve(
+              resource.resourceTrack,
+              preferred: lower,
+              cancellation: scope.cancellation,
+            );
+            if (TrackResolver.qualityRank(downgraded.quality) >=
+                TrackResolver.qualityRank(selected.quality)) {
+              rethrow;
+            }
+            selected = downgraded;
+          }
+        }
         if (scope.isCancelled) throw requestFailure('Cancelled');
         session.check();
         if (generation != _generation) throw requestFailure('Cancelled');
@@ -336,6 +381,25 @@ final class AudioPlaybackService
     if (_room || _paused || session == null || _loading) throw error;
     final generation = _generation;
     session.check();
+    final current = session.current;
+    if (current != null) {
+      final declared =
+          coordinator
+              ?.resolver
+              .runtime
+              .active
+              .capabilities[current.resolvedUrl.platform]
+              ?.qualities ??
+          const <String>{};
+      final lower = TrackResolver.nextLowerQuality(
+        current.resolvedUrl.quality,
+        declared,
+      );
+      if (lower != null) {
+        session.preferred = lower;
+        session.attemptedPlatforms.remove(current.resolvedUrl.platform);
+      }
+    }
     session.rejectCurrent(error);
     _loading = true;
     try {

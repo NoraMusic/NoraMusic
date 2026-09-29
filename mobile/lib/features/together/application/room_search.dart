@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -27,6 +28,8 @@ class RoomSearch extends Notifier<RoomSearchState> {
   String _query = '';
   String _source = 'kw';
   int _page = 0;
+  Map<SourceCode, int?>? _nextPages;
+  Map<SourceCode, List<Track>> _bufferedTracks = const {};
 
   @override
   RoomSearchState build() {
@@ -44,6 +47,8 @@ class RoomSearch extends Notifier<RoomSearchState> {
     _query = query.trim();
     _source = source;
     _page = 0;
+    _nextPages = null;
+    _bufferedTracks = const {};
     state = const RoomSearchState();
     if (_query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 200), loadMore);
@@ -56,31 +61,36 @@ class RoomSearch extends Notifier<RoomSearchState> {
     final old = state.tracks;
     state = RoomSearchState(tracks: old, loading: true);
     try {
-      final result = await ref
-          .read(musicCatalogRepositoryProvider)
-          .search(
-            SearchRequest(
-              query: _query,
-              source: SourceCode(_source),
-              page: _page + 1,
-            ),
-            scope: RequestScope(
-              requestId: 'room-search-$generation-${_page + 1}',
-              generation: generation,
-              deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
-              cancellation: cancel,
-            ),
-          )
-          .timeout(const Duration(seconds: 12));
+      final search = await searchCatalog(
+        repository: ref.read(musicCatalogRepositoryProvider),
+        request: SearchRequest(
+          query: _query,
+          source: SourceCode(_source),
+          page: _page + 1,
+        ),
+        registeredSources: _source == 'all'
+            ? ref.read(musicPlatformRegistryProvider).registeredSources
+            : const [],
+        nextPages: _nextPages,
+        bufferedTracks: _bufferedTracks,
+        scope: RequestScope(
+          requestId: 'room-search-$generation-${_page + 1}',
+          generation: generation,
+          deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+          cancellation: cancel,
+        ),
+      ).timeout(const Duration(seconds: 12));
       if (!ref.mounted || generation != _generation || cancel.isCancelled) {
         return;
       }
       _page++;
+      _nextPages = search.nextPages;
+      _bufferedTracks = search.bufferedTracks;
       state = RoomSearchState(
         tracks: {
-          for (final track in [...old, ...result.tracks]) track.key: track,
+          for (final track in [...old, ...search.page.tracks]) track.key: track,
         }.values.toList(),
-        hasMore: result.pageInfo.hasMore,
+        hasMore: search.page.pageInfo.hasMore,
       );
     } catch (_) {
       if (ref.mounted && generation == _generation && !cancel.isCancelled) {

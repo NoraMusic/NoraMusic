@@ -33,7 +33,7 @@ void main() {
   });
 
   test(
-    'playback settings default off and survive a real database reopen',
+    'playback settings default on and survive a real database reopen',
     () async {
       final dir = await Directory.systemTemp.createTemp(
         'nora-playback-settings',
@@ -45,8 +45,11 @@ void main() {
       var container = ProviderContainer(
         overrides: [libraryPersistenceProvider.overrideWithValue(persistence)],
       );
-      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isFalse);
-      expect(container.read(settingsProvider).skipOnPlaybackFailure, isFalse);
+      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isTrue);
+      expect(container.read(settingsProvider).skipOnPlaybackFailure, isTrue);
+      expect(container.read(settingsProvider).crossfade, isTrue);
+      expect(container.read(settingsProvider).preloadPages, isTrue);
+      expect(container.read(settingsProvider).cacheLimitLabel, '4GB');
       await container
           .read(settingsProvider.notifier)
           .setAutoSourceSwitchEnabled(true);
@@ -86,13 +89,13 @@ void main() {
     try {
       final settings = container.read(settingsProvider.notifier);
       await settings.setSkipOnPlaybackFailure(true);
-      expect(container.read(settingsProvider).skipOnPlaybackFailure, isFalse);
+      expect(container.read(settingsProvider).skipOnPlaybackFailure, isTrue);
       expect(container.read(settingsProvider).playbackSettingsError, isNotNull);
       expect(persistence.read('playback-settings'), isNull);
       store.fail = false;
       await settings.setSkipOnPlaybackFailure(true);
       expect(container.read(settingsProvider).skipOnPlaybackFailure, isTrue);
-      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isFalse);
+      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isTrue);
       expect(container.read(settingsProvider).playbackSettingsError, isNull);
     } finally {
       container.dispose();
@@ -134,8 +137,8 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(container.read(settingsProvider).skipOnPlaybackFailure, isTrue);
-      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isFalse);
+      expect(container.read(settingsProvider).skipOnPlaybackFailure, isFalse);
+      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isTrue);
       expect(
         tester.getTopLeft(find.text('失败继续下一首')).dy,
         greaterThan(tester.getTopLeft(find.text('自动换源')).dy),

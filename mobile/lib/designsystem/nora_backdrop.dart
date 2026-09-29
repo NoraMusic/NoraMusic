@@ -1,10 +1,12 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 页面统一背景:径向渐变底 + 柔和氛围光斑(默认开启,低不透明度)。
+/// 页面统一背景:径向渐变底 + 可选背景图片 + 柔和氛围光斑(默认开启,低不透明度)。
 /// 替代各页散写的 Container + LinearGradient(backgroundGradient)。
 class NoraPageBackdrop extends ConsumerWidget {
   const NoraPageBackdrop({super.key, required this.child});
@@ -13,7 +15,7 @@ class NoraPageBackdrop extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = NoraTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // 浅色模式:从 canvas 到略深的灰;深色模式:从深黑到略浅的黑
@@ -23,8 +25,8 @@ class NoraPageBackdrop extends ConsumerWidget {
             const Color(0xFF1A1A1A),
           ]
         : [
-            ext.backgroundGradient.first,
-            Color.lerp(ext.backgroundGradient.first, Colors.black, 0.03)!,
+            tokens.colors.canvas,
+            Color.lerp(tokens.colors.canvas, Colors.black, 0.03)!,
           ];
 
     return ColoredBox(
@@ -42,6 +44,13 @@ class NoraPageBackdrop extends ConsumerWidget {
               ),
             ),
           ),
+          // 背景图片层（如果主题指定了背景图片）
+          if (tokens.backgroundImage != null)
+            _BackgroundImage(
+              imageUrl: tokens.backgroundImage!,
+              opacity: tokens.backgroundImageOpacity,
+              blur: tokens.backgroundImageBlur,
+            ),
           // 氛围光斑默认开启,降低不透明度到 0.12
           if (ref.watch(settingsProvider.select((s) => s.ambientEffects)))
             Opacity(
@@ -51,6 +60,58 @@ class NoraPageBackdrop extends ConsumerWidget {
           child,
         ],
       ),
+    );
+  }
+}
+
+/// 背景图片组件，支持网络图片、本地资源和模糊效果。
+class _BackgroundImage extends StatelessWidget {
+  const _BackgroundImage({
+    required this.imageUrl,
+    required this.opacity,
+    required this.blur,
+  });
+
+  final String imageUrl;
+  final double opacity;
+  final double blur;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget imageWidget;
+
+    // 根据 URL 类型选择图片加载方式
+    if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+      // 网络图片
+      imageWidget = Image.network(
+        imageUrl,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+      );
+    } else if (imageUrl.startsWith('data:image')) {
+      // Base64 图片（暂不支持，预留）
+      imageWidget = const SizedBox.shrink();
+    } else {
+      // 本地资源
+      imageWidget = Image.asset(
+        imageUrl,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+      );
+    }
+
+    // 应用模糊效果
+    if (blur > 0) {
+      imageWidget = ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: imageWidget,
+      );
+    }
+
+    // 应用不透明度
+    return Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: imageWidget,
     );
   }
 }

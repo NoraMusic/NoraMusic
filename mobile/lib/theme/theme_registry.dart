@@ -1,7 +1,12 @@
 import 'dart:convert';
 
 import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/forest_green_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/builtin/ocean_blue_theme.dart';
+import 'package:noramusic/theme/builtin/purple_dream_theme.dart';
+import 'package:noramusic/theme/builtin/sakura_pink_theme.dart';
+import 'package:noramusic/theme/builtin/sunset_orange_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题注册表:内置主题 + 已安装主题的统一视图。
@@ -11,8 +16,15 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 abstract final class ThemeRegistry {
   /// 内置主题。**顺序即主题商店中的展示顺序**,首个为默认主题。
   ///
-  /// 本期只实现一套浅色主题 —— 这是明确的产品约束,不是未完成项。
-  static const List<AppTheme> builtin = [NoraLightTheme()];
+  /// 提供多套浅色主题供用户选择，覆盖不同的视觉风格与情绪氛围。
+  static const List<AppTheme> builtin = [
+    NoraLightTheme(),
+    SakuraPinkTheme(),
+    PurpleDreamTheme(),
+    OceanBlueTheme(),
+    ForestGreenTheme(),
+    SunsetOrangeTheme(),
+  ];
 
   /// 默认主题 id。全新安装、主题损坏、卸载当前主题时都回退到这里。
   static String get defaultId => builtin.first.id;

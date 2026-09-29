@@ -19,6 +19,7 @@ import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
 import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
+import 'package:noramusic/features/theme_store/presentation/theme_store_page.dart';
 import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
 import 'package:noramusic/features/settings/presentation/system_pages.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
@@ -279,6 +280,15 @@ class AppRouter {
                       '主题设置',
                       '/settings',
                       builder: (_, _) => const ThemeSettingsPage(),
+                      routes: [
+                        _page(
+                          'store',
+                          'themeStore',
+                          '主题商店',
+                          '/settings/theme',
+                          builder: (_, _) => const ThemeStorePage(),
+                        ),
+                      ],
                     ),
                     _page(
                       'about',
@@ -637,19 +647,31 @@ class _TabShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      body: shell,
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const GlobalPlayerBar(),
-            _BottomNav(shell: shell),
-          ],
-        ),
-      ),
+    final router = GoRouter.of(context);
+    return ListenableBuilder(
+      listenable: router.routeInformationProvider,
+      builder: (context, _) {
+        // 进入一起听房间（含房间设置）时隐藏迷你播放器与底部导航，
+        // 退出房间后恢复显示。
+        final inRoom = router.routeInformationProvider.value.uri.path
+            .startsWith('/together/room/');
+        return Scaffold(
+          extendBody: true,
+          body: shell,
+          bottomNavigationBar: inRoom
+              ? null
+              : SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const GlobalPlayerBar(),
+                      _BottomNav(shell: shell),
+                    ],
+                  ),
+                ),
+        );
+      },
     );
   }
 }

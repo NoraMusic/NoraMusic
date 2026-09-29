@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
@@ -35,8 +36,14 @@ lx.send('inited', {
 const _utilsCryptoScript = '''
 /*
  * @name   Gate Utils Crypto
+ * @description Metadata compatibility
  * @version 1.0.0
  */
+if (lx.currentScriptInfo.name !== 'Gate Utils Crypto' ||
+    lx.currentScriptInfo.description !== 'Metadata compatibility' ||
+    lx.currentScriptInfo.rawScript !== undefined) {
+  throw new Error('lx.currentScriptInfo mismatch');
+}
 if (lx.utils.crypto.md5('NoraMusic') !== '92aa7895af97c7e830f8ad4e47915778') {
   throw new Error('lx.utils.crypto.md5 mismatch');
 }
@@ -171,6 +178,131 @@ void main() {
       ActiveSourcePhase.ready,
       reason: manager.state.active.error?.message,
     );
+  });
+
+  testWidgets('LX HTTP bridge follows a loopback plaintext redirect', (
+    tester,
+  ) async {
+    final server = await HttpServer.bind(InternetAddress('127.0.0.2'), 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      if (request.uri.path == '/start') {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set(
+            HttpHeaders.locationHeader,
+            'http://127.0.0.2:${server.port}/music',
+          )
+          ..close();
+      } else {
+        request.response
+          ..headers.contentType = ContentType.text
+          ..write('https://gate.example.com/audio/local.mp3')
+          ..close();
+      }
+    });
+    await boot();
+    final script =
+        '''
+/*
+ * @name Gate Local HTTP
+ * @version 1.0.0
+ */
+lx.on('request', function () {
+  return new Promise(function (resolve, reject) {
+    lx.request('http://127.0.0.2:${server.port}/start', {}, function (err, response, body) {
+      if (err) reject(new Error(err.message));
+      else resolve(body);
+    });
+  });
+});
+lx.send('inited', {
+  sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+});
+''';
+    final result = await container
+        .read(sourceImporterProvider)
+        .import(
+          PickedScript(
+            fileName: 'local_http_kw.js',
+            bytes: Uint8List.fromList(utf8.encode(script)),
+          ),
+        );
+    expect(result.status, SourceImportStatus.imported);
+    await manager.activate(result.record!);
+    await waitForPhase(
+      (p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed,
+    );
+    expect(manager.state.active.phase, ActiveSourcePhase.ready);
+
+    final envelope = await manager.resolveMusicUrl(
+      platform: SourceCode.kw,
+      quality: '128k',
+      musicInfo: const {'name': 'local'},
+    );
+    expect(envelope.url, 'https://gate.example.com/audio/local.mp3');
+  });
+
+  testWidgets('LX request parses JSON responses for source scripts', (
+    tester,
+  ) async {
+    final server = await HttpServer.bind(InternetAddress('127.0.0.2'), 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'code': 0,
+            'data': {'url': 'https://gate.example.com/audio/json.mp3'},
+          }),
+        )
+        ..close();
+    });
+    await boot();
+    final script =
+        '''
+/*
+ * @name Gate JSON Response
+ * @version 1.0.0
+ */
+lx.on('request', function () {
+  return new Promise(function (resolve, reject) {
+    lx.request('http://127.0.0.2:${server.port}/music', {}, function (err, response, body) {
+      if (err) return reject(new Error(err.message));
+      if (!response || response.statusCode !== 200 || body !== response.body ||
+          body.code !== 0 || typeof body.data.url !== 'string') {
+        return reject(new Error('LX JSON response mismatch'));
+      }
+      resolve(body.data.url);
+    });
+  });
+});
+lx.send('inited', {
+  sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+});
+''';
+    final result = await container
+        .read(sourceImporterProvider)
+        .import(
+          PickedScript(
+            fileName: 'json_response_kw.js',
+            bytes: Uint8List.fromList(utf8.encode(script)),
+          ),
+        );
+    expect(result.status, SourceImportStatus.imported);
+    await manager.activate(result.record!);
+    await waitForPhase(
+      (p) => p == ActiveSourcePhase.ready || p == ActiveSourcePhase.failed,
+    );
+    expect(manager.state.active.phase, ActiveSourcePhase.ready);
+
+    final envelope = await manager.resolveMusicUrl(
+      platform: SourceCode.kw,
+      quality: '128k',
+      musicInfo: const {'name': 'json'},
+    );
+    expect(envelope.url, 'https://gate.example.com/audio/json.mp3');
   });
 
   testWidgets('empty sources handshake fails without crashing the runtime', (

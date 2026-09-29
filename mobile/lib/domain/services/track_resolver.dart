@@ -92,6 +92,35 @@ final class TrackResolver {
     '128k': 1,
   };
 
+  static int qualityRank(String quality) => _qualityRank[quality] ?? 0;
+
+  static List<String> qualityCandidates(
+    Set<String> declared, {
+    AudioQuality? maximum,
+  }) {
+    final ceiling = maximum == null
+        ? 4
+        : _qualityRank[qualityStrings[maximum]]!;
+    return declared
+        .where(
+          (quality) =>
+              qualityRank(quality) > 0 && qualityRank(quality) <= ceiling,
+        )
+        .toList()
+      ..sort((a, b) => qualityRank(b).compareTo(qualityRank(a)));
+  }
+
+  static AudioQuality? nextLowerQuality(String current, Set<String> declared) {
+    final lower = qualityCandidates(declared)
+        .where((quality) => qualityRank(quality) < qualityRank(current))
+        .firstOrNull;
+    if (lower == null) return null;
+    for (final entry in qualityStrings.entries) {
+      if (entry.value == lower) return entry.key;
+    }
+    return null;
+  }
+
   /// 解析一首歌的可播放 URL。命中未过期缓存则直接返回，不发起跨进程请求。
   Future<ResolvedTrackUrl> resolve(
     Track track, {
@@ -159,12 +188,8 @@ final class TrackResolver {
     }
     final declared =
         active.capabilities[platform]?.qualities ?? const <String>{};
-    final quality = selectQuality(
-      declared: declared,
-      hints: track.qualityHints,
-      preferred: preferred,
-    );
-    if (quality == null) {
+    final candidates = qualityCandidates(declared, maximum: preferred);
+    if (candidates.isEmpty) {
       throw const SourceException(
         AppError(
           code: ErrorCodes.sourceQualityUnsupported,
@@ -175,88 +200,82 @@ final class TrackResolver {
       );
     }
 
-    final cached = cache.get(track.key, quality);
-    if (cached != null &&
-        cached.runtimeGeneration == active.runtimeGeneration) {
-      return ResolvedTrackUrl(
-        key: track.key,
-        url: cached.url,
-        quality: quality,
-        platform: platform,
-        fromCache: true,
-        runtimeGeneration: cached.runtimeGeneration,
-      );
+    SourceException? unavailable;
+    for (final quality in candidates) {
+      call.check();
+      final cached = cache.get(track.key, quality);
+      if (cached != null &&
+          cached.runtimeGeneration == active.runtimeGeneration) {
+        return ResolvedTrackUrl(
+          key: track.key,
+          url: cached.url,
+          quality: quality,
+          platform: platform,
+          fromCache: true,
+          runtimeGeneration: cached.runtimeGeneration,
+        );
+      }
+      try {
+        final envelope = await call.wait(
+          runtime.resolveMusicUrl(
+            platform: platform,
+            quality: quality,
+            musicInfo: payload.musicInfo,
+            call: call,
+          ),
+        );
+        final current = runtime.active;
+        final generation =
+            envelope.runtimeGeneration ?? active.runtimeGeneration;
+        if (!current.isReady ||
+            current.scriptId != active.scriptId ||
+            current.scriptSha256 != active.scriptSha256 ||
+            current.runtimeGeneration != generation) {
+          throw const SourceException(
+            AppError(
+              code: ErrorCodes.sourceCrashed,
+              message: '音源已切换，旧解析结果已丢弃',
+              kind: AppErrorKind.conflict,
+              retryable: true,
+            ),
+          );
+        }
+        cache.put(
+          track.key,
+          ResolvedUrlCacheEntry(
+            url: envelope.url,
+            quality: quality,
+            platform: platform,
+            resolvedAt: clock.now(),
+            runtimeGeneration: generation,
+          ),
+        );
+        return ResolvedTrackUrl(
+          key: track.key,
+          url: envelope.url,
+          quality: quality,
+          platform: platform,
+          fromCache: false,
+          runtimeGeneration: generation,
+        );
+      } on SourceException catch (error) {
+        if (error.error.code != ErrorCodes.resourceUnavailable &&
+            error.error.code != ErrorCodes.sourceQualityUnsupported) {
+          rethrow;
+        }
+        unavailable = error;
+      }
     }
-
-    final envelope = await call.wait(
-      runtime.resolveMusicUrl(
-        platform: platform,
-        quality: quality,
-        musicInfo: payload.musicInfo,
-        call: call,
-      ),
-    );
-    final current = runtime.active;
-    final generation = envelope.runtimeGeneration ?? active.runtimeGeneration;
-    if (!current.isReady ||
-        current.scriptId != active.scriptId ||
-        current.scriptSha256 != active.scriptSha256 ||
-        current.runtimeGeneration != generation) {
-      throw const SourceException(
-        AppError(
-          code: ErrorCodes.sourceCrashed,
-          message: '音源已切换，旧解析结果已丢弃',
-          kind: AppErrorKind.conflict,
-          retryable: true,
-        ),
-      );
-    }
-    cache.put(
-      track.key,
-      ResolvedUrlCacheEntry(
-        url: envelope.url,
-        quality: quality,
-        platform: platform,
-        resolvedAt: clock.now(),
-        runtimeGeneration: generation,
-      ),
-    );
-    return ResolvedTrackUrl(
-      key: track.key,
-      url: envelope.url,
-      quality: quality,
-      platform: platform,
-      fromCache: false,
-      runtimeGeneration: generation,
-    );
+    throw unavailable!;
   }
 
-  /// 显式偏好严格匹配脚本能力，不静默升级或降级。
-  ///
-  /// 没有任何偏好或提示时，退回脚本声明中的最高档；有提示但交集为空返回
-  /// null，由调用方报 [ErrorCodes.sourceQualityUnsupported] 或请用户降质。
+  /// Select the highest declared quality not above the user's ceiling.
   String? selectQuality({
     required Set<String> declared,
     required List<AudioQuality> hints,
     AudioQuality? preferred,
   }) {
-    if (declared.isEmpty) return null;
-    if (preferred != null) {
-      final quality = qualityStrings[preferred];
-      return declared.contains(quality) ? quality : null;
-    }
-    final wanted = hints;
-    final candidates = wanted
-        .map((q) => qualityStrings[q])
-        .whereType<String>()
-        .where(declared.contains)
-        .toSet();
-    if (candidates.isNotEmpty) return _highest(candidates);
-    if (wanted.isEmpty) return _highest(declared);
-    return null;
+    final candidates = qualityCandidates(declared, maximum: preferred);
+    return candidates.isEmpty ? null : candidates.first;
   }
-
-  String _highest(Iterable<String> qualities) => qualities.reduce(
-    (a, b) => (_qualityRank[a] ?? 0) >= (_qualityRank[b] ?? 0) ? a : b,
-  );
 }

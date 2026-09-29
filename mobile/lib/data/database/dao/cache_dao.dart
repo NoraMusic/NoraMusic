@@ -17,7 +17,7 @@ final class CacheDao implements PlatformCacheStore {
     : _clock = clock ?? DateTime.now;
   final AppDatabase db;
   final DateTime Function() _clock;
-  static const defaultMaxBytes = 1024 * 1024 * 1024;
+  static const defaultMaxBytes = 4 * 1024 * 1024 * 1024;
   Future<void>? _initialized;
 
   Future<void> _ensureCapacity() => _initialized ??= db

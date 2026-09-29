@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
@@ -103,6 +104,8 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
   bool _failedMore = false;
   bool _failedRefresh = false;
   final _pageFingerprints = <String>{};
+  Map<SourceCode, int?>? _searchNextPages;
+  Map<SourceCode, List<Track>> _searchBufferedTracks = const {};
 
   @override
   CatalogFeedState build() {
@@ -168,6 +171,8 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       late DateTime fetchedAt;
       var stale = false;
       var warnings = <AppError>[];
+      Map<SourceCode, int?>? searchNextPages;
+      Map<SourceCode, List<Track>>? searchBufferedTracks;
       final lifetime = RequestLifetime(scope);
       switch (query.kind) {
         case CatalogFeedKind.recommendations:
@@ -203,9 +208,10 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
           stale = result.stale;
           warnings = result.warnings;
         case CatalogFeedKind.search:
-          final result = await lifetime.wait(
-            repository.search(
-              SearchRequest(
+          final search = await lifetime.wait(
+            searchCatalog(
+              repository: repository,
+              request: SearchRequest(
                 query: query.value,
                 source: source,
                 page: page,
@@ -213,8 +219,16 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
                 type: query.type,
               ),
               scope: scope,
+              registeredSources: query.source == 'all'
+                  ? ref.read(musicPlatformRegistryProvider).registeredSources
+                  : const [],
+              nextPages: more ? _searchNextPages : null,
+              bufferedTracks: more ? _searchBufferedTracks : const {},
             ),
           );
+          final result = search.page;
+          searchNextPages = search.nextPages;
+          searchBufferedTracks = search.bufferedTracks;
           tracks = result.tracks;
           playlists = result.playlists;
           info = result.pageInfo;
@@ -248,6 +262,10 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       if (!ref.mounted || generation != _generation || cancel.isCancelled) {
         return;
       }
+      if (query.kind == CatalogFeedKind.search) {
+        _searchNextPages = searchNextPages;
+        _searchBufferedTracks = searchBufferedTracks ?? const {};
+      }
       // Keep page advancement independent of cross-page identity deduplication.
       final allTracks = <SongKey, Track>{
         if (more)
@@ -256,8 +274,10 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       };
       final allPlaylists = <String, Playlist>{
         if (more)
-          for (final item in previous.playlists) item.id: item,
-        for (final item in playlists) item.id: item,
+          for (final item in previous.playlists)
+            '${item.sourceCode?.value ?? query.source}:${item.id}': item,
+        for (final item in playlists)
+          '${item.sourceCode?.value ?? query.source}:${item.id}': item,
       };
       if ((query.kind == CatalogFeedKind.playlist &&
               tracks.isEmpty &&

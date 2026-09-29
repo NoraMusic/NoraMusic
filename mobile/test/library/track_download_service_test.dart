@@ -125,6 +125,28 @@ void main() {
     expect(requested, AudioQuality.lossless);
   });
 
+  test('manual download quality cannot exceed the saved maximum', () async {
+    AudioQuality? requested;
+    service.dispose();
+    service = FileTrackDownloadService(
+      loadTrack: (track, _) async => track,
+      resolveUrl: (_, {preferred}) async {
+        requested = preferred;
+        return url();
+      },
+      directory: () async => directory,
+      maximumQuality: () => AudioQuality.standard,
+      http: Dio()..httpClientAdapter = adapter,
+    );
+    await service.download(
+      fakeTrack(),
+      call,
+      quality: AudioQuality.lossless,
+      onProgress: (_, _) {},
+    );
+    expect(requested, AudioQuality.standard);
+  });
+
   test(
     'Qishui download switches after invalid audio, saves actual resource',
     () async {
@@ -153,6 +175,32 @@ void main() {
       expect(await directory.list().length, 1);
     },
   );
+  test('bad high-quality media falls back within the same platform', () async {
+    final fixture = SourceSwitchFixture();
+    addTearDown(fixture.dispose);
+    fixture.runtime
+      ..setQualities({'320k', '128k'})
+      ..qualityInUrl = true;
+    adapter.brokenPaths = {'/kw-320k.mp3'};
+    service.dispose();
+    service = FileTrackDownloadService(
+      loadTrack: (track, _) async => track,
+      resolveUrl: (track, {preferred}) =>
+          fixture.resolver.reResolve(track, preferred: preferred),
+      directory: () async => directory,
+      coordinator: fixture.coordinator,
+      allowSwitch: () => false,
+      maximumQuality: () => AudioQuality.high,
+      http: Dio()..httpClientAdapter = adapter,
+    );
+    final result = await service.download(
+      matchingTrack('kw'),
+      call,
+      onProgress: (_, _) {},
+    );
+    expect(result.quality, '128k');
+    expect(adapter.paths, ['/kw-320k.mp3', '/kw-128k.mp3']);
+  });
 
   test(
     'partial audio is discarded before downloading a different platform',

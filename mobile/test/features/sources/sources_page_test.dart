@@ -304,7 +304,7 @@ void main() {
       expect(find.text('已接入'), findsOneWidget);
       expect(find.text('未接入'), findsNWidgets(4));
       expect(find.text('正常'), findsNothing);
-      expect(container.read(discoverSourceProvider), 'kw');
+      expect(container.read(discoverSourceProvider), 'all');
       await tester.tap(find.text('酷我').first);
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).defaultPlatform, 'kw');
@@ -335,8 +335,8 @@ void main() {
         find.descendant(of: skip, matching: find.byType(Switch)),
       );
       await tester.pumpAndSettle();
-      expect(container.read(settingsProvider).skipOnPlaybackFailure, isTrue);
-      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isFalse);
+      expect(container.read(settingsProvider).skipOnPlaybackFailure, isFalse);
+      expect(container.read(settingsProvider).autoSourceSwitchEnabled, isTrue);
       expect(tester.takeException(), isNull);
     },
   );

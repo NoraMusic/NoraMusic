@@ -80,7 +80,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                 ),
               const Padding(
                 padding: EdgeInsets.only(top: 4),
-                child: SectionTitle('音质偏好'),
+                child: SectionTitle('最高音质'),
               ),
               const SizedBox(height: 12),
               Row(
@@ -105,7 +105,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '下次播放生效 · 来源不支持时提示，不自动升降音质',
+                  '播放与下载的音质上限 · 资源不可用时逐级尝试低音质',
                   style: TextStyle(fontSize: 11, color: ext.textSecondary),
                 ),
               ),
@@ -231,7 +231,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                         context: context,
                         builder: (context) => AlertDialog(
                           title: const Text('重置音质与音效？'),
-                          content: const Text('将恢复无损偏好、平直均衡器并关闭所有 DSP。'),
+                          content: const Text('将恢复高品偏好、平直均衡器并关闭所有 DSP。'),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(context, false),

@@ -22,7 +22,7 @@ const equalizerPresets = <String, List<int>>{
 
 class AudioEffectSettings {
   AudioEffectSettings({
-    this.quality = AudioQuality.lossless,
+    this.quality = AudioQuality.high,
     this.preset = '自定义',
     List<int> bands = const [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     List<int>? customBands,

@@ -64,7 +64,7 @@ class CatalogCaches extends Table {
 class CacheSettings extends Table {
   IntColumn get id => integer()();
   IntColumn get maxBytes =>
-      integer().withDefault(const Constant(1024 * 1024 * 1024))();
+      integer().withDefault(const Constant(4 * 1024 * 1024 * 1024))();
 
   @override
   Set<Column> get primaryKey => {id};

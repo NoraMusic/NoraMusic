@@ -15,6 +15,38 @@ env:
   IMAGE_NAME: mynora/nora-music
 
 jobs:
+  full-flutter-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Run full Flutter suite (informational)
+        id: suite
+        working-directory: mobile
+        continue-on-error: true
+        run: |
+          flutter pub get
+          flutter test --no-pub
+
+      - name: Report full suite result
+        if: always()
+        env:
+          OUTCOME: ${{ steps.suite.outcome }}
+        run: |
+          echo "Full Flutter suite: \`$OUTCOME\` (informational)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$OUTCOME" == failure ]]; then
+            echo "::warning::Full Flutter test suite failed; see the test step logs"
+          fi
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -87,6 +119,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Use official Gradle distribution on GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrapper=mobile/android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's#repo.huaweicloud.com/gradle/#services.gradle.org/distributions/#' "$wrapper"
+          grep -q 'services.gradle.org/distributions/gradle-' "$wrapper"
+
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -118,19 +161,11 @@ jobs:
         working-directory: mobile
         run: |
           flutter pub get
-          flutter analyze --no-fatal-warnings --no-fatal-infos
-          flutter test test/cloud/update_test.dart
-
-      - name: Run full Flutter suite (informational)
-        id: full_flutter_tests
-        working-directory: mobile
-        continue-on-error: true
-        run: flutter test
+          flutter analyze --no-pub --no-fatal-warnings --no-fatal-infos
+          flutter test --no-pub test/cloud/update_test.dart
 
       - name: Report test results
         if: always()
-        env:
-          FULL_SUITE_OUTCOME: ${{ steps.full_flutter_tests.outcome }}
         run: |
           {
             echo "### Manual build"
@@ -138,11 +173,8 @@ jobs:
             echo "Commit: \`$GITHUB_SHA\`"
             echo "APK version: \`${VERSION:-not validated}\`"
             echo "Docker tag: \`${IMAGE_TAG:-not validated}\`"
-            echo "Full Flutter suite: \`$FULL_SUITE_OUTCOME\` (informational)"
+            echo "Full Flutter suite: see the parallel full-flutter-tests job."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$FULL_SUITE_OUTCOME" == failure ]]; then
-            echo "::warning::Full Flutter test suite failed; see the test step logs"
-          fi
 
       - name: Build split APKs
         working-directory: mobile
@@ -151,6 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build apk \
+            --no-pub \
             --release \
             --split-per-abi \
             --target-platform android-arm,android-arm64 \
@@ -230,6 +263,8 @@ jobs:
           file: backend/Dockerfile
           push: true
           tags: ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=nora-backend
+          cache-to: type=gha,mode=max,scope=nora-backend
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ env.VERSION }}

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoraMusic · 听见你的方式</title>
+<meta name="description" content="NoraMusic 官方下载 — 开源的 Android 音乐播放器，支持多平台音源搜索、云歌单同步与一起听。">
+<style>
+  :root {
+    --bg: #0b0b12;
+    --panel: rgba(255, 255, 255, 0.05);
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #f4f4f8;
+    --muted: #9a9ab0;
+    --accent: #8b5cf6;
+    --accent2: #ec4899;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+  .glow {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(600px 400px at 15% 0%, rgba(139, 92, 246, 0.22), transparent 70%),
+      radial-gradient(700px 500px at 85% 20%, rgba(236, 72, 153, 0.14), transparent 70%);
+  }
+  .wrap { position: relative; z-index: 1; max-width: 880px; margin: 0 auto; padding: 48px 24px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 72px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.35);
+  }
+  .logo svg { width: 24px; height: 24px; fill: #fff; }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; }
+  .hero { text-align: center; margin-bottom: 72px; }
+  .hero h1 {
+    font-size: clamp(34px, 6vw, 54px); font-weight: 800; line-height: 1.2;
+    background: linear-gradient(120deg, #fff 30%, #c4b5fd 60%, #f9a8d4);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.sub { color: var(--muted); font-size: 17px; margin: 18px auto 36px; max-width: 560px; }
+  .version-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px; border-radius: 999px; font-size: 13px;
+    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+    margin-bottom: 28px;
+  }
+  .version-badge strong { color: var(--text); font-weight: 600; }
+  .downloads { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .btn {
+    display: flex; align-items: center; gap: 12px;
+    width: min(360px, 100%); padding: 15px 22px; border-radius: 14px;
+    text-decoration: none; color: #fff; font-size: 16px; font-weight: 600;
+    background: linear-gradient(120deg, var(--accent), var(--accent2));
+    box-shadow: 0 10px 28px rgba(139, 92, 246, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(139, 92, 246, 0.45); }
+  .btn.secondary {
+    background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); box-shadow: none; font-weight: 500;
+  }
+  .btn svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
+  .btn .meta { margin-left: auto; font-size: 12px; font-weight: 400; opacity: 0.75; }
+  .btn .label { text-align: left; }
+  .btn .label small { display: block; font-size: 12px; font-weight: 400; opacity: 0.75; }
+  .no-release { color: var(--muted); padding: 20px; border: 1px dashed var(--border); border-radius: 14px; }
+  .hash { margin-top: 20px; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .hash code { color: #c4b5fd; }
+  section { margin-bottom: 56px; }
+  h2 { font-size: 22px; font-weight: 700; margin-bottom: 24px; text-align: center; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .feature {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 22px;
+  }
+  .feature .icon { font-size: 24px; margin-bottom: 10px; }
+  .feature h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .feature p { font-size: 13px; color: var(--muted); }
+  .notes {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px;
+  }
+  .notes h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .notes pre {
+    white-space: pre-wrap; word-break: break-word;
+    font-family: inherit; font-size: 14px; color: var(--muted);
+  }
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 40px; }
+  footer a { color: #c4b5fd; text-decoration: none; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+    </div>
+    <div class="brand">NoraMusic</div>
+  </header>
+
+  <div class="hero">
+    <h1>听见你的方式</h1>
+    <p class="sub">开源的 Android 音乐播放器 — 多平台音源搜索、云歌单同步、好友一起听，一切都在你的掌控之中。</p>
+    <div class="version-badge hidden" id="badge">最新版本 <strong id="version"></strong></div>
+    <div class="downloads" id="downloads">
+      <div class="no-release" id="loading">正在获取版本信息…</div>
+    </div>
+    <div class="hash hidden" id="hash"></div>
+  </div>
+
+  <section>
+    <h2>为什么选择 NoraMusic</h2>
+    <div class="features">
+      <div class="feature">
+        <div class="icon">🎵</div>
+        <h3>多平台音源</h3>
+        <p>聚合多个音乐平台搜索，一个应用找到你想听的所有歌曲。</p>
+      </div>
+      <div class="feature">
+        <div class="icon">☁️</div>
+        <h3>云歌单同步</h3>
+        <p>歌单与收藏自动同步到云端，换机无忧，数据端到端备份。</p>
+      </div>
+      <div class="feature">
+        <div class="icon">👥</div>
+        <h3>一起听</h3>
+        <p>创建房间邀请好友实时同步播放，距离再远也能一起听。</p>
+      </div>
+      <div class="feature">
+        <div class="icon">🔓</div>
+        <h3>自由开源</h3>
+        <p>代码完全开源，可自行部署服务端，数据由你自己掌控。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="hidden" id="notesSection">
+    <h2>更新日志</h2>
+    <div class="notes">
+      <h3 id="notesVersion"></h3>
+      <pre id="notes"></pre>
+    </div>
+  </section>
+
+  <footer>
+    <p>NoraMusic · 开源音乐播放器 · <a href="https://github.com/mynora-dot/NoraMusic" rel="noopener">GitHub</a></p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var ABI_LABELS = {
+    "arm64-v8a": { title: "下载 Android 版", sub: "64 位 · 推荐", primary: true },
+    "armeabi-v7a": { title: "下载 32 位版本", sub: "armeabi-v7a · 老旧设备", primary: false },
+    "universal": { title: "下载 Android 版", sub: "通用包", primary: true }
+  };
+  var ICON = '<svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>';
+  var DOWN = '<svg viewBox="0 0 24 24"><path d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3zM5 19h14v2H5z"/></svg>';
+
+  function fmtSize(n) {
+    if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MB";
+    if (n >= 1 << 10) return (n / (1 << 10)).toFixed(0) + " KB";
+    return n + " B";
+  }
+
+  fetch("api/v1/site/release").then(function (res) {
+    if (!res.ok) throw new Error("no release");
+    return res.json();
+  }).then(function (body) {
+    var data = body.data;
+    document.getElementById("loading").remove();
+    document.getElementById("badge").classList.remove("hidden");
+    document.getElementById("version").textContent = "v" + data.version;
+
+    var box = document.getElementById("downloads");
+    var assets = data.assets.slice().sort(function (a, b) {
+      var pa = ABI_LABELS[a.abi] && ABI_LABELS[a.abi].primary ? 0 : 1;
+      var pb = ABI_LABELS[b.abi] && ABI_LABELS[b.abi].primary ? 0 : 1;
+      return pa - pb;
+    });
+    assets.forEach(function (asset) {
+      var label = ABI_LABELS[asset.abi] || { title: "下载 " + asset.abi, sub: asset.abi, primary: false };
+      var a = document.createElement("a");
+      a.className = "btn" + (label.primary ? "" : " secondary");
+      a.href = asset.url;
+      a.innerHTML = (label.primary ? DOWN : ICON) +
+        '<span class="label">' + label.title + "<small>" + label.sub + "</small></span>" +
+        '<span class="meta">' + fmtSize(asset.sizeBytes) + "</span>";
+      box.appendChild(a);
+    });
+
+    var main = assets[0];
+    if (main) {
+      var hash = document.getElementById("hash");
+      hash.classList.remove("hidden");
+      hash.innerHTML = "SHA-256 <code>" + main.sha256 + "</code>";
+    }
+    if (data.releaseNotes && data.releaseNotes.trim()) {
+      document.getElementById("notesSection").classList.remove("hidden");
+      document.getElementById("notesVersion").textContent = "v" + data.version;
+      document.getElementById("notes").textContent = data.releaseNotes;
+    }
+  }).catch(function () {
+    document.getElementById("loading").textContent = "暂无发布版本，请稍后再来。";
+  });
+})();
+</script>
+</body>
+</html>

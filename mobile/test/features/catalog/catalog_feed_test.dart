@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/data/catalog/platform_registry_impl.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -12,9 +13,16 @@ import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 
 import '../../support/catalog_test_doubles.dart';
 
+import 'package:noramusic/domain/models/track.dart';
+
 class _Repository implements MusicCatalogRepository {
   final calls = <(SearchRequest, RequestScope)>[];
   late Future<CatalogSearchPage> Function(SearchRequest, RequestScope) respond;
+  @override
+  CatalogCapabilities capabilities(SourceCode source) => CatalogCapabilities(
+    sourceCode: source,
+    searchTypes: const {SearchType.track},
+  );
   @override
   Future<CatalogSearchPage> search(
     SearchRequest request, {
@@ -179,6 +187,59 @@ void main() {
       await container.read(provider.notifier).retry();
       expect(container.read(provider).error, isNull);
       expect(container.read(provider).pageInfo!.page, 2);
+    },
+  );
+
+  test(
+    'aggregate feed merges registered sources and advances only active ones',
+    () async {
+      final kg = SourceCode('kg');
+      final aggregate = catalogFeedProvider(
+        searchQuery('all', 'test', SearchType.track),
+      );
+      final combined = ProviderContainer(
+        overrides: [
+          musicCatalogRepositoryProvider.overrideWithValue(repository),
+          musicPlatformRegistryProvider.overrideWithValue(
+            PlatformRegistry([
+              RecordingPlatformStrategy(platform: SourceCode.kw),
+              RecordingPlatformStrategy(platform: kg),
+            ]),
+          ),
+        ],
+      );
+      addTearDown(combined.dispose);
+      repository.respond = (request, _) async => CatalogSearchPage(
+        query: request.query,
+        source: request.source,
+        pageInfo: PageInfo(
+          page: request.page,
+          pageSize: request.pageSize,
+          hasMore: request.source == kg && request.page == 1,
+        ),
+        tracks: [
+          fakeTrack(source: request.source, remoteSongId: '${request.page}'),
+        ],
+        fetchedAt: DateTime.now().toUtc(),
+      );
+      combined.listen(aggregate, (_, _) {});
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(
+        combined
+            .read(aggregate)
+            .tracks
+            .map((Track track) => track.key.sourceCode),
+        [SourceCode.kw, kg],
+      );
+      await combined.read(aggregate.notifier).loadMore();
+      expect(repository.calls.map((call) => (call.$1.source, call.$1.page)), [
+        (SourceCode.kw, 1),
+        (kg, 1),
+        (kg, 2),
+      ]);
+      expect(combined.read(aggregate).tracks, hasLength(3));
     },
   );
 }

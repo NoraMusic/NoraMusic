@@ -11,14 +11,14 @@ class AppSettings {
     this.fontScale = 1.0,
     this.homeSwipe = true,
     this.hidePlayerBarOnKeyboard = true,
-    this.preloadPages = false,
-    this.crossfade = false,
-    this.autoSourceSwitchEnabled = false,
-    this.skipOnPlaybackFailure = false,
+    this.preloadPages = true,
+    this.crossfade = true,
+    this.autoSourceSwitchEnabled = true,
+    this.skipOnPlaybackFailure = true,
     this.playbackSettingsError,
     this.savingPlaybackSettings = false,
     this.defaultPlatform = 'agg',
-    this.cacheLimitLabel = '1GB',
+    this.cacheLimitLabel = '4GB',
     this.autoCache = true,
     this.cacheSettingsError,
     this.savingCacheSettings = false,
@@ -108,13 +108,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     autoSourceSwitchEnabled:
         ref
             .read(libraryPersistenceProvider)
-            .read('playback-settings')?['autoSourceSwitchEnabled'] ==
-        true,
+            .read('playback-settings')?['autoSourceSwitchEnabled'] !=
+        false,
     skipOnPlaybackFailure:
         ref
             .read(libraryPersistenceProvider)
-            .read('playback-settings')?['skipOnPlaybackFailure'] ==
-        true,
+            .read('playback-settings')?['skipOnPlaybackFailure'] !=
+        false,
     ambientEffects:
         ref
             .read(libraryPersistenceProvider)

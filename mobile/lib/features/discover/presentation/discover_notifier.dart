@@ -1,6 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
+String discoveryCatalogSource(String selected, String defaultPlatform) =>
+    selected == 'all'
+    ? (defaultPlatform == 'agg' ? 'kw' : defaultPlatform)
+    : selected;
+
 class DiscoverCategoryNotifier extends Notifier<String> {
   @override
   String build() => '热门';
@@ -21,7 +26,7 @@ class DiscoverSourceNotifier extends Notifier<String> {
     final platform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
     );
-    return platform == 'agg' ? 'kw' : platform;
+    return platform == 'agg' ? 'all' : platform;
   }
 
   void set(String value) => state = value;

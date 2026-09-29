@@ -64,7 +64,7 @@ void main() {
       expect(effects.calls, isNotEmpty);
       expect(effects.calls.last.$1, 42);
       expect(effects.calls.last.$2.bands, equalizerPresets['摇滚']);
-      expect(effects.calls.last.$2.quality, AudioQuality.lossless);
+      expect(effects.calls.last.$2.quality, AudioQuality.high);
       expect(
         container.read(audioEffectsProvider).settings.bands,
         isNot(equals(equalizerPresets['摇滚'])),

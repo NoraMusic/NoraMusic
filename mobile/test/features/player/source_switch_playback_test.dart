@@ -282,6 +282,26 @@ void main() {
     expect(container.read(app.playerProvider).isPlaying, isTrue);
     expect(engine.loads.map((u) => u.path), ['/kw.mp3', '/kg.mp3']);
   });
+  test(
+    'media load rejection tries a lower quality on the same platform',
+    () async {
+      fixture.runtime
+        ..setQualities({'320k', '128k'})
+        ..qualityInUrl = true;
+      engine.onLoad = (uri) async {
+        if (uri.path == '/kw-320k.mp3') {
+          throw PlayerException(404, 'Missing', 0);
+        }
+      };
+      await player.playCatalogTrack(matchingTrack('kw'));
+      await flush();
+      expect(engine.loads.map((uri) => uri.path), [
+        '/kw-320k.mp3',
+        '/kw-128k.mp3',
+      ]);
+      expect(container.read(app.playerProvider).isPlaying, isTrue);
+    },
+  );
 
   test('midstream failure switches resources and restores position', () async {
     await player.playCatalogTrack(matchingTrack('qs'));
@@ -296,6 +316,24 @@ void main() {
     expect(state.resourceTrack!.key.sourceCode.value, 'kg');
     expect(engine.seeks, contains(const Duration(seconds: 37)));
     expect(fixture.runtime.calls, ['kw', 'kg']);
+  });
+
+  test('midstream failure retries a lower quality before switching', () async {
+    fixture.runtime
+      ..setQualities({'320k', '128k'})
+      ..qualityInUrl = true;
+    await player.playCatalogTrack(matchingTrack('kw'));
+    await flush();
+    engine.positions.add(const Duration(seconds: 37));
+    await flush();
+    engine.errors.add(PlayerException(410, 'Expired', 0));
+    await flush();
+    expect(engine.loads.map((uri) => uri.path), [
+      '/kw-320k.mp3',
+      '/kw-128k.mp3',
+    ]);
+    expect(engine.seeks, contains(const Duration(seconds: 37)));
+    expect(container.read(app.playerProvider).isPlaying, isTrue);
   });
 
   test('single loop skips failed song and stops at queue end', () async {

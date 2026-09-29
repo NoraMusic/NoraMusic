@@ -102,7 +102,7 @@ internal class LxRuntimeService : Service() {
         phase = PHASE_INITIALIZING
         val ctx = newContext()
         context = ctx
-        installScriptInfo(ctx, id)
+        installScriptInfo(ctx, id, source)
         evaluatePreload(ctx)
         ctx.evaluate(source)
         // inited 由脚本同步或异步触发 __nm_send_inited；缺失由主进程 watchdog 判定失败。
@@ -223,8 +223,14 @@ internal class LxRuntimeService : Service() {
     return ctx
   }
 
-  private fun installScriptInfo(ctx: QuickJSContext, id: String) {
-    val info = JSONObject().put("scriptId", id).put("env", "mobile").toString()
+  private fun installScriptInfo(ctx: QuickJSContext, id: String, source: String) {
+    val header = LxScriptHeader.parse(source)
+    val info = JSONObject()
+      .put("scriptId", id)
+      .put("env", "mobile")
+      .put("name", header.name)
+      .put("description", header.description)
+      .toString()
     val obj = ctx.parseJSON(info)
     ctx.globalObject().setProperty("__nm_script_info", obj)
   }

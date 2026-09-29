@@ -86,13 +86,25 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
             const SectionTitle('在线主题商店'),
             const SizedBox(height: 10),
 
-            // 占位而非隐藏:入口的存在本身是产品承诺。用 NoticeBar 说明
-            // 状态,而不是给一个点了没反应的按钮。
-            const NoticeBar(
-              kind: NoticeBarKind.info,
-              icon: Icons.storefront_outlined,
-              text: '在线主题商店尚未开放。届时可浏览、下载并一键应用社区主题；'
-                  '已下载的主题离线可用，与本机安装的走同一条校验路径。',
+            // 在线主题商店入口
+            PanelCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '浏览、下载社区精选主题，一键应用到你的音乐播放器。'
+                    '已下载的主题离线可用，与本地安装主题走同一条校验路径。',
+                    style: t.typo.caption.copyWith(color: c.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  NoraPrimaryButton(
+                    onPressed: () => context.push('/settings/theme/store'),
+                    icon: Icons.storefront_outlined,
+                    label: '进入主题商店',
+                    fullWidth: true,
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 22),

@@ -253,6 +253,8 @@ class RoomNowPlaying extends StatelessWidget {
     this.onNext,
     this.onPlay,
     this.onSeek,
+    this.isFavorite = false,
+    this.onToggleFavorite,
   });
   final String title;
   final String artist;
@@ -265,6 +267,8 @@ class RoomNowPlaying extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onPlay;
   final ValueChanged<double>? onSeek;
+  final bool isFavorite;
+  final VoidCallback? onToggleFavorite;
 
   String _time(int ms) {
     final seconds = ms ~/ 1000;
@@ -313,6 +317,15 @@ class RoomNowPlaying extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onToggleFavorite != null)
+                IconButton(
+                  tooltip: isFavorite ? '取消收藏' : '收藏',
+                  onPressed: onToggleFavorite,
+                  icon: Icon(
+                    isFavorite ? Icons.favorite : Icons.favorite_border,
+                    color: isFavorite ? NoraColors.favPink : ext.textSecondary,
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 12),

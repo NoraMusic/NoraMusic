@@ -2,20 +2,17 @@ package top.mynora.noramusic.lx
 
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.InetAddress
 import java.net.URL
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import org.json.JSONObject
 
-/**
- * 受限 HTTP bridge。默认拒绝 loopback/私网/link-local/凭据嵌入/非 HTTP(S)，
- * 逐次重定向与 DNS 解析结果重新校验。明文 HTTP 仅在 debug 显式白名单主机放开。
- */
+/** LX 脚本的 HTTP(S) bridge，重定向由 bridge 逐次处理。 */
 internal class LxHttpBridge(private val budget: LxBudgetClient) {
   data class Result(
     val errorJson: String?,
@@ -48,14 +45,16 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
         val remaining = remainingBudgetMs - (SystemClock.elapsedRealtime() - submittedAt)
         onDone(execute(id, url, optionsJson, remaining, requestId, generation))
       } catch (t: Throwable) {
-        val code = if (cancelled.contains(id)) "Cancelled"
-        else if (t is java.net.SocketTimeoutException) "SourceTimeout"
-        else t.message?.takeIf {
-          it in setOf("Cancelled", "SourceTimeout", "RateLimited")
-        } ?: "ResourceUnavailable"
+        val failure = LxHttpFailures.classify(t, cancelled.contains(id))
+        Log.w(
+          LOG_TAG,
+          "failure host=${runCatching { URL(url).host }.getOrNull() ?: "invalid"} " +
+            "code=${failure.code} kind=${t.javaClass.simpleName} " +
+            "elapsedMs=${SystemClock.elapsedRealtime() - submittedAt}",
+        )
         onDone(
           Result(
-            errorJson = LxProtocol.errorJson(code, "script HTTP request failed", code != "Cancelled", null),
+            errorJson = LxProtocol.errorJson(failure.code, failure.message, failure.retryable, null),
             responseJson = null,
             body = null,
             bodyIsBase64 = false,
@@ -104,8 +103,8 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
       if (cancelled.contains(id)) {
         return Result(LxProtocol.errorJson("Cancelled", "request cancelled", false, null), null, null, false)
       }
-      val uri = validate(current) ?: return Result(
-        LxProtocol.errorJson("AccessRestricted", "url failed host policy", false, current),
+      val uri = parseHttpUrl(current) ?: return Result(
+        LxProtocol.errorJson("ResourceUnavailable", "invalid HTTP URL", false, current),
         null,
         null,
         false,
@@ -177,6 +176,12 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
         .put("finalUrl", current)
         .toString()
       val isText = isTextual(connection.contentType)
+      Log.i(
+        LOG_TAG,
+        "response host=${uri.host} status=$status " +
+          "type=${connection.contentType?.substringBefore(';')?.take(64) ?: "unknown"} " +
+          "bytes=${bytes?.size ?: 0} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}",
+      )
       return Result(
         errorJson = null,
         responseJson = responseJson,
@@ -250,34 +255,18 @@ internal class LxHttpBridge(private val budget: LxBudgetClient) {
     return lower.contains("json") || lower.contains("text") || lower.contains("xml") || lower.contains("javascript")
   }
 
-  /** 校验 scheme/凭据/主机策略/DNS 解析结果。返回 null 表示拒绝。 */
-  private fun validate(raw: String): Uri? {
+  /** 只检查 HTTP 客户端需要的 URL 结构，DNS 由连接阶段处理。 */
+  private fun parseHttpUrl(raw: String): Uri? {
     val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase()
     if (scheme != "http" && scheme != "https") return null
-    if (uri.userInfo != null) return null
-    val host = uri.host ?: return null
-    if (DEBUG_ONLY_HOSTS.contains(host.lowercase())) {
-      if (!top.mynora.noramusic.BuildConfig.DEBUG) return null
-      return uri
-    }
-    if (scheme == "http" && !PLAIN_HTTP_ALLOWED) return null
-    val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return null
-    if (addresses.any { it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isAnyLocalAddress }) {
-      return null
-    }
-    return uri
+    return uri.takeIf { it.host != null }
   }
 
   companion object {
+    private const val LOG_TAG = "NoraLxHttp"
     /** 设计文档 13：子 HTTP 默认 13 秒。 */
     const val DEFAULT_SUB_HTTP_MS = 13_000L
     const val MAX_REDIRECTS = 5
-
-    /** Release 不对所有主机开放明文 HTTP；首版整体关闭。 */
-    const val PLAIN_HTTP_ALLOWED = false
-
-    /** debug-only 主机例外，须显式配置（设计文档 13）。 */
-    val DEBUG_ONLY_HOSTS = setOf("127.0.0.1", "localhost", "10.0.2.2")
   }
 }
