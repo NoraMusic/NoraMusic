@@ -25,6 +25,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           CONFIGURED_MIN_VERSION: ${{ vars.NORA_MIN_SUPPORTED_VERSION }}
           UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+          RELEASE_NOTES: ${{ github.event.release.body }}
         run: |
           set -euo pipefail
           if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
@@ -46,6 +47,11 @@ jobs:
             echo "Repository variable NORA_UPDATE_PUBLIC_KEY is required" >&2
             exit 1
           fi
+          notes_bytes="$(printf '%s' "$RELEASE_NOTES" | wc -c)"
+          if (( notes_bytes > 8192 )); then
+            echo "Release notes must not exceed 8192 UTF-8 bytes (got $notes_bytes)" >&2
+            exit 1
+          fi
           IFS=. read -r major minor patch <<< "$version"
           IFS=. read -r source_major source_minor source_patch <<< "$source_version"
           source_build_number=$((10#$source_major * 1000000 + 10#$source_minor * 1000 + 10#$source_patch))
@@ -64,6 +70,15 @@ jobs:
             echo "MIN_SUPPORTED_VERSION=$min_version"
             echo "BUILD_NUMBER=$build_number"
           } >> "$GITHUB_ENV"
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Test Go backend
+        run: go -C backend test ./...
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -86,6 +101,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.5'
           cache: true
 
       - name: Configure Android release signing
@@ -122,13 +138,9 @@ jobs:
           UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          # Regenerate plugin registrant from scratch: a stale/incremental
-          # GeneratedPluginRegistrant.java on the runner can leak the dev-only
-          # integration_test plugin into the release compile.
           flutter clean
-          flutter pub get
+          # Keep pub enabled so release plugin registration excludes dev dependencies.
           flutter build apk \
-            --no-pub \
             --release \
             --split-per-abi \
             --target-platform android-arm,android-arm64 \
@@ -150,7 +162,7 @@ jobs:
           arm64=".release/nora-music-${VERSION}-arm64-v8a.apk"
           cp mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$armv7"
           cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$arm64"
-          printf '%s' "$RELEASE_NOTES" | cut -c1-8192 > .release/release-notes.txt
+          printf '%s' "$RELEASE_NOTES" > .release/release-notes.txt
           go -C backend build -trimpath -o /tmp/noramusic-maint ./cmd/maint
 
           sign_asset() {
@@ -206,6 +218,19 @@ jobs:
                 }
               ]
             }' > .release/manifest.json
+
+      - name: Validate signed update bundle
+        shell: bash
+        env:
+          UPDATE_SIGNING_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          validation_dir="$(mktemp -d "$RUNNER_TEMP/nora-update-check.XXXXXX")"
+          trap 'rm -rf "$validation_dir"' EXIT
+          DATABASE_PATH="$validation_dir/noramusic.db" \
+            DATA_DIR="$validation_dir" \
+            /tmp/noramusic-maint publish-bundle \
+              --manifest "$GITHUB_WORKSPACE/.release/manifest.json"
 
       - name: Upload APKs to GitHub Release
         env:
