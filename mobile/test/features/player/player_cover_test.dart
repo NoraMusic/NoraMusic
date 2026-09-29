@@ -12,7 +12,10 @@ import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
+import '../../support/artwork_cache.dart';
 import '../../support/catalog_test_doubles.dart';
 
 class TestPlayer extends PlayerNotifier {
@@ -50,8 +53,9 @@ void main() {
   );
   String displayed(WidgetTester tester) =>
       (tester.widget<CoverImage>(find.byType(CoverImage)).image!
-              as NetworkImage)
-          .url;
+              as CatalogNetworkImage)
+          .uri
+          .toString();
 
   Future<void> mount(WidgetTester tester, ProviderContainer container) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
@@ -71,6 +75,7 @@ void main() {
     final result = Completer<CoverResource?>();
     final container = ProviderContainer(
       overrides: [
+        platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
         playerProvider.overrideWith(() => TestPlayer(track)),
         catalogTrackCoverProvider.overrideWith((ref, track) => result.future),
       ],
@@ -83,8 +88,9 @@ void main() {
     expect(displayed(tester), cover(track).uri.toString());
     expect(
       (tester.widget<CoverImage>(find.byType(CoverImage)).fallbackImage
-              as NetworkImage)
-          .url,
+              as CatalogNetworkImage)
+          .uri
+          .toString(),
       track.coverUrl.toString(),
     );
   });
@@ -92,6 +98,7 @@ void main() {
   testWidgets('failed cover lookup retains original thumbnail', (tester) async {
     final container = ProviderContainer(
       overrides: [
+        platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
         playerProvider.overrideWith(() => TestPlayer(track)),
         catalogTrackCoverProvider.overrideWith((ref, track) async {
           throw StateError('offline');
@@ -106,6 +113,53 @@ void main() {
 
   for (final mini in [false, true]) {
     testWidgets(
+      'matched source retains imported artwork as fallback mini=$mini',
+      (tester) async {
+        final original = withCover('imported');
+        final resource = withCover('resource');
+        final container = ProviderContainer(
+          overrides: [
+            platformCacheRepositoryProvider.overrideWithValue(
+              TestArtworkCache(),
+            ),
+            playerProvider.overrideWith(
+              () => TestPlayer(original, resource: resource),
+            ),
+            catalogTrackCoverProvider.overrideWith(
+              (ref, track) async => cover(track),
+            ),
+          ],
+        );
+        if (mini) {
+          addTearDown(container.dispose);
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: NoraTheme.light,
+                home: const Scaffold(body: GlobalPlayerBar()),
+              ),
+            ),
+          );
+        } else {
+          await mount(tester, container);
+        }
+        await tester.pump();
+        await tester.pump();
+        final artwork = tester.widget<CoverImage>(find.byType(CoverImage));
+        expect((artwork.image as CatalogNetworkImage).uri, cover(resource).uri);
+        expect(
+          (artwork.fallbackImage as CatalogNetworkImage).uri,
+          original.coverUrl,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+  }
+
+  for (final mini in [false, true]) {
+    testWidgets(
       'matched resource provides artwork without changing song identity mini=$mini',
       (tester) async {
         final original = fakeTrack(source: SourceCode('qs'));
@@ -113,6 +167,9 @@ void main() {
         final requested = <Track>[];
         final container = ProviderContainer(
           overrides: [
+            platformCacheRepositoryProvider.overrideWithValue(
+              TestArtworkCache(),
+            ),
             playerProvider.overrideWith(
               () => TestPlayer(original, resource: resource),
             ),
@@ -153,6 +210,7 @@ void main() {
     final next = withCover('200');
     final container = ProviderContainer(
       overrides: [
+        platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
         playerProvider.overrideWith(() => TestPlayer(track)),
         catalogTrackCoverProvider.overrideWith(
           (ref, requested) => requested.key == track.key

@@ -28,7 +28,6 @@ import 'package:noramusic/features/library/application/collect_playlist.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
-import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
@@ -364,7 +363,6 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               platform: preview.key.source.value,
             ),
           );
-          state = const PageContent<void>(null);
         } else {
           final index = _playlists.indexWhere(
             (item) => item.id == preview.localId,
@@ -379,8 +377,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               PlaylistOrigin.imported,
             }),
           );
-          state = PageContent<void>(null);
         }
+        // Playlists live on the notifier; each mutation needs a fresh state.
+        state = PageContent<void>(null);
         await _persistence.write(LibraryPersistence.id, _document().toJson());
       } finally {
         _importWrites.remove(preview.localId);
@@ -1114,9 +1113,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                       .join(' / '),
                   album: track.album?.title,
                   source: track.key.sourceCode.value,
-                  cover: track.coverUrl == null
-                      ? null
-                      : NetworkImage(track.coverUrl.toString()),
+                  cover: catalogTrackCover(ref, track),
                   selectMode: _selectMode,
                   selected: _selected.contains(track.key.toString()),
                   onLongPress: () => _enterSelect(track.key.toString()),
@@ -2029,9 +2026,7 @@ class _LocalTrackRow extends ConsumerWidget {
       source: '下载',
       cover: tags?.artwork != null
           ? MemoryImage(tags!.artwork!)
-          : track.coverUrl == null
-          ? null
-          : NetworkImage(track.coverUrl.toString()),
+          : catalogTrackCover(ref, track),
       isPlaying: isPlaying,
       onTap: onTap == null ? null : () => onTap!(track),
     );
@@ -2171,9 +2166,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               title: track.title,
               artist: track.artists.map((artist) => artist.name).join(' / '),
               source: track.key.sourceCode.value,
-              cover: track.coverUrl == null
-                  ? null
-                  : NetworkImage(track.coverUrl.toString()),
+              cover: catalogTrackCover(ref, track),
               duration: _frequent
                   ? '${summary.playCounts[track.key.toString()]} 次'
                   : null,
@@ -2594,7 +2587,13 @@ class _LibraryPlaylistDetailPageState
                   size: 92,
                   image: playlist.coverUrl == null
                       ? null
-                      : NetworkImage(playlist.coverUrl.toString()),
+                      : catalogCover(
+                          ref,
+                          playlist.coverUrl!,
+                          playlist.platform == null
+                              ? null
+                              : SourceCode(playlist.platform!),
+                        ),
                   title: playlist.title,
                   gradientColors: _gradient(playlist.title),
                 ),
@@ -2646,12 +2645,7 @@ class _LibraryPlaylistDetailPageState
               for (final track in tracks)
                 Consumer(
                   builder: (context, rowRef, _) {
-                    final cover = track.coverUrl ??
-                        rowRef
-                            .watch(catalogTrackCoverProvider(track))
-                            .asData
-                            ?.value
-                            ?.uri;
+                    final cover = catalogTrackCover(rowRef, track);
                     return TrackRow(
                       key: ValueKey('playlist-${playlist.id}-${track.key}'),
                       title: track.title,
@@ -2663,9 +2657,7 @@ class _LibraryPlaylistDetailPageState
                           : track.album?.title,
                       source: track.importSource?.value ??
                           track.key.sourceCode.value,
-                      cover: cover == null
-                          ? null
-                          : catalogCover(rowRef, cover, track.key.sourceCode),
+                      cover: cover,
                       selectMode: _selectMode,
                       selected: _selected.contains(track.key.toString()),
                       onLongPress: () => _enterSelect(track.key.toString()),
@@ -3170,7 +3162,7 @@ class _PlaylistGroup extends StatelessWidget {
   }
 }
 
-class _PlaylistRow extends StatefulWidget {
+class _PlaylistRow extends ConsumerStatefulWidget {
   const _PlaylistRow({
     required this.playlist,
     required this.onTap,
@@ -3189,10 +3181,10 @@ class _PlaylistRow extends StatefulWidget {
   final bool grouped;
 
   @override
-  State<_PlaylistRow> createState() => _PlaylistRowState();
+  ConsumerState<_PlaylistRow> createState() => _PlaylistRowState();
 }
 
-class _PlaylistRowState extends State<_PlaylistRow> {
+class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
   bool _pressed = false;
 
   @override
@@ -3219,7 +3211,13 @@ class _PlaylistRowState extends State<_PlaylistRow> {
                 size: 52,
                 image: playlist.coverUrl == null
                     ? null
-                    : NetworkImage(playlist.coverUrl.toString()),
+                    : catalogCover(
+                        ref,
+                        playlist.coverUrl!,
+                        playlist.platform == null
+                            ? null
+                            : SourceCode(playlist.platform!),
+                      ),
                 title: playlist.title,
                 gradientColors: _gradient(playlist.title),
                 borderRadius: BorderRadius.circular(10),

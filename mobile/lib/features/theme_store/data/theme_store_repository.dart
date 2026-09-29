@@ -1,7 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
-
-/// 主题商店数据仓库。
 ///
 /// 负责从服务器获取主题列表、下载主题包。本期先用模拟数据，
 /// 为后续接入真实 API 预留接口。
@@ -142,6 +140,43 @@ final List<ThemeStoreItem> _mockThemes = [
     downloads: 3421,
     rating: 5.0,
     tags: ['深蓝', '艺术', '星空', '背景图'],
+  ),
+  // 水墨风系列主题
+  ThemeStoreItem(
+    id: 'ink-wash-mountains',
+    name: '水墨山水',
+    description: '山水画意境，黑白灰的东方美学（含背景图片）',
+    author: '墨韵工作室',
+    version: '1.0.0',
+    previewColors: [0xFFF5F5F0, 0xFF2C3E50, 0xFF566573, 0xFF1C2833],
+    downloadUrl: 'https://themes.noramusic.app/ink-wash-mountains.noratheme',
+    downloads: 1876,
+    rating: 4.9,
+    tags: ['水墨', '东方', '禅意', '背景图'],
+  ),
+  ThemeStoreItem(
+    id: 'bamboo-zen',
+    name: '竹韵禅心',
+    description: '竹林深处，宁静致远的禅意空间（含背景图片）',
+    author: '墨韵工作室',
+    version: '1.0.0',
+    previewColors: [0xFFF0F4EF, 0xFF4A6741, 0xFF2F4538, 0xFF1B2F23],
+    downloadUrl: 'https://themes.noramusic.app/bamboo-zen.noratheme',
+    downloads: 2234,
+    rating: 4.8,
+    tags: ['水墨', '竹子', '禅意', '背景图'],
+  ),
+  ThemeStoreItem(
+    id: 'misty-rain',
+    name: '烟雨江南',
+    description: '烟雨朦胧，江南水乡的诗意画卷（含背景图片）',
+    author: '墨韵工作室',
+    version: '1.0.0',
+    previewColors: [0xFFEEF2F3, 0xFF546E7A, 0xFF37474F, 0xFF263238],
+    downloadUrl: 'https://themes.noramusic.app/misty-rain.noratheme',
+    downloads: 3102,
+    rating: 5.0,
+    tags: ['水墨', '江南', '烟雨', '背景图'],
   ),
 ];
 
@@ -363,6 +398,126 @@ final Map<String, String> _mockThemePackages = {
     "rankFirst": "#FFD600",
     "rankSecond": "#B0BEC5",
     "rankThird": "#8D6E63"
+  }
+}
+''',
+  'ink-wash-mountains': '''
+{
+  "schemaVersion": 1,
+  "id": "ink-wash-mountains",
+  "name": "水墨山水",
+  "description": "山水画意境，黑白灰的东方美学",
+  "brightness": "light",
+  "fontFamily": "Ma Shan Zheng",
+  "backgroundImage": "https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?w=1920&q=85",
+  "backgroundImageOpacity": 0.08,
+  "backgroundImageBlur": 0.0,
+  "colors": {
+    "canvas": "#FAF9F7",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceSunken": "#F0EFE8",
+    "hairline": "#15000000",
+    "hairlineStrong": "#25000000",
+    "textPrimary": "#2C2C2C",
+    "textSecondary": "#5A5A5A",
+    "textTertiary": "#888888",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#3C3C3C",
+    "accentPress": "#2C2C2C",
+    "accentSubtle": "#1A3C3C3C",
+    "success": "#4A7C59",
+    "successSubtle": "#1A4A7C59",
+    "warning": "#C9A063",
+    "warningSubtle": "#1AC9A063",
+    "danger": "#8B6F6F",
+    "dangerSubtle": "#1A8B6F6F",
+    "scrim": "#70000000",
+    "shadow": "#08000000",
+    "currentPlaying": "#3C3C3C",
+    "rankFirst": "#C9A063",
+    "rankSecond": "#9E9E9E",
+    "rankThird": "#7A7A7A"
+  }
+}
+''',
+  'bamboo-zen': '''
+{
+  "schemaVersion": 1,
+  "id": "bamboo-zen",
+  "name": "竹韵禅心",
+  "description": "竹林深处，宁静致远的禅意空间",
+  "brightness": "light",
+  "fontFamily": "Ma Shan Zheng",
+  "backgroundImage": "https://images.unsplash.com/photo-1580287192066-5e3d778c7afd?w=1920&q=85",
+  "backgroundImageOpacity": 0.10,
+  "backgroundImageBlur": 0.5,
+  "colors": {
+    "canvas": "#F5F7F4",
+    "canvasElevated": "#FAFCF9",
+    "surface": "#FAFCF9",
+    "surfaceSunken": "#E8EBE5",
+    "hairline": "#15000000",
+    "hairlineStrong": "#25000000",
+    "textPrimary": "#2F3F2F",
+    "textSecondary": "#4A5F4A",
+    "textTertiary": "#6B7A6B",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#5A7C5E",
+    "accentPress": "#4A6C4E",
+    "accentSubtle": "#1A5A7C5E",
+    "success": "#52C41A",
+    "successSubtle": "#1A52C41A",
+    "warning": "#D4B896",
+    "warningSubtle": "#1AD4B896",
+    "danger": "#8F9E8F",
+    "dangerSubtle": "#1A8F9E8F",
+    "scrim": "#70000000",
+    "shadow": "#08000000",
+    "currentPlaying": "#5A7C5E",
+    "rankFirst": "#D4B896",
+    "rankSecond": "#9FAF9F",
+    "rankThird": "#7A8A7A"
+  }
+}
+''',
+  'misty-rain': '''
+{
+  "schemaVersion": 1,
+  "id": "misty-rain",
+  "name": "烟雨江南",
+  "description": "烟雨朦胧，江南水乡的诗意画卷",
+  "brightness": "light",
+  "fontFamily": "Ma Shan Zheng",
+  "backgroundImage": "https://images.unsplash.com/photo-1604869515882-4d10fa4b0492?w=1920&q=85",
+  "backgroundImageOpacity": 0.09,
+  "backgroundImageBlur": 1.0,
+  "colors": {
+    "canvas": "#F2F4F5",
+    "canvasElevated": "#F8FAFB",
+    "surface": "#F8FAFB",
+    "surfaceSunken": "#E5E8EA",
+    "hairline": "#15000000",
+    "hairlineStrong": "#25000000",
+    "textPrimary": "#3A4A52",
+    "textSecondary": "#5A6A72",
+    "textTertiary": "#7A8A92",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#607D8B",
+    "accentPress": "#546E7A",
+    "accentSubtle": "#1A607D8B",
+    "success": "#5F9EA0",
+    "successSubtle": "#1A5F9EA0",
+    "warning": "#C9B8A3",
+    "warningSubtle": "#1AC9B8A3",
+    "danger": "#9FADB5",
+    "dangerSubtle": "#1A9FADB5",
+    "scrim": "#75000000",
+    "shadow": "#10000000",
+    "currentPlaying": "#607D8B",
+    "rankFirst": "#C9B8A3",
+    "rankSecond": "#8FA4AE",
+    "rankThird": "#7A8F99"
   }
 }
 ''',

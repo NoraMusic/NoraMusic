@@ -88,6 +88,15 @@ void main() {
       expect(track.coverUrl, isNotNull);
       await _loadImage(container, track.coverUrl!, source);
     }
+    final search = await repository.search(
+      SearchRequest(query: '晴天', source: source, pageSize: 3),
+      scope: scope,
+    );
+    expect(search.tracks, isNotEmpty);
+    for (final track in search.tracks) {
+      expect(track.coverUrl, isNotNull);
+      await _loadImage(container, track.coverUrl!, source);
+    }
   });
 
   testWidgets('Kuwo chart track covers resolve independently on device', (

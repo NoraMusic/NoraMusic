@@ -9,6 +9,7 @@ import 'package:noramusic/data/services/cast_repository.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
@@ -103,6 +104,7 @@ void main() {
     now = DateTime(2026, 9, 27, 12);
     container = ProviderContainer(
       overrides: [
+        catalogArtworkProvider.overrideWith((ref, request) => null),
         audioPlaybackServiceProvider.overrideWithValue(audio),
         playbackOptionsClockProvider.overrideWithValue(() => now),
         castRepositoryProvider.overrideWithValue(cast),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
@@ -513,7 +514,7 @@ class QueuePanel extends ConsumerWidget {
                 _QueueRow(
                   index: i,
                   track: queue[i],
-                  cover: state.catalogTracks[queue[i].id]?.coverUrl,
+                  cover: catalogTrackCover(ref, state.catalogTracks[queue[i].id]),
                   isCurrent: state.currentTrack?.id == queue[i].id,
                   playing: state.isPlaying,
                   onTap: () {
@@ -632,7 +633,7 @@ class _QueueRow extends StatelessWidget {
   final bool playing;
   final VoidCallback onTap;
   final VoidCallback onRemove;
-  final Uri? cover;
+  final ImageProvider? cover;
 
   @override
   Widget build(BuildContext context) {
@@ -668,7 +669,7 @@ class _QueueRow extends StatelessWidget {
             CoverImage(
               semanticLabel: '${track.title} 封面',
               size: 44,
-              image: cover == null ? null : NetworkImage(cover.toString()),
+              image: cover,
               gradientColors: track.coverGradient,
               title: track.title,
               borderRadius: BorderRadius.circular(10),

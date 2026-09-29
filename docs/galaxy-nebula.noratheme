@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "galaxy-nebula",
+  "name": "Galaxy Nebula",
+  "description": "星云银河，梦幻紫粉的星际空间",
+  "brightness": "light",
+  "backgroundImage": "https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?w=1920&q=85",
+  "backgroundImageOpacity": 0.22,
+  "backgroundImageBlur": 1.5,
+  "colors": {
+    "canvas": "#1A0B2E",
+    "canvasElevated": "#2D1B4E",
+    "surface": "#2D1B4E",
+    "surfaceSunken": "#16082A",
+    "hairline": "#1AFFFFFF",
+    "hairlineStrong": "#33FFFFFF",
+    "textPrimary": "#F3E5F5",
+    "textSecondary": "#CE93D8",
+    "textTertiary": "#9C79B8",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#E040FB",
+    "accentPress": "#D500F9",
+    "accentSubtle": "#1AE040FB",
+    "success": "#69F0AE",
+    "successSubtle": "#1A69F0AE",
+    "warning": "#FFE57F",
+    "warningSubtle": "#1AFFE57F",
+    "danger": "#FF4081",
+    "dangerSubtle": "#1AFF4081",
+    "scrim": "#80000000",
+    "shadow": "#20000000",
+    "currentPlaying": "#E040FB",
+    "rankFirst": "#FFD740",
+    "rankSecond": "#B39DDB",
+    "rankThird": "#FF6E40"
+  },
+  "typo": {
+    "display": {
+      "fontSize": 28,
+      "fontWeight": 700,
+      "letterSpacing": -0.5,
+      "height": 1.2
+    },
+    "title": {
+      "fontSize": 22,
+      "fontWeight": 700,
+      "letterSpacing": -0.2,
+      "height": 1.25
+    },
+    "heading": {
+      "fontSize": 17,
+      "fontWeight": 600,
+      "height": 1.3
+    },
+    "body": {
+      "fontSize": 15,
+      "fontWeight": 500,
+      "height": 1.4
+    },
+    "bodyStrong": {
+      "fontSize": 15,
+      "fontWeight": 600,
+      "height": 1.4
+    },
+    "caption": {
+      "fontSize": 13,
+      "fontWeight": 400,
+      "height": 1.4
+    },
+    "label": {
+      "fontSize": 11,
+      "fontWeight": 500,
+      "letterSpacing": 0.3,
+      "height": 1.2
+    },
+    "numeric": {
+      "fontSize": 13,
+      "fontWeight": 600,
+      "height": 1.2
+    }
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 20,
+    "xxl": 24,
+    "huge": 32,
+    "pageH": 20
+  },
+  "shape": {
+    "xs": 6,
+    "sm": 10,
+    "md": 14,
+    "lg": 20,
+    "pill": 999
+  },
+  "heights": {
+    "navBar": 56,
+    "miniPlayer": 60,
+    "rowCompact": 56,
+    "rowComfortable": 68,
+    "appBarCompact": 44,
+    "touchTarget": 48,
+    "coverLarge": 0.62,
+    "iconSm": 16,
+    "iconMd": 20,
+    "iconLg": 24
+  }
+}

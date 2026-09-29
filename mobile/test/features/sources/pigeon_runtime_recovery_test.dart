@@ -41,6 +41,23 @@ void main() {
     await gateway.dispose();
   });
 
+  test('native console event retains script identity and generation', () async {
+    const id = '00000000-0000-4000-8000-000000000001';
+    final next = gateway.events.first;
+    gateway.runtimeEvent(
+      LxRuntimeEventDto(
+        scriptId: id,
+        runtimeGeneration: 3,
+        eventType: 'log',
+        payloadJson: 'warn: controlled warning',
+      ),
+    );
+    final event = await next as RuntimeLogEvent;
+    expect(event.scriptId.value, id);
+    expect(event.runtimeGeneration, 3);
+    expect(event.message, 'warn: controlled warning');
+  });
+
   test(
     'native StaleGeneration maps to a structured recoverable error',
     () async {

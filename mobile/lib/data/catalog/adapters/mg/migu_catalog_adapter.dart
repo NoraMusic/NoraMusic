@@ -12,6 +12,7 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class MiguCatalogAdapter extends CatalogStrategy {
@@ -106,7 +107,6 @@ final class MiguCatalogAdapter extends CatalogStrategy {
         remoteId: optionalId(a['id']),
       );
     }).toList();
-    final image = text(row['img1']);
     final formats = array(row['audioFormats'] ?? [])
         .map((v) => text(object(v)['formatType']))
         .toSet();
@@ -130,7 +130,10 @@ final class MiguCatalogAdapter extends CatalogStrategy {
       artists: artists,
       album: row['album'],
       albumId: row['albumId'],
-      cover: image.startsWith('/') ? 'https://d.musicapp.migu.cn$image' : image,
+      cover: CatalogCoverParser.first(
+        [row['img1'], row['img'], row['imageUrl']],
+        source: code,
+      ),
       durationMs: num.tryParse('${row['duration']}') == null
           ? null
           : num.parse('${row['duration']}') * 1000,
@@ -305,7 +308,10 @@ final class MiguCatalogAdapter extends CatalogStrategy {
       'singerList': row['singers'],
       'album': album['name'],
       'albumId': album['id'],
-      'img1': images.isEmpty ? null : object(images.first)['img'],
+      'img1': CatalogCoverParser.first(
+        [for (final image in images) object(image)['img']],
+        source: code,
+      ),
       'audioFormats': row['newRateFormats'] ?? row['rateFormats'] ?? [],
       'lrcUrl': row['lyricUrl'],
       'mrcUrl': row['mrcurl'],
@@ -599,7 +605,7 @@ final class MiguCatalogAdapter extends CatalogStrategy {
     code,
     id: 'chart-${requiredText(row['rankId'])}',
     title: row['rankName'],
-    cover: row['img'] ?? row['imageUrl'],
+    cover: CatalogCoverParser.first([row['img'], row['imageUrl']], source: code),
   );
 
   Future<CatalogDocument> _chartMenu(RequestScope scope) => transport.get(

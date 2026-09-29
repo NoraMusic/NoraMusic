@@ -13,6 +13,7 @@ import 'package:noramusic/domain/services/source_import_quota.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
+import 'package:noramusic/features/sources/presentation/source_diagnostics_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -220,48 +221,8 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     );
   }
 
-  Future<void> _showLog(SourceRecord record) async {
-    final state = ref.read(sourceManagerProvider);
-    final isCurrent = state.active.scriptId == record.id;
-    final error = isCurrent ? state.active.error : record.error;
-    final diagnostics = isCurrent
-        ? state.handshakeDiagnostics
-        : const <String>[];
-    final status = _recordStatus(record, state);
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${record.displayName} · 日志'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            [
-              '版本：${record.scriptVersion}',
-              '状态：$status',
-              '脚本摘要：${record.scriptSha256.substring(0, 8)}',
-              if (record.lastCheckedAt != null)
-                '最近检查：${record.lastCheckedAt!.toLocal()}',
-              if (error != null) '错误代码：${error.code}',
-              if (diagnostics.isNotEmpty) ...[
-                '握手诊断：已过滤 ${diagnostics.length} 项不支持的声明',
-              ],
-              if (error == null && diagnostics.isEmpty) '暂无异常诊断记录',
-            ].join('\n'),
-            style: TextStyle(
-              fontSize: 13,
-              color: NoraThemeExtension.of(context).textPrimary,
-              height: 1.55,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<void> _showLog(SourceRecord record) =>
+      showSourceDiagnostics(context, record: record);
 
   void _notify(String message, {bool isError = false}) {
     if (!mounted) return;
@@ -358,6 +319,15 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             ),
           ),
           const SizedBox(height: NoraSpacing.s20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const ValueKey('source-diagnostics'),
+              onPressed: () => showSourceDiagnostics(context),
+              icon: const Icon(Icons.article_outlined),
+              label: const Text('全部日志'),
+            ),
+          ),
           SectionTitle(
             '自定义源',
             trailing: Text(

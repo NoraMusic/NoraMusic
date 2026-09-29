@@ -386,22 +386,24 @@ ColorScheme _colorScheme(NoraThemeTokens t) {
 TextTheme _textTheme(NoraThemeTokens t) {
   final c = t.colors;
   final ty = t.typo;
+  final fontFamily = t.fontFamily;
+
   return TextTheme(
-    displayLarge: ty.display.copyWith(color: c.textPrimary),
-    displayMedium: ty.display.copyWith(color: c.textPrimary),
-    displaySmall: ty.title.copyWith(color: c.textPrimary),
-    headlineLarge: ty.title.copyWith(color: c.textPrimary),
-    headlineMedium: ty.title.copyWith(color: c.textPrimary),
-    headlineSmall: ty.heading.copyWith(color: c.textPrimary),
-    titleLarge: ty.heading.copyWith(color: c.textPrimary),
-    titleMedium: ty.bodyStrong.copyWith(color: c.textPrimary),
-    titleSmall: ty.body.copyWith(color: c.textPrimary),
-    bodyLarge: ty.body.copyWith(color: c.textPrimary),
-    bodyMedium: ty.body.copyWith(color: c.textPrimary),
-    bodySmall: ty.caption.copyWith(color: c.textSecondary),
-    labelLarge: ty.bodyStrong.copyWith(color: c.textPrimary),
-    labelMedium: ty.label.copyWith(color: c.textSecondary),
-    labelSmall: ty.label.copyWith(color: c.textTertiary),
+    displayLarge: ty.display.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    displayMedium: ty.display.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    displaySmall: ty.title.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    headlineLarge: ty.title.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    headlineMedium: ty.title.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    headlineSmall: ty.heading.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    titleLarge: ty.heading.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    titleMedium: ty.bodyStrong.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    titleSmall: ty.body.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    bodyLarge: ty.body.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    bodyMedium: ty.body.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    bodySmall: ty.caption.copyWith(color: c.textSecondary, fontFamily: fontFamily),
+    labelLarge: ty.bodyStrong.copyWith(color: c.textPrimary, fontFamily: fontFamily),
+    labelMedium: ty.label.copyWith(color: c.textSecondary, fontFamily: fontFamily),
+    labelSmall: ty.label.copyWith(color: c.textTertiary, fontFamily: fontFamily),
   );
 }
 

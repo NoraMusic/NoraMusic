@@ -14,7 +14,6 @@ import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/domain/models/catalog.dart';
-import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
@@ -22,22 +21,12 @@ import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
-import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
-import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/routing/route_ids.dart';
 
+export 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
+
 const catalogSources = catalogSearchSources;
-
-ImageProvider catalogCover(WidgetRef ref, Uri url, SourceCode? source) =>
-    CatalogNetworkImage(
-      uri: url,
-      platform: source?.value ?? 'public-image',
-      scheduler: ref.read(platformRequestSchedulerProvider),
-      cache: ref.read(platformCacheRepositoryProvider),
-    );
-
-Uri? catalogTrackCoverUri(Track track, CoverResource? supplemental) =>
-    track.coverUrl ?? supplemental?.uri;
 
 class CatalogFeedBody extends ConsumerWidget {
   const CatalogFeedBody({
@@ -469,10 +458,7 @@ class _ChartTrackRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
-    final coverUrl = catalogTrackCoverUri(
-      track,
-      ref.watch(catalogTrackCoverProvider(track)).asData?.value,
-    );
+    final cover = catalogTrackCover(ref, track);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -500,7 +486,7 @@ class _ChartTrackRow extends ConsumerWidget {
               child: SizedBox(
                 width: 34,
                 height: 34,
-                child: coverUrl == null
+                child: cover == null
                     ? ColoredBox(
                         color: ext.surfaceVariant,
                         child: Icon(
@@ -510,11 +496,7 @@ class _ChartTrackRow extends ConsumerWidget {
                         ),
                       )
                     : Image(
-                        image: catalogCover(
-                          ref,
-                          coverUrl,
-                          track.key.sourceCode,
-                        ),
+                        image: cover,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => ColoredBox(
                           color: ext.surfaceVariant,
@@ -1235,10 +1217,7 @@ class CatalogTrackRow extends ConsumerWidget {
   final VoidCallback? onSelectToggle;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final coverUrl = catalogTrackCoverUri(
-      track,
-      ref.watch(catalogTrackCoverProvider(track)).asData?.value,
-    );
+    final cover = catalogTrackCover(ref, track);
     return TrackRow(
       title: track.title,
       artist: [
@@ -1250,9 +1229,7 @@ class CatalogTrackRow extends ConsumerWidget {
       coverSize: 52,
       coverRadius: 12,
       verticalPadding: NoraSpacing.s12,
-      cover: coverUrl == null
-          ? null
-          : catalogCover(ref, coverUrl, track.key.sourceCode),
+      cover: cover,
       selectMode: selectMode,
       selected: selected,
       onLongPress: onLongPress,

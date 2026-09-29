@@ -5,6 +5,7 @@ import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/sources/application/source_manager_notifier.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
+import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/infrastructure/lx/file_picker_script_source.dart';
 import 'package:noramusic/infrastructure/lx/online_script_source.dart';
 import 'package:noramusic/infrastructure/lx/lx_runtime_providers.dart';
@@ -16,7 +17,7 @@ final scriptFileSourceProvider = Provider<ScriptFileSource>(
   (ref) => const FilePickerScriptSource(),
 );
 final onlineScriptSourceProvider = Provider<OnlineScriptSource>(
-  (ref) => const HttpsScriptSource(),
+  (ref) => HttpsScriptSource(diagnostics: ref.watch(sourceDiagnosticsProvider)),
 );
 
 /// 导入编排器。
@@ -45,6 +46,7 @@ final class SourceManagerController extends Notifier<SourceManagerState> {
       importer: ref.watch(sourceImporterProvider),
       onlineSource: ref.watch(onlineScriptSourceProvider),
       fileStore: ref.watch(scriptFileStoreProvider),
+      diagnostics: ref.watch(sourceDiagnosticsProvider),
     );
     notifier.onState = (next) => state = next;
     manager = notifier;

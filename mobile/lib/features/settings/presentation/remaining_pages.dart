@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
+import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -389,6 +391,11 @@ class DriveModePage extends ConsumerWidget {
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final playing = state.isPlaying;
+    final artwork = playerArtwork(
+      ref,
+      original: state.catalogTrack,
+      resource: state.resourceTrack,
+    );
 
     return Scaffold(
       backgroundColor: ext.backgroundGradient.first,
@@ -456,19 +463,15 @@ class DriveModePage extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    child: state.catalogTrack?.coverUrl != null
-                        ? ClipRRect(
-                            borderRadius: NoraRadii.large,
-                            child: Image(
-                              image: NetworkImage(state.catalogTrack!.coverUrl.toString()),
-                              fit: BoxFit.cover,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.music_note,
-                            size: 80,
-                            color: Colors.white,
-                          ),
+                    child: CoverImage(
+                      semanticLabel: '${track.title} 封面',
+                      size: 220,
+                      image: artwork.image,
+                      fallbackImage: artwork.fallback,
+                      borderRadius: NoraRadii.large,
+                      gradientColors: track.coverGradient,
+                      title: track.title,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 32),
@@ -700,13 +703,13 @@ class _MetadataError extends StatelessWidget {
   }
 }
 
-class _SongMetadataBody extends StatelessWidget {
+class _SongMetadataBody extends ConsumerWidget {
   const _SongMetadataBody({required this.metadata, required this.onPlay});
   final SongMetadata metadata;
   final VoidCallback onPlay;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ext = NoraThemeExtension.of(context);
     final track = metadata.track;
     final catalog = metadata.catalog;
@@ -767,9 +770,7 @@ class _SongMetadataBody extends StatelessWidget {
               size: 72,
               title: track.title,
               gradientColors: track.coverGradient,
-              image: catalog?.coverUrl == null
-                  ? null
-                  : NetworkImage(catalog!.coverUrl.toString()),
+              image: catalogTrackCover(ref, catalog),
               borderRadius: BorderRadius.circular(14),
             ),
             const SizedBox(width: 14),

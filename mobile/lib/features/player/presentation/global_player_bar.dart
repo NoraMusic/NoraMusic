@@ -6,10 +6,8 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
-import 'package:noramusic/domain/models/song_key.dart';
-import 'package:noramusic/features/library/application/local_music.dart';
-import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 
 /// Mini player bar shown above the bottom navigation.
@@ -50,29 +48,11 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
-    final localFile = catalogTrack?.key.sourceCode == SourceCode.local
-        ? ref
-              .watch(localMusicProvider)
-              .files
-              .where((file) => file.track.key == catalogTrack!.key)
-              .firstOrNull
-        : null;
-    final localTags = localFile == null
-        ? null
-        : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
-              localFile.tags;
-    final coverTrack = state.resourceTrack ?? catalogTrack;
-    final coverUri = coverTrack == null
-        ? null
-        : coverTrack.key.sourceCode == SourceCode.local
-        ? coverTrack.coverUrl
-        : ref.watch(catalogTrackCoverProvider(coverTrack)).asData?.value?.uri ??
-            coverTrack.coverUrl ?? catalogTrack?.coverUrl;
-    final ImageProvider? cover = localTags?.artwork != null
-        ? MemoryImage(localTags!.artwork!)
-        : coverUri == null
-        ? null
-        : NetworkImage(coverUri.toString());
+    final artwork = playerArtwork(
+      ref,
+      original: catalogTrack,
+      resource: state.resourceTrack,
+    );
     final isPlaying = state.isPlaying;
     final ext = NoraThemeExtension.of(context);
     final favKey = catalogTrack?.key.toString() ?? track?.id;
@@ -100,7 +80,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                   child: CoverImage(
                     semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
                     size: 45,
-                    image: cover,
+                    image: artwork.image,
+                    fallbackImage: artwork.fallback,
                     gradientColors:
                         track?.coverGradient ?? [ext.accent, ext.accentSecondary],
                     title: track?.title ?? '♪',

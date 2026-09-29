@@ -1,0 +1,276 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/domain/models/source_record.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
+import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
+import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+
+Future<void> showSourceDiagnostics(
+  BuildContext context, {
+  SourceRecord? record,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 760),
+  builder: (context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * 0.9,
+    child: SourceDiagnosticsPage(record: record),
+  ),
+);
+
+class SourceDiagnosticsPage extends ConsumerStatefulWidget {
+  const SourceDiagnosticsPage({super.key, this.record});
+  final SourceRecord? record;
+
+  @override
+  ConsumerState<SourceDiagnosticsPage> createState() =>
+      _SourceDiagnosticsPageState();
+}
+
+class _SourceDiagnosticsPageState extends ConsumerState<SourceDiagnosticsPage> {
+  bool _errorsOnly = false;
+  bool _copying = false;
+
+  Future<void> _copy(
+    SourceDiagnosticsService diagnostics,
+    String? summary,
+  ) async {
+    setState(() => _copying = true);
+    try {
+      await ref.read(sourceDiagnosticsCopyProvider)(
+        [
+          ?summary,
+          diagnostics.export(
+            scriptId: widget.record?.id.value,
+            errorsOnly: _errorsOnly,
+          ),
+        ].join('\n\n'),
+      );
+      if (mounted) _notice('已复制脱敏日志');
+    } catch (_) {
+      if (mounted) _notice('复制失败，请重试');
+    } finally {
+      if (mounted) setState(() => _copying = false);
+    }
+  }
+
+  void _notice(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _clear(SourceDiagnosticsService diagnostics) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清空日志？'),
+        content: Text(widget.record == null ? '删除全部音源诊断记录。' : '删除该音源的诊断记录。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      diagnostics.clear(scriptId: widget.record?.id.value);
+      await diagnostics.flush();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final diagnostics = ref.watch(sourceDiagnosticsProvider);
+    final requested = widget.record;
+    final manager = requested == null ? null : ref.watch(sourceManagerProvider);
+    final record =
+        manager?.records.where((r) => r.id == requested?.id).firstOrNull ??
+        requested;
+    final current = record != null && manager?.active.scriptId == record.id;
+    final error = current ? manager?.active.error : record?.error;
+    final phase = current
+        ? manager!.active.phase.name
+        : record?.runtimeStatus.name;
+    final status = switch (phase) {
+      'idle' || 'imported' => '未激活',
+      'initializing' => '激活中',
+      'switching' => '切换中',
+      'ready' => current ? '就绪' : '待重新激活',
+      'failed' => '激活失败',
+      _ => '',
+    };
+    final summary = record == null
+        ? null
+        : SourceLogRedactor.clean(
+            [
+              '名称：${record.displayName}',
+              '版本：${record.scriptVersion}',
+              '状态：$status',
+              '脚本摘要：${record.scriptSha256.substring(0, 8)}',
+              if (record.lastCheckedAt != null)
+                '最近检查：${record.lastCheckedAt!.toLocal()}',
+              if (error != null) SourceDiagnosticsService.errorDetails(error),
+              if (current) ...manager!.handshakeDiagnostics,
+            ].join('\n'),
+          );
+
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '音源日志',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: StreamBuilder<void>(
+                stream: diagnostics.changes,
+                builder: (context, _) {
+                  final entries = diagnostics.select(
+                    scriptId: record?.id.value,
+                    errorsOnly: _errorsOnly,
+                  );
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(value: false, label: Text('全部')),
+                                ButtonSegment(value: true, label: Text('错误')),
+                              ],
+                              selected: {_errorsOnly},
+                              onSelectionChanged: (value) =>
+                                  setState(() => _errorsOnly = value.single),
+                            ),
+                            IconButton(
+                              tooltip: '复制脱敏日志',
+                              icon: const Icon(Icons.copy),
+                              onPressed:
+                                  (entries.isEmpty && summary == null) ||
+                                      _copying
+                                  ? null
+                                  : () => _copy(diagnostics, summary),
+                            ),
+                            IconButton(
+                              tooltip: '清空日志',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed:
+                                  diagnostics
+                                      .select(scriptId: record?.id.value)
+                                      .isEmpty
+                                  ? null
+                                  : () => _clear(diagnostics),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (diagnostics.storageError != null)
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(diagnostics.storageError!),
+                        ),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: ListView(
+                          children: [
+                            if (summary != null)
+                              ExpansionTile(
+                                title: const Text('音源状态与最近错误'),
+                                initiallyExpanded: error != null,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: SelectableText(summary),
+                                  ),
+                                ],
+                              ),
+                            if (entries.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(32),
+                                child: Text(
+                                  _errorsOnly ? '暂无错误日志' : '暂无诊断记录',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            for (final entry in entries)
+                              ExpansionTile(
+                                key: ValueKey(entry.id),
+                                leading: Icon(
+                                  switch (entry.level) {
+                                    SourceLogLevel.info => Icons.info_outline,
+                                    SourceLogLevel.warning =>
+                                      Icons.warning_amber,
+                                    SourceLogLevel.error => Icons.error_outline,
+                                  },
+                                  color: entry.level == SourceLogLevel.error
+                                      ? Theme.of(context).colorScheme.error
+                                      : null,
+                                ),
+                                title: Text(
+                                  entry.message,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                                subtitle: Text(
+                                  '${entry.at.toLocal().toString().split('.').first}'
+                                  ' · ${entry.stage}',
+                                ),
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
+                                      16,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: SelectableText(
+                                        entry.text,
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

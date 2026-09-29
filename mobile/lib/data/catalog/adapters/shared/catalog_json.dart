@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
-import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 
 CatalogException catalogFailure(String code, String message) =>
     CatalogException(
@@ -92,22 +92,8 @@ List<Map<String, dynamic>> qualityMetadata(
       },
 ];
 
-Uri? imageUri(Object? value, {bool upgradeHttp = true}) {
-  var raw = text(value);
-  if (raw.isEmpty) return null;
-  raw = raw.replaceAll('{size}', '400');
-  if (raw.startsWith('//')) raw = 'https:$raw';
-  try {
-    final uri = Uri.parse(raw);
-    if (uri.host.isEmpty) return null;
-    return validatePublicCatalogUri(
-      upgradeHttp && uri.scheme == 'http' ? uri.replace(scheme: 'https') : uri,
-      'cover',
-    );
-  } on FormatException {
-    return null;
-  }
-}
+Uri? imageUri(Object? value, {bool upgradeHttp = true}) =>
+    CatalogCoverParser.parse(value, upgradeHttp: upgradeHttp);
 
 final class MappedItems<T> {
   const MappedItems(this.items, this.rawCount, this.warnings);
@@ -173,7 +159,7 @@ Track makeTrack({
     duration: ms != null && ms.isFinite && ms >= 0
         ? Duration(milliseconds: ms.round())
         : null,
-    coverUrl: imageUri(cover),
+    coverUrl: CatalogCoverParser.parse(cover, source: source),
     sourceLabel: {
       'kg': '酷狗',
       'tx': 'QQ',
@@ -221,7 +207,11 @@ Playlist makePlaylist(
     id: requiredText(id),
     kind: PlaylistKind.publicRecommendation,
     title: requiredText(title),
-    coverUrl: imageUri(cover, upgradeHttp: upgradeHttp),
+    coverUrl: CatalogCoverParser.parse(
+      cover,
+      source: source,
+      upgradeHttp: upgradeHttp,
+    ),
     description: text(description),
     sourceCode: source,
     isPublic: true,

@@ -6,6 +6,7 @@ import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -154,7 +155,10 @@ final class KwDiscoveryCatalog {
       SourceCode.kw,
       id: 'digest-${requiredText(row['digest'])}__${requiredText(row['id'])}',
       title: row['name'],
-      cover: row['pic'] ?? row['img'],
+      cover: CatalogCoverParser.first(
+        [row['pic'], row['img']],
+        source: SourceCode.kw,
+      ),
       description: row['desc'],
       upgradeHttp: false,
     );
@@ -192,7 +196,10 @@ final class KwDiscoveryCatalog {
     SourceCode.kw,
     id: 'chart-${requiredText(row['sourceid'])}',
     title: row['name'],
-    cover: row['pic'] ?? row['pic70'] ?? row['img'] ?? row['image'],
+    cover: CatalogCoverParser.first(
+      [row['pic'], row['pic70'], row['img'], row['image']],
+      source: SourceCode.kw,
+    ),
     description: row['intro'] ?? row['desc'],
     upgradeHttp: false,
   );

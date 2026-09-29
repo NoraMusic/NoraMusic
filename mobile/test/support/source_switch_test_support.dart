@@ -62,6 +62,7 @@ class MatchingCatalog implements MusicCatalogRepository {
   final searches = <String>[];
   final details = <SongKey>[];
   Set<String> searchable = SourceSwitchCoordinator.platformOrder.toSet();
+  Set<String> detailSources = {'kw', 'tx', 'wy', 'mg'};
   Future<List<Track>> Function(SourceCode, RequestScope)? onSearch;
   Future<Track> Function(SongKey, RequestScope)? onDetails;
 
@@ -69,7 +70,7 @@ class MatchingCatalog implements MusicCatalogRepository {
   CatalogCapabilities capabilities(SourceCode source) => CatalogCapabilities(
     sourceCode: source,
     searchTypes: searchable.contains(source.value) ? {SearchType.track} : {},
-    trackDetails: true,
+    trackDetails: detailSources.contains(source.value),
   );
   @override
   Future<CatalogSearchPage> search(
@@ -91,6 +92,16 @@ class MatchingCatalog implements MusicCatalogRepository {
   @override
   Future<Track> trackDetails(SongKey key, {required RequestScope scope}) async {
     details.add(key);
+    if (!detailSources.contains(key.sourceCode.value)) {
+      throw const CatalogException(
+        AppError(
+          code: ErrorCodes.catalogUnsupported,
+          message: 'Track details unsupported',
+          kind: AppErrorKind.unsupported,
+          retryable: false,
+        ),
+      );
+    }
     return await onDetails?.call(key, scope) ??
         matchingTrack(key.sourceCode.value, id: key.remoteSongId);
   }

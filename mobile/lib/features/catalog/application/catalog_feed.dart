@@ -353,6 +353,8 @@ final catalogTrackProvider = FutureProvider.autoDispose.family<Track, SongKey>((
   ref.onDispose(cancel.cancel);
   final scope = RequestScope(
     requestId: 'track-detail',
+    priority: RequestPriority.metadata,
+    forceRefresh: ref.isRefresh,
     generation: 0,
     cancellation: cancel,
     deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),

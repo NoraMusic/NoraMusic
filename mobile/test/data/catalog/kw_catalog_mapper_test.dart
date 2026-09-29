@@ -147,6 +147,7 @@ void main() {
   test('invalid duration or cover does not invent a replacement', () {
     final row = song()
       ..['DURATION'] = 'NaN'
+      ..remove('web_albumpic_short')
       ..['albumpic'] = 'file:///private/image';
     final track = mapper
         .mapSearch(
@@ -160,6 +161,24 @@ void main() {
         .single;
     expect(track.duration, isNull);
     expect(track.coverUrl, isNull);
+  });
+
+  test('empty primary artwork does not hide a valid short album cover', () {
+    final row = song()..['albumpic'] = '';
+    final track = mapper
+        .mapSearch(
+          response({
+            'TOTAL': '1',
+            'SHOW': '1',
+            'abslist': [row],
+          }),
+        )
+        .items
+        .single;
+    expect(
+      track.coverUrl.toString(),
+      'https://img1.kuwo.cn/star/albumcover/synthetic.jpg',
+    );
   });
 
   test('details access restrictions remain explicit failures', () {

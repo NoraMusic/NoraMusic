@@ -34,6 +34,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     this.backgroundImage,
     this.backgroundImageOpacity = 0.3,
     this.backgroundImageBlur = 0.0,
+    this.fontFamily,
   });
 
   /// 稳定主题 id。用于持久化与「已安装主题」索引。
@@ -62,6 +63,10 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
 
   /// 背景图片模糊程度 (0.0 - 20.0)，默认 0.0（不模糊）。
   final double backgroundImageBlur;
+
+  /// 自定义字体家族名称。
+  /// 例如：'NotoSerifSC'（思源宋体）、'LXGWWenKai'（霞鹜文楷）等。
+  final String? fontFamily;
 
   /// 从最近的 `Theme` 取 token。**这是页面与组件唯一的取值入口。**
   ///
@@ -145,6 +150,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     String? backgroundImage,
     double? backgroundImageOpacity,
     double? backgroundImageBlur,
+    String? fontFamily,
   }) => NoraThemeTokens(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -160,6 +166,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     backgroundImage: backgroundImage ?? this.backgroundImage,
     backgroundImageOpacity: backgroundImageOpacity ?? this.backgroundImageOpacity,
     backgroundImageBlur: backgroundImageBlur ?? this.backgroundImageBlur,
+    fontFamily: fontFamily ?? this.fontFamily,
   );
 
   /// 用一组新的颜色重建 token,并把随颜色派生的值同步刷新。
@@ -192,10 +199,11 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       ),
       motion: t < 0.5 ? motion : other.motion,
       components: t < 0.5 ? components : other.components,
-      // 背景图片在切换时直接切换，不插值
+      // 背景图片和字体在切换时直接切换，不插值
       backgroundImage: t < 0.5 ? backgroundImage : other.backgroundImage,
       backgroundImageOpacity: t < 0.5 ? backgroundImageOpacity : other.backgroundImageOpacity,
       backgroundImageBlur: t < 0.5 ? backgroundImageBlur : other.backgroundImageBlur,
+      fontFamily: t < 0.5 ? fontFamily : other.fontFamily,
     );
   }
 
@@ -212,6 +220,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     if (backgroundImage != null) 'backgroundImage': backgroundImage,
     if (backgroundImageOpacity != 0.3) 'backgroundImageOpacity': backgroundImageOpacity,
     if (backgroundImageBlur != 0.0) 'backgroundImageBlur': backgroundImageBlur,
+    if (fontFamily != null) 'fontFamily': fontFamily,
   };
 
   /// 从主题包 JSON 构造,缺失部分回退到 [fallback]。
@@ -256,6 +265,17 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
         ? (json['backgroundImageBlur'] as num).toDouble()
         : 0.0;
 
+    // 自定义字体
+    final fontFamily = json['fontFamily'] is String
+        ? json['fontFamily'] as String
+        : null;
+
+    // 应用字体到排版系统
+    final typo = typoRaw == null
+        ? base.typo
+        : NoraTypeTokens.fromJson(typoRaw, fallback: base.typo);
+    final typoWithFont = fontFamily != null ? typo.withFontFamily(fontFamily) : typo;
+
     return NoraThemeTokens(
       id: json['id'] is String ? json['id'] as String : base.id,
       name: json['name'] is String ? json['name'] as String : base.name,
@@ -263,9 +283,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       // 这里强制浅色以免漏进一个「亮度声明与实际 token 不符」的状态。
       brightness: Brightness.light,
       colors: colors,
-      typo: typoRaw == null
-          ? base.typo
-          : NoraTypeTokens.fromJson(typoRaw, fallback: base.typo),
+      typo: typoWithFont,
       space: space,
       shape: shape,
       heights: heightsRaw == null
@@ -277,6 +295,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       backgroundImage: backgroundImage,
       backgroundImageOpacity: backgroundImageOpacity,
       backgroundImageBlur: backgroundImageBlur,
+      fontFamily: fontFamily,
     );
   }
 }

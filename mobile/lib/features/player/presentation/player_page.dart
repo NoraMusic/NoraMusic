@@ -15,13 +15,11 @@ import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
-import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
-import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
-import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
@@ -91,37 +89,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
-    final coverTrack = state.resourceTrack ?? catalogTrack;
-    final localFile = catalogTrack?.key.sourceCode == SourceCode.local
-        ? ref
-              .watch(localMusicProvider)
-              .files
-              .where((file) => file.track.key == catalogTrack!.key)
-              .firstOrNull
-        : null;
-    final coverUri = coverTrack == null
-        ? null
-        : coverTrack.key.sourceCode == SourceCode.local
-        ? coverTrack.coverUrl
-        : ref
-                  .watch(catalogTrackCoverProvider(coverTrack))
-                  .asData
-                  ?.value
-                  ?.uri ??
-              coverTrack.coverUrl ?? catalogTrack?.coverUrl;
-    final localTags = localFile == null
-        ? null
-        : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
-              localFile.tags;
-    final ImageProvider? cover = localTags?.artwork != null
-        ? MemoryImage(localTags!.artwork!)
-        : coverUri == null
-        ? null
-        : NetworkImage(coverUri.toString());
-    final fallbackCover = coverTrack?.coverUrl ?? catalogTrack?.coverUrl;
-    final originalCover = fallbackCover == null
-        ? null
-        : NetworkImage(fallbackCover.toString());
+    final artwork = playerArtwork(
+      ref,
+      original: catalogTrack,
+      resource: state.resourceTrack,
+    );
+    final cover = artwork.image;
+    final originalCover = artwork.fallback;
     final title = catalogTrack?.title ?? track.title;
     final artist = catalogTrack == null
         ? track.artist

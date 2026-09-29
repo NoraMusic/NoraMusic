@@ -122,6 +122,88 @@ void main() {
   late _Transport transport;
   setUp(() => transport = _Transport());
 
+  test('Netease skips numeric image IDs and invalid primary covers', () {
+    final adapter = NeteaseCatalogAdapter(transport);
+    final track = adapter.mapTrack({
+      ...wyTrack('11'),
+      'album': {
+        'id': 55,
+        'name': 'Album',
+        'picUrl': '',
+        'pic': '123456',
+        'blurPicUrl': '//p1.music.126.net/fallback.jpg',
+      },
+    });
+    expect(track.coverUrl.toString(), 'https://p1.music.126.net/fallback.jpg');
+    final playlist = adapter.mapPlaylist({
+      'id': '11',
+      'name': 'Playlist',
+      'coverImgUrl': 'not-a-url',
+      'picUrl': {'url': '//p1.music.126.net/playlist.jpg'},
+    });
+    expect(
+      playlist.coverUrl.toString(),
+      'https://p1.music.126.net/playlist.jpg',
+    );
+  });
+
+  test('Kugou empty first image does not mask alternate artwork', () {
+    final track = KugouCatalogAdapter(transport).mapTrack({
+      ...kgTrack(hash1),
+      'Image': '',
+      'imgurl': '0',
+      'trans_param': {'union_cover': '//imge.kugou.com/{size}/fallback.jpg'},
+    });
+    expect(
+      track.coverUrl.toString(),
+      'https://imge.kugou.com/400/fallback.jpg',
+    );
+  });
+
+  test('Migu protocol-relative image is not appended to its default host', () {
+    final track = MiguCatalogAdapter(transport)
+        .mapTrack({...mgTrack('11'), 'img1': '//img.test/album.jpg'});
+    expect(track.coverUrl.toString(), 'https://img.test/album.jpg');
+  });
+
+  test('Migu empty image allows an alternate provider image', () {
+    final track = MiguCatalogAdapter(transport)
+        .mapTrack({...mgTrack('11'), 'img1': '', 'imageUrl': '/alternate.jpg'});
+    expect(
+      track.coverUrl.toString(),
+      'https://d.musicapp.migu.cn/alternate.jpg',
+    );
+  });
+
+  test(
+    'Migu search checks alternate image entries instead of only the first',
+    () async {
+      transport.respond = (_) => {
+        'code': '000000',
+        'songResultData': {
+          'totalCount': '1',
+          'resultList': [
+            {
+              ...mgSearchTrack('1'),
+              'imgItems': [
+                {'img': ''},
+                {'img': '//img.test/alternate.jpg'},
+              ],
+            },
+          ],
+        },
+      };
+      final result = await MiguCatalogAdapter(transport).search(
+        SearchRequest(query: 'fixture', source: SourceCode('mg')),
+        scope: scope(),
+      );
+      expect(
+        result.tracks.single.coverUrl.toString(),
+        'https://img.test/alternate.jpg',
+      );
+    },
+  );
+
   test(
     'Netease search advances offset, maps ms and does not fabricate cover',
     () async {

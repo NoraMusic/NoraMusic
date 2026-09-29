@@ -9,6 +9,7 @@ import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
@@ -51,6 +52,10 @@ class _Repository implements MusicCatalogRepository {
   final calls = <PageRequest>[];
   final scopes = <RequestScope>[];
   Future<CatalogPage<Track>> Function(PageRequest)? respond;
+
+  @override
+  CatalogCapabilities capabilities(SourceCode source) =>
+      CatalogCapabilities(sourceCode: source);
 
   @override
   Future<Playlist> playlist(
