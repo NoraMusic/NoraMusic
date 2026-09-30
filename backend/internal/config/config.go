@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/sha256"
 	"errors"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,20 +13,32 @@ import (
 )
 
 type Config struct {
-	ListenAddr     string
-	DatabasePath   string
-	DataDir        string
-	PublicBaseURL  *url.URL
-	InviteDigest   [32]byte
-	RegistrationOn bool
-	AccessTTL      time.Duration
-	RefreshTTL     time.Duration
-	MaxBackupBytes int64
-	InstanceID     string
+	ListenAddr        string
+	DatabasePath      string
+	DataDir           string
+	PublicBaseURL     *url.URL
+	InviteDigest      [32]byte
+	RegistrationOn    bool
+	AccessTTL         time.Duration
+	RefreshTTL        time.Duration
+	MaxBackupBytes    int64
+	InstanceID        string
+	DeployMode        string
+	AllowLANHTTP      bool
+	AdminCIDRs        []netip.Prefix
+	TrustedProxyCIDRs []netip.Prefix
 }
 
 func Load() (Config, error) {
-	base, err := ValidateBaseURL(os.Getenv("PUBLIC_BASE_URL"))
+	mode := value("NORA_DEPLOY_MODE", "public")
+	if mode != "public" && mode != "lan" {
+		return Config{}, errors.New("NORA_DEPLOY_MODE must be public or lan")
+	}
+	allowHTTP := os.Getenv("ALLOW_LAN_HTTP") == "true"
+	if allowHTTP && mode != "lan" {
+		return Config{}, errors.New("ALLOW_LAN_HTTP requires lan deployment")
+	}
+	base, err := ValidateDeploymentURL(os.Getenv("PUBLIC_BASE_URL"), allowHTTP)
 	if err != nil {
 		return Config{}, err
 	}
@@ -39,7 +52,16 @@ func Load() (Config, error) {
 		limit = n
 	}
 	invite := os.Getenv("REGISTRATION_INVITE_CODE")
+	adminCIDRs, err := ParseCIDRs(value("ADMIN_ALLOWED_CIDRS", "127.0.0.0/8,::1/128"))
+	if err != nil {
+		return Config{}, err
+	}
+	proxies, err := ParseCIDRs(os.Getenv("TRUSTED_PROXY_CIDRS"))
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{
+		DeployMode: mode, AllowLANHTTP: allowHTTP, AdminCIDRs: adminCIDRs, TrustedProxyCIDRs: proxies,
 		ListenAddr:     value("LISTEN_ADDR", "127.0.0.1:8090"),
 		DatabasePath:   db,
 		DataDir:        value("DATA_DIR", filepath.Dir(db)),
@@ -51,6 +73,45 @@ func Load() (Config, error) {
 		MaxBackupBytes: limit,
 		InstanceID:     value("SERVER_INSTANCE_ID", "noramusic-local"),
 	}, nil
+}
+
+func ParseCIDRs(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, item := range strings.Split(raw, ",") {
+		if strings.TrimSpace(item) == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(strings.TrimSpace(item))
+		if err != nil {
+			return nil, errors.New("invalid CIDR configuration")
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
+func ValidateDeploymentURL(raw string, allowHTTP bool) (*url.URL, error) {
+	if !strings.HasPrefix(raw, "http://") {
+		return ValidateBaseURL(raw)
+	}
+	if !allowHTTP {
+		return nil, errors.New("HTTP requires explicit LAN authorization")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	addr, e := netip.ParseAddr(u.Hostname())
+	if e != nil || !(addr.IsPrivate() || addr.IsLoopback()) {
+		return nil, errors.New("LAN HTTP base URL requires a private or loopback IP literal")
+	}
+	u.Scheme = "https"
+	checked, err := ValidateBaseURL(u.String())
+	if err != nil {
+		return nil, err
+	}
+	checked.Scheme = "http"
+	return checked, nil
 }
 
 func value(key, fallback string) string {

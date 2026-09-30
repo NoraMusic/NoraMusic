@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mynora/noramusic/backend/internal/storage"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -53,11 +54,22 @@ func InitAdmin(ctx context.Context, db *sql.DB, email, password string) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO users(id,email,password_hash,role,status,created_at,updated_at)
-		VALUES (?,?,?,'admin','active',?,?)
-		ON CONFLICT(email) DO UPDATE SET role='admin',status='active',password_hash=excluded.password_hash,updated_at=excluded.updated_at`,
-		id, email, hash, time.Now().UnixMilli(), time.Now().UnixMilli())
-	return err
+	return storage.WithTx(ctx, db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO users(id,email,password_hash,role,status,created_at,updated_at)
+   VALUES(?,?,?,'admin','active',?,?) ON CONFLICT(email) DO UPDATE SET role='admin',status='active',password_hash=excluded.password_hash,updated_at=excluded.updated_at`, id, email, hash, time.Now().UnixMilli(), time.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO admin_grants(user_id,role) SELECT id,'owner' FROM users WHERE email=? ON CONFLICT(user_id) DO UPDATE SET role='owner'`, email); err != nil {
+			return err
+		}
+		for _, table := range []string{"admin_web_sessions", "admin_challenges"} {
+			if _, err = tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id=(SELECT id FROM users WHERE email=?)`, email); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 type Release struct {
@@ -295,4 +307,26 @@ func SignAsset(path, platform, version, minVersion, privateKey string) (SignedAs
 	return SignedAsset{
 		SHA256: hash, SizeBytes: size, Signature: base64.StdEncoding.EncodeToString(signature),
 	}, nil
+}
+
+// ResetAdminMFA is an offline recovery operation requiring database access.
+func ResetAdminMFA(ctx context.Context, db *sql.DB, email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	return storage.WithTx(ctx, db, func(tx *sql.Tx) error {
+		var uid string
+		if err := tx.QueryRowContext(ctx, `SELECT u.id FROM users u JOIN admin_grants g ON g.user_id=u.id WHERE u.email=? AND u.status='active'`, email).Scan(&uid); err != nil {
+			return err
+		}
+		for _, table := range []string{"admin_totp", "admin_challenges", "admin_web_sessions"} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id=?`, uid); err != nil {
+				return err
+			}
+		}
+		event, err := randomID("evt_")
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO management_audit VALUES(?,?,?,?,?)`, event, "maintenance-cli", "admin.mfa.reset", uid, time.Now().UnixMilli())
+		return err
+	})
 }

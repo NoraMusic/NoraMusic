@@ -1,0 +1,1855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NoraMusic 后端管理系统 - 原型图</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-strong: #4f46e5;
+            --primary-soft: #eef2ff;
+            --success: #16a34a;
+            --success-soft: #ecfdf3;
+            --warning: #d97706;
+            --warning-soft: #fffbeb;
+            --danger: #dc2626;
+            --danger-soft: #fef2f2;
+            --ink: #0f172a;
+            --text: #334155;
+            --muted: #94a3b8;
+            --line: #e2e8f0;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --sidebar-bg: #0f172a;
+            --sidebar-text: #94a3b8;
+            --sidebar-active: rgba(99, 102, 241, 0.16);
+            --radius: 12px;
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+            --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+                         'Microsoft YaHei', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            font-size: 14px;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ============ 顶部导航栏 ============ */
+        .header {
+            height: 60px;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--line);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px 0 0;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 1000;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+        }
+
+        .logo {
+            width: 240px;
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--ink);
+            letter-spacing: 0.2px;
+            border-right: 1px solid var(--line);
+        }
+
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            flex-shrink: 0;
+            box-shadow: 0 4px 10px rgba(99, 102, 241, 0.35);
+        }
+
+        .logo-icon svg { width: 18px; height: 18px; }
+
+        .logo-sub {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--muted);
+            background: var(--primary-soft);
+            color: var(--primary);
+            padding: 1px 8px;
+            border-radius: 999px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            padding: 6px 12px 6px 6px;
+            border-radius: 999px;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+            color: var(--text);
+        }
+
+        .user-info:hover {
+            background: #fff;
+            border-color: var(--line);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #f472b6 0%, #a855f7 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 13px;
+            color: #fff;
+        }
+
+        .user-info .caret { color: var(--muted); font-size: 10px; }
+
+        /* ============ 主布局 ============ */
+        .main-layout {
+            display: flex;
+            margin-top: 60px;
+            min-height: calc(100vh - 60px);
+        }
+
+        /* ============ 侧边栏 ============ */
+        .sidebar {
+            width: 240px;
+            background: var(--sidebar-bg);
+            position: fixed;
+            left: 0;
+            top: 60px;
+            bottom: 0;
+            overflow-y: auto;
+            padding: 16px 12px;
+        }
+
+        .menu-section {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            color: #475569;
+            padding: 12px 12px 6px;
+            text-transform: uppercase;
+        }
+
+        .menu-item {
+            padding: 9px 12px;
+            margin: 2px 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--sidebar-text);
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 500;
+        }
+
+        .menu-item:hover {
+            background: rgba(148, 163, 184, 0.1);
+            color: #e2e8f0;
+        }
+
+        .menu-item.active {
+            background: var(--sidebar-active);
+            color: #a5b4fc;
+        }
+
+        .menu-icon {
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .menu-icon svg { width: 18px; height: 18px; }
+
+        /* ============ 主内容区 ============ */
+        .content {
+            margin-left: 240px;
+            padding: 24px 28px 48px;
+            width: calc(100% - 240px);
+        }
+
+        /* ============ 页面标题 ============ */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--ink);
+            letter-spacing: 0.2px;
+        }
+
+        .page-title .back-link {
+            color: var(--muted);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 14px;
+            transition: color 0.2s;
+        }
+
+        .page-title .back-link:hover { color: var(--primary); }
+
+        .page-title .divider {
+            color: var(--line);
+            margin: 0 8px;
+            font-weight: 400;
+        }
+
+        .page-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* ============ 按钮 ============ */
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            font-family: inherit;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 2px 6px rgba(99, 102, 241, 0.3);
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-strong);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+            transform: translateY(-1px);
+        }
+
+        .btn-default {
+            background: #fff;
+            border: 1px solid var(--line);
+            color: var(--text);
+        }
+
+        .btn-default:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: var(--primary-soft);
+        }
+
+        .btn-success {
+            background: var(--success);
+            color: white;
+        }
+
+        .btn-success:hover { background: #15803d; transform: translateY(-1px); }
+
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+
+        .btn-danger:hover { background: #b91c1c; transform: translateY(-1px); }
+
+        /* ============ 卡片 ============ */
+        .card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 24px;
+            border: 1px solid var(--line);
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 24px;
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--ink);
+            margin-bottom: 16px;
+        }
+
+        /* ============ 统计卡片 ============ */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 20px;
+            border: 1px solid var(--line);
+            box-shadow: var(--shadow-sm);
+            transition: all 0.25s;
+            cursor: pointer;
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-md);
+            border-color: #cbd5e1;
+        }
+
+        .stat-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .stat-icon svg { width: 22px; height: 22px; }
+
+        .stat-icon.primary { background: var(--primary-soft); color: var(--primary); }
+        .stat-icon.success { background: var(--success-soft); color: var(--success); }
+        .stat-icon.warning { background: var(--warning-soft); color: var(--warning); }
+        .stat-icon.danger  { background: var(--danger-soft);  color: var(--danger); }
+
+        .stat-body { flex: 1; min-width: 0; }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--muted);
+            margin-bottom: 2px;
+        }
+
+        .stat-value {
+            font-size: 26px;
+            font-weight: 700;
+            color: var(--ink);
+            line-height: 1.25;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-trend {
+            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 4px;
+            font-weight: 500;
+        }
+
+        .stat-trend.up { color: var(--success); }
+        .stat-trend.down { color: var(--danger); }
+        .stat-trend .trend-note { color: var(--muted); font-weight: 400; }
+
+        /* ============ 图表区域（纯 CSS 柱状图） ============ */
+        .chart-bars {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            height: 220px;
+            padding: 8px 4px 0;
+        }
+
+        .chart-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            height: 100%;
+            justify-content: flex-end;
+        }
+
+        .chart-bar {
+            width: 100%;
+            max-width: 42px;
+            border-radius: 6px 6px 2px 2px;
+            background: linear-gradient(180deg, #818cf8 0%, #6366f1 100%);
+            transition: filter 0.2s, transform 0.2s;
+            position: relative;
+        }
+
+        .chart-bar:hover { filter: brightness(1.15); transform: scaleY(1.02); transform-origin: bottom; }
+
+        .chart-bar::after {
+            content: attr(data-value);
+            position: absolute;
+            top: -22px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text);
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+
+        .chart-bar:hover::after { opacity: 1; }
+
+        .chart-x {
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        /* ============ 排行榜 ============ */
+        .rank-list { padding: 4px 0; }
+
+        .rank-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 0;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .rank-item:last-child { border-bottom: none; }
+
+        .rank-no {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            background: #f1f5f9;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .rank-item:nth-child(1) .rank-no { background: #fef3c7; color: #b45309; }
+        .rank-item:nth-child(2) .rank-no { background: #f1f5f9; color: #475569; }
+        .rank-item:nth-child(3) .rank-no { background: #ffedd5; color: #c2410c; }
+
+        .rank-name { flex: 1; color: var(--text); }
+
+        .rank-value {
+            font-weight: 700;
+            color: var(--primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ============ 表格 ============ */
+        .table-container { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 13px 16px;
+            text-align: left;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        th {
+            font-weight: 600;
+            color: var(--muted);
+            font-size: 12px;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            background: #f8fafc;
+        }
+
+        tbody tr { transition: background 0.15s; }
+        tbody tr:hover { background: #f8fafc; }
+        tbody tr:last-child td { border-bottom: none; }
+
+        td .cell-title { color: var(--ink); font-weight: 600; }
+
+        .checkbox {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            accent-color: var(--primary);
+        }
+
+        /* ============ 标签 ============ */
+        .tag {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-right: 6px;
+            margin-bottom: 6px;
+        }
+
+        .tag-primary { background: var(--primary-soft); color: var(--primary); }
+        .tag-success { background: var(--success-soft); color: var(--success); }
+        .tag-warning { background: var(--warning-soft); color: var(--warning); }
+        .tag-danger  { background: var(--danger-soft);  color: var(--danger); }
+        .tag-default { background: #f1f5f9; color: var(--text); }
+
+        /* ============ 状态徽章 ============ */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .badge.published { background: var(--success-soft); color: var(--success); }
+        .badge.pending   { background: var(--warning-soft); color: var(--warning); }
+        .badge.rejected  { background: var(--danger-soft);  color: var(--danger); }
+
+        .badge::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        /* ============ 操作链接 ============ */
+        .action-link {
+            color: var(--primary);
+            text-decoration: none;
+            margin: 0 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .action-link:first-child { margin-left: 0; }
+        .action-link:hover { text-decoration: underline; }
+        .action-link.danger { color: var(--danger); }
+
+        /* ============ 搜索栏 ============ */
+        .search-bar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .search-input {
+            flex: 1;
+            min-width: 200px;
+            padding: 9px 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--text);
+            background: #fff;
+            transition: all 0.2s;
+        }
+
+        .search-input::placeholder { color: var(--muted); }
+
+        .search-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        select {
+            padding: 9px 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--text);
+            background: #fff;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        /* ============ 分页 ============ */
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            margin-top: 20px;
+        }
+
+        .page-btn {
+            min-width: 32px;
+            height: 32px;
+            padding: 0 8px;
+            border: 1px solid var(--line);
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 13px;
+            color: var(--text);
+            font-family: inherit;
+        }
+
+        .page-btn:hover:not(:disabled):not(.active) {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        .page-btn:disabled {
+            cursor: not-allowed;
+            opacity: 0.4;
+        }
+
+        .page-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+            font-weight: 600;
+        }
+
+        /* ============ 表单 ============ */
+        .form-group { margin-bottom: 22px; }
+
+        .form-label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 13px;
+            color: var(--ink);
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 9px 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--text);
+            transition: all 0.2s;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        textarea.form-input {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        .form-hint {
+            font-size: 12px;
+            color: var(--muted);
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 400;
+        }
+
+        .radio-group, .checkbox-group {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .radio-item, .checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .radio-item input, .checkbox-item input { accent-color: var(--primary); }
+
+        /* ============ 主题预览颜色块 ============ */
+        .theme-preview {
+            display: flex;
+            gap: 3px;
+        }
+
+        .color-block {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+        }
+
+        /* ============ 活动列表 ============ */
+        .activity-list { list-style: none; }
+
+        .activity-item {
+            padding: 13px 0;
+            border-bottom: 1px solid #f1f5f9;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .activity-item:last-child { border-bottom: none; }
+
+        .activity-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--primary-soft);
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 15px;
+        }
+
+        .activity-icon.green { background: var(--success-soft); color: var(--success); }
+        .activity-icon.orange { background: var(--warning-soft); color: var(--warning); }
+        .activity-icon.purple { background: #f5f3ff; color: #7c3aed; }
+
+        .activity-content { flex: 1; }
+
+        .activity-text { color: var(--text); margin-bottom: 2px; }
+        .activity-text strong { color: var(--ink); }
+
+        .activity-time { font-size: 12px; color: var(--muted); }
+
+        /* ============ 页面切换 ============ */
+        .page { display: none; }
+        .page.active { display: block; }
+
+        /* ============ 进度条 ============ */
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #eef2f7;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #6366f1 0%, #a855f7 100%);
+            transition: width 0.3s;
+        }
+
+        /* ============ 详情页 ============ */
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 28px;
+        }
+
+        .theme-preview-large {
+            background: #f8fafc;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 24px;
+            text-align: center;
+            height: fit-content;
+        }
+
+        .theme-cover {
+            width: 200px;
+            height: 200px;
+            border-radius: 16px;
+            margin: 0 auto 16px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
+        }
+
+        .theme-colors-large {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .color-block-large {
+            height: 44px;
+            border-radius: 8px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+        }
+
+        .info-section { margin-bottom: 22px; }
+
+        .info-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: var(--ink);
+        }
+
+        .info-row {
+            display: flex;
+            padding: 9px 0;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .info-row:last-child { border-bottom: none; }
+
+        .info-label {
+            width: 120px;
+            color: var(--muted);
+            flex-shrink: 0;
+        }
+
+        .info-value { flex: 1; color: var(--text); }
+
+        /* ============ 代码块 ============ */
+        .code-block {
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 18px 20px;
+            border-radius: 10px;
+            font-family: 'Monaco', 'Menlo', 'Consolas', monospace;
+            font-size: 13px;
+            line-height: 1.7;
+            overflow-x: auto;
+            max-height: 400px;
+            white-space: pre;
+        }
+
+        /* ============ 审核表单 ============ */
+        .review-form {
+            background: #f8fafc;
+            border: 1px solid var(--line);
+            padding: 24px;
+            border-radius: var(--radius);
+            margin-top: 24px;
+        }
+
+        .review-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 4px;
+        }
+
+        /* ============ 占位空状态 ============ */
+        .empty-state {
+            text-align: center;
+            padding: 72px 24px;
+            color: var(--muted);
+        }
+
+        .empty-state .empty-icon {
+            width: 64px;
+            height: 64px;
+            border-radius: 18px;
+            background: var(--primary-soft);
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 16px;
+        }
+
+        .empty-state .empty-icon svg { width: 30px; height: 30px; }
+
+        .empty-state .empty-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+
+        /* ============ 响应式 ============ */
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-240px); }
+            .logo { width: auto; border-right: none; }
+            .content { margin-left: 0; width: 100%; }
+            .stats-grid { grid-template-columns: 1fr; }
+            .detail-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <!-- 顶部导航栏 -->
+    <div class="header">
+        <div class="header-left">
+            <div class="logo">
+                <div class="logo-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                </div>
+                <span>NoraMusic</span>
+                <span class="logo-sub">管理后台</span>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="user-info">
+                <div class="avatar">A</div>
+                <span>admin</span>
+                <span class="caret">▼</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主布局 -->
+    <div class="main-layout">
+        <!-- 侧边栏 -->
+        <div class="sidebar">
+            <div class="menu-section">总览</div>
+            <a href="#" class="menu-item active" onclick="return showPage('dashboard', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
+                <span>仪表板</span>
+            </a>
+            <div class="menu-section">内容</div>
+            <a href="#" class="menu-item" onclick="return showPage('themes', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6C22 6.2 17.5 2 12 2z"/></svg></span>
+                <span>主题管理</span>
+            </a>
+            <a href="#" class="menu-item" onclick="return showPage('users', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                <span>用户管理</span>
+            </a>
+            <a href="#" class="menu-item" onclick="return showPage('backups', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
+                <span>备份管理</span>
+            </a>
+            <a href="#" class="menu-item" onclick="return showPage('rooms', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg></span>
+                <span>房间管理</span>
+            </a>
+            <div class="menu-section">系统</div>
+            <a href="#" class="menu-item" onclick="return showPage('updates', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
+                <span>更新管理</span>
+            </a>
+            <a href="#" class="menu-item" onclick="return showPage('settings', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+                <span>系统设置</span>
+            </a>
+            <a href="#" class="menu-item" onclick="return showPage('logs', this)">
+                <span class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg></span>
+                <span>日志监控</span>
+            </a>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="content">
+            <!-- 仪表板页面 -->
+            <div id="dashboard" class="page active">
+                <div class="page-header">
+                    <h1 class="page-title">仪表板</h1>
+                    <div class="page-actions">
+                        <button class="btn btn-default">刷新</button>
+                        <button class="btn btn-primary">导出报告</button>
+                    </div>
+                </div>
+
+                <!-- 统计卡片 -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon primary">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-label">总用户数</div>
+                            <div class="stat-value">1,234</div>
+                            <div class="stat-trend up">↑ 12% <span class="trend-note">较上周</span></div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon success">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-label">在线用户</div>
+                            <div class="stat-value">56</div>
+                            <div class="stat-trend down">↓ 8% <span class="trend-note">较上周</span></div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon warning">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6C22 6.2 17.5 2 12 2z"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-label">主题总数</div>
+                            <div class="stat-value">89</div>
+                            <div class="stat-trend up">↑ 23% <span class="trend-note">较上周</span></div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon danger">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                        </div>
+                        <div class="stat-body">
+                            <div class="stat-label">待审核</div>
+                            <div class="stat-value">3</div>
+                            <div class="stat-trend up">↑ 1 <span class="trend-note">个新增</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 图表区域 -->
+                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 24px;">
+                    <div class="card" style="margin-bottom: 0;">
+                        <h3 class="card-title">主题下载趋势（7天）</h3>
+                        <div class="chart-bars">
+                            <div class="chart-col"><div class="chart-bar" style="height: 42%;" data-value="342"></div><span class="chart-x">09-24</span></div>
+                            <div class="chart-col"><div class="chart-bar" style="height: 58%;" data-value="486"></div><span class="chart-x">09-25</span></div>
+                            <div class="chart-col"><div class="chart-bar" style="height: 50%;" data-value="419"></div><span class="chart-x">09-26</span></div>
+                            <div class="chart-col"><div class="chart-bar" style="height: 72%;" data-value="635"></div><span class="chart-x">09-27</span></div>
+                            <div class="chart-col"><div class="chart-bar" style="height: 64%;" data-value="558"></div><span class="chart-x">09-28</span></div>
+                            <div class="chart-col"><div class="chart-bar" style="height: 86%;" data-value="782"></div><span class="chart-x">09-29</span></div>
+                            <div class="chart-col"><div class="chart-bar" style="height: 100%;" data-value="921"></div><span class="chart-x">09-30</span></div>
+                        </div>
+                    </div>
+                    <div class="card" style="margin-bottom: 0;">
+                        <h3 class="card-title">热门主题排行</h3>
+                        <div class="rank-list">
+                            <div class="rank-item"><span class="rank-no">1</span><span class="rank-name">Neon Pulse</span><span class="rank-value">1,523</span></div>
+                            <div class="rank-item"><span class="rank-no">2</span><span class="rank-name">Dark Mode</span><span class="rank-value">987</span></div>
+                            <div class="rank-item"><span class="rank-no">3</span><span class="rank-name">Minimalist</span><span class="rank-value">756</span></div>
+                            <div class="rank-item"><span class="rank-no">4</span><span class="rank-name">Colorful</span><span class="rank-value">634</span></div>
+                            <div class="rank-item"><span class="rank-no">5</span><span class="rank-name">Retro Wave</span><span class="rank-value">521</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 最近活动 -->
+                <div class="card">
+                    <h3 class="card-title">最近活动</h3>
+                    <ul class="activity-list">
+                        <li class="activity-item">
+                            <div class="activity-icon">📤</div>
+                            <div class="activity-content">
+                                <div class="activity-text">用户 <strong>zhangsan</strong> 上传了主题 <strong>"Aurora"</strong></div>
+                                <div class="activity-time">2分钟前</div>
+                            </div>
+                        </li>
+                        <li class="activity-item">
+                            <div class="activity-icon green">📥</div>
+                            <div class="activity-content">
+                                <div class="activity-text">用户 <strong>lisi</strong> 下载了主题 <strong>"Neon Pulse"</strong></div>
+                                <div class="activity-time">5分钟前</div>
+                            </div>
+                        </li>
+                        <li class="activity-item">
+                            <div class="activity-icon orange">✅</div>
+                            <div class="activity-content">
+                                <div class="activity-text">管理员审核通过主题 <strong>"Minimalist"</strong></div>
+                                <div class="activity-time">10分钟前</div>
+                            </div>
+                        </li>
+                        <li class="activity-item">
+                            <div class="activity-icon purple">👤</div>
+                            <div class="activity-content">
+                                <div class="activity-text">新用户 <strong>wangwu</strong> 注册</div>
+                                <div class="activity-time">15分钟前</div>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- 主题管理页面 -->
+            <div id="themes" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">主题管理</h1>
+                    <div class="page-actions">
+                        <button class="btn btn-primary">+ 上传主题</button>
+                    </div>
+                </div>
+
+                <!-- 搜索和筛选 -->
+                <div class="card">
+                    <div class="search-bar">
+                        <input type="text" class="search-input" placeholder="搜索主题名称、作者...">
+                        <select>
+                            <option>全部标签</option>
+                            <option>赛博朋克</option>
+                            <option>动态</option>
+                            <option>简约</option>
+                            <option>音频可视化</option>
+                        </select>
+                        <select>
+                            <option>全部状态</option>
+                            <option>已发布</option>
+                            <option>待审核</option>
+                            <option>已拒绝</option>
+                        </select>
+                        <button class="btn btn-default">筛选</button>
+                    </div>
+
+                    <!-- 主题列表表格 -->
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th width="50"><input type="checkbox" class="checkbox"></th>
+                                    <th width="110">预览</th>
+                                    <th>名称</th>
+                                    <th>作者</th>
+                                    <th>下载</th>
+                                    <th>评分</th>
+                                    <th>状态</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><input type="checkbox" class="checkbox"></td>
+                                    <td>
+                                        <div class="theme-preview">
+                                            <div class="color-block" style="background: #0A0E27;"></div>
+                                            <div class="color-block" style="background: #FF006E;"></div>
+                                            <div class="color-block" style="background: #00F5FF;"></div>
+                                            <div class="color-block" style="background: #BB00FF;"></div>
+                                        </div>
+                                    </td>
+                                    <td><span class="cell-title">Neon Pulse</span></td>
+                                    <td>admin</td>
+                                    <td>1,523</td>
+                                    <td>⭐ 4.8</td>
+                                    <td><span class="badge published">已发布</span></td>
+                                    <td>
+                                        <a href="#" class="action-link" onclick="return showPage('theme-detail', this)">查看</a>
+                                        <a href="#" class="action-link">编辑</a>
+                                        <a href="#" class="action-link danger">删除</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><input type="checkbox" class="checkbox"></td>
+                                    <td>
+                                        <div class="theme-preview">
+                                            <div class="color-block" style="background: #1a1a1a;"></div>
+                                            <div class="color-block" style="background: #333;"></div>
+                                            <div class="color-block" style="background: #555;"></div>
+                                            <div class="color-block" style="background: #777;"></div>
+                                        </div>
+                                    </td>
+                                    <td><span class="cell-title">Dark Mode</span></td>
+                                    <td>user1</td>
+                                    <td>987</td>
+                                    <td>⭐ 4.6</td>
+                                    <td><span class="badge published">已发布</span></td>
+                                    <td>
+                                        <a href="#" class="action-link">查看</a>
+                                        <a href="#" class="action-link">编辑</a>
+                                        <a href="#" class="action-link danger">删除</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><input type="checkbox" class="checkbox"></td>
+                                    <td>
+                                        <div class="theme-preview">
+                                            <div class="color-block" style="background: #FF6B9D;"></div>
+                                            <div class="color-block" style="background: #C44569;"></div>
+                                            <div class="color-block" style="background: #FFA07A;"></div>
+                                            <div class="color-block" style="background: #FFD700;"></div>
+                                        </div>
+                                    </td>
+                                    <td><span class="cell-title">Aurora</span></td>
+                                    <td>user2</td>
+                                    <td>0</td>
+                                    <td>-</td>
+                                    <td><span class="badge pending">待审核</span></td>
+                                    <td>
+                                        <a href="#" class="action-link" onclick="return showPage('theme-review', this)">审核</a>
+                                        <a href="#" class="action-link danger">拒绝</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><input type="checkbox" class="checkbox"></td>
+                                    <td>
+                                        <div class="theme-preview">
+                                            <div class="color-block" style="background: #f5f5f5;"></div>
+                                            <div class="color-block" style="background: #e0e0e0;"></div>
+                                            <div class="color-block" style="background: #666;"></div>
+                                            <div class="color-block" style="background: #333;"></div>
+                                        </div>
+                                    </td>
+                                    <td><span class="cell-title">Minimalist</span></td>
+                                    <td>user3</td>
+                                    <td>756</td>
+                                    <td>⭐ 4.9</td>
+                                    <td><span class="badge published">已发布</span></td>
+                                    <td>
+                                        <a href="#" class="action-link">查看</a>
+                                        <a href="#" class="action-link">编辑</a>
+                                        <a href="#" class="action-link danger">删除</a>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- 批量操作和分页 -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px;">
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn btn-default">删除选中</button>
+                            <button class="btn btn-default">导出选中</button>
+                        </div>
+                        <div class="pagination" style="margin-top: 0;">
+                            <button class="page-btn" disabled>‹</button>
+                            <button class="page-btn active">1</button>
+                            <button class="page-btn">2</button>
+                            <button class="page-btn">3</button>
+                            <button class="page-btn">4</button>
+                            <button class="page-btn">5</button>
+                            <button class="page-btn">›</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主题详情/审核页面 -->
+            <div id="theme-review" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">
+                        <a href="#" class="back-link" onclick="return showPage('themes', this)">‹ 主题管理</a>
+                        <span class="divider">/</span>主题详情 - Aurora
+                    </h1>
+                </div>
+
+                <div class="card">
+                    <div class="detail-grid">
+                        <!-- 左侧预览 -->
+                        <div class="theme-preview-large">
+                            <div class="theme-cover" style="background: linear-gradient(135deg, #FF6B9D, #C44569);"></div>
+                            <div class="theme-colors-large">
+                                <div class="color-block-large" style="background: #FF6B9D;"></div>
+                                <div class="color-block-large" style="background: #C44569;"></div>
+                                <div class="color-block-large" style="background: #FFA07A;"></div>
+                                <div class="color-block-large" style="background: #FFD700;"></div>
+                            </div>
+                        </div>
+
+                        <!-- 右侧信息 -->
+                        <div>
+                            <div class="info-section">
+                                <h3 class="info-title">基本信息</h3>
+                                <div class="info-row">
+                                    <div class="info-label">名称</div>
+                                    <div class="info-value">Aurora</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">版本</div>
+                                    <div class="info-value">1.0.0</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">作者</div>
+                                    <div class="info-value">user2</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">类型</div>
+                                    <div class="info-value">脚本化主题</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">大小</div>
+                                    <div class="info-value">6.2 KB</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">SHA256</div>
+                                    <div class="info-value" style="font-family: monospace; font-size: 12px;">3a5f8c2d...</div>
+                                </div>
+                            </div>
+
+                            <div class="info-section">
+                                <h3 class="info-title">描述</h3>
+                                <p>极光主题，灵感来自北极光的绚丽色彩，动态渐变效果，适合夜间使用。</p>
+                            </div>
+
+                            <div class="info-section">
+                                <h3 class="info-title">标签</h3>
+                                <div>
+                                    <span class="tag tag-primary">极光</span>
+                                    <span class="tag tag-primary">渐变</span>
+                                    <span class="tag tag-primary">动态</span>
+                                </div>
+                            </div>
+
+                            <div class="info-section">
+                                <h3 class="info-title">统计数据</h3>
+                                <div class="info-row">
+                                    <div class="info-label">下载次数</div>
+                                    <div class="info-value">0</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">评分</div>
+                                    <div class="info-value">暂无评分</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">上传时间</div>
+                                    <div class="info-value">2026-09-30 14:23:15</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 脚本内容 -->
+                    <div style="margin-top: 24px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <h3 class="info-title" style="margin: 0;">脚本内容 (main.lua)</h3>
+                            <button class="btn btn-default">下载源文件</button>
+                        </div>
+                        <div class="code-block">-- ============================================
+-- Aurora Theme
+-- ============================================
+local theme = {
+  colors = {
+    background = 4278190080,  -- 深色背景
+    primary = 4294934173,     -- 粉红色
+    secondary = 4291611753,   -- 橙色
+    accent = 4294961920,      -- 金色
+  },
+
+  animation = {
+    time = 0.0,
+    phase = 0.0,
+  },
+}
+
+function onInit()
+  print("Aurora theme initialized")
+end
+
+function onUpdate(dt)
+  theme.animation.time = theme.animation.time + dt
+  theme.animation.phase = math.sin(theme.animation.time)
+end
+
+return theme</div>
+                    </div>
+
+                    <!-- 审核表单 -->
+                    <div class="review-form">
+                        <h3 class="info-title">审核操作</h3>
+                        <div class="form-group">
+                            <label class="form-label">审核意见</label>
+                            <textarea class="form-input" placeholder="请输入审核意见（选填）..."></textarea>
+                        </div>
+                        <div class="review-actions">
+                            <button class="btn btn-success">✓ 通过审核</button>
+                            <button class="btn btn-danger">✗ 拒绝</button>
+                            <button class="btn btn-default">🗑️ 删除主题</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主题详情页（已发布） -->
+            <div id="theme-detail" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">
+                        <a href="#" class="back-link" onclick="return showPage('themes', this)">‹ 主题管理</a>
+                        <span class="divider">/</span>主题详情 - Neon Pulse
+                    </h1>
+                    <div class="page-actions">
+                        <button class="btn btn-default">编辑</button>
+                        <button class="btn btn-danger">删除</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="detail-grid">
+                        <div class="theme-preview-large">
+                            <div class="theme-cover" style="background: linear-gradient(135deg, #0A0E27, #FF006E);"></div>
+                            <div class="theme-colors-large">
+                                <div class="color-block-large" style="background: #0A0E27;"></div>
+                                <div class="color-block-large" style="background: #FF006E;"></div>
+                                <div class="color-block-large" style="background: #00F5FF;"></div>
+                                <div class="color-block-large" style="background: #BB00FF;"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="info-section">
+                                <h3 class="info-title">基本信息</h3>
+                                <div class="info-row">
+                                    <div class="info-label">名称</div>
+                                    <div class="info-value">Neon Pulse</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">版本</div>
+                                    <div class="info-value">1.0.0</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">作者</div>
+                                    <div class="info-value">NoraMusic Team</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">类型</div>
+                                    <div class="info-value">脚本化主题</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">大小</div>
+                                    <div class="info-value">5.5 KB</div>
+                                </div>
+                            </div>
+
+                            <div class="info-section">
+                                <h3 class="info-title">描述</h3>
+                                <p>赛博朋克风格音乐主题，带有动态音频可视化和霓虹灯效果。支持 32 条频谱、节拍检测和流畅的 60 FPS 动画。</p>
+                            </div>
+
+                            <div class="info-section">
+                                <h3 class="info-title">标签</h3>
+                                <div>
+                                    <span class="tag tag-primary">赛博朋克</span>
+                                    <span class="tag tag-primary">动态</span>
+                                    <span class="tag tag-primary">音频可视化</span>
+                                    <span class="tag tag-primary">霓虹</span>
+                                </div>
+                            </div>
+
+                            <div class="info-section">
+                                <h3 class="info-title">统计数据</h3>
+                                <div class="info-row">
+                                    <div class="info-label">下载次数</div>
+                                    <div class="info-value">1,523</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">评分</div>
+                                    <div class="info-value">⭐ 4.8 (87 人评分)</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">上传时间</div>
+                                    <div class="info-value">2026-09-30 10:00:00</div>
+                                </div>
+                                <div class="info-row">
+                                    <div class="info-label">更新时间</div>
+                                    <div class="info-value">2026-09-30 10:00:00</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 用户管理页面 -->
+            <div id="users" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">用户管理</h1>
+                </div>
+
+                <div class="card">
+                    <div class="search-bar">
+                        <input type="text" class="search-input" placeholder="搜索用户名、邮箱...">
+                        <select>
+                            <option>全部角色</option>
+                            <option>管理员</option>
+                            <option>审核员</option>
+                            <option>普通用户</option>
+                        </select>
+                        <select>
+                            <option>全部状态</option>
+                            <option>活跃</option>
+                            <option>禁用</option>
+                        </select>
+                        <button class="btn btn-default">筛选</button>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>用户名</th>
+                                    <th>邮箱</th>
+                                    <th>角色</th>
+                                    <th>主题数</th>
+                                    <th>注册时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><span class="cell-title">admin</span></td>
+                                    <td>admin@noramusic.app</td>
+                                    <td><span class="tag tag-danger">管理员</span></td>
+                                    <td>5</td>
+                                    <td>2026-01-15</td>
+                                    <td><a href="#" class="action-link">查看</a></td>
+                                </tr>
+                                <tr>
+                                    <td><span class="cell-title">zhangsan</span></td>
+                                    <td>zhang@example.com</td>
+                                    <td><span class="tag tag-default">用户</span></td>
+                                    <td>2</td>
+                                    <td>2026-03-20</td>
+                                    <td><a href="#" class="action-link">查看</a></td>
+                                </tr>
+                                <tr>
+                                    <td><span class="cell-title">lisi</span></td>
+                                    <td>li@example.com</td>
+                                    <td><span class="tag tag-warning">审核员</span></td>
+                                    <td>0</td>
+                                    <td>2026-05-10</td>
+                                    <td><a href="#" class="action-link">查看</a></td>
+                                </tr>
+                                <tr>
+                                    <td><span class="cell-title">wangwu</span></td>
+                                    <td>wang@example.com</td>
+                                    <td><span class="tag tag-default">用户</span></td>
+                                    <td>1</td>
+                                    <td>2026-07-08</td>
+                                    <td><a href="#" class="action-link">查看</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="pagination">
+                        <button class="page-btn" disabled>‹</button>
+                        <button class="page-btn active">1</button>
+                        <button class="page-btn">2</button>
+                        <button class="page-btn">3</button>
+                        <button class="page-btn">›</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 系统设置页面 -->
+            <div id="settings" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">系统设置</h1>
+                    <div class="page-actions">
+                        <button class="btn btn-default">重置</button>
+                        <button class="btn btn-primary">保存设置</button>
+                    </div>
+                </div>
+
+                <!-- 安全设置 -->
+                <div class="card">
+                    <h3 class="card-title">安全设置</h3>
+
+                    <div class="form-group">
+                        <label class="form-label">部署模式</label>
+                        <div class="radio-group">
+                            <label class="radio-item">
+                                <input type="radio" name="mode" checked>
+                                <span>公网模式</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="mode">
+                                <span>局域网模式</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">认证配置</label>
+                        <div class="checkbox-group">
+                            <label class="checkbox-item">
+                                <input type="checkbox" checked>
+                                <span>启用 JWT 认证</span>
+                            </label>
+                            <label class="checkbox-item">
+                                <input type="checkbox" checked>
+                                <span>强制 HTTPS</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <div class="form-group">
+                            <label class="form-label">JWT 过期时间（小时）</label>
+                            <input type="number" class="form-input" value="24">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">刷新令牌过期（天）</label>
+                            <input type="number" class="form-input" value="7">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">速率限制</label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
+                            <div>
+                                <label class="form-hint">登录失败限制（次/小时）</label>
+                                <input type="number" class="form-input" value="30">
+                            </div>
+                            <div>
+                                <label class="form-hint">API 调用限制（次/小时）</label>
+                                <input type="number" class="form-input" value="1000">
+                            </div>
+                            <div>
+                                <label class="form-hint">上传限制（次/天）</label>
+                                <input type="number" class="form-input" value="10">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 主题设置 -->
+                <div class="card">
+                    <h3 class="card-title">主题设置</h3>
+
+                    <div class="form-group">
+                        <div class="checkbox-group">
+                            <label class="checkbox-item">
+                                <input type="checkbox" checked>
+                                <span>启用主题审核机制</span>
+                            </label>
+                            <label class="checkbox-item">
+                                <input type="checkbox">
+                                <span>允许所有用户上传</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <div class="form-group">
+                            <label class="form-label">主题包大小限制（MB）</label>
+                            <input type="number" class="form-input" value="5" placeholder="公网模式">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">局域网模式限制（MB）</label>
+                            <input type="number" class="form-input" value="20">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                        <div class="form-group">
+                            <label class="form-label">默认评分</label>
+                            <input type="number" class="form-input" value="5.0" step="0.1" min="0" max="5">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label">主题自动下架（天无下载）</label>
+                            <input type="number" class="form-input" value="90">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 存储设置 -->
+                <div class="card">
+                    <h3 class="card-title">存储设置</h3>
+
+                    <div class="form-group">
+                        <label class="form-label">主题存储路径</label>
+                        <input type="text" class="form-input" value="/var/noramusic/themes">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">备份存储路径</label>
+                        <input type="text" class="form-input" value="/var/noramusic/backups">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">最大存储容量（GB）</label>
+                        <input type="number" class="form-input" value="100">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">当前使用</label>
+                        <div style="display: flex; align-items: center; gap: 16px;">
+                            <span style="white-space: nowrap; font-variant-numeric: tabular-nums;">15.3 GB (15%)</span>
+                            <div class="progress-bar" style="flex: 1;">
+                                <div class="progress-fill" style="width: 15%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 邮件通知 -->
+                <div class="card">
+                    <h3 class="card-title">邮件通知</h3>
+
+                    <div class="form-group">
+                        <label class="checkbox-item">
+                            <input type="checkbox" checked>
+                            <span>启用邮件通知</span>
+                        </label>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 16px;">
+                        <div class="form-group">
+                            <label class="form-label">SMTP 服务器</label>
+                            <input type="text" class="form-input" value="smtp.gmail.com">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">SMTP 端口</label>
+                            <input type="number" class="form-input" value="587">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">发件人</label>
+                        <input type="email" class="form-input" value="noreply@noramusic.app">
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">通知事件</label>
+                        <div class="checkbox-group">
+                            <label class="checkbox-item">
+                                <input type="checkbox" checked>
+                                <span>主题上传成功</span>
+                            </label>
+                            <label class="checkbox-item">
+                                <input type="checkbox" checked>
+                                <span>审核结果</span>
+                            </label>
+                            <label class="checkbox-item">
+                                <input type="checkbox" checked>
+                                <span>系统公告</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="text-align: right; margin-top: 4px; display: flex; gap: 10px; justify-content: flex-end;">
+                    <button class="btn btn-default">重置</button>
+                    <button class="btn btn-primary">保存设置</button>
+                </div>
+            </div>
+
+            <!-- 其他占位页面 -->
+            <div id="backups" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">备份管理</h1>
+                </div>
+                <div class="card">
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                        </div>
+                        <div class="empty-title">备份管理</div>
+                        <div>该功能开发中，敬请期待</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="rooms" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">房间管理</h1>
+                </div>
+                <div class="card">
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
+                        </div>
+                        <div class="empty-title">房间管理</div>
+                        <div>该功能开发中，敬请期待</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="updates" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">更新管理</h1>
+                </div>
+                <div class="card">
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                        </div>
+                        <div class="empty-title">更新管理</div>
+                        <div>该功能开发中，敬请期待</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="logs" class="page">
+                <div class="page-header">
+                    <h1 class="page-title">日志监控</h1>
+                </div>
+                <div class="card">
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/></svg>
+                        </div>
+                        <div class="empty-title">日志监控</div>
+                        <div>该功能开发中，敬请期待</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 页面 ID 对应的侧边栏菜单项（详情页归到所属菜单）
+        var pageMenuMap = {
+            'dashboard': 'dashboard',
+            'themes': 'themes',
+            'theme-detail': 'themes',
+            'theme-review': 'themes',
+            'users': 'users',
+            'backups': 'backups',
+            'rooms': 'rooms',
+            'updates': 'updates',
+            'settings': 'settings',
+            'logs': 'logs'
+        };
+
+        function showPage(pageId) {
+            // 隐藏所有页面
+            document.querySelectorAll('.page').forEach(function (page) {
+                page.classList.remove('active');
+            });
+
+            // 显示目标页面
+            document.getElementById(pageId).classList.add('active');
+
+            // 更新菜单激活状态
+            var menuId = pageMenuMap[pageId] || pageId;
+            document.querySelectorAll('.menu-item').forEach(function (item) {
+                item.classList.remove('active');
+            });
+            var activeItem = document.querySelector('.menu-item[onclick*="\'' + menuId + '\'"]');
+            if (activeItem) activeItem.classList.add('active');
+
+            // 滚动到顶部
+            window.scrollTo(0, 0);
+
+            return false;
+        }
+    </script>
+</body>
+</html>

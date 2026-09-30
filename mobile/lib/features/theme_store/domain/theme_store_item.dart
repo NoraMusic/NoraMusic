@@ -20,6 +20,7 @@ class ThemeStoreItem {
     this.tags = const [],
     this.isPackage = false,
     this.packageSize,
+    this.remoteMetadata,
   });
 
   /// 主题唯一标识，与主题包内的 id 一致。
@@ -61,6 +62,7 @@ class ThemeStoreItem {
 
   /// 包大小（如 "4.2MB"），仅压缩包主题有效
   final String? packageSize;
+  final Map<String, dynamic>? remoteMetadata;
 
   ThemeStoreItem copyWith({
     String? id,
@@ -76,22 +78,22 @@ class ThemeStoreItem {
     List<String>? tags,
     bool? isPackage,
     String? packageSize,
-  }) =>
-      ThemeStoreItem(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        description: description ?? this.description,
-        author: author ?? this.author,
-        version: version ?? this.version,
-        previewColors: previewColors ?? this.previewColors,
-        downloadUrl: downloadUrl ?? this.downloadUrl,
-        coverImageUrl: coverImageUrl ?? this.coverImageUrl,
-        downloads: downloads ?? this.downloads,
-        rating: rating ?? this.rating,
-        tags: tags ?? this.tags,
-        isPackage: isPackage ?? this.isPackage,
-        packageSize: packageSize ?? this.packageSize,
-      );
+  }) => ThemeStoreItem(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    author: author ?? this.author,
+    version: version ?? this.version,
+    previewColors: previewColors ?? this.previewColors,
+    downloadUrl: downloadUrl ?? this.downloadUrl,
+    coverImageUrl: coverImageUrl ?? this.coverImageUrl,
+    downloads: downloads ?? this.downloads,
+    rating: rating ?? this.rating,
+    tags: tags ?? this.tags,
+    isPackage: isPackage ?? this.isPackage,
+    packageSize: packageSize ?? this.packageSize,
+    remoteMetadata: remoteMetadata,
+  );
 
   factory ThemeStoreItem.fromJson(Map<String, dynamic> json) {
     return ThemeStoreItem(
@@ -100,7 +102,8 @@ class ThemeStoreItem {
       description: json['description'] as String? ?? '',
       author: json['author'] as String? ?? 'Unknown',
       version: json['version'] as String? ?? '1.0.0',
-      previewColors: (json['previewColors'] as List<dynamic>?)
+      previewColors:
+          (json['previewColors'] as List<dynamic>?)
               ?.map((e) => e as int)
               .toList() ??
           [],
@@ -108,28 +111,29 @@ class ThemeStoreItem {
       coverImageUrl: json['coverImageUrl'] as String?,
       downloads: json['downloads'] as int? ?? 0,
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
-      tags: (json['tags'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
+      tags:
+          (json['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
           [],
       isPackage: json['isPackage'] as bool? ?? false,
       packageSize: json['packageSize'] as String?,
+      remoteMetadata: json['remoteMetadata'] as Map<String, dynamic>?,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'description': description,
-        'author': author,
-        'version': version,
-        'previewColors': previewColors,
-        'downloadUrl': downloadUrl,
-        'coverImageUrl': coverImageUrl,
-        'downloads': downloads,
-        'rating': rating,
-        'tags': tags,
-        'isPackage': isPackage,
-        'packageSize': packageSize,
-      };
+    'id': id,
+    'name': name,
+    'description': description,
+    'author': author,
+    'version': version,
+    'previewColors': previewColors,
+    'downloadUrl': downloadUrl,
+    'coverImageUrl': coverImageUrl,
+    'downloads': downloads,
+    'rating': rating,
+    'tags': tags,
+    'isPackage': isPackage,
+    'packageSize': packageSize,
+    'remoteMetadata': remoteMetadata,
+  };
 }

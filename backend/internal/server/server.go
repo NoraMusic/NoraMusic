@@ -12,7 +12,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +28,7 @@ type Server struct {
 	rooms        *roomHub
 	authMu       sync.Mutex
 	authAttempts map[string]authWindow
+	policyMu     sync.Mutex
 	failures     atomic.Int64
 }
 
@@ -42,15 +42,7 @@ type authWindow struct {
 }
 
 func (s *Server) limitAuth(r *http.Request, action string) error {
-	host := r.RemoteAddr
-	if addr, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		host = addr.Addr().String()
-		if addr.Addr().IsLoopback() {
-			if forwarded, err := netip.ParseAddr(r.Header.Get("X-Real-IP")); err == nil {
-				host = forwarded.String()
-			}
-		}
-	}
+	host := s.requestSource(r).String()
 	key := action + ":" + host
 	s.authMu.Lock()
 	defer s.authMu.Unlock()
@@ -84,6 +76,11 @@ func (s *Server) Handler() http.Handler {
 	r.Use(requestDeadline)
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", wrap(s.health))
+		r.Get("/capabilities", wrap(s.capabilities))
+		r.Get("/themes", wrap(s.publicThemes))
+		r.Get("/themes/{id}", wrap(s.publicTheme))
+		r.Get("/themes/{id}/versions/{version}/download", wrap(s.themeDownload))
+		r.Post("/themes/validate-installed", wrap(s.validateInstalled))
 		r.Post("/auth/register", wrap(s.register))
 		r.Post("/auth/login", wrap(s.login))
 		r.Post("/auth/refresh", wrap(s.refresh))
@@ -114,6 +111,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/diagnostics", wrap(s.diagnostics))
 		})
 	})
+	s.RegisterAdminRoutes(r)
+	r.Get("/admin", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin/", http.StatusFound) })
+	r.Handle("/admin/*", s.adminStatic())
 	r.Get("/", wrap(s.siteIndex))
 	r.Get("/download/apk", wrap(s.downloadAPK))
 	r.Get("/share/{id}", wrap(s.sharePage))
@@ -175,7 +175,7 @@ func requestDeadline(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet {
 			duration = 15 * time.Second
 		}
-		if strings.Contains(r.URL.Path, "/backup") || strings.Contains(r.URL.Path, "/updates/assets/") || strings.Contains(r.URL.Path, "/download/") {
+		if strings.Contains(r.URL.Path, "/themes/") || strings.Contains(r.URL.Path, "/backup") || strings.Contains(r.URL.Path, "/updates/assets/") || strings.Contains(r.URL.Path, "/download/") {
 			duration = 120 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), duration)

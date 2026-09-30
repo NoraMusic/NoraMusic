@@ -1,0 +1,14 @@
+{
+  "backend": "adb-screencap",
+  "displayId": "",
+  "displays": [
+    {
+      "id": "0",
+      "hwcDisplay": "0"
+    }
+  ],
+  "model": "TFY-AN00",
+  "release": "12",
+  "serial": "<redacted-device-serial>",
+  "size": "Physical size: 1080x2388"
+}

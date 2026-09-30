@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
@@ -21,14 +24,41 @@ class ThemeStorePage extends ConsumerStatefulWidget {
   ConsumerState<ThemeStorePage> createState() => _ThemeStorePageState();
 }
 
-class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
+class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
+    with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   String _searchQuery = '';
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refreshThemes();
+    });
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && _searchQuery.isEmpty) _refreshThemes();
+    });
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshThemes();
+    }
+  }
+
+  void _refreshThemes() {
+    unawaited(ref.read(themeStoreControllerProvider.notifier).refresh());
   }
 
   @override
@@ -40,11 +70,26 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
     return SubPageScaffold(
       key: const ValueKey('route-themeStore'),
       title: '主题商店',
+      trailing: IconButton(
+        key: const ValueKey('theme-store-refresh'),
+        tooltip: '刷新主题',
+        onPressed: _refreshThemes,
+        icon: const Icon(Icons.refresh),
+      ),
       child: Material(
         type: MaterialType.transparency,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            NoticeBar(
+              kind: NoticeBarKind.info,
+              text: '主题由当前连接的后端提供，上传和发布请前往管理控制台。',
+              trailing: TextButton(
+                onPressed: () => context.push('/account/server'),
+                child: const Text('后端设置'),
+              ),
+            ),
+            const SizedBox(height: 16),
             // 搜索框
             TextField(
               controller: _searchController,
@@ -57,9 +102,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
-                          ref
-                              .read(themeStoreControllerProvider.notifier)
-                              .refresh();
+                          _refreshThemes();
                         },
                       )
                     : null,
@@ -67,7 +110,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
               onChanged: (value) {
                 setState(() => _searchQuery = value);
                 if (value.isEmpty) {
-                  ref.read(themeStoreControllerProvider.notifier).refresh();
+                  _refreshThemes();
                 }
               },
               onSubmitted: (value) {
@@ -85,8 +128,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
                 kind: NoticeBarKind.warn,
                 text: storeState.error!,
                 trailing: TextButton(
-                  onPressed: () =>
-                      ref.read(themeStoreControllerProvider.notifier).refresh(),
+                  onPressed: _refreshThemes,
                   child: const Text('重试'),
                 ),
               ),
@@ -101,19 +143,17 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
                   child: const CircularProgressIndicator(),
                 ),
               )
+            else if (storeState.error != null)
+              const SizedBox.shrink()
             else if (storeState.themes.isEmpty)
-              _EmptyState(
-                searchQuery: _searchQuery,
-                onRetry: () =>
-                    ref.read(themeStoreControllerProvider.notifier).refresh(),
-              )
+              _EmptyState(searchQuery: _searchQuery, onRetry: _refreshThemes)
             else
               // 主题列表
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SectionTitle(
-                    '精选主题',
+                    '服务器主题',
                     trailing: Text(
                       '${storeState.themes.length} 套',
                       style: t.typo.numeric.copyWith(color: c.textTertiary),
@@ -121,10 +161,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
                   ),
                   const SizedBox(height: 10),
                   for (final theme in storeState.themes)
-                    _ThemeStoreCard(
-                      theme: theme,
-                      key: ValueKey(theme.id),
-                    ),
+                    _ThemeStoreCard(theme: theme, key: ValueKey(theme.id)),
                 ],
               ),
           ],
@@ -169,11 +206,13 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
           duration: NoraAnimations.standard,
           curve: NoraAnimations.easeOut,
           transform: Matrix4.identity()
-            ..translateByVector3(Vector3(
-              _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
-              0.0,
-              0.0,
-            )),
+            ..translateByVector3(
+              Vector3(
+                _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
+                0.0,
+                0.0,
+              ),
+            ),
           child: PanelCard(
             padding: EdgeInsets.all(t.space.lg),
             child: Column(
@@ -207,63 +246,31 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
                           SizedBox(height: t.space.xs),
                           Text(
                             widget.theme.description,
-                            style: t.typo.caption.copyWith(color: c.textSecondary),
+                            style: t.typo.caption.copyWith(
+                              color: c.textSecondary,
+                            ),
                           ),
                           SizedBox(height: t.space.xs),
-                          Row(
+                          Wrap(
+                            spacing: t.space.md,
+                            runSpacing: t.space.xs,
                             children: [
-                              Icon(Icons.person_outline, size: 12, color: c.textTertiary),
-                              SizedBox(width: t.space.xs),
-                              Text(
-                                widget.theme.author,
-                                style: t.typo.label.copyWith(color: c.textTertiary),
-                              ),
-                              SizedBox(width: t.space.md),
-                              Icon(Icons.download_outlined, size: 12, color: c.textTertiary),
-                              SizedBox(width: t.space.xs),
-                              Text(
-                                '${widget.theme.downloads}',
-                                style: t.typo.label.copyWith(color: c.textTertiary),
-                              ),
-                              if (widget.theme.rating > 0) ...[
-                                SizedBox(width: t.space.md),
-                                Icon(Icons.star, size: 12, color: c.warning),
-                                SizedBox(width: t.space.xs),
-                                Text(
-                                  widget.theme.rating.toStringAsFixed(1),
-                                  style: t.typo.label.copyWith(color: c.textTertiary),
+                              if (widget.theme.author.trim().isNotEmpty)
+                                _ThemeMeta(
+                                  icon: Icons.person_outline,
+                                  label: widget.theme.author,
                                 ),
-                              ],
-                              if (widget.theme.isPackage) ...[
-                                SizedBox(width: t.space.md),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.accent.withAlpha(51),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    'Pro',
-                                    style: t.typo.label.copyWith(
-                                      color: c.accent,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 10,
-                                    ),
-                                  ),
+                              if (widget.theme.packageSize != null)
+                                _ThemeMeta(
+                                  icon: Icons.archive_outlined,
+                                  label: widget.theme.packageSize!,
                                 ),
-                              ],
-                              if (widget.theme.packageSize != null) ...[
-                                SizedBox(width: t.space.md),
-                                Icon(Icons.archive, size: 12, color: c.textTertiary),
-                                SizedBox(width: t.space.xs),
-                                Text(
-                                  widget.theme.packageSize!,
-                                  style: t.typo.label.copyWith(color: c.textTertiary),
+                              if (widget.theme.rating > 0)
+                                _ThemeMeta(
+                                  icon: Icons.star,
+                                  label: widget.theme.rating.toStringAsFixed(1),
+                                  color: c.warning,
                                 ),
-                              ],
                             ],
                           ),
                         ],
@@ -289,7 +296,9 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
                           ),
                           child: Text(
                             tag,
-                            style: t.typo.label.copyWith(color: c.textSecondary),
+                            style: t.typo.label.copyWith(
+                              color: c.textSecondary,
+                            ),
                           ),
                         ),
                     ],
@@ -320,13 +329,15 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
                     else
                       Expanded(
                         child: NoraPrimaryButton(
-                          onPressed: isBusy ? null : () => _downloadAndInstall(),
+                          onPressed: isBusy
+                              ? null
+                              : () => _downloadAndInstall(),
                           icon: isBusy ? null : Icons.download_outlined,
                           label: isDownloading
                               ? '下载中...'
                               : isInstalling
-                                  ? '安装中...'
-                                  : '下载',
+                              ? '安装中...'
+                              : '下载',
                           fullWidth: true,
                         ),
                       ),
@@ -366,9 +377,7 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
       }
     } catch (e) {
       if (mounted) {
-        messenger?.showSnackBar(
-          SnackBar(content: Text('安装失败: $e')),
-        );
+        messenger?.showSnackBar(SnackBar(content: Text('安装失败: $e')));
       }
     }
   }
@@ -377,9 +386,46 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
     await ref.read(themeControllerProvider.notifier).activate(themeId);
     if (mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('已应用主题「${widget.theme.name}」')),
+        SnackBar(
+          content: Text(
+            ref.read(themeControllerProvider).error ??
+                '已应用主题「${widget.theme.name}」',
+          ),
+        ),
       );
     }
+  }
+}
+
+class _ThemeMeta extends StatelessWidget {
+  const _ThemeMeta({required this.icon, required this.label, this.color});
+
+  final IconData icon;
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final foreground = color ?? t.colors.textTertiary;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 220),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: foreground),
+          SizedBox(width: t.space.xs),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.typo.label.copyWith(color: foreground),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -422,9 +468,7 @@ class _ThemePreview extends StatelessWidget {
                     ),
                     if (i * 2 + 1 < previewColors.length)
                       Expanded(
-                        child: Container(
-                          color: previewColors[i * 2 + 1],
-                        ),
+                        child: Container(color: previewColors[i * 2 + 1]),
                       ),
                   ],
                 ),
@@ -455,7 +499,9 @@ class _EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              searchQuery.isEmpty ? Icons.storefront_outlined : Icons.search_off,
+              searchQuery.isEmpty
+                  ? Icons.storefront_outlined
+                  : Icons.search_off,
               size: 64,
               color: c.textTertiary,
             ),
@@ -466,7 +512,7 @@ class _EmptyState extends StatelessWidget {
             ),
             SizedBox(height: t.space.sm),
             Text(
-              searchQuery.isEmpty ? '主题商店加载失败或暂无内容' : '试试其他关键词',
+              searchQuery.isEmpty ? '管理员还没有发布主题，请在后端上传并发布。' : '试试其他关键词',
               style: t.typo.caption.copyWith(color: c.textTertiary),
             ),
             if (searchQuery.isEmpty) ...[

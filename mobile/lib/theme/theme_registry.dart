@@ -1,12 +1,7 @@
 import 'dart:convert';
 
 import 'package:noramusic/theme/app_theme.dart';
-import 'package:noramusic/theme/builtin/forest_green_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
-import 'package:noramusic/theme/builtin/ocean_blue_theme.dart';
-import 'package:noramusic/theme/builtin/purple_dream_theme.dart';
-import 'package:noramusic/theme/builtin/sakura_pink_theme.dart';
-import 'package:noramusic/theme/builtin/sunset_orange_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题注册表:内置主题 + 已安装主题的统一视图。
@@ -16,15 +11,8 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 abstract final class ThemeRegistry {
   /// 内置主题。**顺序即主题商店中的展示顺序**,首个为默认主题。
   ///
-  /// 提供多套浅色主题供用户选择，覆盖不同的视觉风格与情绪氛围。
-  static const List<AppTheme> builtin = [
-    NoraLightTheme(),
-    SakuraPinkTheme(),
-    PurpleDreamTheme(),
-    OceanBlueTheme(),
-    ForestGreenTheme(),
-    SunsetOrangeTheme(),
-  ];
+  /// 只保留程序默认外观，用户主题由连接的后端提供。
+  static const List<AppTheme> builtin = [NoraLightTheme()];
 
   /// 默认主题 id。全新安装、主题损坏、卸载当前主题时都回退到这里。
   static String get defaultId => builtin.first.id;
@@ -71,10 +59,7 @@ abstract final class ThemeBundleCodec {
     try {
       decoded = jsonDecode(raw);
     } on FormatException catch (e) {
-      throw NoraThemeBundleException(
-        '主题文件不是合法的 JSON',
-        detail: e.message,
-      );
+      throw NoraThemeBundleException('主题文件不是合法的 JSON', detail: e.message);
     }
 
     if (decoded is! Map) {
@@ -86,7 +71,8 @@ abstract final class ThemeBundleCodec {
     if (schema is! int || !supportedSchemaVersions.contains(schema)) {
       throw NoraThemeBundleException(
         '不支持的主题包版本',
-        detail: 'schemaVersion=${schema ?? '缺失'},'
+        detail:
+            'schemaVersion=${schema ?? '缺失'},'
             '支持 ${supportedSchemaVersions.join('/')}',
       );
     }
@@ -138,8 +124,6 @@ abstract final class ThemeBundleCodec {
   ///
   /// 未来「导出当前主题」与在线商店上传都走这里。
   static String encode(AppTheme theme, {String? description}) =>
-      const JsonEncoder.withIndent('  ').convert({
-        ...theme.tokens.toJson(),
-        'description': ?description,
-      });
+      const JsonEncoder.withIndent('  ')
+          .convert({...theme.tokens.toJson(), 'description': ?description});
 }

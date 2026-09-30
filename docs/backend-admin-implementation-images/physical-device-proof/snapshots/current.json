@@ -1,0 +1,659 @@
+{
+  "capturedAt": "2026-09-30T17:07:59.036Z",
+  "elements": [
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.widget.FrameLayout",
+      "className": "android.widget.FrameLayout",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a1",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "FrameLayout",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.widget.LinearLayout",
+      "className": "android.widget.LinearLayout",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a2",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "LinearLayout",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.widget.FrameLayout",
+      "className": "android.widget.FrameLayout",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a3",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "android:id/content",
+      "role": "FrameLayout",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.widget.FrameLayout",
+      "className": "android.widget.FrameLayout",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a4",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "FrameLayout",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a5",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "",
+      "elementRef": "a6",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a7",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a8",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 540,
+        "y": 1145
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a9",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 99,
+        "right": 1080,
+        "bottom": 1889
+      },
+      "center": {
+        "x": 540,
+        "y": 994
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a10",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 99,
+        "right": 1080,
+        "bottom": 1889
+      },
+      "center": {
+        "x": 540,
+        "y": 994
+      },
+      "checked": false,
+      "class": "android.widget.ScrollView",
+      "className": "android.widget.ScrollView",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a11",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "ScrollView",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 54,
+        "top": 123,
+        "right": 1026,
+        "bottom": 267
+      },
+      "center": {
+        "x": 540,
+        "y": 195
+      },
+      "checked": false,
+      "class": "android.widget.Button",
+      "className": "android.widget.Button",
+      "clickable": true,
+      "contentDescription": "返回&#10;主题商店",
+      "elementRef": "a12",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "Button",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 54,
+        "top": 267,
+        "right": 1026,
+        "bottom": 1512
+      },
+      "center": {
+        "x": 540,
+        "y": 890
+      },
+      "checked": false,
+      "class": "android.widget.EditText",
+      "className": "android.widget.EditText",
+      "clickable": true,
+      "contentDescription": "",
+      "elementRef": "a13",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "EditText",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 660,
+        "top": 323,
+        "right": 987,
+        "bottom": 467
+      },
+      "center": {
+        "x": 824,
+        "y": 395
+      },
+      "checked": false,
+      "class": "android.widget.Button",
+      "className": "android.widget.Button",
+      "clickable": true,
+      "contentDescription": "后端设置",
+      "elementRef": "a14",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "Button",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 108,
+        "top": 1925,
+        "right": 243,
+        "bottom": 2060
+      },
+      "center": {
+        "x": 176,
+        "y": 1993
+      },
+      "checked": false,
+      "class": "android.widget.ImageView",
+      "className": "android.widget.ImageView",
+      "clickable": false,
+      "contentDescription": "暂无播放",
+      "elementRef": "a15",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "ImageView",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 279,
+        "top": 1926,
+        "right": 475,
+        "bottom": 1995
+      },
+      "center": {
+        "x": 377,
+        "y": 1961
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "暂无播放",
+      "elementRef": "a16",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 564,
+        "top": 1932,
+        "right": 684,
+        "bottom": 2052
+      },
+      "center": {
+        "x": 624,
+        "y": 1992
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "",
+      "elementRef": "a17",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 708,
+        "top": 1932,
+        "right": 828,
+        "bottom": 2052
+      },
+      "center": {
+        "x": 768,
+        "y": 1992
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "",
+      "elementRef": "a18",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 279,
+        "top": 2001,
+        "right": 540,
+        "bottom": 2058
+      },
+      "center": {
+        "x": 410,
+        "y": 2030
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "点击任意歌曲开始播放",
+      "elementRef": "a19",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 109,
+        "top": 2151,
+        "right": 233,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 171,
+        "y": 2220
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "发现",
+      "elementRef": "a20",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 307,
+        "top": 2151,
+        "right": 469,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 388,
+        "y": 2220
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "音乐库",
+      "elementRef": "a21",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 543,
+        "top": 2151,
+        "right": 705,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 624,
+        "y": 2220
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "一起听",
+      "elementRef": "a22",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 852,
+        "top": 1932,
+        "right": 972,
+        "bottom": 2052
+      },
+      "center": {
+        "x": 912,
+        "y": 1992
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "",
+      "elementRef": "a23",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 779,
+        "top": 2151,
+        "right": 971,
+        "bottom": 2289
+      },
+      "center": {
+        "x": 875,
+        "y": 2220
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": true,
+      "contentDescription": "我的",
+      "elementRef": "a24",
+      "enabled": true,
+      "focused": false,
+      "focusable": true,
+      "package": "top.mynora.noramusic",
+      "resourceId": "",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    },
+    {
+      "bounds": {
+        "left": 0,
+        "top": 0,
+        "right": 1080,
+        "bottom": 99
+      },
+      "center": {
+        "x": 540,
+        "y": 50
+      },
+      "checked": false,
+      "class": "android.view.View",
+      "className": "android.view.View",
+      "clickable": false,
+      "contentDescription": "",
+      "elementRef": "a25",
+      "enabled": true,
+      "focused": false,
+      "focusable": false,
+      "package": "top.mynora.noramusic",
+      "resourceId": "android:id/statusBarBackground",
+      "role": "View",
+      "selected": false,
+      "text": ""
+    }
+  ],
+  "screen": {
+    "height": 2289,
+    "width": 1080
+  }
+}

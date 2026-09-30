@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,8 @@ import 'scripting/theme_context_factory.dart';
 import 'scripting/lifecycle_hooks.dart';
 import 'scripting/lua_runtime.dart';
 import 'app_theme.dart';
+import 'theme_loader.dart';
+import 'theme_package_manager.dart';
 
 /// 脚本化主题的运行时状态
 class ScriptedThemeState {
@@ -49,6 +52,8 @@ class ScriptedThemeManager {
   ///
   /// [theme] 要激活的主题
   Future<void> activateTheme(AppTheme theme) async {
+    debugPrint('🔄 activateTheme called for: ${theme.id} (source: ${theme.source})');
+
     // 先释放旧主题
     await deactivateCurrentTheme();
 
@@ -59,15 +64,35 @@ class ScriptedThemeManager {
     }
 
     try {
-      // 创建 ThemeContext
-      // TODO: 获取主题包的实际目录
-      // 当前假设主题包已解压到某个位置
-      final themeDirectory = '/path/to/theme/${theme.id}'; // TODO: 从主题包管理器获取
+      // 从主题包管理器获取已安装主题的目录
+      final packageManager = ref.read(themePackageManagerProvider.notifier);
+      debugPrint('📋 Loaded themes in package manager: ${packageManager.state.loadedThemes.keys.toList()}');
+
+      var loadedPackage = packageManager.state.loadedThemes[theme.id];
+
+      // 如果主题未加载，尝试从磁盘加载
+      if (loadedPackage == null) {
+        debugPrint('⚠️ Theme ${theme.id} not loaded yet, attempting to load from disk...');
+        final error = await packageManager.loadInstalledTheme(theme.id);
+        if (error != null) {
+          debugPrint('❌ Failed to load theme ${theme.id}: $error');
+          return;
+        }
+        loadedPackage = packageManager.state.loadedThemes[theme.id];
+        if (loadedPackage == null) {
+          debugPrint('❌ Theme ${theme.id} still not found after load attempt');
+          return;
+        }
+        debugPrint('✅ Successfully loaded theme ${theme.id} from disk');
+      }
+
+      final themeDirectory = loadedPackage.themeDir.path;
+      debugPrint('📁 Theme directory: $themeDirectory');
 
       final context = ThemeContextFactory.create(
         themeDirectory: themeDirectory,
         themeId: theme.id,
-        themeVersion: '1.0.0', // TODO: 从主题包元数据获取版本号
+        themeVersion: loadedPackage.manifest?.version ?? '1.0.0',
         ref: ref,
       );
 
@@ -75,18 +100,21 @@ class ScriptedThemeManager {
       final lifecycle = ThemeLifecycle(context: context);
 
       // 检查主题是否有 Lua 脚本
-      final scriptPath = '$themeDirectory/scripts/main.lua';
+      final scriptPath = '$themeDirectory/main.lua';
       LuaThemeRuntime? luaRuntime;
 
-      // TODO: 检查文件是否存在
-      // if (await File(scriptPath).exists()) {
-      //   luaRuntime = LuaThemeRuntime(
-      //     context: context,
-      //     lifecycle: lifecycle,
-      //   );
-      //   await luaRuntime.init(scriptPath);
-      //   debugPrint('✅ Lua runtime initialized for theme ${theme.id}');
-      // }
+      final scriptFile = File(scriptPath);
+      if (await scriptFile.exists()) {
+        debugPrint('🎯 Found Lua script at $scriptPath');
+        luaRuntime = LuaThemeRuntime(
+          context: context,
+          lifecycle: lifecycle,
+        );
+        await luaRuntime.init(scriptPath);
+        debugPrint('✅ Lua runtime initialized for theme ${theme.id}');
+      } else {
+        debugPrint('ℹ️ No Lua script found for theme ${theme.id}');
+      }
 
       // 保存状态
       _currentState = ScriptedThemeState(

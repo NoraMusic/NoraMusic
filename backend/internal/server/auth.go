@@ -98,7 +98,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &input); err != nil {
 		return err
 	}
-	if !s.Config.RegistrationOn {
+	policy, policyErr := s.securityPolicy()
+	if policyErr != nil {
+		return policyErr
+	}
+	if !s.Config.RegistrationOn || policy.Registration == "closed" {
 		return fail(503, "REGISTRATION_UNAVAILABLE")
 	}
 	if input.InviteCode == "" {
@@ -119,6 +123,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 	hash := passwordHash(input.Password)
 	uid := id("usr_")
 	var session map[string]any
+	if len(input.Password) < 12 || len(input.Password) > 256 {
+		return fail(401, "AUTH_INVALID")
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	err = txDo(ctx, s.DB, func(tx *sql.Tx) error {

@@ -76,6 +76,9 @@ class ThemeRepository {
           id: id,
           source: _sourceOf(map['source']),
           bundle: bundle.map((k, v) => MapEntry(k.toString(), v)),
+          remoteMetadata: map['remoteMetadata'] is Map
+              ? Map<String, dynamic>.from(map['remoteMetadata'] as Map)
+              : null,
         ),
       );
     }
@@ -87,7 +90,12 @@ class ThemeRepository {
       _persistence.write(installedKey, {
         'items': [
           for (final item in items)
-            {'id': item.id, 'source': item.source.name, 'bundle': item.bundle},
+            {
+              'id': item.id,
+              'source': item.source.name,
+              'bundle': item.bundle,
+              'remoteMetadata': item.remoteMetadata,
+            },
         ],
       });
 
@@ -120,11 +128,13 @@ class InstalledThemeRecord {
     required this.id,
     required this.source,
     required this.bundle,
+    this.remoteMetadata,
   });
 
   final String id;
   final AppThemeSource source;
   final Map<String, dynamic> bundle;
+  final Map<String, dynamic>? remoteMetadata;
 
   /// 转成本地可用的 [AppTheme]。bundle 损坏时返回 null。
   AppTheme? toTheme() {

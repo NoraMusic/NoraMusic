@@ -28,6 +28,10 @@ class AudioFileCache {
   final _leases = <String, int>{};
   final _writers = <CachingAudioSource>{};
   final _deleteOnRelease = <String, File>{};
+  // Cache entries are integrity checked once per filesystem fingerprint.
+  // Recent playback can then reuse the verified file without hashing the
+  // entire audio payload on every tap.
+  final _verified = <String, (int, int, int)>{};
   final changes = StreamController<void>.broadcast();
   Future<void> _queue = Future.value();
   String? lastError;
@@ -107,10 +111,10 @@ class AudioFileCache {
       final file = File('${record.parent.path}/${data['file']}');
       if (_deleteOnRelease.containsKey(file.path)) continue;
       try {
-        if (await file.length() != data['length'] ||
-            await audioFileChecksum(file.path)
-                    .timeout(const Duration(seconds: 15)) !=
-                data['checksum']) {
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file ||
+            stat.size != data['length']) {
+          _verified.remove(file.path);
           await record.delete();
           if (_leases.containsKey(file.path)) {
             _deleteOnRelease[file.path] = record;
@@ -119,6 +123,25 @@ class AudioFileCache {
           }
           continue;
         }
+        final fingerprint = (
+          stat.size,
+          stat.modified.microsecondsSinceEpoch,
+          stat.changed.microsecondsSinceEpoch,
+        );
+        if (_verified[file.path] != fingerprint &&
+            await audioFileChecksum(file.path)
+                    .timeout(const Duration(seconds: 15)) !=
+                data['checksum']) {
+          _verified.remove(file.path);
+          await record.delete();
+          if (_leases.containsKey(file.path)) {
+            _deleteOnRelease[file.path] = record;
+          } else if (await file.exists()) {
+            await file.delete();
+          }
+          continue;
+        }
+        _verified[file.path] = fingerprint;
         data['accessed'] = DateTime.now().millisecondsSinceEpoch;
         data['uses'] = (data['uses'] as int) + 1;
         await _writeRecord(record, data);
@@ -240,13 +263,27 @@ class AudioFileCache {
     final data = await _readRecord(File(p.setExtension(file.path, '.json')));
     if (data == null ||
         data['file'] != p.basename(file.path) ||
-        _deleteOnRelease.containsKey(file.path) ||
-        await file.length() != data['length'] ||
+        _deleteOnRelease.containsKey(file.path)) {
+      throw const FileSystemException('本地缓存已失效或未通过完整校验');
+    }
+    final stat = await file.stat();
+    if (stat.type != FileSystemEntityType.file || stat.size != data['length']) {
+      _verified.remove(file.path);
+      throw const FileSystemException('本地缓存已失效或未通过完整校验');
+    }
+    final fingerprint = (
+      stat.size,
+      stat.modified.microsecondsSinceEpoch,
+      stat.changed.microsecondsSinceEpoch,
+    );
+    if (_verified[file.path] != fingerprint &&
         await audioFileChecksum(file.path)
                 .timeout(const Duration(seconds: 15)) !=
             data['checksum']) {
+      _verified.remove(file.path);
       throw const FileSystemException('本地缓存已失效或未通过完整校验');
     }
+    _verified[file.path] = fingerprint;
     _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
     return AudioCacheLease(file, () => release(file.path));
   });

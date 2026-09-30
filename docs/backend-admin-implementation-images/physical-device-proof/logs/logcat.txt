@@ -1,0 +1,1 @@
+10-01 01:07:58.140 32115 32115 D AndroidRuntime: Shutting down VM

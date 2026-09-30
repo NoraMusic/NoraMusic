@@ -1,10 +1,11 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:convert';
+
 import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题包元数据
 class ThemePackageManifest {
@@ -65,11 +66,7 @@ class ThemePackageManifest {
 
 /// 主题作者信息
 class ThemeAuthor {
-  const ThemeAuthor({
-    required this.name,
-    this.email,
-    this.url,
-  });
+  const ThemeAuthor({required this.name, this.email, this.url});
 
   final String name;
   final String? email;
@@ -113,8 +110,8 @@ class ThemeAssets {
       background: json['background'] as String?,
       backgroundLayers: json['backgroundLayers'] != null
           ? (json['backgroundLayers'] as List)
-              .map((e) => BackgroundLayer.fromJson(e as Map<String, dynamic>))
-              .toList()
+                .map((e) => BackgroundLayer.fromJson(e as Map<String, dynamic>))
+                .toList()
           : const [],
       textures: json['textures'] != null
           ? Map<String, String>.from(json['textures'] as Map)
@@ -259,6 +256,8 @@ class ThemePackageLoader {
 
   /// 获取特定主题的目录
   static Future<Directory> getThemeDirectory(String themeId) async {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(themeId))
+      throw const FormatException('Invalid theme ID');
     final themesDir = await getThemesDirectory();
     return Directory(path.join(themesDir.path, themeId));
   }
@@ -270,31 +269,134 @@ class ThemePackageLoader {
   ) async {
     final themeDir = await getThemeDirectory(themeId);
 
-    // 如果目录已存在，先删除
-    if (await themeDir.exists()) {
-      await themeDir.delete(recursive: true);
-    }
-    await themeDir.create(recursive: true);
-
-    // 读取 ZIP 文件
+    if (await packageFile.length() > 128 * 1024 * 1024)
+      throw const FormatException('Theme too large');
     final bytes = await packageFile.readAsBytes();
+    final archive = validateStaticArchive(bytes);
+    if (await themeDir.exists())
+      return themeDir; // Immutable version directory.
+    final parent = themeDir.parent;
+    final staging = await parent.createTemp('.theme-staging-');
+    try {
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final file = File(path.join(staging.path, entry.name));
+        await file.create(recursive: true);
+        await file.writeAsBytes(entry.content as List<int>);
+      }
+      final config = await readThemeConfig(staging);
+      if (config['colors'] is! Map || (config['colors'] as Map).isEmpty)
+        throw const FormatException('Theme colors required');
+      NoraThemeTokens.fromJson(config);
+      await staging.rename(themeDir.path);
+      return themeDir;
+    } catch (_) {
+      if (await staging.exists()) await staging.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  static bool safeRelativePath(String name) =>
+      name.isNotEmpty &&
+      name.length <= 240 &&
+      !name.contains(RegExp(r'[\\:\x00]')) &&
+      !path.isAbsolute(name) &&
+      path.posix.normalize(name) == name &&
+      name != '..' &&
+      !name.startsWith('../');
+
+  static Archive validateStaticArchive(List<int> bytes) {
+    if (bytes.length > 128 * 1024 * 1024)
+      throw const FormatException('Theme too large');
+    final directory = ZipDirectory.read(InputStream(bytes));
+    if (directory.fileHeaders.length > 512)
+      throw const FormatException('Too many theme files');
+    // Inspect compressed and declared expanded sizes before touching content.
+    var expanded = 0;
+    for (final header in directory.fileHeaders) {
+      final mode = (header.externalFileAttributes ?? 0) >> 16;
+      final type = mode & 0xF000;
+      if (type != 0 && type != 0x8000 && type != 0x4000)
+        throw const FormatException('Unsafe theme entry');
+      final file = header.file!;
+      final size = file.uncompressedSize ?? 0;
+      final compressed = file.compressedSize ?? 0;
+      if (size > 32 * 1024 * 1024 ||
+          size > 200 * (compressed < 1 ? 1 : compressed))
+        throw const FormatException('Theme expansion limit');
+      expanded += size;
+      if (expanded > 128 * 1024 * 1024)
+        throw const FormatException('Theme expansion limit');
+    }
     final archive = ZipDecoder().decodeBytes(bytes);
+    final names = <String>{};
+    for (final entry in archive) {
+      final name = entry.name.replaceFirst(RegExp(r'/$'), '');
+      if (!safeRelativePath(name) ||
+          !names.add(name.toLowerCase()) ||
+          entry.isSymbolicLink)
+        throw const FormatException('Unsafe theme path');
+      if (entry.isFile &&
+          !const {
+            '.json',
+            '.png',
+            '.jpg',
+            '.jpeg',
+            '.webp',
+            '.ttf',
+            '.otf',
+          }.contains(path.extension(name).toLowerCase()))
+        throw const FormatException('Unsupported theme file');
+    }
+    Map<String, dynamic> jsonFile(String name, int limit) {
+      final entry = archive.findFile(name);
+      if (entry == null || entry.size > limit)
+        throw const FormatException('Theme metadata missing');
+      return Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(entry.content as List<int>)) as Map,
+      );
+    }
 
-    // 解压所有文件
-    for (final file in archive) {
-      final filename = file.name;
-      final filePath = path.join(themeDir.path, filename);
-
-      if (file.isFile) {
-        final outFile = File(filePath);
-        await outFile.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
-      } else {
-        await Directory(filePath).create(recursive: true);
+    final manifest = jsonFile('manifest.json', 64 * 1024);
+    if (manifest['schemaVersion'] != 2 ||
+        manifest['id'] is! String ||
+        !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$')
+            .hasMatch(manifest['id'] as String))
+      throw const FormatException('Invalid theme manifest');
+    final config = jsonFile('theme.json', 1024 * 1024);
+    void walk(Object? value, String key) {
+      if (value is Map) {
+        for (final entry in value.entries) {
+          final k = entry.key.toString();
+          if (k.toLowerCase().startsWith('script') ||
+              k.toLowerCase().endsWith('script') ||
+              k.toLowerCase().startsWith('lua'))
+            throw const FormatException('Theme scripts disabled');
+          walk(entry.value, k);
+        }
+      } else if (value is List) {
+        for (final item in value) {
+          walk(item, key);
+        }
+      } else if (value is String) {
+        if (value.contains('://') ||
+            value.startsWith('file:') ||
+            value.startsWith('data:'))
+          throw const FormatException('External theme resource');
+        if (const {
+              'path',
+              'background',
+              'backgroundImage',
+              'preview',
+            }.contains(key) &&
+            (!safeRelativePath(value) || archive.findFile(value) == null))
+          throw const FormatException('Missing theme resource');
       }
     }
 
-    return themeDir;
+    walk(config, '');
+    walk(manifest, '');
+    return archive;
   }
 
   /// 从 assets 复制内置主题包
@@ -367,9 +469,7 @@ class ThemePackageLoader {
   }
 
   /// 读取主题清单
-  static Future<ThemePackageManifest?> readManifest(
-    Directory themeDir,
-  ) async {
+  static Future<ThemePackageManifest?> readManifest(Directory themeDir) async {
     final manifestFile = File(path.join(themeDir.path, 'manifest.json'));
     if (!await manifestFile.exists()) {
       return null;
@@ -385,11 +485,16 @@ class ThemePackageLoader {
 
   /// 获取资源文件路径
   static String resolveAssetPath(Directory themeDir, String relativePath) {
+    if (!safeRelativePath(relativePath))
+      throw const FormatException('Unsafe theme resource path');
     return path.join(themeDir.path, relativePath);
   }
 
   /// 检查资源文件是否存在
-  static Future<bool> assetExists(Directory themeDir, String relativePath) async {
+  static Future<bool> assetExists(
+    Directory themeDir,
+    String relativePath,
+  ) async {
     final file = File(resolveAssetPath(themeDir, relativePath));
     return file.exists();
   }

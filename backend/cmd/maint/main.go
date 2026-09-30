@@ -17,7 +17,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fatal("usage: maint generate-update-key|sign-update|init-admin|publish-update|publish-bundle [flags]")
+		fatal("usage: maint generate-update-key|sign-update|init-admin|reset-admin-mfa|publish-update|publish-bundle [flags]")
 	}
 	switch os.Args[1] {
 	case "generate-update-key":
@@ -73,6 +73,13 @@ func main() {
 		}
 		if err := maintenance.InitAdmin(ctx, db, *email, password); err != nil {
 			fatal("initializing administrator: %v", err)
+		}
+	case "reset-admin-mfa":
+		flags := flag.NewFlagSet("reset-admin-mfa", flag.ExitOnError)
+		email := flags.String("email", "", "administrator email")
+		flags.Parse(os.Args[2:])
+		if err := maintenance.ResetAdminMFA(ctx, db, *email); err != nil {
+			fatal("resetting administrator MFA: %v", err)
 		}
 	case "publish-update":
 		flags := flag.NewFlagSet("publish-update", flag.ExitOnError)

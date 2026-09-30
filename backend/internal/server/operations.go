@@ -61,7 +61,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows, err := s.DB.QueryContext(r.Context(), `SELECT m.version,m.abi,m.min_supported_version,m.asset_id,m.release_notes,m.signature,a.size_bytes,a.sha256
 		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id
-		WHERE m.platform='android' AND (m.abi=? OR m.abi='universal')
+		WHERE NOT EXISTS (SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id) AND m.platform='android' AND (m.abi=? OR m.abi='universal')
 		ORDER BY CASE WHEN m.abi=? THEN 0 ELSE 1 END, m.published_at DESC LIMIT 1`, abi, abi)
 	if err != nil {
 		return err
@@ -90,7 +90,7 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var path string
-	err = s.DB.QueryRowContext(r.Context(), `SELECT storage_path FROM update_assets WHERE id=?`, aid).Scan(&path)
+	err = s.DB.QueryRowContext(r.Context(), `SELECT storage_path FROM update_assets WHERE id=? AND EXISTS(SELECT 1 FROM update_manifests m WHERE m.asset_id=update_assets.id AND NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id))`, aid).Scan(&path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fail(404, "NOT_FOUND")
 	}
@@ -143,4 +143,12 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) Cleanup() error { return s.cleanupFiles() }
+func (s *Server) Cleanup() error {
+	if _, err := s.DB.Exec(`DELETE FROM admin_challenges WHERE expires_at<?`, now()); err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(`DELETE FROM admin_web_sessions WHERE expires_at<? OR last_seen<?`, now(), now()-30*time.Minute.Milliseconds()); err != nil {
+		return err
+	}
+	return s.cleanupFiles()
+}

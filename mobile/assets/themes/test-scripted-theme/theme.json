@@ -1,9 +1,0 @@
-{
-  "id": "test-scripted-theme",
-  "name": "测试脚本主题",
-  "version": "1.0.0",
-  "description": "用于测试 Phase 2 脚本系统集成的主题",
-  "author": "NoraMusic Dev Team",
-  "script": "scripts/main.lua",
-  "hasScript": true
-}
