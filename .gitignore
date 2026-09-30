@@ -37,3 +37,18 @@ google-services.json
 .DS_Store
 /android/
 reference-project/
+
+# NoraMusic Backend
+backend/data/*.db
+backend/data/*.db-*
+backend/logs/
+backend/.env
+
+# Theme files
+mobile/assets/themes/*.noratheme
+mobile/temp_themes/
+
+# Admin uploads
+backend/uploads/
+backend/themes/
+backend/backups/

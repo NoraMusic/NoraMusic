@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -120,10 +121,7 @@ class CatalogFeedBody extends ConsumerWidget {
                   crossAxisCount: count,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 12,
-                  mainAxisExtent:
-                      width * 2 / 3 +
-                      18 +
-                      MediaQuery.textScalerOf(context).scale(40),
+                  mainAxisExtent: playlistTileMainAxisExtent(context, width),
                 ),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) => AnimatedGridItem(
@@ -249,6 +247,9 @@ class _ChartCard extends ConsumerWidget {
   const _ChartCard(this.chart);
   final Playlist chart;
 
+  static const _posterSize = 112.0;
+  static const _previewRowHeight = 38.0;
+
   static const _rankColors = [
     Color(0xFFF97316),
     Color(0xFFFB923C),
@@ -287,62 +288,59 @@ class _ChartCard extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 封面高度跟随右侧内容，避免文字放大时溢出
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(width: 112, child: _ChartPoster(chart: chart)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: SizedBox(
-                            height: 112,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (result.isLoading && items.isEmpty)
-                                  const Expanded(
-                                    child: LoadingState(
-                                      height: 96,
-                                      label: '加载榜单歌曲',
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: _posterSize,
+                        height: _posterSize,
+                        child: _ChartPoster(chart: chart),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SizedBox(
+                          height: _previewRowHeight * 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (result.isLoading && items.isEmpty)
+                                const Expanded(
+                                  child: LoadingState(
+                                    height: 96,
+                                    label: '加载榜单歌曲',
+                                  ),
+                                )
+                              else if (items.isEmpty)
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      result.hasError ? '榜单加载失败' : '此榜单暂无歌曲',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: ext.textSecondary,
+                                      ),
                                     ),
-                                  )
-                                else if (items.isEmpty)
+                                  ),
+                                )
+                              else
+                                for (var i = 0; i < items.length && i < 3; i++)
                                   Expanded(
-                                    child: Center(
-                                      child: Text(
-                                        result.hasError ? '榜单加载失败' : '此榜单暂无歌曲',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: ext.textSecondary,
-                                        ),
-                                      ),
+                                    child: _ChartTrackRow(
+                                      track: items[i],
+                                      rank: i + 1,
+                                      rankColor: _rankColors[i],
                                     ),
-                                  )
-                                else
-                                  for (
-                                    var i = 0;
-                                    i < items.length && i < 3;
-                                    i++
-                                  )
-                                    Expanded(
-                                      child: _ChartTrackRow(
-                                        track: items[i],
-                                        rank: i + 1,
-                                        rankColor: _rankColors[i],
-                                      ),
-                                    ),
-                              ],
-                            ),
+                                  ),
+                            ],
                           ),
                         ),
-                        Icon(
-                          Icons.chevron_right,
-                          size: 18,
-                          color: ext.textSecondary,
-                        ),
-                      ],
-                    ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: ext.textSecondary,
+                      ),
+                    ],
                   ),
                   if (staleRetry)
                     Align(
@@ -551,6 +549,7 @@ class _ChartTrackRow extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
+                      height: 1.0,
                       color: ext.textPrimary,
                     ),
                   ),
@@ -558,7 +557,11 @@ class _ChartTrackRow extends ConsumerWidget {
                     track.artists.map((artist) => artist.name).join(', '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.0,
+                      color: ext.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -998,6 +1001,24 @@ class _HeroActionButton extends StatelessWidget {
     final tip = tooltip;
     return tip == null ? button : Tooltip(message: tip, child: button);
   }
+}
+
+/// Returns enough height for a square-ish cover and a two-line playlist title.
+///
+/// The grid uses a fixed extent so adjacent cards align. The old estimate
+/// reserved 40 logical pixels for the title row, while the Nora body style is
+/// 15px at 1.4 line height (42px for two lines), which produced a small
+/// overflow on narrow devices.
+double playlistTileMainAxisExtent(BuildContext context, double width) {
+  final style =
+      Theme.of(context).textTheme.bodyMedium ??
+      const TextStyle(fontSize: 14, height: 1.2);
+  final fontSize = style.fontSize ?? 14;
+  final lineHeight = fontSize * (style.height ?? 1.2);
+  final titleHeight = MediaQuery.textScalerOf(context).scale(lineHeight * 2);
+  final menuHeight = 30.0;
+  final metadataHeight = math.max(titleHeight, menuHeight).ceilToDouble();
+  return width * 2 / 3 + 18 + metadataHeight + 1;
 }
 
 class _PlaylistTile extends ConsumerStatefulWidget {

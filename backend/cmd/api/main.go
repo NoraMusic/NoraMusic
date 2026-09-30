@@ -51,7 +51,7 @@ func main() {
 		}
 	}()
 	srv := &http.Server{
-		Addr: cfg.ListenAddr, Handler: api.Handler(),
+		Addr: cfg.ListenAddr, Handler: api.HandlerWithAdmin(),
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 75 * time.Second,
 	}
 	closed := make(chan error, 1)

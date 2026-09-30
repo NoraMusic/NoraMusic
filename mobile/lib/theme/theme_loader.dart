@@ -1,11 +1,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:noramusic/theme/theme_package.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:path_provider/path_provider.dart';
 
 /// 主题包加载结果
 class LoadedThemePackage {
@@ -99,11 +98,6 @@ class ExtendedThemeLoader {
     Directory themeDir,
     Map<String, FontAsset> fonts,
   ) async {
-    // 创建持久化字体目录
-    final appDir = await getApplicationDocumentsDirectory();
-    final fontsDir = Directory('${appDir.path}/theme_fonts');
-    await fontsDir.create(recursive: true);
-
     for (final entry in fonts.entries) {
       final fontAsset = entry.value;
       final fontPath = ThemePackageLoader.resolveAssetPath(
@@ -116,22 +110,12 @@ class ExtendedThemeLoader {
         try {
           final fontFamily = fontAsset.family ?? entry.key;
 
-          // 复制字体文件到持久化目录
-          final persistentFontFile = File('${fontsDir.path}/$fontFamily.ttf');
-          if (!await persistentFontFile.exists() ||
-              await fontFile.length() != await persistentFontFile.length()) {
-            await fontFile.copy(persistentFontFile.path);
-          }
-
-          // 加载字体
-          final fontBytes = await persistentFontFile.readAsBytes();
+          final fontBytes = await fontFile.readAsBytes();
           final fontLoader = FontLoader(fontFamily);
-          fontLoader.addFont(
-            Future.value(fontBytes.buffer.asByteData()),
-          );
+          fontLoader.addFont(Future.value(fontBytes.buffer.asByteData()));
           await fontLoader.load();
 
-          debugPrint('Loaded custom font: $fontFamily from ${persistentFontFile.path}');
+          debugPrint('Loaded custom font: $fontFamily from ${fontFile.path}');
         } catch (e) {
           debugPrint('Failed to load font ${entry.key}: $e');
         }
@@ -152,11 +136,11 @@ class ExtendedThemeLoader {
     // 如果是本地资源，转换为绝对路径
     if (backgroundImage != null && !backgroundImage.startsWith('http')) {
       if (await ThemePackageLoader.assetExists(themeDir, backgroundImage)) {
-        backgroundImage = 'file://${ThemePackageLoader.resolveAssetPath(
-          themeDir,
-          backgroundImage,
-        )}';
-        debugPrint('Converted backgroundImage to absolute path: $backgroundImage');
+        backgroundImage =
+            'file://${ThemePackageLoader.resolveAssetPath(themeDir, backgroundImage)}';
+        debugPrint(
+          'Converted backgroundImage to absolute path: $backgroundImage',
+        );
       }
     }
 
@@ -165,11 +149,11 @@ class ExtendedThemeLoader {
     if (assets?.background != null) {
       final bgPath = assets!.background!;
       if (await ThemePackageLoader.assetExists(themeDir, bgPath)) {
-        backgroundImage = 'file://${ThemePackageLoader.resolveAssetPath(
-          themeDir,
-          bgPath,
-        )}';
-        debugPrint('Using background from manifest.json assets: $backgroundImage');
+        backgroundImage =
+            'file://${ThemePackageLoader.resolveAssetPath(themeDir, bgPath)}';
+        debugPrint(
+          'Using background from manifest.json assets: $backgroundImage',
+        );
       } else {
         debugPrint('Background file from manifest does not exist: $bgPath');
       }

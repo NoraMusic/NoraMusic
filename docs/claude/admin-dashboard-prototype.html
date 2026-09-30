@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NoraMusic 管理后台 - 仪表板</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    }
+
+    .stat-card {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05));
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      transition: all 0.3s ease;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .sidebar {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .nav-item {
+      transition: all 0.2s ease;
+    }
+
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.15);
+      transform: translateX(4px);
+    }
+
+    .nav-item.active {
+      background: rgba(255, 255, 255, 0.2);
+      border-left: 3px solid #fff;
+    }
+
+    .chart-container {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .activity-item {
+      background: rgba(255, 255, 255, 0.08);
+      border-left: 3px solid transparent;
+      transition: all 0.2s ease;
+    }
+
+    .activity-item:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-left-color: #fff;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge-success { background: rgba(16, 185, 129, 0.3); color: #10b981; }
+    .badge-warning { background: rgba(245, 158, 11, 0.3); color: #f59e0b; }
+    .badge-danger { background: rgba(239, 68, 68, 0.3); color: #ef4444; }
+    .badge-info { background: rgba(59, 130, 246, 0.3); color: #3b82f6; }
+  </style>
+</head>
+<body class="text-white">
+
+  <div class="flex h-screen overflow-hidden">
+
+    <!-- 侧边栏 -->
+    <aside class="sidebar w-64 flex-shrink-0 overflow-y-auto">
+      <div class="p-6">
+        <div class="flex items-center space-x-3 mb-8">
+          <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-400 to-pink-400 flex items-center justify-center">
+            <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/>
+              <path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold">NoraMusic</h2>
+            <p class="text-xs text-gray-300">管理后台</p>
+          </div>
+        </div>
+
+        <nav class="space-y-1">
+          <a href="#" class="nav-item active flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z"/>
+            </svg>
+            仪表板
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/>
+            </svg>
+            用户管理
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4zm1 14a1 1 0 100-2 1 1 0 000 2zm5-1.757l4.9-4.9a2 2 0 000-2.828L13.485 5.1a2 2 0 00-2.828 0L10 5.757v8.486zM16 18H9.071l6-6H16a2 2 0 012 2v2a2 2 0 01-2 2z" clip-rule="evenodd"/>
+            </svg>
+            主题商店
+            <span class="ml-auto badge badge-warning">3</span>
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.973 0 004 15v3H1v-3a3 3 0 013.75-2.906z"/>
+            </svg>
+            一起听房间
+            <span class="ml-auto badge badge-success">2</span>
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"/>
+            </svg>
+            版本更新
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M7 9a2 2 0 012-2h6a2 2 0 012 2v6a2 2 0 01-2 2H9a2 2 0 01-2-2V9z"/>
+              <path d="M5 3a2 2 0 00-2 2v6a2 2 0 002 2V5h8a2 2 0 00-2-2H5z"/>
+            </svg>
+            备份管理
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd"/>
+            </svg>
+            系统设置
+          </a>
+
+          <a href="#" class="nav-item flex items-center px-4 py-3 rounded-lg">
+            <svg class="w-5 h-5 mr-3" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/>
+              <path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm9.707 5.707a1 1 0 00-1.414-1.414L9 12.586l-1.293-1.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+            </svg>
+            活动日志
+          </a>
+        </nav>
+
+        <div class="mt-8 pt-8 border-t border-white/20">
+          <div class="flex items-center space-x-3 px-4">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-400 to-blue-400"></div>
+            <div class="flex-1">
+              <p class="text-sm font-medium">admin</p>
+              <p class="text-xs text-gray-300">超级管理员</p>
+            </div>
+            <button class="text-gray-300 hover:text-white">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M3 3a1 1 0 00-1 1v12a1 1 0 102 0V4a1 1 0 00-1-1zm10.293 9.293a1 1 0 001.414 1.414l3-3a1 1 0 000-1.414l-3-3a1 1 0 10-1.414 1.414L14.586 9H7a1 1 0 100 2h7.586l-1.293 1.293z" clip-rule="evenodd"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 overflow-y-auto p-8">
+
+      <!-- 头部 -->
+      <div class="mb-8">
+        <h1 class="text-3xl font-bold mb-2">仪表板</h1>
+        <p class="text-gray-200">欢迎回来，这是您的系统概览</p>
+      </div>
+
+      <!-- 统计卡片 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+
+        <div class="stat-card rounded-xl p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-12 h-12 rounded-lg bg-blue-500/30 flex items-center justify-center">
+              <svg class="w-6 h-6 text-blue-300" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/>
+              </svg>
+            </div>
+            <span class="badge badge-success">+12.5%</span>
+          </div>
+          <p class="text-gray-300 text-sm mb-1">注册用户</p>
+          <p class="text-3xl font-bold">1,234</p>
+          <p class="text-xs text-gray-400 mt-2">今日新增: 5 人</p>
+        </div>
+
+        <div class="stat-card rounded-xl p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-12 h-12 rounded-lg bg-purple-500/30 flex items-center justify-center">
+              <svg class="w-6 h-6 text-purple-300" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4zm1 14a1 1 0 100-2 1 1 0 000 2zm5-1.757l4.9-4.9a2 2 0 000-2.828L13.485 5.1a2 2 0 00-2.828 0L10 5.757v8.486zM16 18H9.071l6-6H16a2 2 0 012 2v2a2 2 0 01-2 2z" clip-rule="evenodd"/>
+              </svg>
+            </div>
+            <span class="badge badge-warning">3 待审</span>
+          </div>
+          <p class="text-gray-300 text-sm mb-1">主题总数</p>
+          <p class="text-3xl font-bold">89</p>
+          <p class="text-xs text-gray-400 mt-2">已发布: 80 | 已拒绝: 6</p>
+        </div>
+
+        <div class="stat-card rounded-xl p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-12 h-12 rounded-lg bg-green-500/30 flex items-center justify-center">
+              <svg class="w-6 h-6 text-green-300" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.973 0 004 15v3H1v-3a3 3 0 013.75-2.906z"/>
+              </svg>
+            </div>
+            <span class="badge badge-success">2 活跃</span>
+          </div>
+          <p class="text-gray-300 text-sm mb-1">一起听房间</p>
+          <p class="text-3xl font-bold">145</p>
+          <p class="text-xs text-gray-400 mt-2">当前在线: 23 人</p>
+        </div>
+
+        <div class="stat-card rounded-xl p-6">
+          <div class="flex items-start justify-between mb-4">
+            <div class="w-12 h-12 rounded-lg bg-pink-500/30 flex items-center justify-center">
+              <svg class="w-6 h-6 text-pink-300" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M3 12v3c0 1.657 3.134 3 7 3s7-1.343 7-3v-3c0 1.657-3.134 3-7 3s-7-1.343-7-3z"/>
+                <path d="M3 7v3c0 1.657 3.134 3 7 3s7-1.343 7-3V7c0 1.657-3.134 3-7 3S3 8.657 3 7z"/>
+                <path d="M17 5c0 1.657-3.134 3-7 3S3 6.657 3 5s3.134-3 7-3 7 1.343 7 3z"/>
+              </svg>
+            </div>
+            <span class="badge badge-info">68%</span>
+          </div>
+          <p class="text-gray-300 text-sm mb-1">存储使用</p>
+          <p class="text-3xl font-bold">2.1 GB</p>
+          <p class="text-xs text-gray-400 mt-2">主题: 245MB | 备份: 1.2GB</p>
+        </div>
+
+      </div>
+
+      <!-- 图表和活动 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- 用户增长趋势 -->
+        <div class="lg:col-span-2 glass-card rounded-xl p-6">
+          <h3 class="text-lg font-semibold mb-4">用户增长趋势（30天）</h3>
+          <div class="chart-container h-64 flex items-center justify-center">
+            <svg viewBox="0 0 400 160" class="w-full h-full">
+              <polyline
+                fill="none"
+                stroke="rgba(139, 92, 246, 0.8)"
+                stroke-width="3"
+                points="10,140 30,120 50,110 70,100 90,95 110,85 130,80 150,70 170,65 190,60 210,50 230,45 250,40 270,35 290,30 310,25 330,20 350,15 370,10 390,8"
+              />
+              <circle cx="10" cy="140" r="4" fill="#8b5cf6"/>
+              <circle cx="90" cy="95" r="4" fill="#8b5cf6"/>
+              <circle cx="170" cy="65" r="4" fill="#8b5cf6"/>
+              <circle cx="250" cy="40" r="4" fill="#8b5cf6"/>
+              <circle cx="330" cy="20" r="4" fill="#8b5cf6"/>
+              <circle cx="390" cy="8" r="4" fill="#8b5cf6"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 实时活动 -->
+        <div class="glass-card rounded-xl p-6">
+          <h3 class="text-lg font-semibold mb-4">实时活动</h3>
+          <div class="space-y-3">
+
+            <div class="activity-item rounded-lg p-3">
+              <div class="flex items-start space-x-3">
+                <div class="w-8 h-8 rounded-full bg-green-500/30 flex-shrink-0 flex items-center justify-center">
+                  <svg class="w-4 h-4 text-green-300" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/>
+                  </svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium">user_123 登录</p>
+                  <p class="text-xs text-gray-400">2 分钟前</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="activity-item rounded-lg p-3">
+              <div class="flex items-start space-x-3">
+                <div class="w-8 h-8 rounded-full bg-purple-500/30 flex-shrink-0 flex items-center justify-center">
+                  <svg class="w-4 h-4 text-purple-300" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M4 2a2 2 0 00-2 2v11a3 3 0 106 0V4a2 2 0 00-2-2H4z" clip-rule="evenodd"/>
+                  </svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium">新主题上传</p>
+                  <p class="text-xs text-gray-300">暗夜模式 by admin</p>
+                  <p class="text-xs text-gray-400">5 分钟前</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="activity-item rounded-lg p-3">
+              <div class="flex items-start space-x-3">
+                <div class="w-8 h-8 rounded-full bg-blue-500/30 flex-shrink-0 flex items-center justify-center">
+                  <svg class="w-4 h-4 text-blue-300" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0z"/>
+                  </svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium">新房间创建</p>
+                  <p class="text-xs text-gray-300">摇滚之夜 (3/10人)</p>
+                  <p class="text-xs text-gray-400">12 分钟前</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="activity-item rounded-lg p-3">
+              <div class="flex items-start space-x-3">
+                <div class="w-8 h-8 rounded-full bg-yellow-500/30 flex-shrink-0 flex items-center justify-center">
+                  <svg class="w-4 h-4 text-yellow-300" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                  </svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium">系统告警</p>
+                  <p class="text-xs text-gray-300">磁盘使用率 68%</p>
+                  <p class="text-xs text-gray-400">30 分钟前</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="activity-item rounded-lg p-3">
+              <div class="flex items-start space-x-3">
+                <div class="w-8 h-8 rounded-full bg-pink-500/30 flex-shrink-0 flex items-center justify-center">
+                  <svg class="w-4 h-4 text-pink-300" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/>
+                  </svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium">主题下载</p>
+                  <p class="text-xs text-gray-300">霓虹脉冲 x 15次</p>
+                  <p class="text-xs text-gray-400">1 小时前</p>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 热门主题 -->
+      <div class="mt-6 glass-card rounded-xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-semibold">热门主题 Top 10</h3>
+          <a href="#" class="text-sm text-purple-300 hover:text-purple-200">查看全部 →</a>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full">
+            <thead>
+              <tr class="text-left text-sm text-gray-400 border-b border-white/10">
+                <th class="pb-3 font-medium">排名</th>
+                <th class="pb-3 font-medium">主题名称</th>
+                <th class="pb-3 font-medium">作者</th>
+                <th class="pb-3 font-medium">下载量</th>
+                <th class="pb-3 font-medium">评分</th>
+                <th class="pb-3 font-medium">状态</th>
+              </tr>
+            </thead>
+            <tbody class="text-sm">
+              <tr class="border-b border-white/5 hover:bg-white/5">
+                <td class="py-3">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-yellow-500/30 text-yellow-300 font-bold text-xs">1</span>
+                </td>
+                <td class="py-3">
+                  <div class="flex items-center space-x-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-pink-500"></div>
+                    <span class="font-medium">霓虹脉冲</span>
+                  </div>
+                </td>
+                <td class="py-3 text-gray-300">NoraTeam</td>
+                <td class="py-3 text-gray-300">1,234</td>
+                <td class="py-3">
+                  <div class="flex items-center space-x-1">
+                    <svg class="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                    </svg>
+                    <span class="text-gray-300">4.8</span>
+                  </div>
+                </td>
+                <td class="py-3"><span class="badge badge-success">已发布</span></td>
+              </tr>
+
+              <tr class="border-b border-white/5 hover:bg-white/5">
+                <td class="py-3">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gray-500/30 text-gray-300 font-bold text-xs">2</span>
+                </td>
+                <td class="py-3">
+                  <div class="flex items-center space-x-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500"></div>
+                    <span class="font-medium">海洋之心</span>
+                  </div>
+                </td>
+                <td class="py-3 text-gray-300">Designer01</td>
+                <td class="py-3 text-gray-300">892</td>
+                <td class="py-3">
+                  <div class="flex items-center space-x-1">
+                    <svg class="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                    </svg>
+                    <span class="text-gray-300">4.6</span>
+                  </div>
+                </td>
+                <td class="py-3"><span class="badge badge-success">已发布</span></td>
+              </tr>
+
+              <tr class="border-b border-white/5 hover:bg-white/5">
+                <td class="py-3">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gray-500/30 text-gray-300 font-bold text-xs">3</span>
+                </td>
+                <td class="py-3">
+                  <div class="flex items-center space-x-3">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-red-500 to-orange-500"></div>
+                    <span class="font-medium">火焰战士</span>
+                  </div>
+                </td>
+                <td class="py-3 text-gray-300">ThemeKing</td>
+                <td class="py-3 text-gray-300">756</td>
+                <td class="py-3">
+                  <div class="flex items-center space-x-1">
+                    <svg class="w-4 h-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                    </svg>
+                    <span class="text-gray-300">4.5</span>
+                  </div>
+                </td>
+                <td class="py-3"><span class="badge badge-success">已发布</span></td>
+              </tr>
+
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+
+  </div>
+
+</body>
+</html>

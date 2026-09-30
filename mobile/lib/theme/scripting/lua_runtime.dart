@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -73,21 +75,47 @@ class LuaThemeRuntime {
       throw Exception('Lua script not found: $scriptPath');
     }
 
+    debugPrint('📄 Loading script from: $scriptPath');
     final scriptContent = await file.readAsString();
-    final result = _lua!.loadString(scriptContent);
+    debugPrint('📄 Script length: ${scriptContent.length} bytes');
 
-    if (result != ThreadStatus.luaOk) {
-      final error = _lua!.toStr(-1);
-      _lua!.pop(1);
-      throw Exception('Failed to load Lua script: $error');
-    }
+    try {
+      // 使用 load 方法直接调用，提供简短的 chunk 名称
+      final scriptBytes = utf8.encode(scriptContent) as Uint8List;
+      final result = _lua!.load(scriptBytes, 'main.lua', 'bt');
+      debugPrint('📄 load result: $result');
 
-    // 执行脚本
-    final execResult = _lua!.pCall(0, 0, 0);
-    if (execResult != ThreadStatus.luaOk) {
-      final error = _lua!.toStr(-1);
-      _lua!.pop(1);
-      throw Exception('Failed to execute Lua script: $error');
+      if (result != ThreadStatus.luaOk) {
+        // 检查栈是否有错误信息
+        if (_lua!.getTop() > 0) {
+          final error = _lua!.toStr(-1) ?? 'Unknown error';
+          _lua!.pop(1);
+          throw Exception('Failed to load Lua script: $error');
+        } else {
+          throw Exception('Failed to load Lua script: $result');
+        }
+      }
+
+      // 执行脚本
+      debugPrint('📄 Executing script...');
+      final execResult = _lua!.pCall(0, 0, 0);
+      debugPrint('📄 pCall result: $execResult');
+
+      if (execResult != ThreadStatus.luaOk) {
+        if (_lua!.getTop() > 0) {
+          final error = _lua!.toStr(-1) ?? 'Unknown error';
+          _lua!.pop(1);
+          throw Exception('Failed to execute Lua script: $error');
+        } else {
+          throw Exception('Failed to execute Lua script: $execResult');
+        }
+      }
+
+      debugPrint('📄 Script executed successfully');
+    } catch (e, stackTrace) {
+      debugPrint('📄 Exception during script loading: $e');
+      debugPrint('📄 Stack trace: $stackTrace');
+      rethrow;
     }
   }
 

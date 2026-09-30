@@ -1,0 +1,26 @@
+services:
+  noramusic-backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8090:8090"
+    volumes:
+      - ./backend/data:/data
+    environment:
+      LISTEN_ADDR: 0.0.0.0:8090
+      DATABASE_PATH: /data/noramusic.db
+      DATA_DIR: /data
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set the externally accessible server URL}
+      NORA_DEPLOY_MODE: ${NORA_DEPLOY_MODE:-public}
+      ALLOW_LAN_HTTP: ${ALLOW_LAN_HTTP:-false}
+      ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-127.0.0.0/8,::1/128}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+      SERVER_INSTANCE_ID: ${SERVER_INSTANCE_ID:?Set a unique persistent instance ID}
+      REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8090/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

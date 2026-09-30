@@ -57,7 +57,6 @@ flutter:
   assets:
     - assets/together/
     - assets/brand/
-    - assets/themes/
   shaders:
     - shaders/gradient.frag
     - shaders/audio_reactive.frag
