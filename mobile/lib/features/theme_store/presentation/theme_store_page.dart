@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,14 +24,41 @@ class ThemeStorePage extends ConsumerStatefulWidget {
   ConsumerState<ThemeStorePage> createState() => _ThemeStorePageState();
 }
 
-class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
+class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
+    with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   String _searchQuery = '';
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refreshThemes();
+    });
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && _searchQuery.isEmpty) _refreshThemes();
+    });
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshThemes();
+    }
+  }
+
+  void _refreshThemes() {
+    unawaited(ref.read(themeStoreControllerProvider.notifier).refresh());
   }
 
   @override
@@ -41,6 +70,12 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
     return SubPageScaffold(
       key: const ValueKey('route-themeStore'),
       title: '主题商店',
+      trailing: IconButton(
+        key: const ValueKey('theme-store-refresh'),
+        tooltip: '刷新主题',
+        onPressed: _refreshThemes,
+        icon: const Icon(Icons.refresh),
+      ),
       child: Material(
         type: MaterialType.transparency,
         child: Column(
@@ -67,9 +102,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
-                          ref
-                              .read(themeStoreControllerProvider.notifier)
-                              .refresh();
+                          _refreshThemes();
                         },
                       )
                     : null,
@@ -77,7 +110,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
               onChanged: (value) {
                 setState(() => _searchQuery = value);
                 if (value.isEmpty) {
-                  ref.read(themeStoreControllerProvider.notifier).refresh();
+                  _refreshThemes();
                 }
               },
               onSubmitted: (value) {
@@ -95,8 +128,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
                 kind: NoticeBarKind.warn,
                 text: storeState.error!,
                 trailing: TextButton(
-                  onPressed: () =>
-                      ref.read(themeStoreControllerProvider.notifier).refresh(),
+                  onPressed: _refreshThemes,
                   child: const Text('重试'),
                 ),
               ),
@@ -114,11 +146,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage> {
             else if (storeState.error != null)
               const SizedBox.shrink()
             else if (storeState.themes.isEmpty)
-              _EmptyState(
-                searchQuery: _searchQuery,
-                onRetry: () =>
-                    ref.read(themeStoreControllerProvider.notifier).refresh(),
-              )
+              _EmptyState(searchQuery: _searchQuery, onRetry: _refreshThemes)
             else
               // 主题列表
               Column(

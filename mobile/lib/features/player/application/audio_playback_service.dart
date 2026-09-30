@@ -41,6 +41,9 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
     ref.watch(musicCatalogRepositoryProvider),
     preferredQuality: () => ref.read(audioEffectsProvider).settings.quality,
     resolveLocal: ref.watch(localMusicRepositoryProvider).resolve,
+    resolveDownloaded: ref
+        .watch(localMusicRepositoryProvider)
+        .resolveDownloaded,
     coordinator: ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
   );
@@ -103,6 +106,7 @@ final class AudioPlaybackService
     this.catalog, {
     this.preferredQuality,
     this.resolveLocal,
+    this.resolveDownloaded,
     this.coordinator,
     this.allowSwitch,
   });
@@ -111,6 +115,7 @@ final class AudioPlaybackService
   final MusicCatalogRepository catalog;
   final AudioQuality Function()? preferredQuality;
   final Future<Uri> Function(SongKey)? resolveLocal;
+  final Future<Uri?> Function(Track)? resolveDownloaded;
   final SourceSwitchCoordinator? coordinator;
   final bool Function()? allowSwitch;
   CancellationSignal? _pending;
@@ -188,6 +193,24 @@ final class AudioPlaybackService
               (ceiling != null && preferred.index > ceiling.index)
           ? ceiling
           : preferred;
+      if (track.key.sourceCode != SourceCode.local &&
+          resolveDownloaded != null) {
+        final downloaded = await resolveDownloaded!(track)
+            .timeout(const Duration(seconds: 5), onTimeout: () => null);
+        if (cancellation.isCancelled || generation != _generation) return;
+        if (downloaded != null) {
+          await handler.playTrack(
+            track,
+            preferred: quality,
+            localUri: downloaded,
+            cancellation: cancellation,
+            startPlaying: startPlaying,
+            generation: generation,
+          );
+          _publishResource(track, track, generation);
+          return;
+        }
+      }
       final session = _session =
           track.key.sourceCode != SourceCode.local && coordinator != null
           ? coordinator!.session(

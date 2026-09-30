@@ -44,8 +44,10 @@ backend/data/*.db-*
 backend/logs/
 backend/.env
 
-# Theme files
-mobile/assets/themes/*.noratheme
+# Theme packages and static resources are deployment artifacts; never commit them.
+*.noratheme
+mobile/assets/themes/
+docs/theme-packages/
 mobile/temp_themes/
 
 # Admin uploads

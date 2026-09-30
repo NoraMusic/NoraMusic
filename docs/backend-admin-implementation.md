@@ -139,7 +139,7 @@ zip user-theme.noratheme manifest.json theme.json
 
 ### Android 物理机验收
 
-已使用 Android 12 物理机 `TFY-AN00`（ADB 序列号 `A3GMVB1B27001186`，1080×2388）完成局域网链路验收：
+已使用 Android 12 物理机 `TFY-AN00`（ADB 序列号 `<redacted-device-serial>`，1080×2388）完成局域网链路验收：
 
 1. 后端以 `NORA_DEPLOY_MODE=lan`、`ALLOW_LAN_HTTP=true` 绑定 `0.0.0.0:18767`，地址为 `http://10.100.1.112:18767/`。
 2. 管理端上传并发布用户主题“局域网青绿”。
