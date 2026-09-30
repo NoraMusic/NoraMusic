@@ -1,0 +1,10 @@
+{
+  "id": "audio-visualizer-demo",
+  "name": "Audio Visualizer Demo",
+  "author": "NoraMusic",
+  "version": "1.0.0",
+  "description": "Demonstrates three audio visualization styles: bars, circle, and wave",
+  "preview": "preview.jpg",
+  "script": "scripts/main.lua",
+  "minAppVersion": "1.0.0"
+}

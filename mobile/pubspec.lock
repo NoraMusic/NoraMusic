@@ -201,6 +201,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
+  complex:
+    dependency: transitive
+    description:
+      name: complex
+      sha256: "033b3f880e70aaea9679bece95c02ae160f5afcd54cc658c03dbbb76bd63a1ef"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.8.0"
   convert:
     dependency: transitive
     description:
@@ -313,6 +321,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
+  fft:
+    dependency: "direct main"
+    description:
+      name: fft
+      sha256: c9ddf33c55f4fb60ea09168cb2c7d9d116259daa70914662428a2c00185920d2
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.1"
   file:
     dependency: transitive
     description:
@@ -1161,6 +1177,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.12"
+  tuple:
+    dependency: transitive
+    description:
+      name: tuple
+      sha256: a97ce2013f240b2f3807bcbaf218765b6f301c3eff91092bcfa23a039e7dd151
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.2"
   typed_data:
     dependency: transitive
     description:

@@ -3,6 +3,61 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+/// 粒子对象池
+class ParticlePool {
+  ParticlePool({this.maxSize = 1000});
+
+  final int maxSize;
+  final List<Particle> _pool = [];
+
+  /// 获取一个粒子（复用或新建）
+  Particle acquire({
+    required Offset position,
+    required Offset velocity,
+    required double lifetime,
+    required double size,
+    required double opacity,
+  }) {
+    if (_pool.isNotEmpty) {
+      final particle = _pool.removeLast();
+      particle.reset(
+        position: position,
+        velocity: velocity,
+        lifetime: lifetime,
+        size: size,
+        opacity: opacity,
+      );
+      return particle;
+    }
+    return Particle(
+      position: position,
+      velocity: velocity,
+      lifetime: lifetime,
+      size: size,
+      opacity: opacity,
+    );
+  }
+
+  /// 归还粒子到池中
+  void release(Particle particle) {
+    if (_pool.length < maxSize) {
+      _pool.add(particle);
+    }
+  }
+
+  /// 批量归还
+  void releaseAll(List<Particle> particles) {
+    for (final particle in particles) {
+      release(particle);
+    }
+  }
+
+  /// 清空对象池
+  void clear() {
+    _pool.clear();
+  }
+}
+
 /// 粒子配置
 class ParticleConfig {
   const ParticleConfig({
@@ -122,16 +177,16 @@ class Particle {
   Offset velocity;
 
   /// 生命周期（秒）
-  final double lifetime;
+  double lifetime;
 
   /// 当前年龄（秒）
   double age;
 
   /// 大小
-  final double size;
+  double size;
 
   /// 不透明度
-  final double opacity;
+  double opacity;
 
   /// 是否已死亡
   bool get isDead => age >= lifetime;
@@ -145,6 +200,22 @@ class Particle {
     velocity += gravity * dt;
     position += velocity * dt;
   }
+
+  /// 重置粒子状态（用于对象池复用）
+  void reset({
+    required Offset position,
+    required Offset velocity,
+    required double lifetime,
+    required double size,
+    required double opacity,
+  }) {
+    this.position = position;
+    this.velocity = velocity;
+    this.lifetime = lifetime;
+    this.size = size;
+    this.opacity = opacity;
+    age = 0.0;
+  }
 }
 
 /// 粒子系统
@@ -152,11 +223,13 @@ class ParticleSystem {
   ParticleSystem({required this.config})
       : _particles = [],
         _random = Random(),
-        _emitAccumulator = 0.0;
+        _emitAccumulator = 0.0,
+        _pool = ParticlePool();
 
   final ParticleConfig config;
   final List<Particle> _particles;
   final Random _random;
+  final ParticlePool _pool;
   double _emitAccumulator;
 
   /// 发射位置
@@ -164,6 +237,9 @@ class ParticleSystem {
 
   /// 是否正在发射
   bool isEmitting = false;
+
+  /// 纹理（可动态设置）
+  ui.Image? texture;
 
   /// 当前粒子数量
   int get particleCount => _particles.length;
@@ -187,7 +263,26 @@ class ParticleSystem {
 
   /// 清除所有粒子
   void clear() {
+    _pool.releaseAll(_particles);
     _particles.clear();
+  }
+
+  /// 加载纹理
+  Future<void> loadTexture(String path) async {
+    // 由外部提供纹理加载逻辑
+    // ThemeContext 会调用此方法设置纹理
+  }
+
+  /// 设置纹理
+  void setTexture(ui.Image? image) {
+    texture = image;
+  }
+
+  /// 释放资源
+  void dispose() {
+    clear();
+    _pool.clear();
+    texture?.dispose();
   }
 
   /// 更新粒子系统
@@ -207,8 +302,16 @@ class ParticleSystem {
       particle.update(dt, config.gravity);
     }
 
-    // 移除死亡的粒子
-    _particles.removeWhere((p) => p.isDead);
+    // 移除死亡的粒子并归还到对象池
+    final deadParticles = <Particle>[];
+    _particles.removeWhere((p) {
+      if (p.isDead) {
+        deadParticles.add(p);
+        return true;
+      }
+      return false;
+    });
+    _pool.releaseAll(deadParticles);
   }
 
   /// 渲染粒子系统
@@ -216,6 +319,9 @@ class ParticleSystem {
     final paint = Paint()
       ..color = config.color
       ..blendMode = config.blendMode;
+
+    // 优先使用实例纹理，否则使用配置纹理
+    final activeTexture = texture ?? config.texture;
 
     for (final particle in _particles) {
       // 计算淡入淡出效果
@@ -226,12 +332,12 @@ class ParticleSystem {
 
       paint.color = config.color.withOpacity(opacity);
 
-      if (config.texture != null) {
+      if (activeTexture != null) {
         // 绘制纹理
         canvas.save();
         canvas.translate(particle.position.dx, particle.position.dy);
-        canvas.scale(particle.size / config.texture!.width);
-        canvas.drawImage(config.texture!, Offset.zero, paint);
+        canvas.scale(particle.size / activeTexture.width);
+        canvas.drawImage(activeTexture, Offset.zero, paint);
         canvas.restore();
       } else {
         // 绘制圆形
@@ -260,7 +366,8 @@ class ParticleSystem {
       sin(directionRad) * speed,
     );
 
-    return Particle(
+    // 从对象池获取粒子
+    return _pool.acquire(
       position: emitPosition,
       velocity: velocity,
       lifetime: config.lifetime.inMilliseconds / 1000.0,

@@ -2,13 +2,14 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import 'audio_data_provider.dart';
 import 'playback_state_provider.dart';
 import 'system_info_provider.dart';
 import '../rendering/particle_system.dart';
 import '../rendering/shader_effect.dart';
+import '../rendering/audio_visualizer.dart';
 
 /// 主题脚本的运行时上下文
 ///
@@ -66,6 +67,16 @@ abstract class ThemeContext {
   /// [fragmentPath] Fragment Shader 文件路径（相对于主题包）
   /// 返回可配置的 Shader 效果实例
   Future<ShaderEffect> createShader(String fragmentPath);
+
+  /// 创建音频可视化组件
+  ///
+  /// [style] 可视化样式：'bars', 'circle', 'wave'
+  /// [options] 可选配置（颜色、大小等）
+  /// 返回音频可视化 Widget
+  Widget createVisualizer({
+    required String style,
+    Map<String, dynamic>? options,
+  });
 
   // ========== 组件注册（Phase 4）==========
 
@@ -191,12 +202,127 @@ class ThemeContextImpl implements ThemeContext {
     return ParticleSystem(config: config);
   }
 
+  /// 从配置 Map 创建粒子系统（用于 Lua）
+  Future<ParticleSystem> createParticlesFromMap(
+      Map<String, dynamic> options) async {
+    // 解析纹理路径
+    ui.Image? texture;
+    if (options['texture'] is String) {
+      texture = await loadImage(options['texture']);
+    }
+
+    // 解析颜色
+    final color = _parseColor(options['color']) ?? Colors.white;
+
+    // 解析重力
+    final gravityX = (options['gravityX'] as num?)?.toDouble() ?? 0.0;
+    final gravityY = (options['gravityY'] as num?)?.toDouble() ?? 0.0;
+    final gravity = Offset(gravityX, gravityY);
+
+    // 解析生命周期
+    final lifetimeMs = (options['lifetime'] as num?)?.toDouble() ?? 5.0;
+    final lifetime = Duration(milliseconds: (lifetimeMs * 1000).toInt());
+
+    // 解析混合模式
+    final blendModeStr = options['blendMode'] as String?;
+    final blendMode = _parseBlendMode(blendModeStr) ?? BlendMode.srcOver;
+
+    final config = ParticleConfig(
+      texture: texture,
+      count: (options['count'] as int?) ?? 100,
+      lifetime: lifetime,
+      minSize: (options['minSize'] as num?)?.toDouble() ?? 2.0,
+      maxSize: (options['maxSize'] as num?)?.toDouble() ?? 5.0,
+      minSpeed: (options['minSpeed'] as num?)?.toDouble() ?? 10.0,
+      maxSpeed: (options['maxSpeed'] as num?)?.toDouble() ?? 50.0,
+      directionMin: (options['directionMin'] as num?)?.toDouble() ?? 0.0,
+      directionMax: (options['directionMax'] as num?)?.toDouble() ?? 360.0,
+      minOpacity: (options['minOpacity'] as num?)?.toDouble() ?? 0.3,
+      maxOpacity: (options['maxOpacity'] as num?)?.toDouble() ?? 1.0,
+      gravity: gravity,
+      color: color,
+      blendMode: blendMode,
+      emitRate: (options['emitRate'] as num?)?.toDouble() ?? 10.0,
+    );
+
+    return ParticleSystem(config: config);
+  }
+
+  BlendMode? _parseBlendMode(String? mode) {
+    if (mode == null) return null;
+    switch (mode.toLowerCase()) {
+      case 'add':
+      case 'plus':
+        return BlendMode.plus;
+      case 'multiply':
+        return BlendMode.multiply;
+      case 'screen':
+        return BlendMode.screen;
+      case 'overlay':
+        return BlendMode.overlay;
+      default:
+        return BlendMode.srcOver;
+    }
+  }
+
   @override
   Future<ShaderEffect> createShader(String fragmentPath) async {
     final fullPath = '$themeDirectory/$fragmentPath';
     final effect = ShaderEffect();
     await effect.init(fullPath);
     return effect;
+  }
+
+  @override
+  Widget createVisualizer({
+    required String style,
+    Map<String, dynamic>? options,
+  }) {
+    // 解析样式
+    final visualizerStyle = switch (style.toLowerCase()) {
+      'bars' => VisualizerStyle.bars,
+      'circle' => VisualizerStyle.circle,
+      'wave' => VisualizerStyle.wave,
+      _ => throw ArgumentError('Unknown visualizer style: $style'),
+    };
+
+    // 解析选项
+    final color = _parseColor(options?['color']) ?? const Color(0xFF2196F3);
+    final secondaryColor = _parseColor(options?['secondaryColor']);
+    final barWidth = (options?['barWidth'] as num?)?.toDouble() ?? 4.0;
+    final barCount = (options?['barCount'] as int?) ?? 64;
+    final smoothing = (options?['smoothing'] as num?)?.toDouble() ?? 0.7;
+    final showPeaks = (options?['showPeaks'] as bool?) ?? true;
+    final mirror = (options?['mirror'] as bool?) ?? false;
+    final strokeWidth = (options?['strokeWidth'] as num?)?.toDouble() ?? 2.0;
+
+    return AudioVisualizer(
+      audioProvider: _audioProvider,
+      style: visualizerStyle,
+      color: color,
+      secondaryColor: secondaryColor,
+      barWidth: barWidth,
+      barCount: barCount,
+      smoothing: smoothing,
+      showPeaks: showPeaks,
+      mirror: mirror,
+      strokeWidth: strokeWidth,
+    );
+  }
+
+  Color? _parseColor(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return Color(value);
+    if (value is String) {
+      // 支持 #RRGGBB 或 #AARRGGBB 格式
+      final hex = value.replaceFirst('#', '');
+      if (hex.length == 6) {
+        return Color(int.parse('FF$hex', radix: 16));
+      } else if (hex.length == 8) {
+        return Color(int.parse(hex, radix: 16));
+      }
+    }
+    return null;
   }
 
   @override

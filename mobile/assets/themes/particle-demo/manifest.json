@@ -1,0 +1,10 @@
+{
+  "id": "particle-demo",
+  "name": "Particle System Demo",
+  "author": "NoraMusic",
+  "version": "1.0.0",
+  "description": "Demonstrates particle effects: stars, sparks, and smoke",
+  "preview": "preview.jpg",
+  "script": "scripts/main.lua",
+  "minAppVersion": "1.0.0"
+}
