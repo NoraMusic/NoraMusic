@@ -25,6 +25,8 @@ import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:noramusic/theme/theme_package_manager.dart';
+import 'package:noramusic/theme/tokens/component_tokens.dart';
 
 const _modeIcons = {
   PlaybackMode.sequence: Icons.repeat_one,
@@ -65,6 +67,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   @override
   void initState() {
     super.initState();
+    // 初始使用默认配置，实际值在 build 中根据主题动态更新
     _haloController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 16),
@@ -73,6 +76,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       vsync: this,
       duration: const Duration(milliseconds: 4500),
     )..repeat(reverse: true);
+  }
+
+  void _updateAnimationDurations(NoraPlayerTokens tokens) {
+    // 更新光晕旋转周期
+    if (_haloController.duration?.inMilliseconds != tokens.haloDuration) {
+      _haloController.duration = Duration(milliseconds: tokens.haloDuration);
+      if (_haloController.isAnimating) {
+        _haloController.repeat();
+      }
+    }
+    // 更新呼吸周期
+    if (_breathController.duration?.inMilliseconds != tokens.breathDuration) {
+      _breathController.duration = Duration(milliseconds: tokens.breathDuration);
+      if (_breathController.isAnimating) {
+        _breathController.repeat(reverse: true);
+      }
+    }
   }
 
   @override
@@ -87,6 +107,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
     final state = ref.watch(playerProvider);
+
+    // 获取主题包配置
+    final themeState = ref.watch(themePackageManagerProvider);
+    final playerTokens = themeState.currentTheme?.tokens.player ?? const NoraPlayerTokens();
+
+    // 动态更新动画周期
+    _updateAnimationDurations(playerTokens);
+
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
     final artwork = playerArtwork(
@@ -121,6 +149,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               track: track,
               image: cover,
               fallbackImage: originalCover,
+              blurIntensity: playerTokens.backgroundBlurIntensity,
+              overlayOpacity: playerTokens.backgroundOverlayOpacity,
             ),
           ),
           SafeArea(
@@ -222,6 +252,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             breathController: _breathController,
                             image: cover,
                             fallbackImage: originalCover,
+                            playerTokens: playerTokens,
                             onTapLyric: () {
                               setState(() => _showLyric = true);
                             },
@@ -638,11 +669,15 @@ class _PlayerBackground extends StatelessWidget {
     required this.track,
     this.image,
     this.fallbackImage,
+    this.blurIntensity = 70.0,
+    this.overlayOpacity = 0.4,
   });
 
   final MockTrack track;
   final ImageProvider? image;
   final ImageProvider? fallbackImage;
+  final double blurIntensity;
+  final double overlayOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -651,7 +686,7 @@ class _PlayerBackground extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+          imageFilter: ImageFilter.blur(sigmaX: blurIntensity, sigmaY: blurIntensity),
           child: FallbackImage(
             image: image,
             fallbackImage: fallbackImage,
@@ -672,8 +707,14 @@ class _PlayerBackground extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: isDark
-                  ? const [Color(0xBD06090E), Color(0xEB06090E)]
-                  : const [Color(0x8CF7F6F3), Color(0xDBF7F6F3)],
+                  ? [
+                      Color.lerp(const Color(0xFF06090E), Colors.black, overlayOpacity)!,
+                      Color.lerp(const Color(0xFF06090E), Colors.black, overlayOpacity * 0.8)!,
+                    ]
+                  : [
+                      Color.lerp(const Color(0xFFF7F6F3), Colors.white, overlayOpacity * 0.5)!,
+                      Color.lerp(const Color(0xFFF7F6F3), Colors.white, overlayOpacity * 0.7)!,
+                    ],
             ),
           ),
         ),
@@ -689,6 +730,7 @@ class _CoverView extends StatelessWidget {
     required this.haloController,
     required this.breathController,
     required this.onTapLyric,
+    required this.playerTokens,
     this.image,
     this.fallbackImage,
   });
@@ -698,13 +740,16 @@ class _CoverView extends StatelessWidget {
   final AnimationController haloController;
   final AnimationController breathController;
   final VoidCallback onTapLyric;
+  final NoraPlayerTokens playerTokens;
   final ImageProvider? image;
   final ImageProvider? fallbackImage;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final haloAlpha = isDark ? (playing ? 0.55 : 0.2) : (playing ? 0.32 : 0.12);
+    final baseHaloAlpha = isDark ? (playing ? 0.55 : 0.2) : (playing ? 0.32 : 0.12);
+    final haloAlpha = baseHaloAlpha * playerTokens.haloOpacity / 0.3;
+
     return Center(
       child: GestureDetector(
         onTap: onTapLyric,
@@ -714,76 +759,82 @@ class _CoverView extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              AnimatedBuilder(
-                animation: haloController,
-                builder: (context, _) {
-                  return Transform.rotate(
-                    angle: haloController.value * 2 * 3.1415926,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                      child: Container(
-                        width: 294,
-                        height: 294,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(34),
-                          gradient: SweepGradient(
-                            colors: [
-                              track.coverGradient[0].withValues(
-                                alpha: haloAlpha,
-                              ),
-                              track.coverGradient[1].withValues(
-                                alpha: haloAlpha,
-                              ),
-                              track.coverGradient[0].withValues(
-                                alpha: haloAlpha,
-                              ),
-                            ],
+              // 光晕效果
+              if (playerTokens.haloEnabled)
+                AnimatedBuilder(
+                  animation: haloController,
+                  builder: (context, _) {
+                    return Transform.rotate(
+                      angle: haloController.value * 2 * 3.1415926,
+                      child: ImageFiltered(
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: playerTokens.haloBlur,
+                          sigmaY: playerTokens.haloBlur,
+                        ),
+                        child: Container(
+                          width: 262 * playerTokens.haloSize,
+                          height: 262 * playerTokens.haloSize,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(playerTokens.coverBorderRadius),
+                            gradient: SweepGradient(
+                              colors: [
+                                track.coverGradient[0].withValues(alpha: haloAlpha),
+                                track.coverGradient[1].withValues(alpha: haloAlpha),
+                                track.coverGradient[0].withValues(alpha: haloAlpha),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
-              AnimatedBuilder(
-                animation: breathController,
-                builder: (context, _) {
-                  final t = Curves.easeInOut.transform(breathController.value);
-                  final scale = 1 + 0.025 * t;
-                  return Transform.scale(
-                    scale: scale,
-                    child: Container(
-                      width: 262,
-                      height: 262,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark
-                                ? const Color(0x66000000)
-                                : const Color(0x331E283C),
-                            blurRadius: isDark ? 60 : 44,
-                            offset: Offset(0, isDark ? 24 : 16),
-                          ),
-                        ],
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: CoverImage(
-                        semanticLabel: '${track.title} 封面',
-                        size: 262,
-                        image: image,
-                        fallbackImage: fallbackImage,
-                        gradientColors: track.coverGradient,
-                        title: track.title,
-                        borderRadius: BorderRadius.zero,
-                      ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
+              // 呼吸动画封面
+              if (playerTokens.breathEnabled)
+                AnimatedBuilder(
+                  animation: breathController,
+                  builder: (context, _) {
+                    final t = Curves.easeInOut.transform(breathController.value);
+                    final scale = 1 + (playerTokens.breathScale - 1) * t;
+                    return Transform.scale(
+                      scale: scale,
+                      child: _buildCover(context, isDark),
+                    );
+                  },
+                )
+              else
+                _buildCover(context, isDark),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildCover(BuildContext context, bool isDark) {
+    return Container(
+      width: 262,
+      height: 262,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(playerTokens.coverBorderRadius),
+        boxShadow: [
+          BoxShadow(
+            color: (isDark ? const Color(0xFF000000) : const Color(0xFF1E283C))
+                .withValues(alpha: playerTokens.coverShadowOpacity),
+            blurRadius: playerTokens.coverShadowBlur,
+            offset: Offset(0, playerTokens.coverShadowBlur * 0.3),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: CoverImage(
+        semanticLabel: '${track.title} 封面',
+        size: 262,
+        image: image,
+        fallbackImage: fallbackImage,
+        gradientColors: track.coverGradient,
+        title: track.title,
+        borderRadius: BorderRadius.zero,
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import 'color_tokens.dart';
@@ -181,6 +182,7 @@ class NoraMiniPlayerTokens {
 @immutable
 class NoraPlayerTokens {
   const NoraPlayerTokens({
+    // 布局参数
     this.coverRadius = 20,
     this.coverMaxInset = 24,
     this.titleGap = 6,
@@ -193,13 +195,26 @@ class NoraPlayerTokens {
     this.thumbSize = 12,
     this.backdropOpacity = 0.08,
     this.backdropBlurSigma = 40,
+
+    // 主题化参数（新增）
+    this.backgroundBlurIntensity = 70.0,
+    this.backgroundOverlayOpacity = 0.4,
+    this.haloEnabled = true,
+    this.haloDuration = 16000,
+    this.haloBlur = 120.0,
+    this.haloOpacity = 0.3,
+    this.haloSize = 1.8,
+    this.breathEnabled = true,
+    this.breathDuration = 4500,
+    this.breathScale = 1.02,
+    this.coverBorderRadius = 34.0,
+    this.coverShadowBlur = 80.0,
+    this.coverShadowOpacity = 0.5,
   });
 
+  // 原有布局参数
   final double coverRadius;
-
-  /// 封面距屏幕两侧的最小边距。
   final double coverMaxInset;
-
   final double titleGap;
   final double controlGap;
   final double playButtonSize;
@@ -208,12 +223,193 @@ class NoraPlayerTokens {
   final double sideIconSize;
   final double progressThickness;
   final double thumbSize;
-
-  /// 封面主色扩散底的强度(不做整页模糊图)。
   final double backdropOpacity;
   final double backdropBlurSigma;
 
+  // 新增主题化参数
+
+  /// 背景模糊强度 (0-100+)
+  final double backgroundBlurIntensity;
+
+  /// 背景叠加层不透明度 (0.0-1.0)
+  final double backgroundOverlayOpacity;
+
+  /// 是否启用光晕效果
+  final bool haloEnabled;
+
+  /// 光晕旋转周期（毫秒）
+  final int haloDuration;
+
+  /// 光晕模糊半径
+  final double haloBlur;
+
+  /// 光晕不透明度 (0.0-1.0)
+  final double haloOpacity;
+
+  /// 光晕相对封面的尺寸倍数
+  final double haloSize;
+
+  /// 是否启用呼吸动画
+  final bool breathEnabled;
+
+  /// 呼吸动画周期（毫秒）
+  final int breathDuration;
+
+  /// 呼吸缩放比例 (1.0+)
+  final double breathScale;
+
+  /// 封面圆角半径
+  final double coverBorderRadius;
+
+  /// 封面阴影模糊半径
+  final double coverShadowBlur;
+
+  /// 封面阴影不透明度 (0.0-1.0)
+  final double coverShadowOpacity;
+
   static const NoraPlayerTokens standard = NoraPlayerTokens();
+
+  NoraPlayerTokens copyWith({
+    double? coverRadius,
+    double? coverMaxInset,
+    double? titleGap,
+    double? controlGap,
+    double? playButtonSize,
+    double? sideButtonSize,
+    double? playIconSize,
+    double? sideIconSize,
+    double? progressThickness,
+    double? thumbSize,
+    double? backdropOpacity,
+    double? backdropBlurSigma,
+    double? backgroundBlurIntensity,
+    double? backgroundOverlayOpacity,
+    bool? haloEnabled,
+    int? haloDuration,
+    double? haloBlur,
+    double? haloOpacity,
+    double? haloSize,
+    bool? breathEnabled,
+    int? breathDuration,
+    double? breathScale,
+    double? coverBorderRadius,
+    double? coverShadowBlur,
+    double? coverShadowOpacity,
+  }) {
+    return NoraPlayerTokens(
+      coverRadius: coverRadius ?? this.coverRadius,
+      coverMaxInset: coverMaxInset ?? this.coverMaxInset,
+      titleGap: titleGap ?? this.titleGap,
+      controlGap: controlGap ?? this.controlGap,
+      playButtonSize: playButtonSize ?? this.playButtonSize,
+      sideButtonSize: sideButtonSize ?? this.sideButtonSize,
+      playIconSize: playIconSize ?? this.playIconSize,
+      sideIconSize: sideIconSize ?? this.sideIconSize,
+      progressThickness: progressThickness ?? this.progressThickness,
+      thumbSize: thumbSize ?? this.thumbSize,
+      backdropOpacity: backdropOpacity ?? this.backdropOpacity,
+      backdropBlurSigma: backdropBlurSigma ?? this.backdropBlurSigma,
+      backgroundBlurIntensity: backgroundBlurIntensity ?? this.backgroundBlurIntensity,
+      backgroundOverlayOpacity: backgroundOverlayOpacity ?? this.backgroundOverlayOpacity,
+      haloEnabled: haloEnabled ?? this.haloEnabled,
+      haloDuration: haloDuration ?? this.haloDuration,
+      haloBlur: haloBlur ?? this.haloBlur,
+      haloOpacity: haloOpacity ?? this.haloOpacity,
+      haloSize: haloSize ?? this.haloSize,
+      breathEnabled: breathEnabled ?? this.breathEnabled,
+      breathDuration: breathDuration ?? this.breathDuration,
+      breathScale: breathScale ?? this.breathScale,
+      coverBorderRadius: coverBorderRadius ?? this.coverBorderRadius,
+      coverShadowBlur: coverShadowBlur ?? this.coverShadowBlur,
+      coverShadowOpacity: coverShadowOpacity ?? this.coverShadowOpacity,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'coverRadius': coverRadius,
+    'coverMaxInset': coverMaxInset,
+    'titleGap': titleGap,
+    'controlGap': controlGap,
+    'playButtonSize': playButtonSize,
+    'sideButtonSize': sideButtonSize,
+    'playIconSize': playIconSize,
+    'sideIconSize': sideIconSize,
+    'progressThickness': progressThickness,
+    'thumbSize': thumbSize,
+    'backdropOpacity': backdropOpacity,
+    'backdropBlurSigma': backdropBlurSigma,
+    'backgroundBlurIntensity': backgroundBlurIntensity,
+    'backgroundOverlayOpacity': backgroundOverlayOpacity,
+    'haloEnabled': haloEnabled,
+    'haloDuration': haloDuration,
+    'haloBlur': haloBlur,
+    'haloOpacity': haloOpacity,
+    'haloSize': haloSize,
+    'breathEnabled': breathEnabled,
+    'breathDuration': breathDuration,
+    'breathScale': breathScale,
+    'coverBorderRadius': coverBorderRadius,
+    'coverShadowBlur': coverShadowBlur,
+    'coverShadowOpacity': coverShadowOpacity,
+  };
+
+  factory NoraPlayerTokens.fromJson(Map<String, dynamic> json) => NoraPlayerTokens(
+    coverRadius: (json['coverRadius'] as num?)?.toDouble() ?? 20,
+    coverMaxInset: (json['coverMaxInset'] as num?)?.toDouble() ?? 24,
+    titleGap: (json['titleGap'] as num?)?.toDouble() ?? 6,
+    controlGap: (json['controlGap'] as num?)?.toDouble() ?? 24,
+    playButtonSize: (json['playButtonSize'] as num?)?.toDouble() ?? 72,
+    sideButtonSize: (json['sideButtonSize'] as num?)?.toDouble() ?? 56,
+    playIconSize: (json['playIconSize'] as num?)?.toDouble() ?? 36,
+    sideIconSize: (json['sideIconSize'] as num?)?.toDouble() ?? 28,
+    progressThickness: (json['progressThickness'] as num?)?.toDouble() ?? 3,
+    thumbSize: (json['thumbSize'] as num?)?.toDouble() ?? 12,
+    backdropOpacity: (json['backdropOpacity'] as num?)?.toDouble() ?? 0.08,
+    backdropBlurSigma: (json['backdropBlurSigma'] as num?)?.toDouble() ?? 40,
+    backgroundBlurIntensity: (json['backgroundBlurIntensity'] as num?)?.toDouble() ?? 70.0,
+    backgroundOverlayOpacity: (json['backgroundOverlayOpacity'] as num?)?.toDouble() ?? 0.4,
+    haloEnabled: json['haloEnabled'] as bool? ?? true,
+    haloDuration: json['haloDuration'] as int? ?? 16000,
+    haloBlur: (json['haloBlur'] as num?)?.toDouble() ?? 120.0,
+    haloOpacity: (json['haloOpacity'] as num?)?.toDouble() ?? 0.3,
+    haloSize: (json['haloSize'] as num?)?.toDouble() ?? 1.8,
+    breathEnabled: json['breathEnabled'] as bool? ?? true,
+    breathDuration: json['breathDuration'] as int? ?? 4500,
+    breathScale: (json['breathScale'] as num?)?.toDouble() ?? 1.02,
+    coverBorderRadius: (json['coverBorderRadius'] as num?)?.toDouble() ?? 34.0,
+    coverShadowBlur: (json['coverShadowBlur'] as num?)?.toDouble() ?? 80.0,
+    coverShadowOpacity: (json['coverShadowOpacity'] as num?)?.toDouble() ?? 0.5,
+  );
+
+  static NoraPlayerTokens lerp(NoraPlayerTokens a, NoraPlayerTokens b, double t) {
+    return NoraPlayerTokens(
+      coverRadius: lerpDouble(a.coverRadius, b.coverRadius, t)!,
+      coverMaxInset: lerpDouble(a.coverMaxInset, b.coverMaxInset, t)!,
+      titleGap: lerpDouble(a.titleGap, b.titleGap, t)!,
+      controlGap: lerpDouble(a.controlGap, b.controlGap, t)!,
+      playButtonSize: lerpDouble(a.playButtonSize, b.playButtonSize, t)!,
+      sideButtonSize: lerpDouble(a.sideButtonSize, b.sideButtonSize, t)!,
+      playIconSize: lerpDouble(a.playIconSize, b.playIconSize, t)!,
+      sideIconSize: lerpDouble(a.sideIconSize, b.sideIconSize, t)!,
+      progressThickness: lerpDouble(a.progressThickness, b.progressThickness, t)!,
+      thumbSize: lerpDouble(a.thumbSize, b.thumbSize, t)!,
+      backdropOpacity: lerpDouble(a.backdropOpacity, b.backdropOpacity, t)!,
+      backdropBlurSigma: lerpDouble(a.backdropBlurSigma, b.backdropBlurSigma, t)!,
+      backgroundBlurIntensity: lerpDouble(a.backgroundBlurIntensity, b.backgroundBlurIntensity, t)!,
+      backgroundOverlayOpacity: lerpDouble(a.backgroundOverlayOpacity, b.backgroundOverlayOpacity, t)!,
+      haloEnabled: t < 0.5 ? a.haloEnabled : b.haloEnabled,
+      haloDuration: lerpDouble(a.haloDuration.toDouble(), b.haloDuration.toDouble(), t)!.round(),
+      haloBlur: lerpDouble(a.haloBlur, b.haloBlur, t)!,
+      haloOpacity: lerpDouble(a.haloOpacity, b.haloOpacity, t)!,
+      haloSize: lerpDouble(a.haloSize, b.haloSize, t)!,
+      breathEnabled: t < 0.5 ? a.breathEnabled : b.breathEnabled,
+      breathDuration: lerpDouble(a.breathDuration.toDouble(), b.breathDuration.toDouble(), t)!.round(),
+      breathScale: lerpDouble(a.breathScale, b.breathScale, t)!,
+      coverBorderRadius: lerpDouble(a.coverBorderRadius, b.coverBorderRadius, t)!,
+      coverShadowBlur: lerpDouble(a.coverShadowBlur, b.coverShadowBlur, t)!,
+      coverShadowOpacity: lerpDouble(a.coverShadowOpacity, b.coverShadowOpacity, t)!,
+    );
+  }
 }
 
 @immutable

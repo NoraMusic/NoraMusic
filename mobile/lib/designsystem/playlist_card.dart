@@ -102,9 +102,12 @@ class PlaylistCard extends StatelessWidget {
                     color: ext.textSecondary,
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    playCount,
-                    style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  Flexible(
+                    child: Text(
+                      playCount,
+                      style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(width: 5),
                   Container(

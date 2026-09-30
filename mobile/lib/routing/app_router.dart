@@ -317,8 +317,10 @@ class AppRouter {
                       'sources',
                       'sources',
                       '音源管理',
-                      '/settings',
-                      builder: (_, _) => const SourcesPage(),
+                      AppRoutePaths.profile,
+                      builder: (_, _) => const SourcesPage(
+                        backFallback: AppRoutePaths.profile,
+                      ),
                     ),
                     _page(
                       'lx-sync',

@@ -4,6 +4,7 @@ import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_registry.dart';
 import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/theme/scripted_theme_manager.dart';
 
 /// 主题控制器的状态。
 @immutable
@@ -52,12 +53,28 @@ class ThemeState {
 /// 职责只有四件:**读盘恢复**、**激活**、**安装 / 卸载**、**重置**。
 /// 视觉决策一概不做 —— 那是 `AppTheme.build()` 与设计系统组件的事。
 class ThemeController extends Notifier<ThemeState> {
+  ScriptedThemeManager? _scriptManager;
+
   @override
   ThemeState build() {
+    // 初始化脚本管理器
+    _scriptManager = ref.read(scriptedThemeManagerProvider);
+
     final repository = ref.read(themeRepositoryProvider);
     final installed = _loadInstalled(repository);
+    final active = _restoreActive(repository, installed);
+
+    // 异步激活主题脚本（不阻塞启动）
+    Future.microtask(() async {
+      try {
+        await _scriptManager?.activateTheme(active);
+      } catch (e) {
+        debugPrint('⚠️ Failed to activate theme scripting on startup: $e');
+      }
+    });
+
     return ThemeState(
-      active: _restoreActive(repository, installed),
+      active: active,
       installed: installed,
     );
   }
@@ -118,6 +135,15 @@ class ThemeController extends Notifier<ThemeState> {
     // 先切状态再落盘,保证用户看到即时反馈;写失败不回收外观,
     // 只上报错误(下次冷启动会回到持久化里的主题)。
     state = state.copyWith(active: target, isTransitioning: true, error: null);
+
+    // 激活主题脚本
+    try {
+      await _scriptManager?.activateTheme(target);
+    } catch (e) {
+      debugPrint('⚠️ Failed to activate theme scripting: $e');
+      // 继续执行，让主题至少可以以非脚本模式运行
+    }
+
     try {
       await ref
           .read(themeRepositoryProvider)

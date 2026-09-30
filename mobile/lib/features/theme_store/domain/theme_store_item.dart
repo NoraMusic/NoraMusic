@@ -18,6 +18,8 @@ class ThemeStoreItem {
     this.downloads = 0,
     this.rating = 0.0,
     this.tags = const [],
+    this.isPackage = false,
+    this.packageSize,
   });
 
   /// 主题唯一标识，与主题包内的 id 一致。
@@ -54,6 +56,12 @@ class ThemeStoreItem {
   /// 标签，如 ['简约', '深色', '高对比']。
   final List<String> tags;
 
+  /// 是否是压缩包主题（v2）
+  final bool isPackage;
+
+  /// 包大小（如 "4.2MB"），仅压缩包主题有效
+  final String? packageSize;
+
   ThemeStoreItem copyWith({
     String? id,
     String? name,
@@ -66,6 +74,8 @@ class ThemeStoreItem {
     int? downloads,
     double? rating,
     List<String>? tags,
+    bool? isPackage,
+    String? packageSize,
   }) =>
       ThemeStoreItem(
         id: id ?? this.id,
@@ -79,6 +89,8 @@ class ThemeStoreItem {
         downloads: downloads ?? this.downloads,
         rating: rating ?? this.rating,
         tags: tags ?? this.tags,
+        isPackage: isPackage ?? this.isPackage,
+        packageSize: packageSize ?? this.packageSize,
       );
 
   factory ThemeStoreItem.fromJson(Map<String, dynamic> json) {
@@ -100,6 +112,8 @@ class ThemeStoreItem {
               ?.map((e) => e.toString())
               .toList() ??
           [],
+      isPackage: json['isPackage'] as bool? ?? false,
+      packageSize: json['packageSize'] as String?,
     );
   }
 
@@ -115,5 +129,7 @@ class ThemeStoreItem {
         'downloads': downloads,
         'rating': rating,
         'tags': tags,
+        'isPackage': isPackage,
+        'packageSize': packageSize,
       };
 }

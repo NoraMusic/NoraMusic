@@ -906,6 +906,7 @@ Future<bool?> showNoraConfirmDialog(
                         fontSize: 14,
                         color: ext.textSecondary,
                         height: 1.5,
+                        decoration: TextDecoration.none,
                       ),
                     ),
                     const SizedBox(height: 24),

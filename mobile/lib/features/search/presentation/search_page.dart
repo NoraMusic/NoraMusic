@@ -191,6 +191,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         value: SearchType.artist,
                         label: Text('歌手'),
                       ),
+                      ButtonSegment(
+                        value: SearchType.playlist,
+                        label: Text('歌单'),
+                      ),
                     ],
                     selected: {_type},
                     onSelectionChanged: (value) =>

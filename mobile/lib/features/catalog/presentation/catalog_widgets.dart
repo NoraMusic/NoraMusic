@@ -73,7 +73,17 @@ class CatalogFeedBody extends ConsumerWidget {
           onAction: error.retryable ? controller.retry : null,
         );
       }
-      return const EmptyState(title: '暂无结果', description: '当前平台未返回匹配内容');
+      return Column(
+        children: [
+          const EmptyState(title: '暂无结果', description: '当前平台未返回匹配内容'),
+          if (showPagination && state.pageInfo?.hasMore == true)
+            NoraSecondaryButton(
+              label: '加载更多',
+              fullWidth: true,
+              onPressed: controller.loadMore,
+            ),
+        ],
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,7 +95,7 @@ class CatalogFeedBody extends ConsumerWidget {
             tracks: state.tracks,
             total: state.pageInfo?.total,
           ),
-        if (selectionBar != null) selectionBar!,
+        ?selectionBar,
         if (state.stale)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
@@ -97,8 +107,7 @@ class CatalogFeedBody extends ConsumerWidget {
             child: Text(warning.message),
           ),
         if (chartLayout)
-          for (var i = 0; i < playlists.length; i++)
-            _ChartCard(playlists[i])
+          for (var i = 0; i < playlists.length; i++) _ChartCard(playlists[i])
         else if (playlists.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
@@ -117,14 +126,29 @@ class CatalogFeedBody extends ConsumerWidget {
                       MediaQuery.textScalerOf(context).scale(40),
                 ),
                 itemCount: playlists.length,
-                itemBuilder: (context, index) =>
-                    AnimatedGridItem(
-                      index: index,
-                      staggerDelay: const Duration(milliseconds: 40),
-                      child: _PlaylistTile(playlists[index]),
-                    ),
+                itemBuilder: (context, index) => AnimatedGridItem(
+                  index: index,
+                  staggerDelay: const Duration(milliseconds: 40),
+                  child: _PlaylistTile(playlists[index]),
+                ),
               );
             },
+          ),
+        for (final artist in state.artists)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+            title: Text(artist.name),
+            subtitle: Text(
+              '${catalogSearchSources.where((source) => source.$1 == artist.sourceCode?.value).map((source) => source.$2).firstOrNull ?? artist.sourceCode?.value ?? query.source} · 歌手',
+            ),
+            trailing: const Text('查看歌曲'),
+            onTap: () => context.push(
+              RouteIds.search(
+                artist.name,
+                sourceCode: artist.sourceCode?.value ?? query.source,
+              ),
+            ),
           ),
         for (var i = 0; i < state.tracks.length; i++)
           CatalogTrackRow(
@@ -225,7 +249,11 @@ class _ChartCard extends ConsumerWidget {
   const _ChartCard(this.chart);
   final Playlist chart;
 
-  static const _rankColors = [Color(0xFFF97316), Color(0xFFFB923C), Color(0xFFFDBA74)];
+  static const _rankColors = [
+    Color(0xFFF97316),
+    Color(0xFFFB923C),
+    Color(0xFFFDBA74),
+  ];
 
   void _open(BuildContext context) => context.push(
     RouteIds.playlist(
@@ -768,7 +796,9 @@ class _PlaylistHero extends ConsumerWidget {
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: tracks.isEmpty ? null : () => _playAll(context, ref),
+                        onTap: tracks.isEmpty
+                            ? null
+                            : () => _playAll(context, ref),
                         borderRadius: BorderRadius.circular(14),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -990,9 +1020,10 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
       vsync: this,
       duration: const Duration(milliseconds: 150),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
-      CurvedAnimation(parent: _scaleController, curve: Curves.easeOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.97,
+    ).animate(CurvedAnimation(parent: _scaleController, curve: Curves.easeOut));
   }
 
   @override
@@ -1092,7 +1123,9 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
               onTapUp: (_) => _scaleController.reverse(),
               onTapCancel: () => _scaleController.reverse(),
               onTap: () => context.push(
-                RouteIds.playlist('$source:${Uri.encodeComponent(widget.playlist.id)}'),
+                RouteIds.playlist(
+                  '$source:${Uri.encodeComponent(widget.playlist.id)}',
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

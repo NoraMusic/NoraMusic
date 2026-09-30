@@ -7,6 +7,7 @@ import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
+import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 
@@ -91,14 +92,39 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
   }
 }
 
-class _ThemedApp extends ConsumerWidget {
+class _ThemedApp extends ConsumerStatefulWidget {
   const _ThemedApp({required this.router, required this.enableDebugConsole});
 
   final GoRouter router;
   final bool enableDebugConsole;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ThemedApp> createState() => _ThemedAppState();
+}
+
+class _ThemedAppState extends ConsumerState<_ThemedApp> {
+  @override
+  void initState() {
+    super.initState();
+    // 在应用启动后检查并更新主题
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkThemeUpdates();
+    });
+  }
+
+  Future<void> _checkThemeUpdates() async {
+    try {
+      // 等待主题商店初始化完成
+      await Future.delayed(const Duration(seconds: 1));
+      final controller = ref.read(themeStoreControllerProvider.notifier);
+      await controller.checkAndUpdateInstalledThemes();
+    } catch (e) {
+      debugPrint('Theme update check failed: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // 本应用只有一套浅色主题,所以不接 darkTheme / themeMode —— 系统深色
     // 切换不在本期范围内。换主题 = 换 activeTheme,页面代码零改动。
     final theme = ref.watch(activeThemeProvider);
@@ -118,8 +144,8 @@ class _ThemedApp extends ConsumerWidget {
         ],
         supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
         theme: themeData,
-        routerConfig: router,
-        builder: kDebugMode && enableDebugConsole
+        routerConfig: widget.router,
+        builder: kDebugMode && widget.enableDebugConsole
             ? (context, child) =>
                   _LogarteHost(child: child ?? const SizedBox.shrink())
             : null,

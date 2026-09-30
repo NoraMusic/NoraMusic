@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 玻璃态底部栏容器
 ///
@@ -177,6 +178,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final t = NoraThemeTokens.of(context);
 
     final activeColor = isDark ? NoraColors.accentDark : NoraColors.accentLight;
     final inactiveColor = isDark
@@ -247,6 +249,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
                 fontSize: 11,
                 fontWeight: widget.active ? FontWeight.w600 : FontWeight.w500,
                 color: widget.active ? activeColor : inactiveColor,
+                fontFamily: t.fontFamily,
               ),
               child: Text(widget.label),
             ),

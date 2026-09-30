@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "cosmic-universe-pro",
+  "name": "宇宙奇观 Pro",
+  "version": "2.0.0",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "深空宇宙主题，多层星空背景，包含星云和星星层",
+  "preview": "preview.jpg",
+  "license": "MIT",
+  "tags": ["宇宙", "科幻", "星空", "视差"]
+}

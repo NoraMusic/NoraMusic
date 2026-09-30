@@ -270,6 +270,56 @@ void main() {
     );
   });
 
+  test('Netease playlist search maps results and advances offset', () async {
+    final adapter = NeteaseCatalogAdapter(transport);
+    transport.respond = (_) => {
+      'code': 200,
+      'result': {
+        'playlistCount': 45,
+        'playlists': [
+          {
+            'id': 2770902965,
+            'name': '民谣排行榜',
+            'coverImgUrl': 'http://p1.music.126.net/cover.jpg',
+            'description': '民谣歌单',
+          },
+        ],
+      },
+    };
+    final result = await adapter.search(
+      SearchRequest(
+        query: '民谣',
+        source: SourceCode('wy'),
+        type: SearchType.playlist,
+        page: 2,
+      ),
+      scope: scope(),
+    );
+    expect(transport.forms.single!['type'], '1000');
+    expect(transport.forms.single!['offset'], '20');
+    expect(result.playlists.single.id, '2770902965');
+    expect(result.playlists.single.coverUrl!.scheme, 'https');
+    expect(result.tracks, isEmpty);
+    expect(result.pageInfo.hasMore, isTrue);
+  });
+
+  test('Netease playlist search accepts a real empty page', () async {
+    transport.respond = (_) => {
+      'code': 200,
+      'result': {'playlistCount': 0},
+    };
+    final result = await NeteaseCatalogAdapter(transport).search(
+      SearchRequest(
+        query: '没有匹配',
+        source: SourceCode('wy'),
+        type: SearchType.playlist,
+      ),
+      scope: scope(),
+    );
+    expect(result.playlists, isEmpty);
+    expect(result.pageInfo.hasMore, isFalse);
+  });
+
   test('Netease search keeps tracks when cover detail fails', () async {
     final adapter = NeteaseCatalogAdapter(transport);
     transport.respond = (uri) {

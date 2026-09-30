@@ -68,14 +68,14 @@ const settingsSearchIndex = <SettingsSearchItem>[
   SettingsSearchItem(
     title: '自动换源',
     group: '播放',
-    route: '/settings/sources',
+    route: '/settings',
     keywords: '自动换源 换源 失败',
     icon: Icons.refresh,
   ),
   SettingsSearchItem(
     title: '失败继续下一首',
     group: '播放',
-    route: '/settings/sources',
+    route: '/settings',
     keywords: '失败 跳过 下一首 自动播放',
     icon: Icons.skip_next,
   ),
@@ -92,13 +92,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/library/downloads',
     keywords: '下载 下载管理 任务 文件名格式 标签写入 歌词文件',
     icon: Icons.download_for_offline_outlined,
-  ),
-  SettingsSearchItem(
-    title: '音源管理',
-    group: '音源与插件',
-    route: '/settings/sources',
-    keywords: '音源 插件 自定义源 洛雪',
-    icon: Icons.settings_input_antenna,
   ),
   SettingsSearchItem(
     title: '云同步',

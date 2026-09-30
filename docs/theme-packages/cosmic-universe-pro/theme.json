@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "id": "cosmic-universe-pro",
+  "name": "宇宙奇观 Pro",
+  "version": "2.0.0",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "深空宇宙主题，多层星空背景",
+  "assets": {
+    "background": "assets/backgrounds/deep-space.jpg",
+    "backgroundLayers": [
+      {
+        "path": "assets/backgrounds/nebula.png",
+        "parallaxSpeed": 0.2,
+        "opacity": 0.4,
+        "blur": 5.0
+      },
+      {
+        "path": "assets/backgrounds/stars.png",
+        "parallaxSpeed": 0.5,
+        "opacity": 0.8,
+        "blur": 0.0
+      }
+    ]
+  },
+  "colors": {
+    "primary": "#6366F1",
+    "secondary": "#8B5CF6",
+    "accent": "#EC4899",
+    "background": "#0A0E27",
+    "surface": "#151B3D",
+    "surfaceVariant": "#1E2749",
+    "outline": "#2D3558",
+    "textPrimary": "#FFFFFF",
+    "textSecondary": "#A5B4FC",
+    "textTertiary": "#818CF8",
+    "onPrimary": "#FFFFFF",
+    "onSecondary": "#FFFFFF",
+    "onSurface": "#FFFFFF",
+    "error": "#EF4444",
+    "onError": "#FFFFFF",
+    "shadow": "#000000"
+  },
+  "backgroundImage": "assets/backgrounds/deep-space.jpg",
+  "backgroundImageOpacity": 0.15,
+  "backgroundImageBlur": 2.0,
+  "player": {
+    "backgroundBlurIntensity": 50.0,
+    "backgroundOverlayOpacity": 0.80,
+    "haloEnabled": true,
+    "haloDuration": 12000,
+    "haloBlur": 24.0,
+    "haloOpacity": 0.5,
+    "haloSize": 320.0,
+    "breathEnabled": true,
+    "breathDuration": 3000,
+    "breathScale": 0.06,
+    "coverBorderRadius": 150.0,
+    "coverShadowBlur": 50.0,
+    "coverShadowOpacity": 0.4
+  }
+}

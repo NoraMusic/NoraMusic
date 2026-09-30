@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Both player surfaces follow measured rows, including wrapped active text.
 class CenteredLyrics extends StatefulWidget {
@@ -254,6 +255,7 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
                   : widget.ext.textSecondary.withValues(alpha: opacity),
               height: 1.5,
               decoration: TextDecoration.none,
+              fontFamily: NoraThemeTokens.of(context).fontFamily,
               shadows: widget.isActive
                   ? [
                       Shadow(

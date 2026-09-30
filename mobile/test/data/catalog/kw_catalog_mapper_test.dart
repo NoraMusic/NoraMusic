@@ -76,6 +76,37 @@ void main() {
     expect(page.total, 1);
   });
 
+  test('playlist search maps routable IDs, covers and totals', () {
+    final page = mapper.mapPlaylistSearch(
+      response({
+        'TOTAL': '2',
+        'SHOW': '2',
+        'abslist': [
+          {
+            'playlistid': '3722650674',
+            'name': '民谣',
+            'pic': 'http://img1.kuwo.cn/cover.jpg',
+            'intro': '民谣合集',
+          },
+          {'playlistid': '3722650675', 'name': '民谣精选'},
+        ],
+      }),
+    );
+    expect(page.items.first.id, 'digest-8__3722650674');
+    expect(page.items.first.coverUrl!.scheme, 'http');
+    expect(page.items.first.description, '民谣合集');
+    expect(page.total, 2);
+    expect(page.providerRawCount, 2);
+  });
+
+  test('playlist search distinguishes empty results from malformed data', () {
+    expect(mapper.mapPlaylistSearch(response({'TOTAL': '0'})).items, isEmpty);
+    expect(
+      () => mapper.mapPlaylistSearch(response({'TOTAL': '1', 'SHOW': '1'})),
+      schemaError,
+    );
+  });
+
   test('partial corruption warns, duplicates retain raw pagination count', () {
     final page = mapper.mapSearch(
       response({

@@ -234,6 +234,36 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
                                   style: t.typo.label.copyWith(color: c.textTertiary),
                                 ),
                               ],
+                              if (widget.theme.isPackage) ...[
+                                SizedBox(width: t.space.md),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.accent.withAlpha(51),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    'Pro',
+                                    style: t.typo.label.copyWith(
+                                      color: c.accent,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (widget.theme.packageSize != null) ...[
+                                SizedBox(width: t.space.md),
+                                Icon(Icons.archive, size: 12, color: c.textTertiary),
+                                SizedBox(width: t.space.xs),
+                                Text(
+                                  widget.theme.packageSize!,
+                                  style: t.typo.label.copyWith(color: c.textTertiary),
+                                ),
+                              ],
                             ],
                           ),
                         ],

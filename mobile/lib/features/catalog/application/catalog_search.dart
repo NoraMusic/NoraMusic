@@ -33,9 +33,15 @@ Future<CatalogSearchResult> searchCatalog({
   Map<SourceCode, List<Track>> bufferedTracks = const {},
 }) async {
   if (request.source.value != 'all') {
-    final page = await repository.search(request, scope: scope);
+    final page = await repository.search(
+      _providerRequest(repository, request),
+      scope: scope,
+    );
+    final visiblePage = request.type == SearchType.artist
+        ? _artistPage(page, request.query)
+        : page;
     return (
-      page: page,
+      page: visiblePage,
       nextPages: page.pageInfo.hasMore
           ? {request.source: request.page + 1}
           : <SourceCode, int?>{},
@@ -47,11 +53,7 @@ Future<CatalogSearchResult> searchCatalog({
       nextPages ??
       {
         for (final source in registeredSources)
-          if (repository
-              .capabilities(source)
-              .searchTypes
-              .contains(request.type))
-            source: 1,
+          if (_supportsSearch(repository, source, request.type)) source: 1,
       };
   if (pages.isEmpty) {
     throw const CatalogException(
@@ -78,12 +80,15 @@ Future<CatalogSearchResult> searchCatalog({
         }
         try {
           final result = await repository.search(
-            SearchRequest(
-              query: request.query,
-              source: entry.key,
-              page: entry.value!,
-              pageSize: request.pageSize,
-              type: request.type,
+            _providerRequest(
+              repository,
+              SearchRequest(
+                query: request.query,
+                source: entry.key,
+                page: entry.value!,
+                pageSize: request.pageSize,
+                type: request.type,
+              ),
             ),
             scope: scope,
           );
@@ -166,14 +171,21 @@ Future<CatalogSearchResult> searchCatalog({
             : request.pageSize,
         hasMore: remaining.isNotEmpty,
       ),
-      tracks: request.type == SearchType.track
+      tracks: request.type == SearchType.artist
+          ? const []
+          : request.type == SearchType.track
           ? [
               for (var index = 0; index < _tracksPerSource; index++)
                 for (final group in trackGroups)
                   if (index < group.length) group[index],
             ]
           : [for (final item in fetched) ...item.tracks],
-      artists: [for (final item in fetched) ...item.artists],
+      artists: request.type == SearchType.artist
+          ? [
+              for (final item in fetched)
+                ..._matchingArtists(item, request.query),
+            ]
+          : [for (final item in fetched) ...item.artists],
       albums: [for (final item in fetched) ...item.albums],
       playlists: [for (final item in fetched) ...item.playlists],
       fetchedAt: fetched.isEmpty
@@ -185,4 +197,51 @@ Future<CatalogSearchResult> searchCatalog({
     nextPages: remaining,
     bufferedTracks: buffered,
   );
+}
+
+bool _supportsSearch(
+  MusicCatalogRepository repository,
+  SourceCode source,
+  SearchType type,
+) {
+  final supported = repository.capabilities(source).searchTypes;
+  return supported.contains(type) ||
+      (type == SearchType.artist && supported.contains(SearchType.track));
+}
+
+SearchRequest _providerRequest(
+  MusicCatalogRepository repository,
+  SearchRequest request,
+) => SearchRequest(
+  query: request.query,
+  source: request.source,
+  page: request.page,
+  pageSize: request.pageSize,
+  type:
+      request.type == SearchType.artist &&
+          !repository
+              .capabilities(request.source)
+              .searchTypes
+              .contains(SearchType.artist)
+      ? SearchType.track
+      : request.type,
+);
+
+CatalogSearchPage _artistPage(CatalogSearchPage page, String query) =>
+    page.copyWith(tracks: const [], artists: _matchingArtists(page, query));
+
+List<ArtistRef> _matchingArtists(CatalogSearchPage page, String query) {
+  final needle = query.toLowerCase();
+  final found = <String, ArtistRef>{};
+  for (final artist in [
+    ...page.artists,
+    for (final track in page.tracks) ...track.artists,
+  ]) {
+    if (!artist.name.toLowerCase().contains(needle)) continue;
+    final source = artist.sourceCode ?? page.source;
+    final normalized = artist.copyWith(sourceCode: source);
+    found['${source.value}:${artist.remoteId ?? artist.name.toLowerCase()}'] =
+        normalized;
+  }
+  return List.unmodifiable(found.values);
 }

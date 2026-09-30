@@ -94,6 +94,19 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
   }
 
   @override
+  KwPageMapping<Playlist> mapPlaylistSearch(KwCatalogResponse response) {
+    final root = _root(response);
+    final total = _count(root['TOTAL']);
+    if (total > 0 && _count(root['SHOW']) == 0) throw schema();
+    final list = root['abslist'] ?? (total == 0 ? const [] : null);
+    return _map(
+      _list(list),
+      (row) => _playlist(row, id: 'digest-8__${_id(row['playlistid'])}'),
+      total: total,
+    );
+  }
+
+  @override
   KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response) {
     final root = _root(response);
     if ('${root['code']}' != '200' || root['data'] is! Map<String, dynamic>) {
@@ -144,12 +157,12 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
       id: id,
       kind: PlaylistKind.publicRecommendation,
       title: title,
-      description: kwText(row['info'] ?? row['desc'])
+      description: kwText(row['info'] ?? row['desc'] ?? row['intro'])
           .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
-      coverUrl: CatalogCoverParser.first(
-        [row['img'], row['pic']],
-        source: SourceCode.kw,
-      ),
+      coverUrl: CatalogCoverParser.first([
+        row['img'],
+        row['pic'],
+      ], source: SourceCode.kw),
       sourceCode: SourceCode.kw,
       isPublic: true,
       createdAt: now,

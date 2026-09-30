@@ -108,23 +108,16 @@ class _ProfileContent extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
 
-        // Stats Cards
-        AnimatedListItem(
-          index: 1,
-          child: _buildStatsCards(context, ext),
-        ),
-        const SizedBox(height: 20),
-
         // Quick Actions
         AnimatedListItem(
-          index: 2,
+          index: 1,
           child: _buildQuickActions(context, ext),
         ),
         const SizedBox(height: 20),
 
         // Settings Section
         AnimatedListItem(
-          index: 3,
+          index: 2,
           child: _buildSettingsSection(context, ext),
         ),
       ],
@@ -267,33 +260,6 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatsCards(BuildContext context, NoraThemeExtension ext) {
-    return Row(
-      children: [
-        Expanded(
-          child: _StatCard(
-            icon: Icons.music_note,
-            label: '播放歌曲',
-            value: '1,234',
-            gradient: [ext.accent, ext.accentSecondary],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatCard(
-            icon: Icons.access_time,
-            label: '累计时长',
-            value: '156h',
-            gradient: [
-              Color.lerp(ext.accent, ext.accentSecondary, 0.5)!,
-              ext.accentSecondary,
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildQuickActions(BuildContext context, NoraThemeExtension ext) {
     return GlassCard(
       intensity: GlassIntensity.light,
@@ -312,30 +278,12 @@ class _ProfileContent extends ConsumerWidget {
             ),
           ),
           _ActionTile(
-            icon: Icons.favorite,
-            title: '我的收藏',
-            subtitle: '查看收藏的歌曲和专辑',
+            icon: Icons.settings_input_antenna,
+            title: '音源管理',
+            subtitle: '开发中 · 内置 5 平台 · 自定义源',
             onTap: () {
               HapticFeedback.lightImpact();
-              context.push('/library');
-            },
-          ),
-          _ActionTile(
-            icon: Icons.history,
-            title: '播放历史',
-            subtitle: '查看最近播放的音乐',
-            onTap: () {
-              HapticFeedback.lightImpact();
-              // TODO: Navigate to history
-            },
-          ),
-          _ActionTile(
-            icon: Icons.download,
-            title: '下载管理',
-            subtitle: '管理已下载的音乐',
-            onTap: () {
-              HapticFeedback.lightImpact();
-              // TODO: Navigate to downloads
+              context.push('/settings/sources');
             },
           ),
         ],
@@ -470,67 +418,6 @@ class _PressableIconState extends State<_PressableIcon>
             size: 22,
             color: ext.textPrimary,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.gradient,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final List<Color> gradient;
-
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-
-    return GlassCard(
-      intensity: GlassIntensity.medium,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ShaderMask(
-              shaderCallback: (bounds) => LinearGradient(
-                colors: gradient,
-              ).createShader(bounds),
-              child: Icon(
-                icon,
-                size: 28,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w900,
-                foreground: Paint()
-                  ..shader = LinearGradient(
-                    colors: gradient,
-                  ).createShader(const Rect.fromLTWH(0, 0, 100, 30)),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: ext.textSecondary,
-              ),
-            ),
-          ],
         ),
       ),
     );

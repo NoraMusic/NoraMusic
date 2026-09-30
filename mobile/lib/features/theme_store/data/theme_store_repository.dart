@@ -1,5 +1,8 @@
+import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
+import 'package:path_provider/path_provider.dart';
 ///
 /// 负责从服务器获取主题列表、下载主题包。本期先用模拟数据，
 /// 为后续接入真实 API 预留接口。
@@ -9,7 +12,8 @@ abstract class ThemeStoreRepository {
 
   /// 下载指定主题的主题包内容。
   ///
-  /// 返回主题包的 JSON 字符串，可直接传给 [ThemeBundleCodec.parse]。
+  /// 对于 Pro 主题包，返回临时文件路径（从 assets 复制）。
+  /// 对于普通主题，返回 JSON 字符串。
   Future<String> downloadTheme(String themeId);
 
   /// 搜索主题。
@@ -33,6 +37,36 @@ class MockThemeStoreRepository implements ThemeStoreRepository {
   Future<String> downloadTheme(String themeId) async {
     await Future.delayed(const Duration(milliseconds: 1200));
 
+    // Pro 主题包需要从 assets 复制到临时文件
+    final proThemes = {
+      'cosmic-universe-pro': 'assets/themes/cosmic-universe-pro.noratheme',
+      'ink-wash-mountains-pro': 'assets/themes/ink-wash-mountains-pro.noratheme',
+      'sakura-dream-pro': 'assets/themes/sakura-dream-pro.noratheme',
+      'test-scripted-theme': 'assets/themes/test-scripted-theme', // 测试主题（目录格式）
+    };
+
+    if (proThemes.containsKey(themeId)) {
+      final assetPath = proThemes[themeId]!;
+
+      // 测试主题是目录格式，需要特殊处理
+      if (themeId == 'test-scripted-theme') {
+        // 返回主题目录路径（以 dir:// 开头标识这是目录路径）
+        return 'dir://$assetPath';
+      }
+
+      // 从 assets 加载主题包文件
+      final byteData = await rootBundle.load(assetPath);
+
+      // 写入临时文件
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File('${tempDir.path}/$themeId.noratheme');
+      await tempFile.writeAsBytes(byteData.buffer.asUint8List());
+
+      // 返回文件路径（以 file:// 开头标识这是文件路径而非 JSON）
+      return 'file://${tempFile.path}';
+    }
+
+    // 普通 JSON 主题
     final theme = _mockThemePackages[themeId];
     if (theme == null) {
       throw Exception('主题包不存在: $themeId');
@@ -57,6 +91,67 @@ class MockThemeStoreRepository implements ThemeStoreRepository {
 
 /// 模拟的主题商店列表。
 final List<ThemeStoreItem> _mockThemes = [
+  // ==================== 测试主题（Phase 2 脚本系统） ====================
+  ThemeStoreItem(
+    id: 'test-scripted-theme',
+    name: '测试脚本主题 [Dev]',
+    description: 'Phase 2 脚本系统测试主题，包含完整的 Lua 生命周期钩子示例，用于验证脚本功能',
+    author: 'NoraMusic Dev Team',
+    version: '1.0.0',
+    previewColors: [0xFF6366F1, 0xFF8B5CF6, 0xFFEC4899, 0xFF3B82F6],
+    downloadUrl: 'https://themes.noramusic.app/test-scripted-theme.noratheme',
+    downloads: 0,
+    rating: 5.0,
+    tags: ['测试', '脚本', 'Lua', '开发'],
+    isPackage: true,
+    packageSize: '50KB',
+  ),
+
+  // ==================== 压缩包主题（Pro 版本） ====================
+  ThemeStoreItem(
+    id: 'cosmic-universe-pro',
+    name: '宇宙奇观 Pro',
+    description: '深空宇宙主题，多层星空背景，包含星云和星星层，支持视差滚动效果',
+    author: 'NoraMusic',
+    version: '2.0.0',
+    previewColors: [0xFF6366F1, 0xFF8B5CF6, 0xFF0A0E27, 0xFF151B3D],
+    downloadUrl: 'https://themes.noramusic.app/cosmic-universe-pro.noratheme',
+    downloads: 1250,
+    rating: 4.9,
+    tags: ['宇宙', '科幻', '星空', '视差', 'Pro'],
+    isPackage: true,
+    packageSize: '6.8MB',
+  ),
+  ThemeStoreItem(
+    id: 'ink-wash-mountains-pro',
+    name: '水墨山水 Pro',
+    description: '多层视差水墨山水主题，包含宣纸质感和书法字体，诗意盎然',
+    author: 'NoraMusic',
+    version: '2.0.0',
+    previewColors: [0xFF2C3E50, 0xFF8B7355, 0xFFF5F5DC, 0xFFFAFAF5],
+    downloadUrl: 'https://themes.noramusic.app/ink-wash-mountains-pro.noratheme',
+    downloads: 980,
+    rating: 4.8,
+    tags: ['水墨', '中国风', '诗意', '视差', 'Pro'],
+    isPackage: true,
+    packageSize: '4.2MB',
+  ),
+  ThemeStoreItem(
+    id: 'sakura-dream-pro',
+    name: '樱花梦境 Pro',
+    description: '浪漫樱花主题，多层樱花树背景，粉色温柔配色，视差效果',
+    author: 'NoraMusic',
+    version: '2.0.0',
+    previewColors: [0xFFFF6B9D, 0xFFFFA8D5, 0xFFFFF5F7, 0xFFFFE8ED],
+    downloadUrl: 'https://themes.noramusic.app/sakura-dream-pro.noratheme',
+    downloads: 1560,
+    rating: 4.9,
+    tags: ['樱花', '浪漫', '粉色', '视差', 'Pro'],
+    isPackage: true,
+    packageSize: '3.5MB',
+  ),
+
+  // ==================== 原有 JSON 主题 ====================
   ThemeStoreItem(
     id: 'midnight-blue',
     name: 'Midnight Blue',

@@ -53,7 +53,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: code,
-    searchTypes: {SearchType.track},
+    searchTypes: {SearchType.track, SearchType.playlist},
     recommendedPlaylists: true,
     playlistTracks: true,
     trackDetails: true,
@@ -289,6 +289,10 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     SearchRequest request, {
     required RequestScope scope,
   }) async {
+    if (request.type == SearchType.playlist) {
+      requireSource(request.source);
+      return _searchPlaylists(request, scope);
+    }
     requireSearch(request);
     Map<String, dynamic> validate(Object? value) {
       final data = object(_root(value)['result']);
@@ -354,6 +358,55 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
         total: total,
         providerRawCount: items.rawCount,
         providerPageFingerprint: pageFingerprint(array(data['songs'] ?? [])),
+        hasMore: request.page * request.pageSize < total,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  Future<CatalogSearchPage> _searchPlaylists(
+    SearchRequest request,
+    RequestScope scope,
+  ) async {
+    Map<String, dynamic> parse(Object? value) {
+      final data = object(_root(value)['result']);
+      final total = count(data['playlistCount']);
+      mapItems(
+        array(data['playlists'] ?? (total == 0 ? [] : null)),
+        mapPlaylist,
+        (playlist) => playlist.id,
+      );
+      return data;
+    }
+
+    final response = await transport.get(
+      _uri('search/get/web', const {}),
+      form: {
+        's': request.query,
+        'type': '1000',
+        'limit': '${request.pageSize}',
+        'offset': '${(request.page - 1) * request.pageSize}',
+      },
+      scope: scope,
+      resource: 'playlistSearch',
+      validate: parse,
+    );
+    final data = parse(response.value);
+    final rows = array(data['playlists'] ?? const []);
+    final items = mapItems(rows, mapPlaylist, (playlist) => playlist.id);
+    final total = count(data['playlistCount']);
+    return CatalogSearchPage(
+      query: request.query,
+      source: code,
+      playlists: items.items,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: request.pageSize,
+        total: total,
+        providerRawCount: items.rawCount,
+        providerPageFingerprint: pageFingerprint(rows),
         hasMore: request.page * request.pageSize < total,
       ),
       fetchedAt: response.fetchedAt,

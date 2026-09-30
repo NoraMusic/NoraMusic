@@ -140,7 +140,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: SourceCode.kw,
-    searchTypes: {SearchType.track},
+    searchTypes: {SearchType.track, SearchType.playlist},
     recommendedPlaylists: true,
     playlistTracks: true,
     trackDetails: true,
@@ -190,7 +190,9 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
           'pn': '${rules.providerPage(request.page)}',
           'rn': '${rules.effectivePageSize(request.pageSize)}',
           'client': profile.client,
-          'ft': profile.searchType,
+          'ft': request.type == SearchType.playlist
+              ? 'playlist'
+              : profile.searchType,
           'rformat': profile.responseFormat,
           'encoding': profile.encoding,
           ...profile.extraClientParameters,
@@ -198,26 +200,35 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
       ),
       scope,
     );
-    final mapping = mapper.mapSearch(response);
+    final playlistSearch = request.type == SearchType.playlist;
+    final trackMapping = playlistSearch ? null : mapper.mapSearch(response);
+    final playlistMapping = playlistSearch
+        ? mapper.mapPlaylistSearch(response)
+        : null;
     final cursor = PageCursor.fromProvider(
       platform: code,
       rules: rules,
       requestedPage: request.page,
       requestedSize: request.pageSize,
-      providerRawCount: mapping.providerRawCount,
-      deduplicatedCount: mapping.items.length,
-      total: mapping.total,
-      providerHasMoreFlag: mapping.providerHasMoreFlag,
-      nextCursor: mapping.nextCursor,
+      providerRawCount:
+          trackMapping?.providerRawCount ?? playlistMapping!.providerRawCount,
+      deduplicatedCount:
+          trackMapping?.items.length ?? playlistMapping!.items.length,
+      total: trackMapping?.total ?? playlistMapping?.total,
+      providerHasMoreFlag:
+          trackMapping?.providerHasMoreFlag ??
+          playlistMapping?.providerHasMoreFlag,
+      nextCursor: trackMapping?.nextCursor ?? playlistMapping?.nextCursor,
     );
     return CatalogSearchPage(
       query: request.query,
       source: code,
       pageInfo: cursor.toPageInfo(),
-      tracks: mapping.items,
+      tracks: trackMapping?.items ?? const [],
+      playlists: playlistMapping?.items ?? const [],
       fetchedAt: response.fetchedAt ?? _clock(),
       stale: response.stale,
-      warnings: mapping.warnings,
+      warnings: trackMapping?.warnings ?? playlistMapping?.warnings ?? const [],
     );
   }
 

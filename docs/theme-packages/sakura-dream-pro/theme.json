@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "id": "sakura-dream-pro",
+  "name": "樱花梦境 Pro",
+  "version": "2.0.0",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "浪漫樱花主题，多层樱花树背景",
+  "assets": {
+    "background": "assets/backgrounds/sakura-tree.jpg",
+    "backgroundLayers": [
+      {
+        "path": "assets/backgrounds/sakura-near.png",
+        "parallaxSpeed": 0.4,
+        "opacity": 0.6,
+        "blur": 1.0
+      },
+      {
+        "path": "assets/backgrounds/sakura-far.png",
+        "parallaxSpeed": 0.15,
+        "opacity": 0.3,
+        "blur": 3.0
+      }
+    ]
+  },
+  "colors": {
+    "primary": "#FF6B9D",
+    "secondary": "#FFA8D5",
+    "accent": "#FFD4E5",
+    "background": "#FFF5F7",
+    "surface": "#FFFFFF",
+    "surfaceVariant": "#FFE8ED",
+    "outline": "#FFD1DC",
+    "textPrimary": "#4A4A4A",
+    "textSecondary": "#8C8C8C",
+    "textTertiary": "#B8B8B8",
+    "onPrimary": "#FFFFFF",
+    "onSecondary": "#FFFFFF",
+    "onSurface": "#4A4A4A",
+    "error": "#F44336",
+    "onError": "#FFFFFF",
+    "shadow": "#2C2C2C"
+  },
+  "backgroundImage": "assets/backgrounds/sakura-tree.jpg",
+  "backgroundImageOpacity": 0.12,
+  "backgroundImageBlur": 1.0,
+  "player": {
+    "backgroundBlurIntensity": 60.0,
+    "backgroundOverlayOpacity": 0.88,
+    "haloEnabled": true,
+    "haloDuration": 18000,
+    "haloBlur": 28.0,
+    "haloOpacity": 0.35,
+    "haloSize": 300.0,
+    "breathEnabled": true,
+    "breathDuration": 5000,
+    "breathScale": 0.04,
+    "coverBorderRadius": 34.0,
+    "coverShadowBlur": 45.0,
+    "coverShadowOpacity": 0.35
+  }
+}

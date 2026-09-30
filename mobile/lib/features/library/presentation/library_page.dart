@@ -1050,23 +1050,19 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           _SummaryCard(
             value: '${tracks.length}',
             label: '共收藏 ${tracks.length} 首',
-            actionLabel: tracks.every((track) => track is MockTrack)
-                ? '整单播放'
-                : '播放首曲',
-            onAction: tracks.isEmpty
-                ? null
-                : () {
-                    final first = tracks.first;
-                    if (first is MockTrack) {
-                      ref
-                          .read(playerProvider.notifier)
-                          .playQueue(tracks.whereType<MockTrack>().toList());
-                    } else if (first is Track) {
-                      ref.read(playerProvider.notifier).playCatalogTrack(first);
-                    }
-                  },
           ),
           const SizedBox(height: 12),
+          NoraPrimaryButton(
+            label: '播放全部',
+            icon: Icons.play_arrow,
+            fullWidth: true,
+            onPressed: tracks.isEmpty
+                ? null
+                : () => ref
+                      .read(playerProvider.notifier)
+                      .playLibraryQueue(tracks),
+          ),
+          const SizedBox(height: 14),
           if (_selectMode && tracks.isNotEmpty)
             TrackSelectionBar(
               selectedCount: _selected.length,
@@ -1975,6 +1971,20 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
                   hintText: '搜索本地歌曲',
                 ),
               ),
+              const SizedBox(height: 14),
+              NoraPrimaryButton(
+                label: '播放全部',
+                icon: Icons.play_arrow,
+                fullWidth: true,
+                onPressed: files.isEmpty
+                    ? null
+                    : () => ref.read(playerProvider.notifier).playCatalogQueue([
+                        for (final file in files)
+                          file.withDownloadMetadata(
+                            completedDownloads[file.path],
+                          ),
+                      ]),
+              ),
               if (local.error != null) ...[
                 const SizedBox(height: 16),
                 _Notice(text: local.error!),
@@ -2146,6 +2156,17 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                 setState(() => _frequent = value.single),
           ),
           const SizedBox(height: 16),
+          NoraPrimaryButton(
+            label: '播放全部',
+            icon: Icons.play_arrow,
+            fullWidth: true,
+            onPressed: tracks.isEmpty
+                ? null
+                : () => ref
+                      .read(playerProvider.notifier)
+                      .playCatalogQueue(tracks),
+          ),
+          const SizedBox(height: 14),
           if (_selectMode && tracks.isNotEmpty)
             TrackSelectionBar(
               selectedCount: _selected.length,
@@ -2176,6 +2197,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               onSelectToggle: () => _toggleSelect(track.key.toString()),
               onTap: () =>
                   ref.read(playerProvider.notifier).playCatalogTrack(track),
+              onMore: () => showCatalogTrackActions(context, track),
             ),
         ],
       ),
@@ -2655,7 +2677,8 @@ class _LibraryPlaylistDetailPageState
                       album: isUnavailableImport(track)
                           ? '未匹配 · 暂不可播放'
                           : track.album?.title,
-                      source: track.importSource?.value ??
+                      source:
+                          track.importSource?.value ??
                           track.key.sourceCode.value,
                       cover: cover,
                       selectMode: _selectMode,
@@ -2672,6 +2695,9 @@ class _LibraryPlaylistDetailPageState
                                       .toList(),
                                   startTrack: track,
                                 ),
+                      onMore: isUnavailableImport(track)
+                          ? null
+                          : () => showCatalogTrackActions(context, track),
                     );
                   },
                 ),
@@ -3341,16 +3367,9 @@ class _OriginChip extends StatelessWidget {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({
-    required this.value,
-    required this.label,
-    required this.actionLabel,
-    required this.onAction,
-  });
+  const _SummaryCard({required this.value, required this.label});
   final String value;
   final String label;
-  final String actionLabel;
-  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -3373,8 +3392,6 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(label, style: TextStyle(fontSize: 11, color: ext.textSecondary)),
-          const Spacer(),
-          _GradientButton(label: actionLabel, onTap: onAction),
         ],
       ),
     );
@@ -3922,38 +3939,6 @@ class _Surface extends StatelessWidget {
         border: Border.all(color: ext.border),
       ),
       child: child,
-    );
-  }
-}
-
-class _GradientButton extends StatelessWidget {
-  const _GradientButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    return Opacity(
-      opacity: onTap == null ? 0.45 : 1,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: NoraRadii.small,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [ext.accent, ext.accentSecondary]),
-            borderRadius: NoraRadii.small,
-          ),
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -96,7 +96,11 @@ final class KwHttpTransport implements KwCatalogTransport {
     );
     switch (request.endpoint) {
       case KwCatalogEndpoint.search:
-        mapper.mapSearch(response);
+        if (request.queryParameters['ft'] == 'playlist') {
+          mapper.mapPlaylistSearch(response);
+        } else {
+          mapper.mapSearch(response);
+        }
       case KwCatalogEndpoint.recommendedPlaylists:
         mapper.mapRecommendedPlaylists(response);
       case KwCatalogEndpoint.playlistDetail:

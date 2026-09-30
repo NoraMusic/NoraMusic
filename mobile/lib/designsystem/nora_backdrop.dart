@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -86,17 +87,34 @@ class _BackgroundImage extends StatelessWidget {
       imageWidget = Image.network(
         imageUrl,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+        errorBuilder: (context, error, stackTrace) {
+          debugPrint('Failed to load network image: $imageUrl, error: $error');
+          return const SizedBox.shrink();
+        },
+      );
+    } else if (imageUrl.startsWith('file://')) {
+      // 本地文件系统图片（主题包中的图片）
+      final filePath = imageUrl.substring(7); // 移除 'file://' 前缀
+      imageWidget = Image.file(
+        File(filePath),
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          debugPrint('Failed to load file image: $filePath, error: $error');
+          return const SizedBox.shrink();
+        },
       );
     } else if (imageUrl.startsWith('data:image')) {
       // Base64 图片（暂不支持，预留）
       imageWidget = const SizedBox.shrink();
     } else {
-      // 本地资源
+      // 本地资源（应用内 assets）
       imageWidget = Image.asset(
         imageUrl,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+        errorBuilder: (context, error, stackTrace) {
+          debugPrint('Failed to load asset image: $imageUrl, error: $error');
+          return const SizedBox.shrink();
+        },
       );
     }
 

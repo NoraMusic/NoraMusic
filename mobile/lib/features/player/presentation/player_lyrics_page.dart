@@ -9,6 +9,7 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class PlayerLyricsPage extends ConsumerStatefulWidget {
   const PlayerLyricsPage({super.key});
@@ -25,6 +26,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final t = NoraThemeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
@@ -88,6 +90,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: ext.textPrimary,
+                          fontFamily: t.fontFamily,
                         ),
                       ),
                       _TopButton(

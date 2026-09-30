@@ -35,6 +35,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     this.backgroundImageOpacity = 0.3,
     this.backgroundImageBlur = 0.0,
     this.fontFamily,
+    this.player = const NoraPlayerTokens(),
   });
 
   /// 稳定主题 id。用于持久化与「已安装主题」索引。
@@ -67,6 +68,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
   /// 自定义字体家族名称。
   /// 例如：'NotoSerifSC'（思源宋体）、'LXGWWenKai'（霞鹜文楷）等。
   final String? fontFamily;
+
+  /// 播放器主题配置
+  final NoraPlayerTokens player;
 
   /// 从最近的 `Theme` 取 token。**这是页面与组件唯一的取值入口。**
   ///
@@ -204,6 +208,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       backgroundImageOpacity: t < 0.5 ? backgroundImageOpacity : other.backgroundImageOpacity,
       backgroundImageBlur: t < 0.5 ? backgroundImageBlur : other.backgroundImageBlur,
       fontFamily: t < 0.5 ? fontFamily : other.fontFamily,
+      player: NoraPlayerTokens.lerp(player, other.player, t),
     );
   }
 
@@ -221,6 +226,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     if (backgroundImageOpacity != 0.3) 'backgroundImageOpacity': backgroundImageOpacity,
     if (backgroundImageBlur != 0.0) 'backgroundImageBlur': backgroundImageBlur,
     if (fontFamily != null) 'fontFamily': fontFamily,
+    'player': player.toJson(),
   };
 
   /// 从主题包 JSON 构造,缺失部分回退到 [fallback]。
@@ -276,6 +282,12 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
         : NoraTypeTokens.fromJson(typoRaw, fallback: base.typo);
     final typoWithFont = fontFamily != null ? typo.withFontFamily(fontFamily) : typo;
 
+    // 解析播放器配置
+    final playerRaw = json['player'];
+    final player = playerRaw == null
+        ? const NoraPlayerTokens()
+        : NoraPlayerTokens.fromJson(playerRaw as Map<String, dynamic>);
+
     return NoraThemeTokens(
       id: json['id'] is String ? json['id'] as String : base.id,
       name: json['name'] is String ? json['name'] as String : base.name,
@@ -296,6 +308,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       backgroundImageOpacity: backgroundImageOpacity,
       backgroundImageBlur: backgroundImageBlur,
       fontFamily: fontFamily,
+      player: player,
     );
   }
 }

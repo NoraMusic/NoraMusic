@@ -1,0 +1,32 @@
+{
+  "colors": {
+    "primary": "#8B5CF6",
+    "accent": "#EC4899",
+    "background": "#0F172A",
+    "surface": "#1E293B",
+    "textPrimary": "#F8FAFC",
+    "textSecondary": "#94A3B8"
+  },
+  "typography": {
+    "fontFamily": "default"
+  },
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32
+  },
+  "player": {
+    "backgroundBlurIntensity": 50.0,
+    "backgroundOverlayOpacity": 0.85,
+    "haloEnabled": true,
+    "haloOpacity": 0.4,
+    "haloBlur": 24.0,
+    "haloDuration": 16000,
+    "breathEnabled": true,
+    "breathDuration": 4500,
+    "breathScale": 0.04,
+    "coverBorderRadius": 34.0
+  }
+}

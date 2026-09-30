@@ -102,17 +102,6 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/storage'),
           ),
           const SizedBox(height: 8),
-          const SectionTitle('音源与插件'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.settings_input_antenna,
-            colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-            title: '音源管理',
-            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-            subtitle: '内置 5 平台 · 自定义源',
-            onTap: () => context.push('/settings/sources'),
-          ),
-          const SizedBox(height: 8),
           const SectionTitle('备份与同步'),
           const SizedBox(height: 10),
           EntryRow(

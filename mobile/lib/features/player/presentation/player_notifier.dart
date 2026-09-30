@@ -943,6 +943,41 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// Replace the queue with the mixed demo/catalog tracks shown by the library.
+  void playLibraryQueue(List<Object> tracks) {
+    if (_roomId != null || tracks.isEmpty) return;
+    final queue = <MockTrack>[];
+    final catalogTracks = <String, Track>{};
+    for (final track in tracks) {
+      if (track is MockTrack) {
+        queue.add(track);
+      } else if (track is Track) {
+        final item = _catalogQueueItem(track);
+        queue.add(item);
+        catalogTracks[item.id] = track;
+      } else {
+        throw ArgumentError.value(track, 'tracks', 'Unsupported library track');
+      }
+    }
+    final first = tracks.first;
+    if (first is MockTrack) {
+      _leaveCatalogPlayback();
+      state = state.copyWith(
+        currentTrack: first,
+        queue: queue,
+        catalogTracks: catalogTracks,
+        isPlaying: true,
+        progress: 0,
+        clearPlaybackDuration: true,
+        clearLyrics: true,
+        clearComments: true,
+      );
+    } else if (first is Track) {
+      state = state.copyWith(queue: queue, catalogTracks: catalogTracks);
+      unawaited(playCatalogTrack(first));
+    }
+  }
+
   void togglePlay() {
     if (_roomId != null) {
       _sendRoomControl(state.isPlaying ? 'room.pause' : 'room.play');
