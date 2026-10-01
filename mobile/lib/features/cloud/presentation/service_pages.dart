@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/third_party_repository.dart';
 import 'package:noramusic/data/services/cast_repository.dart';
+import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
@@ -90,6 +91,10 @@ class _ServicePageState extends ActionPageState<ServicePage> {
   }
 
   Future<void> recognize(ServiceCall call, {required bool microphone}) async {
+    if (microphone &&
+        !await const SystemRepository().ensureMicrophonePermission()) {
+      throw const ServiceFailure('PERMISSION_REQUIRED');
+    }
     final config = await thirdParty.config('recognition');
     if (config == null) {
       throw const ServiceFailure('THIRD_PARTY_NOT_CONFIGURED');
