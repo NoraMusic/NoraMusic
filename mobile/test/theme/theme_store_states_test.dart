@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/features/theme_store/presentation/theme_store_page.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class FixedStore extends ThemeStoreController {
   FixedStore(this.initial);
@@ -29,8 +30,9 @@ void main() {
         overrides: [
           themeStoreControllerProvider.overrideWith(() => FixedStore(state)),
         ],
-        child: const MaterialApp(
-          home: RepaintBoundary(
+        child: MaterialApp(
+          theme: ThemeData(extensions: [NoraThemeTokens.lightFallback]),
+          home: const RepaintBoundary(
             key: ValueKey('capture'),
             child: ThemeStorePage(),
           ),
