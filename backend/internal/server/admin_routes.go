@@ -40,6 +40,7 @@ func (s *Server) RegisterAdminRoutes(r chi.Router) {
 			r.Post("/themes/uploads", wrap(s.uploadTheme))
 			r.Post("/themes/{id}/publish", wrap(s.adminPublishTheme))
 			r.Post("/themes/{id}/withdraw", wrap(s.adminWithdrawTheme))
+			r.Delete("/themes/{id}", wrap(s.adminDeleteTheme))
 			r.Get("/users", wrap(s.adminListUsers))
 			r.Post("/users", wrap(s.adminCreateUser))
 			r.Post("/users/{id}/status", wrap(s.adminUserStatus))

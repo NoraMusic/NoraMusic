@@ -255,6 +255,8 @@ jobs:
         with:
           context: .
           file: backend/Dockerfile
+          build-args: |
+            UPDATE_SIGNING_PUBLIC_KEY=${{ vars.NORA_UPDATE_PUBLIC_KEY }}
           push: true
           tags: |
             ${{ env.IMAGE_NAME }}:${{ env.VERSION }}

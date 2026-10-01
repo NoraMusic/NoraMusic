@@ -255,7 +255,16 @@ func (s *Server) uploadTheme(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 func (s *Server) adminListThemes(w http.ResponseWriter, r *http.Request) error {
-	return s.adminRows(w, r, `SELECT c.id,c.package_id,c.name,c.author,c.published_version,v.id AS version_id,v.version,v.status,v.sha256,v.size_bytes,v.created_at FROM theme_catalog c JOIN theme_versions v ON v.theme_id=c.id ORDER BY v.created_at DESC LIMIT 200`)
+	// A catalog is the unit managed by the admin page. Versions are release
+	// records belonging to that catalog and must not turn one theme into many
+	// rows in the main list.
+	return s.adminRows(w, r, `SELECT c.id,c.package_id,c.name,c.author,c.description,c.published_version,
+		(SELECT v.version FROM theme_versions v WHERE v.theme_id=c.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS latest_version,
+		(SELECT v.status FROM theme_versions v WHERE v.theme_id=c.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS latest_status,
+		COUNT(v.id) AS version_count,MAX(v.created_at) AS updated_at
+		FROM theme_catalog c LEFT JOIN theme_versions v ON v.theme_id=c.id
+		GROUP BY c.id,c.package_id,c.name,c.author,c.description,c.published_version
+		ORDER BY updated_at DESC,c.created_at DESC LIMIT 200`)
 }
 func (s *Server) adminPublishTheme(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin", "themes"); e != nil {
@@ -321,6 +330,65 @@ func (s *Server) adminWithdrawTheme(w http.ResponseWriter, r *http.Request) erro
 		return e
 	}
 	respond(w, r, 200, map[string]bool{"withdrawn": true})
+	return nil
+}
+
+func (s *Server) adminDeleteTheme(w http.ResponseWriter, r *http.Request) error {
+	if e := requireAdmin(r, "owner", "admin", "themes"); e != nil {
+		return e
+	}
+	tid := chi.URLParam(r, "id")
+	var keys []string
+	e := txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
+		var exists int
+		if e := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM theme_catalog WHERE id=?`, tid).Scan(&exists); e != nil {
+			return e
+		}
+		if exists == 0 {
+			return fail(404, "THEME_NOT_FOUND")
+		}
+		rows, e := tx.QueryContext(r.Context(), `SELECT storage_key FROM theme_versions WHERE theme_id=?`, tid)
+		if e != nil {
+			return e
+		}
+		for rows.Next() {
+			var key string
+			if e = rows.Scan(&key); e != nil {
+				rows.Close()
+				return e
+			}
+			keys = append(keys, key)
+		}
+		if e = rows.Err(); e != nil {
+			rows.Close()
+			return e
+		}
+		rows.Close()
+		_, e = tx.ExecContext(r.Context(), `DELETE FROM theme_versions WHERE theme_id=?`, tid)
+		if e != nil {
+			return e
+		}
+		if _, e = tx.ExecContext(r.Context(), `DELETE FROM theme_catalog WHERE id=?`, tid); e != nil {
+			return e
+		}
+		return auditTx(tx, r, "theme.delete", tid)
+	})
+	if e != nil {
+		return e
+	}
+	// Blobs are content-addressed and can be shared by duplicate uploads. Only
+	// remove a file once no remaining version references it.
+	for _, key := range keys {
+		if !safeThemePath(key) || filepath.Ext(key) != ".noratheme" {
+			continue
+		}
+		var refs int
+		if e := s.DB.QueryRowContext(r.Context(), `SELECT count(*) FROM theme_versions WHERE storage_key=?`, key).Scan(&refs); e != nil || refs != 0 {
+			continue
+		}
+		_ = os.Remove(filepath.Join(s.Config.DataDir, "theme-blobs", key))
+	}
+	respond(w, r, 200, map[string]bool{"deleted": true})
 	return nil
 }
 func (s *Server) themeItems(r *http.Request, tid string) ([]map[string]any, error) {
