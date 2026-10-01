@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
@@ -519,6 +520,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _resourceSubscription ??= (playback as ResourcePlaybackService)
             .resourceEvents
             .listen(_acceptResource);
+      }
+      // Android 13+ hides foreground-service notifications until the app
+      // has notification permission. Ask only while the activity is visible
+      // and only as part of an explicit playback action.
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        await const SystemRepository().ensureNotificationPermission();
       }
       if (roomId != null && playback is RoomAudioService) {
         final roomAudio = playback as RoomAudioService;

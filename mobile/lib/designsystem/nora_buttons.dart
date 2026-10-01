@@ -135,6 +135,7 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
               fontWeight: FontWeight.w600,
               color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
               letterSpacing: 0.3,
+              decoration: TextDecoration.none,
             ),
           ),
         ],
@@ -249,6 +250,7 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
                 style: tokens.typo.body.copyWith(
                   fontWeight: FontWeight.w600,
                   color: enabled ? color : tokens.colors.textSecondary,
+                  decoration: TextDecoration.none,
                 ),
               ),
             ],

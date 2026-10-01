@@ -494,14 +494,16 @@ zip -r -X ../my-theme.noratheme manifest.json theme.json assets -x '*.DS_Store' 
 
 ## 11. 示例主题
 
-`theme/packages/` 下有四套只用现有能力实现的示例主题，可以直接上传，也可以作为模板改写：
+`theme/packages/` 下有六套只用现有能力实现的示例主题，可以直接上传，也可以作为模板改写：
 
 | 目录 | 名称 | 风格要点 |
 | --- | --- | --- |
 | `crimson-cloud` | 朱红云音 | 白底朱红，经典音乐应用风格。全局淡朱红光晕加黑胶纹路背景，全局文字用站酷庆科黄油体。播放页为封面模糊背景加旋转黑胶唱片（`vinyl` 预设），歌词朱红纯色高亮，无分割线列表 |
 | `ink-wash` | 水墨丹青 | 宣纸底色、墨色强调、朱砂点缀。全局和播放页都用远山水墨背景（`image` 模式），方形封面，全局文字用毛笔字体 Ma Shan Zheng，动效舒缓 |
 | `sakura-dream` | 樱色星梦 | 二次元粉彩风格。全局星光樱花背景，全局文字用站酷快乐体。播放页流动粉彩渐变（`themeGradient` + `flow`），发光圆形封面和发光歌词，大圆角，按压回弹明显 |
-| `rose-belle` | 玫瑰佳人 | 柔雾玫瑰粉配香槟金点缀。全局和播放页都用人像插画背景，播放页为沉浸式图片背景（`immersive` 预设），发光圆角封面和渐变歌词，全局文字用站酷小薇体。仓库里的 `rose.jpg` 是程序化占位图，建议替换成人像插画 |
+| `rose-belle` | 玫瑰佳人 | 柔雾玫瑰粉配香槟金点缀。全局和播放页都用人像插画背景，播放页为沉浸式图片背景（`immersive` 预设），发光圆角封面和渐变歌词，全局文字用站酷小薇体 |
+| `jiang-yiyi` | 依依蓝羽 | 以蒋依依写真为背景的定制主题。雾霾蓝底色配珊瑚粉点缀，播放页为沉浸式写真背景、发光圆形封面和渐变歌词，全局文字用站酷小薇体。写真的肖像权和著作权归原权利人，只适合个人使用，未获授权不要公开上架 |
+| `fortune-gold` | 家财万贯 | 中国红配富贵金的招财风格。全局和播放页都用钞票金币雨背景，播放页为沉浸式图片背景、金色光晕旋转圆形封面和发光歌词，全局文字用马善政毛笔楷书。背景只用风格化钞票，不画真实人民币票面 |
 
 商店预览图由 `theme/tools/generate_assets.py` 以各主题包里现有的背景图铺底绘制。背景图可以手动替换；脚本默认保留已有背景，只在缺失时程序化补画，传 `--backgrounds` 才会强制重绘覆盖。修改主题后用 `theme/tools/pack.py` 校验并打包：
 
@@ -524,11 +526,11 @@ python3 theme/tools/pack.py
 | 主题 | 字体 | 大小 | 许可证 |
 | --- | --- | --- | --- |
 | `crimson-cloud` | ZCOOL QingKe HuangYou（站酷庆科黄油体） | 约 8.0 MiB | `theme/licenses/ZCOOLQingKeHuangYou-OFL.txt` |
-| `ink-wash` | Ma Shan Zheng（马善政毛笔楷书） | 约 5.6 MiB | `theme/licenses/MaShanZheng-OFL.txt` |
+| `ink-wash`、`fortune-gold` | Ma Shan Zheng（马善政毛笔楷书） | 约 5.6 MiB | `theme/licenses/MaShanZheng-OFL.txt` |
 | `sakura-dream` | ZCOOL KuaiLe（站酷快乐体） | 约 1.4 MiB | `theme/licenses/ZCOOLKuaiLe-OFL.txt` |
-| `rose-belle` | ZCOOL XiaoWei（站酷小薇体） | 约 6.0 MiB | `theme/licenses/ZCOOLXiaoWei-OFL.txt` |
+| `rose-belle`、`jiang-yiyi` | ZCOOL XiaoWei（站酷小薇体） | 约 6.0 MiB | `theme/licenses/ZCOOLXiaoWei-OFL.txt` |
 
 - 每套主题都设置了顶层 `fontFamily`，正文、按钮、导航栏、歌词等所有文字都使用主题字体。
 - 这些字体都只有常规字重：需要加粗的地方由系统合成粗体，笔画会比真粗体略糊。
-- 这些字体都不含日文假名，歌词里的假名会按字形回退到系统字体。
+- 这些字体都不含日文假名，歌词里的假名会按字形回退到系统字体。站酷小薇体也没有间隔号「·」。
 - 主题包只允许特定扩展名，许可证文本放不进包里，所以在 `manifest.json` 的 `license` 和 `description` 里注明。

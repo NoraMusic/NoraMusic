@@ -29,6 +29,7 @@ class MainActivity : AudioServiceActivity() {
 
     private var multicast: WifiManager.MulticastLock? = null
     private var gateway: LxHostGateway? = null
+    private var pendingPermissionResult: MethodChannel.Result? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -97,6 +98,8 @@ class MainActivity : AudioServiceActivity() {
                         }
                         result.success(mapOf(
                             "notifications" to notifications,
+                            "microphone" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED),
                             "overlay" to overlay,
                             "background" to background,
                             "storage" to storage,
@@ -105,10 +108,18 @@ class MainActivity : AudioServiceActivity() {
                     "requestPermission" -> {
                         when (call.argument<String>("permission")) {
                             "notifications" -> if (Build.VERSION.SDK_INT >= 33) {
-                                requestPermissions(
+                                requestRuntimePermission(
                                     arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                                    PERMISSION_REQUEST_CODE,
+                                    result,
                                 )
+                                return@setMethodCallHandler
+                            }
+                            "microphone" -> {
+                                requestRuntimePermission(
+                                    arrayOf(Manifest.permission.RECORD_AUDIO),
+                                    result,
+                                )
+                                return@setMethodCallHandler
                             }
                             "storage" -> {
                                 val permission = if (Build.VERSION.SDK_INT >= 33) {
@@ -117,7 +128,8 @@ class MainActivity : AudioServiceActivity() {
                                     Manifest.permission.READ_EXTERNAL_STORAGE
                                 }
                                 if (Build.VERSION.SDK_INT >= 23) {
-                                    requestPermissions(arrayOf(permission), PERMISSION_REQUEST_CODE)
+                                    requestRuntimePermission(arrayOf(permission), result)
+                                    return@setMethodCallHandler
                                 }
                             }
                             "overlay" -> if (Build.VERSION.SDK_INT >= 23) {
@@ -202,7 +214,33 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun requestRuntimePermission(
+        permissions: Array<String>,
+        result: MethodChannel.Result,
+    ) {
+        if (pendingPermissionResult != null) {
+            result.error("PERMISSION_REQUEST_IN_PROGRESS", "Permission request already in progress", null)
+            return
+        }
+        pendingPermissionResult = result
+        requestPermissions(permissions, PERMISSION_REQUEST_CODE)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PERMISSION_REQUEST_CODE) {
+            pendingPermissionResult?.success(null)
+            pendingPermissionResult = null
+        }
+    }
+
     override fun onDestroy() {
+        pendingPermissionResult?.error("ACTIVITY_DESTROYED", "Activity was destroyed", null)
+        pendingPermissionResult = null
         gateway?.dispose()
         gateway = null
         multicast?.let { if (it.isHeld) it.release() }

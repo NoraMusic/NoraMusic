@@ -15,6 +15,8 @@ import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -37,6 +39,7 @@ class NoraMusicApp extends StatefulWidget {
 class _NoraMusicAppState extends State<NoraMusicApp> {
   AppContainer? _container;
   GoRouter? _router;
+  GlobalKey<NavigatorState>? _rootNavigatorKey;
 
   @override
   void initState() {
@@ -46,12 +49,15 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
 
   void _start() {
     try {
+      final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
       _container = widget.createContainer();
-      _router = AppRouter.create();
+      _router = AppRouter.create(navigatorKey: rootNavigatorKey);
+      _rootNavigatorKey = rootNavigatorKey;
     } catch (error, stack) {
       _container = null;
       _router?.dispose();
       _router = null;
+      _rootNavigatorKey = null;
       widget.onStartupError?.call(error, stack);
     }
   }
@@ -91,6 +97,7 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
       overrides: [appContainerProvider.overrideWithValue(container)],
       child: _ThemedApp(
         router: _router!,
+        navigatorKey: _rootNavigatorKey!,
         enableDebugConsole: widget.enableDebugConsole,
       ),
     );
@@ -98,9 +105,14 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
 }
 
 class _ThemedApp extends ConsumerStatefulWidget {
-  const _ThemedApp({required this.router, required this.enableDebugConsole});
+  const _ThemedApp({
+    required this.router,
+    required this.navigatorKey,
+    required this.enableDebugConsole,
+  });
 
   final GoRouter router;
+  final GlobalKey<NavigatorState> navigatorKey;
   final bool enableDebugConsole;
 
   @override
@@ -152,6 +164,7 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
         routerConfig: widget.router,
         builder: (context, child) {
           final content = _UpdatePromptHost(
+            navigatorKey: widget.navigatorKey,
             child: child ?? const SizedBox.shrink(),
           );
           return kDebugMode && widget.enableDebugConsole
@@ -164,9 +177,10 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
 }
 
 class _UpdatePromptHost extends ConsumerStatefulWidget {
-  const _UpdatePromptHost({required this.child});
+  const _UpdatePromptHost({required this.child, required this.navigatorKey});
 
   final Widget child;
+  final GlobalKey<NavigatorState> navigatorKey;
 
   @override
   ConsumerState<_UpdatePromptHost> createState() => _UpdatePromptHostState();
@@ -177,17 +191,40 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_checkForUpdate());
+      if (mounted) unawaited(_runStartupPrompts());
     });
+  }
+
+  Future<void> _runStartupPrompts() async {
+    final navigatorContext = await _navigatorContext();
+    if (!mounted || navigatorContext == null || !navigatorContext.mounted) {
+      return;
+    }
+    await maybeShowPermissionOnboarding(
+      navigatorContext,
+      persistence: ref.read(libraryPersistenceProvider),
+    );
+    if (mounted) await _checkForUpdate();
+  }
+
+  Future<BuildContext?> _navigatorContext() async {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final navigatorContext = widget.navigatorKey.currentState?.context;
+      if (navigatorContext != null) return navigatorContext;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return null;
   }
 
   Future<void> _checkForUpdate() async {
     final controller = ref.read(updatePromptProvider);
     final release = await controller.check();
     if (!mounted || release == null) return;
+    final navigatorContext = widget.navigatorKey.currentState?.context;
+    if (navigatorContext == null || !navigatorContext.mounted) return;
     final version = release['version'] as String;
     final choice = await showDialog<String>(
-      context: context,
+      context: navigatorContext,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         title: Text('发现新版本 v$version'),
@@ -223,9 +260,11 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
     Map<String, dynamic> release,
   ) async {
     final call = ServiceCall(timeout: const Duration(minutes: 5));
+    final navigatorContext = widget.navigatorKey.currentState?.context;
+    if (navigatorContext == null || !navigatorContext.mounted) return;
     unawaited(
       showDialog<void>(
-        context: context,
+        context: navigatorContext,
         barrierDismissible: false,
         builder: (dialogContext) => const PopScope(
           canPop: false,
@@ -243,11 +282,13 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
     );
     try {
       await controller.downloadAndInstall(release, call);
-      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (mounted) widget.navigatorKey.currentState?.pop();
     } catch (error) {
       if (mounted) {
-        Navigator.of(context, rootNavigator: true).pop();
-        ScaffoldMessenger.of(context)
+        widget.navigatorKey.currentState?.pop();
+        final navigatorContext = widget.navigatorKey.currentState?.context;
+        if (navigatorContext == null || !navigatorContext.mounted) return;
+        ScaffoldMessenger.of(navigatorContext)
             .showSnackBar(SnackBar(content: Text(failureText(error))));
       }
     } finally {

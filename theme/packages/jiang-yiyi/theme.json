@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "fontFamily": "ZCOOLXiaoWei",
+  "colors": {
+    "canvas": "#EEF3FA",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#F8FAFD",
+    "surfaceVariant": "#E2EAF5",
+    "surfaceSunken": "#D6E0EE",
+    "hairline": "#1A2A3A55",
+    "hairlineStrong": "#332A3A55",
+    "textPrimary": "#26324A",
+    "textSecondary": "#5A6680",
+    "textTertiary": "#8F9AB0",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#5B7FB8",
+    "accentPress": "#47689E",
+    "accentSubtle": "#1A5B7FB8",
+    "success": "#3E8E7A",
+    "successSubtle": "#1A3E8E7A",
+    "warning": "#C08A3A",
+    "warningSubtle": "#1AC08A3A",
+    "danger": "#D0485A",
+    "dangerSubtle": "#1AD0485A",
+    "scrim": "#7326324A",
+    "shadow": "#145B7FB8",
+    "currentPlaying": "#E0786A",
+    "rankFirst": "#E0786A",
+    "rankSecond": "#8FA3C4",
+    "rankThird": "#C9A27E"
+  },
+  "typo": {
+    "display": { "fontSize": 30, "fontWeight": 400, "height": 1.2, "letterSpacing": 1.5 },
+    "title": { "fontSize": 24, "fontWeight": 400, "height": 1.25, "letterSpacing": 1 },
+    "heading": { "fontSize": 19, "fontWeight": 400, "height": 1.3, "letterSpacing": 0.6 },
+    "body": { "fontSize": 15, "fontWeight": 400, "height": 1.5, "letterSpacing": 0.2 }
+  },
+  "shape": { "xs": 6, "sm": 10, "md": 14, "lg": 22, "pill": 999 },
+  "motion": {
+    "fast": 180,
+    "normal": 260,
+    "slow": 380,
+    "pageTransition": 340,
+    "stagger": 42,
+    "enter": "easeOutCubic",
+    "exit": "easeInOut",
+    "emphasis": "easeInOutQuad",
+    "pressScale": 0.97,
+    "enterOffset": 8
+  },
+  "glass": {
+    "lightOpacityLight": 0.66,
+    "mediumOpacityLight": 0.8,
+    "heavyOpacityLight": 0.9,
+    "borderOpacityLight": 0.55,
+    "borderWidth": 1,
+    "shadowOpacityLight": 0.08
+  },
+  "backgroundImage": "assets/backgrounds/yiyi.jpg",
+  "backgroundImageOpacity": 0.5,
+  "backgroundImageBlur": 0,
+  "assets": {
+    "fonts": {
+      "body": { "path": "assets/fonts/ZCOOLXiaoWei-Regular.ttf", "family": "ZCOOLXiaoWei" }
+    }
+  },
+  "player": {
+    "preset": "immersive",
+    "background": {
+      "mode": "image",
+      "backgroundImage": "assets/backgrounds/yiyi.jpg",
+      "imageBlur": 0
+    },
+    "cover": { "shape": "circle", "halo": "glow", "spin": false },
+    "lyrics": {
+      "align": "center",
+      "highlight": "gradient",
+      "activeScale": 5,
+      "inactiveOpacity": [0.6, 0.4, 0.24],
+      "lineHeight": 1.7,
+      "fadeEdge": 0.2
+    },
+    "haloEnabled": true,
+    "haloOpacity": 0.32,
+    "haloBlur": 80,
+    "breathEnabled": true,
+    "breathDuration": 5000,
+    "breathScale": 1.02,
+    "coverShadowBlur": 36,
+    "coverShadowOpacity": 0.2,
+    "playButtonShadowOpacity": 0.35,
+    "backgroundOverlayOpacity": 0.2,
+    "lightBackgroundBase": 2163143674,
+    "lyricsLightOverlayStart": 2364470266,
+    "lyricsLightOverlayEnd": 3656315898
+  }
+}

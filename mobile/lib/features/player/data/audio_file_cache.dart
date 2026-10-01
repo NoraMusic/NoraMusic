@@ -14,6 +14,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
 import 'package:noramusic/features/library/application/audio_file_checksum.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:path/path.dart' as p;
 
 typedef AudioFileValidator = Future<void> Function(File, Duration?);
@@ -23,10 +24,14 @@ String _sourceFromSongKey(String key) => key.split(':').first;
 /// A private cache namespace. Sidecars are the atomic commit record; .part
 /// files and files without evidence are never returned as offline assets.
 class AudioFileCache {
-  AudioFileCache({required this.directory, AudioFileValidator? validate})
-    : validate = validate ?? validateAndroidAudio;
+  AudioFileCache({
+    required this.directory,
+    AudioFileValidator? validate,
+    this.diagnostics,
+  }) : validate = validate ?? validateAndroidAudio;
   final Future<Directory> Function() directory;
   final AudioFileValidator validate;
+  final SourceDiagnosticsService? diagnostics;
   final _leases = <String, int>{};
   final _writers = <CachingAudioSource>{};
   final _deleteOnRelease = <String, File>{};
@@ -578,6 +583,19 @@ class CachingAudioSource extends StreamAudioSource {
   Future<void>? _transfer;
   Future<void> get completion => _transfer ?? Future<void>.value();
   Timer? _deadline;
+  final _diagnosticElapsed = Stopwatch()..start();
+  bool _requestLogged = false;
+  bool _headersLogged = false;
+  bool _firstBytesLogged = false;
+
+  void _diagnostic(String message, {String details = ''}) {
+    cache.diagnostics?.record(
+      '音频缓存',
+      message,
+      elapsedMs: _diagnosticElapsed.elapsedMilliseconds,
+      details: details,
+    );
+  }
 
   void _notify() {
     final old = _changed;
@@ -591,6 +609,14 @@ class CachingAudioSource extends StreamAudioSource {
 
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
+    if (!_requestLogged) {
+      _requestLogged = true;
+      _diagnostic(
+        'CachingAudioSource 请求开始',
+        details:
+            'quality=${resolved.quality}; range=${start ?? 0}-${end ?? 'eof'}',
+      );
+    }
     _transfer ??= _run();
     await _headers.future;
     _check();
@@ -663,14 +689,25 @@ class CachingAudioSource extends StreamAudioSource {
         }
         uri = uri.resolve(location);
       }
-      length = int.tryParse(response!.headers.value('content-length') ?? '');
+      final audioResponse = response!;
+      length = int.tryParse(
+        audioResponse.headers.value('content-length') ?? '',
+      );
       contentType =
-          response.headers.value('content-type')?.split(';').first ??
+          audioResponse.headers.value('content-type')?.split(';').first ??
           'application/octet-stream';
+      if (!_headersLogged) {
+        _headersLogged = true;
+        _diagnostic(
+          '收到音频响应头',
+          details:
+              'status=${audioResponse.statusCode}; contentType=$contentType; length=${length ?? 'unknown'}',
+        );
+      }
       if ((length ?? 0) > 512 * 1024 * 1024 ||
           contentType.startsWith('text/') ||
           contentType.contains('json')) {
-        await response.data!.stream.listen(null).cancel();
+        await audioResponse.data!.stream.listen(null).cancel();
         throw const FormatException('Not an audio response');
       }
       final root = await cache.directory();
@@ -682,13 +719,20 @@ class CachingAudioSource extends StreamAudioSource {
       final writer = await file!.open(mode: FileMode.write);
       _headers.complete();
       try {
-        await for (final chunk in response.data!.stream) {
+        await for (final chunk in audioResponse.data!.stream) {
           _check();
           if (received + chunk.length > 512 * 1024 * 1024) {
             throw const FormatException('Audio too large');
           }
           await writer.writeFrom(chunk);
           received += chunk.length;
+          if (!_firstBytesLogged && chunk.isNotEmpty) {
+            _firstBytesLogged = true;
+            _diagnostic(
+              '收到第一批音频字节',
+              details: 'bytes=${chunk.length}; received=$received',
+            );
+          }
           _notify();
         }
         await writer.flush();

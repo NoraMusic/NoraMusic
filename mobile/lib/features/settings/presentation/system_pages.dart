@@ -14,8 +14,7 @@ void _demoSnack(BuildContext context, String text) {
 }
 
 /// 系统权限页(/settings/permissions),对应原型 SystemAccessScreen。
-/// P0 无法真实查询授权状态:每行显示 blocked 徽章「未检测」,
-/// 请求动作仅提示「系统授权 P2 接入」,不伪装已授权。
+/// 状态来自 Android 原生权限查询，申请动作会等待系统授权结果后刷新。
 class PermissionsPage extends ConsumerStatefulWidget {
   const PermissionsPage({super.key});
 
@@ -99,6 +98,7 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
     final status = _status;
     final permissions = [
       ('通知', '锁屏播放、下载进度与一起听提醒', 'notifications', status?.notifications),
+      ('麦克风', '听歌识曲需要录音权限', 'microphone', status?.microphone),
       ('悬浮窗', '悬浮歌词需要该权限', 'overlay', status?.overlay),
       ('后台运行', '避免系统在锁屏后暂停播放和下载', 'background', status?.background),
       ('本地音乐', '扫描设备上的本地音乐文件', 'storage', status?.storage),

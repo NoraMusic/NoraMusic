@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
 final audioFileCacheProvider = Provider<AudioFileCache>((ref) {
   final cache = AudioFileCache(
     directory: ref.watch(localAudioDirectoriesProvider).cache,
+    diagnostics: ref.watch(sourceDiagnosticsProvider),
   );
   ref.listen(settingsProvider.select((s) => s.autoCache), (_, enabled) {
     if (!enabled) cache.disableWrites();

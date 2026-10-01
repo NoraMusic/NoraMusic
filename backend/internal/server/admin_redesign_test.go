@@ -184,12 +184,65 @@ func TestAdminThemeLifecycle(t *testing.T) {
 	if res.StatusCode != 404 {
 		t.Fatal(res.StatusCode)
 	}
+	// The catalog list is one row per theme, even when a theme has multiple
+	// uploaded versions. Deleting the catalog removes all of its versions.
+	status, out = c.upload(themeArchive(t, map[string]string{
+		"manifest.json": `{"schemaVersion":2,"id":"my-theme","version":"1.1.0","name":"My theme","description":"Uploaded by a user","author":{"name":"User"},"tags":[]}`,
+	}, ""))
+	if status != 201 {
+		t.Fatal(status, out)
+	}
+	status, out = c.request("GET", "/admin/v1/themes", nil)
+	if status != 200 {
+		t.Fatal(status, out)
+	}
+	items := out["data"].(map[string]any)["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("grouped themes: %v", items)
+	}
+	row := items[0].(map[string]any)
+	if row["version_count"] != float64(2) || row["latest_version"] != "1.1.0" {
+		t.Fatalf("grouped theme row: %v", row)
+	}
+	status, out = c.request("DELETE", "/admin/v1/themes/"+tid, nil)
+	if status != 200 {
+		t.Fatal(status, out)
+	}
+	status, out = c.request("GET", "/admin/v1/themes", nil)
+	if status != 200 || len(out["data"].(map[string]any)["items"].([]any)) != 0 {
+		t.Fatalf("deleted theme remains: %d %v", status, out)
+	}
 	var n int
 	s.DB.QueryRow(`SELECT count(*) FROM management_audit`).Scan(&n)
-	if n != 3 {
+	if n != 5 {
 		t.Fatalf("audit %d", n)
 	}
 }
+
+func TestAdminUpdateListShowsPublishedBundle(t *testing.T) {
+	c, s := adminFixture(t, false)
+	c.login()
+	c.session()
+	publishSiteRelease(t, s, "2.0.0", map[string][]byte{
+		"arm64-v8a":   []byte("arm64-release"),
+		"armeabi-v7a": []byte("armv7-release"),
+	})
+	status, out := c.request("GET", "/admin/v1/updates", nil)
+	if status != 200 {
+		t.Fatal(status, out)
+	}
+	items := out["data"].(map[string]any)["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("published update rows: %v", items)
+	}
+	for _, raw := range items {
+		row := raw.(map[string]any)
+		if row["version"] != "2.0.0" || row["status"] != "published" {
+			t.Fatalf("published update row: %v", row)
+		}
+	}
+}
+
 func TestAdminSecurityAndPolicy(t *testing.T) {
 	c, s := adminFixture(t, false)
 	c.login()
