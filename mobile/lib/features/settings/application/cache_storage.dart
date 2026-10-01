@@ -11,6 +11,11 @@ const cacheLimits = {
   '1GB': 1024 * 1024 * 1024,
   '2GB': 2 * 1024 * 1024 * 1024,
   '4GB': 4 * 1024 * 1024 * 1024,
+  '8GB': 8 * 1024 * 1024 * 1024,
+  '10GB': 10 * 1024 * 1024 * 1024,
+  '16GB': 16 * 1024 * 1024 * 1024,
+  '20GB': 20 * 1024 * 1024 * 1024,
+  '30GB': 30 * 1024 * 1024 * 1024,
 };
 
 final cacheUsageProvider = StreamProvider.autoDispose<CacheUsage>(

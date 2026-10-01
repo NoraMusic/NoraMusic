@@ -40,12 +40,15 @@ void main() {
         VALUES ('source', 'fixture', '1', 'hash', 'fixture.js', 'localFile', 1, 'imported')
       ''');
         final controller = container.read(cacheMaintenanceProvider.notifier);
-        await controller.setLimit('512MB');
-        expect(container.read(cacheMaintenanceProvider).hasError, isFalse);
-        expect(
-          (await container.read(catalogCacheStoreProvider).usage()).maxBytes,
-          cacheLimits['512MB'],
-        );
+        for (final entry in cacheLimits.entries) {
+          await controller.setLimit(entry.key);
+          expect(container.read(cacheMaintenanceProvider).hasError, isFalse);
+          expect(
+            (await container.read(catalogCacheStoreProvider).usage()).maxBytes,
+            entry.value,
+          );
+          expect(audioCache.maxBytes, entry.value);
+        }
         final scope = RequestScope(
           requestId: 'seed',
           generation: 0,
