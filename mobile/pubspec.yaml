@@ -37,8 +37,6 @@ dependencies:
   record: ^6.1.0
   xml: ^6.6.1
   dlna_dart: ^0.1.1
-  lua_dardo: ^0.0.5  # Lua 5.4 runtime for theme scripting
-  fft: ^0.5.1  # Fast Fourier Transform for audio analysis
 
 dev_dependencies:
   flutter_test:
@@ -57,8 +55,3 @@ flutter:
   assets:
     - assets/together/
     - assets/brand/
-  shaders:
-    - shaders/gradient.frag
-    - shaders/audio_reactive.frag
-    - shaders/ripple.frag
-    - shaders/nebula.frag

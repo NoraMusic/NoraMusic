@@ -8,7 +8,6 @@ import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_registry.dart';
 import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:noramusic/theme/scripted_theme_manager.dart';
 import 'package:noramusic/theme/theme_package_manager.dart';
 
 /// 主题控制器的状态。
@@ -58,16 +57,12 @@ class ThemeState {
 /// 职责只有四件:**读盘恢复**、**激活**、**安装 / 卸载**、**重置**。
 /// 视觉决策一概不做 —— 那是 `AppTheme.build()` 与设计系统组件的事。
 class ThemeController extends Notifier<ThemeState> {
-  ScriptedThemeManager? _scriptManager;
   final _remoteMetadata = <String, Map<String, dynamic>>{};
   bool _disposed = false;
   int _activationEpoch = 0;
 
   @override
   ThemeState build() {
-    // 初始化脚本管理器
-    _scriptManager = ref.read(scriptedThemeManagerProvider);
-
     final repository = ref.read(themeRepositoryProvider);
     _remoteMetadata.clear();
     for (final record in repository.readInstalled()) {
@@ -98,15 +93,6 @@ class ThemeController extends Notifier<ThemeState> {
         _remoteMetadata.containsKey(restored.id)) {
       Future.microtask(() => activate(restored.id));
     }
-
-    // 异步激活主题脚本（不阻塞启动）
-    Future.microtask(() async {
-      try {
-        await _scriptManager?.activateTheme(active);
-      } catch (e) {
-        debugPrint('⚠️ Failed to activate theme scripting on startup: $e');
-      }
-    });
 
     return ThemeState(active: active, installed: installed);
   }
@@ -188,39 +174,13 @@ class ThemeController extends Notifier<ThemeState> {
     // 只上报错误(下次冷启动会回到持久化里的主题)。
     state = state.copyWith(active: target, isTransitioning: true, error: null);
 
-    // 激活主题脚本
+    // 加载主题包资源(字体等);内置主题通常没有包,失败不阻塞切换。
     try {
-      if (target.source == AppThemeSource.remote) {
-        // 远程主题：先停用当前脚本，加载包资源，再激活
-        await _scriptManager?.deactivateCurrentTheme();
-        await ref
-            .read(themePackageManagerProvider.notifier)
-            .loadInstalledTheme(target.id);
-      } else if (target.source == AppThemeSource.builtin) {
-        // 内置主题：尝试加载包资源（如果有），失败不阻塞
-        try {
-          await ref
-              .read(themePackageManagerProvider.notifier)
-              .loadInstalledTheme(target.id);
-        } catch (e) {
-          debugPrint('ℹ️ Builtin theme ${target.id} has no package resources: $e');
-        }
-        // 激活主题（即使没有包资源）
-        await _scriptManager?.activateTheme(target);
-      } else {
-        // 本地主题：尝试加载包资源，激活主题
-        try {
-          await ref
-              .read(themePackageManagerProvider.notifier)
-              .loadInstalledTheme(target.id);
-        } catch (e) {
-          debugPrint('⚠️ Failed to load local theme package: $e');
-        }
-        await _scriptManager?.activateTheme(target);
-      }
+      await ref
+          .read(themePackageManagerProvider.notifier)
+          .loadInstalledTheme(target.id);
     } catch (e) {
-      debugPrint('⚠️ Failed to activate theme scripting: $e');
-      // 继续执行，让主题至少可以以非脚本模式运行
+      debugPrint('⚠️ Failed to load theme package resources for ${target.id}: $e');
     }
 
     try {
