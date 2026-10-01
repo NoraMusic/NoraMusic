@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -110,7 +109,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final shifted = widget.position - widget.offset;
     var index = 0;
     for (var i = 0; i < widget.lines.length; i++) {
@@ -149,7 +148,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                     isActive: i == index,
                     distance: (i - index).abs(),
                     fontSize: widget.fontSize,
-                    ext: ext,
+                    tokens: tokens,
                     onTap: widget.onSeek != null
                         ? () {
                             HapticFeedback.lightImpact();
@@ -174,7 +173,7 @@ class _LyricLineWidget extends StatefulWidget {
     required this.isActive,
     required this.distance,
     required this.fontSize,
-    required this.ext,
+    required this.tokens,
     this.onTap,
   });
 
@@ -183,7 +182,7 @@ class _LyricLineWidget extends StatefulWidget {
   final bool isActive;
   final int distance;
   final double fontSize;
-  final NoraThemeExtension ext;
+  final NoraThemeTokens tokens;
   final VoidCallback? onTap;
 
   @override
@@ -251,15 +250,15 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
                   ? FontWeight.w800
                   : FontWeight.w400,
               color: widget.isActive
-                  ? widget.ext.textPrimary
-                  : widget.ext.textSecondary.withValues(alpha: opacity),
+                  ? widget.tokens.colors.textPrimary
+                  : widget.tokens.colors.textSecondary.withValues(alpha: opacity),
               height: 1.5,
               decoration: TextDecoration.none,
               fontFamily: NoraThemeTokens.of(context).fontFamily,
               shadows: widget.isActive
                   ? [
                       Shadow(
-                        color: widget.ext.accent.withValues(alpha: 0.5),
+                        color: widget.tokens.colors.accent.withValues(alpha: 0.5),
                         blurRadius: 28,
                       ),
                     ]
@@ -268,7 +267,7 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
             child: widget.isActive
                 ? ShaderMask(
                     shaderCallback: (bounds) => LinearGradient(
-                      colors: [widget.ext.accent, widget.ext.accentSecondary],
+                      colors: [widget.tokens.colors.accent, widget.tokens.colors.accentPress],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ).createShader(bounds),

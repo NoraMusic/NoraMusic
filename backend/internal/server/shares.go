@@ -154,7 +154,57 @@ func (s *Server) getShare(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-var shareTemplate = template.Must(template.New("share").Parse(`<!doctype html><html lang="zh"><meta charset="utf-8"><title>{{.Title}}</title><meta name="viewport" content="width=device-width,initial-scale=1"><h1>{{.Title}}</h1><p>NoraMusic 分享</p></html>`))
+var shareTemplate = template.Must(template.New("share").Parse(`<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f8f4">
+<title>{{index . "title"}} · NoraMusic 分享</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:#f6f8f4;color:#22302a;min-height:100vh;line-height:1.6;
+    display:flex;align-items:center;justify-content:center;padding:24px;
+    background-image:
+      radial-gradient(560px 400px at 12% -10%,rgba(92,179,133,.20),transparent 70%),
+      radial-gradient(640px 480px at 92% 110%,rgba(34,121,79,.12),transparent 70%);
+  }
+  .card{
+    width:min(440px,100%);background:#fff;border:1px solid #e2e8de;border-radius:20px;
+    padding:44px 36px 36px;text-align:center;
+    box-shadow:0 2px 6px rgba(28,48,38,.05),0 16px 44px rgba(28,48,38,.09);
+  }
+  .mark{
+    width:56px;height:56px;border-radius:16px;margin:0 auto 22px;
+    background:linear-gradient(135deg,#22794f,#5cb385);
+    box-shadow:0 10px 24px rgba(34,121,79,.30);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .mark svg{width:30px;height:30px;fill:#fff}
+  .eyebrow{font-size:11px;letter-spacing:3px;color:#a08b5e;font-weight:600;margin-bottom:10px}
+  h1{font-size:24px;letter-spacing:-.01em;line-height:1.35;overflow-wrap:anywhere}
+  .badge{
+    display:inline-block;margin-top:14px;padding:4px 12px;border-radius:999px;
+    background:#eaf3ec;border:1px solid #d6e6da;color:#2f6b4a;font-size:12px;font-weight:600;
+  }
+  .hint{margin-top:26px;padding-top:22px;border-top:1px solid #edf1ea;color:#6d7a70;font-size:13px}
+  .brand{margin-top:26px;font-size:12px;color:#98a098;letter-spacing:2px}
+  .brand b{color:#22794f;font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+  <div class="eyebrow">NORAMUSIC 分享</div>
+  <h1>{{index . "title"}}</h1>
+  <span class="badge">{{if eq (index . "type") "playlist"}}歌单{{else if eq (index . "type") "track"}}单曲{{else if eq (index . "type") "album"}}专辑{{else}}{{index . "type"}}{{end}}</span>
+  <p class="hint">在 NoraMusic App 中使用「打开分享」并粘贴此链接，即可查看完整内容。</p>
+  <div class="brand">NORA<b>MUSIC</b></div>
+</div>
+</body>
+</html>`))
 
 func (s *Server) sharePage(w http.ResponseWriter, r *http.Request) error {
 	value, err := s.readShare(r)

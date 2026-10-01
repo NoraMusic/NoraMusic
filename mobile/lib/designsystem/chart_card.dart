@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 
 class ChartCard extends StatelessWidget {
@@ -17,8 +17,8 @@ class ChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
     final topTracks =
         chart.trackIds.take(3).map(MockDiscoverData.trackById).whereType<MockTrack>().toList();
     final grad = isDark
@@ -27,10 +27,10 @@ class ChartCard extends StatelessWidget {
             Color.lerp(chart.gradient[0], Colors.white, 0.62)!,
             Color.lerp(chart.gradient[1], Colors.white, 0.62)!,
           ];
-    final nameColor = isDark ? Colors.white : ext.textPrimary;
+    final nameColor = isDark ? Colors.white : tokens.colors.textPrimary;
     final subColor = isDark
         ? Colors.white.withValues(alpha: 0.85)
-        : ext.textPrimary.withValues(alpha: 0.72);
+        : tokens.colors.textPrimary.withValues(alpha: 0.72);
     final barColor = isDark
         ? Colors.white.withValues(alpha: 0.85)
         : chart.gradient[0];
@@ -38,10 +38,16 @@ class ChartCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
-        boxShadow: NoraColors.cardShadow,
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(tokens.shape.md),
+        border: Border.all(color: tokens.colors.hairline),
+        boxShadow: [
+          BoxShadow(
+            color: tokens.colors.shadow,
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -56,7 +62,7 @@ class ChartCard extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: grad,
                 ),
-                borderRadius: NoraRadii.medium,
+                borderRadius: BorderRadius.circular(tokens.shape.md),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -112,10 +118,10 @@ class _ChartTrackItem extends StatelessWidget {
   final MockTrack track;
   final VoidCallback? onTap;
 
-  static final _medalColors = [
-    NoraColors.medalGold,
-    NoraColors.medalSilver,
-    NoraColors.medalBronze,
+  static const _medalColors = [
+    [Color(0xFFFFB800), Color(0xFFFF8C00)],
+    [Color(0xFFC0C0C0), Color(0xFF9CA3AF)],
+    [Color(0xFFCD7F32), Color(0xFF92400E)],
   ];
 
   static final _medalShadows = [
@@ -126,7 +132,7 @@ class _ChartTrackItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final colors = _medalColors[rank - 1];
     return InkWell(
       onTap: onTap,
@@ -181,7 +187,7 @@ class _ChartTrackItem extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -189,7 +195,7 @@ class _ChartTrackItem extends StatelessWidget {
                     track.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   ),
                 ],
               ),
@@ -197,12 +203,12 @@ class _ChartTrackItem extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
-                color: ext.surfaceVariant,
-                borderRadius: NoraRadii.small,
+                color: tokens.colors.surfaceVariant,
+                borderRadius: BorderRadius.circular(tokens.shape.sm),
               ),
               child: Text(
                 MockDiscoverData.sourceName(track.source),
-                style: TextStyle(fontSize: 10, color: ext.textSecondary),
+                style: TextStyle(fontSize: 10, color: tokens.colors.textSecondary),
               ),
             ),
           ],

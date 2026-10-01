@@ -13,11 +13,12 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
@@ -25,7 +26,6 @@ import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/routing/route_pages.dart';
-import 'package:noramusic/theme/theme_package_manager.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 
 const _modeIcons = {
@@ -105,12 +105,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
     final state = ref.watch(playerProvider);
 
-    // 获取主题包配置
-    final themeState = ref.watch(themePackageManagerProvider);
-    final playerTokens = themeState.currentTheme?.tokens.player ?? const NoraPlayerTokens();
+    // 从 activeThemeProvider 获取当前主题
+    final activeTheme = ref.watch(activeThemeProvider);
+    final tokens = activeTheme.tokens;
+    final playerTokens = tokens.player;
 
     // 动态更新动画周期
     _updateAnimationDurations(playerTokens);
@@ -151,15 +151,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
               fallbackImage: originalCover,
               blurIntensity: playerTokens.backgroundBlurIntensity,
               overlayOpacity: playerTokens.backgroundOverlayOpacity,
+              playerTokens: playerTokens,
             ),
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
+              padding: EdgeInsets.fromLTRB(
+                playerTokens.topBarPaddingH,
+                playerTokens.topBarPaddingTop,
+                playerTokens.topBarPaddingH,
+                playerTokens.topBarPaddingBottom,
+              ),
               child: Column(
                 children: [
                   SizedBox(
-                    height: 40,
+                    height: playerTokens.topBarHeight,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -174,33 +180,31 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             children: [
                               Text(
                                 '正在播放',
-                                style: TextStyle(
-                                  fontSize: 14,
+                                style: tokens.typo.body.copyWith(
                                   fontWeight: FontWeight.w700,
-                                  color: ext.textPrimary,
+                                  color: tokens.colors.textPrimary,
                                   letterSpacing: 1,
                                 ),
                               ),
                               if (rate != 1.0) ...[
-                                const SizedBox(width: 8),
+                                SizedBox(width: tokens.space.sm),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: tokens.space.sm,
+                                    vertical: tokens.space.xs / 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: ext.warning.withValues(alpha: 0.12),
-                                    borderRadius: NoraRadii.full,
+                                    color: tokens.colors.warning.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(tokens.shape.pill),
                                     border: Border.all(
-                                      color: ext.warning.withValues(alpha: 0.3),
+                                      color: tokens.colors.warning.withValues(alpha: 0.3),
                                     ),
                                   ),
                                   child: Text(
                                     '${rate}x',
-                                    style: TextStyle(
-                                      fontSize: 10,
+                                    style: tokens.typo.label.copyWith(
                                       fontWeight: FontWeight.w600,
-                                      color: ext.warning,
+                                      color: tokens.colors.warning,
                                     ),
                                   ),
                                 ),
@@ -215,7 +219,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: tokens.space.sm),
                   Expanded(
                     child: _showLyric
                         ? _LyricView(
@@ -259,7 +263,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: EdgeInsets.only(top: tokens.space.sm),
                     child: Row(
                       children: [
                         Expanded(
@@ -270,54 +274,51 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 20,
+                                style: tokens.typo.title.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  color: ext.textPrimary,
+                                  color: tokens.colors.textPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              SizedBox(height: tokens.space.xs),
                               GestureDetector(
                                 onTap: () => _goArtist(context, track),
                                 child: Text(
                                   artist,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: ext.textSecondary,
+                                  style: tokens.typo.caption.copyWith(
+                                    color: tokens.colors.textSecondary,
                                   ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: tokens.space.md),
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.space.sm,
+                            vertical: tokens.space.xs / 2,
                           ),
                           decoration: BoxDecoration(
-                            color: ext.success.withValues(alpha: 0.12),
-                            borderRadius: NoraRadii.full,
+                            color: tokens.colors.success.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(tokens.shape.pill),
                             border: Border.all(
-                              color: ext.success.withValues(alpha: 0.3),
+                              color: tokens.colors.success.withValues(alpha: 0.3),
                             ),
                           ),
                           child: Text(
                             catalogTrack == null
                                 ? '无损'
                                 : catalogTrack.sourceLabel,
-                            style: TextStyle(
-                              fontSize: 10,
+                            style: tokens.typo.label.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: ext.success,
+                              color: tokens.colors.success,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: tokens.space.md),
                   IgnorePointer(
                     ignoring: dur <= 0,
                     child: _ProgressBar(
@@ -329,17 +330,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   ),
                   if (state.playbackError != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: EdgeInsets.only(top: tokens.space.sm),
                       child: Text(
                         state.playbackError!,
                         maxLines: 2,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: ext.warning, fontSize: 12),
+                        style: tokens.typo.caption.copyWith(
+                          color: tokens.colors.warning,
+                        ),
                       ),
                     ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: tokens.space.lg),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -352,13 +355,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             _showModeNotice(mode);
                           },
                           child: SizedBox(
-                            width: 46,
-                            height: 46,
+                            width: playerTokens.sideButtonSize,
+                            height: playerTokens.sideButtonSize,
                             child: Center(
                               child: Icon(
                                 _modeIcons[state.mode],
-                                size: 22,
-                                color: ext.textPrimary,
+                                size: playerTokens.sideIconSize,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -369,13 +372,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ref.read(playerProvider.notifier).prev();
                           },
                           child: SizedBox(
-                            width: 46,
-                            height: 46,
+                            width: playerTokens.sideButtonSize,
+                            height: playerTokens.sideButtonSize,
                             child: Center(
                               child: Icon(
                                 Icons.skip_previous,
-                                size: 24,
-                                color: ext.textPrimary,
+                                size: playerTokens.sideIconSize,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -395,18 +398,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             duration: const Duration(milliseconds: 250),
                             curve: Curves.easeInOutCubic,
                             child: Container(
-                              width: 70,
-                              height: 70,
+                              width: playerTokens.playButtonSize,
+                              height: playerTokens.playButtonSize,
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  colors: [ext.accent, ext.accentSecondary],
+                                  colors: [tokens.colors.accent, tokens.colors.accent],
                                 ),
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: ext.accent.withValues(alpha: 0.45),
-                                    blurRadius: 26,
-                                    offset: const Offset(0, 10),
+                                    color: tokens.colors.accent.withValues(alpha: playerTokens.playButtonShadowOpacity),
+                                    blurRadius: playerTokens.playButtonShadowBlur,
+                                    offset: Offset(0, playerTokens.playButtonShadowOffsetY),
                                   ),
                                 ],
                               ),
@@ -422,7 +425,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                 child: Icon(
                                   playing ? Icons.pause : Icons.play_arrow,
                                   key: ValueKey(playing),
-                                  size: 28,
+                                  size: playerTokens.playIconSize,
                                   color: Colors.white,
                                 ),
                               ),
@@ -435,13 +438,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ref.read(playerProvider.notifier).next();
                           },
                           child: SizedBox(
-                            width: 46,
-                            height: 46,
+                            width: playerTokens.sideButtonSize,
+                            height: playerTokens.sideButtonSize,
                             child: Center(
                               child: Icon(
                                 Icons.skip_next,
-                                size: 24,
-                                color: ext.textPrimary,
+                                size: playerTokens.sideIconSize,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -450,13 +453,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                         PressableWidget(
                           onTap: () => showQueueSheet(context),
                           child: SizedBox(
-                            width: 46,
-                            height: 46,
+                            width: playerTokens.sideButtonSize,
+                            height: playerTokens.sideButtonSize,
                             child: Center(
                               child: Icon(
                                 Icons.queue_music,
-                                size: 22,
-                                color: ext.textPrimary,
+                                size: playerTokens.sideIconSize,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -464,11 +467,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  SizedBox(height: tokens.space.lg + 2),
                   Container(
-                    padding: const EdgeInsets.only(top: 14),
+                    padding: EdgeInsets.only(top: tokens.space.md + 2),
                     decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: ext.border)),
+                      border: Border(top: BorderSide(color: tokens.colors.hairline)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -485,8 +488,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                               state.favorites.contains(
                                 catalogTrack?.key.toString() ?? track.id,
                               )
-                              ? NoraColors.favPink
-                              : ext.textSecondary,
+                              ? tokens.colors.danger
+                              : tokens.colors.textSecondary,
                           onTap: () => ref
                               .read(playerProvider.notifier)
                               .toggleFav(
@@ -588,16 +591,19 @@ class _PlaybackModeNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GlassCard(
       intensity: GlassIntensity.heavy,
-      borderRadius: BorderRadius.circular(24),
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
-      border: Border.all(color: ext.accent.withValues(alpha: 0.28)),
+      borderRadius: BorderRadius.circular(tokens.shape.lg),
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space.xxl,
+        vertical: tokens.space.xl,
+      ),
+      border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.28)),
       shadows: [
         BoxShadow(
-          color: ext.accent.withValues(alpha: 0.16),
-          blurRadius: 32,
+          color: tokens.colors.accent.withValues(alpha: 0.16),
+          blurRadius: tokens.space.xxl + tokens.space.md,
           spreadRadius: 2,
         ),
       ],
@@ -605,32 +611,31 @@ class _PlaybackModeNotice extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 48,
-            height: 48,
+            width: tokens.space.huge + tokens.space.lg,
+            height: tokens.space.huge + tokens.space.lg,
             decoration: BoxDecoration(
-              color: ext.accent.withValues(alpha: 0.16),
+              color: tokens.colors.accent.withValues(alpha: 0.16),
               shape: BoxShape.circle,
               border: Border.all(
-                color: ext.accent.withValues(alpha: 0.34),
+                color: tokens.colors.accent.withValues(alpha: 0.34),
               ),
             ),
             alignment: Alignment.center,
-            child: Icon(_modeIcons[mode], size: 24, color: ext.accent),
+            child: Icon(_modeIcons[mode], size: tokens.space.xxl, color: tokens.colors.accent),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: tokens.space.md),
           Text(
             _playbackModeLabel(mode),
-            style: TextStyle(
-              color: ext.textPrimary,
-              fontSize: 16,
+            style: tokens.typo.heading.copyWith(
+              color: tokens.colors.textPrimary,
               fontWeight: FontWeight.w800,
               letterSpacing: 1,
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: tokens.space.xs),
           Text(
             '播放模式',
-            style: TextStyle(color: ext.textSecondary, fontSize: 11),
+            style: tokens.typo.label.copyWith(color: tokens.colors.textSecondary),
           ),
         ],
       ),
@@ -646,19 +651,19 @@ class _TopButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 38,
-        height: 38,
+        width: tokens.space.huge + tokens.space.xs + 2,
+        height: tokens.space.huge + tokens.space.xs + 2,
         decoration: BoxDecoration(
-          color: ext.surface,
+          color: tokens.colors.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: ext.border),
+          border: Border.all(color: tokens.colors.hairline),
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: 20, color: ext.textPrimary),
+        child: Icon(icon, size: tokens.space.xl, color: tokens.colors.textPrimary),
       ),
     );
   }
@@ -671,6 +676,7 @@ class _PlayerBackground extends StatelessWidget {
     this.fallbackImage,
     this.blurIntensity = 70.0,
     this.overlayOpacity = 0.4,
+    required this.playerTokens,
   });
 
   final MockTrack track;
@@ -678,6 +684,7 @@ class _PlayerBackground extends StatelessWidget {
   final ImageProvider? fallbackImage;
   final double blurIntensity;
   final double overlayOpacity;
+  final NoraPlayerTokens playerTokens;
 
   @override
   Widget build(BuildContext context) {
@@ -708,12 +715,12 @@ class _PlayerBackground extends StatelessWidget {
               end: Alignment.bottomCenter,
               colors: isDark
                   ? [
-                      Color.lerp(const Color(0xFF06090E), Colors.black, overlayOpacity)!,
-                      Color.lerp(const Color(0xFF06090E), Colors.black, overlayOpacity * 0.8)!,
+                      Color.lerp(Color(playerTokens.darkBackgroundBase), Colors.black, overlayOpacity)!,
+                      Color.lerp(Color(playerTokens.darkBackgroundBase), Colors.black, overlayOpacity * 0.8)!,
                     ]
                   : [
-                      Color.lerp(const Color(0xFFF7F6F3), Colors.white, overlayOpacity * 0.5)!,
-                      Color.lerp(const Color(0xFFF7F6F3), Colors.white, overlayOpacity * 0.7)!,
+                      Color.lerp(Color(playerTokens.lightBackgroundBase), Colors.white, overlayOpacity * 0.5)!,
+                      Color.lerp(Color(playerTokens.lightBackgroundBase), Colors.white, overlayOpacity * 0.7)!,
                     ],
             ),
           ),
@@ -746,6 +753,7 @@ class _CoverView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseHaloAlpha = isDark ? (playing ? 0.55 : 0.2) : (playing ? 0.32 : 0.12);
     final haloAlpha = baseHaloAlpha * playerTokens.haloOpacity / 0.3;
@@ -754,8 +762,8 @@ class _CoverView extends StatelessWidget {
       child: GestureDetector(
         onTap: onTapLyric,
         child: SizedBox(
-          width: 262,
-          height: 262,
+          width: playerTokens.coverSize,
+          height: playerTokens.coverSize,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -772,8 +780,8 @@ class _CoverView extends StatelessWidget {
                           sigmaY: playerTokens.haloBlur,
                         ),
                         child: Container(
-                          width: 262 * playerTokens.haloSize,
-                          height: 262 * playerTokens.haloSize,
+                          width: playerTokens.coverSize * playerTokens.haloSize,
+                          height: playerTokens.coverSize * playerTokens.haloSize,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(playerTokens.coverBorderRadius),
                             gradient: SweepGradient(
@@ -798,12 +806,12 @@ class _CoverView extends StatelessWidget {
                     final scale = 1 + (playerTokens.breathScale - 1) * t;
                     return Transform.scale(
                       scale: scale,
-                      child: _buildCover(context, isDark),
+                      child: _buildCover(context, isDark, tokens),
                     );
                   },
                 )
               else
-                _buildCover(context, isDark),
+                _buildCover(context, isDark, tokens),
             ],
           ),
         ),
@@ -811,15 +819,15 @@ class _CoverView extends StatelessWidget {
     );
   }
 
-  Widget _buildCover(BuildContext context, bool isDark) {
+  Widget _buildCover(BuildContext context, bool isDark, NoraThemeTokens tokens) {
     return Container(
-      width: 262,
-      height: 262,
+      width: playerTokens.coverSize,
+      height: playerTokens.coverSize,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(playerTokens.coverBorderRadius),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? const Color(0xFF000000) : const Color(0xFF1E283C))
+            color: (isDark ? Colors.black : tokens.colors.surfaceSunken)
                 .withValues(alpha: playerTokens.coverShadowOpacity),
             blurRadius: playerTokens.coverShadowBlur,
             offset: Offset(0, playerTokens.coverShadowBlur * 0.3),
@@ -829,7 +837,7 @@ class _CoverView extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: CoverImage(
         semanticLabel: '${track.title} 封面',
-        size: 262,
+        size: playerTokens.coverSize,
         image: image,
         fallbackImage: fallbackImage,
         gradientColors: track.coverGradient,
@@ -877,7 +885,7 @@ class _LyricView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final lines = useMockLyrics
         ? MockDiscoverData.lyrics
               .map(
@@ -930,7 +938,7 @@ class _LyricView extends StatelessWidget {
         ),
         if (calibrating)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: EdgeInsets.only(top: tokens.space.xs + 2),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -942,7 +950,7 @@ class _LyricView extends StatelessWidget {
                 ),
                 Text(
                   _offsetLabel(offset),
-                  style: TextStyle(fontSize: 11, color: ext.textPrimary),
+                  style: tokens.typo.label.copyWith(color: tokens.colors.textPrimary),
                 ),
                 _LyrTool(
                   label: '+0.5s',
@@ -958,7 +966,7 @@ class _LyricView extends StatelessWidget {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 2),
+          padding: EdgeInsets.only(top: tokens.space.sm + 2, bottom: 2),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -988,14 +996,14 @@ class _LyrTool extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GestureDetector(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
         child: Text(
           label,
-          style: TextStyle(fontSize: 11, color: ext.textSecondary),
+          style: tokens.typo.label.copyWith(color: tokens.colors.textSecondary),
         ),
       ),
     );
@@ -1030,7 +1038,7 @@ class _ProgressBarState extends State<_ProgressBar> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final currentProgress = _dragProgress ?? (widget.duration == 0 ? 0.0 : (widget.current / widget.duration).clamp(0.0, 1.0));
     final displayTime = _isDragging
         ? (widget.duration * currentProgress).toInt()
@@ -1046,15 +1054,15 @@ class _ProgressBarState extends State<_ProgressBar> {
           child: _isDragging
               ? Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: EdgeInsets.symmetric(horizontal: tokens.space.md, vertical: tokens.space.xs + 2),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [ext.accent, ext.accentSecondary],
+                        colors: [tokens.colors.accent, tokens.colors.accent],
                       ),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(tokens.shape.md),
                       boxShadow: [
                         BoxShadow(
-                          color: ext.accent.withValues(alpha: 0.35),
+                          color: tokens.colors.accent.withValues(alpha: 0.35),
                           blurRadius: 16,
                           offset: const Offset(0, 4),
                         ),
@@ -1062,9 +1070,8 @@ class _ProgressBarState extends State<_ProgressBar> {
                     ),
                     child: Text(
                       _fmt(displayTime),
-                      style: const TextStyle(
+                      style: tokens.typo.caption.copyWith(
                         color: Colors.white,
-                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1076,13 +1083,12 @@ class _ProgressBarState extends State<_ProgressBar> {
           children: [
             Text(
               _fmt(widget.current),
-              style: TextStyle(
-                fontSize: 11,
-                color: ext.textSecondary,
+              style: tokens.typo.label.copyWith(
+                color: tokens.colors.textSecondary,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: tokens.space.sm + 2),
             Expanded(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
@@ -1135,9 +1141,9 @@ class _ProgressBarState extends State<_ProgressBar> {
                               Container(
                                 decoration: BoxDecoration(
                                   color: Theme.of(context).brightness == Brightness.dark
-                                      ? ext.surfaceVariant
-                                      : const Color(0x1F1A2230),
-                                  borderRadius: BorderRadius.circular(3),
+                                      ? tokens.colors.surfaceVariant
+                                      : tokens.colors.hairline.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(tokens.shape.xs),
                                 ),
                               ),
                               FractionallySizedBox(
@@ -1145,9 +1151,9 @@ class _ProgressBarState extends State<_ProgressBar> {
                                 child: Container(
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
-                                      colors: [ext.accent, ext.accentSecondary],
+                                      colors: [tokens.colors.accent, tokens.colors.accent],
                                     ),
-                                    borderRadius: BorderRadius.circular(3),
+                                    borderRadius: BorderRadius.circular(tokens.shape.xs),
                                   ),
                                 ),
                               ),
@@ -1167,12 +1173,12 @@ class _ProgressBarState extends State<_ProgressBar> {
                                     color: Colors.white,
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: ext.accent,
+                                      color: tokens.colors.accent,
                                       width: 1.5,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: ext.accent.withValues(
+                                        color: tokens.colors.accent.withValues(
                                           alpha: 0.28,
                                         ),
                                         blurRadius: 5,
@@ -1191,12 +1197,11 @@ class _ProgressBarState extends State<_ProgressBar> {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: tokens.space.sm + 2),
             Text(
               widget.duration > 0 ? _fmt(widget.duration) : '--:--',
-              style: TextStyle(
-                fontSize: 11,
-                color: ext.textSecondary,
+              style: tokens.typo.label.copyWith(
+                color: tokens.colors.textSecondary,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -1224,8 +1229,8 @@ class _BottomAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final actionColor = color ?? ext.textSecondary;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final actionColor = color ?? tokens.colors.textSecondary;
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
@@ -1234,15 +1239,15 @@ class _BottomAction extends StatelessWidget {
             Badge(
               isLabelVisible: count != null,
               label: Text(count ?? ''),
-              backgroundColor: ext.surfaceVariant,
-              textColor: ext.textSecondary,
-              textStyle: const TextStyle(fontSize: 9),
-              child: Icon(icon, color: actionColor, size: 21),
+              backgroundColor: tokens.colors.surfaceVariant,
+              textColor: tokens.colors.textSecondary,
+              textStyle: tokens.typo.label,
+              child: Icon(icon, color: actionColor, size: tokens.space.xl),
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: tokens.space.xs),
             Text(
               label,
-              style: TextStyle(fontSize: 10, color: ext.textSecondary),
+              style: tokens.typo.label.copyWith(fontSize: tokens.typo.label.fontSize! - 1, color: tokens.colors.textSecondary),
             ),
           ],
         ),
@@ -1256,39 +1261,37 @@ class PlayerMoreSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final player = ref.watch(playerProvider);
     final rate = player.rate;
     final options = ref.watch(playbackOptionsProvider);
     final controller = ref.read(playbackOptionsProvider.notifier);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+        padding: EdgeInsets.fromLTRB(tokens.space.xs, tokens.space.xs, tokens.space.xs, 0),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               '播放选项',
-              style: TextStyle(
-                fontSize: 17,
+              style: tokens.typo.heading.copyWith(
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: tokens.space.lg),
             Text(
               '睡眠定时',
-              style: TextStyle(
-                fontSize: 13,
+              style: tokens.typo.caption.copyWith(
                 fontWeight: FontWeight.w700,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: tokens.space.sm + 2),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: tokens.space.sm,
+              runSpacing: tokens.space.sm,
               children: [
                 for (final minutes in <int?>[null, 15, 30, 45, 60])
                   _RateChip(
@@ -1315,25 +1318,24 @@ class PlayerMoreSheet extends ConsumerWidget {
             ),
             if (options.minutes != null)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: tokens.space.sm),
                 child: Text(
                   '剩余 ${options.remaining.inMinutes}:${(options.remaining.inSeconds % 60).toString().padLeft(2, '0')}',
-                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  style: tokens.typo.caption.copyWith(color: tokens.colors.textSecondary),
                 ),
               ),
-            const SizedBox(height: 18),
+            SizedBox(height: tokens.space.lg + 2),
             Text(
               '倍速播放',
-              style: TextStyle(
-                fontSize: 13,
+              style: tokens.typo.caption.copyWith(
                 fontWeight: FontWeight.w700,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: tokens.space.sm + 2),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: tokens.space.sm,
+              runSpacing: tokens.space.sm,
               children: [
                 for (final r in _rateOptions)
                   _RateChip(
@@ -1345,16 +1347,16 @@ class PlayerMoreSheet extends ConsumerWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: tokens.space.lg),
             if (options.error != null) ...[
-              Text(options.error!, style: TextStyle(color: ext.error)),
+              Text(options.error!, style: TextStyle(color: tokens.colors.danger)),
               if (options.error!.startsWith('定时'))
                 TextButton(
                   onPressed: controller.retryPause,
                   child: const Text('重试暂停'),
                 ),
             ],
-            Divider(color: ext.border),
+            Divider(color: tokens.colors.hairline),
             ListTile(
               leading: const Icon(Icons.time_to_leave),
               title: const Text('驾驶模式'),
@@ -1501,26 +1503,26 @@ class _RateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Semantics(
       button: true,
       selected: active,
       enabled: onTap != null,
       child: InkWell(
         onTap: onTap,
-        borderRadius: NoraRadii.full,
+        borderRadius: BorderRadius.circular(tokens.shape.pill),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: tokens.space.md + 2, vertical: tokens.space.sm),
           decoration: BoxDecoration(
             gradient: active
-                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                 : null,
-            color: active ? null : ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
+            color: active ? null : tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(tokens.shape.pill),
             boxShadow: active
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -1529,10 +1531,9 @@ class _RateChip extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 13,
+            style: tokens.typo.caption.copyWith(
               fontWeight: FontWeight.w600,
-              color: active ? Colors.white : ext.textSecondary,
+              color: active ? Colors.white : tokens.colors.textSecondary,
             ),
           ),
         ),

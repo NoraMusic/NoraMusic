@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class PlaylistCard extends StatelessWidget {
   const PlaylistCard({
@@ -31,17 +31,23 @@ class PlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return InkWell(
       onTap: onTap,
-      borderRadius: NoraRadii.medium,
+      borderRadius: BorderRadius.circular(tokens.shape.md),
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: ext.surface,
-          borderRadius: NoraRadii.medium,
-          border: Border.all(color: ext.border),
-          boxShadow: NoraColors.cardShadow,
+          color: tokens.colors.surface,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          border: Border.all(color: tokens.colors.hairline),
+          boxShadow: [
+            BoxShadow(
+              color: tokens.colors.shadow,
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,7 +93,7 @@ class PlaylistCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                   height: 1.4,
                 ),
               ),
@@ -99,13 +105,13 @@ class PlaylistCard extends StatelessWidget {
                   Icon(
                     Icons.play_arrow,
                     size: 11,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
                       playCount,
-                      style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -116,14 +122,14 @@ class PlaylistCard extends StatelessWidget {
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: ext.surfaceVariant,
-                      borderRadius: NoraRadii.small,
+                      color: tokens.colors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(tokens.shape.sm),
                     ),
                     child: Text(
                       sourceName(source),
                       style: TextStyle(
                         fontSize: 10,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ),

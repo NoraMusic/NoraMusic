@@ -1,1 +1,55 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NoraMusic · 管理控制台</title><link rel="stylesheet" href="style.css"></head><body><div id="login" class="login"><div class="login-brand">N<span>ORA</span> / SERVER</div><h1>管理你的音乐空间</h1><p>主题、设备与数据，尽在自己的服务器。</p><form id="login-form"><label>管理员邮箱<input name="email" type="email" autocomplete="username" required></label><label>密码<input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"></label><button>登录控制台 →</button></form><form id="mfa-form" hidden><h2>身份验证</h2><div id="enroll"></div><label>验证器中的 6 位验证码<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label><button>验证并登录</button></form><div class="hint">公网部署要求 HTTPS 与双因素认证。首次登录会引导绑定验证器。</div></div><div id="console" hidden><aside><a class="brand" href="./">N<span>ORA</span><small>服务器管理</small></a><div class="nav-caption">工作空间</div><nav id="nav"></nav><div class="aside-foot"><span class="dot"></span> 私有服务器<br><small id="identity"></small><button id="logout" class="quiet">退出登录</button></div></aside><main><header><span>WORKSPACE / <b id="breadcrumb">概览</b></span><button id="refresh" class="secondary">刷新数据 ↻</button></header><div id="notice" role="status" hidden></div><section id="content"></section><footer>NoraMusic Server · 数据来自当前实例 · 主题由管理员自行上传</footer></main></div><div id="login-error" role="alert"></div><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#13332a">
+<title>NoraMusic · 管理控制台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="login" class="login">
+  <div class="login-brand">N<span>ORA</span> / SERVER</div>
+  <h1>管理你的音乐空间</h1>
+  <p>主题、设备与数据，尽在自己的服务器。</p>
+  <form id="login-form">
+    <label>管理员邮箱<input name="email" type="email" autocomplete="username" required></label>
+    <label>密码<input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"></label>
+    <button>登录控制台 →</button>
+  </form>
+  <form id="mfa-form" hidden>
+    <h2>身份验证</h2>
+    <div id="enroll"></div>
+    <label>验证器中的 6 位验证码<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label>
+    <button>验证并登录</button>
+  </form>
+  <div class="hint">公网部署要求 HTTPS 与双因素认证。首次登录会引导绑定验证器。</div>
+</div>
+
+<div id="console" hidden>
+  <aside>
+    <a class="brand" href="./">N<span>ORA</span><small>服务器管理</small></a>
+    <div class="nav-caption">工作空间</div>
+    <nav id="nav"></nav>
+    <div class="aside-foot">
+      <span class="dot"></span> 私有服务器<br>
+      <small id="identity"></small>
+      <button id="logout" class="quiet">退出登录</button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <span>WORKSPACE / <b id="breadcrumb">概览</b></span>
+      <button id="refresh" class="secondary">刷新数据 ↻</button>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <section id="content"></section>
+    <footer>NoraMusic Server · 数据来自当前实例 · 主题由管理员自行上传</footer>
+  </main>
+</div>
+
+<div id="login-error" role="alert"></div>
+<script src="app.js"></script>
+</body>
+</html>

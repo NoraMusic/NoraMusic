@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 多选模式下置于歌曲列表上方的选择栏（in-flow，不悬浮）。
 /// 提供全选、已选计数、批量操作与退出多选。
@@ -29,16 +29,16 @@ class TrackSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final hasSelection = selectedCount > 0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: ext.surface,
+        color: tokens.colors.surface,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: ext.border.withValues(alpha: 0.3)),
+        border: Border.all(color: tokens.colors.hairline.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -51,7 +51,7 @@ class TrackSelectionBar extends StatelessWidget {
                   ? Icons.check_circle
                   : Icons.radio_button_unchecked,
               size: 26,
-              color: allSelected ? ext.accent : ext.textSecondary.withValues(alpha: 0.4),
+              color: allSelected ? tokens.colors.accent : tokens.colors.textSecondary.withValues(alpha: 0.4),
             ),
           ),
 
@@ -60,7 +60,7 @@ class TrackSelectionBar extends StatelessWidget {
           // 全选文字
           InkWell(
             onTap: onToggleAll,
-            borderRadius: NoraRadii.small,
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Text(
@@ -68,7 +68,7 @@ class TrackSelectionBar extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
             ),
@@ -80,7 +80,7 @@ class TrackSelectionBar extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
-              color: ext.accent.withValues(alpha: 0.12),
+              color: tokens.colors.accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
@@ -88,7 +88,7 @@ class TrackSelectionBar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: ext.accent,
+                color: tokens.colors.accent,
               ),
             ),
           ),
@@ -98,8 +98,8 @@ class TrackSelectionBar extends StatelessWidget {
             _BarAction(
               icon: Icons.playlist_add,
               label: '加入歌单',
-              color: ext.textPrimary,
-              background: ext.surfaceVariant.withValues(alpha: 0.5),
+              color: tokens.colors.textPrimary,
+              background: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
               onTap: onAddToPlaylist!,
             ),
           ],
@@ -111,8 +111,8 @@ class TrackSelectionBar extends StatelessWidget {
             _BarAction(
               icon: Icons.download_outlined,
               label: downloadLabel,
-              color: ext.accent,
-              background: ext.accent.withValues(alpha: 0.1),
+              color: tokens.colors.accent,
+              background: tokens.colors.accent.withValues(alpha: 0.1),
               onTap: onDownload,
             ),
             const SizedBox(width: 12),
@@ -120,8 +120,8 @@ class TrackSelectionBar extends StatelessWidget {
               _BarAction(
                 icon: Icons.delete_outline,
                 label: '移除',
-                color: ext.error,
-                background: ext.error.withValues(alpha: 0.1),
+                color: tokens.colors.danger,
+                background: tokens.colors.danger.withValues(alpha: 0.1),
                 onTap: onDelete!,
               ),
               const SizedBox(width: 12),
@@ -132,8 +132,8 @@ class TrackSelectionBar extends StatelessWidget {
           _BarAction(
             icon: Icons.close,
             label: '取消',
-            color: ext.textSecondary,
-            background: ext.surfaceVariant.withValues(alpha: 0.5),
+            color: tokens.colors.textSecondary,
+            background: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             onTap: onCancel,
           ),
         ],

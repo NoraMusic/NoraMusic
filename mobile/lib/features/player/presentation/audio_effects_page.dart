@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/infrastructure/audio/audio_effect_gateway.dart';
@@ -42,7 +42,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
   @override
   Widget build(BuildContext context) {
     ref.watch(audioEffectsProvider);
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Scaffold(
       body: NoraPageBackdrop(
@@ -51,17 +51,17 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
             opacity: _entranceController,
             child: Column(
               children: [
-                _buildHeader(context, ext),
+                _buildHeader(context, tokens),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
                     children: [
-                      _status(ext),
-                      _buildPresets(ext),
+                      _status(tokens),
+                      _buildPresets(tokens),
                       const SizedBox(height: 24),
-                      _buildEqualizer(ext),
+                      _buildEqualizer(tokens),
                       const SizedBox(height: 24),
-                      _buildAudioEffects(ext),
+                      _buildAudioEffects(tokens),
                     ],
                   ),
                 ),
@@ -73,7 +73,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
-  Widget _status(NoraThemeExtension ext) {
+  Widget _status(NoraThemeTokens tokens) {
     final text =
         _effects.applyError ??
         (_sessionId == null
@@ -92,7 +92,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
           children: [
             Text(
               text,
-              style: TextStyle(fontSize: 12, color: ext.textSecondary),
+              style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
             ),
             if (_effects.applyError != null)
               TextButton(
@@ -106,7 +106,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
-  Widget _buildHeader(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Row(
@@ -123,7 +123,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
           ),
@@ -133,11 +133,11 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
-  Widget _buildPresets(NoraThemeExtension ext) {
+  Widget _buildPresets(NoraThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle(ext, '临时预设'),
+        _sectionTitle(tokens, '临时预设'),
         const SizedBox(height: 12),
         Wrap(
           spacing: 10,
@@ -172,13 +172,13 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
-  Widget _buildEqualizer(NoraThemeExtension ext) {
+  Widget _buildEqualizer(NoraThemeTokens tokens) {
     return _Panel(
-      ext: ext,
+      tokens: tokens,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle(ext, '十段均衡器'),
+          _sectionTitle(tokens, '十段均衡器'),
           const SizedBox(height: 20),
           SizedBox(
             height: 200,
@@ -195,7 +195,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
                       final bands = List<int>.of(_settings.bands)..[i] = value;
                       _update(_settings.copyWith(preset: '自定义', bands: bands));
                     },
-                    ext: ext,
+                    tokens: tokens,
                   ),
               ],
             ),
@@ -205,9 +205,9 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
-  Widget _buildAudioEffects(NoraThemeExtension ext) {
+  Widget _buildAudioEffects(NoraThemeTokens tokens) {
     return _Panel(
-      ext: ext,
+      tokens: tokens,
       child: Column(
         children: [
           _EffectRow(
@@ -237,12 +237,12 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
-  Widget _sectionTitle(NoraThemeExtension ext, String title) => Text(
+  Widget _sectionTitle(NoraThemeTokens tokens, String title) => Text(
     title,
     style: TextStyle(
       fontSize: 16,
       fontWeight: FontWeight.w700,
-      color: ext.textPrimary,
+      color: tokens.colors.textPrimary,
     ),
   );
 
@@ -253,19 +253,19 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.ext, required this.child});
+  const _Panel({required this.tokens, required this.child});
 
-  final NoraThemeExtension ext;
+  final NoraThemeTokens tokens;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: ext.surface,
-      borderRadius: NoraRadii.medium,
-      border: Border.all(color: ext.border),
-      boxShadow: NoraColors.cardShadow,
+      color: tokens.colors.surface,
+      borderRadius: BorderRadius.circular(tokens.shape.md),
+      border: Border.all(color: tokens.colors.hairline),
+      boxShadow: tokens.elevation.raised,
     ),
     child: child,
   );
@@ -288,7 +288,7 @@ class _EffectRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Row(
       children: [
         Expanded(
@@ -297,11 +297,11 @@ class _EffectRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(color: ext.textPrimary)),
+                Text(title, style: TextStyle(color: tokens.colors.textPrimary)),
                 const SizedBox(height: 3),
                 Text(
                   enabled ? description : '当前设备不可用',
-                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                 ),
               ],
             ),
@@ -319,14 +319,14 @@ class _EqSlider extends StatelessWidget {
     required this.value,
     required this.enabled,
     required this.onChanged,
-    required this.ext,
+    required this.tokens,
   });
 
   final String label;
   final int value;
   final bool enabled;
   final ValueChanged<int> onChanged;
-  final NoraThemeExtension ext;
+  final NoraThemeTokens tokens;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -339,7 +339,7 @@ class _EqSlider extends StatelessWidget {
         children: [
           Text(
             value > 0 ? '+$value' : '$value',
-            style: TextStyle(fontSize: 9, color: ext.accent),
+            style: TextStyle(fontSize: 9, color: tokens.colors.accent),
           ),
           Expanded(
             child: RotatedBox(
@@ -353,7 +353,7 @@ class _EqSlider extends StatelessWidget {
               ),
             ),
           ),
-          Text(label, style: TextStyle(fontSize: 9, color: ext.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 9, color: tokens.colors.textSecondary)),
         ],
       ),
     ),
@@ -394,21 +394,21 @@ class _PresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return InkWell(
       onTap: onTap,
-      borderRadius: NoraRadii.full,
+      borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? ext.accent : ext.surfaceVariant,
-          borderRadius: NoraRadii.full,
+          color: selected ? tokens.colors.accent : tokens.colors.surfaceVariant,
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : ext.textSecondary,
+            color: selected ? Colors.white : tokens.colors.textSecondary,
             fontWeight: FontWeight.w600,
           ),
         ),

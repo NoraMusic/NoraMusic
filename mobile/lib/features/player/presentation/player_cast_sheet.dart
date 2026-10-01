@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/features/player/application/player_cast.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class PlayerCastSheet extends ConsumerWidget {
   const PlayerCastSheet({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.watch(playerCastProvider);
     final controller = ref.read(playerCastProvider.notifier);
     final track = ref.watch(playerProvider).catalogTrack;
@@ -25,7 +25,7 @@ class PlayerCastSheet extends ConsumerWidget {
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
-            color: ext.textPrimary,
+            color: tokens.colors.textPrimary,
           ),
         ),
         const SizedBox(height: 14),
@@ -34,12 +34,12 @@ class PlayerCastSheet extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.medium,
+            color: tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
           ),
           child: Row(
             children: [
-              Icon(Icons.music_note, size: 20, color: ext.accent),
+              Icon(Icons.music_note, size: 20, color: tokens.colors.accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -49,7 +49,7 @@ class PlayerCastSheet extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ),
@@ -61,12 +61,12 @@ class PlayerCastSheet extends ConsumerWidget {
         // 提示信息
         Row(
           children: [
-            Icon(Icons.info_outline, size: 16, color: ext.textSecondary),
+            Icon(Icons.info_outline, size: 16, color: tokens.colors.textSecondary),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 '手机与设备需连接同一 Wi-Fi',
-                style: TextStyle(fontSize: 13, color: ext.textSecondary),
+                style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
               ),
             ),
           ],
@@ -78,13 +78,13 @@ class PlayerCastSheet extends ConsumerWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: ext.accent.withValues(alpha: 0.1),
-                borderRadius: NoraRadii.small,
-                border: Border.all(color: ext.accent.withValues(alpha: 0.2)),
+                color: tokens.colors.accent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(tokens.shape.sm),
+                border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.2)),
               ),
               child: Text(
                 state.message!,
-                style: TextStyle(fontSize: 13, color: ext.accent),
+                style: TextStyle(fontSize: 13, color: tokens.colors.accent),
               ),
             ),
           ),
@@ -94,10 +94,10 @@ class PlayerCastSheet extends ConsumerWidget {
         // 扫描按钮或加载指示器
         if (state.busy) ...[
           ClipRRect(
-            borderRadius: NoraRadii.small,
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
             child: LinearProgressIndicator(
-              backgroundColor: ext.surfaceVariant,
-              valueColor: AlwaysStoppedAnimation<Color>(ext.accent),
+              backgroundColor: tokens.colors.surfaceVariant,
+              valueColor: AlwaysStoppedAnimation<Color>(tokens.colors.accent),
             ),
           ),
           const SizedBox(height: 12),
@@ -123,7 +123,7 @@ class PlayerCastSheet extends ConsumerWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
             ),
           ),
           const SizedBox(height: 8),
@@ -133,32 +133,32 @@ class PlayerCastSheet extends ConsumerWidget {
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              border: Border.all(color: tokens.colors.hairline),
             ),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               leading: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: ext.accent.withValues(alpha: 0.1),
-                  borderRadius: NoraRadii.small,
+                  color: tokens.colors.accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(tokens.shape.sm),
                 ),
-                child: Icon(Icons.tv, size: 22, color: ext.accent),
+                child: Icon(Icons.tv, size: 22, color: tokens.colors.accent),
               ),
               title: Text(
                 device.name,
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
               trailing: Icon(
                 Icons.arrow_forward_ios,
                 size: 14,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
               enabled: !state.busy && track != null,
               onTap: () async {
@@ -194,19 +194,19 @@ class PlayerCastSheet extends ConsumerWidget {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  ext.accent.withValues(alpha: 0.15),
-                  ext.accentSecondary.withValues(alpha: 0.15),
+                  tokens.colors.accent.withValues(alpha: 0.15),
+                  tokens.colors.accentPress.withValues(alpha: 0.15),
                 ],
               ),
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.accent.withValues(alpha: 0.3)),
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.3)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.check_circle, size: 20, color: ext.accent),
+                    Icon(Icons.check_circle, size: 20, color: tokens.colors.accent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -214,7 +214,7 @@ class PlayerCastSheet extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                     ),

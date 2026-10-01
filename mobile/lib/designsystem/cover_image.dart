@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 
 class CoverImage extends StatelessWidget {
@@ -26,7 +26,7 @@ class CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final iconSize = size.isFinite ? size * 0.38 : 24.0;
     final fallback = Center(
       child:
@@ -39,7 +39,7 @@ class CoverImage extends StatelessWidget {
                 )
               : Icon(
                   Icons.music_note,
-                  color: colors.textSecondary,
+                  color: tokens.colors.textSecondary,
                   size: iconSize,
                 )),
     );
@@ -50,9 +50,9 @@ class CoverImage extends StatelessWidget {
         child: SizedBox.square(
           dimension: size,
           child: ClipRRect(
-            borderRadius: borderRadius ?? NoraRadii.small,
+            borderRadius: borderRadius ?? BorderRadius.circular(tokens.shape.sm),
             child: ColoredBox(
-              color: colors.surfaceVariant,
+              color: tokens.colors.surfaceVariant,
               child: FallbackImage(
                 image: image,
                 fallbackImage: fallbackImage,

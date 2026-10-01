@@ -10,6 +10,7 @@ import 'package:flutter/painting.dart';
 @immutable
 class NoraSpace {
   const NoraSpace({
+    this.xxs = 2,
     this.xs = 4,
     this.sm = 8,
     this.md = 12,
@@ -19,6 +20,9 @@ class NoraSpace {
     this.huge = 32,
     this.pageH = 20,
   });
+
+  /// 2 —— 极小间距，用于紧密相邻的细微元素。
+  final double xxs;
 
   /// 4 —— 图标与文字之间。
   final double xs;
@@ -57,6 +61,7 @@ class NoraSpace {
   EdgeInsets get rowInsets => EdgeInsets.symmetric(horizontal: pageH);
 
   NoraSpace copyWith({
+    double? xxs,
     double? xs,
     double? sm,
     double? md,
@@ -66,6 +71,7 @@ class NoraSpace {
     double? huge,
     double? pageH,
   }) => NoraSpace(
+    xxs: xxs ?? this.xxs,
     xs: xs ?? this.xs,
     sm: sm ?? this.sm,
     md: md ?? this.md,
@@ -77,6 +83,7 @@ class NoraSpace {
   );
 
   static NoraSpace lerp(NoraSpace a, NoraSpace b, double t) => NoraSpace(
+    xxs: _lerpD(a.xxs, b.xxs, t),
     xs: _lerpD(a.xs, b.xs, t),
     sm: _lerpD(a.sm, b.sm, t),
     md: _lerpD(a.md, b.md, t),
@@ -88,6 +95,7 @@ class NoraSpace {
   );
 
   Map<String, dynamic> toJson() => {
+    'xxs': xxs,
     'xs': xs,
     'sm': sm,
     'md': md,
@@ -102,6 +110,7 @@ class NoraSpace {
     Map<String, dynamic> json, {
     required NoraSpace fallback,
   }) => NoraSpace(
+    xxs: _d(json['xxs']) ?? fallback.xxs,
     xs: _d(json['xs']) ?? fallback.xs,
     sm: _d(json['sm']) ?? fallback.sm,
     md: _d(json['md']) ?? fallback.md,

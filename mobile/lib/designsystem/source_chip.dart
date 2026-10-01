@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 平台圆形 logo(与原型 srcLogo 一致):聚合为渐变方块格,其余为品牌色+首字。
 class SourceLogo extends StatelessWidget {
@@ -10,7 +10,7 @@ class SourceLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isAll = code == 'all' || code == 'agg';
     final name = SourceChip.nameOf(code);
     return Container(
@@ -22,10 +22,10 @@ class SourceLogo extends StatelessWidget {
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [ext.accent, ext.accentSecondary],
+                colors: [tokens.colors.accent, tokens.colors.accent],
               )
             : null,
-        color: isAll ? null : (SourceChip._brandColors[code] ?? ext.accent),
+        color: isAll ? null : (SourceChip._brandColors[code] ?? tokens.colors.accent),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -70,16 +70,16 @@ class SourceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final name = nameOf(value);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.fromLTRB(5, 4, 9, 4),
         decoration: BoxDecoration(
-          color: ext.surfaceVariant,
-          borderRadius: NoraRadii.full,
-          border: Border.all(color: ext.border),
+          color: tokens.colors.surfaceVariant,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: tokens.colors.hairline),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -91,11 +91,11 @@ class SourceChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.keyboard_arrow_down, size: 9, color: ext.textSecondary),
+            Icon(Icons.keyboard_arrow_down, size: 9, color: tokens.colors.textSecondary),
           ],
         ),
       ),

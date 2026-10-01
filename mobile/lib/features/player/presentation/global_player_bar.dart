@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -54,7 +54,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
       resource: state.resourceTrack,
     );
     final isPlaying = state.isPlaying;
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final favKey = catalogTrack?.key.toString() ?? track?.id;
     final isFav = favKey != null && state.favorites.contains(favKey);
 
@@ -83,7 +83,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                     image: artwork.image,
                     fallbackImage: artwork.fallback,
                     gradientColors:
-                        track?.coverGradient ?? [ext.accent, ext.accentSecondary],
+                        track?.coverGradient ?? [tokens.colors.accent, tokens.colors.accentPress],
                     title: track?.title ?? '♪',
                   ),
                 ),
@@ -102,7 +102,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -115,7 +115,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -139,14 +139,14 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       height: 40,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [ext.accent, ext.accentSecondary],
+                          colors: [tokens.colors.accent, tokens.colors.accentPress],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: ext.accent.withValues(alpha: 0.35),
+                            color: tokens.colors.accent.withValues(alpha: 0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -185,16 +185,16 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: ext.surfaceVariant.withValues(alpha: 0.5),
+                        color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         isFav ? Icons.favorite : Icons.favorite_border,
                         color: track == null
-                            ? ext.textSecondary
+                            ? tokens.colors.textSecondary
                             : isFav
-                            ? NoraColors.favPink
-                            : ext.textPrimary,
+                            ? const Color(0xFFFF6B9D)
+                            : tokens.colors.textPrimary,
                         size: 20,
                       ),
                     ),
@@ -212,12 +212,12 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: ext.surfaceVariant.withValues(alpha: 0.5),
+                        color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         Icons.queue_music,
-                        color: track == null ? ext.textSecondary : ext.textPrimary,
+                        color: track == null ? tokens.colors.textSecondary : tokens.colors.textPrimary,
                         size: 20,
                       ),
                     ),

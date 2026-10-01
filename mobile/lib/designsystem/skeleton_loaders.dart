@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 骨架屏加载组件
 ///
@@ -46,7 +46,8 @@ class _SkeletonLoaderState extends State<SkeletonLoader>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
 
     // 渐变颜色
     final baseColor = isDark
@@ -65,7 +66,7 @@ class _SkeletonLoaderState extends State<SkeletonLoader>
           decoration: BoxDecoration(
             shape: widget.shape,
             borderRadius: widget.shape == BoxShape.rectangle
-                ? widget.borderRadius ?? NoraRadii.medium
+                ? widget.borderRadius ?? BorderRadius.circular(tokens.shape.md)
                 : null,
             gradient: LinearGradient(
               begin: Alignment(-1.0 + _controller.value * 2, 0.0),
@@ -90,20 +91,21 @@ class SkeletonTrackRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: NoraSpacing.s20,
-        vertical: NoraSpacing.s12,
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space.lg,
+        vertical: tokens.space.sm,
       ),
       child: Row(
         children: [
           // 封面
-          const SkeletonLoader(
+          SkeletonLoader(
             width: 48,
             height: 48,
-            borderRadius: NoraRadii.small,
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
           ),
-          const SizedBox(width: NoraSpacing.s12),
+          SizedBox(width: tokens.space.sm),
           // 标题和艺术家
           Expanded(
             child: Column(
@@ -141,19 +143,20 @@ class SkeletonPlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       width: 160,
-      margin: const EdgeInsets.only(right: NoraSpacing.s12),
+      margin: EdgeInsets.only(right: tokens.space.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 封面
-          const SkeletonLoader(
+          SkeletonLoader(
             width: 160,
             height: 160,
-            borderRadius: NoraRadii.medium,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
           ),
-          const SizedBox(height: NoraSpacing.s8),
+          SizedBox(height: tokens.space.xs),
           // 标题
           SkeletonLoader(
             width: 140,
@@ -179,20 +182,21 @@ class SkeletonChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
-      margin: const EdgeInsets.symmetric(
-        horizontal: NoraSpacing.s20,
-        vertical: NoraSpacing.s8,
+      margin: EdgeInsets.symmetric(
+        horizontal: tokens.space.lg,
+        vertical: tokens.space.xs,
       ),
       child: Row(
         children: [
           // 封面
-          const SkeletonLoader(
+          SkeletonLoader(
             width: 80,
             height: 80,
-            borderRadius: NoraRadii.medium,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
           ),
-          const SizedBox(width: NoraSpacing.s12),
+          SizedBox(width: tokens.space.sm),
           // 标题和艺术家列表
           Expanded(
             child: Column(
@@ -259,13 +263,14 @@ class SkeletonGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GridView.builder(
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
-        mainAxisSpacing: NoraSpacing.s12,
-        crossAxisSpacing: NoraSpacing.s12,
+        mainAxisSpacing: tokens.space.sm,
+        crossAxisSpacing: tokens.space.sm,
         childAspectRatio: 0.75,
       ),
       itemCount: itemCount,

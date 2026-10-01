@@ -191,11 +191,31 @@ class ThemeController extends Notifier<ThemeState> {
     // 激活主题脚本
     try {
       if (target.source == AppThemeSource.remote) {
+        // 远程主题：先停用当前脚本，加载包资源，再激活
         await _scriptManager?.deactivateCurrentTheme();
         await ref
             .read(themePackageManagerProvider.notifier)
             .loadInstalledTheme(target.id);
+      } else if (target.source == AppThemeSource.builtin) {
+        // 内置主题：尝试加载包资源（如果有），失败不阻塞
+        try {
+          await ref
+              .read(themePackageManagerProvider.notifier)
+              .loadInstalledTheme(target.id);
+        } catch (e) {
+          debugPrint('ℹ️ Builtin theme ${target.id} has no package resources: $e');
+        }
+        // 激活主题（即使没有包资源）
+        await _scriptManager?.activateTheme(target);
       } else {
+        // 本地主题：尝试加载包资源，激活主题
+        try {
+          await ref
+              .read(themePackageManagerProvider.notifier)
+              .loadInstalledTheme(target.id);
+        } catch (e) {
+          debugPrint('⚠️ Failed to load local theme package: $e');
+        }
         await _scriptManager?.activateTheme(target);
       }
     } catch (e) {

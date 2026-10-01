@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 
 /// 「选择音源」底部弹层,与原型 sheetSrcPick 一致:
@@ -50,7 +50,7 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -66,12 +66,12 @@ class _SourceRow extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
             ),
             if (selected)
-              Icon(Icons.check_rounded, size: 20, color: ext.accent),
+              Icon(Icons.check_rounded, size: 20, color: tokens.colors.accent),
           ],
         ),
       ),

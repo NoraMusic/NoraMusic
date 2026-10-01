@@ -5,32 +5,28 @@ import 'package:noramusic/theme/theme_package.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题包状态
+///
+/// ThemePackageManager 现在是**纯资源加载器**，只维护已加载的主题包映射。
+/// 不再维护 currentThemeId —— 当前激活主题由 ThemeController 单一管理。
 class ThemePackageState {
   const ThemePackageState({
     this.loadedThemes = const {},
-    this.currentThemeId,
     this.isLoading = false,
     this.error,
   });
 
+  /// 已加载的主题包映射。键为主题 ID，值为解析后的包内容。
   final Map<String, LoadedThemePackage> loadedThemes;
-  final String? currentThemeId;
   final bool isLoading;
   final String? error;
 
-  LoadedThemePackage? get currentTheme => currentThemeId != null
-      ? loadedThemes[currentThemeId]
-      : null;
-
   ThemePackageState copyWith({
     Map<String, LoadedThemePackage>? loadedThemes,
-    String? currentThemeId,
     bool? isLoading,
     String? error,
   }) {
     return ThemePackageState(
       loadedThemes: loadedThemes ?? this.loadedThemes,
-      currentThemeId: currentThemeId ?? this.currentThemeId,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -90,6 +86,9 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
   }
 
   /// 从 assets 加载内置主题包
+  ///
+  /// 内置主题通常没有脚本化资源，此方法主要用于有资源的内置主题包。
+  /// 如果主题已加载，直接返回成功。
   Future<String?> loadBuiltinPackage(String assetPath, String themeId) async {
     // 如果已加载，直接返回
     if (state.loadedThemes.containsKey(themeId)) {
@@ -111,7 +110,6 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
 
       state = state.copyWith(
         loadedThemes: newThemes,
-        currentThemeId: themeId,
         isLoading: false,
       );
 
@@ -124,10 +122,12 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
   }
 
   /// 加载已安装的主题
+  ///
+  /// 加载主题包资源到内存。如果已加载，直接返回成功。
+  /// 这个方法**不设置当前主题** —— 主题激活由 ThemeController 管理。
   Future<String?> loadInstalledTheme(String themeId) async {
-    // 如果已加载，直接切换
+    // 如果已加载，直接返回成功
     if (state.loadedThemes.containsKey(themeId)) {
-      state = state.copyWith(currentThemeId: themeId);
       return null;
     }
 
@@ -151,7 +151,6 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
 
       state = state.copyWith(
         loadedThemes: newThemes,
-        currentThemeId: themeId,
         isLoading: false,
       );
 

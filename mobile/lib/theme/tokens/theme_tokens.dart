@@ -95,6 +95,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     canvas: Color(0xFFFAF9F7),
     canvasElevated: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
+    surfaceVariant: Color(0xFFF2F0EC),
     surfaceSunken: Color(0xFFF2F0EC),
     hairline: Color(0x12000000),
     hairlineStrong: Color(0x1F000000),

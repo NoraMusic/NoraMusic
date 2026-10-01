@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class SettingRow extends StatelessWidget {
   const SettingRow({
@@ -19,15 +19,15 @@ class SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final text = Theme.of(context).textTheme;
     final unavailable = unavailableReason != null;
     return InkWell(
       onTap: unavailable ? null : onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: NoraSpacing.s16,
-          vertical: NoraSpacing.s12,
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space.md,
+          vertical: tokens.space.sm,
         ),
         child: Row(
           children: [
@@ -40,34 +40,34 @@ class SettingRow extends StatelessWidget {
                     title,
                     style: text.bodyLarge?.copyWith(
                       color: unavailable
-                          ? colors.textSecondary
-                          : colors.textPrimary,
+                          ? tokens.colors.textSecondary
+                          : tokens.colors.textPrimary,
                     ),
                   ),
                   if (description != null)
                     Text(
                       description!,
                       style: text.bodySmall?.copyWith(
-                        color: colors.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   if (unavailable)
                     Text(
                       unavailableReason!,
-                      style: text.bodySmall?.copyWith(color: colors.warning),
+                      style: text.bodySmall?.copyWith(color: tokens.colors.warning),
                     ),
                 ],
               ),
             ),
             if (value != null) ...[
-              const SizedBox(width: NoraSpacing.s8),
+              SizedBox(width: tokens.space.xs),
               Flexible(
                 child: Text(
                   value!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: text.bodySmall?.copyWith(color: colors.textSecondary),
+                  style: text.bodySmall?.copyWith(color: tokens.colors.textSecondary),
                 ),
               ),
             ],

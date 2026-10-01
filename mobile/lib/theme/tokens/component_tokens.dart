@@ -307,20 +307,34 @@ class NoraPlayerTokens {
     // 布局参数
     this.coverRadius = 20,
     this.coverMaxInset = 24,
+    this.coverSize = 262,
     this.titleGap = 6,
     this.controlGap = 24,
-    this.playButtonSize = 72,
-    this.sideButtonSize = 56,
-    this.playIconSize = 36,
-    this.sideIconSize = 28,
+    this.playButtonSize = 70,
+    this.sideButtonSize = 46,
+    this.playIconSize = 28,
+    this.sideIconSize = 22,
     this.progressThickness = 3,
     this.thumbSize = 12,
     this.backdropOpacity = 0.08,
     this.backdropBlurSigma = 40,
 
+    // 阴影参数
+    this.playButtonShadowBlur = 26,
+    this.playButtonShadowOffsetY = 10,
+    this.playButtonShadowOpacity = 0.45,
+
+    // 顶部栏参数
+    this.topBarHeight = 40,
+    this.topBarPaddingH = 22,
+    this.topBarPaddingTop = 10,
+    this.topBarPaddingBottom = 20,
+
     // 主题化参数（新增）
     this.backgroundBlurIntensity = 70.0,
     this.backgroundOverlayOpacity = 0.4,
+    this.darkBackgroundBase = 0xFF06090E,
+    this.lightBackgroundBase = 0xFFF7F6F3,
     this.haloEnabled = true,
     this.haloDuration = 16000,
     this.haloBlur = 120.0,
@@ -332,11 +346,27 @@ class NoraPlayerTokens {
     this.coverBorderRadius = 34.0,
     this.coverShadowBlur = 80.0,
     this.coverShadowOpacity = 0.5,
+
+    // 歌词页面参数
+    this.lyricsBackgroundBlur = 70.0,
+    this.lyricsDarkOverlayStart = 0xBD06090E,
+    this.lyricsDarkOverlayEnd = 0xEB06090E,
+    this.lyricsLightOverlayStart = 0x8CF7F6F3,
+    this.lyricsLightOverlayEnd = 0xDBF7F6F3,
+    this.lyricsTopBarHeight = 40.0,
+    this.lyricsTopButtonSize = 38.0,
+    this.lyricsTopButtonMargin = 12.0,
+    this.lyricsTopButtonIconSize = 20.0,
+    this.lyricsTitleFontSize = 14.0,
+    this.lyricsFontSizeSmall = 12.0,
+    this.lyricsFontSizeMedium = 15.0,
+    this.lyricsFontSizeLarge = 19.0,
   });
 
   // 原有布局参数
   final double coverRadius;
   final double coverMaxInset;
+  final double coverSize;
   final double titleGap;
   final double controlGap;
   final double playButtonSize;
@@ -348,6 +378,17 @@ class NoraPlayerTokens {
   final double backdropOpacity;
   final double backdropBlurSigma;
 
+  // 阴影参数
+  final double playButtonShadowBlur;
+  final double playButtonShadowOffsetY;
+  final double playButtonShadowOpacity;
+
+  // 顶部栏参数
+  final double topBarHeight;
+  final double topBarPaddingH;
+  final double topBarPaddingTop;
+  final double topBarPaddingBottom;
+
   // 新增主题化参数
 
   /// 背景模糊强度 (0-100+)
@@ -355,6 +396,12 @@ class NoraPlayerTokens {
 
   /// 背景叠加层不透明度 (0.0-1.0)
   final double backgroundOverlayOpacity;
+
+  /// 暗色模式基础背景颜色值（ARGB 整数）
+  final int darkBackgroundBase;
+
+  /// 亮色模式基础背景颜色值（ARGB 整数）
+  final int lightBackgroundBase;
 
   /// 是否启用光晕效果
   final bool haloEnabled;
@@ -389,11 +436,52 @@ class NoraPlayerTokens {
   /// 封面阴影不透明度 (0.0-1.0)
   final double coverShadowOpacity;
 
+  // 歌词页面参数
+  /// 歌词页面背景模糊强度
+  final double lyricsBackgroundBlur;
+
+  /// 歌词页面暗色模式遮罩起始颜色（ARGB 整数）
+  final int lyricsDarkOverlayStart;
+
+  /// 歌词页面暗色模式遮罩结束颜色（ARGB 整数）
+  final int lyricsDarkOverlayEnd;
+
+  /// 歌词页面亮色模式遮罩起始颜色（ARGB 整数）
+  final int lyricsLightOverlayStart;
+
+  /// 歌词页面亮色模式遮罩结束颜色（ARGB 整数）
+  final int lyricsLightOverlayEnd;
+
+  /// 歌词页面顶部栏高度
+  final double lyricsTopBarHeight;
+
+  /// 歌词页面顶部按钮尺寸
+  final double lyricsTopButtonSize;
+
+  /// 歌词页面顶部按钮边距
+  final double lyricsTopButtonMargin;
+
+  /// 歌词页面顶部按钮图标尺寸
+  final double lyricsTopButtonIconSize;
+
+  /// 歌词页面标题字号
+  final double lyricsTitleFontSize;
+
+  /// 歌词字号 - 小
+  final double lyricsFontSizeSmall;
+
+  /// 歌词字号 - 中
+  final double lyricsFontSizeMedium;
+
+  /// 歌词字号 - 大
+  final double lyricsFontSizeLarge;
+
   static const NoraPlayerTokens standard = NoraPlayerTokens();
 
   NoraPlayerTokens copyWith({
     double? coverRadius,
     double? coverMaxInset,
+    double? coverSize,
     double? titleGap,
     double? controlGap,
     double? playButtonSize,
@@ -404,8 +492,17 @@ class NoraPlayerTokens {
     double? thumbSize,
     double? backdropOpacity,
     double? backdropBlurSigma,
+    double? playButtonShadowBlur,
+    double? playButtonShadowOffsetY,
+    double? playButtonShadowOpacity,
+    double? topBarHeight,
+    double? topBarPaddingH,
+    double? topBarPaddingTop,
+    double? topBarPaddingBottom,
     double? backgroundBlurIntensity,
     double? backgroundOverlayOpacity,
+    int? darkBackgroundBase,
+    int? lightBackgroundBase,
     bool? haloEnabled,
     int? haloDuration,
     double? haloBlur,
@@ -417,10 +514,24 @@ class NoraPlayerTokens {
     double? coverBorderRadius,
     double? coverShadowBlur,
     double? coverShadowOpacity,
+    double? lyricsBackgroundBlur,
+    int? lyricsDarkOverlayStart,
+    int? lyricsDarkOverlayEnd,
+    int? lyricsLightOverlayStart,
+    int? lyricsLightOverlayEnd,
+    double? lyricsTopBarHeight,
+    double? lyricsTopButtonSize,
+    double? lyricsTopButtonMargin,
+    double? lyricsTopButtonIconSize,
+    double? lyricsTitleFontSize,
+    double? lyricsFontSizeSmall,
+    double? lyricsFontSizeMedium,
+    double? lyricsFontSizeLarge,
   }) {
     return NoraPlayerTokens(
       coverRadius: coverRadius ?? this.coverRadius,
       coverMaxInset: coverMaxInset ?? this.coverMaxInset,
+      coverSize: coverSize ?? this.coverSize,
       titleGap: titleGap ?? this.titleGap,
       controlGap: controlGap ?? this.controlGap,
       playButtonSize: playButtonSize ?? this.playButtonSize,
@@ -431,8 +542,17 @@ class NoraPlayerTokens {
       thumbSize: thumbSize ?? this.thumbSize,
       backdropOpacity: backdropOpacity ?? this.backdropOpacity,
       backdropBlurSigma: backdropBlurSigma ?? this.backdropBlurSigma,
+      playButtonShadowBlur: playButtonShadowBlur ?? this.playButtonShadowBlur,
+      playButtonShadowOffsetY: playButtonShadowOffsetY ?? this.playButtonShadowOffsetY,
+      playButtonShadowOpacity: playButtonShadowOpacity ?? this.playButtonShadowOpacity,
+      topBarHeight: topBarHeight ?? this.topBarHeight,
+      topBarPaddingH: topBarPaddingH ?? this.topBarPaddingH,
+      topBarPaddingTop: topBarPaddingTop ?? this.topBarPaddingTop,
+      topBarPaddingBottom: topBarPaddingBottom ?? this.topBarPaddingBottom,
       backgroundBlurIntensity: backgroundBlurIntensity ?? this.backgroundBlurIntensity,
       backgroundOverlayOpacity: backgroundOverlayOpacity ?? this.backgroundOverlayOpacity,
+      darkBackgroundBase: darkBackgroundBase ?? this.darkBackgroundBase,
+      lightBackgroundBase: lightBackgroundBase ?? this.lightBackgroundBase,
       haloEnabled: haloEnabled ?? this.haloEnabled,
       haloDuration: haloDuration ?? this.haloDuration,
       haloBlur: haloBlur ?? this.haloBlur,
@@ -444,12 +564,26 @@ class NoraPlayerTokens {
       coverBorderRadius: coverBorderRadius ?? this.coverBorderRadius,
       coverShadowBlur: coverShadowBlur ?? this.coverShadowBlur,
       coverShadowOpacity: coverShadowOpacity ?? this.coverShadowOpacity,
+      lyricsBackgroundBlur: lyricsBackgroundBlur ?? this.lyricsBackgroundBlur,
+      lyricsDarkOverlayStart: lyricsDarkOverlayStart ?? this.lyricsDarkOverlayStart,
+      lyricsDarkOverlayEnd: lyricsDarkOverlayEnd ?? this.lyricsDarkOverlayEnd,
+      lyricsLightOverlayStart: lyricsLightOverlayStart ?? this.lyricsLightOverlayStart,
+      lyricsLightOverlayEnd: lyricsLightOverlayEnd ?? this.lyricsLightOverlayEnd,
+      lyricsTopBarHeight: lyricsTopBarHeight ?? this.lyricsTopBarHeight,
+      lyricsTopButtonSize: lyricsTopButtonSize ?? this.lyricsTopButtonSize,
+      lyricsTopButtonMargin: lyricsTopButtonMargin ?? this.lyricsTopButtonMargin,
+      lyricsTopButtonIconSize: lyricsTopButtonIconSize ?? this.lyricsTopButtonIconSize,
+      lyricsTitleFontSize: lyricsTitleFontSize ?? this.lyricsTitleFontSize,
+      lyricsFontSizeSmall: lyricsFontSizeSmall ?? this.lyricsFontSizeSmall,
+      lyricsFontSizeMedium: lyricsFontSizeMedium ?? this.lyricsFontSizeMedium,
+      lyricsFontSizeLarge: lyricsFontSizeLarge ?? this.lyricsFontSizeLarge,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'coverRadius': coverRadius,
     'coverMaxInset': coverMaxInset,
+    'coverSize': coverSize,
     'titleGap': titleGap,
     'controlGap': controlGap,
     'playButtonSize': playButtonSize,
@@ -460,8 +594,17 @@ class NoraPlayerTokens {
     'thumbSize': thumbSize,
     'backdropOpacity': backdropOpacity,
     'backdropBlurSigma': backdropBlurSigma,
+    'playButtonShadowBlur': playButtonShadowBlur,
+    'playButtonShadowOffsetY': playButtonShadowOffsetY,
+    'playButtonShadowOpacity': playButtonShadowOpacity,
+    'topBarHeight': topBarHeight,
+    'topBarPaddingH': topBarPaddingH,
+    'topBarPaddingTop': topBarPaddingTop,
+    'topBarPaddingBottom': topBarPaddingBottom,
     'backgroundBlurIntensity': backgroundBlurIntensity,
     'backgroundOverlayOpacity': backgroundOverlayOpacity,
+    'darkBackgroundBase': darkBackgroundBase,
+    'lightBackgroundBase': lightBackgroundBase,
     'haloEnabled': haloEnabled,
     'haloDuration': haloDuration,
     'haloBlur': haloBlur,
@@ -473,23 +616,46 @@ class NoraPlayerTokens {
     'coverBorderRadius': coverBorderRadius,
     'coverShadowBlur': coverShadowBlur,
     'coverShadowOpacity': coverShadowOpacity,
+    'lyricsBackgroundBlur': lyricsBackgroundBlur,
+    'lyricsDarkOverlayStart': lyricsDarkOverlayStart,
+    'lyricsDarkOverlayEnd': lyricsDarkOverlayEnd,
+    'lyricsLightOverlayStart': lyricsLightOverlayStart,
+    'lyricsLightOverlayEnd': lyricsLightOverlayEnd,
+    'lyricsTopBarHeight': lyricsTopBarHeight,
+    'lyricsTopButtonSize': lyricsTopButtonSize,
+    'lyricsTopButtonMargin': lyricsTopButtonMargin,
+    'lyricsTopButtonIconSize': lyricsTopButtonIconSize,
+    'lyricsTitleFontSize': lyricsTitleFontSize,
+    'lyricsFontSizeSmall': lyricsFontSizeSmall,
+    'lyricsFontSizeMedium': lyricsFontSizeMedium,
+    'lyricsFontSizeLarge': lyricsFontSizeLarge,
   };
 
   factory NoraPlayerTokens.fromJson(Map<String, dynamic> json) => NoraPlayerTokens(
     coverRadius: (json['coverRadius'] as num?)?.toDouble() ?? 20,
     coverMaxInset: (json['coverMaxInset'] as num?)?.toDouble() ?? 24,
+    coverSize: (json['coverSize'] as num?)?.toDouble() ?? 262,
     titleGap: (json['titleGap'] as num?)?.toDouble() ?? 6,
     controlGap: (json['controlGap'] as num?)?.toDouble() ?? 24,
-    playButtonSize: (json['playButtonSize'] as num?)?.toDouble() ?? 72,
-    sideButtonSize: (json['sideButtonSize'] as num?)?.toDouble() ?? 56,
-    playIconSize: (json['playIconSize'] as num?)?.toDouble() ?? 36,
-    sideIconSize: (json['sideIconSize'] as num?)?.toDouble() ?? 28,
+    playButtonSize: (json['playButtonSize'] as num?)?.toDouble() ?? 70,
+    sideButtonSize: (json['sideButtonSize'] as num?)?.toDouble() ?? 46,
+    playIconSize: (json['playIconSize'] as num?)?.toDouble() ?? 28,
+    sideIconSize: (json['sideIconSize'] as num?)?.toDouble() ?? 22,
     progressThickness: (json['progressThickness'] as num?)?.toDouble() ?? 3,
     thumbSize: (json['thumbSize'] as num?)?.toDouble() ?? 12,
     backdropOpacity: (json['backdropOpacity'] as num?)?.toDouble() ?? 0.08,
     backdropBlurSigma: (json['backdropBlurSigma'] as num?)?.toDouble() ?? 40,
+    playButtonShadowBlur: (json['playButtonShadowBlur'] as num?)?.toDouble() ?? 26,
+    playButtonShadowOffsetY: (json['playButtonShadowOffsetY'] as num?)?.toDouble() ?? 10,
+    playButtonShadowOpacity: (json['playButtonShadowOpacity'] as num?)?.toDouble() ?? 0.45,
+    topBarHeight: (json['topBarHeight'] as num?)?.toDouble() ?? 40,
+    topBarPaddingH: (json['topBarPaddingH'] as num?)?.toDouble() ?? 22,
+    topBarPaddingTop: (json['topBarPaddingTop'] as num?)?.toDouble() ?? 10,
+    topBarPaddingBottom: (json['topBarPaddingBottom'] as num?)?.toDouble() ?? 20,
     backgroundBlurIntensity: (json['backgroundBlurIntensity'] as num?)?.toDouble() ?? 70.0,
     backgroundOverlayOpacity: (json['backgroundOverlayOpacity'] as num?)?.toDouble() ?? 0.4,
+    darkBackgroundBase: json['darkBackgroundBase'] as int? ?? 0xFF06090E,
+    lightBackgroundBase: json['lightBackgroundBase'] as int? ?? 0xFFF7F6F3,
     haloEnabled: json['haloEnabled'] as bool? ?? true,
     haloDuration: json['haloDuration'] as int? ?? 16000,
     haloBlur: (json['haloBlur'] as num?)?.toDouble() ?? 120.0,
@@ -501,6 +667,19 @@ class NoraPlayerTokens {
     coverBorderRadius: (json['coverBorderRadius'] as num?)?.toDouble() ?? 34.0,
     coverShadowBlur: (json['coverShadowBlur'] as num?)?.toDouble() ?? 80.0,
     coverShadowOpacity: (json['coverShadowOpacity'] as num?)?.toDouble() ?? 0.5,
+    lyricsBackgroundBlur: (json['lyricsBackgroundBlur'] as num?)?.toDouble() ?? 70.0,
+    lyricsDarkOverlayStart: json['lyricsDarkOverlayStart'] as int? ?? 0xBD06090E,
+    lyricsDarkOverlayEnd: json['lyricsDarkOverlayEnd'] as int? ?? 0xEB06090E,
+    lyricsLightOverlayStart: json['lyricsLightOverlayStart'] as int? ?? 0x8CF7F6F3,
+    lyricsLightOverlayEnd: json['lyricsLightOverlayEnd'] as int? ?? 0xDBF7F6F3,
+    lyricsTopBarHeight: (json['lyricsTopBarHeight'] as num?)?.toDouble() ?? 40.0,
+    lyricsTopButtonSize: (json['lyricsTopButtonSize'] as num?)?.toDouble() ?? 38.0,
+    lyricsTopButtonMargin: (json['lyricsTopButtonMargin'] as num?)?.toDouble() ?? 12.0,
+    lyricsTopButtonIconSize: (json['lyricsTopButtonIconSize'] as num?)?.toDouble() ?? 20.0,
+    lyricsTitleFontSize: (json['lyricsTitleFontSize'] as num?)?.toDouble() ?? 14.0,
+    lyricsFontSizeSmall: (json['lyricsFontSizeSmall'] as num?)?.toDouble() ?? 12.0,
+    lyricsFontSizeMedium: (json['lyricsFontSizeMedium'] as num?)?.toDouble() ?? 15.0,
+    lyricsFontSizeLarge: (json['lyricsFontSizeLarge'] as num?)?.toDouble() ?? 19.0,
   );
 
   static NoraPlayerTokens lerp(NoraPlayerTokens a, NoraPlayerTokens b, double t) {
@@ -517,8 +696,17 @@ class NoraPlayerTokens {
       thumbSize: lerpDouble(a.thumbSize, b.thumbSize, t)!,
       backdropOpacity: lerpDouble(a.backdropOpacity, b.backdropOpacity, t)!,
       backdropBlurSigma: lerpDouble(a.backdropBlurSigma, b.backdropBlurSigma, t)!,
+      playButtonShadowBlur: lerpDouble(a.playButtonShadowBlur, b.playButtonShadowBlur, t)!,
+      playButtonShadowOffsetY: lerpDouble(a.playButtonShadowOffsetY, b.playButtonShadowOffsetY, t)!,
+      playButtonShadowOpacity: lerpDouble(a.playButtonShadowOpacity, b.playButtonShadowOpacity, t)!,
+      topBarHeight: lerpDouble(a.topBarHeight, b.topBarHeight, t)!,
+      topBarPaddingH: lerpDouble(a.topBarPaddingH, b.topBarPaddingH, t)!,
+      topBarPaddingTop: lerpDouble(a.topBarPaddingTop, b.topBarPaddingTop, t)!,
+      topBarPaddingBottom: lerpDouble(a.topBarPaddingBottom, b.topBarPaddingBottom, t)!,
       backgroundBlurIntensity: lerpDouble(a.backgroundBlurIntensity, b.backgroundBlurIntensity, t)!,
       backgroundOverlayOpacity: lerpDouble(a.backgroundOverlayOpacity, b.backgroundOverlayOpacity, t)!,
+      darkBackgroundBase: Color.lerp(Color(a.darkBackgroundBase), Color(b.darkBackgroundBase), t)!.value,
+      lightBackgroundBase: Color.lerp(Color(a.lightBackgroundBase), Color(b.lightBackgroundBase), t)!.value,
       haloEnabled: t < 0.5 ? a.haloEnabled : b.haloEnabled,
       haloDuration: lerpDouble(a.haloDuration.toDouble(), b.haloDuration.toDouble(), t)!.round(),
       haloBlur: lerpDouble(a.haloBlur, b.haloBlur, t)!,

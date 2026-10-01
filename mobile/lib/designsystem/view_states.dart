@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class EmptyState extends StatelessWidget {
   const EmptyState({
@@ -71,7 +71,7 @@ class LoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -80,11 +80,11 @@ class LoadingState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const CircularProgressIndicator(),
-            const SizedBox(height: NoraSpacing.s16),
+            SizedBox(height: tokens.space.md),
             Text(
               label,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: colors.textSecondary),
+                  ?.copyWith(color: tokens.colors.textSecondary),
             ),
           ],
         ),
@@ -114,36 +114,36 @@ class _StateContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final text = Theme.of(context).textTheme;
     return Center(
       child: SingleChildScrollView(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Padding(
-            padding: const EdgeInsets.all(NoraSpacing.s24),
+            padding: EdgeInsets.all(tokens.space.lg),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 36, color: colors.textSecondary),
-                const SizedBox(height: NoraSpacing.s16),
+                Icon(icon, size: 36, color: tokens.colors.textSecondary),
+                SizedBox(height: tokens.space.md),
                 Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: text.titleMedium?.copyWith(color: colors.textPrimary),
+                  style: text.titleMedium?.copyWith(color: tokens.colors.textPrimary),
                 ),
-                const SizedBox(height: NoraSpacing.s8),
+                SizedBox(height: tokens.space.xs),
                 Text(
                   description,
                   textAlign: TextAlign.center,
-                  style: text.bodyMedium?.copyWith(color: colors.textSecondary),
+                  style: text.bodyMedium?.copyWith(color: tokens.colors.textSecondary),
                 ),
                 if (onAction != null) ...[
-                  const SizedBox(height: NoraSpacing.s20),
+                  SizedBox(height: tokens.space.lg),
                   FilledButton(onPressed: onAction, child: Text(actionLabel!)),
                 ],
                 if (onSecondaryAction != null) ...[
-                  const SizedBox(height: NoraSpacing.s8),
+                  SizedBox(height: tokens.space.xs),
                   TextButton(
                     onPressed: onSecondaryAction,
                     child: Text(secondaryActionLabel!),

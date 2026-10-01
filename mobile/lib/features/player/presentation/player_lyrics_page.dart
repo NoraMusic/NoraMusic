@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -21,13 +20,11 @@ class PlayerLyricsPage extends ConsumerStatefulWidget {
 class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
   int _fontIndex = 1;
 
-  static const _fontSizes = [12.0, 15.0, 19.0];
-
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final t = NoraThemeTokens.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final playerTokens = tokens.player;
+    final isDark = tokens.brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
@@ -49,7 +46,10 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
         children: [
           Positioned.fill(
             child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+              imageFilter: ImageFilter.blur(
+                sigmaX: playerTokens.lyricsBackgroundBlur,
+                sigmaY: playerTokens.lyricsBackgroundBlur,
+              ),
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -67,8 +67,14 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: isDark
-                    ? const [Color(0xBD06090E), Color(0xEB06090E)]
-                    : const [Color(0x8CF7F6F3), Color(0xDBF7F6F3)],
+                    ? [
+                        Color(playerTokens.lyricsDarkOverlayStart),
+                        Color(playerTokens.lyricsDarkOverlayEnd),
+                      ]
+                    : [
+                        Color(playerTokens.lyricsLightOverlayStart),
+                        Color(playerTokens.lyricsLightOverlayEnd),
+                      ],
               ),
             ),
           ),
@@ -76,7 +82,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
             child: Column(
               children: [
                 SizedBox(
-                  height: 40,
+                  height: playerTokens.lyricsTopBarHeight,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -86,18 +92,16 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                       ),
                       Text(
                         catalogTrack?.title ?? track.title,
-                        style: TextStyle(
-                          fontSize: 14,
+                        style: tokens.typo.body.copyWith(
+                          fontSize: playerTokens.lyricsTitleFontSize,
                           fontWeight: FontWeight.w700,
-                          color: ext.textPrimary,
-                          fontFamily: t.fontFamily,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                       _TopButton(
                         icon: Icons.text_fields,
                         onTap: () => setState(
-                          () =>
-                              _fontIndex = (_fontIndex + 1) % _fontSizes.length,
+                          () => _fontIndex = (_fontIndex + 1) % 3,
                         ),
                       ),
                     ],
@@ -130,7 +134,11 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                         : CenteredLyrics(
                             lines: lines,
                             position: Duration(seconds: progress),
-                            fontSize: _fontSizes[_fontIndex],
+                            fontSize: _fontIndex == 0
+                                ? playerTokens.lyricsFontSizeSmall
+                                : _fontIndex == 1
+                                    ? playerTokens.lyricsFontSizeMedium
+                                    : playerTokens.lyricsFontSizeLarge,
                           ),
                   ),
                 ),
@@ -151,20 +159,21 @@ class _TopButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final playerTokens = tokens.player;
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 38,
-        height: 38,
-        margin: const EdgeInsets.symmetric(horizontal: 12),
+        width: playerTokens.lyricsTopButtonSize,
+        height: playerTokens.lyricsTopButtonSize,
+        margin: EdgeInsets.symmetric(horizontal: playerTokens.lyricsTopButtonMargin),
         decoration: BoxDecoration(
-          color: ext.surface,
+          color: tokens.colors.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: ext.border),
+          border: Border.all(color: tokens.colors.hairline),
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: 20, color: ext.textPrimary),
+        child: Icon(icon, size: playerTokens.lyricsTopButtonIconSize, color: tokens.colors.textPrimary),
       ),
     );
   }

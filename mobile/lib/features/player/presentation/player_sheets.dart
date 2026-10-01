@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/spectrum_bars.dart';
 import 'package:noramusic/domain/models/comments.dart';
@@ -70,7 +70,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final list = widget.remote
         ? [
             for (final item in widget.comments?.items ?? const <CommentItem>[])
@@ -104,7 +104,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
         ),
@@ -112,7 +112,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
           padding: const EdgeInsets.only(left: 2, right: 2, bottom: 14),
           child: Text(
             widget.track.title,
-            style: TextStyle(fontSize: 13, color: ext.textSecondary),
+            style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
           ),
         ),
         if (widget.remote)
@@ -127,7 +127,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                 if (widget.comments != null)
                   Text(
                     '共 ${widget.comments!.total} 条',
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   ),
                 IconButton(
                   tooltip: '刷新评论',
@@ -150,7 +150,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                 children: [
                   Text(
                     widget.error!,
-                    style: TextStyle(color: ext.textSecondary),
+                    style: TextStyle(color: tokens.colors.textSecondary),
                   ),
                   TextButton.icon(
                     onPressed: widget.onRetry,
@@ -166,7 +166,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 56),
               child: Center(
-                child: Text('暂无评论', style: TextStyle(color: ext.textSecondary)),
+                child: Text('暂无评论', style: TextStyle(color: tokens.colors.textSecondary)),
               ),
             )
           else ...[
@@ -188,7 +188,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                 ),
                 Text(
                   '${list.length} 条',
-                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                 ),
               ],
             ),
@@ -201,7 +201,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
   }
 
   Widget _tabChip(String label, String tab) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final active = widget.remote
         ? widget.sort == (tab == 'hot' ? CommentSort.hot : CommentSort.newest)
         : _tab == tab;
@@ -217,16 +217,16 @@ class _CommentsBodyState extends State<_CommentsBody> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
         decoration: BoxDecoration(
-          color: active ? ext.accentSecondary.withValues(alpha: 0.14) : null,
-          borderRadius: NoraRadii.full,
-          border: Border.all(color: active ? Colors.transparent : ext.border),
+          color: active ? tokens.colors.accent.withValues(alpha: 0.14) : null,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? Colors.transparent : tokens.colors.hairline),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: active ? ext.accentSecondary : ext.textSecondary,
+            color: active ? tokens.colors.accent : tokens.colors.textSecondary,
           ),
         ),
       ),
@@ -234,7 +234,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
   }
 
   Widget _commentRow(MockComment cmt, int i, bool last) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final commentId = widget.remote ? widget.comments!.items[i].id : cmt.user;
     final liked = !widget.remote && _liked.contains(commentId);
     final col =
@@ -244,7 +244,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
-        border: last ? null : Border(bottom: BorderSide(color: ext.border)),
+        border: last ? null : Border(bottom: BorderSide(color: tokens.colors.hairline)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,7 +287,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: ext.textPrimary,
+                              color: tokens.colors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -295,7 +295,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                             cmt.time,
                             style: TextStyle(
                               fontSize: 11,
-                              color: ext.textSecondary,
+                              color: tokens.colors.textSecondary,
                             ),
                           ),
                         ],
@@ -316,8 +316,8 @@ class _CommentsBodyState extends State<_CommentsBody> {
                           style: TextStyle(
                             fontSize: 12,
                             color: liked
-                                ? NoraColors.favPink
-                                : ext.textSecondary,
+                                ? tokens.colors.danger
+                                : tokens.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -329,7 +329,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                   cmt.text,
                   style: TextStyle(
                     fontSize: 13,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                     height: 1.6,
                   ),
                 ),
@@ -349,7 +349,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: ext.accent,
+                          color: tokens.colors.accent,
                         ),
                       ),
                     ),
@@ -363,8 +363,8 @@ class _CommentsBodyState extends State<_CommentsBody> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: ext.surfaceVariant,
-                        borderRadius: NoraRadii.small,
+                        color: tokens.colors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(tokens.shape.sm),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +380,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: ext.accent,
+                                        color: tokens.colors.accent,
                                         height: 1.65,
                                       ),
                                     ),
@@ -388,7 +388,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                                       text: cmt.replies[r].text,
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: ext.textPrimary,
+                                        color: tokens.colors.textPrimary,
                                         height: 1.65,
                                       ),
                                     ),
@@ -396,7 +396,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                                       text: ' ${cmt.replies[r].time}',
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: ext.textSecondary,
+                                        color: tokens.colors.textSecondary,
                                         height: 1.65,
                                       ),
                                     ),
@@ -429,7 +429,7 @@ class QueuePanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.watch(playerProvider);
     final queue = state.queue;
 
@@ -469,7 +469,7 @@ class QueuePanel extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 Text(
@@ -477,7 +477,7 @@ class QueuePanel extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ],
@@ -490,15 +490,15 @@ class QueuePanel extends ConsumerWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: ext.surfaceVariant,
-                  borderRadius: NoraRadii.full,
+                  color: tokens.colors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '清空',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: ext.error,
+                    color: tokens.colors.danger,
                   ),
                 ),
               ),
@@ -537,13 +537,13 @@ class QueuePanel extends ConsumerWidget {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: ext.surface,
-                borderRadius: NoraRadii.full,
-                border: Border.all(color: ext.border),
+                color: tokens.colors.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: tokens.colors.hairline),
                 boxShadow:
                     Theme.of(context).brightness == Brightness.dark
                     ? null
-                    : NoraColors.cardShadow,
+                    : tokens.elevation.raised,
               ),
               alignment: Alignment.center,
               child: Text(
@@ -551,7 +551,7 @@ class QueuePanel extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
             ),
@@ -637,7 +637,7 @@ class _QueueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -646,10 +646,10 @@ class _QueueRow extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 1),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: isCurrent ? ext.surface : null,
-          borderRadius: NoraRadii.medium,
-          border: isCurrent ? Border.all(color: ext.border) : null,
-          boxShadow: isCurrent && !isDark ? NoraColors.cardShadow : null,
+          color: isCurrent ? tokens.colors.surface : null,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          border: isCurrent ? Border.all(color: tokens.colors.hairline) : null,
+          boxShadow: isCurrent && !isDark ? tokens.elevation.raised : null,
         ),
         child: Row(
           children: [
@@ -657,12 +657,12 @@ class _QueueRow extends StatelessWidget {
               width: 18,
               child: isCurrent
                   ? Center(
-                      child: SpectrumBars(playing: playing, color: ext.accent),
+                      child: SpectrumBars(playing: playing, color: tokens.colors.accent),
                     )
                   : Text(
                       '${index + 1}',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                     ),
             ),
             const SizedBox(width: 10),
@@ -686,7 +686,7 @@ class _QueueRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -699,7 +699,7 @@ class _QueueRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
-                            color: ext.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -710,14 +710,14 @@ class _QueueRow extends StatelessWidget {
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: ext.surfaceVariant,
-                          borderRadius: NoraRadii.small,
+                          color: tokens.colors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(tokens.shape.sm),
                         ),
                         child: Text(
                           SourceChip.nameOf(track.source),
                           style: TextStyle(
                             fontSize: 10,
-                            color: ext.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -732,7 +732,7 @@ class _QueueRow extends StatelessWidget {
               child: SizedBox(
                 width: 32,
                 height: 32,
-                child: Icon(Icons.close, size: 16, color: ext.textSecondary),
+                child: Icon(Icons.close, size: 16, color: tokens.colors.textSecondary),
               ),
             ),
           ],

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 
 class PlayerLyricsStatus extends StatefulWidget {
@@ -42,7 +42,7 @@ class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 80, horizontal: 24),
       child: Column(
@@ -51,7 +51,7 @@ class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
           Icon(
             Icons.music_note_outlined,
             size: 48,
-            color: ext.textSecondary.withValues(alpha: 0.4),
+            color: tokens.colors.textSecondary.withValues(alpha: 0.4),
           ),
           const SizedBox(height: 16),
           Text(
@@ -59,7 +59,7 @@ class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 15,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
             ),
           ),
           const SizedBox(height: 20),
@@ -85,7 +85,7 @@ class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
                     children: [
                       ShaderMask(
                         shaderCallback: (bounds) => LinearGradient(
-                          colors: [ext.accent, ext.accentSecondary],
+                          colors: [tokens.colors.accent, tokens.colors.accentPress],
                         ).createShader(bounds),
                         child: const Icon(
                           Icons.refresh,
@@ -99,7 +99,7 @@ class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                     ],

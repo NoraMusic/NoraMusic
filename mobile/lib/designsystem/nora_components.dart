@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Page header with large title and optional subtitle/trailing.
 class PageHead extends StatelessWidget {
@@ -11,7 +11,7 @@ class PageHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 6, 2, 18),
       child: Row(
@@ -26,7 +26,7 @@ class PageHead extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -38,7 +38,7 @@ class PageHead extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -46,7 +46,7 @@ class PageHead extends StatelessWidget {
             ),
           ),
           if (trailing != null) ...[
-            const SizedBox(width: NoraSpacing.s8),
+            SizedBox(width: tokens.space.xs),
             trailing!,
           ],
         ],
@@ -64,7 +64,7 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Row(
       children: [
         Container(
@@ -74,24 +74,24 @@ class SectionTitle extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [ext.accent, ext.accentSecondary],
+              colors: [tokens.colors.accent, tokens.colors.accent],
             ),
             borderRadius: BorderRadius.circular(2),
           ),
         ),
-        const SizedBox(width: NoraSpacing.s8),
+        SizedBox(width: tokens.space.xs),
         Expanded(
           child: Text(
             text,
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
         ),
         if (trailing != null) ...[
-          const SizedBox(width: NoraSpacing.s8),
+          SizedBox(width: tokens.space.xs),
           trailing!,
         ],
       ],
@@ -148,16 +148,22 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       width: 150,
-      margin: const EdgeInsets.only(right: NoraSpacing.s12),
-      padding: const EdgeInsets.all(NoraSpacing.s16),
+      margin: EdgeInsets.only(right: tokens.space.sm),
+      padding: EdgeInsets.all(tokens.space.md),
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
-        boxShadow: NoraColors.cardShadow,
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(tokens.shape.md),
+        border: Border.all(color: tokens.colors.hairline),
+        boxShadow: [
+          BoxShadow(
+            color: tokens.colors.shadow,
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -168,21 +174,21 @@ class StatCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
-          const SizedBox(height: NoraSpacing.s4),
+          SizedBox(height: tokens.space.xxs),
           Text(
             label,
-            style: TextStyle(fontSize: 12, color: ext.textSecondary),
+            style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
           ),
-          const SizedBox(height: NoraSpacing.s4),
+          SizedBox(height: tokens.space.xxs),
           Text(
             trend,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w500,
-              color: ext.accent,
+              color: tokens.colors.accent,
             ),
           ),
         ],
@@ -210,21 +216,27 @@ class FunctionGridItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final iconColors = colors ?? [ext.accent, ext.accentSecondary];
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final iconColors = colors ?? [tokens.colors.accent, tokens.colors.accent];
     return InkWell(
       onTap: onTap,
-      borderRadius: NoraRadii.medium,
+      borderRadius: BorderRadius.circular(tokens.shape.md),
       child: Stack(
         children: [
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(8, 13, 8, 10),
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
-              boxShadow: NoraColors.cardShadow,
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              border: Border.all(color: tokens.colors.hairline),
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.colors.shadow,
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -235,7 +247,7 @@ class FunctionGridItem extends StatelessWidget {
                   radius: 13,
                   child: icon,
                 ),
-                const SizedBox(height: NoraSpacing.s8),
+                SizedBox(height: tokens.space.xs),
                 Text(
                   label,
                   maxLines: 1,
@@ -243,7 +255,7 @@ class FunctionGridItem extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ],
@@ -266,34 +278,34 @@ class NoraBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final (fg, bg, bd) = switch (kind) {
       NoraBadgeKind.dev => (
-        ext.warning,
-        ext.warning.withValues(alpha: 0.12),
-        ext.warning.withValues(alpha: 0.3),
+        tokens.colors.warning,
+        tokens.colors.warning.withValues(alpha: 0.12),
+        tokens.colors.warning.withValues(alpha: 0.3),
       ),
       NoraBadgeKind.blocked => (
-        ext.error,
-        ext.error.withValues(alpha: 0.12),
-        ext.error.withValues(alpha: 0.3),
+        tokens.colors.danger,
+        tokens.colors.danger.withValues(alpha: 0.12),
+        tokens.colors.danger.withValues(alpha: 0.3),
       ),
       NoraBadgeKind.ok => (
-        ext.success,
-        ext.success.withValues(alpha: 0.12),
-        ext.success.withValues(alpha: 0.3),
+        tokens.colors.success,
+        tokens.colors.success.withValues(alpha: 0.12),
+        tokens.colors.success.withValues(alpha: 0.3),
       ),
       _ => (
-        ext.accent,
-        ext.accent.withValues(alpha: 0.14),
-        ext.accent.withValues(alpha: 0.3),
+        tokens.colors.accent,
+        tokens.colors.accent.withValues(alpha: 0.14),
+        tokens.colors.accent.withValues(alpha: 0.3),
       ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: NoraRadii.full,
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: bd),
       ),
       child: Text(
