@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -21,7 +21,7 @@ class CatalogTrackActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -30,8 +30,8 @@ class CatalogTrackActions extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.medium,
+            color: tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
           ),
           child: Row(
             children: [
@@ -40,9 +40,9 @@ class CatalogTrackActions extends ConsumerWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [ext.accent, ext.accentSecondary],
+                    colors: [tokens.colors.accent, tokens.colors.accent],
                   ),
-                  borderRadius: NoraRadii.small,
+                  borderRadius: BorderRadius.circular(tokens.shape.sm),
                 ),
                 child: const Icon(Icons.music_note, color: Colors.white, size: 22),
               ),
@@ -56,7 +56,7 @@ class CatalogTrackActions extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
@@ -66,7 +66,7 @@ class CatalogTrackActions extends ConsumerWidget {
                       track.artists.map((artist) => artist.name).join(' / '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                     ),
                   ],
                 ),
@@ -195,7 +195,7 @@ class _Action extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Semantics(
       button: true,
       label: '$title，$reason',
@@ -208,7 +208,7 @@ class _Action extends StatelessWidget {
             height: 52,
             child: Row(
               children: [
-                Icon(icon, size: 22, color: ext.textSecondary),
+                Icon(icon, size: 22, color: tokens.colors.textSecondary),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -218,7 +218,7 @@ class _Action extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                 ),

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
@@ -75,7 +75,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final source = _initialSource ?? ref.watch<String>(searchSourceProvider);
     final history = ref.watch(searchHistoryProvider);
     final query = searchQuery(source, _submitted, _type);
@@ -103,9 +103,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: ext.surface,
-                          borderRadius: NoraRadii.full,
-                          border: Border.all(color: ext.border),
+                          color: tokens.colors.surface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: tokens.colors.hairline),
                         ),
                         child: Row(
                           children: [

@@ -8,7 +8,7 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/view_states.dart';
@@ -264,7 +264,7 @@ class _ChartCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final provider = chartPreviewProvider(
       SongKey(sourceCode: chart.sourceCode!, remoteSongId: chart.id),
     );
@@ -282,7 +282,7 @@ class _ChartCard extends ConsumerWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: () => _open(context),
-            borderRadius: NoraRadii.medium,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -317,7 +317,7 @@ class _ChartCard extends ConsumerWidget {
                                       result.hasError ? '榜单加载失败' : '此榜单暂无歌曲',
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: ext.textSecondary,
+                                        color: tokens.colors.textSecondary,
                                       ),
                                     ),
                                   ),
@@ -338,7 +338,7 @@ class _ChartCard extends ConsumerWidget {
                       Icon(
                         Icons.chevron_right,
                         size: 18,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ],
                   ),
@@ -350,7 +350,7 @@ class _ChartCard extends ConsumerWidget {
                         icon: const Icon(Icons.refresh, size: 15),
                         label: const Text('刷新失败，重试'),
                         style: TextButton.styleFrom(
-                          foregroundColor: ext.textSecondary,
+                          foregroundColor: tokens.colors.textSecondary,
                           textStyle: const TextStyle(fontSize: 12),
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -374,12 +374,12 @@ class _ChartPoster extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final coverUrl = chart.coverUrl;
     final gradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [ext.accent, ext.accentSecondary],
+      colors: [tokens.colors.accent, tokens.colors.accent],
     );
     return AspectRatio(
       aspectRatio: 1,
@@ -483,7 +483,7 @@ class _ChartTrackRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final cover = catalogTrackCover(ref, track);
     return Material(
       type: MaterialType.transparency,
@@ -514,22 +514,22 @@ class _ChartTrackRow extends ConsumerWidget {
                 height: 34,
                 child: cover == null
                     ? ColoredBox(
-                        color: ext.surfaceVariant,
+                        color: tokens.colors.surfaceVariant,
                         child: Icon(
                           Icons.music_note,
                           size: 17,
-                          color: ext.textSecondary,
+                          color: tokens.colors.textSecondary,
                         ),
                       )
                     : Image(
                         image: cover,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => ColoredBox(
-                          color: ext.surfaceVariant,
+                          color: tokens.colors.surfaceVariant,
                           child: Icon(
                             Icons.music_note,
                             size: 17,
-                            color: ext.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -550,7 +550,7 @@ class _ChartTrackRow extends ConsumerWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       height: 1.0,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   Text(
@@ -560,7 +560,7 @@ class _ChartTrackRow extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 11,
                       height: 1.0,
-                      color: ext.textSecondary,
+                      color: tokens.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -575,7 +575,7 @@ class _ChartTrackRow extends ConsumerWidget {
                 child: Icon(
                   Icons.more_vert,
                   size: 16,
-                  color: ext.textSecondary,
+                  color: tokens.colors.textSecondary,
                 ),
               ),
             ),
@@ -604,7 +604,7 @@ class _PlaylistHero extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sourceName = SourceChip.nameOf(source);
     ref.watch(libraryProvider);
@@ -658,7 +658,7 @@ class _PlaylistHero extends ConsumerWidget {
                   ),
                   // 与页面底色同色罩子,压暗模糊背景保证标题行可读
                   Container(
-                    color: ext.backgroundGradient.last.withValues(
+                    color: tokens.colors.surface.withValues(
                       alpha: isDark ? 0.45 : 0.08,
                     ),
                   ),
@@ -675,8 +675,8 @@ class _PlaylistHero extends ConsumerWidget {
               children: [
                 Container(
                   decoration: BoxDecoration(
-                    borderRadius: NoraRadii.medium,
-                    boxShadow: NoraColors.cardShadow,
+                    borderRadius: BorderRadius.circular(tokens.shape.md),
+                    boxShadow: tokens.elevation.raised,
                   ),
                   child: CoverImage(
                     semanticLabel: '${playlist.title} 封面',
@@ -692,7 +692,7 @@ class _PlaylistHero extends ConsumerWidget {
                         ? const [Color(0xFF334155), Color(0xFF38BDF8)]
                         : null,
                     title: playlist.coverUrl == null ? playlist.title : null,
-                    borderRadius: NoraRadii.medium,
+                    borderRadius: BorderRadius.circular(tokens.shape.md),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -709,7 +709,7 @@ class _PlaylistHero extends ConsumerWidget {
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
                           height: 1.35,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 7),
@@ -722,7 +722,7 @@ class _PlaylistHero extends ConsumerWidget {
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [ext.accent, ext.accentSecondary],
+                                colors: [tokens.colors.accent, tokens.colors.accent],
                               ),
                               shape: BoxShape.circle,
                             ),
@@ -744,7 +744,7 @@ class _PlaylistHero extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: ext.textSecondary,
+                                color: tokens.colors.textSecondary,
                               ),
                             ),
                           ),
@@ -762,7 +762,7 @@ class _PlaylistHero extends ConsumerWidget {
                                 : '已加载 ${tracks.length} 首，共 $total 首',
                             style: TextStyle(
                               fontSize: 11,
-                              color: ext.textSecondary,
+                              color: tokens.colors.textSecondary,
                             ),
                           ),
                           _HeroTag(sourceName),
@@ -785,12 +785,12 @@ class _PlaylistHero extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [ext.accent, ext.accentSecondary],
+                        colors: [tokens.colors.accent, tokens.colors.accent],
                       ),
                       borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
-                          color: ext.accent.withValues(alpha: 0.35),
+                          color: tokens.colors.accent.withValues(alpha: 0.35),
                           blurRadius: 18,
                           offset: const Offset(0, 6),
                         ),
@@ -837,7 +837,7 @@ class _PlaylistHero extends ConsumerWidget {
                       : faved
                       ? Icons.favorite
                       : Icons.favorite_border,
-                  color: faved ? NoraColors.favPink : ext.textPrimary,
+                  color: faved ? tokens.colors.danger : tokens.colors.textPrimary,
                   tooltip: saving
                       ? '正在保存'
                       : busy
@@ -872,7 +872,7 @@ class _PlaylistHero extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(error, style: TextStyle(color: ext.error)),
+                    child: Text(error, style: TextStyle(color: tokens.colors.danger)),
                   ),
                   TextButton(
                     onPressed: () => library.collectPlaylist(
@@ -949,16 +949,16 @@ class _HeroTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: ext.surfaceVariant,
-        borderRadius: NoraRadii.small,
+        color: tokens.colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(tokens.shape.sm),
       ),
       child: Text(
         text,
-        style: TextStyle(fontSize: 10, color: ext.textSecondary),
+        style: TextStyle(fontSize: 10, color: tokens.colors.textSecondary),
       ),
     );
   }
@@ -979,7 +979,7 @@ class _HeroActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final button = GestureDetector(
       onTap: onTap,
@@ -987,15 +987,15 @@ class _HeroActionButton extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: isDark ? ext.surface.withValues(alpha: 0.8) : ext.surface,
+          color: isDark ? tokens.colors.surface.withValues(alpha: 0.8) : tokens.colors.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark ? ext.border.withValues(alpha: 0.3) : ext.border,
+            color: isDark ? tokens.colors.hairline.withValues(alpha: 0.3) : tokens.colors.hairline,
             width: isDark ? 1.5 : 1,
           ),
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: 19, color: color ?? ext.textPrimary),
+        child: Icon(icon, size: 19, color: color ?? tokens.colors.textPrimary),
       ),
     );
     final tip = tooltip;
@@ -1055,7 +1055,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
 
   /// 歌单卡片溢出菜单：播放全部 / 收藏 / 分享占位。
   Future<void> _showActions() async {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final source = widget.playlist.sourceCode!.value;
     final collectionId = 'catalog-playlist:$source:${widget.playlist.id}';
     await showNoraSheet(
@@ -1072,8 +1072,8 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ListTile(
-                leading: Icon(Icons.play_arrow, color: ext.accent),
-                title: Text('播放全部', style: TextStyle(color: ext.textPrimary)),
+                leading: Icon(Icons.play_arrow, color: tokens.colors.accent),
+                title: Text('播放全部', style: TextStyle(color: tokens.colors.textPrimary)),
                 onTap: () async {
                   Navigator.pop(context);
                   final preview = await ref.read(
@@ -1093,11 +1093,11 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
               ListTile(
                 leading: Icon(
                   faved ? Icons.bookmark : Icons.bookmark_border,
-                  color: faved ? ext.accent : ext.textPrimary,
+                  color: faved ? tokens.colors.accent : tokens.colors.textPrimary,
                 ),
                 title: Text(
                   saving ? '正在收藏…' : (faved ? '取消收藏' : '收藏歌单'),
-                  style: TextStyle(color: ext.textPrimary),
+                  style: TextStyle(color: tokens.colors.textPrimary),
                 ),
                 onTap: saving
                     ? null
@@ -1111,11 +1111,11 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                       },
               ),
               ListTile(
-                leading: Icon(Icons.share_outlined, color: ext.textPrimary),
-                title: Text('分享', style: TextStyle(color: ext.textPrimary)),
+                leading: Icon(Icons.share_outlined, color: tokens.colors.textPrimary),
+                title: Text('分享', style: TextStyle(color: tokens.colors.textPrimary)),
                 onTap: () => Navigator.pop(context),
               ),
-              const SizedBox(height: NoraSpacing.s8),
+              const SizedBox(height: 8),
             ],
           );
         },
@@ -1125,18 +1125,18 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final source = widget.playlist.sourceCode!.value;
     return ScaleTransition(
       scale: _scaleAnimation,
       child: Container(
         decoration: BoxDecoration(
-          color: ext.surface,
-          borderRadius: NoraRadii.medium,
-          boxShadow: NoraColors.cardShadow,
+          color: tokens.colors.surface,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          boxShadow: tokens.elevation.raised,
         ),
         child: ClipRRect(
-          borderRadius: NoraRadii.medium,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -1203,7 +1203,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                             child: Icon(
                               Icons.more_vert,
                               size: 18,
-                              color: ext.textSecondary,
+                              color: tokens.colors.textSecondary,
                             ),
                           ),
                         ),
@@ -1227,12 +1227,12 @@ class _TileCover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final coverUrl = playlist.coverUrl;
     final placeholder = ColoredBox(
-      color: ext.surfaceVariant,
+      color: tokens.colors.surfaceVariant,
       child: Center(
-        child: Icon(Icons.music_note, color: ext.textSecondary, size: 32),
+        child: Icon(Icons.music_note, color: tokens.colors.textSecondary, size: 32),
       ),
     );
     return Semantics(
@@ -1282,7 +1282,7 @@ class CatalogTrackRow extends ConsumerWidget {
       rank: rank,
       coverSize: 52,
       coverRadius: 12,
-      verticalPadding: NoraSpacing.s12,
+      verticalPadding: 12,
       cover: cover,
       selectMode: selectMode,
       selected: selected,
