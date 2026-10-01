@@ -47,8 +47,12 @@ enum _IdKind { catalog, playlist, server }
 class AppRouter {
   const AppRouter._();
 
-  static GoRouter create({String initialLocation = AppRoutePaths.discover}) {
-    final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+  static GoRouter create({
+    String initialLocation = AppRoutePaths.discover,
+    GlobalKey<NavigatorState>? navigatorKey,
+  }) {
+    final rootKey =
+        navigatorKey ?? GlobalKey<NavigatorState>(debugLabel: 'root');
     final discoverKey = GlobalKey<NavigatorState>(debugLabel: 'discover');
     final libraryKey = GlobalKey<NavigatorState>(debugLabel: 'library');
     final togetherKey = GlobalKey<NavigatorState>(debugLabel: 'together');

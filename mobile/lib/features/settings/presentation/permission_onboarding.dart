@@ -7,7 +7,7 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 const permissionOnboardingStorageKey = 'permission-onboarding';
-const permissionOnboardingVersion = 1;
+const permissionOnboardingVersion = 2;
 
 /// Returns whether this client version has completed the permission guide.
 ///
