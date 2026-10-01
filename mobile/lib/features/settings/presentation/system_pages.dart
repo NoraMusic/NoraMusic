@@ -97,7 +97,12 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final status = _status;
     final permissions = [
-      ('通知', '锁屏播放、下载进度与一起听提醒', 'notifications', status?.notifications),
+      (
+        '通知与锁屏播放器',
+        '通知权限和媒体通知分类都开启后，系统播放器才能显示',
+        'notifications',
+        status?.mediaNotification,
+      ),
       ('麦克风', '听歌识曲需要录音权限', 'microphone', status?.microphone),
       ('悬浮窗', '悬浮歌词需要该权限', 'overlay', status?.overlay),
       ('后台运行', '避免系统在锁屏后暂停播放和下载', 'background', status?.background),
