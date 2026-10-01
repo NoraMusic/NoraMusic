@@ -434,6 +434,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       if (playback is ResourcePlaybackService) {
         final resources = playback as ResourcePlaybackService;
         resources.bindLocalControl(_acceptLocalControl);
+        resources.setFavorite(state.favorites.contains(track.key.toString()));
         _engineSubscription ??= resources.engineEvents.listen((event) {
           if (event.originalKey == state.catalogTrack?.key &&
               event.generation == resources.playbackGeneration &&
@@ -1000,6 +1001,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _stopListening();
         state = state.copyWith(isPlaying: false, isLoading: false, progress: 0);
         await ref.read(audioPlaybackServiceProvider).stop();
+      case 'previous':
+        prev();
+      case 'next':
+        next();
+      case 'favorite':
+        final current = state.catalogTrack;
+        final key = current?.key.toString() ?? state.currentTrack?.id;
+        if (key != null) toggleFav(key, track: current);
     }
   }
 
@@ -1183,6 +1192,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
       favorites: set,
       favoriteCatalogTracks: catalogTracks,
     );
+    try {
+      final playback = ref.read(audioPlaybackServiceProvider);
+      if (playback is ResourcePlaybackService &&
+          state.catalogTrack?.key.toString() == id) {
+        (playback as ResourcePlaybackService).setFavorite(set.contains(id));
+      }
+    } catch (_) {
+      // Library-only tests and early startup can use the notifier without an
+      // initialized audio handler; persistence of the favorite still applies.
+    }
     _saveLibrary();
   }
 

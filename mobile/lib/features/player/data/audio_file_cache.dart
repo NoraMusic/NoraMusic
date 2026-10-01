@@ -18,6 +18,8 @@ import 'package:path/path.dart' as p;
 
 typedef AudioFileValidator = Future<void> Function(File, Duration?);
 
+String _sourceFromSongKey(String key) => key.split(':').first;
+
 /// A private cache namespace. Sidecars are the atomic commit record; .part
 /// files and files without evidence are never returned as offline assets.
 class AudioFileCache {
@@ -145,7 +147,8 @@ class AudioFileCache {
         (await _entries())
             .where(
               (entry) =>
-                  entry.$2['song'] == track.key.toString() &&
+                  (entry.$2['song'] == track.key.toString() ||
+                      entry.$2['originalSong'] == track.key.toString()) &&
                   TrackResolver.qualityRank(entry.$2['quality'] as String) >
                       0 &&
                   TrackResolver.qualityRank(entry.$2['quality'] as String) <=
@@ -214,6 +217,7 @@ class AudioFileCache {
         return CachedDownloadTransfer(
           temporary,
           data['quality'] as String,
+          _sourceFromSongKey(data['song'] as String),
           () => _serial(() async {
             if (await record.exists()) await record.delete();
             if (_leases.containsKey(file.path)) {
@@ -275,8 +279,17 @@ class AudioFileCache {
     }
   }
 
-  CachingAudioSource source(Track track, ResolvedTrackUrl resolved) {
-    final source = CachingAudioSource(this, track, resolved);
+  CachingAudioSource source(
+    Track track,
+    ResolvedTrackUrl resolved, {
+    Track? originalTrack,
+  }) {
+    final source = CachingAudioSource(
+      this,
+      track,
+      resolved,
+      originalTrack: originalTrack,
+    );
     _writers.add(source);
     return source;
   }
@@ -305,6 +318,8 @@ class AudioFileCache {
     await _writeRecord(File('${file.parent.path}/$id.json'), {
       'validator': 1,
       'song': source.track.key.toString(),
+      if (source.originalTrack case final original?)
+        'originalSong': original.key.toString(),
       'quality': source.resolved.quality,
       'version': version,
       'file': '$id.$extension',
@@ -410,9 +425,10 @@ class AudioFileCache {
 }
 
 class CachedDownloadTransfer {
-  CachedDownloadTransfer(this.file, this.quality, this._commit);
+  CachedDownloadTransfer(this.file, this.quality, this.source, this._commit);
   final File file;
   final String quality;
+  final String source;
   final Future<void> Function() _commit;
 
   Future<void> commit() => _commit();
@@ -444,10 +460,16 @@ Future<void> validateAndroidAudio(File file, Duration? expected) async {
 /// One sequential HTTP transfer feeds both the player and an on-disk spool.
 /// Player byte ranges read the spool, so seeks never mix resource versions.
 class CachingAudioSource extends StreamAudioSource {
-  CachingAudioSource(this.cache, this.track, this.resolved);
+  CachingAudioSource(
+    this.cache,
+    this.track,
+    this.resolved, {
+    this.originalTrack,
+  });
   final AudioFileCache cache;
   final Track track;
   final ResolvedTrackUrl resolved;
+  final Track? originalTrack;
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),

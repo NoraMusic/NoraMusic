@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/features/account/presentation/account_state.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
@@ -13,54 +14,115 @@ void _demoSnack(BuildContext context, String text) {
 }
 
 /// 系统权限页(/settings/permissions),对应原型 SystemAccessScreen。
-/// P0 无法真实查询授权状态:每行显示 blocked 徽章「未检测」,
-/// 请求动作仅提示「系统授权 P2 接入」,不伪装已授权。
-class PermissionsPage extends StatefulWidget {
+/// 状态由 Android 系统返回；需要特殊授权的项目会跳转到系统设置。
+class PermissionsPage extends ConsumerStatefulWidget {
   const PermissionsPage({super.key});
 
   @override
-  State<PermissionsPage> createState() => _PermissionsPageState();
+  ConsumerState<PermissionsPage> createState() => _PermissionsPageState();
 }
 
-class _PermissionsPageState extends State<PermissionsPage> {
-  static const _perms = [
-    ('通知', '播放控制通知与下载进度'),
-    ('悬浮窗', '悬浮歌词需要该权限'),
-    ('后台运行', '锁屏后持续播放与下载'),
-    ('存储', '扫描本地音乐与保存下载'),
-  ];
-
+class _PermissionsPageState extends ConsumerState<PermissionsPage>
+    with WidgetsBindingObserver {
+  SystemPermissionStatus? _status;
   bool _checking = false;
+  String? _error;
 
-  Future<void> _check() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _check(silent: true);
+    }
+  }
+
+  Future<void> _check({bool silent = false}) async {
     if (_checking) return;
-    setState(() => _checking = true);
-    await Future<void>.delayed(const Duration(milliseconds: 800));
-    if (!mounted) return;
-    setState(() => _checking = false);
-    _demoSnack(context, '权限检测 P2 接入');
+    setState(() {
+      _checking = true;
+      if (!silent) _error = null;
+    });
+    try {
+      final status = await ref
+          .read(systemRepositoryProvider)
+          .permissionStatus();
+      if (!mounted) return;
+      setState(() {
+        _status = status;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '无法读取系统权限状态，请重试');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _open(String permission) async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    try {
+      await ref.read(systemRepositoryProvider).requestPermission(permission);
+      if (!mounted) return;
+      setState(() => _checking = false);
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await _check(silent: true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _error = '无法打开系统设置，请手动授予权限';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final ext = NoraThemeExtension.of(context);
+    final status = _status;
+    final permissions = [
+      ('通知', '锁屏播放、下载进度与一起听提醒', 'notifications', status?.notifications),
+      ('悬浮窗', '悬浮歌词需要该权限', 'overlay', status?.overlay),
+      ('后台运行', '避免系统在锁屏后暂停播放和下载', 'background', status?.background),
+      ('本地音乐', '扫描设备上的本地音乐文件', 'storage', status?.storage),
+    ];
     return SubPageScaffold(
       title: '权限与后台运行',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const NoticeBar(
-            text: 'P0 会话内无法读取真实权限状态，以下为待授权清单',
+          NoticeBar(
+            kind: _error == null ? NoticeBarKind.info : NoticeBarKind.warn,
+            icon: _error == null
+                ? Icons.security_outlined
+                : Icons.warning_amber,
+            text: _error ?? '权限状态来自系统设置，返回应用后会自动刷新。',
           ),
           const SizedBox(height: 12),
           PanelCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             child: Column(
               children: [
-                for (var i = 0; i < _perms.length; i++)
+                for (var i = 0; i < permissions.length; i++)
                   Container(
                     padding: const EdgeInsets.symmetric(vertical: 13),
-                    decoration: i == _perms.length - 1
+                    decoration: i == permissions.length - 1
                         ? null
                         : BoxDecoration(
                             border: Border(
@@ -74,7 +136,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _perms[i].$1,
+                                permissions[i].$1,
                                 style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w600,
@@ -83,7 +145,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _perms[i].$2,
+                                permissions[i].$2,
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: ext.textSecondary,
@@ -92,12 +154,23 @@ class _PermissionsPageState extends State<PermissionsPage> {
                             ],
                           ),
                         ),
-                        const NoraBadge('未检测', kind: NoraBadgeKind.blocked),
+                        NoraBadge(
+                          permissions[i].$4 == null
+                              ? '检测中…'
+                              : permissions[i].$4!
+                              ? '已开启'
+                              : '需开启',
+                          kind: permissions[i].$4 == true
+                              ? NoraBadgeKind.ok
+                              : NoraBadgeKind.blocked,
+                        ),
                         const SizedBox(width: 8),
                         MiniPillButton(
-                          label: '去开启',
-                          warn: true,
-                          onPressed: () => _demoSnack(context, '系统授权 P2 接入'),
+                          label: permissions[i].$4 == true ? '已开启' : '去开启',
+                          warn: permissions[i].$4 != true,
+                          onPressed: permissions[i].$4 == true || _checking
+                              ? null
+                              : () => _open(permissions[i].$3),
                         ),
                       ],
                     ),
@@ -109,22 +182,14 @@ class _PermissionsPageState extends State<PermissionsPage> {
           const NoticeBar(
             kind: NoticeBarKind.ok,
             icon: Icons.bolt_outlined,
-            text: '建议将 NoraMusic 加入系统「电池优化白名单」，避免后台播放被系统中断。',
+            text: '开启后台运行后，系统会尽量保持锁屏播放和下载任务不中断。',
           ),
           const SizedBox(height: 12),
           NoraPrimaryButton(
-            label: _checking ? '检测中…' : '一键检测权限状态',
+            label: _checking ? '检测中…' : '刷新权限状态',
             icon: _checking ? null : Icons.verified_user_outlined,
             loading: _checking,
             onPressed: _check,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '从系统设置返回后，授权状态将在 P2 接入后自动刷新。',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
-            ),
           ),
         ],
       ),
@@ -828,8 +893,30 @@ class OutputDevicesPage extends StatelessWidget {
 
   final String backFallback;
 
-  static const _waveA = [42.0, 70.0, 55.0, 88.0, 64.0, 96.0, 58.0, 78.0, 50.0, 66.0];
-  static const _waveB = [36.0, 62.0, 48.0, 80.0, 58.0, 90.0, 52.0, 70.0, 44.0, 60.0];
+  static const _waveA = [
+    42.0,
+    70.0,
+    55.0,
+    88.0,
+    64.0,
+    96.0,
+    58.0,
+    78.0,
+    50.0,
+    66.0,
+  ];
+  static const _waveB = [
+    36.0,
+    62.0,
+    48.0,
+    80.0,
+    58.0,
+    90.0,
+    52.0,
+    70.0,
+    44.0,
+    60.0,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -912,9 +999,7 @@ class OutputDevicesPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const NoticeBar(
-            text: '蓝牙耳机 / A2DP 等外接设备枚举与切换将在 P2 接入系统音频路由。',
-          ),
+          const NoticeBar(text: '蓝牙耳机 / A2DP 等外接设备枚举与切换将在 P2 接入系统音频路由。'),
           const SizedBox(height: 18),
           const SectionTitle(
             '对比试听',
@@ -977,10 +1062,7 @@ class _CompareCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: ext.surface,
         borderRadius: NoraRadii.large,
-        border: Border.all(
-          color: active ? ext.accent : ext.border,
-          width: 1.5,
-        ),
+        border: Border.all(color: active ? ext.accent : ext.border, width: 1.5),
       ),
       child: Column(
         children: [
@@ -1010,7 +1092,10 @@ class _CompareCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       sub,
-                      style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: ext.textSecondary,
+                      ),
                     ),
                   ],
                 ),

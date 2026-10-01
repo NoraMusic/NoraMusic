@@ -151,14 +151,6 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/permissions'),
           ),
           EntryRow(
-            icon: Icons.cast,
-            colors: const [Color(0xFF14B8A6), Color(0xFF0EA5E9)],
-            title: 'DLNA 投屏',
-            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-            subtitle: '投放到局域网电视与音箱',
-            onTap: () => context.push('/cast'),
-          ),
-          EntryRow(
             icon: Icons.build_outlined,
             colors: const [Color(0xFF94A3B8), Color(0xFF475569)],
             title: '维护与诊断',

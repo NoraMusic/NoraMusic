@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
@@ -520,40 +519,11 @@ String _sourceLabel(AppThemeSource source) => switch (source) {
   AppThemeSource.remote => '在线下载',
 };
 
-class AboutPage extends ConsumerStatefulWidget {
+class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
-  @override
-  ConsumerState<AboutPage> createState() => _AboutPageState();
-}
-
-class _AboutPageState extends ConsumerState<AboutPage> {
-  ServiceCall? active;
-  String? error;
-  @override
-  void dispose() {
-    active?.cancel();
-    super.dispose();
-  }
-
-  Future<void> open(bool feedback) async {
-    if (active != null) return;
-    final call = ServiceCall(timeout: const Duration(seconds: 5));
-    setState(() {
-      active = call;
-      error = null;
-    });
-    try {
-      await ref.read(aboutRepositoryProvider).openProject(feedback, call);
-    } catch (_) {
-      if (mounted) setState(() => error = '无法打开浏览器，请重试');
-    } finally {
-      call.finish();
-      if (mounted) setState(() => active = null);
-    }
-  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final version = ref.watch(appVersionProvider);
     final t = NoraTokens.of(context);
     final c = t.colors;
@@ -603,32 +573,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/settings/update'),
             ),
-            ListTile(
-              leading: const Icon(Icons.code),
-              title: const Text('项目地址'),
-              subtitle: const Text('mynora-dot / NoraMusic'),
-              trailing: const Icon(Icons.open_in_new, size: 18),
-              onTap: active == null ? () => open(false) : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.feedback_outlined),
-              title: const Text('意见反馈'),
-              subtitle: const Text('GitHub Issues'),
-              trailing: const Icon(Icons.open_in_new, size: 18),
-              onTap: active == null ? () => open(true) : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: const Text('开源依赖许可证'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: 'NoraMusic',
-                applicationVersion: version.value?.version,
-              ),
-            ),
-            if (error != null)
-              Text(error!, style: t.typo.caption.copyWith(color: c.danger)),
           ],
         ),
       ),

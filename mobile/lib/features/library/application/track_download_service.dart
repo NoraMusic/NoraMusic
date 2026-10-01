@@ -231,7 +231,7 @@ class FileTrackDownloadService implements TrackDownloadService {
         final result = await _publish(
           transferred.file,
           track: namedTrack,
-          source: candidate.key.sourceCode.value,
+          source: transferred.source,
           quality: transferred.quality,
           rules: rules,
           createdAt: createdAt,

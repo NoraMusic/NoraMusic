@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
@@ -176,5 +177,28 @@ void main() {
     await _flush();
     expect(handler.mediaItem.value!.duration, isNull);
     expect(player.playing, isFalse);
+  });
+
+  test('system media controls dispatch queue and favorite actions', () async {
+    final actions = <String>[];
+    handler.localControl = (action, _) async {
+      actions.add(action);
+    };
+    handler.setFavorite(true);
+
+    await handler.skipToPrevious();
+    await handler.skipToNext();
+    await handler.customAction('favorite');
+
+    expect(actions, ['previous', 'next', 'favorite']);
+    final controls = handler.playbackState.value.controls;
+    expect(
+      controls.map((control) => control.action),
+      containsAll(<MediaAction>[
+        MediaAction.skipToPrevious,
+        MediaAction.skipToNext,
+        MediaAction.custom,
+      ]),
+    );
   });
 }

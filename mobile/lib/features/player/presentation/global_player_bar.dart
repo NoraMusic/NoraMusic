@@ -67,7 +67,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
         : coverTrack.key.sourceCode == SourceCode.local
         ? coverTrack.coverUrl
         : ref.watch(catalogTrackCoverProvider(coverTrack)).asData?.value?.uri ??
-            coverTrack.coverUrl ?? catalogTrack?.coverUrl;
+              coverTrack.coverUrl ??
+              catalogTrack?.coverUrl;
     final ImageProvider? cover = localTags?.artwork != null
         ? MemoryImage(localTags!.artwork!)
         : coverUri == null
@@ -102,7 +103,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                     size: 45,
                     image: cover,
                     gradientColors:
-                        track?.coverGradient ?? [ext.accent, ext.accentSecondary],
+                        track?.coverGradient ??
+                        [ext.accent, ext.accentSecondary],
                     title: track?.title ?? '♪',
                   ),
                 ),
@@ -132,10 +134,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                               : track?.artist ?? '点击任意歌曲开始播放'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: ext.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
                     ),
                   ],
                 ),
@@ -145,6 +144,18 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // 上一首 / 下一首也放在迷你播放器中，和全屏、锁屏控制共用
+                  // PlayerNotifier 的队列逻辑。
+                  _MiniControl(
+                    icon: Icons.skip_previous,
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).prev();
+                          },
+                  ),
+                  const SizedBox(width: 4),
                   // 播放/暂停按钮
                   PressableWidget(
                     onTap: track == null || state.isLoading
@@ -154,8 +165,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                             ref.read(playerProvider.notifier).togglePlay();
                           },
                     child: Container(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [ext.accent, ext.accentSecondary],
@@ -174,8 +185,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       child: Center(
                         child: state.isLoading
                             ? SizedBox(
-                                width: 20,
-                                height: 20,
+                                width: 18,
+                                height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.5,
                                   valueColor: AlwaysStoppedAnimation<Color>(
@@ -186,23 +197,35 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                             : Icon(
                                 isPlaying ? Icons.pause : Icons.play_arrow,
                                 color: Colors.white,
-                                size: 24,
+                                size: 21,
                               ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
+                  _MiniControl(
+                    icon: Icons.skip_next,
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).next();
+                          },
+                  ),
+                  const SizedBox(width: 4),
                   // 收藏按钮
                   PressableWidget(
                     onTap: track == null
                         ? null
                         : () {
                             HapticFeedback.lightImpact();
-                            ref.read(playerProvider.notifier).toggleFav(favKey!);
+                            ref
+                                .read(playerProvider.notifier)
+                                .toggleFav(favKey!);
                           },
                     child: Container(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: ext.surfaceVariant.withValues(alpha: 0.5),
                         shape: BoxShape.circle,
@@ -214,11 +237,11 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                             : isFav
                             ? NoraColors.favPink
                             : ext.textPrimary,
-                        size: 20,
+                        size: 19,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   // 队列按钮
                   PressableWidget(
                     onTap: track == null
@@ -228,16 +251,18 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                             showQueueSheet(context);
                           },
                     child: Container(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
                         color: ext.surfaceVariant.withValues(alpha: 0.5),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         Icons.queue_music,
-                        color: track == null ? ext.textSecondary : ext.textPrimary,
-                        size: 20,
+                        color: track == null
+                            ? ext.textSecondary
+                            : ext.textPrimary,
+                        size: 19,
                       ),
                     ),
                   ),
@@ -249,4 +274,27 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
       ),
     );
   }
+}
+
+class _MiniControl extends StatelessWidget {
+  const _MiniControl({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => PressableWidget(
+    onTap: onTap,
+    child: SizedBox(
+      width: 36,
+      height: 36,
+      child: Icon(
+        icon,
+        size: 19,
+        color: onTap == null
+            ? NoraThemeExtension.of(context).textSecondary
+            : NoraThemeExtension.of(context).textPrimary,
+      ),
+    ),
+  );
 }
