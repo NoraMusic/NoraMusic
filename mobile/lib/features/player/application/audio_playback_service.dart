@@ -1192,7 +1192,6 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             label: _favorite ? '取消收藏' : '收藏',
             name: 'favorite',
           ),
-          MediaControl.stop,
         ],
         systemActions: const {
           MediaAction.skipToPrevious,
