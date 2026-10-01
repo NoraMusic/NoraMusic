@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "colors": {
+    "canvas": "#FFF6FA",
+    "canvasElevated": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "surfaceVariant": "#FCEBF3",
+    "surfaceSunken": "#F8E4EE",
+    "hairline": "#1A7D6A8F",
+    "hairlineStrong": "#337D6A8F",
+    "textPrimary": "#4A3A5C",
+    "textSecondary": "#7D6A8F",
+    "textTertiary": "#A898B8",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#D63A7E",
+    "accentPress": "#B82E68",
+    "accentSubtle": "#1FD63A7E",
+    "success": "#2E9E7A",
+    "successSubtle": "#1A2E9E7A",
+    "warning": "#C27A1A",
+    "warningSubtle": "#1AC27A1A",
+    "danger": "#D6334F",
+    "dangerSubtle": "#1AD6334F",
+    "scrim": "#734A3A5C",
+    "shadow": "#1AD63A7E",
+    "currentPlaying": "#8A6CE0",
+    "rankFirst": "#F2A93B",
+    "rankSecond": "#8FB3E0",
+    "rankThird": "#E58FB0"
+  },
+  "typo": {
+    "display": { "fontFamily": "ZCOOLKuaiLe", "fontSize": 30, "fontWeight": 400, "height": 1.2, "letterSpacing": 1 },
+    "title": { "fontFamily": "ZCOOLKuaiLe", "fontSize": 24, "fontWeight": 400, "height": 1.25, "letterSpacing": 0.6 },
+    "heading": { "fontFamily": "ZCOOLKuaiLe", "fontSize": 19, "fontWeight": 400, "height": 1.3, "letterSpacing": 0.3 },
+    "label": { "fontSize": 11, "fontWeight": 600, "letterSpacing": 0.6 }
+  },
+  "shape": { "xs": 10, "sm": 16, "md": 20, "lg": 28, "pill": 999 },
+  "motion": {
+    "fast": 160,
+    "normal": 240,
+    "slow": 340,
+    "pageTransition": 300,
+    "stagger": 40,
+    "enter": "easeOutQuart",
+    "exit": "easeIn",
+    "emphasis": "fastOutSlowIn",
+    "pressScale": 0.95,
+    "enterOffset": 10
+  },
+  "glass": {
+    "lightOpacityLight": 0.62,
+    "mediumOpacityLight": 0.78,
+    "heavyOpacityLight": 0.86,
+    "borderOpacityLight": 0.7,
+    "borderWidth": 1,
+    "shadowOpacityLight": 0.1,
+    "pressScale": 0.94
+  },
+  "backgroundImage": "assets/backgrounds/sakura.jpg",
+  "backgroundImageOpacity": 0.6,
+  "backgroundImageBlur": 0,
+  "assets": {
+    "fonts": {
+      "display": { "path": "assets/fonts/ZCOOLKuaiLe-Regular.ttf", "family": "ZCOOLKuaiLe" }
+    }
+  },
+  "player": {
+    "preset": "aurora",
+    "background": {
+      "mode": "themeGradient",
+      "flow": true,
+      "flowDuration": 16000,
+      "colors": ["#FFC2DA", "#E3D2FF", "#C6E6FF", "#FFD9EA"]
+    },
+    "cover": { "shape": "circle", "halo": "glow", "spin": false },
+    "lyrics": {
+      "align": "center",
+      "highlight": "glow",
+      "activeScale": 6,
+      "inactiveOpacity": [0.62, 0.42, 0.26],
+      "lineHeight": 1.6,
+      "fadeEdge": 0.18
+    },
+    "haloEnabled": true,
+    "haloOpacity": 0.45,
+    "haloBlur": 100,
+    "breathEnabled": true,
+    "breathDuration": 3600,
+    "breathScale": 1.03,
+    "coverShadowOpacity": 0.3,
+    "playButtonShadowOpacity": 0.5,
+    "backgroundOverlayOpacity": 0.25,
+    "lightBackgroundBase": 1728050424,
+    "lyricsLightOverlayStart": 1946154232,
+    "lyricsLightOverlayEnd": 3439326456
+  }
+}
