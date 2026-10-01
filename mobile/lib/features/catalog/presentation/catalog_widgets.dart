@@ -485,6 +485,10 @@ class _ChartTrackRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final cover = catalogTrackCover(ref, track);
+    ref.watch(libraryProvider);
+    final isDownloaded = ref
+        .read(libraryProvider.notifier)
+        .isDownloaded(track);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -566,6 +570,10 @@ class _ChartTrackRow extends ConsumerWidget {
                 ],
               ),
             ),
+            if (isDownloaded) ...[
+              const SizedBox(width: 4),
+              const DownloadedMark(size: 22),
+            ],
             // 溢出菜单
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1272,6 +1280,7 @@ class CatalogTrackRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cover = catalogTrackCover(ref, track);
+    ref.watch(libraryProvider);
     return TrackRow(
       title: track.title,
       artist: [
@@ -1280,6 +1289,7 @@ class CatalogTrackRow extends ConsumerWidget {
       ].join(' · '),
       source: track.key.sourceCode.value,
       rank: rank,
+      isDownloaded: ref.read(libraryProvider.notifier).isDownloaded(track),
       coverSize: 52,
       coverRadius: 12,
       verticalPadding: NoraThemeTokens.of(context).space.md,

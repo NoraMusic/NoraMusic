@@ -183,6 +183,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen>
               index: i,
               child: _LocalRow(
                 song: list[i],
+                rank: i + 1,
                 onMore: () {
                   localSheetSong = list[i];
                   openSheet(context, 'local-song-actions');
@@ -221,8 +222,13 @@ class _LocalMusicScreenState extends State<LocalMusicScreen>
 
 class _LocalRow extends StatelessWidget {
   final Song song;
+  final int rank;
   final VoidCallback onMore;
-  const _LocalRow({required this.song, required this.onMore});
+  const _LocalRow({
+    required this.song,
+    required this.rank,
+    required this.onMore,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +241,8 @@ class _LocalRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
         child: Row(
           children: [
+            SongRank(rank: rank),
+            const SizedBox(width: 6),
             CoverArt(song: song, size: 44, fontSize: 17),
             const SizedBox(width: 12),
             Expanded(
@@ -275,6 +283,8 @@ class _LocalRow extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(width: 8),
+            const DownloadedMark(),
             Pressable(
               onTap: onMore,
               child: SizedBox(

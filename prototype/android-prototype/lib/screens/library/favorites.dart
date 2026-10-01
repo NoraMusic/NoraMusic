@@ -422,21 +422,7 @@ class _FavRow extends StatelessWidget {
               ),
             ),
             if (appState.isDownloaded(song.id))
-              Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: C.ok.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const AppSvg(
-                  '<path d="M5 13l4 4L19 7"/>',
-                  size: 11,
-                  color: Color(0xFF34D399),
-                  strokeWidth: 3,
-                ),
-              )
+              const DownloadedMark()
             else if (selecting)
               Text(song.durationText, style: numTs(12, color: C.text2)),
             if (!selecting) ...[

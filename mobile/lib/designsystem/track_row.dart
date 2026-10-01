@@ -13,6 +13,7 @@ class TrackRow extends StatelessWidget {
     this.cover,
     this.gradientColors,
     this.isPlaying = false,
+    this.isDownloaded = false,
     this.rank,
     this.duration,
     this.onTap,
@@ -34,6 +35,7 @@ class TrackRow extends StatelessWidget {
   final ImageProvider? cover;
   final List<Color>? gradientColors;
   final bool isPlaying;
+  final bool isDownloaded;
   final int? rank;
   final String? duration;
   final VoidCallback? onTap;
@@ -180,6 +182,10 @@ class TrackRow extends StatelessWidget {
                         SizedBox(width: tokens.space.xs),
                         Icon(Icons.graphic_eq, color: tokens.colors.accent, size: 20),
                       ],
+                      if (isDownloaded) ...[
+                        SizedBox(width: tokens.space.xs),
+                        const DownloadedMark(),
+                      ],
                     ],
                   ),
                 ),
@@ -202,6 +208,44 @@ class TrackRow extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact, theme-controlled state marker for a track with a completed download.
+///
+/// This stays visually distinct from an action button: it communicates state
+/// without competing with the trailing overflow menu.
+class DownloadedMark extends StatelessWidget {
+  const DownloadedMark({super.key, this.size = 24});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return Semantics(
+      label: '已下载',
+      child: Tooltip(
+        message: '已下载',
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: tokens.colors.successSubtle,
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
+            border: Border.all(
+              color: tokens.colors.success.withValues(alpha: 0.45),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.download_done_rounded,
+            size: size * 0.58,
+            color: tokens.colors.success,
+          ),
         ),
       ),
     );
