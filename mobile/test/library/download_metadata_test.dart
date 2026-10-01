@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
@@ -149,6 +150,30 @@ void main() {
       0xf4,
     ]);
     expect(hasCoverMinimumDimension(thumbnail, minimum: 800), isFalse);
+  });
+
+  test('download cover fallback upgrades platform thumbnail URLs', () {
+    final qq = Track(
+      key: fakeTrack(source: SourceCode('tx')).key,
+      title: 'QQ',
+      artists: const [ArtistRef(name: '测试作者')],
+      coverUrl: Uri.parse(
+        'https://y.gtimg.cn/music/photo_new/T002R300x300M000album.jpg',
+      ),
+      sourceLabel: 'QQ',
+      createdAt: testNow,
+      updatedAt: testNow,
+    );
+    expect(
+      downloadCoverUris(qq, null).first.toString(),
+      'https://y.gtimg.cn/music/photo_new/T002R800x800M000album.jpg',
+    );
+
+    final netease = Uri.parse('http://p1.music.126.net/album.jpg?foo=bar');
+    expect(
+      upgradeDownloadCoverUri(netease).toString(),
+      'https://p1.music.126.net/album.jpg?foo=bar&param=1000y1000',
+    );
   });
 
   test('word-level preference does not create synthetic lyrics', () async {
