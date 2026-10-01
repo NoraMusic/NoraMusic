@@ -17,7 +17,7 @@ services:
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
       SERVER_INSTANCE_ID: ${SERVER_INSTANCE_ID:-noramusic-local}
       REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
-      NORA_UPDATE_AUTO_PUBLISH: ${NORA_UPDATE_AUTO_PUBLISH:-false}
+      NORA_UPDATE_AUTO_PUBLISH: ${NORA_UPDATE_AUTO_PUBLISH:-true}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8090/api/v1/health"]
