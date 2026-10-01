@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
@@ -228,7 +228,7 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final q = SettingsSearchItem._normalize(_query);
     final results = q.isEmpty
         ? settingsSearchIndex
@@ -242,27 +242,27 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             decoration: BoxDecoration(
-              color: ext.surface,
+              color: tokens.colors.surface,
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: ext.border),
-              boxShadow: NoraColors.cardShadow,
+              border: Border.all(color: tokens.colors.hairline),
+              boxShadow: tokens.elevation.raised,
             ),
             child: Row(
               children: [
-                Icon(Icons.search, size: 16, color: ext.textSecondary),
+                Icon(Icons.search, size: 16, color: tokens.colors.textSecondary),
                 const SizedBox(width: 9),
                 Expanded(
                   child: TextField(
                     controller: _ctl,
                     autofocus: true,
                     onChanged: (v) => setState(() => _query = v),
-                    style: TextStyle(fontSize: 14, color: ext.textPrimary),
-                    cursorColor: ext.accent,
+                    style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
+                    cursorColor: tokens.colors.accent,
                     decoration: InputDecoration(
                       hintText: '输入关键词,如「歌词」「缓存」',
                       hintStyle: TextStyle(
                         fontSize: 14,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                       border: InputBorder.none,
                       isDense: true,
@@ -294,7 +294,7 @@ class _ResultRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
@@ -302,18 +302,18 @@ class _ResultRow extends StatelessWidget {
         label: item.title,
         child: InkWell(
           onTap: () => context.push(item.route),
-          borderRadius: NoraRadii.medium,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
-              boxShadow: NoraColors.cardShadow,
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              border: Border.all(color: tokens.colors.hairline),
+              boxShadow: tokens.elevation.raised,
             ),
             child: Row(
               children: [
-                Icon(item.icon, size: 16, color: ext.textSecondary),
+                Icon(item.icon, size: 16, color: tokens.colors.textSecondary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -321,13 +321,13 @@ class _ResultRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                 ),
                 Text(
                   item.group,
-                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                 ),
               ],
             ),

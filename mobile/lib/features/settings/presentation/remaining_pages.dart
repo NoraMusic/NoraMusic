@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -251,7 +251,7 @@ class _ShareChoice extends StatelessWidget {
         Text(
           subtitle,
           style: TextStyle(
-            color: NoraThemeExtension.of(context).textSecondary,
+            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
             fontSize: 12,
           ),
         ),
@@ -271,11 +271,11 @@ class _SharePosterPageState extends State<SharePosterPage> {
   int selected = 0;
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final colors = [
-      [ext.accent, ext.accentSecondary],
-      [ext.success, ext.accentSecondary],
-      [ext.warning, ext.error],
+      [tokens.colors.accent, tokens.colors.accent],
+      [tokens.colors.success, tokens.colors.accent],
+      [tokens.colors.warning, tokens.colors.danger],
     ][selected];
     return SubPageScaffold(
       title: '分享海报',
@@ -286,9 +286,9 @@ class _SharePosterPageState extends State<SharePosterPage> {
             width: 230,
             height: 300,
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.large,
-              boxShadow: NoraColors.cardShadow,
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: tokens.elevation.raised,
             ),
             child: Column(
               children: [
@@ -317,7 +317,7 @@ class _SharePosterPageState extends State<SharePosterPage> {
                 ),
                 Text(
                   widget.shareId,
-                  style: TextStyle(color: ext.textSecondary, fontSize: 11),
+                  style: TextStyle(color: tokens.colors.textSecondary, fontSize: 11),
                 ),
                 const Spacer(),
                 const Text('NoraMusic · 扫码一起听'),
@@ -341,15 +341,15 @@ class _SharePosterPageState extends State<SharePosterPage> {
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
-                            [ext.accent, ext.accentSecondary],
-                            [ext.success, ext.accentSecondary],
-                            [ext.warning, ext.error],
+                            [tokens.colors.accent, tokens.colors.accent],
+                            [tokens.colors.success, tokens.colors.accent],
+                            [tokens.colors.warning, tokens.colors.danger],
                           ][i],
                         ),
-                        borderRadius: NoraRadii.small,
+                        borderRadius: BorderRadius.circular(tokens.shape.sm),
                         border: Border.all(
                           color: selected == i
-                              ? ext.accent
+                              ? tokens.colors.accent
                               : Colors.transparent,
                           width: 2,
                         ),
@@ -370,7 +370,7 @@ class _SharePosterPageState extends State<SharePosterPage> {
           PanelCard(
             child: Column(
               children: [
-                Icon(Icons.qr_code_2, size: 70, color: ext.textSecondary),
+                Icon(Icons.qr_code_2, size: 70, color: tokens.colors.textSecondary),
                 const Text('海报二维码'),
                 const NoraBadge('二维码生成暂不可用', kind: NoraBadgeKind.blocked),
                 const Text('等待本地二维码生成组件接入'),
@@ -387,7 +387,7 @@ class DriveModePage extends ConsumerWidget {
   const DriveModePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final playing = state.isPlaying;
@@ -398,7 +398,7 @@ class DriveModePage extends ConsumerWidget {
     );
 
     return Scaffold(
-      backgroundColor: ext.backgroundGradient.first,
+      backgroundColor: tokens.colors.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -411,26 +411,26 @@ class DriveModePage extends ConsumerWidget {
                 children: [
                   IconButton(
                     onPressed: () => context.pop(),
-                    icon: Icon(Icons.close, color: ext.textPrimary, size: 28),
+                    icon: Icon(Icons.close, color: tokens.colors.textPrimary, size: 28),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
-                      color: ext.accent.withValues(alpha: 0.15),
-                      borderRadius: NoraRadii.full,
-                      border: Border.all(color: ext.accent.withValues(alpha: 0.3)),
+                      color: tokens.colors.accent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.time_to_leave, size: 18, color: ext.accent),
+                        Icon(Icons.time_to_leave, size: 18, color: tokens.colors.accent),
                         const SizedBox(width: 6),
                         Text(
                           '驾驶模式',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: ext.accent,
+                            color: tokens.colors.accent,
                           ),
                         ),
                       ],
@@ -454,7 +454,7 @@ class DriveModePage extends ConsumerWidget {
                         end: Alignment.bottomRight,
                         colors: track.coverGradient,
                       ),
-                      borderRadius: NoraRadii.large,
+                      borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
                           color: track.coverGradient[0].withValues(alpha: 0.4),
@@ -468,7 +468,7 @@ class DriveModePage extends ConsumerWidget {
                       size: 220,
                       image: artwork.image,
                       fallbackImage: artwork.fallback,
-                      borderRadius: NoraRadii.large,
+                      borderRadius: BorderRadius.circular(16),
                       gradientColors: track.coverGradient,
                       title: track.title,
                     ),
@@ -483,7 +483,7 @@ class DriveModePage extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w900,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                     height: 1.2,
                   ),
                 ),
@@ -495,7 +495,7 @@ class DriveModePage extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 18,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                 ),
               ] else
@@ -541,13 +541,13 @@ class DriveModePage extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: ext.warning.withValues(alpha: 0.1),
-                  borderRadius: NoraRadii.medium,
-                  border: Border.all(color: ext.warning.withValues(alpha: 0.3)),
+                  color: tokens.colors.warning.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(tokens.shape.md),
+                  border: Border.all(color: tokens.colors.warning.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.warning_amber_rounded, size: 20, color: ext.warning),
+                    Icon(Icons.warning_amber_rounded, size: 20, color: tokens.colors.warning),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -555,7 +555,7 @@ class DriveModePage extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: ext.warning,
+                          color: tokens.colors.warning,
                         ),
                       ),
                     ),
@@ -585,7 +585,7 @@ class _DrivingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GestureDetector(
       onTap: onPressed,
       child: Container(
@@ -593,15 +593,15 @@ class _DrivingButton extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           gradient: gradient
-              ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+              ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
               : null,
-          color: gradient ? null : ext.surface,
+          color: gradient ? null : tokens.colors.surface,
           shape: BoxShape.circle,
-          border: gradient ? null : Border.all(color: ext.border, width: 2),
+          border: gradient ? null : Border.all(color: tokens.colors.hairline, width: 2),
           boxShadow: gradient
               ? [
                   BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.4),
+                    color: tokens.colors.accent.withValues(alpha: 0.4),
                     blurRadius: 30,
                     offset: const Offset(0, 12),
                   ),
@@ -611,7 +611,7 @@ class _DrivingButton extends StatelessWidget {
         child: Icon(
           icon,
           size: size * 0.45,
-          color: gradient ? Colors.white : ext.textPrimary,
+          color: gradient ? Colors.white : tokens.colors.textPrimary,
         ),
       ),
     );
@@ -653,26 +653,26 @@ class _MetadataError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     if (missing) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.music_off, size: 64, color: ext.textSecondary),
+            Icon(Icons.music_off, size: 64, color: tokens.colors.textSecondary),
             const SizedBox(height: 16),
             Text(
               '未找到该歌曲',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               '可能已不在当前队列中',
-              style: TextStyle(fontSize: 14, color: ext.textSecondary),
+              style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
             ),
           ],
         ),
@@ -682,14 +682,14 @@ class _MetadataError extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline, size: 64, color: ext.textSecondary),
+          Icon(Icons.error_outline, size: 64, color: tokens.colors.textSecondary),
           const SizedBox(height: 16),
           Text(
             '元数据读取失败',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
           const SizedBox(height: 12),
@@ -710,7 +710,7 @@ class _SongMetadataBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final track = metadata.track;
     final catalog = metadata.catalog;
     final file = metadata.file;
@@ -785,7 +785,7 @@ class _SongMetadataBody extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -793,7 +793,7 @@ class _SongMetadataBody extends ConsumerWidget {
                     track.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
                   ),
                 ],
               ),
@@ -898,7 +898,7 @@ class _MetadataSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -907,16 +907,16 @@ class _MetadataSection extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: ext.textSecondary,
+            color: tokens.colors.textSecondary,
           ),
         ),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: ext.surface,
-            borderRadius: NoraRadii.medium,
-            border: Border.all(color: ext.border),
+            color: tokens.colors.surface,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
+            border: Border.all(color: tokens.colors.hairline),
           ),
           child: Column(
             children: [
@@ -992,16 +992,16 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Row(
       children: [
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: ext.accent.withValues(alpha: 0.1),
-            borderRadius: NoraRadii.small,
+            color: tokens.colors.accent.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
           ),
-          child: Icon(icon, size: 20, color: ext.accent),
+          child: Icon(icon, size: 20, color: tokens.colors.accent),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1012,7 +1012,7 @@ class _InfoRow extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontSize: 12,
-                  color: ext.textSecondary,
+                  color: tokens.colors.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1022,7 +1022,7 @@ class _InfoRow extends StatelessWidget {
                       value,
                       style: TextStyle(
                         fontSize: 14,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
                     )
@@ -1032,7 +1032,7 @@ class _InfoRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                         fontWeight: FontWeight.w500,
                       ),
                     ),

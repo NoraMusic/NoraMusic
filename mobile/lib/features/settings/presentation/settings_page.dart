@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/theme_controller.dart';
@@ -183,7 +183,7 @@ class _FakeSearchBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Semantics(
       button: true,
       label: '搜索设置项',
@@ -193,18 +193,18 @@ class _FakeSearchBox extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
           decoration: BoxDecoration(
-            color: ext.surface,
+            color: tokens.colors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: ext.border),
-            boxShadow: NoraColors.cardShadow,
+            border: Border.all(color: tokens.colors.hairline),
+            boxShadow: tokens.elevation.raised,
           ),
           child: Row(
             children: [
-              Icon(Icons.search, size: 17, color: ext.textSecondary),
+              Icon(Icons.search, size: 17, color: tokens.colors.textSecondary),
               const SizedBox(width: 10),
               Text(
                 '搜索设置项…',
-                style: TextStyle(fontSize: 14, color: ext.textSecondary),
+                style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
               ),
             ],
           ),

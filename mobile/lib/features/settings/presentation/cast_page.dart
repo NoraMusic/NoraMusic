@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
@@ -38,7 +38,7 @@ class CastPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final phase = ref.watch(castScanProvider);
     final scanning = phase == CastScanPhase.scanning;
     return SubPageScaffold(
@@ -57,7 +57,7 @@ class CastPage extends ConsumerWidget {
             child: Text(
               '确保手机与设备在同一 Wi-Fi 下',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: ext.textSecondary),
+              style: TextStyle(fontSize: 12.5, color: tokens.colors.textSecondary),
             ),
           ),
           SizedBox(
@@ -115,7 +115,7 @@ class _ScanRipplesState extends State<_ScanRipples>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     const shifts = [0.0, 0.325, 0.65];
     return SizedBox(
       width: 150,
@@ -139,7 +139,7 @@ class _ScanRipplesState extends State<_ScanRipples>
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: ext.accent.withValues(alpha: 0.45),
+                            color: tokens.colors.accent.withValues(alpha: 0.45),
                             width: 2,
                           ),
                         ),
@@ -153,12 +153,12 @@ class _ScanRipplesState extends State<_ScanRipples>
               height: 36,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
+                  colors: [tokens.colors.accent, tokens.colors.accent],
                 ),
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.5),
+                    color: tokens.colors.accent.withValues(alpha: 0.5),
                     blurRadius: 24,
                   ),
                 ],

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
@@ -98,7 +98,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     return SubPageScaffold(
@@ -128,7 +128,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                   '设置后,发现首页默认展示该平台的推荐歌单与榜单;仍可在发现页搜索框临时切换。',
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
@@ -172,7 +172,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             '自定义源',
             trailing: Text(
               '0/20',
-              style: TextStyle(fontSize: 12, color: ext.textSecondary),
+              style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
             ),
           ),
           const SizedBox(height: 10),
@@ -181,7 +181,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             child: Center(
               child: Text(
                 '尚未导入自定义源',
-                style: TextStyle(fontSize: 13, color: ext.textSecondary),
+                style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
               ),
             ),
           ),
@@ -199,7 +199,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             child: Center(
               child: Text(
                 '最多可导入 20 个自定义源,当前已用 0 个',
-                style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
               ),
             ),
           ),
@@ -222,12 +222,12 @@ class _BuiltInPlatformRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: showDivider
           ? BoxDecoration(
-              border: Border(bottom: BorderSide(color: ext.border)),
+              border: Border(bottom: BorderSide(color: tokens.colors.hairline)),
             )
           : null,
       child: Row(
@@ -243,13 +243,13 @@ class _BuiltInPlatformRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '$code · 搜索 / 歌单 / 排行 / 播放',
-                  style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                 ),
               ],
             ),
@@ -274,7 +274,7 @@ class _SheetItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Semantics(
       button: true,
       label: label,
@@ -284,13 +284,13 @@ class _SheetItemRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
+            color: tokens.colors.surfaceVariant,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: ext.border),
+            border: Border.all(color: tokens.colors.hairline),
           ),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: ext.textPrimary),
+              Icon(icon, size: 18, color: tokens.colors.textPrimary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -298,11 +298,11 @@ class _SheetItemRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ),
-              Icon(Icons.chevron_right, size: 18, color: ext.textSecondary),
+              Icon(Icons.chevron_right, size: 18, color: tokens.colors.textSecondary),
             ],
           ),
         ),

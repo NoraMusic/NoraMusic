@@ -5,7 +5,7 @@ import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
@@ -118,7 +118,7 @@ class _SubPageTopState extends State<SubPageTop> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
@@ -192,7 +192,7 @@ class _SubPageTopState extends State<SubPageTop> {
                           child: Icon(
                             Icons.arrow_back_ios_new,
                             size: 16,
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                           ),
                         ),
                       ),
@@ -211,7 +211,7 @@ class _SubPageTopState extends State<SubPageTop> {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
                 letterSpacing: -0.3,
               ),
             ),
@@ -254,7 +254,7 @@ class _PanelCardState extends ConsumerState<PanelCard> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // 读取全局磨玻璃开关
@@ -267,15 +267,15 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     final baseColor = useFrosted
         ? (isDark
             ? Colors.black.withValues(alpha: 0.6)
-            : ext.surface.withValues(alpha: 0.75))
-        : ext.surface;
+            : tokens.colors.surface.withValues(alpha: 0.75))
+        : tokens.colors.surface;
 
     // 边框:磨玻璃用半透明白边,实色用主题边框色
     final borderColor = useFrosted
         ? (isDark
             ? Colors.white.withValues(alpha: 0.1)
             : Colors.white.withValues(alpha: 0.2))
-        : ext.border;
+        : tokens.colors.hairline;
 
     // 多层柔和阴影
     final shadows = _isHovered && widget.hoverable
@@ -390,11 +390,11 @@ class NoticeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final color = switch (kind) {
-      NoticeBarKind.info => ext.accent,
-      NoticeBarKind.warn => ext.warning,
-      NoticeBarKind.ok => ext.success,
+      NoticeBarKind.info => tokens.colors.accent,
+      NoticeBarKind.warn => tokens.colors.warning,
+      NoticeBarKind.ok => tokens.colors.success,
     };
     final defaultIcon = switch (kind) {
       NoticeBarKind.info => Icons.info_outline,
@@ -417,7 +417,7 @@ class NoticeBar extends StatelessWidget {
               text,
               style: TextStyle(
                 fontSize: 13,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
                 height: 1.4,
               ),
             ),
@@ -457,7 +457,7 @@ class ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -471,14 +471,14 @@ class ToggleRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: enabled ? ext.textPrimary : ext.textSecondary,
+                    color: enabled ? tokens.colors.textPrimary : tokens.colors.textSecondary,
                   ),
                 ),
                 if (description != null) ...[
                   const SizedBox(height: 3),
                   Text(
                     description!,
-                    style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                   ),
                 ],
               ],
@@ -489,7 +489,7 @@ class ToggleRow extends StatelessWidget {
             value: value,
             onChanged: enabled ? onChanged : null,
             activeThumbColor: Colors.white,
-            activeTrackColor: ext.accent,
+            activeTrackColor: tokens.colors.accent,
           ),
         ],
       ),
@@ -535,7 +535,7 @@ class _EntryRowState extends State<EntryRow> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -555,7 +555,7 @@ class _EntryRowState extends State<EntryRow> {
           child: Row(
             children: [
               GradientIcon(
-                colors: widget.colors ?? [ext.accent, ext.accentSecondary],
+                colors: widget.colors ?? [tokens.colors.accent, tokens.colors.accent],
                 child: Icon(widget.icon, size: 20, color: Colors.white),
               ),
               const SizedBox(width: 12),
@@ -573,7 +573,7 @@ class _EntryRowState extends State<EntryRow> {
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: ext.textPrimary,
+                              color: tokens.colors.textPrimary,
                             ),
                           ),
                         ),
@@ -589,7 +589,7 @@ class _EntryRowState extends State<EntryRow> {
                         widget.subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                        style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                       ),
                     ],
                   ],
@@ -598,7 +598,7 @@ class _EntryRowState extends State<EntryRow> {
               if (widget.trailing != null)
                 widget.trailing!
               else if (widget.showChevron)
-                Icon(Icons.chevron_right, size: 18, color: ext.textSecondary),
+                Icon(Icons.chevron_right, size: 18, color: tokens.colors.textSecondary),
             ],
           ),
         ),
@@ -626,7 +626,7 @@ class ChipSelector<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -636,7 +636,7 @@ class ChipSelector<T> extends StatelessWidget {
             label: label,
             active: value == selected,
             onTap: enabled ? () => onChanged(value) : null,
-            ext: ext,
+            tokens: tokens,
           ),
       ],
     );
@@ -648,13 +648,13 @@ class _Chip extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
-    required this.ext,
+    required this.tokens,
   });
 
   final String label;
   final bool active;
   final VoidCallback? onTap;
-  final NoraThemeExtension ext;
+  final NoraThemeTokens tokens;
 
   @override
   Widget build(BuildContext context) {
@@ -669,14 +669,14 @@ class _Chip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             gradient: active
-                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                 : null,
-            color: active ? null : ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
+            color: active ? null : tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(999),
             boxShadow: active
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -688,7 +688,7 @@ class _Chip extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: active ? Colors.white : ext.textSecondary,
+              color: active ? Colors.white : tokens.colors.textSecondary,
             ),
           ),
         ),
@@ -715,25 +715,25 @@ class MiniPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final fg = danger
-        ? ext.error
+        ? tokens.colors.danger
         : warn
-        ? ext.warning
-        : ext.textPrimary;
+        ? tokens.colors.warning
+        : tokens.colors.textPrimary;
     return Semantics(
       button: true,
       enabled: onPressed != null,
       label: label,
       child: InkWell(
         onTap: onPressed,
-        borderRadius: NoraRadii.full,
+        borderRadius: BorderRadius.circular(999),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
-            border: Border.all(color: ext.border),
+            color: tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: tokens.colors.hairline),
           ),
           child: Text(
             label,
@@ -773,7 +773,7 @@ class NoraSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -788,7 +788,7 @@ class NoraSlider extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 Text(
@@ -796,7 +796,7 @@ class NoraSlider extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: ext.accent,
+                    color: tokens.colors.accent,
                   ),
                 ),
               ],
@@ -805,10 +805,10 @@ class NoraSlider extends StatelessWidget {
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
             trackHeight: 4,
-            activeTrackColor: ext.accent,
-            inactiveTrackColor: ext.surfaceVariant,
+            activeTrackColor: tokens.colors.accent,
+            inactiveTrackColor: tokens.colors.surfaceVariant,
             thumbColor: Colors.white,
-            overlayColor: ext.accent.withValues(alpha: 0.12),
+            overlayColor: tokens.colors.accent.withValues(alpha: 0.12),
           ),
           child: Slider(
             value: value.clamp(min, max),
@@ -832,7 +832,7 @@ Future<bool?> showNoraConfirmDialog(
   String cancelText = '取消',
   bool danger = false,
 }) {
-  final ext = NoraThemeExtension.of(context);
+  final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
   final isDark = Theme.of(context).brightness == Brightness.dark;
 
   return showGeneralDialog<bool>(
@@ -868,7 +868,7 @@ Future<bool?> showNoraConfirmDialog(
                 decoration: BoxDecoration(
                   color: isDark
                       ? Colors.black.withValues(alpha: 0.85)
-                      : ext.surface.withValues(alpha: 0.85),
+                      : tokens.colors.surface.withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: isDark
@@ -894,7 +894,7 @@ Future<bool?> showNoraConfirmDialog(
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                         letterSpacing: -0.2,
                       ),
                     ),
@@ -904,7 +904,7 @@ Future<bool?> showNoraConfirmDialog(
                       message,
                       style: TextStyle(
                         fontSize: 14,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                         height: 1.5,
                         decoration: TextDecoration.none,
                       ),
@@ -924,8 +924,8 @@ Future<bool?> showNoraConfirmDialog(
                           onPressed: () => Navigator.of(context).pop(true),
                           gradientColors: danger
                               ? [
-                                  ext.error,
-                                  Color.lerp(ext.error, Colors.red, 0.3)!
+                                  tokens.colors.danger,
+                                  Color.lerp(tokens.colors.danger, Colors.red, 0.3)!
                                 ]
                               : null,
                         ),
@@ -974,31 +974,31 @@ class ProgressLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final v = value;
     if (v == null) {
       return LinearProgressIndicator(
         minHeight: 4,
-        borderRadius: NoraRadii.full,
-        color: ext.accent,
-        backgroundColor: ext.surfaceVariant,
+        borderRadius: BorderRadius.circular(999),
+        color: tokens.colors.accent,
+        backgroundColor: tokens.colors.surfaceVariant,
       );
     }
     return Semantics(
       label: '进度',
       value: '${(v.clamp(0.0, 1.0) * 100).round()}%',
       child: ClipRRect(
-        borderRadius: NoraRadii.full,
+        borderRadius: BorderRadius.circular(999),
         child: Container(
           height: 4,
-          color: ext.surfaceVariant,
+          color: tokens.colors.surfaceVariant,
           child: FractionallySizedBox(
             alignment: Alignment.centerLeft,
             widthFactor: v.clamp(0.0, 1.0),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
+                  colors: [tokens.colors.accent, tokens.colors.accent],
                 ),
               ),
             ),

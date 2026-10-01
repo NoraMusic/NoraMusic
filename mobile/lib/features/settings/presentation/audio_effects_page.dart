@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -33,7 +33,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.watch(audioEffectsProvider);
     final settings = state.settings;
     final caps = state.capabilities;
@@ -106,7 +106,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   '播放与下载的音质上限 · 资源不可用时逐级尝试低音质',
-                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                 ),
               ),
               const SizedBox(height: 24),
@@ -117,7 +117,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                 ),
               ),
@@ -134,7 +134,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                       : caps.equalizer
                       ? '音效已应用'
                       : '当前设备不支持十段均衡器',
-                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                 ),
               ),
               Wrap(
@@ -146,10 +146,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
               Container(
                 padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
                 decoration: BoxDecoration(
-                  color: ext.surface,
-                  borderRadius: NoraRadii.medium,
-                  border: Border.all(color: ext.border),
-                  boxShadow: NoraColors.cardShadow,
+                  color: tokens.colors.surface,
+                  borderRadius: BorderRadius.circular(tokens.shape.md),
+                  border: Border.all(color: tokens.colors.hairline),
+                  boxShadow: tokens.elevation.raised,
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -178,10 +178,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: ext.surface,
-                  borderRadius: NoraRadii.medium,
-                  border: Border.all(color: ext.border),
-                  boxShadow: NoraColors.cardShadow,
+                  color: tokens.colors.surface,
+                  borderRadius: BorderRadius.circular(tokens.shape.md),
+                  border: Border.all(color: tokens.colors.hairline),
+                  boxShadow: tokens.elevation.raised,
                 ),
                 child: Column(
                   children: [
@@ -273,7 +273,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     String line2,
     AudioQuality quality,
   ) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.read(audioEffectsProvider);
     final active = state.settings.quality == quality;
     return Expanded(
@@ -291,21 +291,21 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        ext.accent.withValues(alpha: 0.12),
-                        ext.accentSecondary.withValues(alpha: 0.05),
+                        tokens.colors.accent.withValues(alpha: 0.12),
+                        tokens.colors.accent.withValues(alpha: 0.05),
                       ],
                     )
                   : null,
-              color: active ? null : ext.surface,
-              borderRadius: NoraRadii.medium,
+              color: active ? null : tokens.colors.surface,
+              borderRadius: BorderRadius.circular(tokens.shape.md),
               border: Border.all(
-                color: active ? ext.accent : ext.border,
+                color: active ? tokens.colors.accent : tokens.colors.hairline,
                 width: 1.5,
               ),
               boxShadow: active
                   ? [
                       BoxShadow(
-                        color: ext.accent.withValues(alpha: 0.18),
+                        color: tokens.colors.accent.withValues(alpha: 0.18),
                         blurRadius: 18,
                         offset: const Offset(0, 6),
                       ),
@@ -320,7 +320,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -328,7 +328,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                   '$line1\n$line2',
                   style: TextStyle(
                     fontSize: 10.5,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
@@ -341,7 +341,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
   }
 
   Widget _presetChip(String name) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.read(audioEffectsProvider);
     final active = state.settings.preset == name;
     final enabled = !state.loadError && state.capabilities.equalizer;
@@ -356,14 +356,14 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             gradient: active
-                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                 : null,
-            color: active ? null : ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
+            color: active ? null : tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(999),
             boxShadow: active
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -375,7 +375,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: active ? Colors.white : ext.textSecondary,
+              color: active ? Colors.white : tokens.colors.textSecondary,
             ),
           ),
         ),
@@ -392,7 +392,7 @@ class _PageTop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -405,12 +405,12 @@ class _PageTop extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: ext.surface,
+                  color: tokens.colors.surface,
                   shape: BoxShape.circle,
-                  border: Border.all(color: ext.border),
+                  border: Border.all(color: tokens.colors.hairline),
                 ),
                 alignment: Alignment.center,
-                child: Icon(Icons.arrow_back, size: 18, color: ext.textPrimary),
+                child: Icon(Icons.arrow_back, size: 18, color: tokens.colors.textPrimary),
               ),
             ),
           ),
@@ -421,7 +421,7 @@ class _PageTop extends StatelessWidget {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
           ),
@@ -463,7 +463,7 @@ class _EqBandState extends State<_EqBand> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final fillH = 7 + (_h - 14) * ((widget.db + 12) / 24);
     final dur = _drag ? Duration.zero : const Duration(milliseconds: 400);
     return Column(
@@ -471,7 +471,7 @@ class _EqBandState extends State<_EqBand> {
         Center(
           child: Text(
             widget.db > 0 ? '+${widget.db}' : '${widget.db}',
-            style: TextStyle(fontSize: 9.5, color: ext.accent),
+            style: TextStyle(fontSize: 9.5, color: tokens.colors.accent),
           ),
         ),
         const SizedBox(height: 7),
@@ -503,7 +503,7 @@ class _EqBandState extends State<_EqBand> {
                 width: 25,
                 height: _h,
                 decoration: BoxDecoration(
-                  color: ext.surfaceVariant,
+                  color: tokens.colors.surfaceVariant,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Stack(
@@ -521,7 +521,7 @@ class _EqBandState extends State<_EqBand> {
                           gradient: LinearGradient(
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
-                            colors: [ext.accent, ext.accentSecondary],
+                            colors: [tokens.colors.accent, tokens.colors.accent],
                           ),
                           borderRadius: BorderRadius.circular(9),
                         ),
@@ -557,7 +557,7 @@ class _EqBandState extends State<_EqBand> {
         const SizedBox(height: 7),
         Text(
           widget.freq,
-          style: TextStyle(fontSize: 9.5, color: ext.textSecondary),
+          style: TextStyle(fontSize: 9.5, color: tokens.colors.textSecondary),
         ),
       ],
     );
@@ -579,7 +579,7 @@ class _DspRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -593,13 +593,13 @@ class _DspRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   desc,
-                  style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                 ),
               ],
             ),
@@ -628,16 +628,16 @@ class _EntryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: ext.surface,
-          borderRadius: NoraRadii.medium,
-          border: Border.all(color: ext.border),
-          boxShadow: NoraColors.cardShadow,
+          color: tokens.colors.surface,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          border: Border.all(color: tokens.colors.hairline),
+          boxShadow: tokens.elevation.raised,
         ),
         child: Row(
           children: [
@@ -648,7 +648,7 @@ class _EntryRow extends StatelessWidget {
                 gradient: const LinearGradient(
                   colors: [Color(0xFF0EA5E9), Color(0xFF2563EB)],
                 ),
-                borderRadius: NoraRadii.small,
+                borderRadius: BorderRadius.circular(tokens.shape.sm),
               ),
               alignment: Alignment.center,
               child: Icon(icon, size: 19, color: Colors.white),
@@ -666,7 +666,7 @@ class _EntryRow extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                           ),
                         ),
                       ),
@@ -676,12 +676,12 @@ class _EntryRow extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     sub,
-                    style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, size: 18, color: ext.textSecondary),
+            Icon(Icons.chevron_right, size: 18, color: tokens.colors.textSecondary),
           ],
         ),
       ),

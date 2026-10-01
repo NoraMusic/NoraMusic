@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
@@ -95,7 +95,7 @@ class NavSettingsPage extends ConsumerWidget {
                 const SizedBox(height: 10),
                 Text(
                   '即时预览:调整后全局界面文字随之缩放(当前仅记录偏好,全局缩放 P2 接入)。',
-                  style: TextStyle(fontSize: 11.5, color: ext(context).textSecondary),
+                  style: TextStyle(fontSize: 11.5, color: tokens(context).colors.textSecondary),
                 ),
               ],
             ),
@@ -113,7 +113,7 @@ class NavSettingsPage extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ext(context).textPrimary,
+                    color: tokens(context).colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -121,7 +121,7 @@ class NavSettingsPage extends ConsumerWidget {
                   '遵循系统返回手势;全屏播放页向下收起,详情页左滑返回。返回栈按访问顺序逐层回退。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: ext(context).textSecondary,
+                    color: tokens(context).colors.textSecondary,
                     height: 1.6,
                   ),
                 ),
@@ -133,8 +133,8 @@ class NavSettingsPage extends ConsumerWidget {
     );
   }
 
-  static NoraThemeExtension ext(BuildContext context) =>
-      NoraThemeExtension.of(context);
+  static NoraThemeTokens tokens(BuildContext context) =>
+      Theme.of(context).extension<NoraThemeTokens>()!;
 
   static double _fontScaleOption(double fontScale) {
     if (fontScale < 1.0) return 0.92;
@@ -166,7 +166,7 @@ class _NavCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Expanded(
       child: Semantics(
         button: true,
@@ -178,16 +178,16 @@ class _NavCard extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(tokens.shape.md),
               border: Border.all(
-                color: active ? ext.accent : ext.border,
+                color: active ? tokens.colors.accent : tokens.colors.hairline,
                 width: 1.5,
               ),
               boxShadow: active
                   ? [
                       BoxShadow(
-                        color: ext.accent.withValues(alpha: 0.16),
+                        color: tokens.colors.accent.withValues(alpha: 0.16),
                         blurRadius: 16,
                         offset: const Offset(0, 5),
                       ),
@@ -214,7 +214,7 @@ class _NavCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                     ),
@@ -226,7 +226,7 @@ class _NavCard extends StatelessWidget {
                   desc,
                   style: TextStyle(
                     fontSize: 11,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                     height: 1.4,
                   ),
                 ),
