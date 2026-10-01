@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,10 @@ import top.mynora.noramusic.network.RequestBudgetHost
 import java.io.File
 
 class MainActivity : AudioServiceActivity() {
+    private companion object {
+        const val PERMISSION_REQUEST_CODE = 7201
+    }
+
     private var multicast: WifiManager.MulticastLock? = null
     private var gateway: LxHostGateway? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -72,6 +77,68 @@ class MainActivity : AudioServiceActivity() {
                             "microphonePermission" to
                                 (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                         ))
+                    }
+                    "permissionStatus" -> {
+                        val power = getSystemService(POWER_SERVICE) as PowerManager
+                        val notifications = Build.VERSION.SDK_INT < 33 ||
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                                PackageManager.PERMISSION_GRANTED
+                        val overlay = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+                        val background = Build.VERSION.SDK_INT < 23 ||
+                            power.isIgnoringBatteryOptimizations(packageName)
+                        val storage = when {
+                            Build.VERSION.SDK_INT >= 33 ->
+                                checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) ==
+                                    PackageManager.PERMISSION_GRANTED
+                            Build.VERSION.SDK_INT >= 23 ->
+                                checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                                    PackageManager.PERMISSION_GRANTED
+                            else -> true
+                        }
+                        result.success(mapOf(
+                            "notifications" to notifications,
+                            "overlay" to overlay,
+                            "background" to background,
+                            "storage" to storage,
+                        ))
+                    }
+                    "requestPermission" -> {
+                        when (call.argument<String>("permission")) {
+                            "notifications" -> if (Build.VERSION.SDK_INT >= 33) {
+                                requestPermissions(
+                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                    PERMISSION_REQUEST_CODE,
+                                )
+                            }
+                            "storage" -> {
+                                val permission = if (Build.VERSION.SDK_INT >= 33) {
+                                    Manifest.permission.READ_MEDIA_AUDIO
+                                } else {
+                                    Manifest.permission.READ_EXTERNAL_STORAGE
+                                }
+                                if (Build.VERSION.SDK_INT >= 23) {
+                                    requestPermissions(arrayOf(permission), PERMISSION_REQUEST_CODE)
+                                }
+                            }
+                            "overlay" -> if (Build.VERSION.SDK_INT >= 23) {
+                                startActivity(Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName"),
+                                ))
+                            }
+                            "background" -> if (Build.VERSION.SDK_INT >= 23) {
+                                try {
+                                    startActivity(Intent(
+                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        Uri.parse("package:$packageName"),
+                                    ))
+                                } catch (_: Exception) {
+                                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            }
+                            else -> throw IllegalArgumentException("Unsupported permission")
+                        }
+                        result.success(null)
                     }
                     "openProjectPage" -> {
                         val page = call.argument<String>("page")

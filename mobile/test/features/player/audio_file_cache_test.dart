@@ -131,6 +131,65 @@ void main() {
     },
   );
   test(
+    'cache from a matched resource is used by the original download task',
+    () async {
+      serve();
+      final original = Track(
+        key: SongKey(sourceCode: SourceCode('qs'), remoteSongId: 'original'),
+        title: track.title,
+        artists: track.artists,
+        sourceLabel: 'qs',
+        createdAt: track.createdAt,
+        updatedAt: track.updatedAt,
+      );
+      final resource = Track(
+        key: SongKey(sourceCode: SourceCode('kg'), remoteSongId: 'resource'),
+        title: track.title,
+        artists: track.artists,
+        sourceLabel: 'kg',
+        createdAt: track.createdAt,
+        updatedAt: track.updatedAt,
+      );
+      final source = cache.source(
+        resource,
+        ResolvedTrackUrl(
+          key: resource.key,
+          url: 'http://127.0.0.1:${server.port}/audio',
+          quality: '320k',
+          platform: SourceCode('kg'),
+          fromCache: false,
+          runtimeGeneration: 1,
+        ),
+        originalTrack: original,
+      );
+      final response = await source.request();
+      await response.stream.expand((v) => v).toList();
+      await source.completion;
+      await source.close();
+
+      final destination = await Directory('${root.path}/downloads').create();
+      final service = FileTrackDownloadService(
+        loadTrack: (_, _) => throw StateError('Should not load details'),
+        resolveUrl: (_, {preferred}) =>
+            throw StateError('Should not resolve URL'),
+        directory: () async => destination,
+        audioCache: cache,
+        maximumQuality: () => AudioQuality.lossless,
+      );
+      addTearDown(service.dispose);
+      final result = await service.download(
+        original,
+        ServiceCall(),
+        onProgress: (_, _) {},
+      );
+
+      expect(result.quality, '320k');
+      expect(await File(result.path).readAsBytes(), bytes);
+      expect(await cache.usedBytes(), 0);
+      expect(requests, 1);
+    },
+  );
+  test(
     'leased cache is copied then deleted when playback releases it',
     () async {
       serve();

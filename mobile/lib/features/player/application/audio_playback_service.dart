@@ -167,6 +167,7 @@ abstract interface class ResourcePlaybackService {
   Stream<PlaybackResourceEvent> get resourceEvents;
   Stream<PlaybackEngineEvent> get engineEvents;
   void bindLocalControl(Future<void> Function(String, Duration?)? control);
+  void setFavorite(bool favorite);
   Future<void> recover(Object error, Duration position);
 }
 
@@ -413,6 +414,9 @@ final class AudioPlaybackService
   void bindLocalControl(Future<void> Function(String, Duration?)? control) {
     handler.localControl = control;
   }
+
+  @override
+  void setFavorite(bool favorite) => handler.setFavorite(favorite);
 
   Future<void> _load(
     Track track, {
@@ -829,7 +833,14 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   int get operation => _operation;
   String? _playbackError;
   bool _trackLoaded = false;
+  bool _favorite = false;
   CancellationSignal? _resolutionCancellation;
+
+  void setFavorite(bool favorite) {
+    if (_favorite == favorite) return;
+    _favorite = favorite;
+    _publishState();
+  }
 
   void bindResolver(TrackResolver resolver) {
     _resolver = resolver;
@@ -941,7 +952,11 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           _autoCache?.call() == true &&
           !uri.path.toLowerCase().endsWith('.m3u8') &&
           !uri.path.toLowerCase().endsWith('.mpd')) {
-        source = _cacheSource = cache.source(track, resolved);
+        source = _cacheSource = cache.source(
+          track,
+          resolved,
+          originalTrack: original,
+        );
       } else {
         source = AudioSource.uri(uri);
       }
@@ -1017,6 +1032,43 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   @override
   Future<void> stop() => localControl?.call('stop', null) ?? localStop();
 
+  @override
+  Future<void> skipToPrevious() async {
+    final control = localControl;
+    if (control != null) {
+      await control('previous', null);
+      return;
+    }
+    await super.skipToPrevious();
+  }
+
+  @override
+  Future<void> skipToNext() async {
+    final control = localControl;
+    if (control != null) {
+      await control('next', null);
+      return;
+    }
+    await super.skipToNext();
+  }
+
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (name == 'favorite') {
+      final control = localControl;
+      if (control != null) {
+        _favorite = !_favorite;
+        await control('favorite', null);
+        _publishState();
+      }
+      return null;
+    }
+    return super.customAction(name, extras);
+  }
+
   Future<void> localStop() async {
     ++_operation;
     _playbackError = null;
@@ -1062,15 +1114,24 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _emitState(
       PlaybackState(
         controls: [
+          MediaControl.skipToPrevious,
           if (_player.playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.custom(
+            androidIcon: 'drawable/ic_favorite',
+            label: _favorite ? '取消收藏' : '收藏',
+            name: 'favorite',
+          ),
           MediaControl.stop,
         ],
         systemActions: const {
+          MediaAction.skipToPrevious,
+          MediaAction.skipToNext,
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        androidCompactActionIndices: const [0],
+        androidCompactActionIndices: const [0, 1, 2],
         processingState: processing,
         playing: _player.playing,
         updatePosition: _position,

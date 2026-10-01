@@ -24,6 +24,7 @@ import 'package:noramusic/features/settings/presentation/nav_settings_page.dart'
 import 'package:noramusic/features/settings/presentation/system_pages.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/missing_pages.dart';
+import 'package:noramusic/features/settings/presentation/notifications_page.dart';
 import 'package:noramusic/features/assistant/presentation/assistant_pages.dart';
 import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/cloud/presentation/service_pages.dart';
@@ -296,6 +297,13 @@ class AppRouter {
                       '关于',
                       '/settings',
                       builder: (_, _) => const AboutPage(),
+                    ),
+                    _page(
+                      'notifications',
+                      'notifications',
+                      '通知设置',
+                      '/settings',
+                      builder: (_, _) => const NotificationsPage(),
                     ),
                     _page(
                       'search',

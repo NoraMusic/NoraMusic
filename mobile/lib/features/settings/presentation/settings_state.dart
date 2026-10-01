@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
-/// 应用设置(P0 会话内内存态,后续版本持久化到本地存储)。
+/// 应用设置；需要跨会话保留的选项由对应的设置写入本地存储。
 class AppSettings {
   const AppSettings({
     this.ambientEffects = true,
@@ -15,6 +15,10 @@ class AppSettings {
     this.crossfade = true,
     this.autoSourceSwitchEnabled = true,
     this.skipOnPlaybackFailure = true,
+    this.togetherChatNotifications = false,
+    this.togetherApprovalNotifications = true,
+    this.notificationSettingsError,
+    this.savingNotificationSettings = false,
     this.playbackSettingsError,
     this.savingPlaybackSettings = false,
     this.defaultPlatform = 'agg',
@@ -51,6 +55,12 @@ class AppSettings {
   final String? playbackSettingsError;
   final bool savingPlaybackSettings;
 
+  /// 一起听房间通知：聊天默认关闭，审批默认开启。
+  final bool togetherChatNotifications;
+  final bool togetherApprovalNotifications;
+  final String? notificationSettingsError;
+  final bool savingNotificationSettings;
+
   /// 默认搜索平台,'agg' 表示聚合。
   final String defaultPlatform;
 
@@ -72,6 +82,10 @@ class AppSettings {
     bool? crossfade,
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
+    bool? togetherChatNotifications,
+    bool? togetherApprovalNotifications,
+    String? notificationSettingsError,
+    bool? savingNotificationSettings,
     String? playbackSettingsError,
     bool? savingPlaybackSettings,
     String? defaultPlatform,
@@ -91,6 +105,13 @@ class AppSettings {
     autoSourceSwitchEnabled:
         autoSourceSwitchEnabled ?? this.autoSourceSwitchEnabled,
     skipOnPlaybackFailure: skipOnPlaybackFailure ?? this.skipOnPlaybackFailure,
+    togetherChatNotifications:
+        togetherChatNotifications ?? this.togetherChatNotifications,
+    togetherApprovalNotifications:
+        togetherApprovalNotifications ?? this.togetherApprovalNotifications,
+    notificationSettingsError: notificationSettingsError,
+    savingNotificationSettings:
+        savingNotificationSettings ?? this.savingNotificationSettings,
     playbackSettingsError: playbackSettingsError,
     savingPlaybackSettings:
         savingPlaybackSettings ?? this.savingPlaybackSettings,
@@ -115,6 +136,18 @@ class SettingsNotifier extends Notifier<AppSettings> {
             .read(libraryPersistenceProvider)
             .read('playback-settings')?['skipOnPlaybackFailure'] !=
         false,
+    togetherChatNotifications:
+        ref
+                .read(libraryPersistenceProvider)
+                .read('notification-settings')?['togetherChat']
+            as bool? ??
+        false,
+    togetherApprovalNotifications:
+        ref
+                .read(libraryPersistenceProvider)
+                .read('notification-settings')?['togetherApproval']
+            as bool? ??
+        true,
     ambientEffects:
         ref
             .read(libraryPersistenceProvider)
@@ -169,6 +202,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setSkipOnPlaybackFailure(bool v) =>
       _savePlaybackSettings(skipOnPlaybackFailure: v);
 
+  Future<void> setTogetherChatNotifications(bool v) =>
+      _saveNotificationSettings(togetherChatNotifications: v);
+
+  Future<void> setTogetherApprovalNotifications(bool v) =>
+      _saveNotificationSettings(togetherApprovalNotifications: v);
+
   Future<void> _savePlaybackSettings({
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
@@ -199,6 +238,44 @@ class SettingsNotifier extends Notifier<AppSettings> {
         state = state.copyWith(
           savingPlaybackSettings: false,
           playbackSettingsError: '播放设置保存失败，请重试',
+        );
+      }
+    }
+  }
+
+  Future<void> _saveNotificationSettings({
+    bool? togetherChatNotifications,
+    bool? togetherApprovalNotifications,
+  }) async {
+    if (state.savingNotificationSettings) return;
+    final next = state.copyWith(
+      togetherChatNotifications: togetherChatNotifications,
+      togetherApprovalNotifications: togetherApprovalNotifications,
+    );
+    state = state.copyWith(
+      savingNotificationSettings: true,
+      notificationSettingsError: null,
+    );
+    try {
+      await ref.read(libraryPersistenceProvider).writeConfirmed(
+        'notification-settings',
+        {
+          'togetherChat': next.togetherChatNotifications,
+          'togetherApproval': next.togetherApprovalNotifications,
+        },
+      );
+      if (ref.mounted) {
+        state = state.copyWith(
+          togetherChatNotifications: next.togetherChatNotifications,
+          togetherApprovalNotifications: next.togetherApprovalNotifications,
+          savingNotificationSettings: false,
+        );
+      }
+    } catch (_) {
+      if (ref.mounted) {
+        state = state.copyWith(
+          savingNotificationSettings: false,
+          notificationSettingsError: '通知设置保存失败，请重试',
         );
       }
     }

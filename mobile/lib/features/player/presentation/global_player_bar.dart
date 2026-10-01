@@ -24,6 +24,32 @@ class GlobalPlayerBar extends ConsumerStatefulWidget {
   ConsumerState<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
 }
 
+class _MiniControl extends StatelessWidget {
+  const _MiniControl({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return PressableWidget(
+      onTap: onTap,
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(
+          icon,
+          size: 19,
+          color: onTap == null
+              ? tokens.colors.textSecondary
+              : tokens.colors.textPrimary,
+        ),
+      ),
+    );
+  }
+}
+
 class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     with SingleTickerProviderStateMixin {
   late final AnimationController _rotationController;
@@ -83,7 +109,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                     image: artwork.image,
                     fallbackImage: artwork.fallback,
                     gradientColors:
-                        track?.coverGradient ?? [tokens.colors.accent, tokens.colors.accentPress],
+                        track?.coverGradient ??
+                        [tokens.colors.accent, tokens.colors.accentPress],
                     title: track?.title ?? '♪',
                   ),
                 ),
@@ -126,6 +153,16 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  _MiniControl(
+                    icon: Icons.skip_previous,
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).prev();
+                          },
+                  ),
+                  const SizedBox(width: 4),
                   // 播放/暂停按钮
                   PressableWidget(
                     onTap: track == null || state.isLoading
@@ -139,7 +176,10 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       height: 40,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [tokens.colors.accent, tokens.colors.accentPress],
+                          colors: [
+                            tokens.colors.accent,
+                            tokens.colors.accentPress,
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -172,20 +212,34 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
+                  _MiniControl(
+                    icon: Icons.skip_next,
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).next();
+                          },
+                  ),
+                  const SizedBox(width: 4),
                   // 收藏按钮
                   PressableWidget(
                     onTap: track == null
                         ? null
                         : () {
                             HapticFeedback.lightImpact();
-                            ref.read(playerProvider.notifier).toggleFav(favKey!);
+                            ref
+                                .read(playerProvider.notifier)
+                                .toggleFav(favKey!);
                           },
                     child: Container(
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
+                        color: tokens.colors.surfaceVariant.withValues(
+                          alpha: 0.5,
+                        ),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
@@ -199,7 +253,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   // 队列按钮
                   PressableWidget(
                     onTap: track == null
@@ -212,12 +266,16 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
+                        color: tokens.colors.surfaceVariant.withValues(
+                          alpha: 0.5,
+                        ),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         Icons.queue_music,
-                        color: track == null ? tokens.colors.textSecondary : tokens.colors.textPrimary,
+                        color: track == null
+                            ? tokens.colors.textSecondary
+                            : tokens.colors.textPrimary,
                         size: 20,
                       ),
                     ),
