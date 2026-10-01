@@ -43,6 +43,43 @@ func (s *Server) siteIndex(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) loadSiteRelease(ctx context.Context) (*siteReleaseInfo, error) {
+	if assets, err := s.loadUpdateBundle(); err == nil {
+		var latest *updateBundleAsset
+		for i := range assets {
+			item := &assets[i]
+			if latest == nil {
+				latest = item
+				continue
+			}
+			comparison, compareErr := compareVersions(latest.Version, item.Version)
+			if compareErr != nil {
+				return nil, compareErr
+			}
+			if comparison < 0 {
+				latest = item
+			}
+		}
+		if latest == nil {
+			return nil, sql.ErrNoRows
+		}
+		info := &siteReleaseInfo{
+			Version:             latest.Version,
+			MinSupportedVersion: latest.MinVersion,
+			ReleaseNotes:        latest.Notes,
+		}
+		for _, item := range assets {
+			if item.Version != latest.Version {
+				continue
+			}
+			info.Assets = append(info.Assets, siteAsset{
+				ABI: item.ABI, SizeBytes: item.SizeBytes, SHA256: item.SHA256,
+				URL: "download/apk?abi=" + item.ABI,
+			})
+		}
+		return info, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
 	info := &siteReleaseInfo{}
 	err := s.DB.QueryRowContext(ctx, `SELECT version,min_supported_version,release_notes,published_at
 		FROM update_manifests WHERE NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=update_manifests.id) AND platform='android' ORDER BY published_at DESC LIMIT 1`).
@@ -69,6 +106,7 @@ func (s *Server) loadSiteRelease(ctx context.Context) (*siteReleaseInfo, error) 
 }
 
 func (s *Server) siteRelease(w http.ResponseWriter, r *http.Request) error {
+	w.Header().Set("Cache-Control", "no-store")
 	info, err := s.loadSiteRelease(r.Context())
 	if errors.Is(err, sql.ErrNoRows) {
 		return fail(404, "NO_RELEASE")
@@ -88,6 +126,19 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 	abi, err := maintenance.NormalizeABI(raw)
 	if err != nil {
 		return fail(400, "INVALID_ABI")
+	}
+	if assets, err := s.loadUpdateBundle(); err == nil {
+		selected, err := selectUpdateAsset(assets, abi)
+		if err != nil {
+			return err
+		}
+		if selected == nil {
+			return fail(404, "NO_RELEASE")
+		}
+		filename := fmt.Sprintf("nora-music-%s-%s.apk", selected.Version, selected.ABI)
+		return serveUpdateAsset(w, r, selected.path, filename)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	var version, selectedABI, path string
 	err = s.DB.QueryRowContext(r.Context(), `SELECT m.version,m.abi,a.storage_path

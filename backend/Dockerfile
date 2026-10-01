@@ -35,7 +35,7 @@ RUN chmod 0755 /usr/local/bin/noramusic-entrypoint /usr/local/bin/noramusic-api 
 ENV LISTEN_ADDR=0.0.0.0:8090 \
     DATABASE_PATH=/data/noramusic.db \
     DATA_DIR=/data \
-    NORA_UPDATE_AUTO_PUBLISH=true \
+    NORA_UPDATE_AUTO_PUBLISH=false \
     NORA_UPDATE_MANIFEST=/opt/noramusic/releases/manifest.json \
     UPDATE_SIGNING_PUBLIC_KEY=$UPDATE_SIGNING_PUBLIC_KEY
 

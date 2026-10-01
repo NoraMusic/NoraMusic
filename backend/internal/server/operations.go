@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,6 +43,7 @@ func compareVersions(current, available string) (int, error) {
 }
 
 func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Query().Get("platform") != "android" {
 		return fail(400, "INVALID_PLATFORM")
 	}
@@ -57,6 +59,34 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 		return fail(400, "INVALID_VERSION")
 	}
 	if _, err := compareVersions(current, "0.0.0"); err != nil {
+		return err
+	}
+	if assets, err := s.loadUpdateBundle(); err == nil {
+		selected, err := selectUpdateAsset(assets, abi)
+		if err != nil {
+			return err
+		}
+		if selected == nil {
+			respond(w, r, 200, map[string]any{"available": false})
+			return nil
+		}
+		comparison, err := compareVersions(current, selected.Version)
+		if err != nil {
+			return err
+		}
+		respond(w, r, 200, map[string]any{
+			"upToDate":            comparison >= 0,
+			"version":             selected.Version,
+			"abi":                 selected.ABI,
+			"minSupportedVersion": selected.MinVersion,
+			"assetId":             selected.SHA256,
+			"releaseNotes":        selected.Notes,
+			"signature":           selected.Signature,
+			"sizeBytes":           selected.SizeBytes,
+			"sha256":              selected.SHA256,
+		})
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	rows, err := s.DB.QueryContext(r.Context(), `SELECT m.version,m.abi,m.min_supported_version,m.asset_id,m.release_notes,m.signature,a.size_bytes,a.sha256
@@ -89,6 +119,18 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if assets, err := s.loadUpdateBundle(); err == nil {
+		selected, err := findUpdateAsset(assets, aid)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fail(404, "NOT_FOUND")
+		}
+		if err != nil {
+			return err
+		}
+		return serveUpdateAsset(w, r, selected.path, aid)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	var path string
 	err = s.DB.QueryRowContext(r.Context(), `SELECT storage_path FROM update_assets WHERE id=? AND EXISTS(SELECT 1 FROM update_manifests m WHERE m.asset_id=update_assets.id AND NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id))`, aid).Scan(&path)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -102,7 +144,11 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	if !strings.HasPrefix(clean, root+string(os.PathSeparator)) {
 		return fail(503, "UPDATE_UNAVAILABLE")
 	}
-	file, err := os.Open(clean)
+	return serveUpdateAsset(w, r, clean, aid)
+}
+
+func serveUpdateAsset(w http.ResponseWriter, r *http.Request, path, name string) error {
+	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return fail(503, "UPDATE_UNAVAILABLE")
 	}
@@ -114,8 +160,13 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	http.ServeContent(w, r, aid, info.ModTime(), file)
+	if strings.HasSuffix(name, ".apk") {
+		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
+	} else {
+		w.Header().Set("Content-Type", "application/octet-stream")
+	}
+	http.ServeContent(w, r, name, info.ModTime(), file)
 	return nil
 }
 
