@@ -896,6 +896,7 @@ Future<bool?> showNoraConfirmDialog(
                         fontWeight: FontWeight.w700,
                         color: tokens.colors.textPrimary,
                         letterSpacing: -0.2,
+                        decoration: TextDecoration.none,
                       ),
                     ),
                     const SizedBox(height: 12),

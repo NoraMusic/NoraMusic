@@ -87,7 +87,21 @@ class StoragePage extends ConsumerWidget {
                   trailing: IconButton(
                     tooltip: '清除音频缓存',
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: maintenance.isLoading ? null : cache.clearAudio,
+                    onPressed: maintenance.isLoading
+                        ? null
+                        : () async {
+                            final confirmed = await showNoraConfirmDialog(
+                              context,
+                              title: '清理音频缓存？',
+                              message:
+                                  '将删除已缓存的音频文件，正在播放的文件会在停止后清理。下载文件不受影响。',
+                              okText: '清理',
+                              danger: true,
+                            );
+                            if (context.mounted && confirmed == true) {
+                              await cache.clearAudio();
+                            }
+                          },
                   ),
                 ),
                 const Divider(height: 1),
