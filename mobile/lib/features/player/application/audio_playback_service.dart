@@ -1212,9 +1212,6 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
   }
 
-  @override
-  Future<void> onTaskRemoved() => stop();
-
   Future<void> dispose() async {
     ++_operation;
     _trackLoaded = false;
