@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -226,14 +226,14 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
 
   void _notify(String message, {bool isError = false}) {
     if (!mounted) return;
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(message),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: isError ? ext.error : null,
+          backgroundColor: isError ? tokens.colors.danger : null,
         ),
       );
   }
@@ -252,11 +252,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const NoticeBar(text: '自定义源基于洛雪 JS 协议，运行在受限沙箱中，仅暴露声明的桥接能力。'),
-          const SizedBox(height: NoraSpacing.s16),
+          SizedBox(height: 16.0),
           const SectionTitle('默认平台'),
-          const SizedBox(height: NoraSpacing.s12),
+          SizedBox(height: 12.0),
           Padding(
-            padding: const EdgeInsets.all(NoraSpacing.s16),
+            padding: EdgeInsets.all(16.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -264,11 +264,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                   '设置后，发现首页默认展示该平台的推荐歌单与榜单；仍可在发现页搜索框临时切换。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: NoraThemeExtension.of(context).textSecondary,
+                    color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
-                const SizedBox(height: NoraSpacing.s12),
+                SizedBox(height: 12.0),
                 _PlatformPicker(
                   selected: settings.defaultPlatform,
                   onChanged: settingsNotifier.setDefaultPlatform,
@@ -276,9 +276,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          const SizedBox(height: NoraSpacing.s20),
+          SizedBox(height: 20.0),
           const SectionTitle('内置平台'),
-          const SizedBox(height: NoraSpacing.s12),
+          SizedBox(height: 12.0),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Column(
@@ -295,7 +295,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          const SizedBox(height: NoraSpacing.s12),
+          SizedBox(height: 12.0),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             child: Column(
@@ -318,7 +318,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          const SizedBox(height: NoraSpacing.s20),
+          SizedBox(height: 20.0),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -334,11 +334,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               '${state.records.length}/${SourceImportQuota.maxRecords}',
               style: TextStyle(
                 fontSize: 12,
-                color: NoraThemeExtension.of(context).textSecondary,
+                color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
               ),
             ),
           ),
-          const SizedBox(height: NoraSpacing.s12),
+          SizedBox(height: 12.0),
           if (state.loading && state.records.isEmpty)
             const PanelCard(
               child: Padding(
@@ -352,7 +352,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             for (final record in state.records)
               Padding(
                 key: ValueKey(record.id.value),
-                padding: const EdgeInsets.only(bottom: NoraSpacing.s12),
+                padding: const EdgeInsets.only(bottom: 12.0),
                 child: _CustomSourceCard(
                   record: record,
                   state: state,
@@ -365,11 +365,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 ),
               ),
           if (state.importError != null) ...[
-            const SizedBox(height: NoraSpacing.s4),
+            SizedBox(height: 4.0),
             _ErrorBanner(message: state.importError!.message),
-            const SizedBox(height: NoraSpacing.s12),
+            SizedBox(height: 12.0),
           ],
-          const SizedBox(height: NoraSpacing.s8),
+          SizedBox(height: 8.0),
           _ImportButton(
             onPressed: state.busy || state.loading ? null : _import,
           ),
@@ -388,11 +388,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 '名额已满，导入新脚本前请先删除一个已有音源。',
                 style: TextStyle(
                   fontSize: 12,
-                  color: NoraThemeExtension.of(context).textSecondary,
+                  color: NoraThemeTokens.of(context).colors.textSecondary,
                 ),
               ),
             ),
-          const SizedBox(height: NoraSpacing.s12),
+          SizedBox(height: 12.0),
           SizedBox(
             width: double.infinity,
             child: Text(
@@ -400,7 +400,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
-                color: NoraThemeExtension.of(context).textSecondary,
+                color: NoraThemeTokens.of(context).colors.textSecondary,
               ),
             ),
           ),
@@ -421,17 +421,17 @@ class _SourcesScaffold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final ambient = ref.watch(settingsProvider.select((s) => s.ambientEffects));
     return Scaffold(
       body: DecoratedBox(
         decoration: BoxDecoration(
-          color: ext.backgroundGradient.last,
+          color: tokens.colors.surface,
           gradient: ambient
               ? LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: ext.sourceBackgroundGradient,
+                  colors: [tokens.colors.surface, tokens.colors.surfaceVariant],
                 )
               : null,
         ),
@@ -455,9 +455,9 @@ class _SourcesScaffold extends ConsumerWidget {
                                 size: 20,
                               ),
                               style: IconButton.styleFrom(
-                                foregroundColor: ext.textPrimary,
-                                backgroundColor: ext.surface,
-                                side: BorderSide(color: ext.border),
+                                foregroundColor: tokens.colors.textPrimary,
+                                backgroundColor: tokens.colors.surface,
+                                side: BorderSide(color: tokens.colors.hairline),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -469,7 +469,7 @@ class _SourcesScaffold extends ConsumerWidget {
                                   style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w700,
-                                    color: ext.textPrimary,
+                                    color: tokens.colors.textPrimary,
                                     letterSpacing: 0,
                                   ),
                                 ),
@@ -496,7 +496,7 @@ class _SourcesScaffold extends ConsumerWidget {
                   tooltip: 'AI 助手',
                   onPressed: () => context.push('/assistant'),
                   foregroundColor: Colors.white,
-                  backgroundColor: ext.sourceActionGradient.first,
+                  backgroundColor: tokens.colors.accent,
                   shape: const CircleBorder(),
                   child: const Icon(Icons.auto_awesome),
                 ),
@@ -516,14 +516,14 @@ class _ImportButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: onPressed == null
             ? null
-            : LinearGradient(colors: ext.sourceActionGradient),
-        color: onPressed == null ? ext.surfaceVariant : null,
-        borderRadius: NoraRadii.medium,
+            : LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
+        color: onPressed == null ? tokens.colors.surfaceVariant : null,
+        borderRadius: BorderRadius.circular(tokens.shape.md),
       ),
       child: NoraPrimaryButton(
         key: const ValueKey('import-source'),
@@ -592,7 +592,7 @@ class _BuiltInPlatformRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final features = [
       if (capabilities.searchTypes.isNotEmpty) '搜索',
       if (capabilities.recommendedPlaylists || capabilities.playlistTracks)
@@ -604,7 +604,7 @@ class _BuiltInPlatformRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: showDivider
           ? BoxDecoration(
-              border: Border(bottom: BorderSide(color: ext.border)),
+              border: Border(bottom: BorderSide(color: tokens.colors.hairline)),
             )
           : null,
       child: Row(
@@ -623,14 +623,14 @@ class _BuiltInPlatformRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     _SourceBadge(
                       label: features.isEmpty ? '未接入' : '已接入',
                       color: features.isEmpty
-                          ? ext.textSecondary
-                          : ext.sourceStatusForeground(ext.success),
+                          ? tokens.colors.textSecondary
+                          : tokens.colors.textPrimary,
                     ),
                   ],
                 ),
@@ -639,7 +639,7 @@ class _BuiltInPlatformRow extends StatelessWidget {
                   '$code · ${features.isEmpty ? '目录能力暂不可用' : features.join(' / ')}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                     height: 1.35,
                   ),
                 ),
@@ -675,7 +675,7 @@ class _CustomSourceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final status = _recordStatus(record, state);
     final isTransitioning =
         state.active.scriptId == record.id && state.active.isTransitioning;
@@ -694,10 +694,10 @@ class _CustomSourceCard extends StatelessWidget {
         ? record.scriptVersion
         : 'v${record.scriptVersion}';
     final iconColors = enabled
-        ? [ext.accent, ext.accentSecondary]
+        ? [tokens.colors.accent, tokens.colors.accent]
         : [
-            ext.accent.withValues(alpha: 0.8),
-            ext.success.withValues(alpha: 0.8),
+            tokens.colors.accent.withValues(alpha: 0.8),
+            tokens.colors.success.withValues(alpha: 0.8),
           ];
 
     return PanelCard(
@@ -735,13 +735,13 @@ class _CustomSourceCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                           ),
                         ),
                         if (enabled)
                           _SourceBadge(
                             label: '已激活',
-                            color: ext.sourceStatusForeground(ext.success),
+                            color: tokens.colors.textPrimary,
                           ),
                       ],
                     ),
@@ -752,7 +752,7 @@ class _CustomSourceCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                         height: 1.35,
                       ),
                     ),
@@ -770,10 +770,10 @@ class _CustomSourceCard extends StatelessWidget {
                   value: enabled,
                   onChanged: busy || isTransitioning ? null : onToggle,
                   activeThumbColor: Colors.white,
-                  activeTrackColor: ext.accent,
-                  inactiveThumbColor: ext.textPrimary,
-                  inactiveTrackColor: ext.surfaceVariant,
-                  trackOutlineColor: WidgetStatePropertyAll(ext.border),
+                  activeTrackColor: tokens.colors.accent,
+                  inactiveThumbColor: tokens.colors.textPrimary,
+                  inactiveTrackColor: tokens.colors.surfaceVariant,
+                  trackOutlineColor: WidgetStatePropertyAll(tokens.colors.hairline),
                 ),
               ),
             ],
@@ -797,7 +797,7 @@ class _CustomSourceCard extends StatelessWidget {
               '激活失败，可重试或查看诊断日志。',
               style: TextStyle(
                 fontSize: 12,
-                color: ext.sourceStatusForeground(ext.error),
+                color: tokens.colors.textPrimary,
                 height: 1.4,
               ),
             ),
@@ -816,13 +816,13 @@ class _CustomSourceCard extends StatelessWidget {
                 _SourceAction(
                   label: '重试',
                   icon: Icons.refresh,
-                  color: ext.warning,
+                  color: tokens.colors.warning,
                   onPressed: busy ? null : onRetry,
                 ),
               _SourceAction(
                 label: '删除',
                 icon: Icons.delete_outline,
-                color: ext.error,
+                color: tokens.colors.danger,
                 onPressed: busy ? null : onDelete,
               ),
             ],
@@ -841,7 +841,7 @@ class _PlatformPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -855,15 +855,15 @@ class _PlatformPicker extends StatelessWidget {
               child: Ink(
                 decoration: BoxDecoration(
                   gradient: selected == code
-                      ? LinearGradient(colors: ext.sourceActionGradient)
+                      ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                       : null,
-                  color: selected == code ? null : ext.surfaceVariant,
-                  borderRadius: NoraRadii.full,
-                  border: Border.all(color: ext.border),
+                  color: selected == code ? null : tokens.colors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: tokens.colors.hairline),
                 ),
                 child: InkWell(
                   onTap: () => onChanged(code),
-                  borderRadius: NoraRadii.full,
+                  borderRadius: BorderRadius.circular(999),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: 56,
@@ -882,7 +882,7 @@ class _PlatformPicker extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           color: selected == code
                               ? Colors.white
-                              : ext.textSecondary,
+                              : tokens.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -907,7 +907,7 @@ class _SourceBadge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
-      borderRadius: NoraRadii.full,
+      borderRadius: BorderRadius.circular(999),
       border: Border.all(color: color.withValues(alpha: 0.35)),
     ),
     child: Text(
@@ -929,17 +929,17 @@ class _CapabilityPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: ext.surfaceVariant,
-        borderRadius: NoraRadii.small,
-        border: Border.all(color: ext.border),
+        color: tokens.colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(tokens.shape.sm),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11, color: ext.textSecondary),
+        style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
       ),
     );
   }
@@ -960,22 +960,22 @@ class _SourceAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return OutlinedButton.icon(
       onPressed: onPressed,
       icon: Icon(icon, size: 17),
       label: Text(label),
       style: OutlinedButton.styleFrom(
         foregroundColor: color == null
-            ? ext.textPrimary
-            : ext.sourceStatusForeground(color!),
-        backgroundColor: ext.surfaceVariant,
+            ? tokens.colors.textPrimary
+            : tokens.colors.textPrimary,
+        backgroundColor: tokens.colors.surfaceVariant,
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         side: BorderSide(
-          color: (color ?? ext.textSecondary).withValues(alpha: 0.4),
+          color: (color ?? tokens.colors.textSecondary).withValues(alpha: 0.4),
         ),
-        shape: const RoundedRectangleBorder(borderRadius: NoraRadii.small),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(tokens.shape.sm)),
       ),
     );
   }
@@ -986,19 +986,19 @@ class _EmptySourcesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return PanelCard(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Column(
         children: [
-          Icon(Icons.hub_outlined, size: 34, color: ext.textSecondary),
+          Icon(Icons.hub_outlined, size: 34, color: tokens.colors.textSecondary),
           const SizedBox(height: 10),
           Text(
             '尚未导入自定义源',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
@@ -1007,7 +1007,7 @@ class _EmptySourcesCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
               height: 1.45,
             ),
           ),
@@ -1024,22 +1024,22 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: ext.error.withValues(alpha: 0.1),
-        borderRadius: NoraRadii.small,
-        border: Border.all(color: ext.error.withValues(alpha: 0.3)),
+        color: tokens.colors.danger.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(tokens.shape.sm),
+        border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline, size: 16, color: ext.error),
+          Icon(Icons.error_outline, size: 16, color: tokens.colors.danger),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(fontSize: 12, color: ext.error, height: 1.4),
+              style: TextStyle(fontSize: 12, color: tokens.colors.danger, height: 1.4),
             ),
           ),
         ],

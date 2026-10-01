@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/account/presentation/account_state.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
@@ -41,7 +41,7 @@ class _PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Opacity(
       opacity: busy ? 0.7 : 1,
       child: Semantics(
@@ -56,12 +56,12 @@ class _PrimaryButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 16),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [ext.accent, ext.accentSecondary],
+                colors: [tokens.colors.accent, tokens.colors.accent],
               ),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: ext.accent.withValues(alpha: 0.4),
+                  color: tokens.colors.accent.withValues(alpha: 0.4),
                   blurRadius: 20,
                   offset: const Offset(0, 8),
                 ),
@@ -119,7 +119,7 @@ class _GhostBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Opacity(
       opacity: busy ? 0.7 : 1,
       child: Semantics(
@@ -133,9 +133,9 @@ class _GhostBar extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: BoxDecoration(
-              color: ext.surfaceVariant,
+              color: tokens.colors.surfaceVariant,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: ext.border),
+              border: Border.all(color: tokens.colors.hairline),
             ),
             alignment: Alignment.center,
             child: Text(
@@ -143,7 +143,7 @@ class _GhostBar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: danger ? ext.error : ext.textPrimary,
+                color: danger ? tokens.colors.danger : tokens.colors.textPrimary,
               ),
             ),
           ),
@@ -171,19 +171,19 @@ class _InputField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: isDark
-            ? ext.surfaceVariant.withValues(alpha: 0.5)
-            : ext.surface,
+            ? tokens.colors.surfaceVariant.withValues(alpha: 0.5)
+            : tokens.colors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDark
-              ? ext.border.withValues(alpha: 0.3)
-              : ext.border,
+              ? tokens.colors.hairline.withValues(alpha: 0.3)
+              : tokens.colors.hairline,
         ),
         boxShadow: [
           BoxShadow(
@@ -198,19 +198,19 @@ class _InputField extends StatelessWidget {
         obscureText: obscure,
         style: TextStyle(
           fontSize: 14.5,
-          color: ext.textPrimary,
+          color: tokens.colors.textPrimary,
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TextStyle(
             fontSize: 14,
-            color: ext.textSecondary.withValues(alpha: 0.6),
+            color: tokens.colors.textSecondary.withValues(alpha: 0.6),
             fontWeight: FontWeight.w400,
           ),
           prefixIcon: Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: Icon(icon, size: 18, color: ext.textSecondary),
+            child: Icon(icon, size: 18, color: tokens.colors.textSecondary),
           ),
           suffixIcon: trailing,
           border: InputBorder.none,
@@ -251,7 +251,7 @@ class _GradientAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       width: size,
       height: size,
@@ -259,12 +259,12 @@ class _GradientAvatar extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [ext.accent, ext.accentSecondary],
+          colors: [tokens.colors.accent, tokens.colors.accent],
         ),
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: ext.accent.withValues(alpha: 0.4),
+            color: tokens.colors.accent.withValues(alpha: 0.4),
             blurRadius: 26,
             offset: const Offset(0, 10),
           ),
@@ -372,7 +372,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   }
 
   Widget _buildForm() {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -384,7 +384,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             '登录后同步收藏、歌单与统计',
             style: TextStyle(
               fontSize: 13,
-              color: ext.textSecondary.withValues(alpha: 0.8),
+              color: tokens.colors.textSecondary.withValues(alpha: 0.8),
             ),
           ),
         ),
@@ -393,9 +393,9 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           margin: const EdgeInsets.only(bottom: 20),
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant.withValues(alpha: 0.5),
+            color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: ext.border.withValues(alpha: 0.5)),
+            border: Border.all(color: tokens.colors.hairline.withValues(alpha: 0.5)),
           ),
           child: Row(
             children: [
@@ -410,17 +410,17 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                       decoration: BoxDecoration(
                         gradient: _mode == i
                             ? LinearGradient(
-                                colors: [ext.accent, ext.accentSecondary],
+                                colors: [tokens.colors.accent, tokens.colors.accent],
                               )
                             : null,
                         color: _mode != i
-                            ? ext.surface.withValues(alpha: 0.3)
+                            ? tokens.colors.surface.withValues(alpha: 0.3)
                             : null,
                         borderRadius: BorderRadius.circular(11),
                         boxShadow: _mode == i
                             ? [
                                 BoxShadow(
-                                  color: ext.accent.withValues(alpha: 0.3),
+                                  color: tokens.colors.accent.withValues(alpha: 0.3),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),
                                 ),
@@ -447,7 +447,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                               fontWeight: FontWeight.w600,
                               color: _mode == i
                                   ? Colors.white
-                                  : ext.textSecondary,
+                                  : tokens.colors.textSecondary,
                             ),
                           ),
                         ],
@@ -475,7 +475,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             icon: Icon(
               _showPwd ? Icons.visibility : Icons.visibility_off,
               size: 18,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
             ),
             onPressed: () => setState(() => _showPwd = !_showPwd),
           ),
@@ -493,13 +493,13 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             children: [
               Text(
                 '还没有服务器?',
-                style: TextStyle(fontSize: 12.5, color: ext.textSecondary),
+                style: TextStyle(fontSize: 12.5, color: tokens.colors.textSecondary),
               ),
               GestureDetector(
                 onTap: () => context.push('/account/server'),
                 child: Text(
                   '配置云服务器 ›',
-                  style: TextStyle(fontSize: 12.5, color: ext.accent),
+                  style: TextStyle(fontSize: 12.5, color: tokens.colors.accent),
                 ),
               ),
             ],
@@ -510,7 +510,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
   }
 
   Widget _buildProfile(AccountSession session) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final server = ref.watch(cloudServerProvider);
     final serverUrl = server.serverUrl;
     return Column(
@@ -533,7 +533,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                       style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                   ),
@@ -554,7 +554,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                           : '未连接 · ${server.serverName ?? serverUrl}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -640,7 +640,7 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(accountSessionProvider);
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     if (!session.loggedIn) {
       return SubPageScaffold(
         title: '个人资料',
@@ -682,10 +682,10 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color: ext.surfaceVariant,
+                        color: tokens.colors.surfaceVariant,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: ext.backgroundGradient.last,
+                          color: [tokens.colors.surface, tokens.colors.surfaceVariant].last,
                           width: 2,
                         ),
                       ),
@@ -693,7 +693,7 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
                       child: Icon(
                         Icons.photo_camera_outlined,
                         size: 14,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                   ),
@@ -704,7 +704,7 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
           Center(
             child: Text(
               '点击头像更换',
-              style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+              style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
             ),
           ),
           const SizedBox(height: 24),
@@ -736,7 +736,7 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
   }
 
   Widget _securityRow(String title, String desc) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Opacity(
       opacity: 0.5,
       child: InkWell(
@@ -756,7 +756,7 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -768,13 +768,13 @@ class _AccountProfilePageState extends ConsumerState<AccountProfilePage> {
                       desc,
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, size: 18, color: ext.textSecondary),
+              Icon(Icons.chevron_right, size: 18, color: tokens.colors.textSecondary),
             ],
           ),
         ),
@@ -891,7 +891,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final server = ref.watch(cloudServerProvider);
     final configured = server.serverUrl != null;
     return SubPageScaffold(
@@ -910,7 +910,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -983,10 +983,10 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                   children: [
                     StatusDot(
                       color: server.connected
-                          ? ext.success
+                          ? tokens.colors.success
                           : configured
-                          ? ext.error
-                          : ext.textSecondary,
+                          ? tokens.colors.danger
+                          : tokens.colors.textSecondary,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1001,7 +1001,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                     ),
@@ -1020,7 +1020,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                     configured
                         ? '${server.serverUrl} · 延迟 ${server.latencyMs ?? '--'}ms · ${server.version ?? '--'}'
                         : '不配置也能正常听歌,云同步/分享/一起听不可用',
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   ),
                 ),
                 if (server.connected)
@@ -1058,7 +1058,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                       padding: const EdgeInsets.symmetric(vertical: 9),
                       child: Row(
                         children: [
-                          Icon(Icons.check, size: 16, color: ext.success),
+                          Icon(Icons.check, size: 16, color: tokens.colors.success),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -1066,7 +1066,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w500,
-                                color: ext.textPrimary,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                           ),
@@ -1084,7 +1084,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
   }
 
   Widget _deviceRow(String name, String ip, bool current) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return InkWell(
       onTap: () => _pickDevice(name, ip),
       child: Padding(
@@ -1112,7 +1112,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -1120,7 +1120,7 @@ class _CloudServerPageState extends ConsumerState<CloudServerPage> {
                     ip,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   ),
                 ],
               ),
@@ -1288,14 +1288,14 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
   }
 
   Widget _buildEmpty() {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 44),
       child: Column(
         children: [
           Opacity(
             opacity: 0.45,
-            child: Icon(Icons.sync, size: 42, color: ext.textSecondary),
+            child: Icon(Icons.sync, size: 42, color: tokens.colors.textSecondary),
           ),
           const SizedBox(height: 12),
           Text(
@@ -1303,7 +1303,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
@@ -1312,7 +1312,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
               height: 1.6,
             ),
           ),
@@ -1354,7 +1354,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
   }
 
   Widget _buildMain() {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1370,7 +1370,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              StatusDot(color: ext.success),
+              StatusDot(color: tokens.colors.success),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -1381,7 +1381,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1389,7 +1389,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                       '上次同步 $_lastSync',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -1422,7 +1422,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                   );
                 },
               ),
-              Divider(height: 1, color: ext.border),
+              Divider(height: 1, color: tokens.colors.hairline),
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
@@ -1430,7 +1430,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ),
@@ -1438,7 +1438,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                 padding: const EdgeInsets.only(top: 3),
                 child: Text(
                   '按频率自动把已选内容备份到云端',
-                  style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                 ),
               ),
               Padding(
@@ -1507,7 +1507,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
   }
 
   Widget _syncCard(_SyncCat c) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final synced = c.local == c.cloud;
     return PanelCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1535,7 +1535,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: ext.textPrimary,
+                              color: tokens.colors.textPrimary,
                             ),
                           ),
                         ),
@@ -1552,7 +1552,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -1564,7 +1564,7 @@ class _CloudSyncPageState extends ConsumerState<CloudSyncPage> {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: synced ? ext.success : ext.accent,
+                  color: synced ? tokens.colors.success : tokens.colors.accent,
                 ),
               ),
             ],
