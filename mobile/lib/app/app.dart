@@ -15,6 +15,8 @@ import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -177,8 +179,16 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_checkForUpdate());
+      if (mounted) unawaited(_runStartupPrompts());
     });
+  }
+
+  Future<void> _runStartupPrompts() async {
+    await maybeShowPermissionOnboarding(
+      context,
+      persistence: ref.read(libraryPersistenceProvider),
+    );
+    if (mounted) await _checkForUpdate();
   }
 
   Future<void> _checkForUpdate() async {
