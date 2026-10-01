@@ -287,7 +287,7 @@ class _SharePosterPageState extends State<SharePosterPage> {
             height: 300,
             decoration: BoxDecoration(
               color: tokens.colors.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: tokens.shape.rLg,
               boxShadow: tokens.elevation.raised,
             ),
             child: Column(
@@ -417,7 +417,7 @@ class DriveModePage extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
                       color: tokens.colors.accent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: tokens.shape.rPill,
                       border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.3)),
                     ),
                     child: Row(
@@ -454,7 +454,7 @@ class DriveModePage extends ConsumerWidget {
                         end: Alignment.bottomRight,
                         colors: track.coverGradient,
                       ),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: tokens.shape.rLg,
                       boxShadow: [
                         BoxShadow(
                           color: track.coverGradient[0].withValues(alpha: 0.4),
@@ -468,7 +468,7 @@ class DriveModePage extends ConsumerWidget {
                       size: 220,
                       image: artwork.image,
                       fallbackImage: artwork.fallback,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: tokens.shape.rLg,
                       gradientColors: track.coverGradient,
                       title: track.title,
                     ),

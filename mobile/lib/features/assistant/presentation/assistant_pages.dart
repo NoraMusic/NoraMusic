@@ -162,7 +162,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
                           color: tokens.colors.surface,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: tokens.shape.rPill,
                           border: Border.all(color: tokens.colors.hairline),
                         ),
                         child: TextField(
@@ -277,7 +277,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: tokens.shape.rPill,
           ),
           child: Text(
             q,

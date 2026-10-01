@@ -193,7 +193,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                         color: track == null
                             ? tokens.colors.textSecondary
                             : isFav
-                            ? const Color(0xFFFF6B9D)
+                            ? tokens.colors.favorite
                             : tokens.colors.textPrimary,
                         size: 20,
                       ),

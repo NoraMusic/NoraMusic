@@ -266,7 +266,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: tokens.shape.rMd,
                   ),
                   child: NoraPrimaryButton(
                     key: const ValueKey('room-entry-submit'),
@@ -670,7 +670,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               color: NoraThemeTokens.of(
                                 context,
                               ).colors.danger.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: NoraThemeTokens.of(context).shape.rMd,
                               border: Border.all(
                                 color: NoraThemeTokens.of(
                                   context,

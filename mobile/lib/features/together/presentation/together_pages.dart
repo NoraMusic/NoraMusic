@@ -219,7 +219,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                     foregroundColor: tokens.colors.textPrimary,
                     side: BorderSide(color: tokens.colors.accent.withValues(alpha: .5)),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: tokens.shape.rMd,
                     ),
                   ),
                   label: const Text('加入房间'),

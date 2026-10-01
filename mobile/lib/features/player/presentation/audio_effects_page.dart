@@ -397,13 +397,13 @@ class _PresetChip extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: tokens.shape.rPill,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? tokens.colors.accent : tokens.colors.surfaceVariant,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: tokens.shape.rPill,
         ),
         child: Text(
           label,

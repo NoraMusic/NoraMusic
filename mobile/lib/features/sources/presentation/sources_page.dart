@@ -245,6 +245,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final settingsNotifier = ref.read(settingsProvider.notifier);
     final catalog = ref.watch(musicPlatformRegistryProvider);
     final atCapacity = state.records.length >= SourceImportQuota.maxRecords;
+    final tokens = NoraThemeTokens.of(context);
 
     return _SourcesScaffold(
       backFallback: widget.backFallback,
@@ -252,11 +253,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const NoticeBar(text: '自定义源基于洛雪 JS 协议，运行在受限沙箱中，仅暴露声明的桥接能力。'),
-          SizedBox(height: 16.0),
+          SizedBox(height: tokens.space.lg),
           const SectionTitle('默认平台'),
-          SizedBox(height: 12.0),
+          SizedBox(height: tokens.space.md),
           Padding(
-            padding: EdgeInsets.all(16.0),
+            padding: EdgeInsets.all(tokens.space.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -264,11 +265,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                   '设置后，发现首页默认展示该平台的推荐歌单与榜单；仍可在发现页搜索框临时切换。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+                    color: tokens.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
-                SizedBox(height: 12.0),
+                SizedBox(height: tokens.space.md),
                 _PlatformPicker(
                   selected: settings.defaultPlatform,
                   onChanged: settingsNotifier.setDefaultPlatform,
@@ -276,9 +277,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          SizedBox(height: 20.0),
+          SizedBox(height: tokens.space.xl),
           const SectionTitle('内置平台'),
-          SizedBox(height: 12.0),
+          SizedBox(height: tokens.space.md),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Column(
@@ -295,7 +296,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          SizedBox(height: 12.0),
+          SizedBox(height: tokens.space.md),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             child: Column(
@@ -318,7 +319,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          SizedBox(height: 20.0),
+          SizedBox(height: tokens.space.xl),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -334,11 +335,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               '${state.records.length}/${SourceImportQuota.maxRecords}',
               style: TextStyle(
                 fontSize: 12,
-                color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
           ),
-          SizedBox(height: 12.0),
+          SizedBox(height: tokens.space.md),
           if (state.loading && state.records.isEmpty)
             const PanelCard(
               child: Padding(
@@ -352,7 +353,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             for (final record in state.records)
               Padding(
                 key: ValueKey(record.id.value),
-                padding: const EdgeInsets.only(bottom: 12.0),
+                padding: EdgeInsets.only(bottom: tokens.space.md),
                 child: _CustomSourceCard(
                   record: record,
                   state: state,
@@ -365,11 +366,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 ),
               ),
           if (state.importError != null) ...[
-            SizedBox(height: 4.0),
+            SizedBox(height: tokens.space.xs),
             _ErrorBanner(message: state.importError!.message),
-            SizedBox(height: 12.0),
+            SizedBox(height: tokens.space.md),
           ],
-          SizedBox(height: 8.0),
+          SizedBox(height: tokens.space.sm),
           _ImportButton(
             onPressed: state.busy || state.loading ? null : _import,
           ),
@@ -392,7 +393,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 ),
               ),
             ),
-          SizedBox(height: 12.0),
+          SizedBox(height: tokens.space.md),
           SizedBox(
             width: double.infinity,
             child: Text(
@@ -858,12 +859,12 @@ class _PlatformPicker extends StatelessWidget {
                       ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                       : null,
                   color: selected == code ? null : tokens.colors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: tokens.shape.rPill,
                   border: Border.all(color: tokens.colors.hairline),
                 ),
                 child: InkWell(
                   onTap: () => onChanged(code),
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: tokens.shape.rPill,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: 56,
@@ -907,7 +908,7 @@ class _SourceBadge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: NoraThemeTokens.of(context).shape.rPill,
       border: Border.all(color: color.withValues(alpha: 0.35)),
     ),
     child: Text(

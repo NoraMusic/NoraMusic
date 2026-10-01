@@ -1150,7 +1150,7 @@ class _MockFavoriteActions extends ConsumerWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: tokens.shape.rMd,
           ),
           child: Row(
             children: [
@@ -1159,7 +1159,7 @@ class _MockFavoriteActions extends ConsumerWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(colors: track.coverGradient),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: tokens.shape.rSm,
                 ),
                 child: const Icon(
                   Icons.music_note,
@@ -1481,7 +1481,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: tokens.colors.accent.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: tokens.shape.rMd,
               border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.2)),
             ),
             child: Row(
@@ -1523,7 +1523,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   color: tokens.colors.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: tokens.shape.rSm,
                 ),
                 child: Icon(Icons.link, size: 16, color: tokens.colors.accent),
               ),
@@ -1544,7 +1544,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           Container(
             decoration: BoxDecoration(
               color: tokens.colors.surface,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: tokens.shape.rMd,
               border: Border.all(color: tokens.colors.hairline),
               boxShadow: [
                 BoxShadow(
@@ -1590,7 +1590,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                       backgroundColor: tokens.colors.accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: tokens.shape.rSm,
                       ),
                     ),
                     child: const Text('粘贴', style: TextStyle(fontSize: 13)),
@@ -1676,7 +1676,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: tokens.colors.surface,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: tokens.shape.rMd,
                 border: Border.all(color: tokens.colors.hairline),
               ),
               child: Column(
@@ -1690,7 +1690,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                           gradient: LinearGradient(
                             colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                           ),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: tokens.shape.rSm,
                         ),
                         child: Icon(
                           Icons.playlist_play,
@@ -1792,7 +1792,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: tokens.colors.danger.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: tokens.shape.rMd,
                 border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.2)),
               ),
               child: Row(
@@ -1832,7 +1832,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: tokens.colors.surfaceVariant,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: tokens.shape.rMd,
             ),
             child: Row(
               children: [
@@ -2368,7 +2368,7 @@ class DownloadsPage extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: tokens.colors.surfaceVariant,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: tokens.shape.rMd,
             ),
             child: Row(
               children: [
@@ -2430,7 +2430,7 @@ class DownloadsPage extends ConsumerWidget {
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: tokens.shape.rSm,
           ),
           child: Icon(icon, size: 16, color: color),
         ),
@@ -2448,7 +2448,7 @@ class DownloadsPage extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
             color: tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(9999),
+            borderRadius: tokens.shape.rPill,
           ),
           child: Text(
             '$count',
@@ -2905,7 +2905,7 @@ class _GlassEntryState extends State<_GlassEntry>
       child: GlassCard(
         intensity: GlassIntensity.light,
         padding: EdgeInsets.zero,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: tokens.shape.rLg,
         tint: _entryTint(context, accent, 0.14),
         shadows: [
           BoxShadow(
@@ -2923,7 +2923,7 @@ class _GlassEntryState extends State<_GlassEntry>
               widget.onTap();
             },
             onTapCancel: () => _controller.reverse(),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: tokens.shape.rLg,
             child: Stack(
               children: [
                 if (widget.watermark != null)
@@ -3058,7 +3058,7 @@ class _GlassTileState extends State<_GlassTile>
       child: GlassCard(
         intensity: GlassIntensity.light,
         padding: EdgeInsets.zero,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         tint: _entryTint(context, accent, 0.1),
         shadows: [
           BoxShadow(
@@ -3076,7 +3076,7 @@ class _GlassTileState extends State<_GlassTile>
               widget.onTap();
             },
             onTapCancel: () => _controller.reverse(),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: tokens.shape.rMd,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 14, 10, 14),
               child: Row(
@@ -3158,7 +3158,7 @@ class _PlaylistGroup extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: tokens.shape.rLg,
         border: Border.all(color: tokens.colors.hairline),
         boxShadow: [
           BoxShadow(
@@ -3326,7 +3326,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
       child: Container(
         decoration: BoxDecoration(
           color: tokens.colors.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: tokens.shape.rMd,
           border: Border.all(color: tokens.colors.hairline),
         ),
         child: row,
@@ -3350,7 +3350,7 @@ class _OriginChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
           color: tokens.colors.surfaceVariant,
-          borderRadius: BorderRadius.circular(9999),
+          borderRadius: tokens.shape.rPill,
         ),
         child: Text(
           label,
@@ -3464,7 +3464,7 @@ class _DownloadToolbar extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.hairline),
       ),
       child: Column(
@@ -3476,7 +3476,7 @@ class _DownloadToolbar extends StatelessWidget {
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: tokens.colors.accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: tokens.shape.rSm,
                 ),
                 child: Icon(
                   Icons.settings_outlined,
@@ -3512,7 +3512,7 @@ class _DownloadToolbar extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: tokens.colors.success.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: tokens.shape.rSm,
                     border: Border.all(
                       color: tokens.colors.success.withValues(alpha: 0.2),
                     ),
@@ -3560,7 +3560,7 @@ class _Stepper extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: tokens.colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: tokens.shape.rSm,
       ),
       child: Row(
         children: [
@@ -3590,7 +3590,7 @@ class _StepperButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: BorderRadius.circular(8),
+    borderRadius: NoraThemeTokens.of(context).shape.rSm,
     child: Padding(
       padding: const EdgeInsets.all(4),
       child: Icon(
@@ -3893,7 +3893,7 @@ class _Notice extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
       color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: NoraThemeTokens.of(context).shape.rSm,
       border: Border.all(
         color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning.withValues(alpha: 0.25),
       ),
@@ -3936,7 +3936,7 @@ class _Surface extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: color ?? tokens.colors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.hairline),
       ),
       child: child,
@@ -3960,13 +3960,13 @@ class _IconBox extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: tokens.shape.rSm,
         child: Container(
           width: 38,
           height: 38,
           decoration: BoxDecoration(
             color: tokens.colors.surface,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: tokens.shape.rSm,
             border: Border.all(color: tokens.colors.hairline),
           ),
           alignment: Alignment.center,
@@ -4081,13 +4081,13 @@ class _DownloadTaskCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.hairline),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: tokens.shape.rMd,
           onTap: onAction,
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -4106,7 +4106,7 @@ class _DownloadTaskCard extends StatelessWidget {
                         statusColor.withValues(alpha: 0.1),
                       ],
                     ),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: tokens.shape.rSm,
                   ),
                   child: Icon(statusIcon, size: 22, color: statusColor),
                 ),
@@ -4150,7 +4150,7 @@ class _DownloadTaskCard extends StatelessWidget {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: tokens.colors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: tokens.shape.rSm,
                     ),
                     child: Icon(actionIcon, size: 18, color: tokens.colors.textPrimary),
                   ),

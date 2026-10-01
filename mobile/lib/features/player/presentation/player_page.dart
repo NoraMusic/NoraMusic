@@ -488,7 +488,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                               state.favorites.contains(
                                 catalogTrack?.key.toString() ?? track.id,
                               )
-                              ? tokens.colors.danger
+                              ? tokens.colors.favorite
                               : tokens.colors.textSecondary,
                           onTap: () => ref
                               .read(playerProvider.notifier)

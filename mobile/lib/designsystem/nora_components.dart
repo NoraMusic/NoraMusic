@@ -305,7 +305,7 @@ class NoraBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: tokens.shape.rPill,
         border: Border.all(color: bd),
       ),
       child: Text(

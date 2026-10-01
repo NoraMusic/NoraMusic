@@ -218,7 +218,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
         decoration: BoxDecoration(
           color: active ? tokens.colors.accent.withValues(alpha: 0.14) : null,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: tokens.shape.rPill,
           border: Border.all(color: active ? Colors.transparent : tokens.colors.hairline),
         ),
         child: Text(
@@ -316,7 +316,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                           style: TextStyle(
                             fontSize: 12,
                             color: liked
-                                ? tokens.colors.danger
+                                ? tokens.colors.favorite
                                 : tokens.colors.textSecondary,
                           ),
                         ),
@@ -491,7 +491,7 @@ class QueuePanel extends ConsumerWidget {
                 ),
                 decoration: BoxDecoration(
                   color: tokens.colors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: tokens.shape.rPill,
                 ),
                 child: Text(
                   '清空',
@@ -538,7 +538,7 @@ class QueuePanel extends ConsumerWidget {
               height: 48,
               decoration: BoxDecoration(
                 color: tokens.colors.surface,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: tokens.shape.rPill,
                 border: Border.all(color: tokens.colors.hairline),
                 boxShadow:
                     Theme.of(context).brightness == Brightness.dark

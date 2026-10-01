@@ -301,7 +301,7 @@ class _CategoryPillState extends State<_CategoryPill>
             color: widget.selected
                 ? null
                 : tokens.colors.surfaceVariant.withValues(alpha: isDark ? 0.6 : 0.5),
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: tokens.shape.rPill,
             boxShadow: widget.selected
                 ? [
                     BoxShadow(

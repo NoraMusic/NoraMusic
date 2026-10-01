@@ -36,6 +36,7 @@ class NoraColorTokens {
     required this.rankFirst,
     required this.rankSecond,
     required this.rankThird,
+    this.favorite = defaultFavorite,
   });
 
   /// 页面底色。整个应用只有这一层背景,不使用整页渐变。
@@ -100,6 +101,11 @@ class NoraColorTokens {
   final Color rankSecond;
   final Color rankThird;
 
+  /// 收藏 / 喜欢态(红心)。未覆写时用 [defaultFavorite]。
+  final Color favorite;
+
+  static const Color defaultFavorite = Color(0xFFFF4081);
+
   /// 成员色板。房间成员按索引取色,取代原先写死在 application 层的
   /// `memberPalette`。第三方主题可覆写,未覆写时用这组中性色。
   static const List<Color> memberPalette = [
@@ -147,6 +153,7 @@ class NoraColorTokens {
     Color? rankFirst,
     Color? rankSecond,
     Color? rankThird,
+    Color? favorite,
   }) => NoraColorTokens(
     canvas: canvas ?? this.canvas,
     canvasElevated: canvasElevated ?? this.canvasElevated,
@@ -174,6 +181,7 @@ class NoraColorTokens {
     rankFirst: rankFirst ?? this.rankFirst,
     rankSecond: rankSecond ?? this.rankSecond,
     rankThird: rankThird ?? this.rankThird,
+    favorite: favorite ?? this.favorite,
   );
 
   static NoraColorTokens lerp(NoraColorTokens a, NoraColorTokens b, double t) =>
@@ -204,6 +212,7 @@ class NoraColorTokens {
         rankFirst: Color.lerp(a.rankFirst, b.rankFirst, t)!,
         rankSecond: Color.lerp(a.rankSecond, b.rankSecond, t)!,
         rankThird: Color.lerp(a.rankThird, b.rankThird, t)!,
+        favorite: Color.lerp(a.favorite, b.favorite, t)!,
       );
 
   Map<String, dynamic> toJson() => {
@@ -233,6 +242,7 @@ class NoraColorTokens {
     'rankFirst': _hex(rankFirst),
     'rankSecond': _hex(rankSecond),
     'rankThird': _hex(rankThird),
+    'favorite': _hex(favorite),
   };
 
   /// 从主题包 JSON 构造。缺失字段回退到 [fallback](通常是内置主题),
@@ -267,6 +277,7 @@ class NoraColorTokens {
     rankFirst: _color(json['rankFirst']) ?? fallback.rankFirst,
     rankSecond: _color(json['rankSecond']) ?? fallback.rankSecond,
     rankThird: _color(json['rankThird']) ?? fallback.rankThird,
+    favorite: _color(json['favorite']) ?? fallback.favorite,
   );
 
   @override
@@ -296,7 +307,8 @@ class NoraColorTokens {
       other.currentPlaying == currentPlaying &&
       other.rankFirst == rankFirst &&
       other.rankSecond == rankSecond &&
-      other.rankThird == rankThird;
+      other.rankThird == rankThird &&
+      other.favorite == favorite;
 
   @override
   int get hashCode => Object.hashAll([
@@ -325,6 +337,7 @@ class NoraColorTokens {
     rankFirst,
     rankSecond,
     rankThird,
+    favorite,
   ]);
 
   /// 序列化为 `#AARRGGBB`。

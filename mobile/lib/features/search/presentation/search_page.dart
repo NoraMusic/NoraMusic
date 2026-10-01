@@ -104,7 +104,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         ),
                         decoration: BoxDecoration(
                           color: tokens.colors.surface,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: tokens.shape.rPill,
                           border: Border.all(color: tokens.colors.hairline),
                         ),
                         child: Row(

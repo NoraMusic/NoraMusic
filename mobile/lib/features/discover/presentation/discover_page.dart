@@ -72,10 +72,10 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
               scrollCacheExtent: const ScrollCacheExtent.pixels(0),
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    8,
-                    20,
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.space.xl,
+                    tokens.space.sm,
+                    tokens.space.xl,
                     0,
                   ),
                   sliver: SliverList.list(
@@ -125,7 +125,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: tokens.space.lg),
                       PlaylistCategories(
                         key: ValueKey(feedSource),
                         source: feedSource,
@@ -143,7 +143,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           });
                         },
                       ),
-                      const SizedBox(height: 20),
+                      SizedBox(height: tokens.space.xl),
                       SectionTitle(
                         '推荐歌单',
                         trailing: TextButton(
@@ -163,13 +163,13 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      SizedBox(height: tokens.space.md),
                       CatalogFeedBody(
                         query: query,
                         playlistLimit: _expanded ? null : 2,
                         showPagination: _expanded,
                       ),
-                      const SizedBox(height: 24),
+                      SizedBox(height: tokens.space.xxl),
                       SectionTitle(
                         '排行榜',
                         trailing: TextButton(
@@ -190,13 +190,13 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      SizedBox(height: tokens.space.md),
                     ],
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space.xl,
                   ),
                   sliver: CatalogChartsSliver(
                     query: chartQuery,

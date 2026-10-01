@@ -102,7 +102,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
     return GlassCard(
       margin: const EdgeInsets.fromLTRB(18, 8, 18, 0),
       padding: const EdgeInsets.all(18),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: tokens.shape.rLg,
       child: Column(
         children: [
           // 封面 + 歌曲信息 + 收藏
@@ -296,7 +296,7 @@ class _FavoriteButton extends StatelessWidget {
           child: Icon(
             isFavorite ? Icons.favorite : Icons.favorite_border,
             size: 18,
-            color: isFavorite ? const Color(0xFFFF4081) : tokens.colors.textSecondary,
+            color: isFavorite ? tokens.colors.favorite : tokens.colors.textSecondary,
           ),
         ),
       ),

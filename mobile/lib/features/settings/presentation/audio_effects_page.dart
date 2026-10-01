@@ -359,7 +359,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                 ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                 : null,
             color: active ? null : tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: tokens.shape.rPill,
             boxShadow: active
                 ? [
                     BoxShadow(

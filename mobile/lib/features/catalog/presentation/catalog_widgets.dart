@@ -837,7 +837,7 @@ class _PlaylistHero extends ConsumerWidget {
                       : faved
                       ? Icons.favorite
                       : Icons.favorite_border,
-                  color: faved ? tokens.colors.danger : tokens.colors.textPrimary,
+                  color: faved ? tokens.colors.favorite : tokens.colors.textPrimary,
                   tooltip: saving
                       ? '正在保存'
                       : busy
@@ -1115,7 +1115,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                 title: Text('分享', style: TextStyle(color: tokens.colors.textPrimary)),
                 onTap: () => Navigator.pop(context),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: tokens.space.sm),
             ],
           );
         },
@@ -1282,7 +1282,7 @@ class CatalogTrackRow extends ConsumerWidget {
       rank: rank,
       coverSize: 52,
       coverRadius: 12,
-      verticalPadding: 12,
+      verticalPadding: NoraThemeTokens.of(context).space.md,
       cover: cover,
       selectMode: selectMode,
       selected: selected,

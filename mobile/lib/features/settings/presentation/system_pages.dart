@@ -976,7 +976,7 @@ class _CompareCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: tokens.shape.rLg,
         border: Border.all(
           color: active ? tokens.colors.accent : tokens.colors.hairline,
           width: 1.5,

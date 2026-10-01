@@ -672,7 +672,7 @@ class _Chip extends StatelessWidget {
                 ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                 : null,
             color: active ? null : tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: tokens.shape.rPill,
             boxShadow: active
                 ? [
                     BoxShadow(
@@ -727,12 +727,12 @@ class MiniPillButton extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: tokens.shape.rPill,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: tokens.shape.rPill,
             border: Border.all(color: tokens.colors.hairline),
           ),
           child: Text(
@@ -979,7 +979,7 @@ class ProgressLine extends StatelessWidget {
     if (v == null) {
       return LinearProgressIndicator(
         minHeight: 4,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: tokens.shape.rPill,
         color: tokens.colors.accent,
         backgroundColor: tokens.colors.surfaceVariant,
       );
@@ -988,7 +988,7 @@ class ProgressLine extends StatelessWidget {
       label: '进度',
       value: '${(v.clamp(0.0, 1.0) * 100).round()}%',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: tokens.shape.rPill,
         child: Container(
           height: 4,
           color: tokens.colors.surfaceVariant,

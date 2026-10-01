@@ -78,7 +78,7 @@ class SourceChip extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(5, 4, 9, 4),
         decoration: BoxDecoration(
           color: tokens.colors.surfaceVariant,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: tokens.shape.rPill,
           border: Border.all(color: tokens.colors.hairline),
         ),
         child: Row(

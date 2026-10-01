@@ -42,15 +42,15 @@ class RoomAppearance extends StatelessWidget {
             vertical: 14,
           ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: tokens.shape.rMd,
             borderSide: BorderSide(color: tokens.colors.hairline),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: tokens.shape.rMd,
             borderSide: BorderSide(color: tokens.colors.hairline),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: tokens.shape.rMd,
             borderSide: BorderSide(color: tokens.colors.accent),
           ),
         ),
@@ -90,7 +90,7 @@ class RoomArtwork extends StatelessWidget {
     return SizedBox.square(
       dimension: size,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         child: url == null
             ? fallback
             : Image.network(
@@ -159,13 +159,13 @@ class RoomTypeSelector extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           key: ValueKey(value ? 'room-type-duo' : 'room-type-multi'),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: tokens.shape.rMd,
           onTap: onChanged == null ? null : () => onChanged!(value),
           child: Ink(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: selected ? tokens.colors.accent.withValues(alpha: .08) : tokens.colors.surface,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: tokens.shape.rMd,
               border: Border.all(
                 color: selected ? tokens.colors.accent : tokens.colors.hairline,
                 width: 1.5,
@@ -285,7 +285,7 @@ class RoomNowPlaying extends StatelessWidget {
       decoration: BoxDecoration(
         color: Color.alphaBlend(tokens.colors.surface, tokens.colors.surface),
         border: Border.all(color: tokens.colors.hairline),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: tokens.shape.rLg,
       ),
       child: Column(
         children: [
@@ -323,7 +323,7 @@ class RoomNowPlaying extends StatelessWidget {
                   onPressed: onToggleFavorite,
                   icon: Icon(
                     isFavorite ? Icons.favorite : Icons.favorite_border,
-                    color: isFavorite ? const Color(0xFFFF4081) : tokens.colors.textSecondary,
+                    color: isFavorite ? tokens.colors.favorite : tokens.colors.textSecondary,
                   ),
                 ),
             ],
@@ -554,7 +554,7 @@ class RoomChatBubble extends StatelessWidget {
                   color: message.fromMe
                       ? tokens.colors.accent
                       : tokens.colors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: tokens.shape.rMd,
                 ),
                 child: Text(
                   message.text,

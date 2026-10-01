@@ -63,7 +63,7 @@ class PermissionRow extends StatelessWidget {
 
     return InkWell(
       onTap: onChanged != null ? () => onChanged!(!value) : null,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: tokens.shape.rSm,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -74,7 +74,7 @@ class PermissionRow extends StatelessWidget {
               height: 40,
               decoration: BoxDecoration(
                 color: tokens.colors.accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: tokens.shape.rSm,
               ),
               child: Icon(
                 icon,
@@ -140,7 +140,7 @@ class PermissionCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.hairline),
       ),
       child: Column(
@@ -183,7 +183,7 @@ class InvitationCodeCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: tokens.shape.rLg,
         border: Border.all(
           color: tokens.colors.accent.withValues(alpha: 0.3),
           width: 1.5,
@@ -329,7 +329,7 @@ class DangerActionCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: tokens.colors.danger.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.3)),
       ),
       child: Column(
@@ -395,7 +395,7 @@ class QueueTrackCard extends StatelessWidget {
       decoration: isPlaying
           ? BoxDecoration(
               color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: tokens.shape.rMd,
             )
           : null,
       child: ListTile(
@@ -403,7 +403,7 @@ class QueueTrackCard extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: tokens.shape.rSm,
               child: Image.network(
                 track.coverUrl ?? '',
                 width: 44,
@@ -422,7 +422,7 @@ class QueueTrackCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: tokens.shape.rSm,
                   color: Colors.black.withValues(alpha: 0.5),
                 ),
                 child: const Icon(
@@ -522,14 +522,14 @@ class ApprovalRequestCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.hairline),
       ),
       child: Row(
         children: [
           // 封面
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: tokens.shape.rSm,
             child: Image.network(
               track.coverUrl ?? '',
               width: 44,
