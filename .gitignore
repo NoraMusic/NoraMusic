@@ -37,3 +37,20 @@ google-services.json
 .DS_Store
 /android/
 reference-project/
+
+# NoraMusic Backend
+backend/data/*.db
+backend/data/*.db-*
+backend/logs/
+backend/.env
+
+# Theme packages and static resources are deployment artifacts; never commit them.
+*.noratheme
+mobile/assets/themes/
+docs/theme-packages/
+mobile/temp_themes/
+
+# Admin uploads
+backend/uploads/
+backend/themes/
+backend/backups/

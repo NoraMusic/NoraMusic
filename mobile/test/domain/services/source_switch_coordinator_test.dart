@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/data/together/room_protocol.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -50,6 +51,8 @@ void main() {
   test(
     'missing original metadata falls back without replacing its identity',
     () async {
+      fixture.catalog.onSearch = (source, _) async =>
+          source.value == 'tx' ? [] : [matchingTrack(source.value)];
       fixture.catalog.onDetails = (_, _) async => throw const CatalogException(
         AppError(
           code: ErrorCodes.trackNotFound,
@@ -65,6 +68,62 @@ void main() {
       expect(result.resourceTrack.key.sourceCode.value, 'kw');
     },
   );
+
+  for (final platform in SourceSwitchCoordinator.platformOrder) {
+    test(
+      '$platform room snapshot resolves the same song as discovery',
+      () async {
+        final discoveryTrack = matchingTrack(platform);
+        final discovery = await resolve(fixture.session(discoveryTrack));
+        fixture.resolver.cache.invalidate(discoveryTrack.key);
+        final roomTrack = RoomTrack.fromJson(
+          RoomTrack.fromTrack(discoveryTrack).toJson(),
+        ).toTrack();
+        expect(roomTrack.providerPayload, isNull);
+
+        final room = await resolve(
+          fixture.coordinator.session(
+            roomTrack,
+            allowSwitch: true,
+            forceOriginal: true,
+            cancellation: fixture.session(roomTrack).cancellation,
+          ),
+        );
+        expect(room.originalTrack, same(roomTrack));
+        expect(room.resourceTrack.key, discovery.resourceTrack.key);
+        expect(
+          room.resourceTrack.providerPayload!.musicInfo,
+          discoveryTrack.providerPayload!.musicInfo,
+        );
+        expect(room.resolvedUrl.url, discovery.resolvedUrl.url);
+        expect(fixture.runtime.calls, [platform, platform]);
+        expect(fixture.catalog.searches, [platform]);
+        expect(fixture.catalog.details, isEmpty);
+      },
+    );
+  }
+
+  test('room never substitutes a same-title song or another source', () async {
+    fixture.catalog.onSearch = (source, _) async => [
+      matchingTrack(source.value, id: 'other'),
+      matchingTrack('kw'),
+    ];
+    final snapshot = RoomTrack.fromTrack(matchingTrack('kg')).toTrack();
+    await expectLater(
+      resolve(
+        fixture.coordinator.session(
+          snapshot,
+          allowSwitch: true,
+          forceOriginal: true,
+          cancellation: fixture.session(snapshot).cancellation,
+        ),
+      ),
+      throwsA(isA<CatalogException>()),
+    );
+    expect(fixture.catalog.searches, ['kg']);
+    expect(fixture.catalog.details, isEmpty);
+    expect(fixture.runtime.calls, isEmpty);
+  });
 
   for (final code in [
     ErrorCodes.sourceTimeout,

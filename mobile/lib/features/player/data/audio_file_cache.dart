@@ -18,6 +18,8 @@ import 'package:path/path.dart' as p;
 
 typedef AudioFileValidator = Future<void> Function(File, Duration?);
 
+String _sourceFromSongKey(String key) => key.split(':').first;
+
 /// A private cache namespace. Sidecars are the atomic commit record; .part
 /// files and files without evidence are never returned as offline assets.
 class AudioFileCache {
@@ -28,6 +30,15 @@ class AudioFileCache {
   final _leases = <String, int>{};
   final _writers = <CachingAudioSource>{};
   final _deleteOnRelease = <String, File>{};
+  // Cache entries are integrity checked once per filesystem fingerprint.
+  // Recent playback can then reuse the verified file without hashing the
+  // entire audio payload on every tap.
+  final _verified = <String, (int, int, int)>{};
+  // The record index avoids scanning the whole private cache directory on
+  // every tap. Records are still read and validated before a lease is issued;
+  // the index only narrows the candidate files.
+  final _recordIndex = <String, Set<String>>{};
+  bool _recordIndexReady = false;
   final changes = StreamController<void>.broadcast();
   Future<void> _queue = Future.value();
   String? lastError;
@@ -81,21 +92,54 @@ class AudioFileCache {
     }
   }
 
+  Future<void> _ensureRecordIndex() async {
+    if (_recordIndexReady) return;
+    _recordIndex.clear();
+    for (final (record, data) in await _entries()) {
+      final song = data['song'];
+      if (song is String) {
+        (_recordIndex[song] ??= <String>{}).add(record.path);
+      }
+    }
+    _recordIndexReady = true;
+  }
+
+  void _resetRecordIndex() {
+    _recordIndexReady = false;
+    _recordIndex.clear();
+  }
+
+  void _indexRecord(File record, Map<String, dynamic> data) {
+    final song = data['song'];
+    if (song is String) {
+      (_recordIndex[song] ??= <String>{}).add(record.path);
+    }
+  }
+
   Future<AudioCacheLease?> acquire(
     Track track,
     AudioQuality? preferred,
   ) => _serial(() async {
+    await _ensureRecordIndex();
     final ceiling = preferred == null
         ? 4
         : TrackResolver.qualityRank(TrackResolver.qualityStrings[preferred]!);
-    final entries = (await _entries())
-        .where(
-          (e) =>
-              e.$2['song'] == track.key.toString() &&
-              TrackResolver.qualityRank(e.$2['quality'] as String) > 0 &&
-              TrackResolver.qualityRank(e.$2['quality'] as String) <= ceiling,
-        )
-        .toList();
+    final entries = <(File, Map<String, dynamic>)>[];
+    for (final path
+        in (_recordIndex[track.key.toString()] ?? const <String>{}).toList()) {
+      final record = File(path);
+      final data = await _readRecord(record);
+      if (data == null) {
+        _recordIndex[track.key.toString()]?.remove(path);
+        continue;
+      }
+      final quality = data['quality'];
+      if (quality is String &&
+          TrackResolver.qualityRank(quality) > 0 &&
+          TrackResolver.qualityRank(quality) <= ceiling) {
+        entries.add((record, data));
+      }
+    }
     entries.sort((a, b) {
       final rank = TrackResolver.qualityRank(b.$2['quality'] as String)
           .compareTo(TrackResolver.qualityRank(a.$2['quality'] as String));
@@ -107,11 +151,12 @@ class AudioFileCache {
       final file = File('${record.parent.path}/${data['file']}');
       if (_deleteOnRelease.containsKey(file.path)) continue;
       try {
-        if (await file.length() != data['length'] ||
-            await audioFileChecksum(file.path)
-                    .timeout(const Duration(seconds: 15)) !=
-                data['checksum']) {
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file ||
+            stat.size != data['length']) {
+          _verified.remove(file.path);
           await record.delete();
+          _recordIndex[track.key.toString()]?.remove(record.path);
           if (_leases.containsKey(file.path)) {
             _deleteOnRelease[file.path] = record;
           } else if (await file.exists()) {
@@ -119,6 +164,26 @@ class AudioFileCache {
           }
           continue;
         }
+        final fingerprint = (
+          stat.size,
+          stat.modified.microsecondsSinceEpoch,
+          stat.changed.microsecondsSinceEpoch,
+        );
+        if (_verified[file.path] != fingerprint &&
+            await audioFileChecksum(file.path)
+                    .timeout(const Duration(seconds: 15)) !=
+                data['checksum']) {
+          _verified.remove(file.path);
+          await record.delete();
+          _recordIndex[track.key.toString()]?.remove(record.path);
+          if (_leases.containsKey(file.path)) {
+            _deleteOnRelease[file.path] = record;
+          } else if (await file.exists()) {
+            await file.delete();
+          }
+          continue;
+        }
+        _verified[file.path] = fingerprint;
         data['accessed'] = DateTime.now().millisecondsSinceEpoch;
         data['uses'] = (data['uses'] as int) + 1;
         await _writeRecord(record, data);
@@ -145,7 +210,8 @@ class AudioFileCache {
         (await _entries())
             .where(
               (entry) =>
-                  entry.$2['song'] == track.key.toString() &&
+                  (entry.$2['song'] == track.key.toString() ||
+                      entry.$2['originalSong'] == track.key.toString()) &&
                   TrackResolver.qualityRank(entry.$2['quality'] as String) >
                       0 &&
                   TrackResolver.qualityRank(entry.$2['quality'] as String) <=
@@ -214,6 +280,7 @@ class AudioFileCache {
         return CachedDownloadTransfer(
           temporary,
           data['quality'] as String,
+          _sourceFromSongKey(data['song'] as String),
           () => _serial(() async {
             if (await record.exists()) await record.delete();
             if (_leases.containsKey(file.path)) {
@@ -240,13 +307,27 @@ class AudioFileCache {
     final data = await _readRecord(File(p.setExtension(file.path, '.json')));
     if (data == null ||
         data['file'] != p.basename(file.path) ||
-        _deleteOnRelease.containsKey(file.path) ||
-        await file.length() != data['length'] ||
+        _deleteOnRelease.containsKey(file.path)) {
+      throw const FileSystemException('本地缓存已失效或未通过完整校验');
+    }
+    final stat = await file.stat();
+    if (stat.type != FileSystemEntityType.file || stat.size != data['length']) {
+      _verified.remove(file.path);
+      throw const FileSystemException('本地缓存已失效或未通过完整校验');
+    }
+    final fingerprint = (
+      stat.size,
+      stat.modified.microsecondsSinceEpoch,
+      stat.changed.microsecondsSinceEpoch,
+    );
+    if (_verified[file.path] != fingerprint &&
         await audioFileChecksum(file.path)
                 .timeout(const Duration(seconds: 15)) !=
             data['checksum']) {
+      _verified.remove(file.path);
       throw const FileSystemException('本地缓存已失效或未通过完整校验');
     }
+    _verified[file.path] = fingerprint;
     _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
     return AudioCacheLease(file, () => release(file.path));
   });
@@ -275,8 +356,17 @@ class AudioFileCache {
     }
   }
 
-  CachingAudioSource source(Track track, ResolvedTrackUrl resolved) {
-    final source = CachingAudioSource(this, track, resolved);
+  CachingAudioSource source(
+    Track track,
+    ResolvedTrackUrl resolved, {
+    Track? originalTrack,
+  }) {
+    final source = CachingAudioSource(
+      this,
+      track,
+      resolved,
+      originalTrack: originalTrack,
+    );
     _writers.add(source);
     return source;
   }
@@ -305,6 +395,8 @@ class AudioFileCache {
     await _writeRecord(File('${file.parent.path}/$id.json'), {
       'validator': 1,
       'song': source.track.key.toString(),
+      if (source.originalTrack case final original?)
+        'originalSong': original.key.toString(),
       'quality': source.resolved.quality,
       'version': version,
       'file': '$id.$extension',
@@ -321,6 +413,14 @@ class AudioFileCache {
       'accessed': DateTime.now().millisecondsSinceEpoch,
       'uses': 1,
     });
+    final record = File('${file.parent.path}/$id.json');
+    _indexRecord(record, await _readRecord(record) ?? const {});
+    final stat = await target.stat();
+    _verified[target.path] = (
+      stat.size,
+      stat.modified.microsecondsSinceEpoch,
+      stat.changed.microsecondsSinceEpoch,
+    );
     source.publishedPath = target.path;
     _leases.update(target.path, (n) => n + 1, ifAbsent: () => 1);
     lastError = null;
@@ -382,6 +482,7 @@ class AudioFileCache {
       await record.delete();
       if (await file.exists()) await file.delete();
     }
+    _resetRecordIndex();
     changes.add(null);
   });
 
@@ -410,9 +511,10 @@ class AudioFileCache {
 }
 
 class CachedDownloadTransfer {
-  CachedDownloadTransfer(this.file, this.quality, this._commit);
+  CachedDownloadTransfer(this.file, this.quality, this.source, this._commit);
   final File file;
   final String quality;
+  final String source;
   final Future<void> Function() _commit;
 
   Future<void> commit() => _commit();
@@ -444,10 +546,16 @@ Future<void> validateAndroidAudio(File file, Duration? expected) async {
 /// One sequential HTTP transfer feeds both the player and an on-disk spool.
 /// Player byte ranges read the spool, so seeks never mix resource versions.
 class CachingAudioSource extends StreamAudioSource {
-  CachingAudioSource(this.cache, this.track, this.resolved);
+  CachingAudioSource(
+    this.cache,
+    this.track,
+    this.resolved, {
+    this.originalTrack,
+  });
   final AudioFileCache cache;
   final Track track;
   final ResolvedTrackUrl resolved;
+  final Track? originalTrack;
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),

@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 玻璃态底部栏容器
 ///
@@ -9,6 +9,7 @@ import 'package:noramusic/designsystem/nora_theme.dart';
 /// - 顶部细线高光
 /// - 柔和上阴影
 /// - 自动适配安全区域
+/// - 所有视觉参数从 NoraGlassTokens 读取
 class GlassBottomBar extends StatelessWidget {
   const GlassBottomBar({
     super.key,
@@ -27,59 +28,73 @@ class GlassBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final glass = tokens.glass;
+    final isDark = tokens.brightness == Brightness.dark;
 
-    // 背景色和透明度
+    // 背景色和透明度从 token
     final backgroundColor = isDark
-        ? const Color(0xFF12161D).withValues(alpha: 0.75)
-        : Colors.white.withValues(alpha: 0.85);
+        ? tokens.colors.surfaceSunken.withValues(alpha: glass.mediumOpacityDark)
+        : Colors.white.withValues(alpha: glass.mediumOpacityLight);
 
-    // 边框高光
+    // 边框高光从 token
     final topBorderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.white.withValues(alpha: 0.5);
+        ? Colors.white.withValues(alpha: glass.borderOpacityDark)
+        : Colors.white.withValues(alpha: glass.borderOpacityLight);
 
-    // 默认边距
-    final effectiveMargin = margin ?? const EdgeInsets.fromLTRB(12, 0, 12, 8);
+    // 默认边距从 space token
+    final effectiveMargin = margin ?? EdgeInsets.fromLTRB(
+      tokens.space.md,
+      0,
+      tokens.space.md,
+      tokens.space.sm,
+    );
 
-    // 默认内边距
-    final effectivePadding = padding ?? const EdgeInsets.symmetric(
-      horizontal: 12,
-      vertical: 10,
+    // 默认内边距从 space token
+    final effectivePadding = padding ?? EdgeInsets.symmetric(
+      horizontal: tokens.space.md,
+      vertical: tokens.space.sm + 2,
     );
 
     return Container(
       height: height,
       margin: effectiveMargin,
       decoration: BoxDecoration(
-        borderRadius: NoraRadii.large,
+        borderRadius: BorderRadius.circular(tokens.shape.lg),
         boxShadow: [
-          // 向上的柔和阴影
+          // 向上的柔和阴影，参数从 token
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
-            blurRadius: 24,
-            offset: const Offset(0, -4),
+            color: Colors.black.withValues(
+              alpha: isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight,
+            ),
+            blurRadius: glass.shadowBlur,
+            offset: Offset(0, -glass.shadowOffset.dy * 0.5),
           ),
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, -2),
+            color: Colors.black.withValues(
+              alpha: isDark ? glass.shadowOpacityDark * 0.5 : glass.shadowOpacityLight * 0.5,
+            ),
+            blurRadius: glass.shadowBlur * 0.5,
+            offset: Offset(0, -glass.shadowOffset.dy * 0.25),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: NoraRadii.large,
+        borderRadius: BorderRadius.circular(tokens.shape.lg),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ImageFilter.blur(
+            sigmaX: glass.mediumBlur,
+            sigmaY: glass.mediumBlur,
+          ),
           child: Container(
             decoration: BoxDecoration(
               color: backgroundColor,
-              borderRadius: NoraRadii.large,
+              borderRadius: BorderRadius.circular(tokens.shape.lg),
               border: showTopBorder
                   ? Border(
                       top: BorderSide(
                         color: topBorderColor,
-                        width: 0.5,
+                        width: glass.borderWidth,
                       ),
                     )
                   : null,
@@ -176,18 +191,20 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
 
-    final activeColor = isDark ? NoraColors.accentDark : NoraColors.accentLight;
-    final inactiveColor = isDark
-        ? NoraColors.textSecondaryDark
-        : NoraColors.textSecondaryLight;
+    final activeColor = tokens.colors.accent;
+    final inactiveColor = tokens.colors.textSecondary;
 
     return GestureDetector(
       onTap: widget.onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space.sm,
+          vertical: tokens.space.xs,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -239,12 +256,11 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: tokens.space.xs),
             // 标签文字
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 200),
-              style: TextStyle(
-                fontSize: 11,
+              style: tokens.typo.label.copyWith(
                 fontWeight: widget.active ? FontWeight.w600 : FontWeight.w500,
                 color: widget.active ? activeColor : inactiveColor,
               ),

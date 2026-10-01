@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
@@ -84,66 +85,68 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
         catalog.trackDetails(track.key, scope: scope),
     loadLyrics: (track, scope) => catalog.lyrics(track, scope: scope),
     loadCover: (track, scope) async {
-      final resource = await catalog.cover(track, scope: scope);
-      // The inline track URL is commonly a list thumbnail. Downloads must
-      // only embed the platform's dedicated cover resource.
-      final uri = resource?.uri;
-      if (uri == null) return null;
-      final identity = CacheIdentity(
-        platform: track.key.sourceCode.value,
-        // Bump this when the minimum embedded cover quality changes so an
-        // older thumbnail is never reused from the image cache.
-        adapterVersion: '2',
-        resourceType: 'coverImage',
-        parameters: {'url': uri.toString()},
-        varyFingerprint: CatalogNetworkImage.userAgent,
-      );
-      final snapshot = await cache.get(
-        identity,
-        scope: scope,
-        validate: (body) {
-          if (base64Decode(body).isEmpty) {
-            throw const FormatException('Empty cover');
-          }
-        },
-        load: (conditional, shared) async {
-          final client = CatalogHttpClient(
-            scheduler: scheduler,
-            allowedHosts: {uri.host},
+      CoverResource? resource;
+      try {
+        resource = await catalog.cover(track, scope: scope);
+      } catch (_) {
+        // Most sources do not expose a dedicated cover operation. Their
+        // inline URL is still usable after upgrading its thumbnail variant.
+        if (scope.isCancelled) rethrow;
+      }
+      for (final uri in downloadCoverUris(track, resource?.uri)) {
+        try {
+          final identity = CacheIdentity(
+            platform: track.key.sourceCode.value,
+            // Bump this when the minimum embedded cover quality changes so an
+            // older thumbnail is never reused from the image cache.
+            adapterVersion: '3',
+            resourceType: 'coverImage',
+            parameters: {'url': uri.toString()},
+            varyFingerprint: CatalogNetworkImage.userAgent,
           );
-          try {
-            return await client.get(
-              uri,
-              platform: track.key.sourceCode.value,
-              scope: shared,
-              attempts: HttpAttemptBudget(),
-              headers: {
-                'user-agent': CatalogNetworkImage.userAgent,
-                ...conditional,
-              },
-              priority: RequestPriority.metadata,
-              decodeBody: base64Encode,
-            );
-          } finally {
-            client.close();
+          final snapshot = await cache.get(
+            identity,
+            scope: scope,
+            validate: (body) {
+              if (base64Decode(body).isEmpty) {
+                throw const FormatException('Empty cover');
+              }
+            },
+            load: (conditional, shared) async {
+              final client = CatalogHttpClient(
+                scheduler: scheduler,
+                allowedHosts: {uri.host},
+              );
+              try {
+                return await client.get(
+                  uri,
+                  platform: track.key.sourceCode.value,
+                  scope: shared,
+                  attempts: HttpAttemptBudget(),
+                  headers: {
+                    'user-agent': CatalogNetworkImage.userAgent,
+                    ...conditional,
+                  },
+                  priority: RequestPriority.metadata,
+                  decodeBody: base64Encode,
+                );
+              } finally {
+                client.close();
+              }
+            },
+          );
+          final entry = snapshot.entry;
+          if (entry == null) continue;
+          final bytes = Uint8List.fromList(base64Decode(entry.body));
+          if (isDownloadCoverBytes(bytes) &&
+              hasCoverMinimumDimension(bytes, minimum: 800)) {
+            return bytes;
           }
-        },
-      );
-      if (snapshot.entry == null) return null;
-      final bytes = Uint8List.fromList(base64Decode(snapshot.entry!.body));
-      final jpeg =
-          bytes.length > 3 &&
-          bytes[0] == 0xff &&
-          bytes[1] == 0xd8 &&
-          bytes[2] == 0xff;
-      final png =
-          bytes.length > 8 &&
-          bytes[0] == 0x89 &&
-          bytes[1] == 0x50 &&
-          bytes[2] == 0x4e &&
-          bytes[3] == 0x47;
-      if (bytes.length > 5 * 1024 * 1024 || (!jpeg && !png)) return null;
-      return hasCoverMinimumDimension(bytes, minimum: 800) ? bytes : null;
+        } catch (_) {
+          if (scope.isCancelled) rethrow;
+        }
+      }
+      return null;
     },
     writer: const AndroidDownloadTagWriter(),
   );
@@ -354,6 +357,64 @@ bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
   return dimensions != null &&
       dimensions.$1 >= minimum &&
       dimensions.$2 >= minimum;
+}
+
+/// Returns the preferred cover URLs for embedding into a downloaded file.
+///
+/// Search and playlist APIs commonly return a small thumbnail while a catalog
+/// cover operation may return a dedicated image. Keep both paths, but upgrade
+/// known thumbnail URL formats before downloading the inline fallback.
+List<Uri> downloadCoverUris(Track track, Uri? resourceUri) {
+  final result = <Uri>[];
+  void add(Uri? value) {
+    if (value != null && !result.contains(value)) result.add(value);
+  }
+
+  add(resourceUri);
+  add(upgradeDownloadCoverUri(track.coverUrl));
+  add(track.coverUrl);
+  return List.unmodifiable(result);
+}
+
+Uri? upgradeDownloadCoverUri(Uri? uri) {
+  if (uri == null) return null;
+  final host = uri.host.toLowerCase();
+  if (host == 'y.gtimg.cn' || host.endsWith('.gtimg.cn')) {
+    final path = uri.path.replaceFirst(
+      RegExp(r'T002R\d+x\d+M000', caseSensitive: false),
+      'T002R800x800M000',
+    );
+    return uri.replace(path: path);
+  }
+  if (host == 'music.126.net' || host.endsWith('.music.126.net')) {
+    return uri.replace(
+      scheme: 'https',
+      queryParameters: {...uri.queryParameters, 'param': '1000y1000'},
+    );
+  }
+  if (host == 'imge.kugou.com') {
+    final path = uri.path.replaceFirst(
+      RegExp(r'/(?:100|200|300|400|500|800)(?=/)'),
+      '/800',
+    );
+    return uri.replace(path: path);
+  }
+  return uri;
+}
+
+bool isDownloadCoverBytes(Uint8List bytes) {
+  final jpeg =
+      bytes.length > 3 &&
+      bytes[0] == 0xff &&
+      bytes[1] == 0xd8 &&
+      bytes[2] == 0xff;
+  final png =
+      bytes.length > 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4e &&
+      bytes[3] == 0x47;
+  return bytes.length <= 5 * 1024 * 1024 && (jpeg || png);
 }
 
 (int, int)? _coverDimensions(Uint8List bytes) {

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
@@ -145,7 +145,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
       ref.watch(catalogFeedProvider(selected));
       _scheduleLoadMore();
     }
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -168,8 +168,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
                     }
                   },
                   child: selected == null
-                      ? _buildLocalPlaylistView(ext)
-                      : _buildCatalogPlaylistView(selected, ext),
+                      ? _buildLocalPlaylistView(tokens)
+                      : _buildCatalogPlaylistView(selected, tokens),
                 ),
               ),
             ],
@@ -192,7 +192,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     );
   }
 
-  Widget _buildLocalPlaylistView(NoraThemeExtension ext) {
+  Widget _buildLocalPlaylistView(NoraThemeTokens tokens) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(40),
@@ -204,7 +204,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
               height: 80,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
+                  colors: [tokens.colors.accent, tokens.colors.accent],
                 ),
                 shape: BoxShape.circle,
               ),
@@ -220,7 +220,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -229,7 +229,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
           ],
@@ -240,7 +240,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
 
   Widget _buildCatalogPlaylistView(
     CatalogFeedQuery query,
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
   ) {
     final tracks = ref.watch(catalogFeedProvider(query)).tracks;
     return ListView(
@@ -269,7 +269,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     );
   }
 
-  Widget _buildPlaylistInfo(CatalogFeedQuery query, NoraThemeExtension ext) {
+  Widget _buildPlaylistInfo(CatalogFeedQuery query, NoraThemeTokens tokens) {
     return GlassCard(
       intensity: GlassIntensity.medium,
       child: Padding(
@@ -284,12 +284,12 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [ext.accent, ext.accentSecondary],
+                  colors: [tokens.colors.accent, tokens.colors.accent],
                 ),
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.3),
+                    color: tokens.colors.accent.withValues(alpha: 0.3),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),
@@ -314,7 +314,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
@@ -323,7 +323,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
-                color: ext.surfaceVariant.withValues(alpha: 0.5),
+                color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -331,7 +331,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: ext.textSecondary,
+                  color: tokens.colors.textSecondary,
                 ),
               ),
             ),
@@ -421,7 +421,7 @@ class _PressableIconState extends State<_PressableIcon>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTapDown: (_) {
@@ -437,14 +437,14 @@ class _PressableIconState extends State<_PressableIcon>
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: ext.surface,
-            borderRadius: NoraRadii.small,
-            border: Border.all(color: ext.border),
+            color: tokens.colors.surface,
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
+            border: Border.all(color: tokens.colors.hairline),
           ),
           child: Icon(
             widget.icon,
             size: 18,
-            color: ext.textPrimary,
+            color: tokens.colors.textPrimary,
           ),
         ),
       ),
@@ -494,7 +494,7 @@ class _ActionButtonState extends State<_ActionButton>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTapDown: (_) => _controller.forward(),
@@ -508,15 +508,15 @@ class _ActionButtonState extends State<_ActionButton>
           decoration: BoxDecoration(
             gradient: widget.primary
                 ? LinearGradient(
-                    colors: [ext.accent, ext.accentSecondary],
+                    colors: [tokens.colors.accent, tokens.colors.accent],
                   )
                 : null,
-            color: widget.primary ? null : ext.surfaceVariant.withValues(alpha: 0.5),
+            color: widget.primary ? null : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
             boxShadow: widget.primary
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -529,7 +529,7 @@ class _ActionButtonState extends State<_ActionButton>
               Icon(
                 widget.icon,
                 size: 18,
-                color: widget.primary ? Colors.white : ext.textPrimary,
+                color: widget.primary ? Colors.white : tokens.colors.textPrimary,
               ),
               const SizedBox(width: 6),
               Text(
@@ -537,7 +537,7 @@ class _ActionButtonState extends State<_ActionButton>
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: widget.primary ? Colors.white : ext.textPrimary,
+                  color: widget.primary ? Colors.white : tokens.colors.textPrimary,
                 ),
               ),
             ],

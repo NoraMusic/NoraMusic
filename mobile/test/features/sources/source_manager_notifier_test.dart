@@ -12,6 +12,7 @@ import 'package:noramusic/domain/repositories/source_record_store.dart';
 import 'package:noramusic/domain/services/lx_runtime_gateway.dart';
 import 'package:noramusic/domain/services/runtime_budget.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/sources/application/source_manager_notifier.dart';
 
 const _kw = SourceCode.kw;
@@ -129,6 +130,15 @@ final class FakeGateway implements LxRuntimeGateway {
           reason: reason,
         ),
       );
+
+  void emitLog(SourceScriptId id, int generation, String message) =>
+      _events.add(
+        RuntimeLogEvent(
+          scriptId: id,
+          runtimeGeneration: generation,
+          message: message,
+        ),
+      );
 }
 
 final class FakeStore implements SourceRecordStore {
@@ -190,6 +200,24 @@ final class FakeFileSource implements ScriptFileSource {
   Future<PickedScript?> pick() async => null;
 }
 
+final class FailingOnlineSource implements OnlineScriptSource {
+  @override
+  Future<PickedScript> fetch(
+    Uri uri, {
+    required CancellationSignal cancellation,
+  }) async {
+    throw const SourceException(
+      AppError(
+        code: 'SourceImportRejected',
+        message: 'HTTP 401',
+        kind: AppErrorKind.auth,
+        retryable: false,
+        fieldErrors: {'httpStatus': '401'},
+      ),
+    );
+  }
+}
+
 Future<void> _settle() async {
   for (var i = 0; i < 30; i++) {
     await Future<void>.delayed(Duration.zero);
@@ -245,6 +273,119 @@ void main() {
   });
 
   tearDown(() => notifier.dispose());
+
+  group('diagnostics', () {
+    test(
+      'failed URL import remains visible without an imported source',
+      () async {
+        final manager = SourceManagerNotifier(
+          recordStore: store,
+          gateway: gateway,
+          fileStore: fileStore,
+          importer: SourceImporter(
+            fileSource: FakeFileSource(),
+            fileStore: fileStore,
+            recordStore: store,
+          ),
+          onlineSource: FailingOnlineSource(),
+        );
+        addTearDown(manager.dispose);
+        await manager.importFromUrl(
+          Uri.parse('https://example.org?key=secret123'),
+        );
+        expect(store.records, isEmpty);
+        expect(manager.diagnostics.entries.last.stage, '在线下载');
+        expect(manager.diagnostics.entries.last.scriptId, isNull);
+        expect(manager.diagnostics.export(), contains('HTTP 401'));
+        expect(manager.diagnostics.export(), isNot(contains('secret123')));
+      },
+    );
+
+    test(
+      'records activation, handshake warnings and resolution failures',
+      () async {
+        gateway.loadResult = {
+          'sources': {
+            'kw': {
+              'actions': ['musicUrl', 'unsupportedAction'],
+              'qualitys': ['128k'],
+            },
+          },
+        };
+        await activateFirst();
+        expect(
+          notifier.diagnostics.entries.any(
+            (e) =>
+                e.stage == '握手' &&
+                e.level == SourceLogLevel.warning &&
+                e.message.contains('unsupportedAction'),
+          ),
+          isTrue,
+        );
+        gateway.musicError = const SourceException(
+          AppError(
+            code: 'SourceTimeout',
+            message: 'Timed out',
+            cause: 'https://example.org?key=secret123',
+            kind: AppErrorKind.timeout,
+            retryable: true,
+          ),
+        );
+        await expectLater(resolve(), _throwsCode('SourceTimeout'));
+        final failed = notifier.diagnostics.entries.last;
+        expect(failed.stage, '歌曲解析');
+        expect(failed.scriptId, _record(1).id.value);
+        expect(failed.elapsedMs, isNotNull);
+        expect(failed.details, contains('SourceTimeout'));
+        expect(failed.details, isNot(contains('secret123')));
+      },
+    );
+
+    test(
+      'only current script generation logs are retained and sanitized',
+      () async {
+        await activateFirst();
+        final active = notifier.active;
+        gateway.emitLog(
+          active.scriptId!,
+          active.runtimeGeneration,
+          'error: key=secret123',
+        );
+        gateway.emitLog(
+          active.scriptId!,
+          active.runtimeGeneration - 1,
+          'stale log',
+        );
+        gateway.emitLog(_record(2).id, active.runtimeGeneration, 'other log');
+        await _settle();
+        final logs = notifier.diagnostics.entries
+            .where((e) => e.stage == '脚本日志')
+            .toList();
+        expect(logs, hasLength(1));
+        expect(logs.single.level, SourceLogLevel.error);
+        expect(logs.single.message, isNot(contains('secret123')));
+        await notifier.deactivate();
+        gateway.emitLog(
+          active.scriptId!,
+          active.runtimeGeneration,
+          'inactive log',
+        );
+        await _settle();
+        expect(
+          notifier.diagnostics.entries.where((e) => e.stage == '脚本日志'),
+          hasLength(1),
+        );
+      },
+    );
+
+    test('resolution success never stores returned playback URL', () async {
+      await activateFirst();
+      await resolve();
+      final log = notifier.diagnostics.entries.last;
+      expect(log.message, '播放资源解析成功');
+      expect(notifier.diagnostics.export(), isNot(contains('cdn.example.com')));
+    });
+  });
 
   group('启动恢复', () {
     test('恢复最后成功选择而不是最新导入，重复启动只握手一次', () async {

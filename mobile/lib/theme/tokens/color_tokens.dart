@@ -13,6 +13,7 @@ class NoraColorTokens {
     required this.canvas,
     required this.canvasElevated,
     required this.surface,
+    required this.surfaceVariant,
     required this.surfaceSunken,
     required this.hairline,
     required this.hairlineStrong,
@@ -35,6 +36,7 @@ class NoraColorTokens {
     required this.rankFirst,
     required this.rankSecond,
     required this.rankThird,
+    this.favorite = defaultFavorite,
   });
 
   /// 页面底色。整个应用只有这一层背景,不使用整页渐变。
@@ -45,6 +47,9 @@ class NoraColorTokens {
 
   /// 卡片/输入框底。
   final Color surface;
+
+  /// 表面变体色，用于需要与 surface 区分的次要表面元素。
+  final Color surfaceVariant;
 
   /// 内嵌区域(搜索框底、chip 底、封面占位)。
   final Color surfaceSunken;
@@ -96,6 +101,11 @@ class NoraColorTokens {
   final Color rankSecond;
   final Color rankThird;
 
+  /// 收藏 / 喜欢态(红心)。未覆写时用 [defaultFavorite]。
+  final Color favorite;
+
+  static const Color defaultFavorite = Color(0xFFFF4081);
+
   /// 成员色板。房间成员按索引取色,取代原先写死在 application 层的
   /// `memberPalette`。第三方主题可覆写,未覆写时用这组中性色。
   static const List<Color> memberPalette = [
@@ -120,6 +130,7 @@ class NoraColorTokens {
     Color? canvas,
     Color? canvasElevated,
     Color? surface,
+    Color? surfaceVariant,
     Color? surfaceSunken,
     Color? hairline,
     Color? hairlineStrong,
@@ -142,10 +153,12 @@ class NoraColorTokens {
     Color? rankFirst,
     Color? rankSecond,
     Color? rankThird,
+    Color? favorite,
   }) => NoraColorTokens(
     canvas: canvas ?? this.canvas,
     canvasElevated: canvasElevated ?? this.canvasElevated,
     surface: surface ?? this.surface,
+    surfaceVariant: surfaceVariant ?? this.surfaceVariant,
     surfaceSunken: surfaceSunken ?? this.surfaceSunken,
     hairline: hairline ?? this.hairline,
     hairlineStrong: hairlineStrong ?? this.hairlineStrong,
@@ -168,6 +181,7 @@ class NoraColorTokens {
     rankFirst: rankFirst ?? this.rankFirst,
     rankSecond: rankSecond ?? this.rankSecond,
     rankThird: rankThird ?? this.rankThird,
+    favorite: favorite ?? this.favorite,
   );
 
   static NoraColorTokens lerp(NoraColorTokens a, NoraColorTokens b, double t) =>
@@ -175,6 +189,7 @@ class NoraColorTokens {
         canvas: Color.lerp(a.canvas, b.canvas, t)!,
         canvasElevated: Color.lerp(a.canvasElevated, b.canvasElevated, t)!,
         surface: Color.lerp(a.surface, b.surface, t)!,
+        surfaceVariant: Color.lerp(a.surfaceVariant, b.surfaceVariant, t)!,
         surfaceSunken: Color.lerp(a.surfaceSunken, b.surfaceSunken, t)!,
         hairline: Color.lerp(a.hairline, b.hairline, t)!,
         hairlineStrong: Color.lerp(a.hairlineStrong, b.hairlineStrong, t)!,
@@ -197,12 +212,14 @@ class NoraColorTokens {
         rankFirst: Color.lerp(a.rankFirst, b.rankFirst, t)!,
         rankSecond: Color.lerp(a.rankSecond, b.rankSecond, t)!,
         rankThird: Color.lerp(a.rankThird, b.rankThird, t)!,
+        favorite: Color.lerp(a.favorite, b.favorite, t)!,
       );
 
   Map<String, dynamic> toJson() => {
     'canvas': _hex(canvas),
     'canvasElevated': _hex(canvasElevated),
     'surface': _hex(surface),
+    'surfaceVariant': _hex(surfaceVariant),
     'surfaceSunken': _hex(surfaceSunken),
     'hairline': _hex(hairline),
     'hairlineStrong': _hex(hairlineStrong),
@@ -225,6 +242,7 @@ class NoraColorTokens {
     'rankFirst': _hex(rankFirst),
     'rankSecond': _hex(rankSecond),
     'rankThird': _hex(rankThird),
+    'favorite': _hex(favorite),
   };
 
   /// 从主题包 JSON 构造。缺失字段回退到 [fallback](通常是内置主题),
@@ -236,6 +254,7 @@ class NoraColorTokens {
     canvas: _color(json['canvas']) ?? fallback.canvas,
     canvasElevated: _color(json['canvasElevated']) ?? fallback.canvasElevated,
     surface: _color(json['surface']) ?? fallback.surface,
+    surfaceVariant: _color(json['surfaceVariant']) ?? fallback.surfaceVariant,
     surfaceSunken: _color(json['surfaceSunken']) ?? fallback.surfaceSunken,
     hairline: _color(json['hairline']) ?? fallback.hairline,
     hairlineStrong: _color(json['hairlineStrong']) ?? fallback.hairlineStrong,
@@ -258,6 +277,7 @@ class NoraColorTokens {
     rankFirst: _color(json['rankFirst']) ?? fallback.rankFirst,
     rankSecond: _color(json['rankSecond']) ?? fallback.rankSecond,
     rankThird: _color(json['rankThird']) ?? fallback.rankThird,
+    favorite: _color(json['favorite']) ?? fallback.favorite,
   );
 
   @override
@@ -287,7 +307,8 @@ class NoraColorTokens {
       other.currentPlaying == currentPlaying &&
       other.rankFirst == rankFirst &&
       other.rankSecond == rankSecond &&
-      other.rankThird == rankThird;
+      other.rankThird == rankThird &&
+      other.favorite == favorite;
 
   @override
   int get hashCode => Object.hashAll([
@@ -316,6 +337,7 @@ class NoraColorTokens {
     rankFirst,
     rankSecond,
     rankThird,
+    favorite,
   ]);
 
   /// 序列化为 `#AARRGGBB`。

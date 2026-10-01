@@ -13,3 +13,16 @@ mobile/android/key.properties
 **/*.aab
 !.release/
 !.release/**
+# Runtime state and deployment secrets are never image inputs.
+.env
+.env.*
+**/.env
+**/.env.*
+backend/data
+backend/uploads
+backend/themes
+backend/backups
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/admin-mfa.key

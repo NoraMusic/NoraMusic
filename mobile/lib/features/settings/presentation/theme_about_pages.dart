@@ -1,18 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/domain/services/theme_file_source.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/application/about_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
-import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题设置 —— 形态是**主题商店**,不再是「配色选择器」。
@@ -39,12 +36,6 @@ class ThemeSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
-  /// 安装进行中 —— 用于禁用按钮,防止连点装出两份。
-  bool _installing = false;
-
-  /// 安装失败的**可展示**原因。成功或重试时清空。
-  String? _installError;
-
   @override
   Widget build(BuildContext context) {
     final t = NoraTokens.of(context);
@@ -53,7 +44,9 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     final settings = ref.watch(settingsProvider);
 
     // 已安装主题(不含内置)—— 卸载列表只该出现用户自己装的东西。
-    final installed = themeState.installed;
+    final installed = themeState.installed
+        .where((x) => x.source == AppThemeSource.remote)
+        .toList();
     final activeId = themeState.active.id;
 
     return SubPageScaffold(
@@ -74,15 +67,6 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
             ],
 
             const SizedBox(height: 22),
-            const SectionTitle('从本地安装'),
-            const SizedBox(height: 10),
-            _InstallCard(
-              installing: _installing,
-              error: _installError,
-              onPick: _installFromFile,
-            ),
-
-            const SizedBox(height: 22),
             const SectionTitle('在线主题商店'),
             const SizedBox(height: 10),
 
@@ -92,8 +76,8 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '浏览、下载社区精选主题，一键应用到你的音乐播放器。'
-                    '已下载的主题离线可用，与本地安装主题走同一条校验路径。',
+                    '连接自己的后端，浏览管理员上传和发布的主题。'
+                    '已下载主题是否离线可用，由后端安全策略决定。',
                     style: t.typo.caption.copyWith(color: c.textSecondary),
                   ),
                   const SizedBox(height: 12),
@@ -125,10 +109,9 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                 _InstalledThemeRow(
                   theme: theme,
                   active: theme.id == activeId,
-                  onActivate: () =>
-                      ref.read(themeControllerProvider.notifier).activate(
-                        theme.id,
-                      ),
+                  onActivate: () => ref
+                      .read(themeControllerProvider.notifier)
+                      .activate(theme.id),
                   onUninstall: () => _uninstall(theme),
                 ),
 
@@ -158,9 +141,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                   style: t.typo.caption.copyWith(color: c.textTertiary),
                 ),
                 value: settings.frostedGlass,
-                onChanged: ref
-                    .read(settingsProvider.notifier)
-                    .setFrostedGlass,
+                onChanged: ref.read(settingsProvider.notifier).setFrostedGlass,
               ),
             ),
 
@@ -175,9 +156,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
             // 主题写盘失败(磁盘满、权限等)时的统一出口 —— 与设置页其它
             // 持久化共用同一个错误通道。
             ValueListenableBuilder<String?>(
-              valueListenable: ref
-                  .watch(libraryPersistenceProvider)
-                  .error,
+              valueListenable: ref.watch(libraryPersistenceProvider).error,
               builder: (context, error, _) => error == null
                   ? const SizedBox.shrink()
                   : Padding(
@@ -199,42 +178,6 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
       ),
     );
   }
-
-  /// 选文件 → 解析校验 → 落盘。校验失败抛 [NoraThemeBundleException],
-  /// 由这里转成一条可读提示;当前主题保持不变(绝不半应用)。
-  Future<void> _installFromFile() async {
-    if (_installing) return;
-    setState(() {
-      _installing = true;
-      _installError = null;
-    });
-
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      final picked = await _pickFile();
-      // 用户在系统选择器里点了取消 —— 不是错误,静默返回。
-      if (picked == null) return;
-
-      final theme = await ref
-          .read(themeControllerProvider.notifier)
-          .install(picked.text);
-
-      if (!mounted) return;
-      messenger?.showSnackBar(
-        SnackBar(content: Text('已安装「${theme.name}」')),
-      );
-    } on NoraThemeBundleException catch (e) {
-      if (mounted) setState(() => _installError = e.message);
-    } on Object catch (e) {
-      // 选择器自身失败(权限、文件被删)也走同一条展示通道。
-      if (mounted) setState(() => _installError = '无法读取主题文件：$e');
-    } finally {
-      if (mounted) setState(() => _installing = false);
-    }
-  }
-
-  Future<PickedThemeFile?> _pickFile() =>
-      ref.read(themeFileSourceProvider).pick();
 
   Future<void> _uninstall(AppTheme theme) async {
     final confirmed = await showNoraConfirmDialog(
@@ -324,49 +267,6 @@ class _ActiveThemeCard extends StatelessWidget {
 }
 
 /// 「从本地安装」卡片:说明 + 按钮 + 失败原因。
-class _InstallCard extends StatelessWidget {
-  const _InstallCard({
-    required this.installing,
-    required this.error,
-    required this.onPick,
-  });
-
-  final bool installing;
-  final String? error;
-  final VoidCallback onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NoraTokens.of(context);
-    final c = t.colors;
-
-    return PanelCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '选择 .noratheme 或 .json 主题文件。主题包只提供样式值，'
-            '不会改变页面结构与你的数据。',
-            style: t.typo.caption.copyWith(color: c.textSecondary),
-          ),
-          const SizedBox(height: 12),
-          NoraPrimaryButton(
-            onPressed: installing ? null : onPick,
-            icon: installing ? null : Icons.folder_open_outlined,
-            label: installing ? '正在安装…' : '从文件安装',
-            fullWidth: true,
-          ),
-          if (error != null) ...[
-            const SizedBox(height: 12),
-            NoticeBar(kind: NoticeBarKind.warn, text: error!),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 已安装主题的一行:名字 + 描述 + 激活 / 卸载。
 class _InstalledThemeRow extends StatefulWidget {
   const _InstalledThemeRow({
     required this.theme,
@@ -430,7 +330,9 @@ class _InstalledThemeRowState extends State<_InstalledThemeRow> {
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: widget.theme.tokens.colors.accent.withOpacity(0.3),
+                        color: widget.theme.tokens.colors.accent.withOpacity(
+                          0.3,
+                        ),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -457,12 +359,16 @@ class _InstalledThemeRowState extends State<_InstalledThemeRow> {
                         widget.theme.name,
                         style: t.typo.body.copyWith(
                           color: c.textPrimary,
-                          fontWeight: widget.active ? FontWeight.w600 : FontWeight.w500,
+                          fontWeight: widget.active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        widget.active ? '使用中' : _sourceLabel(widget.theme.source),
+                        widget.active
+                            ? '使用中'
+                            : _sourceLabel(widget.theme.source),
                         style: t.typo.label.copyWith(
                           color: widget.active ? c.accent : c.textTertiary,
                           fontWeight: widget.active ? FontWeight.w600 : null,
@@ -520,40 +426,11 @@ String _sourceLabel(AppThemeSource source) => switch (source) {
   AppThemeSource.remote => '在线下载',
 };
 
-class AboutPage extends ConsumerStatefulWidget {
+class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
-  @override
-  ConsumerState<AboutPage> createState() => _AboutPageState();
-}
-
-class _AboutPageState extends ConsumerState<AboutPage> {
-  ServiceCall? active;
-  String? error;
-  @override
-  void dispose() {
-    active?.cancel();
-    super.dispose();
-  }
-
-  Future<void> open(bool feedback) async {
-    if (active != null) return;
-    final call = ServiceCall(timeout: const Duration(seconds: 5));
-    setState(() {
-      active = call;
-      error = null;
-    });
-    try {
-      await ref.read(aboutRepositoryProvider).openProject(feedback, call);
-    } catch (_) {
-      if (mounted) setState(() => error = '无法打开浏览器，请重试');
-    } finally {
-      call.finish();
-      if (mounted) setState(() => active = null);
-    }
-  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final version = ref.watch(appVersionProvider);
     final t = NoraTokens.of(context);
     final c = t.colors;
@@ -566,11 +443,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(height: t.space.xl),
-            Icon(
-              Icons.music_note_rounded,
-              size: 56,
-              color: c.accent,
-            ),
+            Icon(Icons.music_note_rounded, size: 56, color: c.accent),
             SizedBox(height: t.space.md),
             Text(
               'NoraMusic',
@@ -603,32 +476,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/settings/update'),
             ),
-            ListTile(
-              leading: const Icon(Icons.code),
-              title: const Text('项目地址'),
-              subtitle: const Text('mynora-dot / NoraMusic'),
-              trailing: const Icon(Icons.open_in_new, size: 18),
-              onTap: active == null ? () => open(false) : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.feedback_outlined),
-              title: const Text('意见反馈'),
-              subtitle: const Text('GitHub Issues'),
-              trailing: const Icon(Icons.open_in_new, size: 18),
-              onTap: active == null ? () => open(true) : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: const Text('开源依赖许可证'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: 'NoraMusic',
-                applicationVersion: version.value?.version,
-              ),
-            ),
-            if (error != null)
-              Text(error!, style: t.typo.caption.copyWith(color: c.danger)),
           ],
         ),
       ),

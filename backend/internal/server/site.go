@@ -45,14 +45,14 @@ func (s *Server) siteIndex(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) loadSiteRelease(ctx context.Context) (*siteReleaseInfo, error) {
 	info := &siteReleaseInfo{}
 	err := s.DB.QueryRowContext(ctx, `SELECT version,min_supported_version,release_notes,published_at
-		FROM update_manifests WHERE platform='android' ORDER BY published_at DESC LIMIT 1`).
+		FROM update_manifests WHERE NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=update_manifests.id) AND platform='android' ORDER BY published_at DESC LIMIT 1`).
 		Scan(&info.Version, &info.MinSupportedVersion, &info.ReleaseNotes, &info.PublishedAt)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.abi,a.size_bytes,a.sha256
 		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id
-		WHERE m.platform='android' AND m.version=? ORDER BY m.abi`, info.Version)
+		WHERE NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id) AND m.platform='android' AND m.version=? ORDER BY m.abi`, info.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 	var version, selectedABI, path string
 	err = s.DB.QueryRowContext(r.Context(), `SELECT m.version,m.abi,a.storage_path
 		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id
-		WHERE m.platform='android' AND (m.abi=? OR m.abi='universal')
+		WHERE NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id) AND m.platform='android' AND (m.abi=? OR m.abi='universal')
 		ORDER BY CASE WHEN m.abi=? THEN 0 ELSE 1 END, m.published_at DESC LIMIT 1`, abi, abi).
 		Scan(&version, &selectedABI, &path)
 	if errors.Is(err, sql.ErrNoRows) {

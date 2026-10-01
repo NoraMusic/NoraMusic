@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class TrackRow extends StatelessWidget {
   const TrackRow({
@@ -19,7 +19,7 @@ class TrackRow extends StatelessWidget {
     this.onMore,
     this.coverSize = 52,
     this.coverRadius = 10,
-    this.verticalPadding = NoraSpacing.s8,
+    this.verticalPadding = 8.0,
     this.selectMode = false,
     this.selected = false,
     this.onLongPress,
@@ -54,13 +54,13 @@ class TrackRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final text = Theme.of(context).textTheme;
     return Semantics(
       container: true,
       selected: selectMode ? selected : isPlaying,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: NoraSpacing.s8),
+        padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
         child: Row(
           children: [
             if (selectMode) ...[
@@ -75,8 +75,8 @@ class TrackRow extends StatelessWidget {
                         : Icons.radio_button_unchecked,
                     size: 22,
                     color: selected
-                        ? colors.accent
-                        : colors.textSecondary.withValues(alpha: 0.6),
+                        ? tokens.colors.accent
+                        : tokens.colors.textSecondary.withValues(alpha: 0.6),
                   ),
                 ),
               ),
@@ -89,7 +89,7 @@ class TrackRow extends StatelessWidget {
                     ? Center(
                         child: Icon(
                           Icons.graphic_eq,
-                          color: colors.accent,
+                          color: tokens.colors.accent,
                           size: 20,
                         ),
                       )
@@ -100,10 +100,10 @@ class TrackRow extends StatelessWidget {
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: switch (rank) {
-                            1 => NoraColors.rank1,
-                            2 => NoraColors.rank2,
-                            3 => NoraColors.rank3,
-                            _ => colors.textPrimary.withValues(alpha: 0.5),
+                            1 => const Color(0xFFFFB800),
+                            2 => const Color(0xFFC0C0C0),
+                            3 => const Color(0xFFCD7F32),
+                            _ => tokens.colors.textPrimary.withValues(alpha: 0.5),
                           },
                         ),
                       ),
@@ -114,7 +114,7 @@ class TrackRow extends StatelessWidget {
               child: InkWell(
                 onTap: selectMode ? onSelectToggle : onTap,
                 onLongPress: onLongPress,
-                borderRadius: NoraRadii.small,
+                borderRadius: BorderRadius.circular(tokens.shape.sm),
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: verticalPadding),
                   child: Row(
@@ -127,7 +127,7 @@ class TrackRow extends StatelessWidget {
                         title: title,
                         borderRadius: BorderRadius.circular(coverRadius),
                       ),
-                      const SizedBox(width: NoraSpacing.s12),
+                      SizedBox(width: tokens.space.md),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,8 +140,8 @@ class TrackRow extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 15,
                                 color: isPlaying
-                                    ? colors.accent
-                                    : colors.textPrimary,
+                                    ? tokens.colors.accent
+                                    : tokens.colors.textPrimary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -154,7 +154,7 @@ class TrackRow extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: text.bodySmall?.copyWith(
-                                      color: colors.textSecondary,
+                                      color: tokens.colors.textSecondary,
                                     ),
                                   ),
                                 ),
@@ -168,17 +168,17 @@ class TrackRow extends StatelessWidget {
                         ),
                       ),
                       if (duration != null) ...[
-                        const SizedBox(width: NoraSpacing.s8),
+                        SizedBox(width: tokens.space.xs),
                         Text(
                           duration!,
                           style: text.bodySmall?.copyWith(
-                            color: colors.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                       ],
                       if (isPlaying && rank == null) ...[
-                        const SizedBox(width: NoraSpacing.s8),
-                        Icon(Icons.graphic_eq, color: colors.accent, size: 20),
+                        SizedBox(width: tokens.space.xs),
+                        Icon(Icons.graphic_eq, color: tokens.colors.accent, size: 20),
                       ],
                     ],
                   ),
@@ -196,7 +196,7 @@ class TrackRow extends StatelessWidget {
                     child: Icon(
                       Icons.more_vert,
                       size: 18,
-                      color: colors.textSecondary,
+                      color: tokens.colors.textSecondary,
                     ),
                   ),
                 ),
@@ -226,16 +226,16 @@ class _SourceTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: NoraRadii.small,
+        color: tokens.colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(tokens.shape.sm),
       ),
       child: Text(
         _nameOf(source),
-        style: TextStyle(fontSize: 10, color: colors.textSecondary),
+        style: TextStyle(fontSize: 10, color: tokens.colors.textSecondary),
       ),
     );
   }

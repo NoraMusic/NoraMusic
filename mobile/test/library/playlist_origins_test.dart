@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/playlist_import.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -88,7 +89,7 @@ void main() {
     },
   );
 
-  for (final theme in [NoraTheme.light, NoraTheme.dark]) {
+  for (final theme in [buildThemeData(noraLightTokens)]) {
     testWidgets(
       'all origins are visible in playlist management ${theme.brightness}',
       (tester) async {

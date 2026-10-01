@@ -15,6 +15,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 
 final class NeteaseCatalogAdapter extends CatalogStrategy {
   NeteaseCatalogAdapter(this.transport);
@@ -52,7 +53,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: code,
-    searchTypes: {SearchType.track},
+    searchTypes: {SearchType.track, SearchType.playlist},
     recommendedPlaylists: true,
     playlistTracks: true,
     trackDetails: true,
@@ -92,39 +93,16 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
   }
 
   Object? _imageValue(Map<String, dynamic> row, Map<String, dynamic> album) {
-    final candidates = [
+    return CatalogCoverParser.first([
       album['picUrl'],
       album['pic'],
       album['picUrlStr'],
+      album['blurPicUrl'],
       row['picUrl'],
       row['pic'],
       row['coverImgUrl'],
       row['coverUrl'],
-    ];
-    for (final candidate in candidates) {
-      if (candidate is String && candidate.trim().isNotEmpty) {
-        return _coverUrl(candidate);
-      }
-      if (candidate is Map<String, dynamic>) {
-        for (final key in ['url', 'picUrl', 'src']) {
-          final nested = candidate[key];
-          if (nested is String && nested.trim().isNotEmpty) {
-            return _coverUrl(nested);
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  String _coverUrl(String value) {
-    final raw = value.trim();
-    final uri = Uri.tryParse(raw);
-    if (uri == null || uri.host.isEmpty) return raw;
-    if (uri.host == 'music.126.net' || uri.host.endsWith('.music.126.net')) {
-      return uri.replace(scheme: 'https').toString();
-    }
-    return raw;
+    ], source: code);
   }
 
   Track mapTrack(Map<String, dynamic> row) {
@@ -273,20 +251,14 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
   );
 
   Object? _coverCandidate(Map<String, dynamic> row) {
-    for (final key in [
-      'coverImgUrl',
-      'coverImgUrlRes',
-      'picUrl',
-      'coverUrl',
-      'albumPic',
-      'backgroundCoverUrl',
-    ]) {
-      final value = row[key];
-      if (value is String && value.trim().isNotEmpty) {
-        return _coverUrl(value);
-      }
-    }
-    return null;
+    return CatalogCoverParser.first([
+      row['coverImgUrl'],
+      row['coverImgUrlRes'],
+      row['picUrl'],
+      row['coverUrl'],
+      row['albumPic'],
+      row['backgroundCoverUrl'],
+    ], source: code);
   }
 
   @override
@@ -317,6 +289,10 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     SearchRequest request, {
     required RequestScope scope,
   }) async {
+    if (request.type == SearchType.playlist) {
+      requireSource(request.source);
+      return _searchPlaylists(request, scope);
+    }
     requireSearch(request);
     Map<String, dynamic> validate(Object? value) {
       final data = object(_root(value)['result']);
@@ -382,6 +358,55 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
         total: total,
         providerRawCount: items.rawCount,
         providerPageFingerprint: pageFingerprint(array(data['songs'] ?? [])),
+        hasMore: request.page * request.pageSize < total,
+      ),
+      fetchedAt: response.fetchedAt,
+      stale: response.stale,
+      warnings: items.warnings,
+    );
+  }
+
+  Future<CatalogSearchPage> _searchPlaylists(
+    SearchRequest request,
+    RequestScope scope,
+  ) async {
+    Map<String, dynamic> parse(Object? value) {
+      final data = object(_root(value)['result']);
+      final total = count(data['playlistCount']);
+      mapItems(
+        array(data['playlists'] ?? (total == 0 ? [] : null)),
+        mapPlaylist,
+        (playlist) => playlist.id,
+      );
+      return data;
+    }
+
+    final response = await transport.get(
+      _uri('search/get/web', const {}),
+      form: {
+        's': request.query,
+        'type': '1000',
+        'limit': '${request.pageSize}',
+        'offset': '${(request.page - 1) * request.pageSize}',
+      },
+      scope: scope,
+      resource: 'playlistSearch',
+      validate: parse,
+    );
+    final data = parse(response.value);
+    final rows = array(data['playlists'] ?? const []);
+    final items = mapItems(rows, mapPlaylist, (playlist) => playlist.id);
+    final total = count(data['playlistCount']);
+    return CatalogSearchPage(
+      query: request.query,
+      source: code,
+      playlists: items.items,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: request.pageSize,
+        total: total,
+        providerRawCount: items.rawCount,
+        providerPageFingerprint: pageFingerprint(rows),
         hasMore: request.page * request.pageSize < total,
       ),
       fetchedAt: response.fetchedAt,

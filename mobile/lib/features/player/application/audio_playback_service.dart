@@ -39,8 +39,12 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   final service = AudioPlaybackService(
     handler,
     ref.watch(musicCatalogRepositoryProvider),
+    resolver: resolver,
     preferredQuality: () => ref.read(audioEffectsProvider).settings.quality,
     resolveLocal: ref.watch(localMusicRepositoryProvider).resolve,
+    resolveDownloaded: ref
+        .watch(localMusicRepositoryProvider)
+        .resolveDownloaded,
     coordinator: ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
   );
@@ -59,6 +63,56 @@ abstract interface class PlaybackService {
   Future<void> seek(Duration position);
   Future<void> stop();
   Future<void> setSpeed(double speed);
+}
+
+/// A resource prepared without touching the singleton audio engine. The
+/// preparation can be handed to the foreground playback operation so URL
+/// resolution and cache lookup are not repeated when the queue advances.
+final class PlaybackPreparation {
+  PlaybackPreparation({
+    required this.originalTrack,
+    required this.resourceTrack,
+    this.localUri,
+    this.resolvedResource,
+    this.cacheLease,
+  });
+
+  final Track originalTrack;
+  final Track resourceTrack;
+  final Uri? localUri;
+  final ResolvedTrackUrl? resolvedResource;
+  AudioCacheLease? cacheLease;
+  bool _released = false;
+
+  AudioCacheLease? takeLease() {
+    final lease = cacheLease;
+    cacheLease = null;
+    return lease;
+  }
+
+  void release() {
+    if (_released) return;
+    _released = true;
+    cacheLease?.release();
+    cacheLease = null;
+  }
+}
+
+/// Optional capability implemented by the real playback service. Keeping it
+/// separate from [PlaybackService] preserves lightweight test and catalog
+/// playback doubles that do not need preloading.
+abstract interface class PrefetchPlaybackService {
+  Future<PlaybackPreparation?> prepareNext(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  });
+
+  Future<void> playPrepared(
+    Track track,
+    PlaybackPreparation preparation, {
+    bool startPlaying = true,
+  });
 }
 
 abstract interface class RoomAudioService {
@@ -86,6 +140,26 @@ final class PlaybackEngineEvent {
   final PlaybackState state;
 }
 
+final class _DownloadedAsset {
+  const _DownloadedAsset(this.uri);
+  final Uri? uri;
+}
+
+final class _CachedAsset {
+  const _CachedAsset(this.lease);
+  final AudioCacheLease? lease;
+}
+
+final class _CancelledAsset {
+  const _CancelledAsset();
+}
+
+final class _AssetLookup {
+  const _AssetLookup({this.downloaded, this.cached});
+  final Uri? downloaded;
+  final AudioCacheLease? cached;
+}
+
 abstract interface class ResourcePlaybackService {
   Track? get currentResourceTrack;
   int get playbackGeneration;
@@ -93,24 +167,33 @@ abstract interface class ResourcePlaybackService {
   Stream<PlaybackResourceEvent> get resourceEvents;
   Stream<PlaybackEngineEvent> get engineEvents;
   void bindLocalControl(Future<void> Function(String, Duration?)? control);
+  void setFavorite(bool favorite);
   Future<void> recover(Object error, Duration position);
 }
 
 final class AudioPlaybackService
-    implements PlaybackService, RoomAudioService, ResourcePlaybackService {
+    implements
+        PlaybackService,
+        PrefetchPlaybackService,
+        RoomAudioService,
+        ResourcePlaybackService {
   AudioPlaybackService(
     this.handler,
     this.catalog, {
+    this.resolver,
     this.preferredQuality,
     this.resolveLocal,
+    this.resolveDownloaded,
     this.coordinator,
     this.allowSwitch,
   });
 
   final NoraAudioHandler handler;
   final MusicCatalogRepository catalog;
+  final TrackResolver? resolver;
   final AudioQuality Function()? preferredQuality;
   final Future<Uri> Function(SongKey)? resolveLocal;
+  final Future<Uri?> Function(Track)? resolveDownloaded;
   final SourceSwitchCoordinator? coordinator;
   final bool Function()? allowSwitch;
   CancellationSignal? _pending;
@@ -137,6 +220,46 @@ final class AudioPlaybackService
     _resources.add(PlaybackResourceEvent(original.key, generation, resource));
   }
 
+  Future<_AssetLookup> _lookupLocalAssets(
+    Track track,
+    AudioQuality? quality,
+    CancellationSignal? cancellation,
+  ) async {
+    final downloadFuture = resolveDownloaded == null
+        ? Future<Uri?>.value()
+        : resolveDownloaded!(track)
+              .timeout(const Duration(seconds: 5), onTimeout: () => null)
+              .catchError((_) => null);
+    final cacheFuture = handler.acquireCached(track, quality);
+    final futures = <Future<Object>>[
+      downloadFuture.then<Object>((uri) => _DownloadedAsset(uri)),
+      cacheFuture.then<Object>((lease) => _CachedAsset(lease)),
+    ];
+    if (cancellation != null) {
+      futures.add(
+        cancellation.whenCancelled.then<Object>((_) => const _CancelledAsset()),
+      );
+    }
+    final first = await Future.any(futures);
+    if (first is _CancelledAsset) {
+      unawaited(cacheFuture.then((lease) => lease?.release()));
+      return const _AssetLookup();
+    }
+    if (first case _DownloadedAsset(:final uri)) {
+      if (uri != null) {
+        unawaited(cacheFuture.then((lease) => lease?.release()));
+        return _AssetLookup(downloaded: uri);
+      }
+      return _AssetLookup(cached: await cacheFuture);
+    }
+    final lease = (first as _CachedAsset).lease;
+    if (lease != null) {
+      unawaited(downloadFuture);
+      return _AssetLookup(cached: lease);
+    }
+    return _AssetLookup(downloaded: await downloadFuture);
+  }
+
   @override
   PlaybackState get currentPlaybackState => handler.playbackState.value;
   @override
@@ -149,6 +272,133 @@ final class AudioPlaybackService
   @override
   Future<void> play(Track track, {AudioQuality? preferred}) async {
     await _load(track, preferred: preferred);
+  }
+
+  @override
+  Future<PlaybackPreparation?> prepareNext(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  }) async {
+    final signal = cancellation ?? CancellationSignal();
+    try {
+      final ceiling = preferredQuality?.call();
+      final quality =
+          preferred == null ||
+              (ceiling != null && preferred.index > ceiling.index)
+          ? ceiling
+          : preferred;
+      if (track.key.sourceCode != SourceCode.local) {
+        final assets = await _lookupLocalAssets(track, quality, signal);
+        if (assets.downloaded != null) {
+          return PlaybackPreparation(
+            originalTrack: track,
+            resourceTrack: track,
+            localUri: assets.downloaded,
+          );
+        }
+        if (assets.cached != null) {
+          return PlaybackPreparation(
+            originalTrack: track,
+            resourceTrack: track,
+            localUri: assets.cached!.file.uri,
+            cacheLease: assets.cached,
+          );
+        }
+      }
+
+      final switchCoordinator = coordinator;
+      if (track.key.sourceCode != SourceCode.local &&
+          switchCoordinator != null) {
+        final session = switchCoordinator.session(
+          track,
+          allowSwitch: allowSwitch?.call() ?? false,
+          cancellation: signal,
+          preferred: quality,
+          priority: RequestPriority.preload,
+        );
+        final resource = await session.run<ResolvedTrackResource>(
+          (resource, _) async => resource,
+        );
+        final cached = await handler.acquireCached(
+          resource.resourceTrack,
+          quality,
+        );
+        if (cached != null) {
+          return PlaybackPreparation(
+            originalTrack: track,
+            resourceTrack: resource.resourceTrack,
+            localUri: cached.file.uri,
+            cacheLease: cached,
+          );
+        }
+        return PlaybackPreparation(
+          originalTrack: track,
+          resourceTrack: resource.resourceTrack,
+          resolvedResource: resource.resolvedUrl,
+        );
+      }
+
+      var playable = track;
+      if (track.key.sourceCode != SourceCode.local &&
+          track.providerPayload == null) {
+        final scope = RequestScope(
+          requestId: 'preload-detail-${track.key}',
+          generation: 0,
+          deadline: DateTime.now().toUtc().add(const Duration(seconds: 8)),
+          cancellation: signal,
+          priority: RequestPriority.preload,
+        );
+        playable = await playbackTrackMetadata(
+          catalog,
+          track,
+          scope: scope,
+        ).timeout(const Duration(seconds: 8));
+      }
+      if (track.key.sourceCode == SourceCode.local) {
+        final uri =
+            await (resolveLocal ??
+                    (_) => Future<Uri>.error(
+                      StateError('Local music repository unavailable'),
+                    ))(track.key)
+                .timeout(const Duration(seconds: 8));
+        return PlaybackPreparation(
+          originalTrack: track,
+          resourceTrack: playable,
+          localUri: uri,
+        );
+      }
+      final resolved =
+          await (resolver?.resolve(
+                    playable,
+                    preferred: quality,
+                    cancellation: signal,
+                  ) ??
+                  Future<ResolvedTrackUrl>.error(
+                    StateError('Track resolver has not been bound'),
+                  ))
+              .timeout(const Duration(seconds: 8));
+      return PlaybackPreparation(
+        originalTrack: track,
+        resourceTrack: playable,
+        resolvedResource: resolved,
+      );
+    } finally {
+      if (cancellation == null) signal.cancel();
+    }
+  }
+
+  @override
+  Future<void> playPrepared(
+    Track track,
+    PlaybackPreparation preparation, {
+    bool startPlaying = true,
+  }) async {
+    if (preparation.originalTrack.key != track.key) {
+      preparation.release();
+      throw ArgumentError('Prepared resource does not belong to this track');
+    }
+    await _load(track, startPlaying: startPlaying, prepared: preparation);
   }
 
   @override
@@ -165,10 +415,14 @@ final class AudioPlaybackService
     handler.localControl = control;
   }
 
+  @override
+  void setFavorite(bool favorite) => handler.setFavorite(favorite);
+
   Future<void> _load(
     Track track, {
     AudioQuality? preferred,
     bool startPlaying = true,
+    PlaybackPreparation? prepared,
   }) async {
     _pending?.cancel();
     final generation = ++_generation;
@@ -180,7 +434,10 @@ final class AudioPlaybackService
     currentResourceTrack = null;
     try {
       await handler.localStop();
-      if (cancellation.isCancelled || generation != _generation) return;
+      if (cancellation.isCancelled || generation != _generation) {
+        prepared?.release();
+        return;
+      }
       var playable = track;
       final ceiling = preferredQuality?.call();
       final quality =
@@ -188,6 +445,48 @@ final class AudioPlaybackService
               (ceiling != null && preferred.index > ceiling.index)
           ? ceiling
           : preferred;
+      if (prepared != null) {
+        var handedOff = false;
+        try {
+          final lease = prepared.takeLease();
+          await handler.playTrack(
+            prepared.resourceTrack,
+            preferred: quality,
+            localUri: prepared.localUri,
+            resolvedResource: prepared.resolvedResource,
+            cacheLease: lease,
+            cancellation: cancellation,
+            startPlaying: startPlaying,
+            originalTrack: track,
+            generation: generation,
+          );
+          handedOff = true;
+          _publishResource(track, prepared.resourceTrack, generation);
+          return;
+        } finally {
+          if (!handedOff) prepared.release();
+        }
+      }
+      _AssetLookup? assets;
+      if (track.key.sourceCode != SourceCode.local) {
+        assets = await _lookupLocalAssets(track, quality, cancellation);
+        if (cancellation.isCancelled || generation != _generation) {
+          assets.cached?.release();
+          return;
+        }
+        if (assets.downloaded != null) {
+          await handler.playTrack(
+            track,
+            preferred: quality,
+            localUri: assets.downloaded,
+            cancellation: cancellation,
+            startPlaying: startPlaying,
+            generation: generation,
+          );
+          _publishResource(track, track, generation);
+          return;
+        }
+      }
       final session = _session =
           track.key.sourceCode != SourceCode.local && coordinator != null
           ? coordinator!.session(
@@ -198,13 +497,7 @@ final class AudioPlaybackService
               forceOriginal: !startPlaying,
             )
           : null;
-      final cached = track.key.sourceCode == SourceCode.local
-          ? null
-          : await handler.acquireCached(track, quality);
-      if (cancellation.isCancelled || generation != _generation) {
-        cached?.release();
-        return;
-      }
+      final cached = assets?.cached;
       if (cached != null) {
         try {
           await handler.playTrack(
@@ -540,7 +833,14 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   int get operation => _operation;
   String? _playbackError;
   bool _trackLoaded = false;
+  bool _favorite = false;
   CancellationSignal? _resolutionCancellation;
+
+  void setFavorite(bool favorite) {
+    if (_favorite == favorite) return;
+    _favorite = favorite;
+    _publishState();
+  }
 
   void bindResolver(TrackResolver resolver) {
     _resolver = resolver;
@@ -652,7 +952,11 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           _autoCache?.call() == true &&
           !uri.path.toLowerCase().endsWith('.m3u8') &&
           !uri.path.toLowerCase().endsWith('.mpd')) {
-        source = _cacheSource = cache.source(track, resolved);
+        source = _cacheSource = cache.source(
+          track,
+          resolved,
+          originalTrack: original,
+        );
       } else {
         source = AudioSource.uri(uri);
       }
@@ -728,6 +1032,43 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   @override
   Future<void> stop() => localControl?.call('stop', null) ?? localStop();
 
+  @override
+  Future<void> skipToPrevious() async {
+    final control = localControl;
+    if (control != null) {
+      await control('previous', null);
+      return;
+    }
+    await super.skipToPrevious();
+  }
+
+  @override
+  Future<void> skipToNext() async {
+    final control = localControl;
+    if (control != null) {
+      await control('next', null);
+      return;
+    }
+    await super.skipToNext();
+  }
+
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (name == 'favorite') {
+      final control = localControl;
+      if (control != null) {
+        _favorite = !_favorite;
+        await control('favorite', null);
+        _publishState();
+      }
+      return null;
+    }
+    return super.customAction(name, extras);
+  }
+
   Future<void> localStop() async {
     ++_operation;
     _playbackError = null;
@@ -773,15 +1114,24 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _emitState(
       PlaybackState(
         controls: [
+          MediaControl.skipToPrevious,
           if (_player.playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.custom(
+            androidIcon: 'drawable/ic_favorite',
+            label: _favorite ? '取消收藏' : '收藏',
+            name: 'favorite',
+          ),
           MediaControl.stop,
         ],
         systemActions: const {
+          MediaAction.skipToPrevious,
+          MediaAction.skipToNext,
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        androidCompactActionIndices: const [0],
+        androidCompactActionIndices: const [0, 1, 2],
         processingState: processing,
         playing: _player.playing,
         updatePosition: _position,

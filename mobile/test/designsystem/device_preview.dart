@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/designsystem/playlist_card.dart';
 import 'package:noramusic/designsystem/setting_row.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 
 void main() => runApp(const _Preview());
+
+final _space = noraLightTokens.space;
 
 class _Preview extends StatefulWidget {
   const _Preview();
@@ -21,14 +24,12 @@ class _PreviewState extends State<_Preview> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: NoraTheme.light,
-    darkTheme: NoraTheme.dark,
-    themeMode: ThemeMode.system,
+    theme: buildThemeData(noraLightTokens),
     home: Scaffold(
       appBar: AppBar(title: const Text('设计系统预览')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(NoraSpacing.s16),
+          padding: EdgeInsets.all(_space.lg),
           children: [
             TrackRow(
               title: '沿着海岸线一直走到日落',
@@ -39,22 +40,22 @@ class _PreviewState extends State<_Preview> {
               onTap: () => setState(() => _plays++),
               onMore: () => setState(() => _more++),
             ),
-            const SizedBox(height: NoraSpacing.s16),
+            SizedBox(height: _space.lg),
             const PlaylistCard(
               title: '这个周末适合反复播放的歌单',
               playCount: '12 首',
               gradient: [Color(0xFF3B82F6), Color(0xFF22D3EE)],
               source: '平台',
             ),
-            const SizedBox(height: NoraSpacing.s16),
+            SizedBox(height: _space.lg),
             const SettingRow(
               title: '云同步',
               description: '同步收藏与个人歌单',
               unavailableReason: '尚未配置云服务',
             ),
-            const SizedBox(height: NoraSpacing.s8),
+            SizedBox(height: _space.sm),
             Text('播放 $_plays · 更多 $_more'),
-            const SizedBox(height: NoraSpacing.s16),
+            SizedBox(height: _space.lg),
             const SizedBox(
               height: 210,
               child: EmptyState(

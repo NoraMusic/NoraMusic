@@ -69,6 +69,7 @@ CatalogFeedQuery playlistQuery(String id) {
 final class CatalogFeedState {
   const CatalogFeedState({
     this.tracks = const [],
+    this.artists = const [],
     this.playlists = const [],
     this.playlist,
     this.pageInfo,
@@ -79,6 +80,7 @@ final class CatalogFeedState {
     this.warnings = const [],
   });
   final List<Track> tracks;
+  final List<ArtistRef> artists;
   final List<Playlist> playlists;
   final Playlist? playlist;
   final PageInfo? pageInfo;
@@ -88,7 +90,10 @@ final class CatalogFeedState {
   final DateTime? fetchedAt;
   final List<AppError> warnings;
   bool get hasContent =>
-      tracks.isNotEmpty || playlists.isNotEmpty || playlist != null;
+      tracks.isNotEmpty ||
+      artists.isNotEmpty ||
+      playlists.isNotEmpty ||
+      playlist != null;
 }
 
 final catalogFeedProvider = NotifierProvider.autoDispose
@@ -154,6 +159,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
     );
     state = CatalogFeedState(
       tracks: previous.tracks,
+      artists: previous.artists,
       playlists: previous.playlists,
       playlist: previous.playlist,
       pageInfo: previous.pageInfo,
@@ -165,6 +171,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       final repository = ref.read(musicCatalogRepositoryProvider);
       final source = SourceCode(query.source);
       var tracks = <Track>[];
+      var artists = <ArtistRef>[];
       var playlists = <Playlist>[];
       var playlist = previous.playlist;
       late PageInfo info;
@@ -230,6 +237,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
           searchNextPages = search.nextPages;
           searchBufferedTracks = search.bufferedTracks;
           tracks = result.tracks;
+          artists = result.artists;
           playlists = result.playlists;
           info = result.pageInfo;
           fetchedAt = result.fetchedAt;
@@ -272,6 +280,15 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
           for (final item in previous.tracks) item.key: item,
         for (final item in tracks) item.key: item,
       };
+      final allArtists = <String, ArtistRef>{
+        if (more)
+          for (final item in previous.artists)
+            '${item.sourceCode?.value}:${item.remoteId ?? item.name.toLowerCase()}':
+                item,
+        for (final item in artists)
+          '${item.sourceCode?.value}:${item.remoteId ?? item.name.toLowerCase()}':
+              item,
+      };
       final allPlaylists = <String, Playlist>{
         if (more)
           for (final item in previous.playlists)
@@ -300,6 +317,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       }
       state = CatalogFeedState(
         tracks: List.unmodifiable(allTracks.values),
+        artists: List.unmodifiable(allArtists.values),
         playlists: List.unmodifiable(allPlaylists.values),
         playlist: playlist,
         pageInfo: info,
@@ -321,6 +339,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       _failedRefresh = refresh;
       state = CatalogFeedState(
         tracks: previous.tracks,
+        artists: previous.artists,
         playlists: previous.playlists,
         playlist: previous.playlist,
         pageInfo: previous.pageInfo,
@@ -353,6 +372,8 @@ final catalogTrackProvider = FutureProvider.autoDispose.family<Track, SongKey>((
   ref.onDispose(cancel.cancel);
   final scope = RequestScope(
     requestId: 'track-detail',
+    priority: RequestPriority.metadata,
+    forceRefresh: ref.isRefresh,
     generation: 0,
     cancellation: cancel,
     deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),

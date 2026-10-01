@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
@@ -46,7 +46,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final album = MockDiscoverData.albumById(widget.albumId);
 
     if (album == null) {
@@ -55,7 +55,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
           child: SafeArea(
             child: Column(
               children: [
-                _buildHeader(context, ext, '专辑'),
+                _buildHeader(context, tokens, '专辑'),
                 Expanded(
                   child: Center(
                     child: Column(
@@ -64,14 +64,14 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                         Icon(
                           Icons.album_outlined,
                           size: 64,
-                          color: ext.textSecondary.withValues(alpha: 0.4),
+                          color: tokens.colors.textSecondary.withValues(alpha: 0.4),
                         ),
                         const SizedBox(height: 16),
                         Text(
                           '专辑不存在',
                           style: TextStyle(
                             fontSize: 16,
-                            color: ext.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -98,7 +98,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
             slivers: [
               // Header
               SliverToBoxAdapter(
-                child: _buildHeader(context, ext, '专辑'),
+                child: _buildHeader(context, tokens, '专辑'),
               ),
 
               // Album Info
@@ -112,7 +112,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                     ).animate(_headerAnimation),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                      child: _buildAlbumInfo(context, ext, album, saved),
+                      child: _buildAlbumInfo(context, tokens, album, saved),
                     ),
                   ),
                 ),
@@ -126,7 +126,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                     children: [
                       ShaderMask(
                         shaderCallback: (bounds) => LinearGradient(
-                          colors: [ext.accent, ext.accentSecondary],
+                          colors: [tokens.colors.accent, tokens.colors.accentPress],
                         ).createShader(bounds),
                         child: const Icon(
                           Icons.music_note,
@@ -140,7 +140,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                       const Spacer(),
@@ -148,7 +148,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                         '${tracks.length}首',
                         style: TextStyle(
                           fontSize: 14,
-                          color: ext.textSecondary,
+                          color: tokens.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -167,14 +167,14 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                           Icon(
                             Icons.music_off,
                             size: 48,
-                            color: ext.textSecondary.withValues(alpha: 0.4),
+                            color: tokens.colors.textSecondary.withValues(alpha: 0.4),
                           ),
                           const SizedBox(height: 12),
                           Text(
                             '暂无歌曲',
                             style: TextStyle(
                               fontSize: 14,
-                              color: ext.textSecondary,
+                              color: tokens.colors.textSecondary,
                             ),
                           ),
                         ],
@@ -192,7 +192,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                           index: index,
                           child: _buildTrackTile(
                             context,
-                            ext,
+                            tokens,
                             tracks[index],
                             index + 1,
                             () => _play(context, tracks, index),
@@ -215,7 +215,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
     );
   }
 
-  Widget _buildHeader(BuildContext context, NoraThemeExtension ext, String title) {
+  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens, String title) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: GlassCard(
@@ -235,7 +235,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ),
@@ -252,7 +252,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
 
   Widget _buildAlbumInfo(
     BuildContext context,
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
     MockAlbum album,
     bool saved,
   ) {
@@ -298,7 +298,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -323,7 +323,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                 children: [
                   ShaderMask(
                     shaderCallback: (bounds) => LinearGradient(
-                      colors: [ext.accent, ext.accentSecondary],
+                      colors: [tokens.colors.accent, tokens.colors.accentPress],
                     ).createShader(bounds),
                     child: Text(
                       album.artist,
@@ -337,7 +337,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                   const SizedBox(width: 4),
                   ShaderMask(
                     shaderCallback: (bounds) => LinearGradient(
-                      colors: [ext.accent, ext.accentSecondary],
+                      colors: [tokens.colors.accent, tokens.colors.accentPress],
                     ).createShader(bounds),
                     child: const Icon(
                       Icons.arrow_forward_ios,
@@ -355,7 +355,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
               '${album.year} · ${album.trackIds.length}首歌',
               style: TextStyle(
                 fontSize: 13,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
             const SizedBox(height: 24),
@@ -398,7 +398,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
 
   Widget _buildTrackTile(
     BuildContext context,
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
     MockTrack track,
     int index,
     VoidCallback onTap,
@@ -411,7 +411,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
-          color: ext.surfaceVariant.withValues(alpha: 0.3),
+          color: tokens.colors.surfaceVariant.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Padding(
@@ -453,7 +453,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -463,7 +463,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -475,14 +475,14 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                 track.durationText,
                 style: TextStyle(
                   fontSize: 13,
-                  color: ext.textSecondary,
+                  color: tokens.colors.textSecondary,
                 ),
               ),
               const SizedBox(width: 8),
               Icon(
                 Icons.more_vert,
                 size: 20,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ],
           ),
@@ -540,7 +540,7 @@ class _PressableIconState extends State<_PressableIcon>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTapDown: (_) {
@@ -556,13 +556,13 @@ class _PressableIconState extends State<_PressableIcon>
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: ext.surfaceVariant.withValues(alpha: 0.5),
+            color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             shape: BoxShape.circle,
           ),
           child: Icon(
             widget.icon,
             size: 20,
-            color: ext.textPrimary,
+            color: tokens.colors.textPrimary,
           ),
         ),
       ),
@@ -608,7 +608,7 @@ class _SaveButtonState extends State<_SaveButton>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTapDown: (_) => _controller.forward(),
@@ -620,7 +620,7 @@ class _SaveButtonState extends State<_SaveButton>
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant.withValues(alpha: 0.5),
+            color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -629,7 +629,7 @@ class _SaveButtonState extends State<_SaveButton>
               Icon(
                 widget.saved ? Icons.bookmark : Icons.bookmark_border,
                 size: 18,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
               const SizedBox(width: 6),
               Text(
@@ -637,7 +637,7 @@ class _SaveButtonState extends State<_SaveButton>
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
             ],
@@ -690,7 +690,7 @@ class _ActionButtonState extends State<_ActionButton>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTapDown: (_) => _controller.forward(),
@@ -707,15 +707,15 @@ class _ActionButtonState extends State<_ActionButton>
           decoration: BoxDecoration(
             gradient: widget.primary
                 ? LinearGradient(
-                    colors: [ext.accent, ext.accentSecondary],
+                    colors: [tokens.colors.accent, tokens.colors.accentPress],
                   )
                 : null,
-            color: widget.primary ? null : ext.surfaceVariant.withValues(alpha: 0.5),
+            color: widget.primary ? null : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
             boxShadow: widget.primary
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -728,7 +728,7 @@ class _ActionButtonState extends State<_ActionButton>
               Icon(
                 widget.icon,
                 size: 18,
-                color: widget.primary ? Colors.white : ext.textPrimary,
+                color: widget.primary ? Colors.white : tokens.colors.textPrimary,
               ),
               const SizedBox(width: 6),
               Text(
@@ -736,7 +736,7 @@ class _ActionButtonState extends State<_ActionButton>
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: widget.primary ? Colors.white : ext.textPrimary,
+                  color: widget.primary ? Colors.white : tokens.colors.textPrimary,
                 ),
               ),
             ],

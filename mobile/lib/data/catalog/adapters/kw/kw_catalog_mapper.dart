@@ -2,12 +2,12 @@ import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_json.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
-import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 
 final class KwCatalogJsonMapper implements KwCatalogMapper {
   KwCatalogJsonMapper({DateTime Function()? clock})
@@ -94,6 +94,19 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
   }
 
   @override
+  KwPageMapping<Playlist> mapPlaylistSearch(KwCatalogResponse response) {
+    final root = _root(response);
+    final total = _count(root['TOTAL']);
+    if (total > 0 && _count(root['SHOW']) == 0) throw schema();
+    final list = root['abslist'] ?? (total == 0 ? const [] : null);
+    return _map(
+      _list(list),
+      (row) => _playlist(row, id: 'digest-8__${_id(row['playlistid'])}'),
+      total: total,
+    );
+  }
+
+  @override
   KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response) {
     final root = _root(response);
     if ('${root['code']}' != '200' || root['data'] is! Map<String, dynamic>) {
@@ -144,9 +157,12 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
       id: id,
       kind: PlaylistKind.publicRecommendation,
       title: title,
-      description: kwText(row['info'] ?? row['desc'])
+      description: kwText(row['info'] ?? row['desc'] ?? row['intro'])
           .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n'),
-      coverUrl: _image(row['img'] ?? row['pic']),
+      coverUrl: CatalogCoverParser.first([
+        row['img'],
+        row['pic'],
+      ], source: SourceCode.kw),
       sourceCode: SourceCode.kw,
       isPublic: true,
       createdAt: now,
@@ -158,23 +174,6 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     final id = kwText(value).replaceFirst(RegExp(r'^MUSIC_'), '');
     if (!RegExp(r'^\d+$').hasMatch(id) || int.tryParse(id) == 0) throw schema();
     return id;
-  }
-
-  Uri? _image(Object? value) {
-    var text = kwText(value);
-    if (text.isEmpty) return null;
-    if (text.startsWith('//')) text = 'http:$text';
-    if (!text.contains('://') &&
-        (text.startsWith('/') || text.contains('.jpg'))) {
-      text = 'http://$text';
-    }
-    try {
-      final uri = Uri.parse(text);
-      if (uri.host.isEmpty) return null;
-      return validatePublicCatalogUri(uri, 'cover');
-    } on FormatException {
-      return null;
-    }
   }
 
   Track _track(Map<String, dynamic> row) {
@@ -221,15 +220,16 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
           row['albumpic_short'] ??
           row['albumPic'],
     );
-    final image =
-        row['albumpic'] ??
-        row['albumPic'] ??
-        row['web_albumpic'] ??
-        row['webAlbumpic'] ??
-        row['pic'] ??
-        row['PIC'] ??
-        row['MUSICPIC'] ??
-        (short.isEmpty ? null : 'https://img1.kuwo.cn/star/albumcover/$short');
+    final image = CatalogCoverParser.first([
+      row['albumpic'],
+      row['albumPic'],
+      row['web_albumpic'],
+      row['webAlbumpic'],
+      row['pic'],
+      row['PIC'],
+      row['MUSICPIC'],
+      if (short.isNotEmpty) 'https://img1.kuwo.cn/star/albumcover/$short',
+    ], source: SourceCode.kw);
     return Track(
       key: key,
       title: title,
@@ -250,7 +250,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
       duration: seconds != null && seconds.isFinite && seconds >= 0
           ? Duration(milliseconds: (seconds * 1000).round())
           : null,
-      coverUrl: _image(image),
+      coverUrl: image,
       sourceLabel: '酷我',
       qualityHints: hints.toList(),
       providerPayload: ProviderPayload(

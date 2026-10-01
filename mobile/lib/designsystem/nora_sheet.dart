@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 全局底部弹层容器,与原型 showAppSheet 一致:
 /// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,主题感知背景。
@@ -11,13 +11,13 @@ Future<void> showNoraSheet(
   double? heightFactor,
   required Widget child,
 }) {
-  final ext = NoraThemeExtension.of(context);
-  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  final isDark = tokens.brightness == Brightness.dark;
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: isDark ? NoraColors.glassDark : NoraColors.surfaceLight,
+    backgroundColor: isDark ? tokens.colors.surface : tokens.colors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
     ),
@@ -27,7 +27,7 @@ Future<void> showNoraSheet(
           width: 40,
           height: 4,
           decoration: BoxDecoration(
-            color: ext.textSecondary.withValues(alpha: 0.35),
+            color: tokens.colors.textSecondary.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -40,7 +40,7 @@ Future<void> showNoraSheet(
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
           const SizedBox(height: 6),

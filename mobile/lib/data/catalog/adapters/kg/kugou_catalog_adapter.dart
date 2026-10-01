@@ -16,6 +16,7 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class KugouCatalogAdapter extends CatalogStrategy {
@@ -144,14 +145,15 @@ final class KugouCatalogAdapter extends CatalogStrategy {
       artists: artists,
       album: row[playlist ? 'album_name' : 'AlbumName'],
       albumId: row[playlist ? 'album_id' : 'AlbumID'],
-      cover: playlist
-          ? object(row['trans_param'] ?? <String, dynamic>{})['union_cover']
-          : row['Image'] ??
-                row['imgurl'] ??
-                row['image'] ??
-                object(
-                  row['trans_param'] ?? <String, dynamic>{},
-                )['union_cover'],
+      cover: CatalogCoverParser.first([
+        if (playlist)
+          object(row['trans_param'] ?? <String, dynamic>{})['union_cover'],
+        row['Image'],
+        row['imgurl'],
+        row['image'],
+        if (!playlist)
+          object(row['trans_param'] ?? <String, dynamic>{})['union_cover'],
+      ], source: code),
       durationMs: duration == null ? null : duration * (playlist ? 1 : 1000),
       meta: {'hash': id},
       qualitys: qualityMetadata([
@@ -316,7 +318,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
       code,
       id: row['specialid'],
       title: row['specialname'],
-      cover: row['img'] ?? row['imgurl'],
+      cover: CatalogCoverParser.first([row['img'], row['imgurl']], source: code),
       description: row['intro'],
     );
     final response = await transport.get(
@@ -399,7 +401,10 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     code,
     id: 'chart-${requiredText(row['rankid'])}',
     title: row['rankname'],
-    cover: row['imgurl'] ?? row['image'] ?? row['pic'],
+    cover: CatalogCoverParser.first(
+      [row['imgurl'], row['image'], row['pic']],
+      source: code,
+    ),
     description: row['intro'],
   );
 

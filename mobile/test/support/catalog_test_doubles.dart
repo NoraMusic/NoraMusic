@@ -338,16 +338,22 @@ final class RecordingKwTransport implements KwCatalogTransport {
 final class StubKwMapper implements KwCatalogMapper {
   StubKwMapper({
     this.search = const KwPageMapping(items: [], providerRawCount: 0),
+    this.playlistSearch = const KwPageMapping(items: [], providerRawCount: 0),
     this.recommended = const KwPageMapping(items: [], providerRawCount: 0),
     this.playlistTracks = const KwPageMapping(items: [], providerRawCount: 0),
   });
 
   KwPageMapping<Track> search;
+  KwPageMapping<Playlist> playlistSearch;
   KwPageMapping<Playlist> recommended;
   KwPageMapping<Track> playlistTracks;
 
   @override
   KwPageMapping<Track> mapSearch(KwCatalogResponse response) => search;
+
+  @override
+  KwPageMapping<Playlist> mapPlaylistSearch(KwCatalogResponse response) =>
+      playlistSearch;
 
   @override
   KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response) =>

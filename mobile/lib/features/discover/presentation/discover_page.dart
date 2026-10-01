@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
@@ -29,7 +29,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   bool _chartsExpanded = false;
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final source = ref.watch(discoverSourceProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
@@ -72,10 +72,10 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
               scrollCacheExtent: const ScrollCacheExtent.pixels(0),
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    NoraSpacing.s20,
-                    NoraSpacing.s8,
-                    NoraSpacing.s20,
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.space.xl,
+                    tokens.space.sm,
+                    tokens.space.xl,
                     0,
                   ),
                   sliver: SliverList.list(
@@ -116,7 +116,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                                     '搜索歌曲、歌手、歌单…',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: ext.textSecondary),
+                                    style: TextStyle(color: tokens.colors.textSecondary),
                                   ),
                                 ),
                               ),
@@ -125,7 +125,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: NoraSpacing.s16),
+                      SizedBox(height: tokens.space.lg),
                       PlaylistCategories(
                         key: ValueKey(feedSource),
                         source: feedSource,
@@ -143,7 +143,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           });
                         },
                       ),
-                      const SizedBox(height: NoraSpacing.s20),
+                      SizedBox(height: tokens.space.xl),
                       SectionTitle(
                         '推荐歌单',
                         trailing: TextButton(
@@ -163,13 +163,13 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: NoraSpacing.s12),
+                      SizedBox(height: tokens.space.md),
                       CatalogFeedBody(
                         query: query,
                         playlistLimit: _expanded ? null : 2,
                         showPagination: _expanded,
                       ),
-                      const SizedBox(height: NoraSpacing.s24),
+                      SizedBox(height: tokens.space.xxl),
                       SectionTitle(
                         '排行榜',
                         trailing: TextButton(
@@ -190,13 +190,13 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: NoraSpacing.s12),
+                      SizedBox(height: tokens.space.md),
                     ],
                   ),
                 ),
                 SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: NoraSpacing.s20,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space.xl,
                   ),
                   sliver: CatalogChartsSliver(
                     query: chartQuery,

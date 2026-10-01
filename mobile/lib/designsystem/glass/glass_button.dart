@@ -1,15 +1,16 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 玻璃态按钮组件
 ///
 /// 特性：
-/// - 按压时缩放到0.96并增加模糊强度
+/// - 按压时缩放并增加模糊强度
 /// - 支持图标、文字、渐变背景
 /// - 可选触觉反馈
 /// - 加载状态显示
+/// - 所有视觉参数从 NoraGlassTokens 和 NoraMotion 读取
 class GlassButton extends StatefulWidget {
   const GlassButton({
     super.key,
@@ -88,11 +89,15 @@ class _GlassButtonState extends State<GlassButton>
   @override
   void initState() {
     super.initState();
+    // 无法在 initState 中读取 context，使用默认值
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 150),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.96,
+    ).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
     );
   }
@@ -126,25 +131,40 @@ class _GlassButtonState extends State<GlassButton>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final effectiveBorderRadius = widget.borderRadius ?? NoraRadii.medium;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final glass = tokens.glass;
+    final motion = tokens.motion;
+    final isDark = tokens.brightness == Brightness.dark;
+
+    // 使用 motion token 更新动画（如果需要）
+    if (_controller.duration != motion.fast) {
+      _controller.duration = motion.fast;
+    }
+
+    // 使用 glass.pressScale 更新缩放动画
+    final scaleEnd = glass.pressScale;
+
+    final effectiveBorderRadius = widget.borderRadius ?? BorderRadius.circular(tokens.shape.md);
     final effectivePadding = widget.padding ??
-        const EdgeInsets.symmetric(horizontal: 16, vertical: 10);
+        EdgeInsets.symmetric(
+          horizontal: tokens.space.lg,
+          vertical: tokens.space.sm + 2,
+        );
 
-    // 模糊强度：按压时增强
-    final blurSigma = _isPressed ? 25.0 : 20.0;
+    // 模糊强度：按压时增强（从 medium 变为 heavy）
+    final blurSigma = _isPressed ? glass.heavyBlur * 0.83 : glass.mediumBlur;
 
-    // 背景色
+    // 背景色从 token
     final backgroundColor = widget.gradient == null
         ? (isDark
-            ? const Color(0xFF12161D).withValues(alpha: 0.75)
-            : Colors.white.withValues(alpha: 0.85))
+            ? tokens.colors.surfaceSunken.withValues(alpha: glass.mediumOpacityDark)
+            : Colors.white.withValues(alpha: glass.mediumOpacityLight))
         : null;
 
-    // 边框颜色
+    // 边框颜色从 token
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.15)
-        : Colors.white.withValues(alpha: 0.6);
+        ? Colors.white.withValues(alpha: glass.borderOpacityDark * 1.5)
+        : Colors.white.withValues(alpha: glass.borderOpacityLight * 1.2);
 
     // 构建内容
     Widget content;
@@ -161,13 +181,10 @@ class _GlassButtonState extends State<GlassButton>
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(widget.icon, size: 20),
-          const SizedBox(width: 8),
+          SizedBox(width: tokens.space.sm),
           Text(
             widget.label!,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
+            style: tokens.typo.body.copyWith(fontWeight: FontWeight.w600),
           ),
         ],
       );
@@ -176,10 +193,7 @@ class _GlassButtonState extends State<GlassButton>
     } else {
       content = Text(
         widget.label!,
-        style: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
+        style: tokens.typo.body.copyWith(fontWeight: FontWeight.w600),
       );
     }
 
@@ -188,8 +202,16 @@ class _GlassButtonState extends State<GlassButton>
       onTapUp: _handleTapUp,
       onTapCancel: _handleTapCancel,
       onTap: widget.onPressed,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
+      child: AnimatedBuilder(
+        animation: _scaleAnimation,
+        builder: (context, child) {
+          // 使用 token 的 pressScale 值
+          final scale = 1.0 - (1.0 - scaleEnd) * _scaleAnimation.value;
+          return Transform.scale(
+            scale: scale,
+            child: child,
+          );
+        },
         child: Container(
           width: widget.width,
           height: widget.height,
@@ -197,9 +219,11 @@ class _GlassButtonState extends State<GlassButton>
             borderRadius: effectiveBorderRadius,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.1),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                color: Colors.black.withValues(
+                  alpha: isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight,
+                ),
+                blurRadius: glass.shadowBlur * 0.5,
+                offset: Offset(0, glass.shadowOffset.dy * 0.5),
               ),
             ],
           ),
@@ -221,7 +245,7 @@ class _GlassButtonState extends State<GlassButton>
                   borderRadius: effectiveBorderRadius,
                   border: Border.all(
                     color: borderColor,
-                    width: 0.5,
+                    width: glass.borderWidth,
                   ),
                 ),
                 child: Center(child: content),

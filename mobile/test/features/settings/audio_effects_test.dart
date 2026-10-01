@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -235,7 +236,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: dark ? NoraTheme.dark : NoraTheme.light,
+              theme: buildThemeData(noraLightTokens),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: const TextScaler.linear(1.5)),
@@ -299,7 +300,7 @@ void main() {
           audioEffectSessionProvider.overrideWith((ref) => Stream.value(42)),
         ],
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: const AudioEffectsPage(),
         ),
       ),
@@ -330,7 +331,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: NoraTheme.dark,
+            theme: buildThemeData(noraLightTokens),
             home: const AudioEffectsPage(),
           ),
         ),

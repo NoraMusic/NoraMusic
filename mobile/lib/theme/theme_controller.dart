@@ -1,9 +1,14 @@
+import 'dart:async';
+
+import 'package:noramusic/data/cloud/cloud_repository.dart';
+import 'package:noramusic/data/theme/remote_theme_access.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_registry.dart';
 import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/theme/theme_package_manager.dart';
 
 /// 主题控制器的状态。
 @immutable
@@ -52,14 +57,44 @@ class ThemeState {
 /// 职责只有四件:**读盘恢复**、**激活**、**安装 / 卸载**、**重置**。
 /// 视觉决策一概不做 —— 那是 `AppTheme.build()` 与设计系统组件的事。
 class ThemeController extends Notifier<ThemeState> {
+  final _remoteMetadata = <String, Map<String, dynamic>>{};
+  bool _disposed = false;
+  int _activationEpoch = 0;
+
   @override
   ThemeState build() {
     final repository = ref.read(themeRepositoryProvider);
+    _remoteMetadata.clear();
+    for (final record in repository.readInstalled()) {
+      if (record.remoteMetadata != null)
+        _remoteMetadata[record.id] = record.remoteMetadata!;
+    }
     final installed = _loadInstalled(repository);
-    return ThemeState(
-      active: _restoreActive(repository, installed),
-      installed: installed,
-    );
+    final restored = _restoreActive(repository, installed);
+    final active = restored.source != AppThemeSource.builtin
+        ? _defaultTheme
+        : restored;
+    _disposed = false;
+    final cloud = ref.read(cloudRepositoryProvider);
+    void changed() {
+      unawaited(_validateActiveRemote());
+    }
+
+    cloud.addListener(changed);
+    final lifecycle = AppLifecycleListener(onResume: changed);
+    final timer = Timer.periodic(const Duration(minutes: 4), (_) => changed());
+    ref.onDispose(() {
+      _disposed = true;
+      timer.cancel();
+      lifecycle.dispose();
+      cloud.removeListener(changed);
+    });
+    if (restored.source == AppThemeSource.remote &&
+        _remoteMetadata.containsKey(restored.id)) {
+      Future.microtask(() => activate(restored.id));
+    }
+
+    return ThemeState(active: active, installed: installed);
   }
 
   /// 恢复已安装主题。损坏的条目直接丢弃(不阻塞启动,也不留在列表里
@@ -108,16 +143,46 @@ class ThemeController extends Notifier<ThemeState> {
   /// 主题不存在时只设置 [ThemeState.error] 而不改变当前外观 ——
   /// 「切换失败」不该表现为「界面变成了另一套东西」。
   Future<void> activate(String id) async {
+    final epoch = ++_activationEpoch;
     final target = ThemeRegistry.find(id, state.installed);
     if (target == null) {
       state = state.copyWith(error: '主题不存在: $id');
       return;
+    }
+    if (target.source == AppThemeSource.local) {
+      state = state.copyWith(error: '请先在后端上传并发布主题，再从主题商店下载安装');
+      return;
+    }
+    if (target.source == AppThemeSource.remote) {
+      final metadata = _remoteMetadata[target.id];
+      if (metadata == null) {
+        state = state.copyWith(error: '旧版主题需要从后端重新下载安装');
+        return;
+      }
+      try {
+        await ref.read(remoteThemeAccessProvider).validate(metadata);
+        await _writeInstalled(state.installed);
+      } catch (_) {
+        if (!_disposed) state = state.copyWith(error: '主题授权不可用，请连接原后端');
+        return;
+      }
+      if (_disposed || epoch != _activationEpoch) return;
     }
     if (target.id == state.active.id) return;
 
     // 先切状态再落盘,保证用户看到即时反馈;写失败不回收外观,
     // 只上报错误(下次冷启动会回到持久化里的主题)。
     state = state.copyWith(active: target, isTransitioning: true, error: null);
+
+    // 加载主题包资源(字体等);内置主题通常没有包,失败不阻塞切换。
+    try {
+      await ref
+          .read(themePackageManagerProvider.notifier)
+          .loadInstalledTheme(target.id);
+    } catch (e) {
+      debugPrint('⚠️ Failed to load theme package resources for ${target.id}: $e');
+    }
+
     try {
       await ref
           .read(themeRepositoryProvider)
@@ -154,6 +219,43 @@ class ThemeController extends Notifier<ThemeState> {
     return theme;
   }
 
+  Future<AppTheme> installRemote(
+    NoraThemeTokens tokens,
+    Map<String, dynamic> metadata,
+  ) async {
+    final grant = Map<String, dynamic>.from(metadata);
+    final access = ref.read(remoteThemeAccessProvider);
+    final generation = access.cloud.generation;
+    if (grant['generation'] != generation ||
+        access.cloud.base.toString() != grant['base']) {
+      throw StateError('后端连接已改变，请重新下载');
+    }
+    await access.validate(grant);
+    access.cloud.checkGeneration(generation);
+    final theme = TokenAppTheme(tokens: tokens, source: AppThemeSource.remote);
+    _remoteMetadata[theme.id] = grant;
+    final next = [...state.installed.where((x) => x.id != theme.id), theme];
+    await _writeInstalled(next);
+    if (!_disposed) state = state.copyWith(installed: next, error: null);
+    return theme;
+  }
+
+  Future<void> _validateActiveRemote() async {
+    if (_disposed || state.active.source != AppThemeSource.remote) return;
+    final id = state.active.id;
+    final metadata = _remoteMetadata[id];
+    try {
+      if (metadata == null) throw StateError('主题缺少服务端授权');
+      await ref.read(remoteThemeAccessProvider).validate(metadata);
+      if (!_disposed) await _writeInstalled(state.installed);
+    } catch (_) {
+      if (!_disposed && state.active.id == id) {
+        await resetToDefault();
+        if (!_disposed) state = state.copyWith(error: '后端主题授权不可用，已恢复默认外观');
+      }
+    }
+  }
+
   /// 把已安装列表整体写回持久化。
   Future<void> _writeInstalled(List<AppTheme> themes) =>
       ref.read(themeRepositoryProvider).writeInstalled([
@@ -162,6 +264,7 @@ class ThemeController extends Notifier<ThemeState> {
             id: t.id,
             source: t.source,
             bundle: t.tokens.toJson(),
+            remoteMetadata: _remoteMetadata[t.id],
           ),
       ]);
 

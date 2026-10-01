@@ -1,11 +1,13 @@
-FROM golang:1.27-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS build
+ARG TARGETOS
+ARG TARGETARCH
 
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/noramusic-api ./cmd/api \
-    && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/noramusic-maint ./cmd/maint
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/noramusic-api ./cmd/api \
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/noramusic-maint ./cmd/maint
 
 FROM alpine:3.22
 
@@ -16,11 +18,10 @@ RUN apk add --no-cache ca-certificates \
 WORKDIR /app
 COPY --from=build /out/noramusic-api /usr/local/bin/noramusic-api
 COPY --from=build /out/noramusic-maint /usr/local/bin/noramusic-maint
-COPY .release/ /opt/noramusic/releases/
 COPY backend/docker-entrypoint.sh /usr/local/bin/noramusic-entrypoint
 
 RUN chmod 0755 /usr/local/bin/noramusic-entrypoint /usr/local/bin/noramusic-api /usr/local/bin/noramusic-maint \
-    && mkdir -p /data \
+    && mkdir -p /data /opt/noramusic/releases \
     && chown -R noramusic:noramusic /data /opt/noramusic
 
 ENV LISTEN_ADDR=0.0.0.0:8090 \

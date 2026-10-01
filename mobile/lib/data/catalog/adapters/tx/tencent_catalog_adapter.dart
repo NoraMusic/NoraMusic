@@ -14,6 +14,7 @@ import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 
 final class TencentCatalogAdapter extends CatalogStrategy {
@@ -492,7 +493,10 @@ final class TencentCatalogAdapter extends CatalogStrategy {
         code,
         id: basic['tid'],
         title: basic['title'],
-        cover: cover['medium_url'] ?? cover['default_url'],
+        cover: CatalogCoverParser.first(
+          [cover['medium_url'], cover['default_url']],
+          source: code,
+        ),
         description: basic['desc'],
       );
     }

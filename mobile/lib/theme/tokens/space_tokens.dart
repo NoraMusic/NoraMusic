@@ -10,6 +10,7 @@ import 'package:flutter/painting.dart';
 @immutable
 class NoraSpace {
   const NoraSpace({
+    this.xxs = 2,
     this.xs = 4,
     this.sm = 8,
     this.md = 12,
@@ -19,6 +20,9 @@ class NoraSpace {
     this.huge = 32,
     this.pageH = 20,
   });
+
+  /// 2 —— 极小间距，用于紧密相邻的细微元素。
+  final double xxs;
 
   /// 4 —— 图标与文字之间。
   final double xs;
@@ -57,6 +61,7 @@ class NoraSpace {
   EdgeInsets get rowInsets => EdgeInsets.symmetric(horizontal: pageH);
 
   NoraSpace copyWith({
+    double? xxs,
     double? xs,
     double? sm,
     double? md,
@@ -66,6 +71,7 @@ class NoraSpace {
     double? huge,
     double? pageH,
   }) => NoraSpace(
+    xxs: xxs ?? this.xxs,
     xs: xs ?? this.xs,
     sm: sm ?? this.sm,
     md: md ?? this.md,
@@ -77,6 +83,7 @@ class NoraSpace {
   );
 
   static NoraSpace lerp(NoraSpace a, NoraSpace b, double t) => NoraSpace(
+    xxs: _lerpD(a.xxs, b.xxs, t),
     xs: _lerpD(a.xs, b.xs, t),
     sm: _lerpD(a.sm, b.sm, t),
     md: _lerpD(a.md, b.md, t),
@@ -88,6 +95,7 @@ class NoraSpace {
   );
 
   Map<String, dynamic> toJson() => {
+    'xxs': xxs,
     'xs': xs,
     'sm': sm,
     'md': md,
@@ -102,6 +110,7 @@ class NoraSpace {
     Map<String, dynamic> json, {
     required NoraSpace fallback,
   }) => NoraSpace(
+    xxs: _d(json['xxs']) ?? fallback.xxs,
     xs: _d(json['xs']) ?? fallback.xs,
     sm: _d(json['sm']) ?? fallback.sm,
     md: _d(json['md']) ?? fallback.md,
@@ -396,6 +405,116 @@ class NoraMotion {
     pressScale: pressScale ?? this.pressScale,
     enterOffset: enterOffset ?? this.enterOffset,
   );
+
+  Map<String, dynamic> toJson() => {
+    'fast': fast.inMilliseconds,
+    'normal': normal.inMilliseconds,
+    'slow': slow.inMilliseconds,
+    'pageTransition': pageTransition.inMilliseconds,
+    'stagger': stagger.inMilliseconds,
+    'enter': _CurveCodec.encode(enter),
+    'exit': _CurveCodec.encode(exit),
+    'emphasis': _CurveCodec.encode(emphasis),
+    'pressScale': pressScale,
+    'enterOffset': enterOffset,
+  };
+
+  factory NoraMotion.fromJson(
+    Map<String, dynamic> json, {
+    required NoraMotion fallback,
+  }) => NoraMotion(
+    fast: Duration(milliseconds: json['fast'] as int? ?? fallback.fast.inMilliseconds),
+    normal: Duration(milliseconds: json['normal'] as int? ?? fallback.normal.inMilliseconds),
+    slow: Duration(milliseconds: json['slow'] as int? ?? fallback.slow.inMilliseconds),
+    pageTransition: Duration(milliseconds: json['pageTransition'] as int? ?? fallback.pageTransition.inMilliseconds),
+    stagger: Duration(milliseconds: json['stagger'] as int? ?? fallback.stagger.inMilliseconds),
+    enter: _CurveCodec.decode(json['enter'] as String?) ?? fallback.enter,
+    exit: _CurveCodec.decode(json['exit'] as String?) ?? fallback.exit,
+    emphasis: _CurveCodec.decode(json['emphasis'] as String?) ?? fallback.emphasis,
+    pressScale: NoraSpace._d(json['pressScale']) ?? fallback.pressScale,
+    enterOffset: NoraSpace._d(json['enterOffset']) ?? fallback.enterOffset,
+  );
 }
 
 double _lerpD(double a, double b, double t) => a + (b - a) * t;
+
+/// Curve 序列化/反序列化工具。
+///
+/// 只支持 Flutter 内置的常用 Curve，自定义 Curve 会回退到 fallback。
+class _CurveCodec {
+  static String encode(Curve curve) {
+    if (curve == Curves.linear) return 'linear';
+    if (curve == Curves.easeIn) return 'easeIn';
+    if (curve == Curves.easeOut) return 'easeOut';
+    if (curve == Curves.easeInOut) return 'easeInOut';
+    if (curve == Curves.easeInCubic) return 'easeInCubic';
+    if (curve == Curves.easeOutCubic) return 'easeOutCubic';
+    if (curve == Curves.easeInOutCubic) return 'easeInOutCubic';
+    if (curve == Curves.easeInQuad) return 'easeInQuad';
+    if (curve == Curves.easeOutQuad) return 'easeOutQuad';
+    if (curve == Curves.easeInOutQuad) return 'easeInOutQuad';
+    if (curve == Curves.easeInQuart) return 'easeInQuart';
+    if (curve == Curves.easeOutQuart) return 'easeOutQuart';
+    if (curve == Curves.easeInOutQuart) return 'easeInOutQuart';
+    if (curve == Curves.fastOutSlowIn) return 'fastOutSlowIn';
+    if (curve == Curves.slowMiddle) return 'slowMiddle';
+    if (curve == Curves.bounceIn) return 'bounceIn';
+    if (curve == Curves.bounceOut) return 'bounceOut';
+    if (curve == Curves.bounceInOut) return 'bounceInOut';
+    if (curve == Curves.elasticIn) return 'elasticIn';
+    if (curve == Curves.elasticOut) return 'elasticOut';
+    if (curve == Curves.elasticInOut) return 'elasticInOut';
+    // 无法识别的 Curve 默认为 easeOut
+    return 'easeOut';
+  }
+
+  static Curve? decode(String? name) {
+    if (name == null) return null;
+    switch (name) {
+      case 'linear':
+        return Curves.linear;
+      case 'easeIn':
+        return Curves.easeIn;
+      case 'easeOut':
+        return Curves.easeOut;
+      case 'easeInOut':
+        return Curves.easeInOut;
+      case 'easeInCubic':
+        return Curves.easeInCubic;
+      case 'easeOutCubic':
+        return Curves.easeOutCubic;
+      case 'easeInOutCubic':
+        return Curves.easeInOutCubic;
+      case 'easeInQuad':
+        return Curves.easeInQuad;
+      case 'easeOutQuad':
+        return Curves.easeOutQuad;
+      case 'easeInOutQuad':
+        return Curves.easeInOutQuad;
+      case 'easeInQuart':
+        return Curves.easeInQuart;
+      case 'easeOutQuart':
+        return Curves.easeOutQuart;
+      case 'easeInOutQuart':
+        return Curves.easeInOutQuart;
+      case 'fastOutSlowIn':
+        return Curves.fastOutSlowIn;
+      case 'slowMiddle':
+        return Curves.slowMiddle;
+      case 'bounceIn':
+        return Curves.bounceIn;
+      case 'bounceOut':
+        return Curves.bounceOut;
+      case 'bounceInOut':
+        return Curves.bounceInOut;
+      case 'elasticIn':
+        return Curves.elasticIn;
+      case 'elasticOut':
+        return Curves.elasticOut;
+      case 'elasticInOut':
+        return Curves.elasticInOut;
+      default:
+        return null;
+    }
+  }
+}

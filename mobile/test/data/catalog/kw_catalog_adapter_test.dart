@@ -30,7 +30,7 @@ void main() {
     test('kw 只声明已接入的能力，未接入项保持 false', () {
       final capabilities = adapter.capabilities;
       expect(capabilities.sourceCode, SourceCode.kw);
-      expect(capabilities.searchTypes, {SearchType.track});
+      expect(capabilities.searchTypes, {SearchType.track, SearchType.playlist});
       expect(capabilities.recommendedPlaylists, isTrue);
       expect(capabilities.playlistTracks, isTrue);
       expect(capabilities.trackDetails, isTrue);
@@ -97,6 +97,27 @@ void main() {
       expect(request.requestedPage, 3);
       expect(request.providerPage, 2);
       expect(request.queryParameters['pn'], '2');
+    });
+
+    test('歌单搜索使用 playlist 类型并返回可进入详情的歌单', () async {
+      mapper.playlistSearch = KwPageMapping(
+        items: [fakePlaylist(id: 'digest-8__7001')],
+        providerRawCount: 1,
+        total: 50,
+      );
+      final result = await adapter.search(
+        SearchRequest(
+          query: '民谣',
+          source: SourceCode.kw,
+          type: SearchType.playlist,
+          page: 2,
+        ),
+        scope: testScope(),
+      );
+      expect(transport.requests.single.queryParameters['ft'], 'playlist');
+      expect(transport.requests.single.queryParameters['pn'], '1');
+      expect(result.playlists.single.id, 'digest-8__7001');
+      expect(result.pageInfo.hasMore, isTrue);
     });
 
     test('客户端参数集中在 profile，不散落到调用点', () async {

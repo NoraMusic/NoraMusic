@@ -1,12 +1,13 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/theme/tokens/glass_tokens.dart';
 
 /// 玻璃卡片强度级别
 enum GlassIntensity {
-  light,  // 轻度模糊: blur=10, 适合小卡片
-  medium, // 中度模糊: blur=20, 适合导航栏/播放器
-  heavy,  // 重度模糊: blur=30, 适合模态背景
+  light,  // 轻度模糊，适合小卡片
+  medium, // 中度模糊，适合导航栏/播放器
+  heavy,  // 重度模糊，适合模态背景
 }
 
 /// 玻璃态卡片组件
@@ -16,6 +17,7 @@ enum GlassIntensity {
 /// - 柔和边框和阴影
 /// - 自动适配亮色/暗色模式
 /// - 支持三种模糊强度
+/// - 所有视觉参数从 NoraGlassTokens 读取
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -44,22 +46,24 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final effectiveBorderRadius = borderRadius ?? NoraRadii.medium;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final glass = tokens.glass;
+    final isDark = tokens.brightness == Brightness.dark;
+    final effectiveBorderRadius = borderRadius ?? BorderRadius.circular(tokens.shape.md);
 
-    // 根据强度获取模糊参数
-    final blurSigma = _getBlurSigma();
-    final opacity = _getOpacity(isDark);
+    // 根据强度从 token 获取模糊参数
+    final blurSigma = _getBlurSigma(glass);
+    final opacity = _getOpacity(glass, isDark);
     final backgroundColor =
-        tint ?? _getBackgroundColor(isDark, opacity);
+        tint ?? _getBackgroundColor(tokens, isDark, opacity);
 
-    // 边框颜色
+    // 边框颜色从 token
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.1)
-        : Colors.white.withValues(alpha: 0.5);
+        ? Colors.white.withValues(alpha: glass.borderOpacityDark)
+        : Colors.white.withValues(alpha: glass.borderOpacityLight);
 
-    // 阴影
-    final effectiveShadows = shadows ?? _getDefaultShadows(isDark);
+    // 阴影从 token
+    final effectiveShadows = shadows ?? _getDefaultShadows(glass, isDark);
 
     final glassContent = Container(
       margin: margin,
@@ -78,7 +82,7 @@ class GlassCard extends StatelessWidget {
               borderRadius: effectiveBorderRadius,
               border: border ?? Border.all(
                 color: borderColor,
-                width: 0.5,
+                width: glass.borderWidth,
               ),
             ),
             child: child,
@@ -97,65 +101,52 @@ class GlassCard extends StatelessWidget {
     return glassContent;
   }
 
-  double _getBlurSigma() {
+  double _getBlurSigma(NoraGlassTokens glass) {
     switch (intensity) {
       case GlassIntensity.light:
-        return 10.0;
+        return glass.lightBlur;
       case GlassIntensity.medium:
-        return 20.0;
+        return glass.mediumBlur;
       case GlassIntensity.heavy:
-        return 30.0;
+        return glass.heavyBlur;
     }
   }
 
-  double _getOpacity(bool isDark) {
+  double _getOpacity(NoraGlassTokens glass, bool isDark) {
     switch (intensity) {
       case GlassIntensity.light:
-        return isDark ? 0.65 : 0.7;
+        return isDark ? glass.lightOpacityDark : glass.lightOpacityLight;
       case GlassIntensity.medium:
-        return isDark ? 0.75 : 0.85;
+        return isDark ? glass.mediumOpacityDark : glass.mediumOpacityLight;
       case GlassIntensity.heavy:
-        return isDark ? 0.8 : 0.9;
+        return isDark ? glass.heavyOpacityDark : glass.heavyOpacityLight;
     }
   }
 
-  Color _getBackgroundColor(bool isDark, double opacity) {
+  Color _getBackgroundColor(NoraThemeTokens tokens, bool isDark, double opacity) {
     if (isDark) {
-      // 暗色模式：深色背景
-      return const Color(0xFF12161D).withValues(alpha: opacity);
+      // 暗色模式：使用 surfaceSunken 作为基色
+      return tokens.colors.surfaceSunken.withValues(alpha: opacity);
     } else {
       // 亮色模式：白色背景
       return Colors.white.withValues(alpha: opacity);
     }
   }
 
-  List<BoxShadow> _getDefaultShadows(bool isDark) {
-    if (isDark) {
-      return [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.3),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.15),
-          blurRadius: 12,
-          offset: const Offset(0, 4),
-        ),
-      ];
-    } else {
-      return [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.08),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
-        ),
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.04),
-          blurRadius: 12,
-          offset: const Offset(0, 4),
-        ),
-      ];
-    }
+  List<BoxShadow> _getDefaultShadows(NoraGlassTokens glass, bool isDark) {
+    final shadowOpacity = isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight;
+
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: shadowOpacity),
+        blurRadius: glass.shadowBlur,
+        offset: glass.shadowOffset,
+      ),
+      BoxShadow(
+        color: Colors.black.withValues(alpha: shadowOpacity * 0.5),
+        blurRadius: glass.shadowBlur * 0.5,
+        offset: Offset(glass.shadowOffset.dx, glass.shadowOffset.dy * 0.5),
+      ),
+    ];
   }
 }

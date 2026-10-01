@@ -362,8 +362,12 @@ final class LocalMusicRepository {
   }
 
   Future<File> _managedFile(LocalAudioFile entry) async {
+    return _managedPath(entry.path);
+  }
+
+  Future<File> _managedPath(String path) async {
     final root = await directories.downloads();
-    final file = File(entry.path);
+    final file = File(path);
     if (!p.isWithin(p.normalize(root.absolute.path), file.absolute.path) ||
         !p.isWithin(
           await root.resolveSymbolicLinks(),
@@ -372,6 +376,49 @@ final class LocalMusicRepository {
       throw const FileSystemException('Local audio is outside its directory');
     }
     return file;
+  }
+
+  /// Resolves an explicit download by its original catalog track.
+  ///
+  /// Recent-playback entries intentionally keep the catalog track rather than
+  /// replacing it with the generated `SourceCode.local` key. Looking up the
+  /// persisted download here keeps that playback path offline and avoids
+  /// invoking a remote resolver again.
+  Future<Uri?> resolveDownloaded(Track track) async {
+    final downloads = persistence?.load().downloads ?? const <StoredDownload>[];
+    final candidates =
+        downloads
+            .where(
+              (item) =>
+                  item.status == 'completed' &&
+                  item.path != null &&
+                  item.track.key == track.key,
+            )
+            .toList()
+          ..sort(
+            (a, b) => (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+                .compareTo(
+                  a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0),
+                ),
+          );
+    for (final item in candidates) {
+      try {
+        final file = await _managedPath(item.path!);
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file || stat.size == 0) {
+          continue;
+        }
+        // The download service verifies the complete payload before it is
+        // persisted. A lightweight container check keeps replay fast while
+        // still rejecting stale or unrelated files.
+        await _readHeader(file);
+        return file.uri;
+      } on Object {
+        // A missing or moved download should fall through to another
+        // completed candidate (or the normal remote playback path).
+      }
+    }
+    return null;
   }
 
   Future<LocalAudioFile?> _find(

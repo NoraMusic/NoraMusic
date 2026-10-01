@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart';
@@ -49,7 +50,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: NoraTheme.dark,
+            theme: buildThemeData(noraLightTokens),
             home: const AudioEffectsPage(),
           ),
         ),
@@ -91,7 +92,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: const AudioEffectsPage(),
         ),
       ),
@@ -137,7 +138,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: const AudioEffectsPage(),
         ),
       ),
@@ -213,7 +214,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: const AudioEffectsPage(),
         ),
       ),

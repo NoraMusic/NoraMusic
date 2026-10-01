@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 
@@ -25,7 +26,7 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: NoraTheme.dark,
+        theme: buildThemeData(noraLightTokens),
         home: Scaffold(
           body: Center(
             child: SizedBox(

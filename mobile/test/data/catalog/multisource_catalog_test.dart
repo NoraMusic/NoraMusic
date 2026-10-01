@@ -122,6 +122,88 @@ void main() {
   late _Transport transport;
   setUp(() => transport = _Transport());
 
+  test('Netease skips numeric image IDs and invalid primary covers', () {
+    final adapter = NeteaseCatalogAdapter(transport);
+    final track = adapter.mapTrack({
+      ...wyTrack('11'),
+      'album': {
+        'id': 55,
+        'name': 'Album',
+        'picUrl': '',
+        'pic': '123456',
+        'blurPicUrl': '//p1.music.126.net/fallback.jpg',
+      },
+    });
+    expect(track.coverUrl.toString(), 'https://p1.music.126.net/fallback.jpg');
+    final playlist = adapter.mapPlaylist({
+      'id': '11',
+      'name': 'Playlist',
+      'coverImgUrl': 'not-a-url',
+      'picUrl': {'url': '//p1.music.126.net/playlist.jpg'},
+    });
+    expect(
+      playlist.coverUrl.toString(),
+      'https://p1.music.126.net/playlist.jpg',
+    );
+  });
+
+  test('Kugou empty first image does not mask alternate artwork', () {
+    final track = KugouCatalogAdapter(transport).mapTrack({
+      ...kgTrack(hash1),
+      'Image': '',
+      'imgurl': '0',
+      'trans_param': {'union_cover': '//imge.kugou.com/{size}/fallback.jpg'},
+    });
+    expect(
+      track.coverUrl.toString(),
+      'https://imge.kugou.com/400/fallback.jpg',
+    );
+  });
+
+  test('Migu protocol-relative image is not appended to its default host', () {
+    final track = MiguCatalogAdapter(transport)
+        .mapTrack({...mgTrack('11'), 'img1': '//img.test/album.jpg'});
+    expect(track.coverUrl.toString(), 'https://img.test/album.jpg');
+  });
+
+  test('Migu empty image allows an alternate provider image', () {
+    final track = MiguCatalogAdapter(transport)
+        .mapTrack({...mgTrack('11'), 'img1': '', 'imageUrl': '/alternate.jpg'});
+    expect(
+      track.coverUrl.toString(),
+      'https://d.musicapp.migu.cn/alternate.jpg',
+    );
+  });
+
+  test(
+    'Migu search checks alternate image entries instead of only the first',
+    () async {
+      transport.respond = (_) => {
+        'code': '000000',
+        'songResultData': {
+          'totalCount': '1',
+          'resultList': [
+            {
+              ...mgSearchTrack('1'),
+              'imgItems': [
+                {'img': ''},
+                {'img': '//img.test/alternate.jpg'},
+              ],
+            },
+          ],
+        },
+      };
+      final result = await MiguCatalogAdapter(transport).search(
+        SearchRequest(query: 'fixture', source: SourceCode('mg')),
+        scope: scope(),
+      );
+      expect(
+        result.tracks.single.coverUrl.toString(),
+        'https://img.test/alternate.jpg',
+      );
+    },
+  );
+
   test(
     'Netease search advances offset, maps ms and does not fabricate cover',
     () async {
@@ -186,6 +268,56 @@ void main() {
       result.tracks.map((track) => track.coverUrl.toString()),
       everyElement('https://p1.music.126.net/test.jpg'),
     );
+  });
+
+  test('Netease playlist search maps results and advances offset', () async {
+    final adapter = NeteaseCatalogAdapter(transport);
+    transport.respond = (_) => {
+      'code': 200,
+      'result': {
+        'playlistCount': 45,
+        'playlists': [
+          {
+            'id': 2770902965,
+            'name': '民谣排行榜',
+            'coverImgUrl': 'http://p1.music.126.net/cover.jpg',
+            'description': '民谣歌单',
+          },
+        ],
+      },
+    };
+    final result = await adapter.search(
+      SearchRequest(
+        query: '民谣',
+        source: SourceCode('wy'),
+        type: SearchType.playlist,
+        page: 2,
+      ),
+      scope: scope(),
+    );
+    expect(transport.forms.single!['type'], '1000');
+    expect(transport.forms.single!['offset'], '20');
+    expect(result.playlists.single.id, '2770902965');
+    expect(result.playlists.single.coverUrl!.scheme, 'https');
+    expect(result.tracks, isEmpty);
+    expect(result.pageInfo.hasMore, isTrue);
+  });
+
+  test('Netease playlist search accepts a real empty page', () async {
+    transport.respond = (_) => {
+      'code': 200,
+      'result': {'playlistCount': 0},
+    };
+    final result = await NeteaseCatalogAdapter(transport).search(
+      SearchRequest(
+        query: '没有匹配',
+        source: SourceCode('wy'),
+        type: SearchType.playlist,
+      ),
+      scope: scope(),
+    );
+    expect(result.playlists, isEmpty);
+    expect(result.pageInfo.hasMore, isFalse);
   });
 
   test('Netease search keeps tracks when cover detail fails', () async {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
@@ -68,14 +68,14 @@ const settingsSearchIndex = <SettingsSearchItem>[
   SettingsSearchItem(
     title: '自动换源',
     group: '播放',
-    route: '/settings/sources',
+    route: '/settings',
     keywords: '自动换源 换源 失败',
     icon: Icons.refresh,
   ),
   SettingsSearchItem(
     title: '失败继续下一首',
     group: '播放',
-    route: '/settings/sources',
+    route: '/settings',
     keywords: '失败 跳过 下一首 自动播放',
     icon: Icons.skip_next,
   ),
@@ -92,13 +92,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/library/downloads',
     keywords: '下载 下载管理 任务 文件名格式 标签写入 歌词文件',
     icon: Icons.download_for_offline_outlined,
-  ),
-  SettingsSearchItem(
-    title: '音源管理',
-    group: '音源与插件',
-    route: '/settings/sources',
-    keywords: '音源 插件 自定义源 洛雪',
-    icon: Icons.settings_input_antenna,
   ),
   SettingsSearchItem(
     title: '云同步',
@@ -129,18 +122,18 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.tune,
   ),
   SettingsSearchItem(
+    title: '通知设置',
+    group: '系统',
+    route: '/settings/notifications',
+    keywords: '通知 一起听 聊天 点歌 审批 消息',
+    icon: Icons.notifications_outlined,
+  ),
+  SettingsSearchItem(
     title: '权限与后台运行',
     group: '系统',
     route: '/settings/permissions',
     keywords: '权限 悬浮窗 通知 后台 电池',
     icon: Icons.shield_outlined,
-  ),
-  SettingsSearchItem(
-    title: 'DLNA 投屏',
-    group: '系统',
-    route: '/cast',
-    keywords: '投屏 DLNA 电视 音箱',
-    icon: Icons.cast,
   ),
   SettingsSearchItem(
     title: '维护与诊断',
@@ -150,7 +143,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.build_outlined,
   ),
   SettingsSearchItem(
-    title: '检查更新与关于',
+    title: '关于',
     group: '关于',
     route: '/settings/about',
     keywords: '更新 版本 关于',
@@ -235,7 +228,7 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final q = SettingsSearchItem._normalize(_query);
     final results = q.isEmpty
         ? settingsSearchIndex
@@ -249,27 +242,27 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             decoration: BoxDecoration(
-              color: ext.surface,
+              color: tokens.colors.surface,
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: ext.border),
-              boxShadow: NoraColors.cardShadow,
+              border: Border.all(color: tokens.colors.hairline),
+              boxShadow: tokens.elevation.raised,
             ),
             child: Row(
               children: [
-                Icon(Icons.search, size: 16, color: ext.textSecondary),
+                Icon(Icons.search, size: 16, color: tokens.colors.textSecondary),
                 const SizedBox(width: 9),
                 Expanded(
                   child: TextField(
                     controller: _ctl,
                     autofocus: true,
                     onChanged: (v) => setState(() => _query = v),
-                    style: TextStyle(fontSize: 14, color: ext.textPrimary),
-                    cursorColor: ext.accent,
+                    style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
+                    cursorColor: tokens.colors.accent,
                     decoration: InputDecoration(
                       hintText: '输入关键词,如「歌词」「缓存」',
                       hintStyle: TextStyle(
                         fontSize: 14,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                       border: InputBorder.none,
                       isDense: true,
@@ -301,7 +294,7 @@ class _ResultRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
@@ -309,18 +302,18 @@ class _ResultRow extends StatelessWidget {
         label: item.title,
         child: InkWell(
           onTap: () => context.push(item.route),
-          borderRadius: NoraRadii.medium,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
-              boxShadow: NoraColors.cardShadow,
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              border: Border.all(color: tokens.colors.hairline),
+              boxShadow: tokens.elevation.raised,
             ),
             child: Row(
               children: [
-                Icon(item.icon, size: 16, color: ext.textSecondary),
+                Icon(item.icon, size: 16, color: tokens.colors.textSecondary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -328,13 +321,13 @@ class _ResultRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                 ),
                 Text(
                   item.group,
-                  style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                 ),
               ],
             ),

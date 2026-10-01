@@ -3,17 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f8f4">
 <title>NoraMusic · 听见你的方式</title>
 <meta name="description" content="NoraMusic 官方下载 — 开源的 Android 音乐播放器，支持多平台音源搜索、云歌单同步与一起听。">
 <style>
   :root {
-    --bg: #0b0b12;
-    --panel: rgba(255, 255, 255, 0.05);
-    --border: rgba(255, 255, 255, 0.1);
-    --text: #f4f4f8;
-    --muted: #9a9ab0;
-    --accent: #8b5cf6;
-    --accent2: #ec4899;
+    --bg: #f6f8f4;
+    --surface: #ffffff;
+    --border: #e2e8de;
+    --text: #22302a;
+    --muted: #6d7a70;
+    --accent: #22794f;
+    --accent2: #5cb385;
+    --shadow: 0 2px 6px rgba(28, 48, 38, 0.05), 0 12px 32px rgba(28, 48, 38, 0.07);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -27,75 +29,87 @@
   .glow {
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background:
-      radial-gradient(600px 400px at 15% 0%, rgba(139, 92, 246, 0.22), transparent 70%),
-      radial-gradient(700px 500px at 85% 20%, rgba(236, 72, 153, 0.14), transparent 70%);
+      radial-gradient(620px 420px at 12% -6%, rgba(92, 179, 133, 0.20), transparent 70%),
+      radial-gradient(720px 520px at 88% 8%, rgba(34, 121, 79, 0.13), transparent 70%),
+      radial-gradient(500px 380px at 50% 110%, rgba(240, 196, 120, 0.10), transparent 70%);
   }
   .wrap { position: relative; z-index: 1; max-width: 880px; margin: 0 auto; padding: 48px 24px 64px; }
   header { display: flex; align-items: center; gap: 14px; margin-bottom: 72px; }
   .logo {
-    width: 44px; height: 44px; border-radius: 12px; flex: none;
+    width: 44px; height: 44px; border-radius: 13px; flex: none;
     background: linear-gradient(135deg, var(--accent), var(--accent2));
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.35);
+    box-shadow: 0 8px 22px rgba(34, 121, 79, 0.30);
   }
   .logo svg { width: 24px; height: 24px; fill: #fff; }
   .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; }
-  .hero { text-align: center; margin-bottom: 72px; }
+  .hero { text-align: center; margin-bottom: 76px; }
   .hero h1 {
     font-size: clamp(34px, 6vw, 54px); font-weight: 800; line-height: 1.2;
-    background: linear-gradient(120deg, #fff 30%, #c4b5fd 60%, #f9a8d4);
+    letter-spacing: -0.02em;
+    background: linear-gradient(120deg, #1c3a2c 30%, #22794f 65%, #5cb385);
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .hero p.sub { color: var(--muted); font-size: 17px; margin: 18px auto 36px; max-width: 560px; }
   .version-badge {
     display: inline-flex; align-items: center; gap: 8px;
     padding: 6px 14px; border-radius: 999px; font-size: 13px;
-    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+    background: #eaf3ec; border: 1px solid #d6e6da; color: #4c6355;
     margin-bottom: 28px;
   }
-  .version-badge strong { color: var(--text); font-weight: 600; }
+  .version-badge strong { color: var(--accent); font-weight: 600; }
   .downloads { display: flex; flex-direction: column; gap: 12px; align-items: center; }
   .btn {
     display: flex; align-items: center; gap: 12px;
     width: min(360px, 100%); padding: 15px 22px; border-radius: 14px;
     text-decoration: none; color: #fff; font-size: 16px; font-weight: 600;
     background: linear-gradient(120deg, var(--accent), var(--accent2));
-    box-shadow: 0 10px 28px rgba(139, 92, 246, 0.35);
+    box-shadow: 0 10px 26px rgba(34, 121, 79, 0.30);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
-  .btn:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(139, 92, 246, 0.45); }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(34, 121, 79, 0.38); }
   .btn.secondary {
-    background: var(--panel); border: 1px solid var(--border);
-    color: var(--text); box-shadow: none; font-weight: 500;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); box-shadow: 0 1px 3px rgba(28, 48, 38, 0.06); font-weight: 500;
   }
+  .btn.secondary:hover { box-shadow: 0 6px 18px rgba(28, 48, 38, 0.10); }
   .btn svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
   .btn .meta { margin-left: auto; font-size: 12px; font-weight: 400; opacity: 0.75; }
   .btn .label { text-align: left; }
   .btn .label small { display: block; font-size: 12px; font-weight: 400; opacity: 0.75; }
-  .no-release { color: var(--muted); padding: 20px; border: 1px dashed var(--border); border-radius: 14px; }
+  .no-release { color: var(--muted); padding: 20px; border: 1px dashed #c9d4c6; border-radius: 14px; background: var(--surface); }
   .hash { margin-top: 20px; font-size: 12px; color: var(--muted); word-break: break-all; }
-  .hash code { color: #c4b5fd; }
+  .hash code { color: var(--accent); }
   section { margin-bottom: 56px; }
-  h2 { font-size: 22px; font-weight: 700; margin-bottom: 24px; text-align: center; }
-  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  h2 { font-size: 22px; font-weight: 700; margin-bottom: 24px; text-align: center; letter-spacing: -0.01em; }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
   .feature {
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 16px; padding: 22px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px 22px;
+    box-shadow: 0 1px 3px rgba(28, 48, 38, 0.05);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
   }
-  .feature .icon { font-size: 24px; margin-bottom: 10px; }
+  .feature:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+  .feature .icon {
+    width: 40px; height: 40px; border-radius: 11px; margin-bottom: 14px;
+    background: #eaf3ec; display: flex; align-items: center; justify-content: center;
+  }
+  .feature .icon svg { width: 20px; height: 20px; fill: var(--accent); }
   .feature h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
   .feature p { font-size: 13px; color: var(--muted); }
   .notes {
-    background: var(--panel); border: 1px solid var(--border);
+    background: var(--surface); border: 1px solid var(--border);
     border-radius: 16px; padding: 24px;
+    box-shadow: 0 1px 3px rgba(28, 48, 38, 0.05);
   }
-  .notes h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .notes h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; color: var(--accent); }
   .notes pre {
     white-space: pre-wrap; word-break: break-word;
     font-family: inherit; font-size: 14px; color: var(--muted);
   }
   footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 40px; }
-  footer a { color: #c4b5fd; text-decoration: none; }
+  footer a { color: var(--accent); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
   .hidden { display: none; }
 </style>
 </head>
@@ -123,22 +137,22 @@
     <h2>为什么选择 NoraMusic</h2>
     <div class="features">
       <div class="feature">
-        <div class="icon">🎵</div>
+        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
         <h3>多平台音源</h3>
         <p>聚合多个音乐平台搜索，一个应用找到你想听的所有歌曲。</p>
       </div>
       <div class="feature">
-        <div class="icon">☁️</div>
+        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4a7.48 7.48 0 0 0-7.35 6.04A5.995 5.995 0 0 0 6 22h13a5.006 5.006 0 0 0 .35-11.96zM13 13v4h-2v-4H8l4-4 4 4h-3z"/></svg></div>
         <h3>云歌单同步</h3>
         <p>歌单与收藏自动同步到云端，换机无忧，数据端到端备份。</p>
       </div>
       <div class="feature">
-        <div class="icon">👥</div>
+        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05A4.22 4.22 0 0 1 17 16.5V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></div>
         <h3>一起听</h3>
         <p>创建房间邀请好友实时同步播放，距离再远也能一起听。</p>
       </div>
       <div class="feature">
-        <div class="icon">🔓</div>
+        <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V6a3 3 0 0 1 3-3zm0 8a2 2 0 0 1 1 3.73V17h-2v-2.27A2 2 0 0 1 12 11z"/></svg></div>
         <h3>自由开源</h3>
         <p>代码完全开源，可自行部署服务端，数据由你自己掌控。</p>
       </div>

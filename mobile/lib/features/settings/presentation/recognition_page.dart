@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
 /// 听歌识曲页(/recognition),对应原型 RecognitionScreen 的初始态。
@@ -14,7 +14,7 @@ class RecognitionPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return SubPageScaffold(
       title: '听歌识曲',
       backFallback: backFallback,
@@ -44,19 +44,19 @@ class RecognitionPage extends StatelessWidget {
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            _rippleRing(ext, 228, 0.18),
-                            _rippleRing(ext, 170, 0.3),
+                            _rippleRing(tokens, 228, 0.18),
+                            _rippleRing(tokens, 170, 0.3),
                             Container(
                               width: 120,
                               height: 120,
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
-                                  colors: [ext.accent, ext.accentSecondary],
+                                  colors: [tokens.colors.accent, tokens.colors.accent],
                                 ),
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: ext.accent.withValues(alpha: 0.45),
+                                    color: tokens.colors.accent.withValues(alpha: 0.45),
                                     blurRadius: 36,
                                     offset: const Offset(0, 14),
                                   ),
@@ -79,7 +79,7 @@ class RecognitionPage extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 22),
                   child: Text(
                     '点击开始识别',
-                    style: TextStyle(fontSize: 13, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
                   ),
                 ),
               ],
@@ -99,7 +99,7 @@ class RecognitionPage extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Text(
                   '暂无识别记录',
-                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                 ),
               ),
             ),
@@ -111,7 +111,7 @@ class RecognitionPage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11.5,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
                 height: 1.5,
               ),
             ),
@@ -121,14 +121,14 @@ class RecognitionPage extends StatelessWidget {
     );
   }
 
-  Widget _rippleRing(NoraThemeExtension ext, double size, double alpha) {
+  Widget _rippleRing(NoraThemeTokens tokens, double size, double alpha) {
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: ext.accent.withValues(alpha: alpha),
+          color: tokens.colors.accent.withValues(alpha: alpha),
           width: 2,
         ),
       ),

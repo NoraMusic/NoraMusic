@@ -17,11 +17,14 @@ import 'package:noramusic/domain/models/track.dart';
 
 class _Repository implements MusicCatalogRepository {
   final calls = <(SearchRequest, RequestScope)>[];
+  bool playlistSupported = false;
   late Future<CatalogSearchPage> Function(SearchRequest, RequestScope) respond;
   @override
   CatalogCapabilities capabilities(SourceCode source) => CatalogCapabilities(
     sourceCode: source,
-    searchTypes: const {SearchType.track},
+    searchTypes: playlistSupported
+        ? const {SearchType.track, SearchType.playlist}
+        : const {SearchType.track},
   );
   @override
   Future<CatalogSearchPage> search(
@@ -242,4 +245,81 @@ void main() {
       expect(combined.read(aggregate).tracks, hasLength(3));
     },
   );
+
+  test('artist feed keeps unique artists across pages', () async {
+    final artistQuery = searchQuery('kw', '测试作者', SearchType.artist);
+    final artistProvider = catalogFeedProvider(artistQuery);
+    repository.respond = (request, _) async => CatalogSearchPage(
+      query: request.query,
+      source: request.source,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: request.pageSize,
+        hasMore: request.page == 1,
+      ),
+      tracks: [fakeTrack(remoteSongId: '${request.page}')],
+      fetchedAt: DateTime.now().toUtc(),
+    );
+    container.listen(artistProvider, (_, _) {});
+    for (var i = 0; i < 10; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(container.read(artistProvider).artists.single.name, '测试作者');
+    expect(container.read(artistProvider).tracks, isEmpty);
+    await container.read(artistProvider.notifier).loadMore();
+    expect(container.read(artistProvider).artists, hasLength(1));
+    expect(repository.calls.map((call) => (call.$1.type, call.$1.page)), [
+      (SearchType.track, 1),
+      (SearchType.track, 2),
+    ]);
+  });
+
+  test('aggregate playlist feed preserves source IDs and pagination', () async {
+    repository.playlistSupported = true;
+    final kg = SourceCode('kg');
+    final playlistProvider = catalogFeedProvider(
+      searchQuery('all', '民谣', SearchType.playlist),
+    );
+    final combined = ProviderContainer(
+      overrides: [
+        musicCatalogRepositoryProvider.overrideWithValue(repository),
+        musicPlatformRegistryProvider.overrideWithValue(
+          PlatformRegistry([
+            RecordingPlatformStrategy(platform: SourceCode.kw),
+            RecordingPlatformStrategy(platform: kg),
+          ]),
+        ),
+      ],
+    );
+    addTearDown(combined.dispose);
+    repository.respond = (request, _) async => CatalogSearchPage(
+      query: request.query,
+      source: request.source,
+      pageInfo: PageInfo(
+        page: request.page,
+        pageSize: request.pageSize,
+        hasMore: request.source == kg && request.page == 1,
+      ),
+      playlists: [
+        fakePlaylist(id: 'shared-id').copyWith(sourceCode: request.source),
+      ],
+      fetchedAt: DateTime.now().toUtc(),
+    );
+    combined.listen(playlistProvider, (_, _) {});
+    for (var i = 0; i < 10; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(combined.read(playlistProvider).playlists, hasLength(2));
+    expect(
+      combined.read(playlistProvider).playlists.map((item) => item.sourceCode),
+      [SourceCode.kw, kg],
+    );
+    await combined.read(playlistProvider.notifier).loadMore();
+    expect(repository.calls.map((call) => (call.$1.source, call.$1.page)), [
+      (SourceCode.kw, 1),
+      (kg, 1),
+      (kg, 2),
+    ]);
+    expect(combined.read(playlistProvider).playlists, hasLength(2));
+  });
 }

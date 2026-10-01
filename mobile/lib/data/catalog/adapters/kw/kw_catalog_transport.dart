@@ -107,6 +107,7 @@ final class KwPageMapping<T> {
 /// ALBUMID/DURATION/N_MINFO）与 `ProviderPayload` 生成在 P1-04 交付。
 abstract interface class KwCatalogMapper {
   KwPageMapping<Track> mapSearch(KwCatalogResponse response);
+  KwPageMapping<Playlist> mapPlaylistSearch(KwCatalogResponse response);
   KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response);
   Playlist mapPlaylist(KwCatalogResponse response);
   KwPageMapping<Track> mapPlaylistTracks(KwCatalogResponse response);

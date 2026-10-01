@@ -12,6 +12,7 @@ import 'package:noramusic/domain/services/runtime_budget.dart';
 import 'package:noramusic/domain/services/runtime_request_registry.dart';
 import 'package:noramusic/domain/services/source_handshake_parser.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
 
@@ -35,8 +36,11 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     this.loadSelection,
     this.saveSelection,
     this.handshakeParser = const SourceHandshakeParser(),
+    SourceDiagnosticsService? diagnostics,
     MonotonicClock? clock,
-  }) : clock = clock ?? StopwatchMonotonicClock(),
+  }) : diagnostics = diagnostics ?? SourceDiagnosticsService(),
+       _ownsDiagnostics = diagnostics == null,
+       clock = clock ?? StopwatchMonotonicClock(),
        registry = RuntimeRequestRegistry(),
        gate = RuntimeConcurrencyGate();
 
@@ -51,6 +55,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   final MonotonicClock clock;
   final RuntimeRequestRegistry registry;
   final RuntimeConcurrencyGate gate;
+  final SourceDiagnosticsService diagnostics;
+  final bool _ownsDiagnostics;
 
   SourceManagerState _state = const SourceManagerState();
   StreamSubscription<RuntimeEvent>? _events;
@@ -149,6 +155,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     _events = null;
     registry.invalidateAll();
     gate.reset();
+    if (_ownsDiagnostics) diagnostics.dispose();
   }
 
   /// 重新读取记录列表，不清除当前进程已经握手成功的 ready 投影。
@@ -168,9 +175,14 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   Future<SourceImportResult?> importScript() async {
     if (_state.busy) return null;
     _emit(_state.copyWith(busy: true, clearImportError: true));
+    diagnostics.record('本地导入', '开始选择脚本');
     try {
       final result = await importer.pickAndImport();
-      if (result == null) return null;
+      if (result == null) {
+        diagnostics.record('本地导入', '已取消选择');
+        return null;
+      }
+      _recordImport(result);
       final records = await recordStore.loadAll();
       _emit(
         _state.copyWith(
@@ -187,6 +199,11 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         ),
       );
       return result;
+    } catch (error) {
+      final failure = _toAppError(error, '脚本导入失败');
+      diagnostics.record('本地导入', '导入失败', error: failure);
+      _emit(_state.copyWith(importError: failure));
+      return null;
     } finally {
       if (_state.busy) _emit(_state.copyWith(busy: false));
     }
@@ -196,14 +213,26 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     if (_state.busy || _disposed) return null;
     _emit(_state.copyWith(busy: true, clearImportError: true));
     final cancellation = _onlineCancellation = CancellationSignal();
+    final elapsed = Stopwatch()..start();
+    var stage = '在线下载';
+    diagnostics.record(stage, '开始下载脚本');
     try {
       final picked = await onlineSource!.fetch(uri, cancellation: cancellation);
       if (_disposed || cancellation.isCancelled) return null;
+      diagnostics.record(
+        stage,
+        '下载完成',
+        elapsedMs: elapsed.elapsedMilliseconds,
+        details: '文件大小：${picked.bytes.length} bytes',
+      );
+      stage = '脚本校验与导入';
+      diagnostics.record(stage, '开始校验并保存脚本');
       final result = await importer.import(
         picked,
         importType: SourceImportType.url,
       );
       if (_disposed) return null;
+      _recordImport(result);
       final records = await recordStore.loadAll();
       _emit(
         _state.copyWith(
@@ -220,9 +249,21 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       );
       return result;
     } on SourceException catch (error) {
+      diagnostics.record(
+        stage,
+        '导入失败',
+        error: error.error,
+        elapsedMs: elapsed.elapsedMilliseconds,
+      );
       if (!_disposed) _emit(_state.copyWith(importError: error.error));
       return null;
-    } catch (_) {
+    } catch (error) {
+      diagnostics.record(
+        stage,
+        '导入失败',
+        error: _toAppError(error, '在线导入失败'),
+        elapsedMs: elapsed.elapsedMilliseconds,
+      );
       if (!_disposed) {
         _emit(
           _state.copyWith(
@@ -243,6 +284,20 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  void _recordImport(SourceImportResult result) {
+    diagnostics.record(
+      '脚本校验与导入',
+      switch (result.status) {
+        SourceImportStatus.imported => '脚本校验通过，已导入',
+        SourceImportStatus.existingSameHash => '相同脚本已存在',
+        SourceImportStatus.needsConfirmation => '同名脚本待确认替换',
+        SourceImportStatus.rejected => '脚本导入被拒绝',
+      },
+      scriptId: result.record?.id.value ?? result.conflict?.id.value,
+      error: result.error,
+    );
+  }
+
   /// 用户确认同名替换：提交新记录、删除旧记录与旧文件。
   Future<void> confirmPendingReplacement() async {
     final pending = _state.pendingReplacement;
@@ -256,11 +311,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
     _emit(_state.copyWith(busy: true));
     try {
-      await importer.confirmReplacement(
+      final replacement = await importer.confirmReplacement(
         draft: draft,
         pendingFileName: fileName,
         conflict: conflict,
       );
+      diagnostics.record('脚本替换', '替换完成', scriptId: replacement.id.value);
       final records = await recordStore.loadAll();
       _emit(
         _state.copyWith(
@@ -270,6 +326,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         ),
       );
     } catch (e) {
+      diagnostics.record(
+        '脚本替换',
+        '替换失败',
+        scriptId: conflict.id.value,
+        error: _toAppError(e, '替换音源失败'),
+      );
       _emit(
         _state.copyWith(
           busy: false,
@@ -377,6 +439,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
     _sourceIntent++;
     final generation = _state.active.runtimeGeneration;
+    final scriptId = _state.active.scriptId?.value;
     registry.invalidateGeneration(generation);
     _emit(_state.copyWith(busy: true, active: _state.active.deactivate()));
     try {
@@ -386,6 +449,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         generation: generation,
       );
       _emit(_state.copyWith(busy: false));
+      diagnostics.record(
+        '停用',
+        '音源已停用',
+        scriptId: scriptId,
+        generation: generation,
+      );
     } catch (e) {
       _emit(
         _state.copyWith(busy: false, importError: _toAppError(e, '停用音源失败')),
@@ -414,6 +483,14 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     RuntimeCall? call,
   }) async {
     final generation = pending.runtimeGeneration;
+    final elapsed = Stopwatch()..start();
+    diagnostics.record(
+      '激活',
+      '开始加载脚本并等待握手',
+      scriptId: record.id.value,
+      generation: generation,
+      details: '名称：${record.displayName}\n版本：${record.scriptVersion}',
+    );
     try {
       final path = fileStore.absolutePath(record.scriptFileName);
       final fileRef = await (call?.wait(path) ?? path);
@@ -440,7 +517,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       try {
         handshake = handshakeParser.parse(sources);
       } on SourceException catch (e) {
-        await _failActivation(pending, e.error, record);
+        await _failActivation(
+          pending,
+          e.error,
+          record,
+          elapsedMs: elapsed.elapsedMilliseconds,
+        );
         return;
       }
       final readyAt = DateTime.now().toUtc();
@@ -448,6 +530,26 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         capabilities: handshake.capabilities,
         at: readyAt,
       );
+      diagnostics.record(
+        '握手',
+        '音源激活成功',
+        scriptId: record.id.value,
+        generation: generation,
+        elapsedMs: elapsed.elapsedMilliseconds,
+        details: [
+          for (final entry in handshake.capabilities.entries)
+            '${entry.key.value}：${entry.value.qualities.join(', ')}',
+        ].join('\n'),
+      );
+      for (final warning in handshake.diagnostics.take(30)) {
+        diagnostics.record(
+          '握手',
+          warning,
+          level: SourceLogLevel.warning,
+          scriptId: record.id.value,
+          generation: generation,
+        );
+      }
       _emit(
         _state.copyWith(
           active: ready,
@@ -465,11 +567,21 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       }
     } on SourceException catch (e) {
       if (_acceptsGeneration(pending)) {
-        await _failActivation(pending, e.error, record);
+        await _failActivation(
+          pending,
+          e.error,
+          record,
+          elapsedMs: elapsed.elapsedMilliseconds,
+        );
       }
     } catch (e) {
       if (_acceptsGeneration(pending)) {
-        await _failActivation(pending, _toAppError(e, '激活音源失败'), record);
+        await _failActivation(
+          pending,
+          _toAppError(e, '激活音源失败'),
+          record,
+          elapsedMs: elapsed.elapsedMilliseconds,
+        );
       }
     }
   }
@@ -477,8 +589,17 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   Future<void> _failActivation(
     ActiveSourceState pending,
     AppError error,
-    SourceRecord record,
-  ) async {
+    SourceRecord record, {
+    int? elapsedMs,
+  }) async {
+    diagnostics.record(
+      '激活',
+      '音源激活失败',
+      scriptId: record.id.value,
+      generation: pending.runtimeGeneration,
+      elapsedMs: elapsedMs,
+      error: error,
+    );
     _emit(
       _state.copyWith(
         active: pending.handshakeFailed(error: error),
@@ -586,10 +707,22 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     RuntimeCall? call,
   }) async {
     final operation = call ?? RuntimeCall(clock: clock);
+    final elapsed = Stopwatch()..start();
+    String? diagnosticScriptId;
+    int? diagnosticGeneration;
     try {
       operation.check();
       // Startup can activate the persisted selection, so capture intent after it.
       await operation.wait(start());
+      diagnosticScriptId = _state.active.scriptId?.value;
+      diagnosticGeneration = _state.active.runtimeGeneration;
+      diagnostics.record(
+        '歌曲解析',
+        '开始获取播放资源',
+        scriptId: diagnosticScriptId,
+        generation: diagnosticGeneration,
+        details: '平台：${platform.value}\n音质：$quality',
+      );
       final startedIntent = _sourceIntent;
       if (_state.active.isTransitioning && _runtimeRecovery != null) {
         await operation.wait(_runtimeRecovery!);
@@ -599,12 +732,21 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         if (_disposed || startedIntent != _sourceIntent) throw _staleResult;
         final expected = _state.active;
         try {
-          return await _resolveMusicUrlOnce(
+          final result = await _resolveMusicUrlOnce(
             platform: platform,
             quality: quality,
             musicInfo: musicInfo,
             call: operation,
           );
+          diagnostics.record(
+            '歌曲解析',
+            '播放资源解析成功',
+            scriptId: diagnosticScriptId,
+            generation: result.runtimeGeneration,
+            elapsedMs: elapsed.elapsedMilliseconds,
+            details: '平台：${platform.value}\n音质：$quality',
+          );
+          return result;
         } on SourceException catch (error) {
           operation.check();
           if (!_isRecoverableRuntimeError(error.error) ||
@@ -621,6 +763,17 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         }
       }
       throw _staleResult;
+    } catch (error) {
+      diagnostics.record(
+        '歌曲解析',
+        '播放资源解析失败',
+        scriptId: diagnosticScriptId,
+        generation: diagnosticGeneration,
+        elapsedMs: elapsed.elapsedMilliseconds,
+        details: '平台：${platform.value}\n音质：$quality',
+        error: _toAppError(error, '音源解析失败'),
+      );
+      rethrow;
     } finally {
       if (call == null) operation.cancellation.cancel();
     }
@@ -751,9 +904,29 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         if (scriptId == _state.active.scriptId) {
           _handleCrash(runtimeGeneration, reason);
         }
-      case RuntimeLogEvent():
-        // 脱敏日志不进状态机；如需诊断可另行接入日志 sink。
-        break;
+      case RuntimeLogEvent(
+        :final scriptId,
+        :final runtimeGeneration,
+        :final message,
+      ):
+        if (scriptId != _state.active.scriptId ||
+            runtimeGeneration != _state.active.runtimeGeneration ||
+            _state.active.phase == ActiveSourcePhase.idle) {
+          return;
+        }
+        final level = message.startsWith('error:')
+            ? SourceLogLevel.error
+            : message.startsWith('warn:')
+            ? SourceLogLevel.warning
+            : SourceLogLevel.info;
+        diagnostics.record(
+          '脚本日志',
+          message,
+          details: message,
+          level: level,
+          scriptId: scriptId.value,
+          generation: runtimeGeneration,
+        );
       default:
         break;
     }
@@ -763,6 +936,14 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     final active = _state.active;
     if (active.phase == ActiveSourcePhase.idle) return;
     if (crashedGeneration != active.runtimeGeneration) return;
+    diagnostics.record(
+      '运行时',
+      '音源运行时崩溃',
+      level: SourceLogLevel.error,
+      details: reason,
+      scriptId: active.scriptId?.value,
+      generation: crashedGeneration,
+    );
 
     // 拒绝本代次全部在途请求，清计数。
     registry.invalidateGeneration(crashedGeneration);
@@ -777,6 +958,13 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     // Publish the transition before any I/O; event and RPC failures share it.
     _recoveryFrom = active;
     _recoveryIntent = _sourceIntent;
+    diagnostics.record(
+      '自动恢复',
+      '开始重新加载音源',
+      level: SourceLogLevel.warning,
+      scriptId: active.scriptId?.value,
+      generation: recovery.runtimeGeneration,
+    );
     _emit(_state.copyWith(active: recovery, busy: true, resolvingCount: 0));
     _runtimeRecovery = _autoRecover(recovery);
   }
@@ -837,6 +1025,15 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   AppError _toAppError(Object e, String fallbackMessage) {
     if (e is SourceException) return e.error;
     if (e is AppError) return e;
+    if (e is TimeoutException) {
+      return AppError(
+        code: ErrorCodes.sourceTimeout,
+        message: fallbackMessage,
+        kind: AppErrorKind.timeout,
+        retryable: true,
+        cause: e.message,
+      );
+    }
     return AppError(
       code: ErrorCodes.sourceInitFailed,
       message: fallbackMessage,

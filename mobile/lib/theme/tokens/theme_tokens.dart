@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'color_tokens.dart';
 import 'component_tokens.dart';
+import 'glass_tokens.dart';
 import 'space_tokens.dart';
 import 'type_tokens.dart';
 
@@ -31,9 +32,12 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     required this.elevation,
     required this.motion,
     required this.components,
+    required this.glass,
     this.backgroundImage,
     this.backgroundImageOpacity = 0.3,
     this.backgroundImageBlur = 0.0,
+    this.fontFamily,
+    this.player = const NoraPlayerTokens(),
   });
 
   /// 稳定主题 id。用于持久化与「已安装主题」索引。
@@ -52,6 +56,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
   final NoraElevation elevation;
   final NoraMotion motion;
   final NoraComponentTokens components;
+  final NoraGlassTokens glass;
 
   /// 背景图片 URL 或本地资源路径。
   /// 支持网络图片 (https://...)、本地资源 (assets/...)、或 base64 数据。
@@ -62,6 +67,13 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
 
   /// 背景图片模糊程度 (0.0 - 20.0)，默认 0.0（不模糊）。
   final double backgroundImageBlur;
+
+  /// 自定义字体家族名称。
+  /// 例如：'NotoSerifSC'（思源宋体）、'LXGWWenKai'（霞鹜文楷）等。
+  final String? fontFamily;
+
+  /// 播放器主题配置
+  final NoraPlayerTokens player;
 
   /// 从最近的 `Theme` 取 token。**这是页面与组件唯一的取值入口。**
   ///
@@ -83,6 +95,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     canvas: Color(0xFFFAF9F7),
     canvasElevated: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
+    surfaceVariant: Color(0xFFF2F0EC),
     surfaceSunken: Color(0xFFF2F0EC),
     hairline: Color(0x12000000),
     hairlineStrong: Color(0x1F000000),
@@ -122,10 +135,11 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       space: NoraSpace.standard,
       shape: NoraShape.standard,
     ),
+    glass: NoraGlassTokens.standard,
   );
 
   /// 主题包 token 的 schema 版本。接入在线主题时必须校验。
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   /// 派生一份新 token。因为全部字段都是可选的命名参数,这个实现同时也
   /// 满足 `ThemeExtension` 要求的无参 `copyWith()`。
@@ -142,9 +156,12 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     NoraElevation? elevation,
     NoraMotion? motion,
     NoraComponentTokens? components,
+    NoraGlassTokens? glass,
     String? backgroundImage,
     double? backgroundImageOpacity,
     double? backgroundImageBlur,
+    String? fontFamily,
+    NoraPlayerTokens? player,
   }) => NoraThemeTokens(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -157,9 +174,12 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     elevation: elevation ?? this.elevation,
     motion: motion ?? this.motion,
     components: components ?? this.components,
+    glass: glass ?? this.glass,
     backgroundImage: backgroundImage ?? this.backgroundImage,
     backgroundImageOpacity: backgroundImageOpacity ?? this.backgroundImageOpacity,
     backgroundImageBlur: backgroundImageBlur ?? this.backgroundImageBlur,
+    fontFamily: fontFamily ?? this.fontFamily,
+    player: player ?? this.player,
   );
 
   /// 用一组新的颜色重建 token,并把随颜色派生的值同步刷新。
@@ -192,10 +212,13 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       ),
       motion: t < 0.5 ? motion : other.motion,
       components: t < 0.5 ? components : other.components,
-      // 背景图片在切换时直接切换，不插值
+      glass: t < 0.5 ? glass : other.glass,
+      // 背景图片和字体在切换时直接切换，不插值
       backgroundImage: t < 0.5 ? backgroundImage : other.backgroundImage,
       backgroundImageOpacity: t < 0.5 ? backgroundImageOpacity : other.backgroundImageOpacity,
       backgroundImageBlur: t < 0.5 ? backgroundImageBlur : other.backgroundImageBlur,
+      fontFamily: t < 0.5 ? fontFamily : other.fontFamily,
+      player: NoraPlayerTokens.lerp(player, other.player, t),
     );
   }
 
@@ -209,9 +232,14 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     'space': space.toJson(),
     'shape': shape.toJson(),
     'heights': heights.toJson(),
+    'motion': motion.toJson(),
+    'components': components.toJson(),
+    'glass': glass.toJson(),
     if (backgroundImage != null) 'backgroundImage': backgroundImage,
     if (backgroundImageOpacity != 0.3) 'backgroundImageOpacity': backgroundImageOpacity,
     if (backgroundImageBlur != 0.0) 'backgroundImageBlur': backgroundImageBlur,
+    if (fontFamily != null) 'fontFamily': fontFamily,
+    'player': player.toJson(),
   };
 
   /// 从主题包 JSON 构造,缺失部分回退到 [fallback]。
@@ -227,6 +255,11 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     Map<String, dynamic>? asMap(Object? raw) => raw is Map
         ? raw.map((k, v) => MapEntry(k.toString(), v))
         : null;
+
+    // 读取 schemaVersion，默认为 1
+    final jsonSchemaVersion = json['schemaVersion'] is int
+        ? json['schemaVersion'] as int
+        : 1;
 
     final colorsRaw = asMap(json['colors']);
     final colors = colorsRaw == null
@@ -256,6 +289,51 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
         ? (json['backgroundImageBlur'] as num).toDouble()
         : 0.0;
 
+    // 自定义字体
+    final fontFamily = json['fontFamily'] is String
+        ? json['fontFamily'] as String
+        : null;
+
+    // 应用字体到排版系统
+    final typo = typoRaw == null
+        ? base.typo
+        : NoraTypeTokens.fromJson(typoRaw, fallback: base.typo);
+    final typoWithFont = fontFamily != null ? typo.withFontFamily(fontFamily) : typo;
+
+    // 解析播放器配置
+    final playerRaw = asMap(json['player']);
+    final player = playerRaw == null
+        ? base.player
+        : NoraPlayerTokens.fromJson(playerRaw, fallback: base.player);
+
+    // === Schema v1/v2 分支处理 ===
+    final NoraMotion motion;
+    final NoraComponentTokens components;
+    final NoraGlassTokens glass;
+
+    if (jsonSchemaVersion >= 2) {
+      // v2: 从 JSON 读取 motion/components/glass
+      final motionRaw = asMap(json['motion']);
+      motion = motionRaw == null
+          ? base.motion
+          : NoraMotion.fromJson(motionRaw, fallback: base.motion);
+
+      final componentsRaw = asMap(json['components']);
+      components = componentsRaw == null
+          ? NoraComponentTokens.derived(space: space, shape: shape)
+          : NoraComponentTokens.fromJson(componentsRaw, space: space, shape: shape);
+
+      final glassRaw = asMap(json['glass']);
+      glass = glassRaw == null
+          ? NoraGlassTokens.standard
+          : NoraGlassTokens.fromJson(glassRaw);
+    } else {
+      // v1: 使用 fallback
+      motion = base.motion;
+      components = NoraComponentTokens.derived(space: space, shape: shape);
+      glass = NoraGlassTokens.standard;
+    }
+
     return NoraThemeTokens(
       id: json['id'] is String ? json['id'] as String : base.id,
       name: json['name'] is String ? json['name'] as String : base.name,
@@ -263,20 +341,21 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       // 这里强制浅色以免漏进一个「亮度声明与实际 token 不符」的状态。
       brightness: Brightness.light,
       colors: colors,
-      typo: typoRaw == null
-          ? base.typo
-          : NoraTypeTokens.fromJson(typoRaw, fallback: base.typo),
+      typo: typoWithFont,
       space: space,
       shape: shape,
       heights: heightsRaw == null
           ? base.heights
           : NoraHeights.fromJson(heightsRaw, fallback: base.heights),
       elevation: NoraElevation.standard(colors.shadow),
-      motion: base.motion,
-      components: NoraComponentTokens.derived(space: space, shape: shape),
+      motion: motion,
+      components: components,
+      glass: glass,
       backgroundImage: backgroundImage,
       backgroundImageOpacity: backgroundImageOpacity,
       backgroundImageBlur: backgroundImageBlur,
+      fontFamily: fontFamily,
+      player: player,
     );
   }
 }

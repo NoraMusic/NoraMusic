@@ -141,6 +141,26 @@ void main() {
   });
 
   test(
+    'playlist search validates and caches playlist-shaped response',
+    () async {
+      wire.body = """{'TOTAL':'1','SHOW':'1','abslist':[
+      {'playlistid':'7001','name':'民谣歌单','pic':'https://img1.kuwo.cn/test.jpg'}
+    ]}""";
+      final result = await adapter.search(
+        SearchRequest(
+          query: '民谣',
+          source: SourceCode.kw,
+          type: SearchType.playlist,
+        ),
+        scope: _scope(),
+      );
+      expect(result.playlists.single.id, 'digest-8__7001');
+      expect(wire.requests.single.uri.queryParameters['ft'], 'playlist');
+      expect(store.entries, hasLength(1));
+    },
+  );
+
+  test(
     'offline refresh retains marked stale content without renewing cache',
     () async {
       await adapter.search(request, scope: _scope());

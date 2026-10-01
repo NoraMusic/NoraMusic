@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -48,7 +49,7 @@ void main() {
       Widget page(String source) => UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: NoraTheme.light,
+          theme: buildThemeData(noraLightTokens),
           home: Scaffold(
             body: PlaylistCategories(
               key: ValueKey(source),
@@ -95,7 +96,7 @@ void main() {
           musicCatalogRepositoryProvider.overrideWithValue(repository),
         ],
         child: MaterialApp(
-          theme: NoraTheme.light,
+          theme: buildThemeData(noraLightTokens),
           home: Scaffold(
             body: PlaylistCategories(
               source: 'kw',

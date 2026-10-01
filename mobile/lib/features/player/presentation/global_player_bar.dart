@@ -3,13 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
-import 'package:noramusic/domain/models/song_key.dart';
-import 'package:noramusic/features/library/application/local_music.dart';
-import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 
 /// Mini player bar shown above the bottom navigation.
@@ -24,6 +22,32 @@ class GlobalPlayerBar extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
+}
+
+class _MiniControl extends StatelessWidget {
+  const _MiniControl({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return PressableWidget(
+      onTap: onTap,
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(
+          icon,
+          size: 19,
+          color: onTap == null
+              ? tokens.colors.textSecondary
+              : tokens.colors.textPrimary,
+        ),
+      ),
+    );
+  }
 }
 
 class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
@@ -50,31 +74,13 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
-    final localFile = catalogTrack?.key.sourceCode == SourceCode.local
-        ? ref
-              .watch(localMusicProvider)
-              .files
-              .where((file) => file.track.key == catalogTrack!.key)
-              .firstOrNull
-        : null;
-    final localTags = localFile == null
-        ? null
-        : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
-              localFile.tags;
-    final coverTrack = state.resourceTrack ?? catalogTrack;
-    final coverUri = coverTrack == null
-        ? null
-        : coverTrack.key.sourceCode == SourceCode.local
-        ? coverTrack.coverUrl
-        : ref.watch(catalogTrackCoverProvider(coverTrack)).asData?.value?.uri ??
-            coverTrack.coverUrl ?? catalogTrack?.coverUrl;
-    final ImageProvider? cover = localTags?.artwork != null
-        ? MemoryImage(localTags!.artwork!)
-        : coverUri == null
-        ? null
-        : NetworkImage(coverUri.toString());
+    final artwork = playerArtwork(
+      ref,
+      original: catalogTrack,
+      resource: state.resourceTrack,
+    );
     final isPlaying = state.isPlaying;
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final favKey = catalogTrack?.key.toString() ?? track?.id;
     final isFav = favKey != null && state.favorites.contains(favKey);
 
@@ -100,9 +106,11 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                   child: CoverImage(
                     semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
                     size: 45,
-                    image: cover,
+                    image: artwork.image,
+                    fallbackImage: artwork.fallback,
                     gradientColors:
-                        track?.coverGradient ?? [ext.accent, ext.accentSecondary],
+                        track?.coverGradient ??
+                        [tokens.colors.accent, tokens.colors.accentPress],
                     title: track?.title ?? '♪',
                   ),
                 ),
@@ -121,7 +129,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -134,7 +142,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -145,6 +153,16 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  _MiniControl(
+                    icon: Icons.skip_previous,
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).prev();
+                          },
+                  ),
+                  const SizedBox(width: 4),
                   // 播放/暂停按钮
                   PressableWidget(
                     onTap: track == null || state.isLoading
@@ -158,14 +176,17 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       height: 40,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [ext.accent, ext.accentSecondary],
+                          colors: [
+                            tokens.colors.accent,
+                            tokens.colors.accentPress,
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: ext.accent.withValues(alpha: 0.35),
+                            color: tokens.colors.accent.withValues(alpha: 0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -191,34 +212,48 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
+                  _MiniControl(
+                    icon: Icons.skip_next,
+                    onTap: track == null || state.isLoading
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            ref.read(playerProvider.notifier).next();
+                          },
+                  ),
+                  const SizedBox(width: 4),
                   // 收藏按钮
                   PressableWidget(
                     onTap: track == null
                         ? null
                         : () {
                             HapticFeedback.lightImpact();
-                            ref.read(playerProvider.notifier).toggleFav(favKey!);
+                            ref
+                                .read(playerProvider.notifier)
+                                .toggleFav(favKey!);
                           },
                     child: Container(
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: ext.surfaceVariant.withValues(alpha: 0.5),
+                        color: tokens.colors.surfaceVariant.withValues(
+                          alpha: 0.5,
+                        ),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         isFav ? Icons.favorite : Icons.favorite_border,
                         color: track == null
-                            ? ext.textSecondary
+                            ? tokens.colors.textSecondary
                             : isFav
-                            ? NoraColors.favPink
-                            : ext.textPrimary,
+                            ? tokens.colors.favorite
+                            : tokens.colors.textPrimary,
                         size: 20,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   // 队列按钮
                   PressableWidget(
                     onTap: track == null
@@ -231,12 +266,16 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: ext.surfaceVariant.withValues(alpha: 0.5),
+                        color: tokens.colors.surfaceVariant.withValues(
+                          alpha: 0.5,
+                        ),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
                         Icons.queue_music,
-                        color: track == null ? ext.textSecondary : ext.textPrimary,
+                        color: track == null
+                            ? tokens.colors.textSecondary
+                            : tokens.colors.textPrimary,
                         size: 20,
                       ),
                     ),

@@ -6,9 +6,11 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/domain/services/source_script_validator.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 
 final class HttpsScriptSource implements OnlineScriptSource {
-  const HttpsScriptSource();
+  const HttpsScriptSource({this.diagnostics});
+  final SourceDiagnosticsService? diagnostics;
 
   static const timeout = Duration(seconds: 20);
   static const maxBytes = SourceScriptValidator.maxScriptBytes;
@@ -34,7 +36,9 @@ final class HttpsScriptSource implements OnlineScriptSource {
       if (addresses.isEmpty || addresses.any((address) => !_public(address))) {
         throw _rejected('不能从本地或内网地址导入脚本');
       }
-      return Socket.startConnect(addresses.first, url.port);
+      // HttpClient does not add TLS to a custom connectionFactory socket.
+      // Keep the checked IP and its DNS hostname for SNI/certificate validation.
+      return SecureSocket.startConnect(addresses.first, url.port);
     };
     final subscription = cancellation.whenCancelled.then((_) {
       client.close(force: true);
@@ -63,9 +67,19 @@ final class HttpsScriptSource implements OnlineScriptSource {
     var current = uri;
     for (var redirect = 0; redirect <= 3; redirect++) {
       if (cancellation.isCancelled) throw _network('导入已取消');
+      final elapsed = Stopwatch()..start();
       final request = await client.getUrl(current);
       request.followRedirects = false;
       final response = await request.close();
+      diagnostics?.record(
+        '下载请求',
+        'HTTP ${response.statusCode}',
+        level: response.statusCode >= 400
+            ? SourceLogLevel.error
+            : SourceLogLevel.info,
+        elapsedMs: elapsed.elapsedMilliseconds,
+        details: '主机：${current.host}\n重定向次数：$redirect',
+      );
       if (cancellation.isCancelled) throw _network('导入已取消');
       if (response.isRedirect) {
         if (redirect == 3) {
@@ -180,6 +194,7 @@ final class HttpsScriptSource implements OnlineScriptSource {
       message: message,
       kind: kind,
       retryable: retryable,
+      fieldErrors: {'httpStatus': '$statusCode'},
     );
   }
 }

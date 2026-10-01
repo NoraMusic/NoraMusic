@@ -51,6 +51,8 @@ internal class LxRuntimeService : Service() {
 
   private val timers = ConcurrentHashMap<String, Runnable>()
   private val requestHttpIds = ConcurrentHashMap<String, MutableSet<String>>()
+  private var logWindowStart = 0L
+  private var logWindowCount = 0
 
   override fun onCreate() {
     super.onCreate()
@@ -107,7 +109,7 @@ internal class LxRuntimeService : Service() {
         ctx.evaluate(source)
         // inited 由脚本同步或异步触发 __nm_send_inited；缺失由主进程 watchdog 判定失败。
       } catch (t: Throwable) {
-        Log.w(TAG, "load failed: ${t.javaClass.simpleName}: ${t.message}")
+        Log.w(TAG, "load failed: ${t.javaClass.simpleName}")
         phase = PHASE_FAILED
         sendEvent(
           LxProtocol.EVENT_INIT_FAILED,
@@ -309,10 +311,32 @@ internal class LxRuntimeService : Service() {
   }
 
   private fun hostConsole() = JSCallFunction { args ->
-    val level = str(args, 0)
-    val message = str(args, 1)
-    sendEvent(LxProtocol.EVENT_LOG, LxProtocol.bundleOf(LxProtocol.KEY_PAYLOAD to "$level: $message"))
+    val level = str(args, 0).takeIf { it in setOf("log", "debug", "info", "warn", "error") } ?: "info"
+    sendLog(level, str(args, 1))
     null
+  }
+
+  private fun sendLog(level: String, message: String) {
+    val now = SystemClock.elapsedRealtime()
+    if (now - logWindowStart >= 1000) {
+      logWindowStart = now
+      logWindowCount = 0
+    }
+    // Bound Binder/UI traffic even when a script logs in a tight loop.
+    if (++logWindowCount > 31) return
+    val payload = if (logWindowCount == 31) {
+      "warn: 日志过于频繁，已省略本秒后续记录"
+    } else {
+      "$level: ${LxDiagnosticRedactor.clean(message)}"
+    }
+    sendEvent(
+      LxProtocol.EVENT_LOG,
+      LxProtocol.bundleOf(
+        LxProtocol.KEY_SCRIPT_ID to scriptId,
+        LxProtocol.KEY_GENERATION to generation,
+        LxProtocol.KEY_PAYLOAD to payload,
+      ),
+    )
   }
 
   private fun hostCrypto() = JSCallFunction { args ->
@@ -363,7 +387,7 @@ internal class LxRuntimeService : Service() {
   }
 
   private fun hostUpdateAlert() = JSCallFunction { args ->
-    sendEvent(LxProtocol.EVENT_LOG, LxProtocol.bundleOf(LxProtocol.KEY_PAYLOAD to "updateAlert: ${str(args, 0)}"))
+    sendLog("info", "updateAlert: ${str(args, 0)}")
     null
   }
 

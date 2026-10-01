@@ -7,9 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
@@ -24,6 +26,10 @@ class Repository implements MusicCatalogRepository {
   final pages = <int>[];
   final scopes = <RequestScope>[];
   Future<CatalogPage<Track>> Function(int)? respond;
+  @override
+  CatalogCapabilities capabilities(SourceCode source) =>
+      CatalogCapabilities(sourceCode: source);
+
   @override
   Future<Playlist> playlist(
     CatalogEntityKey key, {
@@ -192,7 +198,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: const PlaylistDetailPage(playlistId: 'kw:700'),
         ),
       ),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/theme_controller.dart';
@@ -102,17 +102,6 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/storage'),
           ),
           const SizedBox(height: 8),
-          const SectionTitle('音源与插件'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.settings_input_antenna,
-            colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-            title: '音源管理',
-            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-            subtitle: '内置 5 平台 · 自定义源',
-            onTap: () => context.push('/settings/sources'),
-          ),
-          const SizedBox(height: 8),
           const SectionTitle('备份与同步'),
           const SizedBox(height: 10),
           EntryRow(
@@ -151,14 +140,6 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/permissions'),
           ),
           EntryRow(
-            icon: Icons.cast,
-            colors: const [Color(0xFF14B8A6), Color(0xFF0EA5E9)],
-            title: 'DLNA 投屏',
-            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-            subtitle: '投放到局域网电视与音箱',
-            onTap: () => context.push('/cast'),
-          ),
-          EntryRow(
             icon: Icons.build_outlined,
             colors: const [Color(0xFF94A3B8), Color(0xFF475569)],
             title: '维护与诊断',
@@ -194,7 +175,7 @@ class _FakeSearchBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Semantics(
       button: true,
       label: '搜索设置项',
@@ -204,18 +185,18 @@ class _FakeSearchBox extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
           decoration: BoxDecoration(
-            color: ext.surface,
+            color: tokens.colors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: ext.border),
-            boxShadow: NoraColors.cardShadow,
+            border: Border.all(color: tokens.colors.hairline),
+            boxShadow: tokens.elevation.raised,
           ),
           child: Row(
             children: [
-              Icon(Icons.search, size: 17, color: ext.textSecondary),
+              Icon(Icons.search, size: 17, color: tokens.colors.textSecondary),
               const SizedBox(width: 10),
               Text(
                 '搜索设置项…',
-                style: TextStyle(fontSize: 14, color: ext.textSecondary),
+                style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
               ),
             ],
           ),

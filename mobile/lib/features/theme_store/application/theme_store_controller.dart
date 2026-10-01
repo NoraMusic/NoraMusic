@@ -1,10 +1,14 @@
-import 'package:flutter/foundation.dart';
+import 'dart:io';
+
+import 'package:noramusic/data/cloud/cloud_repository.dart';
+import 'package:noramusic/core/services/service_support.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/theme_store/data/theme_store_repository.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
-import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/theme/theme_package_manager.dart';
 
 /// 主题商店控制器的状态。
 @immutable
@@ -34,7 +38,8 @@ class ThemeStoreState {
 
   bool isDownloading(String themeId) => downloadingThemeId == themeId;
   bool isInstalling(String themeId) => installingThemeId == themeId;
-  bool isBusy(String themeId) => isDownloading(themeId) || isInstalling(themeId);
+  bool isBusy(String themeId) =>
+      isDownloading(themeId) || isInstalling(themeId);
 
   ThemeStoreState copyWith({
     List<ThemeStoreItem>? themes,
@@ -42,14 +47,13 @@ class ThemeStoreState {
     String? error,
     String? downloadingThemeId,
     String? installingThemeId,
-  }) =>
-      ThemeStoreState(
-        themes: themes ?? this.themes,
-        isLoading: isLoading ?? this.isLoading,
-        error: error,
-        downloadingThemeId: downloadingThemeId,
-        installingThemeId: installingThemeId,
-      );
+  }) => ThemeStoreState(
+    themes: themes ?? this.themes,
+    isLoading: isLoading ?? this.isLoading,
+    error: error,
+    downloadingThemeId: downloadingThemeId,
+    installingThemeId: installingThemeId,
+  );
 }
 
 /// 主题商店控制器。
@@ -57,23 +61,41 @@ class ThemeStoreState {
 /// 职责：**加载商店列表**、**下载主题包**、**安装到本地**。
 /// 与 [ThemeController] 分工明确：商店负责获取和下载，控制器负责安装和激活。
 class ThemeStoreController extends Notifier<ThemeStoreState> {
+  int _revision = 0;
+  bool _disposed = false;
   @override
   ThemeStoreState build() {
+    final cloud = ref.read(cloudRepositoryProvider);
+    void changed() {
+      Future.microtask(_loadThemes);
+    }
+
+    cloud.addListener(changed);
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      cloud.removeListener(changed);
+    });
     // 自动加载主题列表
-    _loadThemes();
-    return const ThemeStoreState();
+    Future.microtask(() => _loadThemes());
+    return const ThemeStoreState(isLoading: true);
   }
 
   Future<void> _loadThemes() async {
+    if (_disposed) return;
+    final revision = ++_revision;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final repository = ref.read(themeStoreRepositoryProvider);
       final themes = await repository.fetchThemes();
+      if (_disposed || revision != _revision) return;
       state = state.copyWith(themes: themes, isLoading: false);
     } on Object catch (e) {
+      if (_disposed || revision != _revision) return;
       state = state.copyWith(
         isLoading: false,
-        error: '加载主题商店失败: $e',
+        themes: const [],
+        error: themeStoreFailureText(e),
       );
     }
   }
@@ -83,16 +105,17 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
 
   /// 搜索主题。
   Future<void> search(String query) async {
+    if (_disposed) return;
+    final revision = ++_revision;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final repository = ref.read(themeStoreRepositoryProvider);
       final themes = await repository.searchThemes(query);
+      if (_disposed || revision != _revision) return;
       state = state.copyWith(themes: themes, isLoading: false);
     } on Object catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: '搜索失败: $e',
-      );
+      if (_disposed || revision != _revision) return;
+      state = state.copyWith(isLoading: false, error: '搜索失败: $e');
     }
   }
 
@@ -117,21 +140,27 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
         installingThemeId: item.id,
       );
 
-      // 2. 安装到本地（校验在 ThemeController.install 内部完成）
-      final theme = await ref
-          .read(themeControllerProvider.notifier)
-          .install(bundle, source: AppThemeSource.remote);
-
-      // 清除状态
-      state = state.copyWith(installingThemeId: null);
-      return theme;
-    } on NoraThemeBundleException catch (e) {
-      state = state.copyWith(
-        downloadingThemeId: null,
-        installingThemeId: null,
-        error: e.message,
-      );
-      rethrow;
+      if (!bundle.startsWith('file://') || item.remoteMetadata == null) {
+        throw StateError('服务端主题包无效');
+      }
+      final file = File(bundle.substring(7));
+      final packageManager = ref.read(themePackageManagerProvider.notifier);
+      try {
+        final error = await packageManager.installThemeFromFile(file, item.id);
+        if (error != null) throw StateError(error);
+        final tokens = packageManager.getThemeTokens(item.id);
+        if (tokens == null) throw StateError('无法加载主题');
+        final theme = await ref
+            .read(themeControllerProvider.notifier)
+            .installRemote(
+              tokens.copyWith(id: item.id, name: item.name),
+              item.remoteMetadata!,
+            );
+        state = state.copyWith(installingThemeId: null);
+        return theme;
+      } finally {
+        if (await file.exists()) await file.delete();
+      }
     } on Object catch (e) {
       state = state.copyWith(
         downloadingThemeId: null,
@@ -148,15 +177,32 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
       state = state.copyWith(error: null);
     }
   }
+
+  /// 商店版本由服务端决定，不再从 APK assets 自动安装。
+  Future<void> checkAndUpdateInstalledThemes() async {}
 }
 
 final themeStoreControllerProvider =
     NotifierProvider<ThemeStoreController, ThemeStoreState>(
-  ThemeStoreController.new,
-);
+      ThemeStoreController.new,
+    );
 
 /// 检查主题是否已安装。
 final isThemeInstalledProvider = Provider.family<bool, String>((ref, themeId) {
   final installed = ref.watch(themeControllerProvider).installed;
   return installed.any((t) => t.id == themeId);
 });
+
+String themeStoreFailureText(Object error) => switch (error) {
+  ServiceFailure(code: 'CLOUD_NOT_CONFIGURED') => '连接后端后才能浏览和下载主题。',
+  ServiceFailure(code: 'NEEDS_LOGIN' || 'AUTH_EXPIRED' || 'UNAUTHORIZED') =>
+    '此后端要求登录后使用主题。',
+  ServiceFailure(
+    code: 'THEMES_UNSUPPORTED' || 'NOT_FOUND' || 'INVALID_RESPONSE',
+  ) =>
+    '此后端尚不支持主题商店，请升级服务端。',
+  ServiceFailure(code: 'THEMES_DISABLED') => '管理员已关闭主题服务。',
+  ServiceFailure(code: 'CANCELLED') => '后端连接已改变，请重新加载。',
+  ServiceFailure(code: 'THEME_CHECKSUM_MISMATCH') => '主题包校验失败，请重试下载。',
+  _ => '无法读取主题商店，请检查后端连接后重试。',
+};

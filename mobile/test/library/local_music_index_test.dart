@@ -8,9 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:path/path.dart' as p;
+
+import '../support/catalog_test_doubles.dart';
 
 class _Tags implements LocalTagReader {
   final calls = <(String, bool)>[];
@@ -118,6 +121,39 @@ void main() {
       isEmpty,
     );
   });
+
+  test(
+    'recent catalog tracks resolve to completed downloads without scanning',
+    () async {
+      final file = await File(p.join(downloads.path, 'saved.mp3'))
+          .writeAsBytes(audio);
+      final track = fakeTrack();
+      persistence.save(
+        LibraryDocument(
+          downloads: [
+            StoredDownload(
+              id: 'saved',
+              track: track,
+              status: 'completed',
+              message: 'Done',
+              path: file.path,
+            ),
+          ],
+        ),
+      );
+      final repository = LocalMusicRepository(
+        directories,
+        tags: tags,
+        persistence: persistence,
+      );
+
+      expect(await repository.resolveDownloaded(track), file.uri);
+      expect(
+        await repository.resolveDownloaded(fakeTrack(remoteSongId: 'other')),
+        isNull,
+      );
+    },
+  );
 
   test(
     'embedded artwork is lazy, shared and invalidated when the file changes',
