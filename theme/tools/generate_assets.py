@@ -287,6 +287,64 @@ def rose_bloom(size, seed=1314):
     return out.convert("RGB")
 
 
+def banknote(layer: Image.Image, center, width, angle, alpha):
+    # 风格化红色钞票：只有边框和花纹，不含真实票面元素
+    w, h = round(width), round(width * 0.48)
+    note = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(note)
+    a = round(255 * alpha)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=round(h * 0.08), fill=(196, 38, 48, a))
+    d.rounded_rectangle((h * 0.08, h * 0.08, w - h * 0.08, h - h * 0.08), radius=round(h * 0.06),
+                        outline=(232, 186, 96, a), width=max(2, round(h * 0.035)))
+    r = h * 0.26
+    d.ellipse((w * 0.72 - r, h / 2 - r, w * 0.72 + r, h / 2 + r), outline=(240, 200, 120, a),
+              width=max(2, round(h * 0.03)))
+    for i in range(5):
+        y = h * (0.3 + i * 0.1)
+        d.line((w * 0.14, y, w * 0.52, y), fill=(150, 20, 34, a), width=max(1, round(h * 0.02)))
+    note = note.rotate(angle, expand=True, resample=Image.BICUBIC)
+    layer.alpha_composite(note, (round(center[0] - note.width / 2), round(center[1] - note.height / 2)))
+
+
+def gold_coin(layer: Image.Image, center, r, alpha):
+    # 方孔金币
+    d = ImageDraw.Draw(layer)
+    x, y = center
+    a = round(255 * alpha)
+    d.ellipse((x - r, y - r, x + r, y + r), fill=(226, 176, 64, a), outline=(176, 124, 32, a),
+              width=max(2, round(r * 0.08)))
+    d.ellipse((x - r * 0.78, y - r * 0.78, x + r * 0.78, y + r * 0.78), outline=(250, 216, 130, a),
+              width=max(1, round(r * 0.05)))
+    s = r * 0.24
+    d.rectangle((x - s, y - s, x + s, y + s), fill=(150, 24, 30, a))
+
+
+def fortune_rain(size, seed=8888):
+    rng = random.Random(seed)
+    w, h = size
+    canvas = vertical_gradient(size, [(0, "#B3141F"), (0.45, "#E2584A"), (0.75, "#FBE3C2"), (1, "#FFF6E6")])
+    blob(canvas, (w * 0.5, h * 0.18), w * 0.6, "#F6C35A", 0.45, w * 0.18)
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    # 上半部分密集飘落，下半部分逐渐稀疏，给歌词留出空间
+    for _ in range(46):
+        y = h * (rng.random() ** 1.7) * 0.9
+        banknote(layer, (rng.uniform(-40, w + 40), y), rng.uniform(220, 360), rng.uniform(-40, 40),
+                 rng.uniform(0.75, 0.95))
+    for _ in range(40):
+        y = h * (rng.random() ** 1.4)
+        gold_coin(layer, (rng.uniform(0, w), y), rng.uniform(18, 46), rng.uniform(0.8, 1))
+    layer = layer.filter(ImageFilter.GaussianBlur(0.6))
+    dust = Image.new("RGBA", size, (255, 214, 120, 0))
+    dd = ImageDraw.Draw(dust)
+    for _ in range(160):
+        x, y, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(1.2, 3.4)
+        dd.ellipse((x - r, y - r, x + r, y + r), fill=(255, 214, 120, rng.randint(120, 230)))
+    out = canvas.convert("RGBA")
+    out.alpha_composite(layer)
+    out.alpha_composite(dust)
+    return out.convert("RGB")
+
+
 # ---------------------------------------------------------------- 预览图（播放页示意）
 
 def overlay(image: Image.Image, color: str, alpha: float):
@@ -305,15 +363,35 @@ def cover_fit(image: Image.Image, size, focus_y=0.5):
     return resized.crop((left, top, left + tw, top + th))
 
 
-def page_backdrop(theme: str):
-    """按 theme.json 的 canvas 与 backgroundImageOpacity 还原页面背景的实际观感。"""
+def page_backdrop(theme: str, gradient_alpha=None):
+    """按 theme.json 的 canvas 与 backgroundImageOpacity 还原页面背景的实际观感。
+
+    gradient_alpha: None 使用统一不透明度；tuple (top, bottom) 上实下虚渐变。
+    """
     config = json.loads((PACKAGES / theme / "theme.json").read_text(encoding="utf-8"))
     canvas = Image.new("RGB", PREVIEW_SIZE, hex_rgb(config["colors"]["canvas"]))
     image = cover_fit(Image.open(PACKAGES / theme / config["backgroundImage"]), PREVIEW_SIZE)
     blur = config.get("backgroundImageBlur", 0)
     if blur:
         image = image.filter(ImageFilter.GaussianBlur(blur))
-    return Image.blend(canvas, image, config.get("backgroundImageOpacity", 1.0))
+
+    if gradient_alpha is None:
+        # 统一不透明度
+        return Image.blend(canvas, image, config.get("backgroundImageOpacity", 1.0))
+    else:
+        # 垂直渐变不透明度
+        top_alpha, bottom_alpha = gradient_alpha
+        w, h = PREVIEW_SIZE
+        mask = Image.new("L", PREVIEW_SIZE)
+        px = mask.load()
+        for y in range(h):
+            t = y / (h - 1)
+            alpha_val = round(255 * (top_alpha + (bottom_alpha - top_alpha) * t))
+            for x in range(w):
+                px[x, y] = alpha_val
+        result = canvas.copy()
+        result.paste(image, (0, 0), mask)
+        return result
 
 
 def controls(draw, y, accent, muted, play_shape="circle"):
@@ -481,6 +559,31 @@ def preview_yiyi(out: Path, font_path: Path):
     save_jpg(img, out)
 
 
+def preview_fortune(out: Path, font_path: Path):
+    w, h = PREVIEW_SIZE
+    # 上实下虚：页面背景用渐变透明度遮罩
+    img = page_backdrop("fortune-gold", gradient_alpha=(0.65, 0.15)).convert("RGBA")
+    source = Image.open(PACKAGES / "fortune-gold" / "assets" / "backgrounds" / "fortune.jpg")
+    # 金色光晕 + 金边圆形封面
+    cx, cy, r = w / 2, 400, 190
+    glow = Image.new("RGBA", PREVIEW_SIZE, (246, 195, 90, 0))
+    ImageDraw.Draw(glow).ellipse((cx - r - 34, cy - r - 34, cx + r + 34, cy + r + 34), fill=(246, 195, 90, 190))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(34)))
+    side = 2 * r
+    cover = cover_fit(source, (side, side), focus_y=0.2)
+    cmask = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(cmask).ellipse((0, 0, side, side), fill=255)
+    img.paste(cover, (round(cx - r), round(cy - r)), cmask)
+    ImageDraw.Draw(img).ellipse((cx - r, cy - r, cx + r, cy + r), outline=(214, 160, 52, 255), width=8)
+    img = img.convert("RGB")
+    d = ImageDraw.Draw(img)
+    centered_text(d, 650, "家财万贯", ImageFont.truetype(str(font_path), 60), "#8E1A1A")
+    centered_text(d, 730, "招财进宝", ImageFont.truetype(str(font_path), 30), "#A8742A")
+    lyric_bars(d, 830, "#C8242C", "#D2AE86", widths=(0.48, 0.64, 0.42, 0.54))
+    controls(d, 1150, "#C8242C", "#8A5A3A")
+    save_jpg(img, out)
+
+
 def missing_photo(theme: str, name: str):
     # 写真类主题没有程序化背景，素材缺失时直接报错
     raise SystemExit(f"缺少写真背景：theme/packages/{theme}/assets/backgrounds/{name}")
@@ -493,6 +596,7 @@ FONTS = {
     "sakura-dream": "ZCOOLKuaiLe-Regular.ttf",
     "rose-belle": "ZCOOLXiaoWei-Regular.ttf",
     "jiang-yiyi": "ZCOOLXiaoWei-Regular.ttf",
+    "fortune-gold": "MaShanZheng-Regular.ttf",
 }
 
 
@@ -512,6 +616,7 @@ def main():
         "sakura-dream": ("sakura.jpg", lambda: sakura_sky(BG_SIZE)),
         "rose-belle": ("rose.jpg", lambda: rose_bloom(BG_SIZE)),
         "jiang-yiyi": ("yiyi.jpg", lambda: missing_photo("jiang-yiyi", "yiyi.jpg")),
+        "fortune-gold": ("fortune.jpg", lambda: fortune_rain(BG_SIZE)),
     }
     previews = {
         "crimson-cloud": preview_crimson,
@@ -519,6 +624,7 @@ def main():
         "sakura-dream": preview_sakura,
         "rose-belle": preview_rose,
         "jiang-yiyi": preview_yiyi,
+        "fortune-gold": preview_fortune,
     }
     for theme, (name, draw) in backgrounds.items():
         print(theme)
