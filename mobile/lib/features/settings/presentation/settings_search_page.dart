@@ -122,18 +122,18 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.tune,
   ),
   SettingsSearchItem(
+    title: '通知设置',
+    group: '系统',
+    route: '/settings/notifications',
+    keywords: '通知 一起听 聊天 点歌 审批 消息',
+    icon: Icons.notifications_outlined,
+  ),
+  SettingsSearchItem(
     title: '权限与后台运行',
     group: '系统',
     route: '/settings/permissions',
     keywords: '权限 悬浮窗 通知 后台 电池',
     icon: Icons.shield_outlined,
-  ),
-  SettingsSearchItem(
-    title: 'DLNA 投屏',
-    group: '系统',
-    route: '/cast',
-    keywords: '投屏 DLNA 电视 音箱',
-    icon: Icons.cast,
   ),
   SettingsSearchItem(
     title: '维护与诊断',
@@ -143,7 +143,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.build_outlined,
   ),
   SettingsSearchItem(
-    title: '检查更新与关于',
+    title: '关于',
     group: '关于',
     route: '/settings/about',
     keywords: '更新 版本 关于',
