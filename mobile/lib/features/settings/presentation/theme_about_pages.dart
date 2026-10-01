@@ -14,8 +14,8 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题设置 —— 形态是**主题商店**,不再是「配色选择器」。
 ///
-/// 旧页面能改的三样东西(深色/浅色/系统、5 套配色、背景光效)里,前两样
-/// 随新主题系统下线:本期只有一套浅色 token,「模式」无从谈起;5 套配色
+/// 旧页面的模式与配色入口随新主题系统下线:本期只有一套浅色 token,
+/// 「模式」无从谈起;5 套配色
 /// 是调色板换肤,只能改主色与背景渐变,无法表达卡片形态、封面圆角、
 /// 导航材质 —— 与「可安装第三方主题」的目标不是同一条路。
 ///
@@ -26,7 +26,6 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// - 已安装主题列表   —— 用户装过的,可激活 / 卸载
 /// - 从本地安装       —— `.noratheme` / `.json` 文件
 /// - 在线主题商店     —— 占位,后端就绪后接上
-/// - 背景光效开关     —— 唯一的旧设置里仍然成立的一项
 /// - 恢复默认外观     —— 回到内置 Nora Light
 class ThemeSettingsPage extends ConsumerStatefulWidget {
   const ThemeSettingsPage({super.key});
@@ -115,21 +114,6 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                   onUninstall: () => _uninstall(theme),
                 ),
 
-            const SizedBox(height: 22),
-            const SectionTitle('外观选项'),
-            const SizedBox(height: 10),
-            PanelCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-              child: ToggleRow(
-                title: '背景光效',
-                description: '页面背景的氛围层',
-                value: settings.ambientEffects,
-                onChanged: ref
-                    .read(settingsProvider.notifier)
-                    .setAmbientEffects,
-              ),
-            ),
-
             // 磨玻璃效果开关
             Padding(
               padding: EdgeInsets.only(top: t.space.md),
@@ -195,11 +179,10 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     final confirmed = await showNoraConfirmDialog(
       context,
       title: '恢复默认外观？',
-      message: '回到内置主题 Nora Light，并重新开启背景光效。已安装的主题会保留。',
+      message: '回到内置主题 Nora Light。已安装的主题会保留。',
     );
     if (confirmed != true || !mounted) return;
     await ref.read(themeControllerProvider.notifier).resetToDefault();
-    ref.read(settingsProvider.notifier).setAmbientEffects(true);
   }
 }
 
