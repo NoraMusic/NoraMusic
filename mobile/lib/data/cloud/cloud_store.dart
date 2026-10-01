@@ -6,7 +6,9 @@ import 'package:drift_flutter/drift_flutter.dart';
 /// Isolated P2 documents, outbox and cursors. Music/cache ownership is unchanged.
 class CloudStore extends GeneratedDatabase {
   CloudStore([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'nora_cloud'));
+    : super(
+        executor ?? LazyDatabase(() async => driftDatabase(name: 'nora_cloud')),
+      );
   @override
   int get schemaVersion => 1;
   @override

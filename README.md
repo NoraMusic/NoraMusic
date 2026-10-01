@@ -64,16 +64,11 @@ PUBLIC_BASE_URL=https://music.example.com go run ./cmd/api
 
 ## 部署云服务
 
-镜像包含 Go API、两个 APK 及签名清单。容器启动时迁移 SQLite，并将内置 APK 幂等发布到 `/data/updates`。持久化整个 `/data`；`UPDATE_SIGNING_PUBLIC_KEY` 使用与 GitHub Variable `NORA_UPDATE_PUBLIC_KEY` 相同的值：
+推荐使用仓库中的 Compose 文件。复制 `.env.example` 为 `.env`，把 `PUBLIC_BASE_URL` 改成局域网地址或反向代理后的 HTTPS 地址，然后执行一次即可：
 
 ```sh
-docker run -d \
-  --name nora-music \
-  -p 8090:8090 \
-  -v nora-music-data:/data \
-  -e PUBLIC_BASE_URL=https://music.example.com \
-  -e UPDATE_SIGNING_PUBLIC_KEY="$NORA_UPDATE_PUBLIC_KEY" \
-  your-user/nora-music:0.1.1
+cp .env.example .env
+docker compose up -d
 ```
 
-将示例域名与镜像名替换为自己的配置，并在入口反向代理中启用 HTTPS。运行前在 shell 中设置 `NORA_UPDATE_PUBLIC_KEY` 为自己的公钥。客户端配置此服务地址后，可在“我的”或“设置”中检查更新，按设备 ABI 下载并校验对应 APK。更多发布、签名与升级注意事项见[发布与自动更新](docs/发布与自动更新.md)；参与开发请先阅读 [AGENTS.md](AGENTS.md)。
+Compose 默认使用已发布的 `mynora/nora-music:latest` 镜像、持久化 `./backend/data`，并以 LAN HTTP 模式启动。首次打开 `/admin/` 时，如果数据库还没有管理员，会显示一次性注册页；注册时可以选择是否绑定 MFA，绑定时验证器可直接扫描二维码。创建首位管理员后，注册接口永久关闭。公网部署请改为 `NORA_DEPLOY_MODE=public`、`ALLOW_LAN_HTTP=false`，并在入口反向代理中启用 HTTPS。客户端配置此服务地址后，可在“我的”或“设置”中检查更新。更多发布、签名与升级注意事项见[发布与自动更新](docs/发布与自动更新.md)；参与开发请先阅读 [AGENTS.md](AGENTS.md)。

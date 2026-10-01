@@ -24,7 +24,9 @@ func (s *Server) adminStatic() http.Handler {
 func (s *Server) RegisterAdminRoutes(r chi.Router) {
 	r.Route("/admin/v1", func(r chi.Router) {
 		r.Use(s.adminNetwork)
+		r.Get("/auth/bootstrap", wrap(s.adminBootstrap))
 		r.Post("/auth/login", wrap(s.adminLogin))
+		r.Post("/auth/register", wrap(s.adminRegister))
 		r.Post("/auth/verify-mfa", wrap(s.adminVerifyMFA))
 		r.Group(func(r chi.Router) {
 			r.Use(s.authorizeAdmin)

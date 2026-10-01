@@ -1,5 +1,6 @@
 {
   "schemaVersion": 2,
+  "fontFamily": "MaShanZheng",
   "colors": {
     "canvas": "#F3EEE3",
     "canvasElevated": "#F8F4EB",

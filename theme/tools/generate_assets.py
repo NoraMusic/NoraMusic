@@ -251,6 +251,42 @@ def sakura_sky(size, seed=520):
     return out.convert("RGB")
 
 
+# ---------------------------------------------------------------- 玫瑰佳人（占位背景，建议替换为人像插画）
+
+def rose_bloom(size, seed=1314):
+    rng = random.Random(seed)
+    w, h = size
+    canvas = vertical_gradient(size, [(0, "#FBE3E4"), (0.5, "#FFF1EC"), (1, "#F6DCD6")])
+    for color, cx, cy, r in [
+        ("#F2B5C2", 0.85, 0.1, 0.45), ("#F6D3B8", 0.1, 0.4, 0.38),
+        ("#E9A3B5", 0.15, 0.9, 0.42), ("#F3CBA8", 0.9, 0.78, 0.32),
+    ]:
+        blob(canvas, (w * cx, h * cy), w * r, color, 0.65, w * 0.13)
+    # 柔焦光斑
+    layer = Image.new("RGBA", size, (255, 236, 224, 0))
+    d = ImageDraw.Draw(layer)
+    for _ in range(22):
+        x, y, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(24, 90)
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(255, 236, 224, rng.randint(36, 80)))
+    layer = layer.filter(ImageFilter.GaussianBlur(10))
+    # 散落花瓣
+    petals = Image.new("RGBA", size, (226, 140, 160, 0))
+    for _ in range(30):
+        petal(petals, (rng.uniform(0, w), rng.uniform(0, h)), rng.uniform(16, 34), rng.uniform(0, 360),
+              rng.choice(["#E28CA0", "#F0AEBB", "#D9788F", "#F2C4A8"]), rng.uniform(0.45, 0.8))
+    petals = petals.filter(ImageFilter.GaussianBlur(0.8))
+    # 香槟金细点
+    dust = Image.new("RGBA", size, (232, 196, 140, 0))
+    dd = ImageDraw.Draw(dust)
+    for _ in range(110):
+        x, y, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(1.2, 3.2)
+        dd.ellipse((x - r, y - r, x + r, y + r), fill=(232, 196, 140, rng.randint(110, 220)))
+    out = canvas.convert("RGBA")
+    for part in (layer, petals, dust):
+        out.alpha_composite(part)
+    return out.convert("RGB")
+
+
 # ---------------------------------------------------------------- 预览图（播放页示意）
 
 def overlay(image: Image.Image, color: str, alpha: float):
@@ -391,11 +427,39 @@ def preview_sakura(out: Path, font_path: Path):
     save_jpg(img, out)
 
 
+def preview_rose(out: Path, font_path: Path):
+    w, h = PREVIEW_SIZE
+    # 沉浸式：播放页背景图本身铺底，下半部分加浅色遮罩保证文字可读
+    img = cover_fit(Image.open(PACKAGES / "rose-belle" / "assets" / "backgrounds" / "rose.jpg"), PREVIEW_SIZE)
+    shade = Image.new("RGB", PREVIEW_SIZE, hex_rgb("#FFF4F1"))
+    mask = Image.linear_gradient("L").resize(PREVIEW_SIZE).point(lambda v: round(70 + v * 0.62))
+    img = Image.composite(shade, img, mask).convert("RGBA")
+    # 发光圆角封面
+    box = (w / 2 - 190, 210, w / 2 + 190, 590)
+    glow = Image.new("RGBA", PREVIEW_SIZE, (242, 168, 186, 0))
+    ImageDraw.Draw(glow).rounded_rectangle((box[0] - 30, box[1] - 30, box[2] + 30, box[3] + 30), radius=60,
+                                           fill=(242, 168, 186, 150))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(34)))
+    size = (round(box[2] - box[0]), round(box[3] - box[1]))
+    cover = cover_fit(Image.open(PACKAGES / "rose-belle" / "assets" / "backgrounds" / "rose.jpg"), size, focus_y=0.25)
+    cmask = Image.new("L", size, 0)
+    ImageDraw.Draw(cmask).rounded_rectangle((0, 0, size[0], size[1]), radius=28, fill=255)
+    img.paste(cover, (round(box[0]), round(box[1])), cmask)
+    img = img.convert("RGB")
+    d = ImageDraw.Draw(img)
+    centered_text(d, 650, "玫瑰佳人", ImageFont.truetype(str(font_path), 56), "#3E2A30")
+    centered_text(d, 730, "一曲倾城", ImageFont.truetype(str(font_path), 28), "#7A5C63")
+    lyric_bars(d, 830, "#C2506E", "#B79AA0", widths=(0.48, 0.64, 0.42, 0.54))
+    controls(d, 1150, "#C2506E", "#7A5C63")
+    save_jpg(img, out)
+
+
 # 各主题内置字体（均来自 Google Fonts，SIL OFL 1.1，许可证见 theme/licenses/）
 FONTS = {
     "crimson-cloud": "ZCOOLQingKeHuangYou-Regular.ttf",
     "ink-wash": "MaShanZheng-Regular.ttf",
     "sakura-dream": "ZCOOLKuaiLe-Regular.ttf",
+    "rose-belle": "ZCOOLXiaoWei-Regular.ttf",
 }
 
 
@@ -413,11 +477,13 @@ def main():
         "crimson-cloud": ("crimson.jpg", lambda: crimson_backdrop(BG_SIZE)),
         "ink-wash": ("ink.jpg", lambda: ink_landscape(BG_SIZE)),
         "sakura-dream": ("sakura.jpg", lambda: sakura_sky(BG_SIZE)),
+        "rose-belle": ("rose.jpg", lambda: rose_bloom(BG_SIZE)),
     }
     previews = {
         "crimson-cloud": preview_crimson,
         "ink-wash": preview_ink,
         "sakura-dream": preview_sakura,
+        "rose-belle": preview_rose,
     }
     for theme, (name, draw) in backgrounds.items():
         print(theme)
