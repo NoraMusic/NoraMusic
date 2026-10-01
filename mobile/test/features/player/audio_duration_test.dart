@@ -5,6 +5,9 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/data/audio_file_cache.dart';
+import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 
 import '../../support/catalog_test_doubles.dart';
@@ -12,6 +15,7 @@ import '../../support/catalog_test_doubles.dart';
 class _Player implements AudioPlayer {
   final durations = StreamController<Duration?>.broadcast();
   final loads = <Completer<Duration?>>[];
+  final preloads = <bool>[];
   @override
   Duration? duration;
   @override
@@ -46,6 +50,7 @@ class _Player implements AudioPlayer {
     Duration? initialPosition,
   }) {
     processingState = ProcessingState.loading;
+    preloads.add(preload);
     final reply = Completer<Duration?>();
     loads.add(reply);
     return reply.future;
@@ -111,6 +116,29 @@ void main() {
       expect(handler.mediaItem.value!.artUri, resource.coverUrl);
     },
   );
+
+  test('online cache playback defers media probing until play', () async {
+    final cache = AudioFileCache(
+      directory: () async => directory,
+      validate: (_, _) async {},
+    );
+    handler.bindCache(cache, () => true);
+    final play = handler.playTrack(
+      track,
+      resolvedResource: ResolvedTrackUrl(
+        key: track.key,
+        url: 'https://cdn.example.com/song.mp3',
+        quality: '128k',
+        platform: SourceCode.kw,
+        fromCache: false,
+        runtimeGeneration: 1,
+      ),
+    );
+    await _flush();
+    expect(player.preloads, [false]);
+    player.loads.single.complete(null);
+    await play;
+  });
 
   test(
     'load result updates system media duration, late valid events refine it',
