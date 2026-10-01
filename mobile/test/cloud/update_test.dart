@@ -15,6 +15,17 @@ import 'test_support.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('slow update downloads get a size-aware deadline', () {
+    expect(
+      UpdateRepository.downloadTimeoutFor(50 * 1024 * 1024),
+      const Duration(minutes: 9),
+    );
+    expect(
+      UpdateRepository.downloadTimeoutFor(256 * 1024 * 1024),
+      const Duration(minutes: 30),
+    );
+  });
+
   test('update trust covers version, minimum version, size and hash', () async {
     final key = await signing.Ed25519().newKeyPair();
     final public = await key.extractPublicKey();

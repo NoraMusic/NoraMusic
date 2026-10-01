@@ -175,7 +175,12 @@ func requestDeadline(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet {
 			duration = 15 * time.Second
 		}
-		if strings.Contains(r.URL.Path, "/themes/") || strings.Contains(r.URL.Path, "/backup") || strings.Contains(r.URL.Path, "/updates/assets/") || strings.Contains(r.URL.Path, "/download/") {
+		if strings.Contains(r.URL.Path, "/updates/assets/") || strings.Contains(r.URL.Path, "/download/") {
+			// APKs are served over self-hosted links that may be limited to a few
+			// megabits per second. Keep the request alive long enough for the
+			// 256 MiB signed update limit even on a slow connection.
+			duration = 30 * time.Minute
+		} else if strings.Contains(r.URL.Path, "/themes/") || strings.Contains(r.URL.Path, "/backup") {
 			duration = 120 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), duration)

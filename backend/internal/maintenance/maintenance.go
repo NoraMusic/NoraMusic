@@ -228,6 +228,8 @@ type BundleRelease struct {
 	MinVersion string `json:"minSupportedVersion"`
 	Notes      string `json:"releaseNotes"`
 	Asset      string `json:"asset"`
+	SHA256     string `json:"sha256"`
+	SizeBytes  int64  `json:"sizeBytes"`
 	Signature  string `json:"signature"`
 }
 
