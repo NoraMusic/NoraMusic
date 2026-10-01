@@ -454,12 +454,45 @@ def preview_rose(out: Path, font_path: Path):
     save_jpg(img, out)
 
 
+def preview_yiyi(out: Path, font_path: Path):
+    w, h = PREVIEW_SIZE
+    source = Image.open(PACKAGES / "jiang-yiyi" / "assets" / "backgrounds" / "yiyi.jpg")
+    # 沉浸式：写真铺底，自上而下渐入雾蓝遮罩保证文字可读
+    img = cover_fit(source, PREVIEW_SIZE, focus_y=0.3)
+    shade = Image.new("RGB", PREVIEW_SIZE, hex_rgb("#EEF3FA"))
+    mask = Image.linear_gradient("L").resize(PREVIEW_SIZE).point(lambda v: round(125 + v * 0.45))
+    img = Image.composite(shade, img, mask).convert("RGBA")
+    # 发光圆形封面，裁人物面部
+    cx, cy, r = w / 2, 400, 190
+    glow = Image.new("RGBA", PREVIEW_SIZE, (150, 180, 225, 0))
+    ImageDraw.Draw(glow).ellipse((cx - r - 30, cy - r - 30, cx + r + 30, cy + r + 30), fill=(150, 180, 225, 160))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(34)))
+    side = 2 * r
+    face = source.crop((90, 120, 630, 660)).resize((side, side), Image.LANCZOS)
+    cmask = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(cmask).ellipse((0, 0, side, side), fill=255)
+    img.paste(face, (round(cx - r), round(cy - r)), cmask)
+    img = img.convert("RGB")
+    d = ImageDraw.Draw(img)
+    centered_text(d, 650, "依依蓝羽", ImageFont.truetype(str(font_path), 56), "#26324A")
+    centered_text(d, 730, "羽落晴空", ImageFont.truetype(str(font_path), 28), "#5A6680")
+    lyric_bars(d, 830, "#5B7FB8", "#9DAAC2", widths=(0.48, 0.64, 0.42, 0.54))
+    controls(d, 1150, "#5B7FB8", "#5A6680")
+    save_jpg(img, out)
+
+
+def missing_photo(theme: str, name: str):
+    # 写真类主题没有程序化背景，素材缺失时直接报错
+    raise SystemExit(f"缺少写真背景：theme/packages/{theme}/assets/backgrounds/{name}")
+
+
 # 各主题内置字体（均来自 Google Fonts，SIL OFL 1.1，许可证见 theme/licenses/）
 FONTS = {
     "crimson-cloud": "ZCOOLQingKeHuangYou-Regular.ttf",
     "ink-wash": "MaShanZheng-Regular.ttf",
     "sakura-dream": "ZCOOLKuaiLe-Regular.ttf",
     "rose-belle": "ZCOOLXiaoWei-Regular.ttf",
+    "jiang-yiyi": "ZCOOLXiaoWei-Regular.ttf",
 }
 
 
@@ -478,12 +511,14 @@ def main():
         "ink-wash": ("ink.jpg", lambda: ink_landscape(BG_SIZE)),
         "sakura-dream": ("sakura.jpg", lambda: sakura_sky(BG_SIZE)),
         "rose-belle": ("rose.jpg", lambda: rose_bloom(BG_SIZE)),
+        "jiang-yiyi": ("yiyi.jpg", lambda: missing_photo("jiang-yiyi", "yiyi.jpg")),
     }
     previews = {
         "crimson-cloud": preview_crimson,
         "ink-wash": preview_ink,
         "sakura-dream": preview_sakura,
         "rose-belle": preview_rose,
+        "jiang-yiyi": preview_yiyi,
     }
     for theme, (name, draw) in backgrounds.items():
         print(theme)
