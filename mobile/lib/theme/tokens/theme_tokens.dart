@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'color_tokens.dart';
 import 'component_tokens.dart';
+import 'glass_tokens.dart';
 import 'space_tokens.dart';
 import 'type_tokens.dart';
 
@@ -31,6 +32,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     required this.elevation,
     required this.motion,
     required this.components,
+    required this.glass,
     this.backgroundImage,
     this.backgroundImageOpacity = 0.3,
     this.backgroundImageBlur = 0.0,
@@ -54,6 +56,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
   final NoraElevation elevation;
   final NoraMotion motion;
   final NoraComponentTokens components;
+  final NoraGlassTokens glass;
 
   /// 背景图片 URL 或本地资源路径。
   /// 支持网络图片 (https://...)、本地资源 (assets/...)、或 base64 数据。
@@ -131,10 +134,11 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       space: NoraSpace.standard,
       shape: NoraShape.standard,
     ),
+    glass: NoraGlassTokens.standard,
   );
 
   /// 主题包 token 的 schema 版本。接入在线主题时必须校验。
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   /// 派生一份新 token。因为全部字段都是可选的命名参数,这个实现同时也
   /// 满足 `ThemeExtension` 要求的无参 `copyWith()`。
@@ -151,6 +155,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     NoraElevation? elevation,
     NoraMotion? motion,
     NoraComponentTokens? components,
+    NoraGlassTokens? glass,
     String? backgroundImage,
     double? backgroundImageOpacity,
     double? backgroundImageBlur,
@@ -167,6 +172,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     elevation: elevation ?? this.elevation,
     motion: motion ?? this.motion,
     components: components ?? this.components,
+    glass: glass ?? this.glass,
     backgroundImage: backgroundImage ?? this.backgroundImage,
     backgroundImageOpacity: backgroundImageOpacity ?? this.backgroundImageOpacity,
     backgroundImageBlur: backgroundImageBlur ?? this.backgroundImageBlur,
@@ -203,6 +209,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       ),
       motion: t < 0.5 ? motion : other.motion,
       components: t < 0.5 ? components : other.components,
+      glass: t < 0.5 ? glass : other.glass,
       // 背景图片和字体在切换时直接切换，不插值
       backgroundImage: t < 0.5 ? backgroundImage : other.backgroundImage,
       backgroundImageOpacity: t < 0.5 ? backgroundImageOpacity : other.backgroundImageOpacity,
@@ -222,6 +229,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     'space': space.toJson(),
     'shape': shape.toJson(),
     'heights': heights.toJson(),
+    'motion': motion.toJson(),
+    'components': components.toJson(),
+    'glass': glass.toJson(),
     if (backgroundImage != null) 'backgroundImage': backgroundImage,
     if (backgroundImageOpacity != 0.3) 'backgroundImageOpacity': backgroundImageOpacity,
     if (backgroundImageBlur != 0.0) 'backgroundImageBlur': backgroundImageBlur,
@@ -242,6 +252,11 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     Map<String, dynamic>? asMap(Object? raw) => raw is Map
         ? raw.map((k, v) => MapEntry(k.toString(), v))
         : null;
+
+    // 读取 schemaVersion，默认为 1
+    final jsonSchemaVersion = json['schemaVersion'] is int
+        ? json['schemaVersion'] as int
+        : 1;
 
     final colorsRaw = asMap(json['colors']);
     final colors = colorsRaw == null
@@ -288,6 +303,34 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
         ? const NoraPlayerTokens()
         : NoraPlayerTokens.fromJson(playerRaw as Map<String, dynamic>);
 
+    // === Schema v1/v2 分支处理 ===
+    final NoraMotion motion;
+    final NoraComponentTokens components;
+    final NoraGlassTokens glass;
+
+    if (jsonSchemaVersion >= 2) {
+      // v2: 从 JSON 读取 motion/components/glass
+      final motionRaw = asMap(json['motion']);
+      motion = motionRaw == null
+          ? base.motion
+          : NoraMotion.fromJson(motionRaw, fallback: base.motion);
+
+      final componentsRaw = asMap(json['components']);
+      components = componentsRaw == null
+          ? NoraComponentTokens.derived(space: space, shape: shape)
+          : NoraComponentTokens.fromJson(componentsRaw, space: space, shape: shape);
+
+      final glassRaw = asMap(json['glass']);
+      glass = glassRaw == null
+          ? NoraGlassTokens.standard
+          : NoraGlassTokens.fromJson(glassRaw);
+    } else {
+      // v1: 使用 fallback
+      motion = base.motion;
+      components = NoraComponentTokens.derived(space: space, shape: shape);
+      glass = NoraGlassTokens.standard;
+    }
+
     return NoraThemeTokens(
       id: json['id'] is String ? json['id'] as String : base.id,
       name: json['name'] is String ? json['name'] as String : base.name,
@@ -302,8 +345,9 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
           ? base.heights
           : NoraHeights.fromJson(heightsRaw, fallback: base.heights),
       elevation: NoraElevation.standard(colors.shadow),
-      motion: base.motion,
-      components: NoraComponentTokens.derived(space: space, shape: shape),
+      motion: motion,
+      components: components,
+      glass: glass,
       backgroundImage: backgroundImage,
       backgroundImageOpacity: backgroundImageOpacity,
       backgroundImageBlur: backgroundImageBlur,

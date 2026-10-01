@@ -48,7 +48,7 @@ abstract final class ThemeRegistry {
 /// **校验失败绝不半应用** —— 只回一条可读原因,当前主题保持不变。
 abstract final class ThemeBundleCodec {
   /// 支持的主题包 schema 版本。
-  static const Set<int> supportedSchemaVersions = {1};
+  static const Set<int> supportedSchemaVersions = {1, 2};
 
   /// 从 JSON 文本解析主题包。
   ///

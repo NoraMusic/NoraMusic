@@ -39,6 +39,27 @@ class NoraButtonTokens {
   final double borderWidth;
 
   static const NoraButtonTokens standard = NoraButtonTokens();
+
+  Map<String, dynamic> toJson() => {
+        'height': height,
+        'tonalHeight': tonalHeight,
+        'ghostHeight': ghostHeight,
+        'paddingH': paddingH,
+        'iconGap': iconGap,
+        'iconSize': iconSize,
+        'borderWidth': borderWidth,
+      };
+
+  factory NoraButtonTokens.fromJson(Map<String, dynamic> json) =>
+      NoraButtonTokens(
+        height: (json['height'] as num?)?.toDouble() ?? 48,
+        tonalHeight: (json['tonalHeight'] as num?)?.toDouble() ?? 44,
+        ghostHeight: (json['ghostHeight'] as num?)?.toDouble() ?? 44,
+        paddingH: (json['paddingH'] as num?)?.toDouble() ?? 20,
+        iconGap: (json['iconGap'] as num?)?.toDouble() ?? 8,
+        iconSize: (json['iconSize'] as num?)?.toDouble() ?? 20,
+        borderWidth: (json['borderWidth'] as num?)?.toDouble() ?? 0,
+      );
 }
 
 @immutable
@@ -64,6 +85,26 @@ class NoraChipTokens {
   final double radiusFactor;
 
   static const NoraChipTokens standard = NoraChipTokens();
+
+  Map<String, dynamic> toJson() => {
+        'height': height,
+        'paddingH': paddingH,
+        'gap': gap,
+        'iconSize': iconSize,
+        'borderWidth': borderWidth,
+        'selectedBorderWidth': selectedBorderWidth,
+        'radiusFactor': radiusFactor,
+      };
+
+  factory NoraChipTokens.fromJson(Map<String, dynamic> json) => NoraChipTokens(
+        height: (json['height'] as num?)?.toDouble() ?? 34,
+        paddingH: (json['paddingH'] as num?)?.toDouble() ?? 14,
+        gap: (json['gap'] as num?)?.toDouble() ?? 6,
+        iconSize: (json['iconSize'] as num?)?.toDouble() ?? 16,
+        borderWidth: (json['borderWidth'] as num?)?.toDouble() ?? 0,
+        selectedBorderWidth: (json['selectedBorderWidth'] as num?)?.toDouble() ?? 1,
+        radiusFactor: (json['radiusFactor'] as num?)?.toDouble() ?? 1.0,
+      );
 }
 
 @immutable
@@ -85,6 +126,24 @@ class NoraInputTokens {
   final double gap;
 
   static const NoraInputTokens standard = NoraInputTokens();
+
+  Map<String, dynamic> toJson() => {
+        'height': height,
+        'paddingH': paddingH,
+        'borderWidth': borderWidth,
+        'focusedBorderWidth': focusedBorderWidth,
+        'iconSize': iconSize,
+        'gap': gap,
+      };
+
+  factory NoraInputTokens.fromJson(Map<String, dynamic> json) => NoraInputTokens(
+        height: (json['height'] as num?)?.toDouble() ?? 48,
+        paddingH: (json['paddingH'] as num?)?.toDouble() ?? 16,
+        borderWidth: (json['borderWidth'] as num?)?.toDouble() ?? 0,
+        focusedBorderWidth: (json['focusedBorderWidth'] as num?)?.toDouble() ?? 1,
+        iconSize: (json['iconSize'] as num?)?.toDouble() ?? 20,
+        gap: (json['gap'] as num?)?.toDouble() ?? 10,
+      );
 }
 
 @immutable
@@ -122,6 +181,28 @@ class NoraListTokens {
   final double leadingBarRadius;
 
   static const NoraListTokens standard = NoraListTokens();
+
+  Map<String, dynamic> toJson() => {
+        'showDividers': showDividers,
+        'dividerIndent': dividerIndent,
+        'dividerThickness': dividerThickness,
+        'coverSize': coverSize,
+        'coverRadius': coverRadius,
+        'gap': gap,
+        'leadingBarWidth': leadingBarWidth,
+        'leadingBarRadius': leadingBarRadius,
+      };
+
+  factory NoraListTokens.fromJson(Map<String, dynamic> json) => NoraListTokens(
+        showDividers: json['showDividers'] as bool? ?? true,
+        dividerIndent: (json['dividerIndent'] as num?)?.toDouble() ?? 0,
+        dividerThickness: (json['dividerThickness'] as num?)?.toDouble() ?? 1,
+        coverSize: (json['coverSize'] as num?)?.toDouble() ?? 48,
+        coverRadius: (json['coverRadius'] as num?)?.toDouble() ?? 10,
+        gap: (json['gap'] as num?)?.toDouble() ?? 12,
+        leadingBarWidth: (json['leadingBarWidth'] as num?)?.toDouble() ?? 3,
+        leadingBarRadius: (json['leadingBarRadius'] as num?)?.toDouble() ?? 2,
+      );
 }
 
 @immutable
@@ -154,6 +235,28 @@ class NoraNavTokens {
   final double hairlineWidth;
 
   static const NoraNavTokens standard = NoraNavTokens();
+
+  Map<String, dynamic> toJson() => {
+        'iconSize': iconSize,
+        'selectedIconSize': selectedIconSize,
+        'labelGap': labelGap,
+        'indicatorHeight': indicatorHeight,
+        'indicatorWidth': indicatorWidth,
+        'blurSigma': blurSigma,
+        'surfaceOpacity': surfaceOpacity,
+        'hairlineWidth': hairlineWidth,
+      };
+
+  factory NoraNavTokens.fromJson(Map<String, dynamic> json) => NoraNavTokens(
+        iconSize: (json['iconSize'] as num?)?.toDouble() ?? 24,
+        selectedIconSize: (json['selectedIconSize'] as num?)?.toDouble() ?? 24,
+        labelGap: (json['labelGap'] as num?)?.toDouble() ?? 3,
+        indicatorHeight: (json['indicatorHeight'] as num?)?.toDouble() ?? 32,
+        indicatorWidth: (json['indicatorWidth'] as num?)?.toDouble() ?? 64,
+        blurSigma: (json['blurSigma'] as num?)?.toDouble() ?? 12,
+        surfaceOpacity: (json['surfaceOpacity'] as num?)?.toDouble() ?? 0.92,
+        hairlineWidth: (json['hairlineWidth'] as num?)?.toDouble() ?? 1,
+      );
 }
 
 @immutable
@@ -177,6 +280,25 @@ class NoraMiniPlayerTokens {
   final double progressThickness;
 
   static const NoraMiniPlayerTokens standard = NoraMiniPlayerTokens();
+
+  Map<String, dynamic> toJson() => {
+        'coverSize': coverSize,
+        'coverRadius': coverRadius,
+        'gap': gap,
+        'buttonSize': buttonSize,
+        'iconSize': iconSize,
+        'progressThickness': progressThickness,
+      };
+
+  factory NoraMiniPlayerTokens.fromJson(Map<String, dynamic> json) =>
+      NoraMiniPlayerTokens(
+        coverSize: (json['coverSize'] as num?)?.toDouble() ?? 40,
+        coverRadius: (json['coverRadius'] as num?)?.toDouble() ?? 8,
+        gap: (json['gap'] as num?)?.toDouble() ?? 12,
+        buttonSize: (json['buttonSize'] as num?)?.toDouble() ?? 40,
+        iconSize: (json['iconSize'] as num?)?.toDouble() ?? 24,
+        progressThickness: (json['progressThickness'] as num?)?.toDouble() ?? 2,
+      );
 }
 
 @immutable
@@ -433,6 +555,24 @@ class NoraSheetTokens {
   final bool dragDownClose;
 
   static const NoraSheetTokens standard = NoraSheetTokens();
+
+  Map<String, dynamic> toJson() => {
+        'radius': radius,
+        'handleWidth': handleWidth,
+        'handleHeight': handleHeight,
+        'handleGap': handleGap,
+        'maxHeightFactor': maxHeightFactor,
+        'dragDownClose': dragDownClose,
+      };
+
+  factory NoraSheetTokens.fromJson(Map<String, dynamic> json) => NoraSheetTokens(
+        radius: (json['radius'] as num?)?.toDouble() ?? 20,
+        handleWidth: (json['handleWidth'] as num?)?.toDouble() ?? 36,
+        handleHeight: (json['handleHeight'] as num?)?.toDouble() ?? 4,
+        handleGap: (json['handleGap'] as num?)?.toDouble() ?? 12,
+        maxHeightFactor: (json['maxHeightFactor'] as num?)?.toDouble() ?? 0.9,
+        dragDownClose: json['dragDownClose'] as bool? ?? true,
+      );
 }
 
 @immutable
@@ -448,6 +588,19 @@ class NoraDialogTokens {
   final double actionGap;
 
   static const NoraDialogTokens standard = NoraDialogTokens();
+
+  Map<String, dynamic> toJson() => {
+        'radius': radius,
+        'padding': padding,
+        'actionGap': actionGap,
+      };
+
+  factory NoraDialogTokens.fromJson(Map<String, dynamic> json) =>
+      NoraDialogTokens(
+        radius: (json['radius'] as num?)?.toDouble() ?? 20,
+        padding: (json['padding'] as num?)?.toDouble() ?? 24,
+        actionGap: (json['actionGap'] as num?)?.toDouble() ?? 12,
+      );
 }
 
 /// 封面形态。独立成族,因为主题常需要单独控制它。
@@ -468,6 +621,31 @@ class NoraCoverTokens {
   final bool showRingWhenPlaying;
 
   static const NoraCoverTokens standard = NoraCoverTokens();
+
+  Map<String, dynamic> toJson() => {
+        'radius': radius,
+        'placeholderStyle': placeholderStyle.name,
+        'showRingWhenPlaying': showRingWhenPlaying,
+      };
+
+  factory NoraCoverTokens.fromJson(Map<String, dynamic> json) => NoraCoverTokens(
+        radius: (json['radius'] as num?)?.toDouble() ?? 14,
+        placeholderStyle: _parsePlaceholderStyle(json['placeholderStyle'] as String?),
+        showRingWhenPlaying: json['showRingWhenPlaying'] as bool? ?? true,
+      );
+
+  static CoverPlaceholderStyle _parsePlaceholderStyle(String? name) {
+    switch (name) {
+      case 'initial':
+        return CoverPlaceholderStyle.initial;
+      case 'icon':
+        return CoverPlaceholderStyle.icon;
+      case 'plain':
+        return CoverPlaceholderStyle.plain;
+      default:
+        return CoverPlaceholderStyle.initial;
+    }
+  }
 }
 
 /// 无封面时的占位呈现方式。第三方主题可切换风格而不改组件。
@@ -561,4 +739,59 @@ class NoraComponentTokens {
     dialog: dialog ?? this.dialog,
     cover: cover ?? this.cover,
   );
+
+  Map<String, dynamic> toJson() => {
+        'button': button.toJson(),
+        'chip': chip.toJson(),
+        'input': input.toJson(),
+        'list': list.toJson(),
+        'nav': nav.toJson(),
+        'miniPlayer': miniPlayer.toJson(),
+        'player': player.toJson(),
+        'sheet': sheet.toJson(),
+        'dialog': dialog.toJson(),
+        'cover': cover.toJson(),
+      };
+
+  factory NoraComponentTokens.fromJson(
+    Map<String, dynamic> json, {
+    required NoraSpace space,
+    required NoraShape shape,
+  }) {
+    // 使用 derived 作为 fallback，确保即使字段缺失也有合理默认值
+    final fallback = NoraComponentTokens.derived(space: space, shape: shape);
+
+    return NoraComponentTokens(
+      button: json['button'] != null
+          ? NoraButtonTokens.fromJson(json['button'] as Map<String, dynamic>)
+          : fallback.button,
+      chip: json['chip'] != null
+          ? NoraChipTokens.fromJson(json['chip'] as Map<String, dynamic>)
+          : fallback.chip,
+      input: json['input'] != null
+          ? NoraInputTokens.fromJson(json['input'] as Map<String, dynamic>)
+          : fallback.input,
+      list: json['list'] != null
+          ? NoraListTokens.fromJson(json['list'] as Map<String, dynamic>)
+          : fallback.list,
+      nav: json['nav'] != null
+          ? NoraNavTokens.fromJson(json['nav'] as Map<String, dynamic>)
+          : fallback.nav,
+      miniPlayer: json['miniPlayer'] != null
+          ? NoraMiniPlayerTokens.fromJson(json['miniPlayer'] as Map<String, dynamic>)
+          : fallback.miniPlayer,
+      player: json['player'] != null
+          ? NoraPlayerTokens.fromJson(json['player'] as Map<String, dynamic>)
+          : fallback.player,
+      sheet: json['sheet'] != null
+          ? NoraSheetTokens.fromJson(json['sheet'] as Map<String, dynamic>)
+          : fallback.sheet,
+      dialog: json['dialog'] != null
+          ? NoraDialogTokens.fromJson(json['dialog'] as Map<String, dynamic>)
+          : fallback.dialog,
+      cover: json['cover'] != null
+          ? NoraCoverTokens.fromJson(json['cover'] as Map<String, dynamic>)
+          : fallback.cover,
+    );
+  }
 }
