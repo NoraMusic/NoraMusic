@@ -7,6 +7,7 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
@@ -93,6 +94,85 @@ void main() {
       lease.release();
     },
   );
+
+  test(
+    'stream exposes the first delayed chunk before EOF and publishes later',
+    () async {
+      final firstChunkSent = Completer<void>();
+      final releaseRemainder = Completer<void>();
+      server.listen((request) async {
+        requests++;
+        request.response.headers.contentType = ContentType('audio', 'mpeg');
+        request.response.contentLength = bytes.length;
+        request.response.bufferOutput = false;
+        request.response.add(bytes.sublist(0, 128));
+        await request.response.flush();
+        firstChunkSent.complete();
+        await releaseRemainder.future;
+        request.response.add(bytes.sublist(128));
+        await request.response.close();
+      });
+
+      final source = cache.source(track, resolved());
+      final response = await source.request();
+      final received = <int>[];
+      final firstByte = Completer<void>();
+      final done = Completer<void>();
+      response.stream.listen(
+        (chunk) {
+          received.addAll(chunk);
+          if (!firstByte.isCompleted && chunk.isNotEmpty) {
+            firstByte.complete();
+          }
+        },
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!done.isCompleted) done.completeError(error, stack);
+        },
+      );
+      await firstChunkSent.future;
+      await firstByte.future.timeout(const Duration(seconds: 2));
+      expect(source.finished, isFalse);
+      expect(await cache.usedBytes(), 0);
+      var transferCompleted = false;
+      unawaited(source.completion.then((_) => transferCompleted = true));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(transferCompleted, isFalse);
+      releaseRemainder.complete();
+      await done.future;
+      await source.completion;
+      expect(received, bytes);
+      expect(await cache.usedBytes(), bytes.length);
+      await source.close();
+    },
+  );
+
+  test('cache diagnostics expose redacted transfer milestones', () async {
+    serve();
+    final diagnostics = SourceDiagnosticsService();
+    addTearDown(diagnostics.dispose);
+    final diagnosticCache = AudioFileCache(
+      directory: () async => root,
+      validate: (_, _) async {},
+      diagnostics: diagnostics,
+    );
+    final source = diagnosticCache.source(track, resolved());
+    final response = await source.request();
+    await response.stream.expand((chunk) => chunk).toList();
+    await source.completion;
+    final messages = diagnostics.entries.map((entry) => entry.message).toSet();
+    expect(messages, contains('CachingAudioSource 请求开始'));
+    expect(messages, contains('收到音频响应头'));
+    expect(messages, contains('收到第一批音频字节'));
+    expect(
+      diagnostics.entries.every((entry) => !entry.text.contains('/audio')),
+      isTrue,
+    );
+    await source.close();
+  });
+
   test('same-length corruption is rejected', () async {
     serve();
     final source = await download();

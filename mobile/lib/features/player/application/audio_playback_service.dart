@@ -17,8 +17,10 @@ import 'package:noramusic/domain/services/playback_track_metadata.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
@@ -31,6 +33,7 @@ final audioHandlerProvider = Provider<NoraAudioHandler>(
 final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   final handler = ref.watch(audioHandlerProvider);
   final resolver = ref.watch(trackResolverProvider);
+  handler.bindDiagnostics(ref.watch(sourceDiagnosticsProvider));
   handler.bindResolver(resolver);
   handler.bindCache(
     ref.watch(audioFileCacheProvider),
@@ -752,7 +755,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         if (_trackLoaded) _updateMediaDuration(_player.duration);
         _publishState();
       }),
-      _player.playerStateStream.listen((_) => _publishState()),
+      _player.playerStateStream.listen(_onPlayerState),
       _player.playbackEventStream.listen((_) => _publishState()),
       _player.errorStream.listen((error) {
         if (!_trackLoaded) return;
@@ -766,6 +769,37 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         );
       }),
     ]);
+  }
+
+  SourceDiagnosticsService? _diagnostics;
+  Stopwatch? _loadElapsed;
+  bool _readyLogged = false;
+  bool _playingLogged = false;
+
+  void bindDiagnostics(SourceDiagnosticsService diagnostics) {
+    _diagnostics = diagnostics;
+  }
+
+  void _diagnostic(String message, {String details = '', int? elapsedMs}) {
+    _diagnostics?.record(
+      '播放器',
+      message,
+      elapsedMs: elapsedMs ?? _loadElapsed?.elapsedMilliseconds,
+      details: details,
+    );
+  }
+
+  void _onPlayerState(PlayerState state) {
+    _publishState();
+    final elapsed = _loadElapsed?.elapsedMilliseconds;
+    if (state.processingState == ProcessingState.ready && !_readyLogged) {
+      _readyLogged = true;
+      _diagnostic('player ready', elapsedMs: elapsed);
+    }
+    if (state.playing && !_playingLogged) {
+      _playingLogged = true;
+      _diagnostic('player playing', elapsedMs: elapsed);
+    }
   }
 
   final AudioPlayer _player;
@@ -961,17 +995,46 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         source = AudioSource.uri(uri);
       }
       Duration? duration;
+      _loadElapsed = Stopwatch()..start();
+      _readyLogged = false;
+      _playingLogged = false;
+      _diagnostic(
+        'setAudioSource 开始',
+        details:
+            'source=${source is CachingAudioSource ? 'cache' : 'uri'}; preload=${source is! CachingAudioSource || !startPlaying}',
+      );
+      // Let ExoPlayer start consuming the spool immediately for the first
+      // play. A preload would wait for media probing before play() is called;
+      // room/prepared playback keeps preload enabled so it can become ready.
+      final preload = source is! CachingAudioSource || !startPlaying;
       try {
         duration = await _player
-            .setAudioSource(source)
+            .setAudioSource(source, preload: preload)
             .timeout(const Duration(seconds: 15));
-      } catch (_) {
-        if (operation != _operation || source is! CachingAudioSource) rethrow;
+        _diagnostic('setAudioSource 结束', details: 'result=success');
+      } catch (error) {
+        _diagnostic('setAudioSource 结束', details: 'result=failure');
+        if (operation != _operation ||
+            source is! CachingAudioSource ||
+            !_isStreamSourceCompatibilityError(error)) {
+          rethrow;
+        }
         await _releaseCache();
         _playbackError = null;
-        duration = await _player
-            .setAudioSource(AudioSource.uri(uri))
-            .timeout(const Duration(seconds: 15));
+        _diagnostic('自定义音源兼容性回退', details: 'source=uri');
+        _diagnostic(
+          'setAudioSource 开始',
+          details: 'source=uri; fallback=true; preload=$startPlaying',
+        );
+        try {
+          duration = await _player
+              .setAudioSource(AudioSource.uri(uri), preload: startPlaying)
+              .timeout(const Duration(seconds: 15));
+          _diagnostic('setAudioSource 结束', details: 'result=success');
+        } catch (_) {
+          _diagnostic('setAudioSource 结束', details: 'result=failure');
+          rethrow;
+        }
       }
       if (operation != _operation) return;
       _trackLoaded = true;
@@ -995,6 +1058,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         rethrow;
       }
     }
+  }
+
+  bool _isStreamSourceCompatibilityError(Object error) {
+    if (error is! PlayerException) return false;
+    final message = error.message?.toLowerCase() ?? '';
+    return message.contains('streamaudiosource') ||
+        message.contains('custom stream audio source');
   }
 
   @override
