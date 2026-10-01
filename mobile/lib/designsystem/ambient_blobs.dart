@@ -1,10 +1,11 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 背景氛围光斑：3 个 320px 模糊圆（蓝/青），26/32/38s 交替漂移。
+/// 背景氛围光斑：3 个 320px 模糊圆，26/32/38s 交替漂移。
 /// 浅色模式下呈现柔和氛围，深色模式下形成"顶部浓蓝向下消散"的观感。
+/// 颜色从 token 的 accent 色系派生。
 class AmbientBlobs extends StatefulWidget {
   const AmbientBlobs({super.key});
 
@@ -21,6 +22,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
   @override
   void initState() {
     super.initState();
+    // 动画周期保持硬编码（视觉效果，不属于主题配置）
     _c1 = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 26),
@@ -45,12 +47,24 @@ class _AmbientBlobsState extends State<AmbientBlobs>
 
   @override
   Widget build(BuildContext context) {
-    final background = NoraThemeExtension.of(context).backgroundGradient.first;
-    final luminance = background.computeLuminance();
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
+
+    // 从 accent 色系派生光斑颜色
+    final accentColor = tokens.colors.accent;
+
+    // 生成 3 个色调变体（主色调、偏青、偏蓝）
+    final color1 = accentColor;
+    final color2 = HSLColor.fromColor(accentColor).withHue(
+      (HSLColor.fromColor(accentColor).hue + 30) % 360
+    ).toColor();
+    final color3 = HSLColor.fromColor(accentColor).withHue(
+      (HSLColor.fromColor(accentColor).hue - 20) % 360
+    ).toColor();
 
     // 浅色模式：基础透明度 0.18，深色模式：基础透明度 + 增强效果
     final baseOpacity = 0.18;
-    final darkBoost = ((1 - luminance) * 0.35).clamp(0.0, 1.0);
+    final darkBoost = isDark ? 0.35 : 0.0;
     final opacity1 = baseOpacity + 0.42 * darkBoost;
     final opacity2 = baseOpacity + 0.42 * darkBoost;
     final opacity3 = baseOpacity * 0.8 + 0.275 * darkBoost;
@@ -60,7 +74,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
         children: [
           _blob(
             _c1,
-            const Color(0xFF3B82F6),
+            color1,
             opacity1,
             const Offset(-80, -60),
             const Offset(70, 50),
@@ -68,7 +82,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
           ),
           _blob(
             _c2,
-            const Color(0xFF22D3EE),
+            color2,
             opacity2,
             null,
             const Offset(-60, -70),
@@ -76,7 +90,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
           ),
           _blob(
             _c3,
-            const Color(0xFF0EA5E9),
+            color3,
             opacity3,
             const Offset(80, 320),
             const Offset(-50, 60),

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_animations.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 /// Nora 主按钮：渐变背景 + 悬浮阴影 + 按压动画。
+/// 所有视觉参数从 token 读取。
 class NoraPrimaryButton extends StatefulWidget {
   const NoraPrimaryButton({
     super.key,
@@ -54,18 +54,23 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final enabled = widget.onPressed != null && !widget.loading;
     final gradient = widget.gradientColors ??
         [
-          ext.accent,
-          Color.lerp(ext.accent, ext.accentSecondary, 0.7)!,
+          tokens.colors.accent,
+          Color.lerp(tokens.colors.accent, tokens.colors.accent, 0.7)!,
         ];
 
+    final buttonTokens = tokens.components.button;
+
     final content = AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      curve: Curves.easeOut,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      duration: Duration(milliseconds: tokens.motion.fast.inMilliseconds),
+      curve: tokens.motion.enter,
+      padding: EdgeInsets.symmetric(
+        horizontal: buttonTokens.paddingH,
+        vertical: buttonTokens.height / 2 - buttonTokens.iconSize / 2 - 2,
+      ),
       decoration: BoxDecoration(
         gradient: enabled
             ? LinearGradient(
@@ -74,8 +79,8 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
                 colors: gradient,
               )
             : null,
-        color: enabled ? null : ext.surfaceVariant,
-        borderRadius: BorderRadius.circular(14),
+        color: enabled ? null : tokens.colors.surfaceSunken,
+        borderRadius: BorderRadius.circular(tokens.shape.md),
         boxShadow: enabled
             ? (_isPressed
                 ? [
@@ -100,36 +105,35 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
             : null,
       ),
       transform: Matrix4.identity()..translateByVector3(
-        Vector3(0.0, _isPressed ? NoraAnimations.pressDownOffset : 0.0, 0.0),
+        Vector3(0.0, _isPressed ? tokens.motion.enterOffset : 0.0, 0.0),
       ),
       child: Row(
         mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (widget.loading) ...[
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
+            SizedBox(
+              width: buttonTokens.iconSize - 2,
+              height: buttonTokens.iconSize - 2,
+              child: const CircularProgressIndicator(
                 strokeWidth: 2,
                 color: Colors.white,
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: buttonTokens.iconGap),
           ] else if (widget.icon != null) ...[
             Icon(
               widget.icon,
-              size: 18,
-              color: enabled ? Colors.white : ext.textSecondary,
+              size: buttonTokens.iconSize - 2,
+              color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: buttonTokens.iconGap),
           ],
           Text(
             widget.label,
-            style: TextStyle(
-              fontSize: 14.5,
+            style: tokens.typo.body.copyWith(
               fontWeight: FontWeight.w600,
-              color: enabled ? Colors.white : ext.textSecondary,
+              color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
               letterSpacing: 0.3,
             ),
           ),
@@ -163,6 +167,7 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
 }
 
 /// Nora 次按钮：半透明底 + 柔和边框 + 悬浮动画。
+/// 所有视觉参数从 token 读取。
 class NoraSecondaryButton extends StatefulWidget {
   const NoraSecondaryButton({
     super.key,
@@ -188,9 +193,10 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final enabled = widget.onPressed != null;
-    final color = widget.danger ? ext.error : ext.accent;
+    final color = widget.danger ? tokens.colors.danger : tokens.colors.accent;
+    final buttonTokens = tokens.components.button;
 
     return MouseRegion(
       onEnter: enabled ? (_) => setState(() => _isHovered = true) : null,
@@ -198,29 +204,32 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
       child: GestureDetector(
         onTap: widget.onPressed,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          duration: Duration(milliseconds: tokens.motion.normal.inMilliseconds),
+          curve: tokens.motion.enter,
+          padding: EdgeInsets.symmetric(
+            horizontal: buttonTokens.paddingH,
+            vertical: buttonTokens.height / 2 - buttonTokens.iconSize / 2 - 2,
+          ),
           decoration: BoxDecoration(
             color: enabled
                 ? (_isHovered
                     ? color.withValues(alpha: 0.1)
                     : color.withValues(alpha: 0.04))
-                : ext.surfaceVariant.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(14),
+                : tokens.colors.surfaceSunken.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(tokens.shape.md),
             border: Border.all(
               color: enabled
                   ? (_isHovered
                       ? color.withValues(alpha: 0.5)
                       : color.withValues(alpha: 0.3))
-                  : ext.border,
-              width: 1.5,
+                  : tokens.colors.hairline,
+              width: buttonTokens.borderWidth,
             ),
           ),
           transform: Matrix4.identity()
             ..translateByVector3(Vector3(
               0.0,
-              _isHovered && enabled ? NoraAnimations.hoverLiftSmall : 0.0,
+              _isHovered && enabled ? -2.0 : 0.0,
               0.0,
             )),
           child: Row(
@@ -230,17 +239,16 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
               if (widget.icon != null) ...[
                 Icon(
                   widget.icon,
-                  size: 18,
-                  color: enabled ? color : ext.textSecondary,
+                  size: buttonTokens.iconSize - 2,
+                  color: enabled ? color : tokens.colors.textSecondary,
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: buttonTokens.iconGap),
               ],
               Text(
                 widget.label,
-                style: TextStyle(
-                  fontSize: 14.5,
+                style: tokens.typo.body.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: enabled ? color : ext.textSecondary,
+                  color: enabled ? color : tokens.colors.textSecondary,
                 ),
               ),
             ],
