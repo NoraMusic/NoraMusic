@@ -4,6 +4,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -25,6 +26,7 @@ import java.io.File
 class MainActivity : AudioServiceActivity() {
     private companion object {
         const val PERMISSION_REQUEST_CODE = 7201
+        const val MEDIA_NOTIFICATION_CHANNEL_ID = "top.mynora.noramusic.playback"
     }
 
     private var multicast: WifiManager.MulticastLock? = null
@@ -84,6 +86,7 @@ class MainActivity : AudioServiceActivity() {
                         val notifications = Build.VERSION.SDK_INT < 33 ||
                             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                                 PackageManager.PERMISSION_GRANTED
+                        val mediaNotification = notifications && mediaNotificationChannelEnabled()
                         val overlay = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
                         val background = Build.VERSION.SDK_INT < 23 ||
                             power.isIgnoringBatteryOptimizations(packageName)
@@ -98,6 +101,7 @@ class MainActivity : AudioServiceActivity() {
                         }
                         result.success(mapOf(
                             "notifications" to notifications,
+                            "mediaNotification" to mediaNotification,
                             "microphone" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                                 PackageManager.PERMISSION_GRANTED),
                             "overlay" to overlay,
@@ -107,11 +111,17 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "requestPermission" -> {
                         when (call.argument<String>("permission")) {
-                            "notifications" -> if (Build.VERSION.SDK_INT >= 33) {
-                                requestRuntimePermission(
-                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                                    result,
-                                )
+                            "notifications" -> {
+                                if (Build.VERSION.SDK_INT >= 33 &&
+                                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                        PackageManager.PERMISSION_GRANTED) {
+                                    requestRuntimePermission(
+                                        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                        result,
+                                    )
+                                    return@setMethodCallHandler
+                                }
+                                openMediaNotificationSettings(result)
                                 return@setMethodCallHandler
                             }
                             "microphone" -> {
@@ -147,6 +157,10 @@ class MainActivity : AudioServiceActivity() {
                                 } catch (_: Exception) {
                                     startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                                 }
+                            }
+                            "mediaNotification" -> {
+                                openMediaNotificationSettings(result)
+                                return@setMethodCallHandler
                             }
                             else -> throw IllegalArgumentException("Unsupported permission")
                         }
@@ -211,6 +225,34 @@ class MainActivity : AudioServiceActivity() {
             } catch (_: Exception) {
                 result.error("SYSTEM_OPERATION_FAILED", "System operation failed", null)
             }
+        }
+    }
+
+    private fun mediaNotificationChannelEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return true
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel = manager?.getNotificationChannel(MEDIA_NOTIFICATION_CHANNEL_ID)
+        // audio_service creates the channel lazily on the first notification.
+        // A missing channel therefore means it has not been blocked yet.
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun openMediaNotificationSettings(result: MethodChannel.Result) {
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= 26) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    putExtra(Settings.EXTRA_CHANNEL_ID, MEDIA_NOTIFICATION_CHANNEL_ID)
+                }
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            }
+            startActivity(intent)
+            result.success(null)
+        } catch (_: Exception) {
+            result.error("NOTIFICATION_SETTINGS_UNAVAILABLE", "Notification settings unavailable", null)
         }
     }
 

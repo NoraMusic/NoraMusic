@@ -7,12 +7,14 @@ void main() {
     () {
       final status = SystemPermissionStatus.fromMap({
         'notifications': true,
+        'mediaNotification': true,
         'microphone': true,
         'overlay': false,
         'background': true,
       });
 
       expect(status.notifications, isTrue);
+      expect(status.mediaNotification, isTrue);
       expect(status.microphone, isTrue);
       expect(status.overlay, isFalse);
       expect(status.background, isTrue);
