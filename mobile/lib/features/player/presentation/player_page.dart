@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,9 +9,9 @@ import 'package:noramusic/features/player/presentation/player_cast_sheet.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/features/player/presentation/player_backdrop.dart';
+import 'package:noramusic/features/player/presentation/player_cover_stage.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -51,54 +50,16 @@ class PlayerPage extends ConsumerStatefulWidget {
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends ConsumerState<PlayerPage>
-    with TickerProviderStateMixin {
+class _PlayerPageState extends ConsumerState<PlayerPage> {
   bool _showLyric = false;
   int _lyricFontIndex = 1;
   bool _calibrating = false;
   double _lyricOffsetSeconds = 0;
-  late final AnimationController _haloController;
-  late final AnimationController _breathController;
   Timer? _modeNoticeTimer;
   PlaybackMode? _modeNotice;
 
-  static const _lyricFontSizes = [12.0, 15.0, 19.0];
-
-  @override
-  void initState() {
-    super.initState();
-    // 初始使用默认配置，实际值在 build 中根据主题动态更新
-    _haloController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 16),
-    )..repeat();
-    _breathController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 4500),
-    )..repeat(reverse: true);
-  }
-
-  void _updateAnimationDurations(NoraPlayerTokens tokens) {
-    // 更新光晕旋转周期
-    if (_haloController.duration?.inMilliseconds != tokens.haloDuration) {
-      _haloController.duration = Duration(milliseconds: tokens.haloDuration);
-      if (_haloController.isAnimating) {
-        _haloController.repeat();
-      }
-    }
-    // 更新呼吸周期
-    if (_breathController.duration?.inMilliseconds != tokens.breathDuration) {
-      _breathController.duration = Duration(milliseconds: tokens.breathDuration);
-      if (_breathController.isAnimating) {
-        _breathController.repeat(reverse: true);
-      }
-    }
-  }
-
   @override
   void dispose() {
-    _haloController.dispose();
-    _breathController.dispose();
     _modeNoticeTimer?.cancel();
     super.dispose();
   }
@@ -111,9 +72,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final activeTheme = ref.watch(activeThemeProvider);
     final tokens = activeTheme.tokens;
     final playerTokens = tokens.player;
-
-    // 动态更新动画周期
-    _updateAnimationDurations(playerTokens);
+    final scene = playerTokens.scene;
+    final animate = !MediaQuery.disableAnimationsOf(context);
 
     final track = state.currentTrack ?? MockDiscoverData.tracks.first;
     final catalogTrack = state.catalogTrack;
@@ -132,26 +92,25 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final dur = state.duration?.inSeconds ?? 0;
     final cur = state.progress;
     final rate = state.rate;
-
-    if (playing && !_haloController.isAnimating) {
-      _haloController.repeat();
-      _breathController.repeat(reverse: true);
-    } else if (!playing) {
-      _haloController.stop();
-      _breathController.stop();
-    }
+    final palette = playerPalette(ref, cover, track.coverGradient);
+    final lyricFontSizes = [
+      playerTokens.lyricsFontSizeSmall,
+      playerTokens.lyricsFontSizeMedium,
+      playerTokens.lyricsFontSizeLarge,
+    ];
 
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
-            child: _PlayerBackground(
-              track: track,
+            child: PlayerBackdrop(
+              spec: scene.background,
+              colors: palette,
+              overlay: _overlayColors(context, playerTokens),
+              blur: playerTokens.backgroundBlurIntensity,
               image: cover,
               fallbackImage: originalCover,
-              blurIntensity: playerTokens.backgroundBlurIntensity,
-              overlayOpacity: playerTokens.backgroundOverlayOpacity,
-              playerTokens: playerTokens,
+              animate: playing && animate,
             ),
           ),
           SafeArea(
@@ -231,7 +190,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             onRetry: () =>
                                 ref.read(playerProvider.notifier).retryLyrics(),
                             progress: cur,
-                            fontSize: _lyricFontSizes[_lyricFontIndex],
+                            fontSize: lyricFontSizes[_lyricFontIndex],
+                            style: scene.lyrics,
                             offset: Duration(
                               milliseconds: (_lyricOffsetSeconds * 1000).round(),
                             ),
@@ -245,21 +205,20 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             onFontSize: () => setState(
                               () => _lyricFontIndex =
                                   (_lyricFontIndex + 1) %
-                                  _lyricFontSizes.length,
+                                  lyricFontSizes.length,
                             ),
                             onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
                           )
-                        : _CoverView(
-                            track: track,
+                        : PlayerCoverStage(
+                            tokens: playerTokens,
+                            colors: palette,
                             playing: playing,
-                            haloController: _haloController,
-                            breathController: _breathController,
+                            animate: animate,
+                            title: track.title,
+                            placeholderColors: track.coverGradient,
                             image: cover,
                             fallbackImage: originalCover,
-                            playerTokens: playerTokens,
-                            onTapLyric: () {
-                              setState(() => _showLyric = true);
-                            },
+                            onTap: () => setState(() => _showLyric = true),
                           ),
                   ),
                   Padding(
@@ -669,183 +628,22 @@ class _TopButton extends StatelessWidget {
   }
 }
 
-class _PlayerBackground extends StatelessWidget {
-  const _PlayerBackground({
-    required this.track,
-    this.image,
-    this.fallbackImage,
-    this.blurIntensity = 70.0,
-    this.overlayOpacity = 0.4,
-    required this.playerTokens,
-  });
-
-  final MockTrack track;
-  final ImageProvider? image;
-  final ImageProvider? fallbackImage;
-  final double blurIntensity;
-  final double overlayOpacity;
-  final NoraPlayerTokens playerTokens;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: blurIntensity, sigmaY: blurIntensity),
-          child: FallbackImage(
-            image: image,
-            fallbackImage: fallbackImage,
-            placeholder: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: track.coverGradient,
-                ),
-              ),
-            ),
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? [
-                      Color.lerp(Color(playerTokens.darkBackgroundBase), Colors.black, overlayOpacity)!,
-                      Color.lerp(Color(playerTokens.darkBackgroundBase), Colors.black, overlayOpacity * 0.8)!,
-                    ]
-                  : [
-                      Color.lerp(Color(playerTokens.lightBackgroundBase), Colors.white, overlayOpacity * 0.5)!,
-                      Color.lerp(Color(playerTokens.lightBackgroundBase), Colors.white, overlayOpacity * 0.7)!,
-                    ],
-            ),
-          ),
-        ),
-      ],
-    );
+/// 背景上方的明暗遮罩,保证前景文字可读;取值与旧版背景一致。
+List<Color> _overlayColors(BuildContext context, NoraPlayerTokens t) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final o = t.backgroundOverlayOpacity;
+  if (isDark) {
+    final base = Color(t.darkBackgroundBase);
+    return [
+      Color.lerp(base, Colors.black, o)!,
+      Color.lerp(base, Colors.black, o * 0.8)!,
+    ];
   }
-}
-
-class _CoverView extends StatelessWidget {
-  const _CoverView({
-    required this.track,
-    required this.playing,
-    required this.haloController,
-    required this.breathController,
-    required this.onTapLyric,
-    required this.playerTokens,
-    this.image,
-    this.fallbackImage,
-  });
-
-  final MockTrack track;
-  final bool playing;
-  final AnimationController haloController;
-  final AnimationController breathController;
-  final VoidCallback onTapLyric;
-  final NoraPlayerTokens playerTokens;
-  final ImageProvider? image;
-  final ImageProvider? fallbackImage;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseHaloAlpha = isDark ? (playing ? 0.55 : 0.2) : (playing ? 0.32 : 0.12);
-    final haloAlpha = baseHaloAlpha * playerTokens.haloOpacity / 0.3;
-
-    return Center(
-      child: GestureDetector(
-        onTap: onTapLyric,
-        child: SizedBox(
-          width: playerTokens.coverSize,
-          height: playerTokens.coverSize,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // 光晕效果
-              if (playerTokens.haloEnabled)
-                AnimatedBuilder(
-                  animation: haloController,
-                  builder: (context, _) {
-                    return Transform.rotate(
-                      angle: haloController.value * 2 * 3.1415926,
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(
-                          sigmaX: playerTokens.haloBlur,
-                          sigmaY: playerTokens.haloBlur,
-                        ),
-                        child: Container(
-                          width: playerTokens.coverSize * playerTokens.haloSize,
-                          height: playerTokens.coverSize * playerTokens.haloSize,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(playerTokens.coverBorderRadius),
-                            gradient: SweepGradient(
-                              colors: [
-                                track.coverGradient[0].withValues(alpha: haloAlpha),
-                                track.coverGradient[1].withValues(alpha: haloAlpha),
-                                track.coverGradient[0].withValues(alpha: haloAlpha),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              // 呼吸动画封面
-              if (playerTokens.breathEnabled)
-                AnimatedBuilder(
-                  animation: breathController,
-                  builder: (context, _) {
-                    final t = Curves.easeInOut.transform(breathController.value);
-                    final scale = 1 + (playerTokens.breathScale - 1) * t;
-                    return Transform.scale(
-                      scale: scale,
-                      child: _buildCover(context, isDark, tokens),
-                    );
-                  },
-                )
-              else
-                _buildCover(context, isDark, tokens),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCover(BuildContext context, bool isDark, NoraThemeTokens tokens) {
-    return Container(
-      width: playerTokens.coverSize,
-      height: playerTokens.coverSize,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(playerTokens.coverBorderRadius),
-        boxShadow: [
-          BoxShadow(
-            color: (isDark ? Colors.black : tokens.colors.surfaceSunken)
-                .withValues(alpha: playerTokens.coverShadowOpacity),
-            blurRadius: playerTokens.coverShadowBlur,
-            offset: Offset(0, playerTokens.coverShadowBlur * 0.3),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: CoverImage(
-        semanticLabel: '${track.title} 封面',
-        size: playerTokens.coverSize,
-        image: image,
-        fallbackImage: fallbackImage,
-        gradientColors: track.coverGradient,
-        title: track.title,
-        borderRadius: BorderRadius.zero,
-      ),
-    );
-  }
+  final base = Color(t.lightBackgroundBase);
+  return [
+    Color.lerp(base, Colors.white, o * 0.5)!,
+    Color.lerp(base, Colors.white, o * 0.7)!,
+  ];
 }
 
 class _LyricView extends StatelessWidget {
@@ -853,6 +651,7 @@ class _LyricView extends StatelessWidget {
     required this.track,
     required this.progress,
     required this.fontSize,
+    required this.style,
     required this.offset,
     required this.calibrating,
     required this.onTapCover,
@@ -870,6 +669,7 @@ class _LyricView extends StatelessWidget {
   final MockTrack track;
   final int progress;
   final double fontSize;
+  final PlayerLyricsSpec style;
   final Duration offset;
   final bool calibrating;
   final VoidCallback onTapCover;
@@ -896,20 +696,24 @@ class _LyricView extends StatelessWidget {
               )
               .toList()
         : lyrics?.lines ?? const <LyricLine>[];
+    final translations = useMockLyrics
+        ? const <LyricLine>[]
+        : lyrics?.translatedLines ?? const <LyricLine>[];
+    final fade = style.fadeEdge;
     return Column(
       children: [
         Expanded(
           child: ShaderMask(
-            shaderCallback: (rect) => const LinearGradient(
+            shaderCallback: (rect) => LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
+              colors: const [
                 Colors.transparent,
                 Colors.white,
                 Colors.white,
                 Colors.transparent,
               ],
-              stops: [0, 0.16, 0.84, 1],
+              stops: [0, fade, 1 - fade, 1],
             ).createShader(rect),
             child: lyricsLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -922,6 +726,8 @@ class _LyricView extends StatelessWidget {
                   )
                 : CenteredLyrics(
                     lines: lines,
+                    translations: translations,
+                    style: style,
                     position: Duration(seconds: progress),
                     fontSize: fontSize,
                     offset: offset,

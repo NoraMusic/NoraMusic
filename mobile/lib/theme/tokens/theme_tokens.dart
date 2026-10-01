@@ -161,6 +161,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     double? backgroundImageOpacity,
     double? backgroundImageBlur,
     String? fontFamily,
+    NoraPlayerTokens? player,
   }) => NoraThemeTokens(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -178,6 +179,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     backgroundImageOpacity: backgroundImageOpacity ?? this.backgroundImageOpacity,
     backgroundImageBlur: backgroundImageBlur ?? this.backgroundImageBlur,
     fontFamily: fontFamily ?? this.fontFamily,
+    player: player ?? this.player,
   );
 
   /// 用一组新的颜色重建 token,并把随颜色派生的值同步刷新。
@@ -299,10 +301,10 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     final typoWithFont = fontFamily != null ? typo.withFontFamily(fontFamily) : typo;
 
     // 解析播放器配置
-    final playerRaw = json['player'];
+    final playerRaw = asMap(json['player']);
     final player = playerRaw == null
-        ? const NoraPlayerTokens()
-        : NoraPlayerTokens.fromJson(playerRaw as Map<String, dynamic>);
+        ? base.player
+        : NoraPlayerTokens.fromJson(playerRaw, fallback: base.player);
 
     // === Schema v1/v2 分支处理 ===
     final NoraMotion motion;

@@ -1,10 +1,39 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+
+const _translationTolerance = Duration(milliseconds: 500);
+
+/// 为每行原文找到时间戳最接近且在容差内的翻译;两份列表都按时间排序。
+@visibleForTesting
+List<String?> matchTranslations(
+  List<LyricLine> lines,
+  List<LyricLine> translations,
+) {
+  final result = List<String?>.filled(lines.length, null);
+  if (translations.isEmpty) return result;
+  var j = 0;
+  for (var i = 0; i < lines.length; i++) {
+    final start = lines[i].start;
+    while (j + 1 < translations.length &&
+        (translations[j + 1].start - start).abs() <=
+            (translations[j].start - start).abs()) {
+      j++;
+    }
+    final candidate = translations[j];
+    if ((candidate.start - start).abs() <= _translationTolerance &&
+        candidate.text.trim().isNotEmpty) {
+      result[i] = candidate.text;
+    }
+  }
+  return result;
+}
 
 /// Both player surfaces follow measured rows, including wrapped active text.
 class CenteredLyrics extends StatefulWidget {
@@ -13,12 +42,20 @@ class CenteredLyrics extends StatefulWidget {
     required this.lines,
     required this.position,
     required this.fontSize,
+    this.translations = const [],
+    this.style = const PlayerLyricsSpec(),
     this.offset = Duration.zero,
     this.onTap,
     this.onSeek,
   });
 
   final List<LyricLine> lines;
+
+  /// 翻译歌词;按时间戳(±500ms)匹配到原文行下方。
+  final List<LyricLine> translations;
+
+  /// 主题定义的歌词样式。
+  final PlayerLyricsSpec style;
   final Duration position;
   final double fontSize;
   final Duration offset;
@@ -67,12 +104,13 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
       if (!mounted || _manual || !_scroll.hasClients) return;
       final target = _active.currentContext?.findRenderObject();
       if (target == null || !target.attached) return;
+      final reduced = MediaQuery.disableAnimationsOf(context);
       // Position.ensureVisible only moves this viewport, not ancestor pages.
       unawaited(
         _scroll.position.ensureVisible(
           target,
           alignment: 0.5,
-          duration: const Duration(milliseconds: 400),
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 400),
           curve: Curves.easeInOutCubic,
         ),
       );
@@ -115,6 +153,8 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     for (var i = 0; i < widget.lines.length; i++) {
       if (widget.lines[i].start <= shifted) index = i;
     }
+    final translated = matchTranslations(widget.lines, widget.translations);
+    final animate = !MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final geometry = (
@@ -122,6 +162,8 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
           constraints.maxHeight,
           widget.fontSize,
           MediaQuery.textScalerOf(context),
+          widget.style,
+          widget.translations.length,
         );
         final geometryChanged = _geometry != geometry;
         if (geometryChanged) _geometry = geometry;
@@ -145,14 +187,21 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                     key: ValueKey('lyric-line-$i'),
                     lineKey: i == index ? _active : null,
                     line: widget.lines[i],
+                    translation: widget.style.showTranslation
+                        ? translated[i]
+                        : null,
                     isActive: i == index,
                     distance: (i - index).abs(),
                     fontSize: widget.fontSize,
+                    style: widget.style,
+                    animate: animate,
                     tokens: tokens,
                     onTap: widget.onSeek != null
                         ? () {
                             HapticFeedback.lightImpact();
-                            widget.onSeek!(widget.lines[i].start + widget.offset);
+                            widget.onSeek!(
+                              widget.lines[i].start + widget.offset,
+                            );
                           }
                         : widget.onTap,
                   ),
@@ -173,15 +222,21 @@ class _LyricLineWidget extends StatefulWidget {
     required this.isActive,
     required this.distance,
     required this.fontSize,
+    required this.style,
+    required this.animate,
     required this.tokens,
+    this.translation,
     this.onTap,
   });
 
   final Key? lineKey;
   final LyricLine line;
+  final String? translation;
   final bool isActive;
   final int distance;
   final double fontSize;
+  final PlayerLyricsSpec style;
+  final bool animate;
   final NoraThemeTokens tokens;
   final VoidCallback? onTap;
 
@@ -201,9 +256,10 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.96,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -214,16 +270,112 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
 
   @override
   Widget build(BuildContext context) {
-    // Calculate opacity based on distance from active line
-    double opacity = 1.0;
-    if (!widget.isActive) {
-      if (widget.distance == 1) {
-        opacity = 0.6;
-      } else if (widget.distance == 2) {
-        opacity = 0.4;
-      } else if (widget.distance >= 3) {
-        opacity = 0.25;
-      }
+    final style = widget.style;
+    final colors = widget.tokens.colors;
+    final active = widget.isActive;
+    final opacity = style.opacityAt(widget.distance);
+    final align = style.align == PlayerLyricsAlign.left
+        ? TextAlign.left
+        : TextAlign.center;
+    final duration = widget.animate
+        ? const Duration(milliseconds: 300)
+        : Duration.zero;
+
+    final shadows = !active
+        ? null
+        : switch (style.highlight) {
+            PlayerLyricsHighlight.solid => null,
+            PlayerLyricsHighlight.glow => [
+              Shadow(
+                color: colors.accent.withValues(alpha: 0.8),
+                blurRadius: 18,
+              ),
+              Shadow(
+                color: colors.accent.withValues(alpha: 0.4),
+                blurRadius: 36,
+              ),
+            ],
+            PlayerLyricsHighlight.gradient => [
+              Shadow(
+                color: colors.accent.withValues(alpha: 0.5),
+                blurRadius: 28,
+              ),
+            ],
+          };
+    final activeColor = style.highlight == PlayerLyricsHighlight.gradient
+        ? colors.textPrimary
+        : colors.accent;
+
+    Widget text = Text(widget.line.text, textAlign: align);
+    if (active && style.highlight == PlayerLyricsHighlight.gradient) {
+      text = ShaderMask(
+        shaderCallback: (bounds) => LinearGradient(
+          colors: [colors.accent, colors.accentPress],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(bounds),
+        child: Text(
+          widget.line.text,
+          textAlign: align,
+          style: const TextStyle(color: Colors.white),
+        ),
+      );
+    }
+
+    final translation = widget.translation;
+    Widget content = Column(
+      crossAxisAlignment: align == TextAlign.left
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedDefaultTextStyle(
+          duration: duration,
+          curve: Curves.easeInOut,
+          style: TextStyle(
+            fontSize: active
+                ? widget.fontSize + style.activeScale
+                : widget.fontSize,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w400,
+            color: active
+                ? activeColor
+                : colors.textSecondary.withValues(alpha: opacity),
+            height: style.lineHeight,
+            decoration: TextDecoration.none,
+            fontFamily: NoraThemeTokens.of(context).fontFamily,
+            shadows: shadows,
+          ),
+          child: text,
+        ),
+        if (translation != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              translation,
+              textAlign: align,
+              style: TextStyle(
+                fontSize: widget.fontSize * style.translationScale,
+                height: 1.4,
+                decoration: TextDecoration.none,
+                fontFamily: NoraThemeTokens.of(context).fontFamily,
+                color: colors.textSecondary.withValues(
+                  alpha: active ? 0.85 : opacity * 0.8,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    // 非当前行按距离模糊,上限 3 以控制开销。
+    final sigma = active
+        ? 0.0
+        : (style.blurInactive * widget.distance).clamp(0.0, 3.0);
+    if (sigma > 0) {
+      content = ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        child: content,
+      );
     }
 
     return GestureDetector(
@@ -235,53 +387,8 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
       child: ScaleTransition(
         scale: _scaleAnimation,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 6,
-            vertical: 8,
-          ),
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            style: TextStyle(
-              fontSize: widget.isActive
-                  ? widget.fontSize + 5
-                  : widget.fontSize,
-              fontWeight: widget.isActive
-                  ? FontWeight.w800
-                  : FontWeight.w400,
-              color: widget.isActive
-                  ? widget.tokens.colors.textPrimary
-                  : widget.tokens.colors.textSecondary.withValues(alpha: opacity),
-              height: 1.5,
-              decoration: TextDecoration.none,
-              fontFamily: NoraThemeTokens.of(context).fontFamily,
-              shadows: widget.isActive
-                  ? [
-                      Shadow(
-                        color: widget.tokens.colors.accent.withValues(alpha: 0.5),
-                        blurRadius: 28,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: widget.isActive
-                ? ShaderMask(
-                    shaderCallback: (bounds) => LinearGradient(
-                      colors: [widget.tokens.colors.accent, widget.tokens.colors.accentPress],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ).createShader(bounds),
-                    child: Text(
-                      widget.line.text,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  )
-                : Text(
-                    widget.line.text,
-                    textAlign: TextAlign.center,
-                  ),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: content,
         ),
       ),
     );

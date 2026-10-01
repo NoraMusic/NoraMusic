@@ -4,8 +4,20 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/player/application/cover_palette.dart';
 
 typedef PlayerArtwork = ({ImageProvider? image, ImageProvider? fallback});
+
+/// 封面取色结果;无封面、解码中或失败时回退到 [fallback]。
+List<Color> playerPalette(
+  WidgetRef ref,
+  ImageProvider? cover,
+  List<Color> fallback,
+) {
+  if (cover == null) return fallback;
+  final palette = ref.watch(coverPaletteProvider(cover)).asData?.value;
+  return palette?.colors ?? fallback;
+}
 
 PlayerArtwork playerArtwork(
   WidgetRef ref, {

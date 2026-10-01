@@ -1,9 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/presentation/player_artwork.dart';
+import 'package:noramusic/features/player/presentation/player_backdrop.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
@@ -40,42 +40,37 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
               )
               .toList()
         : lyrics?.lines ?? const <LyricLine>[];
+    final translations = catalogTrack == null
+        ? const <LyricLine>[]
+        : lyrics?.translatedLines ?? const <LyricLine>[];
+    final lyricsStyle = playerTokens.scene.lyrics;
+    final fade = lyricsStyle.fadeEdge;
+    final artwork = playerArtwork(
+      ref,
+      original: catalogTrack,
+      resource: state.resourceTrack,
+    );
 
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                sigmaX: playerTokens.lyricsBackgroundBlur,
-                sigmaY: playerTokens.lyricsBackgroundBlur,
-              ),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: track.coverGradient,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? [
-                        Color(playerTokens.lyricsDarkOverlayStart),
-                        Color(playerTokens.lyricsDarkOverlayEnd),
-                      ]
-                    : [
-                        Color(playerTokens.lyricsLightOverlayStart),
-                        Color(playerTokens.lyricsLightOverlayEnd),
-                      ],
-              ),
+            child: PlayerBackdrop(
+              spec: playerTokens.scene.background,
+              colors: playerPalette(ref, artwork.image, track.coverGradient),
+              overlay: isDark
+                  ? [
+                      Color(playerTokens.lyricsDarkOverlayStart),
+                      Color(playerTokens.lyricsDarkOverlayEnd),
+                    ]
+                  : [
+                      Color(playerTokens.lyricsLightOverlayStart),
+                      Color(playerTokens.lyricsLightOverlayEnd),
+                    ],
+              blur: playerTokens.lyricsBackgroundBlur,
+              image: artwork.image,
+              fallbackImage: artwork.fallback,
+              animate: state.isPlaying && !MediaQuery.disableAnimationsOf(context),
             ),
           ),
           SafeArea(
@@ -109,16 +104,16 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                 ),
                 Expanded(
                   child: ShaderMask(
-                    shaderCallback: (rect) => const LinearGradient(
+                    shaderCallback: (rect) => LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
+                      colors: const [
                         Colors.transparent,
                         Colors.white,
                         Colors.white,
                         Colors.transparent,
                       ],
-                      stops: [0, 0.16, 0.84, 1],
+                      stops: [0, fade, 1 - fade, 1],
                     ).createShader(rect),
                     child: state.lyricsLoading
                         ? const Center(child: CircularProgressIndicator())
@@ -133,6 +128,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                           )
                         : CenteredLyrics(
                             lines: lines,
+                            translations: translations,
+                            style: lyricsStyle,
                             position: Duration(seconds: progress),
                             fontSize: _fontIndex == 0
                                 ? playerTokens.lyricsFontSizeSmall
