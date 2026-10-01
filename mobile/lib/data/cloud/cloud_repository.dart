@@ -133,9 +133,12 @@ class CloudRepository extends ChangeNotifier {
     bool authenticated = true,
     Uri? target,
     Map<String, String>? query,
+    Map<String, String>? headers,
+    FutureOr<void> Function(List<int> chunk)? onChunk,
     ResponseType? responseType,
     String? expectedPartition,
     int maxBytes = 2 * 1024 * 1024,
+    Duration? receiveTimeout,
   }) async {
     await call.wait(ready);
     call.check();
@@ -168,8 +171,10 @@ class CloudRepository extends ChangeNotifier {
           options: Options(
             method: method,
             responseType: ResponseType.stream,
+            receiveTimeout: receiveTimeout,
             headers: {
               if (usedAccess != null) 'Authorization': 'Bearer $usedAccess',
+              ...?headers,
             },
           ),
         );
@@ -187,16 +192,23 @@ class CloudRepository extends ChangeNotifier {
           return null;
         }
         final bytes = <int>[];
+        var receivedBytes = 0;
         await for (final chunk in (response.data as ResponseBody).stream) {
           call.check();
-          if (bytes.length + chunk.length > maxBytes) {
+          receivedBytes += chunk.length;
+          if (receivedBytes > maxBytes) {
             call.cancel();
             throw const ServiceFailure('RESPONSE_TOO_LARGE');
           }
-          bytes.addAll(chunk);
+          if (onChunk != null && response.statusCode! < 300) {
+            await onChunk(chunk);
+          } else {
+            bytes.addAll(chunk);
+          }
         }
         call.check();
         checkGeneration(generation);
+        if (onChunk != null && response.statusCode! < 300) return null;
         dynamic data;
         if (responseType != ResponseType.bytes || response.statusCode! >= 300) {
           try {

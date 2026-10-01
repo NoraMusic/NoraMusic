@@ -19,6 +19,16 @@ class UpdateRepository {
   static const native = MethodChannel('noramusic/system');
   static const supportedAbis = {'armeabi-v7a', 'arm64-v8a'};
 
+  /// Gives slow self-hosted servers enough time to transfer a signed APK.
+  /// The estimate assumes only 1 Mbps of effective throughput, plus a setup
+  /// allowance, and is capped so a stalled request still eventually fails.
+  static Duration downloadTimeoutFor(Object? rawSize) {
+    final size = rawSize is int && rawSize > 0 ? rawSize : 64 * 1024 * 1024;
+    final transferSeconds = (size / 125000).ceil();
+    final seconds = (transferSeconds + 120).clamp(5 * 60, 30 * 60).toInt();
+    return Duration(seconds: seconds);
+  }
+
   Future<Map<String, dynamic>> appInfo(ServiceCall call) async {
     final result = await call.wait(
       native.invokeMapMethod<String, dynamic>('appInfo'),
@@ -94,27 +104,82 @@ class UpdateRepository {
     ServiceCall call,
   ) async {
     await verify(release);
-    final data = (await cloud.request(
-      'GET',
-      ['updates', 'assets', release['assetId'] as String],
-      call,
-      authenticated: false,
-      responseType: ResponseType.bytes,
-      maxBytes: release['sizeBytes'] as int,
-    ) as List).cast<int>();
-    if (data.length != release['sizeBytes'] ||
-        sha256.convert(data).toString() != release['sha256']) {
-      throw const ServiceFailure('UNTRUSTED_UPDATE');
+    final dir = await getTemporaryDirectory();
+    final size = release['sizeBytes'] as int;
+    final assetId = release['assetId'] as String;
+    final partial = File('${dir.path}/noramusic-update.apk.part');
+    final file = File('${dir.path}/noramusic-update.apk');
+    var offset = await partial.exists() ? await partial.length() : 0;
+    if (offset > size) {
+      await partial.delete();
+      offset = 0;
+    }
+    var attempts = 0;
+    while (offset < size) {
+      call.check();
+      try {
+        final file = await partial.open(mode: FileMode.append);
+        try {
+          await cloud.request(
+            'GET',
+            ['updates', 'assets', assetId],
+            call,
+            authenticated: false,
+            headers: {if (offset > 0) 'Range': 'bytes=$offset-'},
+            onChunk: (chunk) async {
+              await file.writeFrom(chunk);
+            },
+            responseType: ResponseType.bytes,
+            maxBytes: size - offset,
+            receiveTimeout: const Duration(minutes: 2),
+          );
+        } finally {
+          await file.close();
+        }
+        final nextOffset = await partial.length();
+        if (nextOffset <= offset || nextOffset > size) {
+          throw const ServiceFailure('STREAM_INTERRUPTED');
+        }
+        offset = nextOffset;
+        attempts = 0;
+      } on ServiceFailure catch (error) {
+        offset = await partial.length();
+        if (call.timedOut ||
+            attempts >= 2 ||
+            !{
+              'TIMEOUT',
+              'NETWORK_UNAVAILABLE',
+              'STREAM_INTERRUPTED',
+            }.contains(error.code)) {
+          rethrow;
+        }
+        attempts++;
+        await call.wait(Future<void>.delayed(const Duration(seconds: 2)));
+      }
     }
     call.check();
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/noramusic-update.apk');
-    await file.writeAsBytes(data, flush: true);
+    final digest = await _sha256File(partial);
+    if (await partial.length() != size || digest != release['sha256']) {
+      await partial.delete();
+      throw const ServiceFailure('UNTRUSTED_UPDATE');
+    }
+    if (await file.exists()) await file.delete();
+    await partial.rename(file.path);
     if (call.cancelled) {
       await file.delete();
       call.check();
     }
     return file.path;
+  }
+
+  Future<String> _sha256File(File file) async {
+    final sink = AccumulatorSink<Digest>();
+    final input = sha256.startChunkedConversion(sink);
+    await for (final chunk in file.openRead()) {
+      input.add(chunk);
+    }
+    input.close();
+    return sink.events.single.toString();
   }
 
   Future<void> install(String path, ServiceCall call) async {

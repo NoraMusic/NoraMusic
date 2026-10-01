@@ -158,10 +158,11 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     String label,
     Future<void> Function(ServiceCall) fn, {
     IconData? icon,
+    Duration timeout = const Duration(seconds: 30),
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: FilledButton.icon(
-      onPressed: busy ? null : () => run(fn),
+      onPressed: busy ? null : () => run(fn, timeout: timeout),
       icon: Icon(icon ?? Icons.check),
       label: Text(label),
     ),
@@ -691,11 +692,16 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       Text(update!['releaseNotes'] as String? ?? ''),
       SelectableText(update!['sha256'] as String),
       if (update!['upToDate'] != true)
-        button('下载并校验', (call) async {
-          packagePath = await UpdateRepository(cloud).download(update!, call);
-          call.check();
-          message = '下载和校验完成';
-        }, icon: Icons.download),
+        button(
+          '下载并校验',
+          (call) async {
+            packagePath = await UpdateRepository(cloud).download(update!, call);
+            call.check();
+            message = '下载和校验完成';
+          },
+          icon: Icons.download,
+          timeout: UpdateRepository.downloadTimeoutFor(update!['sizeBytes']),
+        ),
       if (packagePath != null)
         button(
           '安装',
