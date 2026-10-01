@@ -2513,6 +2513,7 @@ class LibraryPlaylistDetailPage extends ConsumerStatefulWidget {
 class _LibraryPlaylistDetailPageState
     extends ConsumerState<LibraryPlaylistDetailPage> {
   bool _selectMode = false;
+  bool _urlPrefetchScheduled = false;
   final Set<String> _selected = {};
 
   void _enterSelect(String key) => setState(() {
@@ -2601,6 +2602,17 @@ class _LibraryPlaylistDetailPageState
     final playlist = ref.read(libraryProvider.notifier).byId(widget.playlistId);
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final tracks = playlist?.tracks ?? const <Track>[];
+    if (!_urlPrefetchScheduled && tracks.isNotEmpty) {
+      _urlPrefetchScheduled = true;
+      final candidates = tracks
+          .where((track) => !isUnavailableImport(track))
+          .take(3)
+          .toList(growable: false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || candidates.isEmpty) return;
+        ref.read(playerProvider.notifier).primeCatalogTracks(candidates);
+      });
+    }
     return LibraryScaffold(
       title: playlist?.title ?? '我的歌单',
       trailing: playlist == null

@@ -31,6 +31,40 @@ final class PlaybackPrefetchCoordinator {
 
   bool get hasPlan => _plan != null;
 
+  /// Starts a preparation plan without requiring a currently playing track.
+  ///
+  /// This is used while a queue or a library view is being assembled. It only
+  /// prepares the first candidates and never touches the audio engine.
+  void prime({required List<Track> tracks, required int queueRevision}) {
+    if (tracks.isEmpty) {
+      invalidate();
+      return;
+    }
+    final candidates = <Track>[];
+    final seen = <String>{};
+    for (final track in tracks) {
+      if (seen.add(track.key.toString())) candidates.add(track);
+    }
+    final old = _plan;
+    if (old != null &&
+        old.queueRevision == queueRevision &&
+        old.currentKey == null &&
+        _sameCandidates(old.candidates, candidates)) {
+      return;
+    }
+    _releaseReady();
+    _runningCancellation?.cancel();
+    _running = null;
+    _runningCancellation = null;
+    _plan = _PrefetchPlan(
+      id: ++_nextPlanId,
+      queueRevision: queueRevision,
+      currentKey: null,
+      mode: PrefetchPlaybackMode.sequence,
+      candidates: candidates,
+    );
+  }
+
   void sync({
     required List<Track> queue,
     required Track? current,
@@ -171,6 +205,14 @@ final class PlaybackPrefetchCoordinator {
     }
   }
 
+  bool _sameCandidates(List<Track> a, List<Track> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (a[index].key != b[index].key) return false;
+    }
+    return true;
+  }
+
   void _releaseReady() {
     final active = _plan;
     if (active == null) return;
@@ -192,7 +234,7 @@ final class _PrefetchPlan {
 
   final int id;
   final int queueRevision;
-  final String currentKey;
+  final String? currentKey;
   final PrefetchPlaybackMode mode;
   final List<Track> candidates;
   final failed = <String>{};
