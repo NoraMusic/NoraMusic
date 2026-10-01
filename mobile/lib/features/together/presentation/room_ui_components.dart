@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 
@@ -22,7 +22,7 @@ class CirclePlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       width: size,
@@ -30,13 +30,13 @@ class CirclePlayButton extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: primary
-            ? LinearGradient(colors: ext.sourceActionGradient)
+            ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
             : null,
-        color: primary ? null : ext.surfaceVariant,
+        color: primary ? null : tokens.colors.surfaceVariant,
         boxShadow: primary
             ? [
                 BoxShadow(
-                  color: ext.accent.withValues(alpha: 0.3),
+                  color: tokens.colors.accent.withValues(alpha: 0.3),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
@@ -45,7 +45,7 @@ class CirclePlayButton extends StatelessWidget {
       ),
       child: IconButton(
         icon: Icon(icon, size: iconSize),
-        color: primary ? Colors.white : ext.textPrimary,
+        color: primary ? Colors.white : tokens.colors.textPrimary,
         onPressed: onPressed,
         tooltip: '',
       ),
@@ -97,12 +97,12 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GlassCard(
       margin: const EdgeInsets.fromLTRB(18, 8, 18, 0),
       padding: const EdgeInsets.all(18),
-      borderRadius: NoraRadii.large,
+      borderRadius: BorderRadius.circular(16),
       child: Column(
         children: [
           // 封面 + 歌曲信息 + 收藏
@@ -121,7 +121,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 16.5,
                         fontWeight: FontWeight.w800,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -129,7 +129,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                     ),
                     const SizedBox(height: 9),
                     status,
@@ -154,9 +154,9 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
               trackHeight: 4,
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-              activeTrackColor: ext.accent,
-              inactiveTrackColor: ext.surfaceVariant,
-              thumbColor: ext.accent,
+              activeTrackColor: tokens.colors.accent,
+              inactiveTrackColor: tokens.colors.surfaceVariant,
+              thumbColor: tokens.colors.accent,
             ),
             child: Slider(
               value: positionMs
@@ -174,11 +174,11 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
             children: [
               Text(
                 _time(positionMs.clamp(0, durationMs)),
-                style: TextStyle(fontSize: 10.5, color: ext.textSecondary),
+                style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
               ),
               Text(
                 _time(durationMs),
-                style: TextStyle(fontSize: 10.5, color: ext.textSecondary),
+                style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
               ),
             ],
           ),
@@ -232,7 +232,7 @@ class _ControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final enabled = onPressed != null;
     return Opacity(
       opacity: enabled ? 1 : 0.45,
@@ -249,13 +249,13 @@ class _ControlButton extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: primary
-                  ? LinearGradient(colors: ext.sourceActionGradient)
+                  ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                   : null,
-              color: primary ? null : ext.surfaceVariant,
+              color: primary ? null : tokens.colors.surfaceVariant,
               boxShadow: primary
                   ? [
                       BoxShadow(
-                        color: ext.accent.withValues(alpha: 0.4),
+                        color: tokens.colors.accent.withValues(alpha: 0.4),
                         blurRadius: 20,
                         offset: const Offset(0, 8),
                       ),
@@ -265,7 +265,7 @@ class _ControlButton extends StatelessWidget {
             child: Icon(
               icon,
               size: iconSize,
-              color: primary ? Colors.white : ext.textPrimary,
+              color: primary ? Colors.white : tokens.colors.textPrimary,
             ),
           ),
         ),
@@ -283,11 +283,11 @@ class _FavoriteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Material(
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
-      color: ext.surfaceVariant.withValues(alpha: 0.6),
+      color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -296,7 +296,7 @@ class _FavoriteButton extends StatelessWidget {
           child: Icon(
             isFavorite ? Icons.favorite : Icons.favorite_border,
             size: 18,
-            color: isFavorite ? NoraColors.favPink : ext.textSecondary,
+            color: isFavorite ? const Color(0xFFFF4081) : tokens.colors.textSecondary,
           ),
         ),
       ),
@@ -351,7 +351,7 @@ class _BreathCoverState extends State<_BreathCover>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return AnimatedBuilder(
       animation: _controller,
       child: Container(
@@ -372,7 +372,7 @@ class _BreathCoverState extends State<_BreathCover>
           image: widget.coverUrl != null
               ? NetworkImage(widget.coverUrl!)
               : null,
-          gradientColors: [ext.accent, ext.accentSecondary],
+          gradientColors: [tokens.colors.accent, tokens.colors.accentSubtle],
           title: widget.title,
         ),
       ),
@@ -448,8 +448,8 @@ class RoomSyncStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
-    final color = hasError ? ext.error : ext.accentSecondary;
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final color = hasError ? tokens.colors.danger : tokens.colors.accentSubtle;
 
     return Row(
       children: [
@@ -460,7 +460,7 @@ class RoomSyncStatus extends StatelessWidget {
             statusText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: ext.textSecondary),
+            style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
           ),
         ),
         if (hasError && onRetry != null)
@@ -468,7 +468,7 @@ class RoomSyncStatus extends StatelessWidget {
             onTap: onRetry,
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: Icon(Icons.refresh, size: 15, color: ext.error),
+              child: Icon(Icons.refresh, size: 15, color: tokens.colors.danger),
             ),
           ),
       ],
@@ -513,7 +513,7 @@ class _MemberItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final background = Theme.of(context).scaffoldBackgroundColor;
 
     Widget avatar = Container(
@@ -583,7 +583,7 @@ class _MemberItem extends StatelessWidget {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: member.online ? ext.success : ext.textSecondary,
+                    color: member.online ? tokens.colors.success : tokens.colors.textSecondary,
                     shape: BoxShape.circle,
                     border: Border.all(color: background, width: 2),
                   ),
@@ -596,7 +596,7 @@ class _MemberItem extends StatelessWidget {
             member.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10, color: ext.textSecondary),
+            style: TextStyle(fontSize: 10, color: tokens.colors.textSecondary),
           ),
         ],
       ),
@@ -636,7 +636,7 @@ class RoomActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -649,7 +649,7 @@ class RoomActionBar extends StatelessWidget {
                   : Icons.keyboard_arrow_down_rounded,
             ),
             tooltip: expanded ? '收起播放区' : '展开播放区',
-            color: ext.textSecondary,
+            color: tokens.colors.textSecondary,
             onPressed: onToggleExpand,
           ),
           const Spacer(),
@@ -683,7 +683,7 @@ class RoomGradientPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Opacity(
       opacity: enabled ? 1 : 0.5,
       child: Material(
@@ -696,11 +696,11 @@ class RoomGradientPillButton extends StatelessWidget {
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: ext.sourceActionGradient),
+              gradient: LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
               borderRadius: BorderRadius.circular(999),
               boxShadow: [
                 BoxShadow(
-                  color: ext.accent.withValues(alpha: 0.3),
+                  color: tokens.colors.accent.withValues(alpha: 0.3),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -741,7 +741,7 @@ class RoomSegmentedTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final controller = DefaultTabController.of(context);
 
     return AnimatedBuilder(
@@ -752,16 +752,16 @@ class RoomSegmentedTabs extends StatelessWidget {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: Color.alphaBlend(
-              ext.surfaceVariant.withValues(alpha: 0.55),
-              ext.backgroundGradient.last,
+              tokens.colors.surfaceVariant.withValues(alpha: 0.55),
+              tokens.colors.surface,
             ),
             borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: ext.border),
+            border: Border.all(color: tokens.colors.hairline),
           ),
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
-                Expanded(child: _segment(context, controller, i, ext)),
+                Expanded(child: _segment(context, controller, i, tokens)),
             ],
           ),
         );
@@ -773,7 +773,7 @@ class RoomSegmentedTabs extends StatelessWidget {
     BuildContext context,
     TabController controller,
     int index,
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
   ) {
     final (label, badge, alert) = items[index];
     final active = controller.index == index;
@@ -781,14 +781,14 @@ class RoomSegmentedTabs extends StatelessWidget {
     final Color badgeColor;
     final Color badgeTextColor;
     if (alert && badge > 0) {
-      badgeColor = ext.error;
+      badgeColor = tokens.colors.danger;
       badgeTextColor = Colors.white;
     } else if (active) {
       badgeColor = Colors.white.withValues(alpha: 0.25);
       badgeTextColor = Colors.white;
     } else {
-      badgeColor = ext.surfaceVariant;
-      badgeTextColor = ext.textSecondary;
+      badgeColor = tokens.colors.surfaceVariant;
+      badgeTextColor = tokens.colors.textSecondary;
     }
 
     return GestureDetector(
@@ -798,13 +798,13 @@ class RoomSegmentedTabs extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           gradient: active
-              ? LinearGradient(colors: ext.sourceActionGradient)
+              ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
               : null,
           borderRadius: BorderRadius.circular(10),
           boxShadow: active
               ? [
                   BoxShadow(
-                    color: ext.accent.withValues(alpha: 0.3),
+                    color: tokens.colors.accent.withValues(alpha: 0.3),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -819,7 +819,7 @@ class RoomSegmentedTabs extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: active ? Colors.white : ext.textSecondary,
+                color: active ? Colors.white : tokens.colors.textSecondary,
               ),
             ),
             if (badge > 0)
@@ -867,7 +867,7 @@ class RoomEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Center(
       child: Padding(
@@ -878,7 +878,7 @@ class RoomEmptyState extends StatelessWidget {
             Icon(
               icon,
               size: 64,
-              color: ext.textSecondary.withValues(alpha: 0.5),
+              color: tokens.colors.textSecondary.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 16),
             Text(
@@ -886,7 +886,7 @@ class RoomEmptyState extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
             if (description != null) ...[
@@ -895,7 +895,7 @@ class RoomEmptyState extends StatelessWidget {
                 description!,
                 style: TextStyle(
                   fontSize: 13,
-                  color: ext.textSecondary.withValues(alpha: 0.7),
+                  color: tokens.colors.textSecondary.withValues(alpha: 0.7),
                 ),
                 textAlign: TextAlign.center,
               ),

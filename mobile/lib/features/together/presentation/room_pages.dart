@@ -11,7 +11,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/together/application/room_invitation.dart';
 import 'package:noramusic/features/together/presentation/room_invite_sheet.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart'
     hide RoomMemberStrip, RoomEmptyState;
@@ -121,7 +121,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return RoomAppearance(
       child: Scaffold(
@@ -147,7 +147,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                     '房间名称',
                     trailing: Text(
                       '${name.text.characters.length}/30',
-                      style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                     ),
                   ),
                 ] else ...[
@@ -158,7 +158,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   enabled: !busy,
                   maxLength: widget.create ? 30 : 8192,
                   maxLines: widget.create ? 1 : 3,
-                  style: TextStyle(fontSize: 14, color: ext.textPrimary),
+                  style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: widget.create ? '给房间起个名字' : '邀请内容或房间 ID',
@@ -186,7 +186,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   '房间口令',
                   trailing: Text(
                     '可选',
-                    style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
                   ),
                 ),
                 TextField(
@@ -197,7 +197,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                   decoration: InputDecoration(
                     hintText: '留空则无需口令',
@@ -234,13 +234,13 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   const SizedBox(height: 12),
                   const RoomFieldHeading('房间权限'),
                   _permissionRow(
-                    ext,
+                    tokens,
                     Icons.admin_panel_settings_outlined,
                     '播放控制',
                     '房主 / 管理员',
                   ),
-                  Divider(color: ext.border, height: 1),
-                  _permissionRow(ext, Icons.playlist_add_check, '成员点歌', '需审批'),
+                  Divider(color: tokens.colors.hairline, height: 1),
+                  _permissionRow(tokens, Icons.playlist_add_check, '成员点歌', '需审批'),
                 ],
                 const SizedBox(height: 24),
                 if (entryError != null)
@@ -265,8 +265,8 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: ext.sourceActionGradient),
-                    borderRadius: NoraRadii.medium,
+                    gradient: LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: NoraPrimaryButton(
                     key: const ValueKey('room-entry-submit'),
@@ -294,7 +294,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   }
 
   Widget _permissionRow(
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
     IconData icon,
     String title,
     String value,
@@ -302,14 +302,14 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
     padding: const EdgeInsets.symmetric(vertical: 14),
     child: Row(
       children: [
-        Icon(icon, size: 19, color: ext.accent),
+        Icon(icon, size: 19, color: tokens.colors.accent),
         const SizedBox(width: 10),
         Expanded(child: Text(title, style: const TextStyle(fontSize: 13))),
         Flexible(
           child: Text(
             value,
             textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 12, color: ext.textSecondary),
+            style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
           ),
         ),
       ],
@@ -466,7 +466,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                   room.isDuo ? '双人房' : '多人房',
                   style: TextStyle(
                     fontSize: 11,
-                    color: NoraThemeExtension.of(context).textSecondary,
+                    color: NoraThemeTokens.of(context).colors.textSecondary,
                   ),
                 ),
               ],
@@ -622,9 +622,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                 '${room.members.length} 位成员',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: NoraThemeExtension.of(
+                                  color: NoraThemeTokens.of(
                                     context,
-                                  ).textSecondary,
+                                  ).colors.textSecondary,
                                 ),
                               ),
                             ],
@@ -667,14 +667,14 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: NoraThemeExtension.of(
+                              color: NoraThemeTokens.of(
                                 context,
-                              ).error.withValues(alpha: 0.08),
-                              borderRadius: NoraRadii.medium,
+                              ).colors.danger.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: NoraThemeExtension.of(
+                                color: NoraThemeTokens.of(
                                   context,
-                                ).error.withValues(alpha: 0.25),
+                                ).colors.danger.withValues(alpha: 0.25),
                               ),
                             ),
                             child: Row(
@@ -682,7 +682,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                 Icon(
                                   Icons.error_outline,
                                   size: 16,
-                                  color: NoraThemeExtension.of(context).error,
+                                  color: NoraThemeTokens.of(context).colors.danger,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -690,9 +690,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                     error!,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: NoraThemeExtension.of(
+                                      color: NoraThemeTokens.of(
                                         context,
-                                      ).error,
+                                      ).colors.danger,
                                     ),
                                   ),
                                 ),
@@ -701,7 +701,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                   child: Icon(
                                     Icons.close,
                                     size: 16,
-                                    color: NoraThemeExtension.of(context).error,
+                                    color: NoraThemeTokens.of(context).colors.danger,
                                   ),
                                 ),
                               ],
@@ -957,7 +957,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final result = ref.watch(roomSearchProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
@@ -977,7 +977,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: ext.border,
+              color: tokens.colors.hairline,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -992,14 +992,14 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 const Spacer(),
                 Material(
                   shape: const CircleBorder(),
                   clipBehavior: Clip.antiAlias,
-                  color: ext.surfaceVariant.withValues(alpha: 0.6),
+                  color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () => Navigator.pop(context),
@@ -1008,7 +1008,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                       child: Icon(
                         Icons.close,
                         size: 17,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -1024,24 +1024,24 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: ext.surfaceVariant.withValues(alpha: 0.6),
+                color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: ext.border),
+                border: Border.all(color: tokens.colors.hairline),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.search, size: 18, color: ext.textSecondary),
+                  Icon(Icons.search, size: 18, color: tokens.colors.textSecondary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: query,
-                      cursorColor: ext.accent,
-                      style: TextStyle(fontSize: 13.5, color: ext.textPrimary),
+                      cursorColor: tokens.colors.accent,
+                      style: TextStyle(fontSize: 13.5, color: tokens.colors.textPrimary),
                       decoration: InputDecoration(
                         hintText: '搜索歌曲或歌手',
                         hintStyle: TextStyle(
                           fontSize: 13.5,
-                          color: ext.textSecondary,
+                          color: tokens.colors.textSecondary,
                         ),
                         filled: false,
                         border: InputBorder.none,
@@ -1071,7 +1071,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                       child: Icon(
                         Icons.cancel,
                         size: 16,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                 ],
@@ -1103,13 +1103,13 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: selected
-                          ? ext.accent.withValues(alpha: 0.12)
-                          : ext.surfaceVariant.withValues(alpha: 0.6),
+                          ? tokens.colors.accent.withValues(alpha: 0.12)
+                          : tokens.colors.surfaceVariant.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: selected
-                            ? ext.accent.withValues(alpha: 0.4)
-                            : ext.border,
+                            ? tokens.colors.accent.withValues(alpha: 0.4)
+                            : tokens.colors.hairline,
                       ),
                     ),
                     child: Text(
@@ -1117,7 +1117,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: selected ? ext.accent : ext.textSecondary,
+                        color: selected ? tokens.colors.accent : tokens.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -1131,12 +1131,12 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
               child: Row(
                 children: [
-                  Icon(Icons.error_outline, size: 15, color: ext.error),
+                  Icon(Icons.error_outline, size: 15, color: tokens.colors.danger),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       error!,
-                      style: TextStyle(fontSize: 12, color: ext.error),
+                      style: TextStyle(fontSize: 12, color: tokens.colors.danger),
                     ),
                   ),
                 ],
@@ -1144,16 +1144,16 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
             ),
 
           const SizedBox(height: 8),
-          Divider(height: 1, color: ext.border),
+          Divider(height: 1, color: tokens.colors.hairline),
 
           // 搜索结果
-          Expanded(child: _buildResults(ext, result)),
+          Expanded(child: _buildResults(tokens, result)),
 
           // 底部提示
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: ext.border)),
+              border: Border(top: BorderSide(color: tokens.colors.hairline)),
             ),
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: SafeArea(
@@ -1161,7 +1161,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               child: Text(
                 needApproval ? '点歌后将由房主审批加入队列' : '点歌后直接加入共享队列',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: ext.textSecondary),
+                style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
               ),
             ),
           ),
@@ -1170,7 +1170,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
-  Widget _buildResults(NoraThemeExtension ext, RoomSearchState result) {
+  Widget _buildResults(NoraThemeTokens tokens, RoomSearchState result) {
     if (result.loading && result.tracks.isEmpty) {
       return const Center(
         child: SizedBox.square(
@@ -1190,12 +1190,12 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               height: 60,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: ext.accent.withValues(alpha: 0.08),
+                color: tokens.colors.accent.withValues(alpha: 0.08),
               ),
               child: Icon(
                 searching ? Icons.search_off : Icons.music_note_outlined,
                 size: 26,
-                color: ext.accent,
+                color: tokens.colors.accent,
               ),
             ),
             const SizedBox(height: 12),
@@ -1205,7 +1205,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                   : searching
                   ? '没有找到相关歌曲'
                   : '输入歌曲或歌手名称开始搜索',
-              style: TextStyle(fontSize: 13, color: ext.textSecondary),
+              style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
             ),
             if (result.error != null) ...[
               const SizedBox(height: 12),
@@ -1225,7 +1225,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       children: [
         for (final track in result.tracks)
-          _buildTrackRow(ext, track),
+          _buildTrackRow(tokens, track),
         if (result.error != null)
           Center(
             child: TextButton.icon(
@@ -1253,7 +1253,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
-  Widget _buildTrackRow(NoraThemeExtension ext, Track track) {
+  Widget _buildTrackRow(NoraThemeTokens tokens, Track track) {
     final key = track.key.toString();
     final adding = busyKey == key;
     return InkWell(
@@ -1275,7 +1275,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -1283,7 +1283,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                     '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                   ),
                 ],
               ),
@@ -1311,7 +1311,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
-                        colors: ext.sourceActionGradient,
+                        colors: [tokens.colors.accent, tokens.colors.accent],
                       ),
                     ),
                     child: const Icon(

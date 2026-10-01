@@ -12,7 +12,7 @@ import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -750,7 +750,7 @@ class LibraryPage extends ConsumerWidget {
     final player = ref.watch(playerProvider);
     final favorites = player.favorites.length;
     final playlists = ref.watch(libraryProvider.notifier).playlists;
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return LibraryScaffold(
       key: const ValueKey('route-library'),
@@ -769,12 +769,12 @@ class LibraryPage extends ConsumerWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [ext.accent, ext.accentSecondary],
+                    colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                   ),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.35),
+                      color: tokens.colors.accent.withValues(alpha: 0.35),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -910,7 +910,7 @@ class LibraryPage extends ConsumerWidget {
     WidgetRef ref,
     LibraryPlaylist playlist,
   ) async {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     await showNoraSheet(
       context,
       child: Column(
@@ -918,7 +918,7 @@ class LibraryPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ListTile(
-            leading: Icon(Icons.playlist_play, color: ext.textPrimary),
+            leading: Icon(Icons.playlist_play, color: tokens.colors.textPrimary),
             title: Text(
               playlist.title,
               maxLines: 1,
@@ -930,7 +930,7 @@ class LibraryPage extends ConsumerWidget {
           ),
           const Divider(height: 1),
           ListTile(
-            leading: Icon(Icons.queue_music, color: ext.textPrimary),
+            leading: Icon(Icons.queue_music, color: tokens.colors.textPrimary),
             title: const Text('查看歌单'),
             onTap: () {
               Navigator.of(context, rootNavigator: true).pop();
@@ -940,8 +940,8 @@ class LibraryPage extends ConsumerWidget {
             },
           ),
           ListTile(
-            leading: Icon(Icons.delete_outline, color: ext.error),
-            title: Text('删除歌单', style: TextStyle(color: ext.error)),
+            leading: Icon(Icons.delete_outline, color: tokens.colors.danger),
+            title: Text('删除歌单', style: TextStyle(color: tokens.colors.danger)),
             onTap: () async {
               Navigator.of(context, rootNavigator: true).pop();
               final ok = await showDialog<bool>(
@@ -1141,7 +1141,7 @@ class _MockFavoriteActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1149,8 +1149,8 @@ class _MockFavoriteActions extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.medium,
+            color: tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
@@ -1159,7 +1159,7 @@ class _MockFavoriteActions extends ConsumerWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(colors: track.coverGradient),
-                  borderRadius: NoraRadii.small,
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
                   Icons.music_note,
@@ -1177,7 +1177,7 @@ class _MockFavoriteActions extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
@@ -1187,7 +1187,7 @@ class _MockFavoriteActions extends ConsumerWidget {
                       track.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                     ),
                   ],
                 ),
@@ -1234,7 +1234,7 @@ class _MockFavoriteAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Semantics(
       button: true,
       label: '$title，$reason',
@@ -1247,7 +1247,7 @@ class _MockFavoriteAction extends StatelessWidget {
             height: 52,
             child: Row(
               children: [
-                Icon(icon, size: 22, color: ext.textSecondary),
+                Icon(icon, size: 22, color: tokens.colors.textSecondary),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -1257,7 +1257,7 @@ class _MockFavoriteAction extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                 ),
@@ -1470,7 +1470,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return LibraryScaffold(
       title: '导入歌单',
       child: ListView(
@@ -1480,20 +1480,20 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: ext.accent.withValues(alpha: 0.08),
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.accent.withValues(alpha: 0.2)),
+              color: tokens.colors.accent.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.2)),
             ),
             child: Row(
               children: [
-                Icon(Icons.info_outline, size: 18, color: ext.accent),
+                Icon(Icons.info_outline, size: 18, color: tokens.colors.accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '选择来源平台，并填写歌单链接或 ID',
                     style: TextStyle(
                       fontSize: 13,
-                      color: ext.accent,
+                      color: tokens.colors.accent,
                       height: 1.4,
                     ),
                   ),
@@ -1522,10 +1522,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: ext.accent.withValues(alpha: 0.12),
-                  borderRadius: NoraRadii.small,
+                  color: tokens.colors.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(Icons.link, size: 16, color: ext.accent),
+                child: Icon(Icons.link, size: 16, color: tokens.colors.accent),
               ),
               const SizedBox(width: 10),
               Text(
@@ -1533,7 +1533,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
             ],
@@ -1543,9 +1543,9 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           // 输入框
           Container(
             decoration: BoxDecoration(
-              color: ext.surface,
-              borderRadius: NoraRadii.medium,
-              border: Border.all(color: ext.border),
+              color: tokens.colors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tokens.colors.hairline),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.02),
@@ -1563,15 +1563,15 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 if (detectPlaylistSource(text) != null) _kugouCode = false;
               }),
               maxLines: 2,
-              style: TextStyle(fontSize: 14, color: ext.textPrimary),
+              style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
               decoration: InputDecoration(
                 hintText: '粘贴分享链接或输入歌单 ID',
-                hintStyle: TextStyle(color: ext.textSecondary),
+                hintStyle: TextStyle(color: tokens.colors.textSecondary),
                 filled: false,
                 contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 prefixIcon: Padding(
                   padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: Icon(Icons.link, color: ext.textSecondary, size: 20),
+                  child: Icon(Icons.link, color: tokens.colors.textSecondary, size: 20),
                 ),
                 prefixIconConstraints: const BoxConstraints(
                   minWidth: 0,
@@ -1587,10 +1587,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                         vertical: 8,
                       ),
                       minimumSize: Size.zero,
-                      backgroundColor: ext.accent,
+                      backgroundColor: tokens.colors.accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: NoraRadii.small,
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
                     child: const Text('粘贴', style: TextStyle(fontSize: 13)),
@@ -1637,10 +1637,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                   ],
                 ),
               ),
-              icon: Icon(Icons.help_outline, size: 18, color: ext.accent),
+              icon: Icon(Icons.help_outline, size: 18, color: tokens.colors.accent),
               label: Text(
                 '如何获取歌单链接？',
-                style: TextStyle(fontSize: 13, color: ext.accent),
+                style: TextStyle(fontSize: 13, color: tokens.colors.accent),
               ),
             ),
           ),
@@ -1675,9 +1675,9 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: ext.surface,
-                borderRadius: NoraRadii.medium,
-                border: Border.all(color: ext.border),
+                color: tokens.colors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: tokens.colors.hairline),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1688,9 +1688,9 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [ext.accent, ext.accentSecondary],
+                            colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                           ),
-                          borderRadius: NoraRadii.small,
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(
                           Icons.playlist_play,
@@ -1710,7 +1710,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color: ext.textPrimary,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -1718,7 +1718,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                               '共 ${preview.tracks.length} 首歌曲',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: ext.textSecondary,
+                                color: tokens.colors.textSecondary,
                               ),
                             ),
                           ],
@@ -1728,14 +1728,14 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                   ),
                   if (preview.tracks.isNotEmpty) ...[
                     const SizedBox(height: 14),
-                    Divider(height: 1, color: ext.border),
+                    Divider(height: 1, color: tokens.colors.hairline),
                     const SizedBox(height: 8),
                     Text(
                       '预览前 ${preview.tracks.take(5).length} 首：',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1748,7 +1748,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                               width: 4,
                               height: 4,
                               decoration: BoxDecoration(
-                                color: ext.accent,
+                                color: tokens.colors.accent,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -1760,7 +1760,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: ext.textPrimary,
+                                  color: tokens.colors.textPrimary,
                                 ),
                               ),
                             ),
@@ -1791,14 +1791,14 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: ext.error.withValues(alpha: 0.08),
-                borderRadius: NoraRadii.medium,
-                border: Border.all(color: ext.error.withValues(alpha: 0.2)),
+                color: tokens.colors.danger.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.2)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.error_outline, size: 20, color: ext.error),
+                  Icon(Icons.error_outline, size: 20, color: tokens.colors.danger),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1809,13 +1809,13 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: ext.error,
+                            color: tokens.colors.danger,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           _message!,
-                          style: TextStyle(fontSize: 13, color: ext.error),
+                          style: TextStyle(fontSize: 13, color: tokens.colors.danger),
                         ),
                       ],
                     ),
@@ -1831,17 +1831,17 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: ext.surfaceVariant,
-              borderRadius: NoraRadii.medium,
+              color: tokens.colors.surfaceVariant,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
-                Icon(Icons.lock_outline, size: 16, color: ext.textSecondary),
+                Icon(Icons.lock_outline, size: 16, color: tokens.colors.textSecondary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '仅用于读取公开歌单信息，不保存你的账号密码',
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   ),
                 ),
               ],
@@ -1858,6 +1858,7 @@ class PlaylistRefreshPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     ref.watch(libraryProvider);
     final playlists = ref.watch(libraryProvider.notifier).playlists;
     return LibraryScaffold(
@@ -1869,11 +1870,11 @@ class PlaylistRefreshPage extends ConsumerWidget {
           _Notice(text: playlists.isEmpty ? '暂无平台歌单可供比较' : '正在对比本地歌单与平台最新版本'),
           Row(
             children: [
-              _Metric('+0', '新增歌曲', NoraColors.success),
+              _Metric('+0', '新增歌曲', tokens.colors.success),
               const SizedBox(width: 10),
-              _Metric('-0', '下架歌曲', NoraColors.error),
+              _Metric('-0', '下架歌曲', tokens.colors.danger),
               const SizedBox(width: 10),
-              _Metric('0', '保持不变', NoraThemeExtension.of(context).textPrimary),
+              _Metric('0', '保持不变', tokens.colors.textPrimary),
             ],
           ),
           const SizedBox(height: 18),
@@ -2120,7 +2121,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     final now = DateTime.now();
     final summary = ListeningSummary(ref.watch(listeningHistoryProvider), now);
     final tracks = _frequent ? summary.frequent : recent;
-    final colors = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return LibraryScaffold(
       title: '最近播放',
       child: ListView(
@@ -2132,16 +2133,16 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               _Metric(
                 listeningDuration(summary.todayMilliseconds),
                 '今日听歌',
-                colors.textPrimary,
+                tokens.colors.textPrimary,
               ),
               const SizedBox(width: 10),
               _Metric(
                 listeningDuration(summary.weekMilliseconds),
                 '本周听歌',
-                colors.textPrimary,
+                tokens.colors.textPrimary,
               ),
               const SizedBox(width: 10),
-              _Metric(summary.topArtist ?? '暂无', '最常听歌手', colors.textPrimary),
+              _Metric(summary.topArtist ?? '暂无', '最常听歌手', tokens.colors.textPrimary),
             ],
           ),
           const SizedBox(height: 24),
@@ -2213,7 +2214,7 @@ class DownloadsPage extends ConsumerWidget {
     ref.watch(libraryProvider);
     final controller = ref.read(libraryProvider.notifier);
     final tasks = controller.downloads;
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     final running = tasks
         .where(
@@ -2255,7 +2256,7 @@ class DownloadsPage extends ConsumerWidget {
             '下载中',
             running.length,
             Icons.downloading,
-            ext.accent,
+            tokens.colors.accent,
           ),
           const SizedBox(height: 8),
           if (running.isEmpty)
@@ -2280,7 +2281,7 @@ class DownloadsPage extends ConsumerWidget {
             '失败',
             failed.length,
             Icons.error_outline,
-            ext.error,
+            tokens.colors.danger,
           ),
           const SizedBox(height: 8),
           if (failed.isEmpty)
@@ -2304,7 +2305,7 @@ class DownloadsPage extends ConsumerWidget {
               '已取消',
               cancelled.length,
               Icons.cancel_outlined,
-              ext.textSecondary,
+              tokens.colors.textSecondary,
             ),
             const SizedBox(height: 8),
             ...cancelled.map(
@@ -2327,7 +2328,7 @@ class DownloadsPage extends ConsumerWidget {
             '已完成',
             completed.length,
             Icons.download_done,
-            ext.success,
+            tokens.colors.success,
           ),
           const SizedBox(height: 8),
           if (completed.isEmpty)
@@ -2366,21 +2367,21 @@ class DownloadsPage extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: ext.surfaceVariant,
-              borderRadius: NoraRadii.medium,
+              color: tokens.colors.surfaceVariant,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: ext.surface,
+                    color: tokens.colors.surface,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
                     Icons.cached_outlined,
                     size: 22,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -2393,7 +2394,7 @@ class DownloadsPage extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -2401,7 +2402,7 @@ class DownloadsPage extends ConsumerWidget {
                         '与用户下载资产分开管理。',
                         style: TextStyle(
                           fontSize: 12,
-                          color: ext.textSecondary,
+                          color: tokens.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -2422,14 +2423,14 @@ class DownloadsPage extends ConsumerWidget {
     IconData icon,
     Color color,
   ) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Row(
       children: [
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: NoraRadii.small,
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, size: 16, color: color),
         ),
@@ -2439,22 +2440,22 @@ class DownloadsPage extends ConsumerWidget {
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            color: ext.textPrimary,
+            color: tokens.colors.textPrimary,
           ),
         ),
         const SizedBox(width: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
+            color: tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(9999),
           ),
           child: Text(
             '$count',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
             ),
           ),
         ),
@@ -2463,14 +2464,14 @@ class DownloadsPage extends ConsumerWidget {
   }
 
   Widget _buildEmptyState(BuildContext context, IconData icon, String text) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
         children: [
-          Icon(icon, size: 40, color: ext.textSecondary.withValues(alpha: 0.3)),
+          Icon(icon, size: 40, color: tokens.colors.textSecondary.withValues(alpha: 0.3)),
           const SizedBox(height: 12),
-          Text(text, style: TextStyle(fontSize: 13, color: ext.textSecondary)),
+          Text(text, style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary)),
         ],
       ),
     );
@@ -2575,7 +2576,7 @@ class _LibraryPlaylistDetailPageState
   Widget build(BuildContext context) {
     ref.watch(libraryProvider);
     final playlist = ref.read(libraryProvider.notifier).byId(widget.playlistId);
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final tracks = playlist?.tracks ?? const <Track>[];
     return LibraryScaffold(
       title: playlist?.title ?? '我的歌单',
@@ -2586,7 +2587,7 @@ class _LibraryPlaylistDetailPageState
               child: Text(
                 '更多',
                 style: TextStyle(
-                  color: ext.accent,
+                  color: tokens.colors.accent,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -2708,26 +2709,26 @@ class _LibraryPlaylistDetailPageState
   }
 
   void _showMore(LibraryPlaylist playlist) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: ext.surface,
+      backgroundColor: tokens.colors.surface,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (playlist.tracks.isNotEmpty)
               ListTile(
-                leading: Icon(Icons.checklist, color: ext.textPrimary),
-                title: Text('批量选择', style: TextStyle(color: ext.textPrimary)),
+                leading: Icon(Icons.checklist, color: tokens.colors.textPrimary),
+                title: Text('批量选择', style: TextStyle(color: tokens.colors.textPrimary)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _enterSelect(playlist.tracks.first.key.toString());
                 },
               ),
             ListTile(
-              leading: Icon(Icons.delete_outline, color: ext.error),
-              title: Text('删除歌单', style: TextStyle(color: ext.error)),
+              leading: Icon(Icons.delete_outline, color: tokens.colors.danger),
+              title: Text('删除歌单', style: TextStyle(color: tokens.colors.danger)),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _confirmDelete(playlist);
@@ -2777,7 +2778,7 @@ class LibraryScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Scaffold(
       body: NoraPageBackdrop(
         child: SafeArea(
@@ -2798,7 +2799,7 @@ class LibraryScaffold extends StatelessWidget {
                           title!,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),
@@ -2841,8 +2842,8 @@ class LibraryScaffold extends StatelessWidget {
 /// 入口卡片底色:主色按比例混入当前页面底色,得到同色系的浅色卡面。
 /// [strength] 高亮卡(我的收藏)取较大值,普通功能卡取较小值。
 Color _entryTint(BuildContext context, Color color, double strength) {
-  final ext = NoraThemeExtension.of(context);
-  final base = ext.backgroundGradient.last;
+  final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  final base = tokens.colors.surface;
   return Color.alphaBlend(color.withValues(alpha: strength), base);
 }
 
@@ -2896,7 +2897,7 @@ class _GlassEntryState extends State<_GlassEntry>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final accent = widget.colors.first;
 
     return ScaleTransition(
@@ -2904,7 +2905,7 @@ class _GlassEntryState extends State<_GlassEntry>
       child: GlassCard(
         intensity: GlassIntensity.light,
         padding: EdgeInsets.zero,
-        borderRadius: NoraRadii.large,
+        borderRadius: BorderRadius.circular(16),
         tint: _entryTint(context, accent, 0.14),
         shadows: [
           BoxShadow(
@@ -2922,7 +2923,7 @@ class _GlassEntryState extends State<_GlassEntry>
               widget.onTap();
             },
             onTapCancel: () => _controller.reverse(),
-            borderRadius: NoraRadii.large,
+            borderRadius: BorderRadius.circular(16),
             child: Stack(
               children: [
                 if (widget.watermark != null)
@@ -2971,7 +2972,7 @@ class _GlassEntryState extends State<_GlassEntry>
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
-                                color: ext.textPrimary,
+                                color: tokens.colors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -2979,7 +2980,7 @@ class _GlassEntryState extends State<_GlassEntry>
                               widget.subtitle,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: ext.textSecondary,
+                                color: tokens.colors.textSecondary,
                               ),
                             ),
                           ],
@@ -2988,7 +2989,7 @@ class _GlassEntryState extends State<_GlassEntry>
                       // 箭头
                       Icon(
                         Icons.chevron_right,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                         size: 24,
                       ),
                     ],
@@ -3049,7 +3050,7 @@ class _GlassTileState extends State<_GlassTile>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final accent = widget.colors.first;
 
     return ScaleTransition(
@@ -3057,7 +3058,7 @@ class _GlassTileState extends State<_GlassTile>
       child: GlassCard(
         intensity: GlassIntensity.light,
         padding: EdgeInsets.zero,
-        borderRadius: NoraRadii.medium,
+        borderRadius: BorderRadius.circular(12),
         tint: _entryTint(context, accent, 0.1),
         shadows: [
           BoxShadow(
@@ -3075,7 +3076,7 @@ class _GlassTileState extends State<_GlassTile>
               widget.onTap();
             },
             onTapCancel: () => _controller.reverse(),
-            borderRadius: NoraRadii.medium,
+            borderRadius: BorderRadius.circular(12),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 14, 10, 14),
               child: Row(
@@ -3114,7 +3115,7 @@ class _GlassTileState extends State<_GlassTile>
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -3124,7 +3125,7 @@ class _GlassTileState extends State<_GlassTile>
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
-                            color: ext.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -3133,7 +3134,7 @@ class _GlassTileState extends State<_GlassTile>
                   Icon(
                     Icons.chevron_right,
                     size: 18,
-                    color: ext.textSecondary.withValues(alpha: 0.7),
+                    color: tokens.colors.textSecondary.withValues(alpha: 0.7),
                   ),
                 ],
               ),
@@ -3153,12 +3154,12 @@ class _PlaylistGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.large,
-        border: Border.all(color: ext.border),
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tokens.colors.hairline),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -3177,7 +3178,7 @@ class _PlaylistGroup extends StatelessWidget {
                   height: 1,
                   indent: 14,
                   endIndent: 14,
-                  color: ext.border,
+                  color: tokens.colors.hairline,
                 ),
               children[index],
             ],
@@ -3215,7 +3216,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final playlist = widget.playlist;
     final row = GestureDetector(
       key: ValueKey('playlist-${playlist.id}'),
@@ -3262,7 +3263,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -3272,7 +3273,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
                           '${playlist.tracks.length} 首',
                           style: TextStyle(
                             fontSize: 12,
-                            color: ext.textSecondary,
+                            color: tokens.colors.textSecondary,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -3290,7 +3291,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
                   icon: Icon(
                     Icons.more_vert,
                     size: 20,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                 )
               else if (widget.onDelete != null)
@@ -3300,7 +3301,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
                   icon: Icon(
                     Icons.delete_outline,
                     size: 18,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                 )
               else
@@ -3309,7 +3310,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
                   child: Icon(
                     Icons.chevron_right,
                     size: 20,
-                    color: ext.textSecondary,
+                    color: tokens.colors.textSecondary,
                   ),
                 ),
             ],
@@ -3324,9 +3325,9 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Container(
         decoration: BoxDecoration(
-          color: ext.surface,
-          borderRadius: NoraRadii.medium,
-          border: Border.all(color: ext.border),
+          color: tokens.colors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tokens.colors.hairline),
         ),
         child: row,
       ),
@@ -3343,13 +3344,13 @@ class _OriginChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (label.isEmpty) return const SizedBox.shrink();
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Flexible(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
-          color: ext.surfaceVariant,
-          borderRadius: NoraRadii.full,
+          color: tokens.colors.surfaceVariant,
+          borderRadius: BorderRadius.circular(9999),
         ),
         child: Text(
           label,
@@ -3358,7 +3359,7 @@ class _OriginChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w500,
-            color: ext.textSecondary,
+            color: tokens.colors.textSecondary,
           ),
         ),
       ),
@@ -3373,13 +3374,13 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return _Surface(
       child: Row(
         children: [
           ShaderMask(
             shaderCallback: (rect) =>
-                LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                LinearGradient(colors: [tokens.colors.accent, tokens.colors.accentSubtle])
                     .createShader(rect),
             child: Text(
               value,
@@ -3391,7 +3392,7 @@ class _SummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Text(label, style: TextStyle(fontSize: 11, color: ext.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary)),
         ],
       ),
     );
@@ -3425,7 +3426,7 @@ class _ScanPanel extends StatelessWidget {
           '自动读取应用下载目录，不需要选择目录。播放缓存不会出现在本地音乐中。',
           style: TextStyle(
             fontSize: 12,
-            color: NoraThemeExtension.of(context).textSecondary,
+            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
           ),
         ),
         const SizedBox(height: 12),
@@ -3458,13 +3459,13 @@ class _DownloadToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: Column(
         children: [
@@ -3474,13 +3475,13 @@ class _DownloadToolbar extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: ext.accent.withValues(alpha: 0.1),
-                  borderRadius: NoraRadii.small,
+                  color: tokens.colors.accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   Icons.settings_outlined,
                   size: 18,
-                  color: ext.accent,
+                  color: tokens.colors.accent,
                 ),
               ),
               const SizedBox(width: 12),
@@ -3489,7 +3490,7 @@ class _DownloadToolbar extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
               const Spacer(),
@@ -3497,7 +3498,7 @@ class _DownloadToolbar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Divider(height: 1, color: ext.border),
+          Divider(height: 1, color: tokens.colors.hairline),
           const SizedBox(height: 12),
 
           // 第二行：音质和清空
@@ -3510,23 +3511,23 @@ class _DownloadToolbar extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: ext.success.withValues(alpha: 0.08),
-                    borderRadius: NoraRadii.small,
+                    color: tokens.colors.success.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: ext.success.withValues(alpha: 0.2),
+                      color: tokens.colors.success.withValues(alpha: 0.2),
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.high_quality, size: 16, color: ext.success),
+                      Icon(Icons.high_quality, size: 16, color: tokens.colors.success),
                       const SizedBox(width: 6),
                       Text(
                         '音质：自动',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: ext.success,
+                          color: tokens.colors.success,
                         ),
                       ),
                     ],
@@ -3554,12 +3555,12 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
-        color: ext.surfaceVariant,
-        borderRadius: NoraRadii.small,
+        color: tokens.colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
@@ -3589,16 +3590,16 @@ class _StepperButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    borderRadius: NoraRadii.small,
+    borderRadius: BorderRadius.circular(8),
     child: Padding(
       padding: const EdgeInsets.all(4),
       child: Icon(
         icon,
         size: 16,
         color: onTap == null
-            ? NoraThemeExtension.of(context).textSecondary
+            ? Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary
                   .withValues(alpha: 0.4)
-            : NoraThemeExtension.of(context).textPrimary,
+            : Theme.of(context).extension<NoraThemeTokens>()!.colors.textPrimary,
       ),
     ),
   );
@@ -3668,12 +3669,12 @@ class _SourceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final brand = _brands[source]!;
     return Stack(
       children: [
         Material(
-          color: selected ? ext.surfaceVariant : ext.surface,
+          color: selected ? tokens.colors.surfaceVariant : tokens.colors.surface,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             onTap: onTap,
@@ -3683,7 +3684,7 @@ class _SourceChip extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: selected ? ext.accent : ext.border,
+                  color: selected ? tokens.colors.accent : tokens.colors.hairline,
                   width: selected ? 1.5 : 1,
                 ),
               ),
@@ -3732,7 +3733,7 @@ class _SourceChip extends StatelessWidget {
               width: 16,
               height: 16,
               decoration: BoxDecoration(
-                color: ext.accent,
+                color: tokens.colors.accent,
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.check, size: 11, color: Colors.white),
@@ -3764,7 +3765,7 @@ class _FormatPanel extends StatelessWidget {
       _ => const ['歌单 ID：123456789', '分享链接：对应平台的公开歌单分享链接'],
     };
     return _Surface(
-      color: NoraThemeExtension.of(context).surfaceVariant,
+      color: Theme.of(context).extension<NoraThemeTokens>()!.colors.surfaceVariant,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3805,7 +3806,7 @@ class _Metric extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 10.5,
-              color: NoraThemeExtension.of(context).textSecondary,
+              color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
             ),
           ),
         ],
@@ -3832,7 +3833,7 @@ class _InlineEmpty extends StatelessWidget {
         Icon(
           icon,
           size: 42,
-          color: NoraThemeExtension.of(context).textSecondary
+          color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary
               .withValues(alpha: 0.45),
         ),
         const SizedBox(height: 12),
@@ -3846,7 +3847,7 @@ class _InlineEmpty extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
-            color: NoraThemeExtension.of(context).textSecondary,
+            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
           ),
         ),
       ],
@@ -3865,7 +3866,7 @@ class _Unavailable extends StatelessWidget {
         Icon(
           Icons.info_outline,
           size: 30,
-          color: NoraThemeExtension.of(context).textSecondary,
+          color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
         ),
         const SizedBox(height: 8),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -3875,7 +3876,7 @@ class _Unavailable extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
-            color: NoraThemeExtension.of(context).textSecondary,
+            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
           ),
         ),
       ],
@@ -3891,10 +3892,10 @@ class _Notice extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 14),
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
-      color: NoraThemeExtension.of(context).warning.withValues(alpha: 0.08),
-      borderRadius: NoraRadii.small,
+      color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(8),
       border: Border.all(
-        color: NoraThemeExtension.of(context).warning.withValues(alpha: 0.25),
+        color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning.withValues(alpha: 0.25),
       ),
     ),
     child: Row(
@@ -3902,7 +3903,7 @@ class _Notice extends StatelessWidget {
         Icon(
           Icons.info_outline,
           size: 15,
-          color: NoraThemeExtension.of(context).warning,
+          color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning,
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -3910,7 +3911,7 @@ class _Notice extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: 12,
-              color: NoraThemeExtension.of(context).textSecondary,
+              color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
             ),
           ),
         ),
@@ -3930,13 +3931,13 @@ class _Surface extends StatelessWidget {
   final Color? color;
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
+        color: color ?? tokens.colors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: child,
     );
@@ -3954,22 +3955,22 @@ class _IconBox extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: NoraRadii.small,
+        borderRadius: BorderRadius.circular(8),
         child: Container(
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: ext.surface,
-            borderRadius: NoraRadii.small,
-            border: Border.all(color: ext.border),
+            color: tokens.colors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: tokens.colors.hairline),
           ),
           alignment: Alignment.center,
-          child: Icon(icon, size: 18, color: ext.textPrimary),
+          child: Icon(icon, size: 18, color: tokens.colors.textPrimary),
         ),
       ),
     );
@@ -4040,18 +4041,18 @@ class _DownloadTaskCard extends StatelessWidget {
   final String? actionLabel;
 
   Color _getStatusColor(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     switch (status) {
       case DownloadTaskStatus.queued:
       case DownloadTaskStatus.resolving:
       case DownloadTaskStatus.downloading:
-        return ext.accent;
+        return tokens.colors.accent;
       case DownloadTaskStatus.failed:
-        return ext.error;
+        return tokens.colors.danger;
       case DownloadTaskStatus.cancelled:
-        return ext.textSecondary;
+        return tokens.colors.textSecondary;
       case DownloadTaskStatus.completed:
-        return ext.success;
+        return tokens.colors.success;
     }
   }
 
@@ -4072,21 +4073,21 @@ class _DownloadTaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final statusColor = _getStatusColor(context);
     final statusIcon = _getStatusIcon();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: NoraRadii.medium,
+          borderRadius: BorderRadius.circular(12),
           onTap: onAction,
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -4105,7 +4106,7 @@ class _DownloadTaskCard extends StatelessWidget {
                         statusColor.withValues(alpha: 0.1),
                       ],
                     ),
-                    borderRadius: NoraRadii.small,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(statusIcon, size: 22, color: statusColor),
                 ),
@@ -4123,7 +4124,7 @@ class _DownloadTaskCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: ext.textPrimary,
+                          color: tokens.colors.textPrimary,
                           height: 1.3,
                         ),
                       ),
@@ -4134,7 +4135,7 @@ class _DownloadTaskCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
-                          color: ext.textSecondary,
+                          color: tokens.colors.textSecondary,
                           height: 1.3,
                         ),
                       ),
@@ -4148,10 +4149,10 @@ class _DownloadTaskCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: ext.surfaceVariant,
-                      borderRadius: NoraRadii.small,
+                      color: tokens.colors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(actionIcon, size: 18, color: ext.textPrimary),
+                    child: Icon(actionIcon, size: 18, color: tokens.colors.textPrimary),
                   ),
                 ],
               ],

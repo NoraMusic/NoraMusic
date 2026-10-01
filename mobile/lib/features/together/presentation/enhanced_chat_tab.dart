@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 
 /// 房间聊天标签页
@@ -80,7 +80,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final room = ref.watch(roomHubProvider).room(widget.roomId);
     final messages = room?.messages ?? const <RoomMessage>[];
 
@@ -105,16 +105,16 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
                       _ChatBubble(message: messages[index]),
                 ),
         ),
-        _buildComposer(ext),
-        if (_emojiOpen) _buildEmojiPanel(ext),
+        _buildComposer(tokens),
+        if (_emojiOpen) _buildEmojiPanel(tokens),
       ],
     );
   }
 
-  Widget _buildComposer(NoraThemeExtension ext) {
+  Widget _buildComposer(NoraThemeTokens tokens) {
     final hasText = _input.text.trim().isNotEmpty;
     final canSend = hasText && widget.enabled && !_sending;
-    final barColor = Color.alphaBlend(ext.surface, ext.backgroundGradient.last);
+    final barColor = Color.alphaBlend(tokens.colors.surface, tokens.colors.surface);
 
     return Opacity(
       opacity: widget.enabled ? 1 : 0.6,
@@ -122,7 +122,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         decoration: BoxDecoration(
           color: barColor,
-          border: Border(top: BorderSide(color: ext.border)),
+          border: Border(top: BorderSide(color: tokens.colors.hairline)),
         ),
         child: SafeArea(
           top: false,
@@ -147,7 +147,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
                       ? Icons.keyboard_rounded
                       : Icons.emoji_emotions_outlined,
                   size: 19,
-                  color: ext.textSecondary,
+                  color: tokens.colors.textSecondary,
                 ),
               ),
               const SizedBox(width: 8),
@@ -158,9 +158,9 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
                   constraints: const BoxConstraints(minHeight: 40),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: ext.surfaceVariant.withValues(alpha: 0.6),
+                    color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: ext.border),
+                    border: Border.all(color: tokens.colors.hairline),
                   ),
                   alignment: Alignment.centerLeft,
                   child: TextField(
@@ -171,17 +171,17 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
                     maxLines: 4,
                     maxLength: 500,
                     textInputAction: TextInputAction.send,
-                    cursorColor: ext.accent,
+                    cursorColor: tokens.colors.accent,
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.4,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                     decoration: InputDecoration(
                       hintText: '说点什么…',
                       hintStyle: TextStyle(
                         fontSize: 13.5,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                       filled: false,
                       border: InputBorder.none,
@@ -207,9 +207,9 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
               _CircleButton(
                 tooltip: '发送',
                 gradient: canSend
-                    ? LinearGradient(colors: ext.sourceActionGradient)
+                    ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
                     : null,
-                color: canSend ? null : ext.surfaceVariant,
+                color: canSend ? null : tokens.colors.surfaceVariant,
                 onTap: canSend ? _send : null,
                 child: _sending
                     ? const SizedBox.square(
@@ -222,7 +222,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
                     : Icon(
                         Icons.send_rounded,
                         size: 17,
-                        color: canSend ? Colors.white : ext.textSecondary,
+                        color: canSend ? Colors.white : tokens.colors.textSecondary,
                       ),
               ),
             ],
@@ -232,12 +232,12 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     );
   }
 
-  Widget _buildEmojiPanel(NoraThemeExtension ext) {
+  Widget _buildEmojiPanel(NoraThemeTokens tokens) {
     return Container(
       height: 264,
       decoration: BoxDecoration(
-        color: Color.alphaBlend(ext.surface, ext.backgroundGradient.last),
-        border: Border(top: BorderSide(color: ext.border)),
+        color: Color.alphaBlend(tokens.colors.surface, tokens.colors.surface),
+        border: Border(top: BorderSide(color: tokens.colors.hairline)),
       ),
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -286,7 +286,7 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Material(
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
@@ -299,9 +299,9 @@ class _CircleButton extends StatelessWidget {
           height: 38,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: gradient == null ? (color ?? ext.surface) : null,
+            color: gradient == null ? (color ?? tokens.colors.surface) : null,
             gradient: gradient,
-            border: gradient == null ? Border.all(color: ext.border) : null,
+            border: gradient == null ? Border.all(color: tokens.colors.hairline) : null,
           ),
           child: Tooltip(message: tooltip, child: Center(child: child)),
         ),
@@ -318,7 +318,7 @@ class _ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     if (message.system) {
       return Center(
@@ -326,12 +326,12 @@ class _ChatBubble extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 6),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant.withValues(alpha: 0.7),
+            color: tokens.colors.surfaceVariant.withValues(alpha: 0.7),
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
             message.text,
-            style: TextStyle(fontSize: 11, color: ext.textSecondary),
+            style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
           ),
         ),
       );
@@ -342,12 +342,12 @@ class _ChatBubble extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
       decoration: BoxDecoration(
         gradient: isMe
-            ? LinearGradient(colors: ext.sourceActionGradient)
+            ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
             : null,
         color: isMe
             ? null
-            : Color.alphaBlend(ext.surface, ext.backgroundGradient.last),
-        border: isMe ? null : Border.all(color: ext.border),
+            : Color.alphaBlend(tokens.colors.surface, tokens.colors.surface),
+        border: isMe ? null : Border.all(color: tokens.colors.hairline),
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(isMe ? 16 : 4),
           topRight: Radius.circular(isMe ? 4 : 16),
@@ -360,7 +360,7 @@ class _ChatBubble extends StatelessWidget {
         style: TextStyle(
           fontSize: 13.5,
           height: 1.5,
-          color: isMe ? Colors.white : ext.textPrimary,
+          color: isMe ? Colors.white : tokens.colors.textPrimary,
         ),
       ),
     );
@@ -391,7 +391,7 @@ class _ChatBubble extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -437,7 +437,7 @@ class _ChatEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -447,9 +447,9 @@ class _ChatEmptyState extends StatelessWidget {
             height: 64,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: ext.accent.withValues(alpha: 0.1),
+              color: tokens.colors.accent.withValues(alpha: 0.1),
             ),
-            child: Icon(Icons.forum_outlined, size: 28, color: ext.accent),
+            child: Icon(Icons.forum_outlined, size: 28, color: tokens.colors.accent),
           ),
           const SizedBox(height: 14),
           Text(
@@ -457,13 +457,13 @@ class _ChatEmptyState extends StatelessWidget {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: ext.textPrimary.withValues(alpha: 0.75),
+              color: tokens.colors.textPrimary.withValues(alpha: 0.75),
             ),
           ),
           const SizedBox(height: 6),
           Text(
             '说点什么，和房间里的人打个招呼',
-            style: TextStyle(fontSize: 12, color: ext.textSecondary),
+            style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
           ),
         ],
       ),

@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/features/together/application/room_hub_providers.dart';
@@ -73,7 +73,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
   Widget build(BuildContext context) {
     final hub = ref.watch(roomHubProvider);
     final loggedIn = ref.watch(roomCloudStateProvider).value?.loggedIn ?? false;
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return RoomAppearance(
       child: Scaffold(
@@ -91,7 +91,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                       begin: const Offset(0, 0.2),
                       end: Offset.zero,
                     ).animate(_headerAnimation),
-                    child: _buildHeader(ext),
+                    child: _buildHeader(tokens),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -99,7 +99,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                 // Hero Panel
                 AnimatedListItem(
                   index: 0,
-                  child: _buildHeroPanel(context, ext),
+                  child: _buildHeroPanel(context, tokens),
                 ),
 
                 // Login Notice
@@ -107,7 +107,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                   const SizedBox(height: 16),
                   AnimatedListItem(
                     index: 1,
-                    child: _buildLoginNotice(context, ext),
+                    child: _buildLoginNotice(context, tokens),
                   ),
                 ],
 
@@ -116,7 +116,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                 // Recent Rooms
                 AnimatedListItem(
                   index: 2,
-                  child: _buildRecentRooms(context, ext, hub),
+                  child: _buildRecentRooms(context, tokens, hub),
                 ),
               ],
             ),
@@ -126,7 +126,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
-  Widget _buildHeader(NoraThemeExtension ext) {
+  Widget _buildHeader(NoraThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -138,7 +138,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w900,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
             ),
@@ -146,7 +146,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
+                  colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -164,13 +164,13 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
         const SizedBox(height: 4),
         Text(
           '和朋友实时同步听歌',
-          style: TextStyle(fontSize: 14, color: ext.textSecondary),
+          style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
         ),
       ],
     );
   }
 
-  Widget _buildHeroPanel(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildHeroPanel(BuildContext context, NoraThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Column(
@@ -181,7 +181,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               Icon(
                 Icons.headphones_rounded,
                 size: 24,
-                color: ext.accentSecondary,
+                color: tokens.colors.accentSubtle,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -190,7 +190,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                   style: TextStyle(
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
               ),
@@ -216,10 +216,10 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                   icon: const Icon(Icons.login, size: 18),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(48, 48),
-                    foregroundColor: ext.textPrimary,
-                    side: BorderSide(color: ext.accent.withValues(alpha: .5)),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: NoraRadii.medium,
+                    foregroundColor: tokens.colors.textPrimary,
+                    side: BorderSide(color: tokens.colors.accent.withValues(alpha: .5)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   label: const Text('加入房间'),
@@ -236,19 +236,19 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
-  Widget _buildLoginNotice(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildLoginNotice(BuildContext context, NoraThemeTokens tokens) {
     return GlassCard(
       intensity: GlassIntensity.light,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Icon(Icons.info_outline, size: 20, color: ext.accent),
+            Icon(Icons.info_outline, size: 20, color: tokens.colors.accent),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 '登录后可创建和加入房间',
-                style: TextStyle(fontSize: 13, color: ext.textSecondary),
+                style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
               ),
             ),
             TextButton(
@@ -263,7 +263,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                   fontWeight: FontWeight.w700,
                   foreground: Paint()
                     ..shader = LinearGradient(
-                      colors: [ext.accent, ext.accentSecondary],
+                      colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                     ).createShader(const Rect.fromLTWH(0, 0, 100, 20)),
                 ),
               ),
@@ -276,7 +276,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
 
   Widget _buildRecentRooms(
     BuildContext context,
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
     RoomHubState hub,
   ) {
     return Column(
@@ -286,7 +286,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
           children: [
             ShaderMask(
               shaderCallback: (bounds) =>
-                  LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                  LinearGradient(colors: [tokens.colors.accent, tokens.colors.accentSubtle])
                       .createShader(bounds),
               child: Icon(Icons.history, size: 20, color: Colors.white),
             ),
@@ -296,7 +296,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
             const Spacer(),
@@ -307,7 +307,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               },
               child: Text(
                 '历史 ›',
-                style: TextStyle(fontSize: 13, color: ext.textSecondary),
+                style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
               ),
             ),
           ],
@@ -324,19 +324,19 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                     Icon(
                       Icons.inbox_outlined,
                       size: 48,
-                      color: ext.textSecondary.withValues(alpha: 0.4),
+                      color: tokens.colors.textSecondary.withValues(alpha: 0.4),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       '暂无最近房间',
-                      style: TextStyle(fontSize: 14, color: ext.textSecondary),
+                      style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '创建或加入房间后会显示在这里',
                       style: TextStyle(
                         fontSize: 12,
-                        color: ext.textSecondary.withValues(alpha: 0.6),
+                        color: tokens.colors.textSecondary.withValues(alpha: 0.6),
                       ),
                     ),
                   ],
@@ -407,7 +407,7 @@ class _ActionButtonState extends State<_ActionButton>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
@@ -421,21 +421,21 @@ class _ActionButtonState extends State<_ActionButton>
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             gradient: widget.primary
-                ? LinearGradient(colors: [ext.accent, ext.accentSecondary])
+                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accentSubtle])
                 : null,
             color: widget.primary
                 ? null
                 : isDark
-                ? ext.surfaceVariant.withValues(alpha: 0.8)
-                : ext.surfaceVariant.withValues(alpha: 0.5),
+                ? tokens.colors.surfaceVariant.withValues(alpha: 0.8)
+                : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
             border: !widget.primary && isDark
-                ? Border.all(color: ext.border.withValues(alpha: 0.3), width: 1)
+                ? Border.all(color: tokens.colors.hairline.withValues(alpha: 0.3), width: 1)
                 : null,
             boxShadow: widget.primary
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -448,7 +448,7 @@ class _ActionButtonState extends State<_ActionButton>
               Icon(
                 widget.icon,
                 size: 18,
-                color: widget.primary ? Colors.white : ext.textPrimary,
+                color: widget.primary ? Colors.white : tokens.colors.textPrimary,
               ),
               const SizedBox(width: 6),
               Text(
@@ -456,7 +456,7 @@ class _ActionButtonState extends State<_ActionButton>
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: widget.primary ? Colors.white : ext.textPrimary,
+                  color: widget.primary ? Colors.white : tokens.colors.textPrimary,
                 ),
               ),
             ],
@@ -481,7 +481,7 @@ class _RoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTap: () {
@@ -492,7 +492,7 @@ class _RoomCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: ext.surfaceVariant,
+          color: tokens.colors.surfaceVariant,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -502,7 +502,7 @@ class _RoomCard extends StatelessWidget {
               height: 44,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [ext.accent, ext.accentSecondary],
+                  colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                 ),
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -520,7 +520,7 @@ class _RoomCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -528,12 +528,12 @@ class _RoomCard extends StatelessWidget {
                     roomId,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios, size: 16, color: ext.textSecondary),
+            Icon(Icons.arrow_forward_ios, size: 16, color: tokens.colors.textSecondary),
           ],
         ),
       ),

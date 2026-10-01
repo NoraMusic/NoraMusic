@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart';
 import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 import 'package:noramusic/features/together/presentation/room_entry_components.dart';
@@ -52,7 +52,7 @@ class _EnhancedRoomPageExampleState
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return DefaultTabController(
       length: 3,
@@ -221,7 +221,7 @@ class _EnhancedRoomPageExampleState
   }
 
   void _showTrackMenu(QueueTrack track) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     showModalBottomSheet(
       context: context,
       builder: (context) => SafeArea(
@@ -229,7 +229,7 @@ class _EnhancedRoomPageExampleState
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: Icon(Icons.arrow_upward, color: ext.textPrimary),
+              leading: Icon(Icons.arrow_upward, color: tokens.colors.textPrimary),
               title: const Text('上移'),
               onTap: () {
                 Navigator.pop(context);
@@ -237,8 +237,8 @@ class _EnhancedRoomPageExampleState
               },
             ),
             ListTile(
-              leading: Icon(Icons.delete_outline, color: ext.error),
-              title: Text('移除歌曲', style: TextStyle(color: ext.error)),
+              leading: Icon(Icons.delete_outline, color: tokens.colors.danger),
+              title: Text('移除歌曲', style: TextStyle(color: tokens.colors.danger)),
               onTap: () {
                 Navigator.pop(context);
                 // 移除逻辑

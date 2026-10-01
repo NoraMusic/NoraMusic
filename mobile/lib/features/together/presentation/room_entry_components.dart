@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 
 /// 房间入口页背景装饰
@@ -10,7 +10,7 @@ class RoomEntryDecoration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Stack(
       children: [
@@ -23,9 +23,10 @@ class RoomEntryDecoration extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: ext.sourceActionGradient
-                    .map((c) => c.withValues(alpha: 0.12))
-                    .toList(),
+                colors: [
+                  tokens.colors.accent.withValues(alpha: 0.12),
+                  tokens.colors.accent.withValues(alpha: 0.12),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -58,11 +59,11 @@ class PermissionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return InkWell(
       onTap: onChanged != null ? () => onChanged!(!value) : null,
-      borderRadius: NoraRadii.small,
+      borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -72,13 +73,13 @@ class PermissionRow extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: ext.accent.withValues(alpha: 0.1),
-                borderRadius: NoraRadii.small,
+                color: tokens.colors.accent.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
                 icon,
                 size: 20,
-                color: ext.accent,
+                color: tokens.colors.accent,
               ),
             ),
 
@@ -94,7 +95,7 @@ class PermissionRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -102,7 +103,7 @@ class PermissionRow extends StatelessWidget {
                     description,
                     style: TextStyle(
                       fontSize: 12,
-                      color: ext.textSecondary,
+                      color: tokens.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -113,7 +114,7 @@ class PermissionRow extends StatelessWidget {
             Switch(
               value: value,
               onChanged: onChanged,
-              activeColor: ext.accent,
+              activeColor: tokens.colors.accent,
             ),
           ],
         ),
@@ -133,21 +134,21 @@ class PermissionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ext.surfaceVariant.withValues(alpha: 0.5),
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
+        color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
             children[i],
             if (i < children.length - 1)
-              Divider(height: 24, color: ext.border),
+              Divider(height: 24, color: tokens.colors.hairline),
           ],
         ],
       ),
@@ -168,7 +169,7 @@ class InvitationCodeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       margin: const EdgeInsets.all(16),
@@ -176,15 +177,15 @@ class InvitationCodeCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            ext.accent.withValues(alpha: 0.15),
-            ext.accentSecondary.withValues(alpha: 0.15),
+            tokens.colors.accent.withValues(alpha: 0.15),
+            tokens.colors.accentSubtle.withValues(alpha: 0.15),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: NoraRadii.large,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: ext.accent.withValues(alpha: 0.3),
+          color: tokens.colors.accent.withValues(alpha: 0.3),
           width: 1.5,
         ),
       ),
@@ -197,7 +198,7 @@ class InvitationCodeCard extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: ext.sourceActionGradient,
+                colors: [tokens.colors.accent, tokens.colors.accent],
               ),
             ),
             child: const Icon(
@@ -217,7 +218,7 @@ class InvitationCodeCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
               fontFamily: 'monospace',
               letterSpacing: 2,
-              color: ext.textPrimary,
+              color: tokens.colors.textPrimary,
             ),
           ),
 
@@ -227,7 +228,7 @@ class InvitationCodeCard extends StatelessWidget {
               '有效期至 ${_formatExpiry(expiry!)}',
               style: TextStyle(
                 fontSize: 12,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
           ],
@@ -252,7 +253,7 @@ class SettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
@@ -261,7 +262,7 @@ class SettingsSectionHeader extends StatelessWidget {
         style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: ext.textSecondary,
+          color: tokens.colors.textSecondary,
           letterSpacing: 0.5,
         ),
       ),
@@ -286,12 +287,12 @@ class SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: ext.border),
+          bottom: BorderSide(color: tokens.colors.hairline),
         ),
       ),
       child: ListTile(
@@ -321,26 +322,26 @@ class DangerActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ext.error.withValues(alpha: 0.1),
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.error.withValues(alpha: 0.3)),
+        color: tokens.colors.danger.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [
-          Icon(Icons.warning_amber, size: 32, color: ext.error),
+          Icon(Icons.warning_amber, size: 32, color: tokens.colors.danger),
           const SizedBox(height: 12),
           Text(
             title,
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: ext.error,
+              color: tokens.colors.danger,
             ),
           ),
           const SizedBox(height: 8),
@@ -348,7 +349,7 @@ class DangerActionCard extends StatelessWidget {
             description,
             style: TextStyle(
               fontSize: 12,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
             ),
             textAlign: TextAlign.center,
           ),
@@ -387,14 +388,14 @@ class QueueTrackCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       decoration: isPlaying
           ? BoxDecoration(
-              color: ext.surfaceVariant.withValues(alpha: 0.6),
-              borderRadius: NoraRadii.medium,
+              color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
             )
           : null,
       child: ListTile(
@@ -402,7 +403,7 @@ class QueueTrackCard extends StatelessWidget {
           alignment: Alignment.center,
           children: [
             ClipRRect(
-              borderRadius: NoraRadii.small,
+              borderRadius: BorderRadius.circular(8),
               child: Image.network(
                 track.coverUrl ?? '',
                 width: 44,
@@ -411,8 +412,8 @@ class QueueTrackCard extends StatelessWidget {
                 errorBuilder: (_, _, _) => Container(
                   width: 44,
                   height: 44,
-                  color: ext.surfaceVariant,
-                  child: Icon(Icons.music_note, color: ext.textSecondary),
+                  color: tokens.colors.surfaceVariant,
+                  child: Icon(Icons.music_note, color: tokens.colors.textSecondary),
                 ),
               ),
             ),
@@ -421,7 +422,7 @@ class QueueTrackCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  borderRadius: NoraRadii.small,
+                  borderRadius: BorderRadius.circular(8),
                   color: Colors.black.withValues(alpha: 0.5),
                 ),
                 child: const Icon(
@@ -437,14 +438,14 @@ class QueueTrackCard extends StatelessWidget {
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w600,
-            color: isPlaying ? ext.accent : ext.textPrimary,
+            color: isPlaying ? tokens.colors.accent : tokens.colors.textPrimary,
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
           '${track.artist} · ${track.requestedBy} 点歌',
-          style: TextStyle(fontSize: 12, color: ext.textSecondary),
+          style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -455,7 +456,7 @@ class QueueTrackCard extends StatelessWidget {
                   vertical: 3,
                 ),
                 decoration: BoxDecoration(
-                  color: ext.success.withValues(alpha: 0.12),
+                  color: tokens.colors.success.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -463,13 +464,13 @@ class QueueTrackCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: ext.success,
+                    color: tokens.colors.success,
                   ),
                 ),
               )
             : canOperate
             ? IconButton(
-                icon: Icon(Icons.more_vert, color: ext.textSecondary),
+                icon: Icon(Icons.more_vert, color: tokens.colors.textSecondary),
                 tooltip: '歌曲操作',
                 onPressed: onMenu,
               )
@@ -514,21 +515,21 @@ class ApprovalRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: ext.surface,
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.border),
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: Row(
         children: [
           // 封面
           ClipRRect(
-            borderRadius: NoraRadii.small,
+            borderRadius: BorderRadius.circular(8),
             child: Image.network(
               track.coverUrl ?? '',
               width: 44,
@@ -537,8 +538,8 @@ class ApprovalRequestCard extends StatelessWidget {
               errorBuilder: (_, _, _) => Container(
                 width: 44,
                 height: 44,
-                color: ext.surfaceVariant,
-                child: Icon(Icons.music_note, color: ext.textSecondary),
+                color: tokens.colors.surfaceVariant,
+                child: Icon(Icons.music_note, color: tokens.colors.textSecondary),
               ),
             ),
           ),
@@ -555,7 +556,7 @@ class ApprovalRequestCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -563,7 +564,7 @@ class ApprovalRequestCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '${track.artist} · $requestedBy 点歌',
-                  style: TextStyle(fontSize: 12, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -576,14 +577,14 @@ class ApprovalRequestCard extends StatelessWidget {
             const SizedBox(width: 8),
             _ApprovalButton(
               icon: Icons.check,
-              color: ext.success,
+              color: tokens.colors.success,
               tooltip: '同意',
               onPressed: onApprove,
             ),
             const SizedBox(width: 8),
             _ApprovalButton(
               icon: Icons.close,
-              color: ext.error,
+              color: tokens.colors.danger,
               tooltip: '拒绝',
               onPressed: onReject,
             ),

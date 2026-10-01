@@ -11,7 +11,7 @@ import 'package:noramusic/routing/route_pages.dart';
 import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 /// 设置/账号域共享组件套件,还原 prototype/android-prototype 深色风格。
-/// 全部颜色取自 [NoraThemeExtension],明暗主题通用。
+/// 全部颜色取自 [NoraThemeTokens],明暗主题通用。
 ///
 /// 包含:子页脚手架 [SubPageScaffold]/[SubPageTop]、面板卡片 [PanelCard]、
 /// 提示条 [NoticeBar]、开关行 [ToggleRow]、入口行 [EntryRow]、
