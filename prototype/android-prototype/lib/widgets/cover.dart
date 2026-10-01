@@ -170,6 +170,67 @@ class _SpectrumBarsState extends State<SpectrumBars>
   }
 }
 
+/// 排行/列表序号，与发现页歌单中的序号保持一致。
+class SongRank extends StatelessWidget {
+  const SongRank({super.key, required this.rank});
+
+  final int rank;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 22,
+      child: Text(
+        '$rank',
+        textAlign: TextAlign.center,
+        style: numTs(
+          14,
+          w: FontWeight.w700,
+          color: switch (rank) {
+            1 => AppColors.rank1,
+            2 => AppColors.rank2,
+            3 => AppColors.rank3,
+            _ => C.text2,
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// 已下载状态标识。颜色与表面均来自当前主题，避免固定成参考图的样式。
+class DownloadedMark extends StatelessWidget {
+  const DownloadedMark({super.key, this.size = 22});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '已下载',
+      child: Tooltip(
+        message: '已下载',
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: C.accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: C.accent.withValues(alpha: 0.45)),
+          ),
+          alignment: Alignment.center,
+          child: AppSvg(
+            '<path d="M5 12.5l4 4L19 7"/>',
+            size: size * 0.58,
+            color: C.accent,
+            strokeWidth: 2.4,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // 通用歌曲行
 class SongRow extends StatelessWidget {
   final Song song;
@@ -196,21 +257,6 @@ class SongRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dlCheck = Container(
-      width: 20,
-      height: 20,
-      decoration: BoxDecoration(
-        color: C.ok.withValues(alpha: 0.16),
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: const AppSvg(
-        '<path d="M5 13l4 4L19 7"/>',
-        size: 11,
-        color: Color(0xFF34D399),
-        strokeWidth: 3,
-      ),
-    );
     final downloaded = showDlCheck && appState.isDownloaded(song.id);
     return Pressable(
       onTap:
@@ -224,23 +270,7 @@ class SongRow extends StatelessWidget {
         child: Row(
           children: [
             if (rank != null) ...[
-              SizedBox(
-                width: 22,
-                child: Text(
-                  '$rank',
-                  textAlign: TextAlign.center,
-                  style: numTs(
-                    14,
-                    w: FontWeight.w700,
-                    color: switch (rank) {
-                      1 => AppColors.rank1,
-                      2 => AppColors.rank2,
-                      3 => AppColors.rank3,
-                      _ => C.text2,
-                    },
-                  ),
-                ),
-              ),
+              SongRank(rank: rank!),
               const SizedBox(width: 6),
             ],
             CoverArt(song: song, size: 44, fontSize: 17),
@@ -292,7 +322,7 @@ class SongRow extends StatelessWidget {
               trailing!
             else ...[
               if (downloaded) ...[
-                dlCheck,
+                const DownloadedMark(),
                 if (showActions) const SizedBox(width: 8),
               ] else if (!showActions)
                 Text(song.durationText, style: numTs(12, color: C.text2)),

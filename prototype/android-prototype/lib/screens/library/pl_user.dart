@@ -468,6 +468,7 @@ class _PlUserScreenState extends State<PlUserScreen> {
                     index: i,
                     child: SongRow(
                       song: songs[i],
+                      rank: i + 1,
                       showActions: true,
                       onTap: () {
                         appState.playQueue(

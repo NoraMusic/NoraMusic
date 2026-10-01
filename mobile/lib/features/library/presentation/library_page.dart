@@ -258,6 +258,13 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   List<LibraryPlaylist> get playlists => List.unmodifiable(_playlists);
   List<DownloadTask> get downloads => List.unmodifiable(_downloads);
 
+  bool isDownloaded(Track track) => _downloads.any(
+    (item) =>
+        item.status == DownloadTaskStatus.completed &&
+        item.path != null &&
+        item.track.key == track.key,
+  );
+
   void _restore() {
     final document = _persistence.load();
     _playlists
@@ -1034,6 +1041,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     final player = ref.watch(playerProvider);
+    ref.watch(libraryProvider);
+    final library = ref.read(libraryProvider.notifier);
     final tracks = player.favorites
         .map(
           (id) =>
@@ -1110,6 +1119,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   album: track.album?.title,
                   source: track.key.sourceCode.value,
                   cover: catalogTrackCover(ref, track),
+                  isDownloaded: library.isDownloaded(track),
                   selectMode: _selectMode,
                   selected: _selected.contains(track.key.toString()),
                   onLongPress: () => _enterSelect(track.key.toString()),
@@ -1951,6 +1961,7 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
               key: ValueKey('local-${file.track.key}'),
               file: file,
               track: file.withDownloadMetadata(completedDownloads[file.path]),
+              rank: index,
               isPlaying: playingKey == file.track.key,
               onTap: (track) =>
                   ref.read(playerProvider.notifier).playCatalogTrack(track),
@@ -2015,12 +2026,14 @@ class _LocalTrackRow extends ConsumerWidget {
     super.key,
     required this.track,
     required this.file,
+    required this.rank,
     required this.isPlaying,
     required this.onTap,
   });
 
   final Track track;
   final LocalAudioFile file;
+  final int rank;
   final bool isPlaying;
   final ValueChanged<Track>? onTap;
 
@@ -2035,6 +2048,8 @@ class _LocalTrackRow extends ConsumerWidget {
           ? '未知艺人'
           : track.artists.map((artist) => artist.name).join(' / '),
       source: '下载',
+      rank: rank,
+      isDownloaded: true,
       cover: tags?.artwork != null
           ? MemoryImage(tags!.artwork!)
           : catalogTrackCover(ref, track),
@@ -2118,6 +2133,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
   @override
   Widget build(BuildContext context) {
     final recent = ref.watch(playerProvider).recentTracks;
+    ref.watch(libraryProvider);
     final now = DateTime.now();
     final summary = ListeningSummary(ref.watch(listeningHistoryProvider), now);
     final tracks = _frequent ? summary.frequent : recent;
@@ -2182,23 +2198,30 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               title: '还没有播放历史',
               description: '还没有播放记录。',
             ),
-          for (final track in tracks)
+          for (var index = 0; index < tracks.length; index++)
             TrackRow(
-              key: ValueKey('recent-${track.key}'),
-              title: track.title,
-              artist: track.artists.map((artist) => artist.name).join(' / '),
-              source: track.key.sourceCode.value,
-              cover: catalogTrackCover(ref, track),
+              key: ValueKey('recent-${tracks[index].key}'),
+              title: tracks[index].title,
+              artist: tracks[index].artists
+                  .map((artist) => artist.name)
+                  .join(' / '),
+              source: tracks[index].key.sourceCode.value,
+              cover: catalogTrackCover(ref, tracks[index]),
+              rank: index + 1,
+              isDownloaded: ref
+                  .read(libraryProvider.notifier)
+                  .isDownloaded(tracks[index]),
               duration: _frequent
-                  ? '${summary.playCounts[track.key.toString()]} 次'
+                  ? '${summary.playCounts[tracks[index].key.toString()]} 次'
                   : null,
               selectMode: _selectMode,
-              selected: _selected.contains(track.key.toString()),
-              onLongPress: () => _enterSelect(track.key.toString()),
-              onSelectToggle: () => _toggleSelect(track.key.toString()),
-              onTap: () =>
-                  ref.read(playerProvider.notifier).playCatalogTrack(track),
-              onMore: () => showCatalogTrackActions(context, track),
+              selected: _selected.contains(tracks[index].key.toString()),
+              onLongPress: () => _enterSelect(tracks[index].key.toString()),
+              onSelectToggle: () => _toggleSelect(tracks[index].key.toString()),
+              onTap: () => ref
+                  .read(playerProvider.notifier)
+                  .playCatalogTrack(tracks[index]),
+              onMore: () => showCatalogTrackActions(context, tracks[index]),
             ),
         ],
       ),
@@ -2665,9 +2688,10 @@ class _LibraryPlaylistDetailPageState
                 description: '可以从播放器或收藏中加入歌曲。',
               )
             else
-              for (final track in tracks)
+              for (var index = 0; index < tracks.length; index++)
                 Consumer(
                   builder: (context, rowRef, _) {
+                    final track = tracks[index];
                     final cover = catalogTrackCover(rowRef, track);
                     return TrackRow(
                       key: ValueKey('playlist-${playlist.id}-${track.key}'),
@@ -2681,6 +2705,10 @@ class _LibraryPlaylistDetailPageState
                       source:
                           track.importSource?.value ??
                           track.key.sourceCode.value,
+                      rank: index + 1,
+                      isDownloaded: rowRef
+                          .read(libraryProvider.notifier)
+                          .isDownloaded(track),
                       cover: cover,
                       selectMode: _selectMode,
                       selected: _selected.contains(track.key.toString()),

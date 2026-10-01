@@ -102,6 +102,7 @@ class _RecentScreenState extends State<RecentScreen> {
                   final s = findSong(_rcRecent[i].$1)!;
                   return SongRow(
                     song: s,
+                    rank: i + 1,
                     sub: '${s.artist} · ${_rcRecent[i].$2}',
                     showTag: false,
                     onTap: () {
