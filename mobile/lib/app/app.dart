@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/routing/app_router.dart';
@@ -78,7 +79,7 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
         supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
         // 启动失败页也要用正式主题。这里不能 watch provider(容器还没建起来),
         // 所以直接取内置默认主题 —— 它是同步可用的,不依赖任何异步初始化。
-        theme: NoraTheme.light,
+        theme: buildThemeData(noraLightTokens),
         home: _StartupFailurePage(onRetry: _retry),
       );
     }

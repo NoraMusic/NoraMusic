@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
@@ -121,7 +121,7 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
               Text(
                 preview == null ? '预览不可用' : '预览：$preview（扩展名以实际音频为准）',
                 style: TextStyle(
-                  color: NoraThemeExtension.of(context).textSecondary,
+                  color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
                 ),
               ),
               Align(

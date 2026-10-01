@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/assistant/presentation/ai_state.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
@@ -89,7 +89,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final configured = ref.watch(aiConfigProvider).configured;
     final canSend = configured && !_generating;
     return Scaffold(
@@ -110,7 +110,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                     icon: Icon(
                       Icons.settings_outlined,
                       size: 20,
-                      color: ext.textPrimary,
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                 ),
@@ -120,7 +120,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
                   children: [
-                    _introCard(ext),
+                    _introCard(tokens),
                     if (!configured) ...[
                       const SizedBox(height: 10),
                       NoticeBar(
@@ -133,21 +133,21 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: ext.warning,
+                              color: tokens.colors.warning,
                             ),
                           ),
                         ),
                       ),
                     ],
                     const SizedBox(height: 14),
-                    for (final msg in _msgs) _bubble(ext, msg),
-                    if (_generating) _generatingRow(ext),
+                    for (final msg in _msgs) _bubble(tokens, msg),
+                    if (_generating) _generatingRow(tokens),
                     const SizedBox(height: 2),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        for (final q in _quickQuestions) _quickChip(ext, q),
+                        for (final q in _quickQuestions) _quickChip(tokens, q),
                       ],
                     ),
                   ],
@@ -161,23 +161,23 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
-                          color: ext.surface,
-                          borderRadius: NoraRadii.full,
-                          border: Border.all(color: ext.border),
+                          color: tokens.colors.surface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: tokens.colors.hairline),
                         ),
                         child: TextField(
                           controller: _input,
                           onSubmitted: (_) => _send(),
                           style: TextStyle(
                             fontSize: 13.5,
-                            color: ext.textPrimary,
+                            color: tokens.colors.textPrimary,
                           ),
-                          cursorColor: ext.accent,
+                          cursorColor: tokens.colors.accent,
                           decoration: InputDecoration(
                             hintText: '问点什么…',
                             hintStyle: TextStyle(
                               fontSize: 13.5,
-                              color: ext.textSecondary,
+                              color: tokens.colors.textSecondary,
                             ),
                             border: InputBorder.none,
                             isDense: true,
@@ -199,17 +199,17 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                           decoration: BoxDecoration(
                             gradient: canSend
                                 ? LinearGradient(
-                                    colors: [ext.accent, ext.accentSecondary],
+                                    colors: [tokens.colors.accent, tokens.colors.accent],
                                   )
                                 : null,
-                            color: canSend ? null : ext.surfaceVariant,
+                            color: canSend ? null : tokens.colors.surfaceVariant,
                             shape: BoxShape.circle,
                           ),
                           alignment: Alignment.center,
                           child: Icon(
                             Icons.send_rounded,
                             size: 17,
-                            color: canSend ? Colors.white : ext.textSecondary,
+                            color: canSend ? Colors.white : tokens.colors.textSecondary,
                           ),
                         ),
                       ),
@@ -224,18 +224,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  Widget _introCard(NoraThemeExtension ext) {
+  Widget _introCard(NoraThemeTokens tokens) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            ext.accent.withValues(alpha: 0.13),
-            ext.accentSecondary.withValues(alpha: 0.07),
+            tokens.colors.accent.withValues(alpha: 0.13),
+            tokens.colors.accent.withValues(alpha: 0.07),
           ],
         ),
-        borderRadius: NoraRadii.medium,
-        border: Border.all(color: ext.accent.withValues(alpha: 0.3)),
+        borderRadius: BorderRadius.circular(tokens.shape.md),
+        border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.3)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,7 +245,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               '我是你的音乐助手，可以回答音乐相关问题、解释推荐理由。当前为演示回复，真实模型准备中。',
               style: TextStyle(
                 fontSize: 12.5,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
                 height: 1.6,
               ),
             ),
@@ -257,7 +257,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: ext.accent,
+                color: tokens.colors.accent,
               ),
             ),
           ),
@@ -266,7 +266,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  Widget _quickChip(NoraThemeExtension ext, String q) {
+  Widget _quickChip(NoraThemeTokens tokens, String q) {
     final enabled = ref.watch(aiConfigProvider).configured && !_generating;
     return Semantics(
       button: true,
@@ -276,15 +276,15 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: ext.surfaceVariant,
-            borderRadius: NoraRadii.full,
+            color: tokens.colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
             q,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: ext.textSecondary,
+              color: tokens.colors.textSecondary,
             ),
           ),
         ),
@@ -292,18 +292,18 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  Widget _generatingRow(NoraThemeExtension ext) {
+  Widget _generatingRow(NoraThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _avatar(ext, false),
+          _avatar(tokens, false),
           const SizedBox(width: 9),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             decoration: BoxDecoration(
-              color: ext.surfaceVariant,
+              color: tokens.colors.surfaceVariant,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(4),
                 topRight: Radius.circular(16),
@@ -315,7 +315,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               '生成中…',
               style: TextStyle(
                 fontSize: 13.5,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
                 height: 1.55,
               ),
             ),
@@ -327,7 +327,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
     );
   }
 
-  Widget _bubble(NoraThemeExtension ext, _AiMsg msg) {
+  Widget _bubble(NoraThemeTokens tokens, _AiMsg msg) {
     final me = msg.me;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -335,7 +335,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: me ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
-          if (!me) ...[_avatar(ext, false), const SizedBox(width: 9)],
+          if (!me) ...[_avatar(tokens, false), const SizedBox(width: 9)],
           Flexible(
             child: Column(
               crossAxisAlignment: me
@@ -346,7 +346,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                   padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
                   child: Text(
                     me ? '我' : 'AI',
-                    style: TextStyle(fontSize: 10.5, color: ext.textSecondary),
+                    style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
                   ),
                 ),
                 Container(
@@ -357,10 +357,10 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                   decoration: BoxDecoration(
                     gradient: me
                         ? LinearGradient(
-                            colors: [ext.accent, ext.accentSecondary],
+                            colors: [tokens.colors.accent, tokens.colors.accent],
                           )
                         : null,
-                    color: me ? null : ext.surfaceVariant,
+                    color: me ? null : tokens.colors.surfaceVariant,
                     borderRadius: me
                         ? const BorderRadius.only(
                             topLeft: Radius.circular(16),
@@ -379,7 +379,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
                     msg.text,
                     style: TextStyle(
                       fontSize: 13.5,
-                      color: me ? Colors.white : ext.textPrimary,
+                      color: me ? Colors.white : tokens.colors.textPrimary,
                       height: 1.55,
                     ),
                   ),
@@ -387,13 +387,13 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
               ],
             ),
           ),
-          if (me) ...[const SizedBox(width: 9), _avatar(ext, true)],
+          if (me) ...[const SizedBox(width: 9), _avatar(tokens, true)],
         ],
       ),
     );
   }
 
-  Widget _avatar(NoraThemeExtension ext, bool me) {
+  Widget _avatar(NoraThemeTokens tokens, bool me) {
     return Container(
       width: 30,
       height: 30,
@@ -401,7 +401,7 @@ class _AssistantPageState extends ConsumerState<AssistantPage> {
         gradient: LinearGradient(
           colors: me
               ? const [Color(0xFF64748B), Color(0xFF334155)]
-              : [ext.accent, ext.accentSecondary],
+              : [tokens.colors.accent, tokens.colors.accent],
         ),
         shape: BoxShape.circle,
       ),
@@ -496,7 +496,7 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final canTest = _key.text.trim().isNotEmpty && !_testing;
     return SubPageScaffold(
       title: 'AI 设置',
@@ -516,7 +516,7 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
           const SectionTitle('接口配置'),
           const SizedBox(height: 10),
           _field(
-            ext,
+            tokens,
             icon: Icons.key_outlined,
             controller: _key,
             hint: 'API Key',
@@ -532,12 +532,12 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
                     ? Icons.visibility_outlined
                     : Icons.visibility_off_outlined,
                 size: 16,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ),
           ),
           _field(
-            ext,
+            tokens,
             icon: Icons.memory_outlined,
             controller: _model,
             hint: '模型名',
@@ -571,7 +571,7 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
   }
 
   Widget _field(
-    NoraThemeExtension ext, {
+    NoraThemeTokens tokens, {
     required IconData icon,
     required TextEditingController controller,
     required String hint,
@@ -583,24 +583,24 @@ class _AssistantSettingsPageState extends ConsumerState<AssistantSettingsPage> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 2),
       decoration: BoxDecoration(
-        color: ext.surface,
+        color: tokens.colors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: ext.border),
+        border: Border.all(color: tokens.colors.hairline),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 17, color: ext.textSecondary),
+          Icon(icon, size: 17, color: tokens.colors.textSecondary),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: controller,
               obscureText: obscure,
               onChanged: onChanged,
-              style: TextStyle(fontSize: 14, color: ext.textPrimary),
-              cursorColor: ext.accent,
+              style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
+              cursorColor: tokens.colors.accent,
               decoration: InputDecoration(
                 hintText: hint,
-                hintStyle: TextStyle(fontSize: 14, color: ext.textSecondary),
+                hintStyle: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -622,7 +622,7 @@ class AssistantToolsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return SubPageScaffold(
       title: '能力边界',
       backFallback: backFallback,
@@ -636,19 +636,19 @@ class AssistantToolsPage extends StatelessWidget {
             child: Column(
               children: [
                 _toolRow(
-                  ext,
+                  tokens,
                   '音乐问答',
                   '歌手、专辑、曲风与背景知识',
                   const NoraBadge('可用', kind: NoraBadgeKind.ok),
                 ),
                 _toolRow(
-                  ext,
+                  tokens,
                   '推荐与解释',
                   '按描述推荐歌曲并说明理由',
                   const NoraBadge('可用', kind: NoraBadgeKind.ok),
                 ),
                 _toolRow(
-                  ext,
+                  tokens,
                   '歌词解读',
                   '解释歌词含义与创作背景',
                   const NoraBadge('开发中', kind: NoraBadgeKind.dev),
@@ -665,19 +665,19 @@ class AssistantToolsPage extends StatelessWidget {
             child: Column(
               children: [
                 _toolRow(
-                  ext,
+                  tokens,
                   '自动操作播放器',
                   '不会替你播放、切歌或调音量',
                   const NoraBadge('明确禁用', kind: NoraBadgeKind.blocked),
                 ),
                 _toolRow(
-                  ext,
+                  tokens,
                   '自动创建歌单',
                   '推荐结果仅展示，需你手动收藏',
                   const NoraBadge('明确禁用', kind: NoraBadgeKind.blocked),
                 ),
                 _toolRow(
-                  ext,
+                  tokens,
                   '访问账号数据',
                   '不读取收藏、历史等私人数据',
                   const NoraBadge('明确禁用', kind: NoraBadgeKind.blocked),
@@ -697,7 +697,7 @@ class AssistantToolsPage extends StatelessWidget {
   }
 
   Widget _toolRow(
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
     String title,
     String desc,
     Widget badge, {
@@ -708,7 +708,7 @@ class AssistantToolsPage extends StatelessWidget {
       decoration: last
           ? null
           : BoxDecoration(
-              border: Border(bottom: BorderSide(color: ext.border)),
+              border: Border(bottom: BorderSide(color: tokens.colors.hairline)),
             ),
       child: Row(
         children: [
@@ -721,13 +721,13 @@ class AssistantToolsPage extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: ext.textPrimary,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   desc,
-                  style: TextStyle(fontSize: 11.5, color: ext.textSecondary),
+                  style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
                 ),
               ],
             ),

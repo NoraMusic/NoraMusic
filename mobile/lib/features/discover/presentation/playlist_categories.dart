@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
@@ -271,7 +271,7 @@ class _CategoryPillState extends State<_CategoryPill>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
@@ -293,19 +293,19 @@ class _CategoryPillState extends State<_CategoryPill>
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      ext.accent,
-                      ext.accentSecondary,
+                      tokens.colors.accent,
+                      tokens.colors.accent,
                     ],
                   )
                 : null,
             color: widget.selected
                 ? null
-                : ext.surfaceVariant.withValues(alpha: isDark ? 0.6 : 0.5),
-            borderRadius: NoraRadii.full,
+                : tokens.colors.surfaceVariant.withValues(alpha: isDark ? 0.6 : 0.5),
+            borderRadius: BorderRadius.circular(999),
             boxShadow: widget.selected
                 ? [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.25),
+                      color: tokens.colors.accent.withValues(alpha: 0.25),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),
@@ -317,7 +317,7 @@ class _CategoryPillState extends State<_CategoryPill>
             style: TextStyle(
               fontSize: 13,
               fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
-              color: widget.selected ? Colors.white : ext.textPrimary,
+              color: widget.selected ? Colors.white : tokens.colors.textPrimary,
             ),
           ),
         ),

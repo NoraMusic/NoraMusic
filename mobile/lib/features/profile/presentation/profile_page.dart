@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
@@ -83,7 +83,7 @@ class _ProfileContent extends ConsumerWidget {
   }
 
   Widget _buildContent(BuildContext context, CloudRepository cloud) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
@@ -96,7 +96,7 @@ class _ProfileContent extends ConsumerWidget {
               begin: const Offset(0, 0.2),
               end: Offset.zero,
             ).animate(animation),
-            child: _buildHeader(context, ext),
+            child: _buildHeader(context, tokens),
           ),
         ),
         const SizedBox(height: 20),
@@ -104,27 +104,27 @@ class _ProfileContent extends ConsumerWidget {
         // User Card
         AnimatedListItem(
           index: 0,
-          child: _buildUserCard(context, ext, cloud),
+          child: _buildUserCard(context, tokens, cloud),
         ),
         const SizedBox(height: 20),
 
         // Quick Actions
         AnimatedListItem(
           index: 1,
-          child: _buildQuickActions(context, ext),
+          child: _buildQuickActions(context, tokens),
         ),
         const SizedBox(height: 20),
 
         // Settings Section
         AnimatedListItem(
           index: 2,
-          child: _buildSettingsSection(context, ext),
+          child: _buildSettingsSection(context, tokens),
         ),
       ],
     );
   }
 
-  Widget _buildHeader(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Row(
       children: [
         Expanded(
@@ -136,7 +136,7 @@ class _ProfileContent extends ConsumerWidget {
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.w900,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
               const SizedBox(height: 4),
@@ -144,7 +144,7 @@ class _ProfileContent extends ConsumerWidget {
                 '个人中心与设置',
                 style: TextStyle(
                   fontSize: 14,
-                  color: ext.textSecondary,
+                  color: tokens.colors.textSecondary,
                 ),
               ),
             ],
@@ -163,7 +163,7 @@ class _ProfileContent extends ConsumerWidget {
 
   Widget _buildUserCard(
     BuildContext context,
-    NoraThemeExtension ext,
+    NoraThemeTokens tokens,
     CloudRepository cloud,
   ) {
     return GestureDetector(
@@ -185,12 +185,12 @@ class _ProfileContent extends ConsumerWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [ext.accent, ext.accentSecondary],
+                    colors: [tokens.colors.accent, tokens.colors.accent],
                   ),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: ext.accent.withValues(alpha: 0.3),
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -219,7 +219,7 @@ class _ProfileContent extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -230,7 +230,7 @@ class _ProfileContent extends ConsumerWidget {
                       ),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [ext.accent, ext.accentSecondary],
+                          colors: [tokens.colors.accent, tokens.colors.accent],
                         ),
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -251,7 +251,7 @@ class _ProfileContent extends ConsumerWidget {
               Icon(
                 Icons.arrow_forward_ios,
                 size: 16,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ],
           ),
@@ -260,7 +260,7 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  Widget _buildQuickActions(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildQuickActions(BuildContext context, NoraThemeTokens tokens) {
     return GlassCard(
       intensity: GlassIntensity.light,
       child: Column(
@@ -273,7 +273,7 @@ class _ProfileContent extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
           ),
@@ -291,7 +291,7 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  Widget _buildSettingsSection(BuildContext context, NoraThemeExtension ext) {
+  Widget _buildSettingsSection(BuildContext context, NoraThemeTokens tokens) {
     return GlassCard(
       intensity: GlassIntensity.light,
       child: Column(
@@ -304,7 +304,7 @@ class _ProfileContent extends ConsumerWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: ext.textPrimary,
+                color: tokens.colors.textPrimary,
               ),
             ),
           ),
@@ -388,7 +388,7 @@ class _PressableIconState extends State<_PressableIcon>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
@@ -403,12 +403,12 @@ class _PressableIconState extends State<_PressableIcon>
           height: 44,
           decoration: BoxDecoration(
             color: isDark
-                ? ext.surfaceVariant.withValues(alpha: 0.8)
-                : ext.surfaceVariant.withValues(alpha: 0.5),
+                ? tokens.colors.surfaceVariant.withValues(alpha: 0.8)
+                : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
             shape: BoxShape.circle,
             border: isDark
                 ? Border.all(
-                    color: ext.border.withValues(alpha: 0.3),
+                    color: tokens.colors.hairline.withValues(alpha: 0.3),
                     width: 1,
                   )
                 : null,
@@ -416,7 +416,7 @@ class _PressableIconState extends State<_PressableIcon>
           child: Icon(
             widget.icon,
             size: 22,
-            color: ext.textPrimary,
+            color: tokens.colors.textPrimary,
           ),
         ),
       ),
@@ -466,7 +466,7 @@ class _ActionTileState extends State<_ActionTile>
 
   @override
   Widget build(BuildContext context) {
-    final ext = NoraThemeExtension.of(context);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return GestureDetector(
       onTapDown: (_) => _controller.forward(),
@@ -480,7 +480,7 @@ class _ActionTileState extends State<_ActionTile>
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: ext.surfaceVariant.withValues(alpha: 0.3),
+                color: tokens.colors.surfaceVariant.withValues(alpha: 0.3),
                 width: 0.5,
               ),
             ),
@@ -491,13 +491,13 @@ class _ActionTileState extends State<_ActionTile>
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: ext.surfaceVariant.withValues(alpha: 0.5),
+                  color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   widget.icon,
                   size: 20,
-                  color: ext.textPrimary,
+                  color: tokens.colors.textPrimary,
                 ),
               ),
               const SizedBox(width: 12),
@@ -510,7 +510,7 @@ class _ActionTileState extends State<_ActionTile>
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: ext.textPrimary,
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -518,7 +518,7 @@ class _ActionTileState extends State<_ActionTile>
                       widget.subtitle,
                       style: TextStyle(
                         fontSize: 12,
-                        color: ext.textSecondary,
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -527,7 +527,7 @@ class _ActionTileState extends State<_ActionTile>
               Icon(
                 Icons.arrow_forward_ios,
                 size: 14,
-                color: ext.textSecondary,
+                color: tokens.colors.textSecondary,
               ),
             ],
           ),
