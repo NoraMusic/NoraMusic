@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 
 void main() {
@@ -12,7 +13,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: NoraTheme.light,
+        theme: buildThemeData(noraLightTokens),
         home: Builder(
           builder: (context) {
             extent = playlistTileMainAxisExtent(context, width);

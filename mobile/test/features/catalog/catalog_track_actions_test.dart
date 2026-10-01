@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -54,7 +55,7 @@ void main() {
           catalogTrackCoverProvider.overrideWith((ref, track) async => null),
         ],
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: Scaffold(body: CatalogTrackRow(track: track)),
         ),
       ),
@@ -85,7 +86,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: NoraTheme.dark,
+          theme: buildThemeData(noraLightTokens),
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(

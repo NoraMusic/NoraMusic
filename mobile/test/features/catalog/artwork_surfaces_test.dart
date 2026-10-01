@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -98,7 +99,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: MaterialApp(theme: NoraTheme.light, home: page),
+          child: MaterialApp(theme: buildThemeData(noraLightTokens), home: page),
         ),
       );
       await tester.pump();
@@ -148,7 +149,7 @@ void main() {
             UncontrolledProviderScope(
               container: container,
               child: MaterialApp(
-                theme: NoraTheme.light,
+                theme: buildThemeData(noraLightTokens),
                 home: mini
                     ? const Scaffold(body: GlobalPlayerBar())
                     : const PlayerPage(),

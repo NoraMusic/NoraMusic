@@ -7,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/cast_repository.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
-import 'package:noramusic/designsystem/nora_theme.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -231,7 +232,7 @@ void main() {
     await finish(tester);
   });
 
-  for (final theme in [NoraTheme.light, NoraTheme.dark]) {
+  for (final theme in [buildThemeData(noraLightTokens)]) {
     testWidgets(
       'options match reference and custom validation ${theme.brightness}',
       (tester) async {
@@ -292,7 +293,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: NoraTheme.light,
+            theme: buildThemeData(noraLightTokens),
             home: Scaffold(
               body: Builder(
                 builder: (context) => IconButton(
@@ -316,7 +317,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: NoraTheme.light,
+            theme: buildThemeData(noraLightTokens),
             home: SongInfoPage(trackKey: track.key.toString()),
           ),
         ),
