@@ -32,6 +32,11 @@ class AudioFileCache {
   // Recent playback can then reuse the verified file without hashing the
   // entire audio payload on every tap.
   final _verified = <String, (int, int, int)>{};
+  // The record index avoids scanning the whole private cache directory on
+  // every tap. Records are still read and validated before a lease is issued;
+  // the index only narrows the candidate files.
+  final _recordIndex = <String, Set<String>>{};
+  bool _recordIndexReady = false;
   final changes = StreamController<void>.broadcast();
   Future<void> _queue = Future.value();
   String? lastError;
@@ -85,21 +90,54 @@ class AudioFileCache {
     }
   }
 
+  Future<void> _ensureRecordIndex() async {
+    if (_recordIndexReady) return;
+    _recordIndex.clear();
+    for (final (record, data) in await _entries()) {
+      final song = data['song'];
+      if (song is String) {
+        (_recordIndex[song] ??= <String>{}).add(record.path);
+      }
+    }
+    _recordIndexReady = true;
+  }
+
+  void _resetRecordIndex() {
+    _recordIndexReady = false;
+    _recordIndex.clear();
+  }
+
+  void _indexRecord(File record, Map<String, dynamic> data) {
+    final song = data['song'];
+    if (song is String) {
+      (_recordIndex[song] ??= <String>{}).add(record.path);
+    }
+  }
+
   Future<AudioCacheLease?> acquire(
     Track track,
     AudioQuality? preferred,
   ) => _serial(() async {
+    await _ensureRecordIndex();
     final ceiling = preferred == null
         ? 4
         : TrackResolver.qualityRank(TrackResolver.qualityStrings[preferred]!);
-    final entries = (await _entries())
-        .where(
-          (e) =>
-              e.$2['song'] == track.key.toString() &&
-              TrackResolver.qualityRank(e.$2['quality'] as String) > 0 &&
-              TrackResolver.qualityRank(e.$2['quality'] as String) <= ceiling,
-        )
-        .toList();
+    final entries = <(File, Map<String, dynamic>)>[];
+    for (final path
+        in (_recordIndex[track.key.toString()] ?? const <String>{}).toList()) {
+      final record = File(path);
+      final data = await _readRecord(record);
+      if (data == null) {
+        _recordIndex[track.key.toString()]?.remove(path);
+        continue;
+      }
+      final quality = data['quality'];
+      if (quality is String &&
+          TrackResolver.qualityRank(quality) > 0 &&
+          TrackResolver.qualityRank(quality) <= ceiling) {
+        entries.add((record, data));
+      }
+    }
     entries.sort((a, b) {
       final rank = TrackResolver.qualityRank(b.$2['quality'] as String)
           .compareTo(TrackResolver.qualityRank(a.$2['quality'] as String));
@@ -116,6 +154,7 @@ class AudioFileCache {
             stat.size != data['length']) {
           _verified.remove(file.path);
           await record.delete();
+          _recordIndex[track.key.toString()]?.remove(record.path);
           if (_leases.containsKey(file.path)) {
             _deleteOnRelease[file.path] = record;
           } else if (await file.exists()) {
@@ -134,6 +173,7 @@ class AudioFileCache {
                 data['checksum']) {
           _verified.remove(file.path);
           await record.delete();
+          _recordIndex[track.key.toString()]?.remove(record.path);
           if (_leases.containsKey(file.path)) {
             _deleteOnRelease[file.path] = record;
           } else if (await file.exists()) {
@@ -358,6 +398,14 @@ class AudioFileCache {
       'accessed': DateTime.now().millisecondsSinceEpoch,
       'uses': 1,
     });
+    final record = File('${file.parent.path}/$id.json');
+    _indexRecord(record, await _readRecord(record) ?? const {});
+    final stat = await target.stat();
+    _verified[target.path] = (
+      stat.size,
+      stat.modified.microsecondsSinceEpoch,
+      stat.changed.microsecondsSinceEpoch,
+    );
     source.publishedPath = target.path;
     _leases.update(target.path, (n) => n + 1, ifAbsent: () => 1);
     lastError = null;
@@ -419,6 +467,7 @@ class AudioFileCache {
       await record.delete();
       if (await file.exists()) await file.delete();
     }
+    _resetRecordIndex();
     changes.add(null);
   });
 

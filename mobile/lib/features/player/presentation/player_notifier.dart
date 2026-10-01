@@ -19,6 +19,7 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/application/playback_prefetch_coordinator.dart';
 import 'package:just_audio/just_audio.dart';
 
 enum PlaybackMode { sequence, listLoop, shuffle, singleLoop }
@@ -181,6 +182,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     String id, {
     Future<void> Function(String, Duration?)? control,
   }) {
+    _prefetch.invalidate();
     _roomId = id;
     _roomControl = control;
   }
@@ -206,6 +208,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   Future<void> stopRoomPlayback(String id) async {
     if (_roomId != id || state.catalogTrack == null) return;
     ++_playGeneration;
+    _prefetch.invalidate();
     _pendingCatalogGeneration = null;
     await ref.read(audioPlaybackServiceProvider).stop();
     if (ref.mounted && _roomId == id) {
@@ -275,6 +278,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
   final _failedQueueKeys = <String>{};
   Duration? _lastAudiblePosition;
   bool _userPaused = false;
+  late final PlaybackPrefetchCoordinator _prefetch;
+  var _queueRevision = 0;
 
   void _stopListening() {
     ref
@@ -284,8 +289,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   @override
   PlayerState build() {
+    _prefetch = PlaybackPrefetchCoordinator(
+      prepare: (track, cancellation) async {
+        final service = ref.read(audioPlaybackServiceProvider);
+        if (service is! PrefetchPlaybackService) return null;
+        return (service as PrefetchPlaybackService).prepareNext(
+          track,
+          cancellation: cancellation,
+        );
+      },
+    );
     ref.read(listeningHistoryProvider);
     ref.onDispose(() {
+      _prefetch.invalidate();
       _timer?.cancel();
       _audioSubscription?.cancel();
       _mediaSubscription?.cancel();
@@ -348,8 +364,53 @@ class PlayerNotifier extends Notifier<PlayerState> {
     });
   }
 
+  void _queueChanged() {
+    _queueRevision++;
+    _prefetch.invalidate();
+  }
+
+  PrefetchPlaybackMode _prefetchMode(PlaybackMode mode) => switch (mode) {
+    PlaybackMode.sequence => PrefetchPlaybackMode.sequence,
+    PlaybackMode.listLoop => PrefetchPlaybackMode.listLoop,
+    PlaybackMode.shuffle => PrefetchPlaybackMode.shuffle,
+    PlaybackMode.singleLoop => PrefetchPlaybackMode.singleLoop,
+  };
+
+  void _maybePrefetch() {
+    if (!ref.mounted || _roomId != null || !state.isPlaying) return;
+    final current = state.catalogTrack;
+    if (current == null || state.mode == PlaybackMode.singleLoop) return;
+    final tracks = state.queue
+        .map((item) => state.catalogTracks[item.id])
+        .whereType<Track>()
+        .toList();
+    _prefetch.sync(
+      queue: tracks,
+      current: current,
+      mode: _prefetchMode(state.mode),
+      queueRevision: _queueRevision,
+    );
+    unawaited(_prefetch.warm());
+  }
+
   void _autoNext() {
     if (_roomId != null) return;
+    if (state.catalogTrack != null && state.mode != PlaybackMode.singleLoop) {
+      final claimed = _prefetch.claimNext(
+        skipFailed: ref.read(settingsProvider).skipOnPlaybackFailure,
+      );
+      if (claimed != null) {
+        final (track, preparation) = claimed;
+        unawaited(
+          playCatalogTrack(
+            track,
+            continuingFailureChain: true,
+            prepared: preparation,
+          ),
+        );
+        return;
+      }
+    }
     switch (state.mode) {
       case PlaybackMode.singleLoop:
         if (state.catalogTrack case final track?) {
@@ -375,6 +436,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void playTrack(MockTrack track, {List<MockTrack>? queue}) {
     if (_roomId != null) return;
     _leaveCatalogPlayback();
+    _queueChanged();
     state = state.copyWith(
       currentTrack: track,
       queue: queue ?? [track],
@@ -392,6 +454,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Track track, {
     String? roomId,
     bool continuingFailureChain = false,
+    PlaybackPreparation? prepared,
   }) async {
     if (_roomId != null && _roomId != roomId) return;
     if (_pendingCatalogGeneration != null &&
@@ -399,12 +462,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     _stopListening();
-    if (!continuingFailureChain) _failedQueueKeys.clear();
+    if (!continuingFailureChain) {
+      _failedQueueKeys.clear();
+      _prefetch.invalidate();
+    }
     _userPaused = false;
     _lastAudiblePosition = null;
     final generation = ++_playGeneration;
     _pendingCatalogGeneration = generation;
     final mock = _catalogQueueItem(track);
+    if (!state.queue.any((item) => item.id == mock.id)) _queueRevision++;
     state = state.copyWith(
       currentTrack: mock,
       catalogTrack: track,
@@ -459,12 +526,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
             .prepareRoomTrack(track)
             .timeout(const Duration(seconds: 32));
       } else {
-        await playback
-            .play(track)
-            .timeout(
-              SourceSwitchCoordinator.maxResolutionBudget +
-                  const Duration(seconds: 35),
-            );
+        if (prepared != null && playback is PrefetchPlaybackService) {
+          await (playback as PrefetchPlaybackService)
+              .playPrepared(track, prepared)
+              .timeout(const Duration(seconds: 35));
+        } else {
+          prepared?.release();
+          await playback
+              .play(track)
+              .timeout(
+                SourceSwitchCoordinator.maxResolutionBudget +
+                    const Duration(seconds: 35),
+              );
+        }
       }
       if (ref.mounted && generation == _playGeneration) {
         _pendingCatalogGeneration = null;
@@ -572,6 +646,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final current = state.currentTrack;
     if (current == null) return;
     _failedQueueKeys.add(current.id);
+    final preparedNext = _prefetch.claimNext(skipFailed: true);
+    if (preparedNext != null) {
+      final (track, preparation) = preparedNext;
+      await playCatalogTrack(
+        track,
+        continuingFailureChain: true,
+        prepared: preparation,
+      );
+      return;
+    }
     final index = state.currentIndex;
     final ordered = [
       ...state.queue.skip(index < 0 ? 0 : index + 1),
@@ -695,9 +779,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
           : null,
       progress: snapshot.updatePosition.inSeconds,
     );
+    if (audible) _maybePrefetch();
   }
 
   void _leaveCatalogPlayback() {
+    _prefetch.invalidate();
     _stopListening();
     ++_playGeneration;
     _pendingCatalogGeneration = null;
@@ -933,6 +1019,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_roomId != null) return;
     if (queue.isEmpty) return;
     _leaveCatalogPlayback();
+    _queueChanged();
     final start = startTrack ?? queue.first;
     state = state.copyWith(
       currentTrack: start,
@@ -946,6 +1033,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// Replace the queue with the mixed demo/catalog tracks shown by the library.
   void playLibraryQueue(List<Object> tracks) {
     if (_roomId != null || tracks.isEmpty) return;
+    _queueChanged();
     final queue = <MockTrack>[];
     final catalogTracks = <String, Track>{};
     for (final track in tracks) {
@@ -1002,6 +1090,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     if (state.catalogTrack != null) {
+      _prefetch.invalidate();
       _userPaused = true;
       _stopListening();
       if (_pendingCatalogGeneration != null) {
@@ -1030,6 +1119,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
           return;
         }
         _userPaused = true;
+        _prefetch.invalidate();
         ++_playGeneration;
         _pendingCatalogGeneration = null;
         _stopListening();
@@ -1076,7 +1166,25 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
     final nextIndex = index + 1;
     if (nextIndex < queue.length) {
-      playQueuedTrack(queue[nextIndex].id);
+      final nextItem = queue[nextIndex];
+      final nextCatalog = state.catalogTracks[nextItem.id];
+      if (nextCatalog != null) {
+        final preparation = _prefetch.takePreparedFor(nextCatalog);
+        if (preparation != null) {
+          unawaited(
+            playCatalogTrack(
+              nextCatalog,
+              continuingFailureChain: true,
+              prepared: preparation,
+            ),
+          );
+        } else {
+          _prefetch.invalidate();
+          unawaited(playCatalogTrack(nextCatalog));
+        }
+      } else {
+        playQueuedTrack(nextItem.id);
+      }
     } else if (loop) {
       playQueuedTrack(queue.first.id);
     } else {
@@ -1150,6 +1258,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_roomId != null) return;
     const modes = PlaybackMode.values;
     final nextIndex = (modes.indexOf(state.mode) + 1) % modes.length;
+    _queueRevision++;
+    _prefetch.invalidate();
     state = state.copyWith(mode: modes[nextIndex]);
   }
 
@@ -1272,6 +1382,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void addToQueue(MockTrack track) {
     if (state.queue.any((t) => t.id == track.id)) return;
+    _queueChanged();
     state = state.copyWith(queue: [...state.queue, track]);
   }
 
@@ -1280,6 +1391,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final current = state.currentTrack;
     final index = state.currentIndex;
     final newQueue = state.queue.where((t) => t.id != id).toList();
+    if (newQueue.length == state.queue.length) return;
+    _queueChanged();
     final catalogTracks = {...state.catalogTracks}..remove(id);
     state = state.copyWith(queue: newQueue, catalogTracks: catalogTracks);
     if (current != null && current.id == id) {
@@ -1300,9 +1413,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_roomId != null) return;
     final current = state.currentTrack;
     if (current == null) {
+      _queueChanged();
       state = state.copyWith(queue: const [], catalogTracks: const {});
       return;
     }
+    _queueChanged();
     state = state.copyWith(
       queue: [current],
       catalogTracks: {current.id: ?state.catalogTrack},
@@ -1326,6 +1441,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   Future<void> playCatalogQueue(List<Track> tracks, {Track? startTrack}) async {
     if (_roomId != null) return;
     if (tracks.isEmpty) return;
+    _queueChanged();
     final items = [for (final track in tracks) _catalogQueueItem(track)];
     state = state.copyWith(
       queue: items,
@@ -1349,12 +1465,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final currentIndex = queue.indexWhere((t) => t.id == current?.id);
     final insertIndex = currentIndex < 0 ? 0 : currentIndex + 1;
     queue.insert(insertIndex.clamp(0, queue.length), track);
+    _queueChanged();
     state = state.copyWith(queue: queue);
   }
 
   void enqueueCatalogTrack(Track track) {
     final item = _catalogQueueItem(track);
     if (state.queue.any((value) => value.id == item.id)) return;
+    _queueChanged();
     state = state.copyWith(
       catalogTracks: {...state.catalogTracks, item.id: track},
       queue: [...state.queue, item],

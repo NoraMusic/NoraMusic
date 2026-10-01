@@ -74,6 +74,7 @@ final class SourceSwitchCoordinator {
     required CancellationSignal cancellation,
     AudioQuality? preferred,
     bool forceOriginal = false,
+    RequestPriority priority = RequestPriority.playback,
   }) => SourceSwitchSession._(
     this,
     original,
@@ -84,6 +85,7 @@ final class SourceSwitchCoordinator {
     forceOriginal: forceOriginal,
     cancellation: cancellation,
     preferred: preferred,
+    priority: priority,
   );
 }
 
@@ -96,6 +98,7 @@ final class SourceSwitchSession {
     required this.allowSwitch,
     required this.forceOriginal,
     required this.cancellation,
+    required this.priority,
     this.preferred,
   });
   final SourceSwitchCoordinator owner;
@@ -103,6 +106,7 @@ final class SourceSwitchSession {
   final bool allowSwitch;
   final bool forceOriginal;
   final CancellationSignal cancellation;
+  final RequestPriority priority;
   AudioQuality? preferred;
   final attemptedPlatforms = <SourceCode>{};
   ResolvedTrackResource? current;
@@ -239,7 +243,7 @@ final class SourceSwitchSession {
     generation: 0,
     deadline: DateTime.now().toUtc().add(budget),
     cancellation: signal,
-    priority: RequestPriority.playback,
+    priority: priority,
   );
 
   Future<ResolvedTrackResource> _prepare(
