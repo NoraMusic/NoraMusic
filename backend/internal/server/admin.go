@@ -9,14 +9,18 @@ import (
 	"crypto/sha1"
 	"database/sql"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/skip2/go-qrcode"
 )
 
 type adminContextKey struct{}
@@ -91,6 +95,120 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
 	}
 	return s.issueAdmin(w, r, uid, false)
 }
+
+// adminCount returns the number of administrators configured for the new
+// console. Legacy admins are intentionally excluded: migration 002 deactivates
+// them and only admin_grants authorize the new console. Disabled administrators
+// still count so the one-time registration endpoint cannot be reopened by
+// disabling the last owner.
+func (s *Server) adminCount(ctx context.Context) (int, error) {
+	var count int
+	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM admin_grants g JOIN users u ON u.id=g.user_id`).Scan(&count)
+	return count, err
+}
+
+func (s *Server) adminBootstrap(w http.ResponseWriter, r *http.Request) error {
+	count, err := s.adminCount(r.Context())
+	if err != nil {
+		return err
+	}
+	respond(w, r, 200, map[string]any{"setupRequired": count == 0})
+	return nil
+}
+
+// createAdminChallenge creates a one-time MFA enrollment/login challenge and
+// returns the otpauth URI plus a self-contained QR image for authenticator apps.
+func (s *Server) createAdminChallenge(ctx context.Context, uid, email string, enroll bool) (map[string]any, error) {
+	token := sessionToken()
+	var sealed []byte
+	out := map[string]any{"challenge": token, "enroll": enroll, "expiresIn": 300}
+	if enroll {
+		raw := make([]byte, 20)
+		if _, err := rand.Read(raw); err != nil {
+			return nil, err
+		}
+		var err error
+		sealed, err = s.sealSecret(raw)
+		if err != nil {
+			return nil, err
+		}
+		secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw)
+		otpauth := "otpauth://totp/" + url.PathEscape("NoraMusic:"+email) + "?issuer=NoraMusic&algorithm=SHA1&digits=6&period=30&secret=" + secret
+		png, err := qrcode.Encode(otpauth, qrcode.Medium, 256)
+		if err != nil {
+			return nil, err
+		}
+		out["secret"] = secret
+		out["otpauthUri"] = otpauth
+		out["qrCode"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	}
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO admin_challenges VALUES(?,?,?,?,0)`, digest(token), uid, sealed, now()+300000)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Server) adminRegister(w http.ResponseWriter, r *http.Request) error {
+	if err := s.limitAuth(r, "admin_register"); err != nil {
+		return err
+	}
+	var in struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		BindMFA  bool   `json:"bindMfa"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	in.Email = normalizedEmail(in.Email)
+	addr, err := mail.ParseAddress(in.Email)
+	if err != nil || addr.Address != in.Email || len(in.Email) > 254 || len(in.Password) < 12 || len(in.Password) > 256 {
+		return fail(400, "INVALID_ADMIN_REGISTRATION")
+	}
+	hash := passwordHash(in.Password)
+	uid := id("usr_")
+	err = txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
+		var admins int
+		if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM admin_grants g JOIN users u ON u.id=g.user_id`).Scan(&admins); err != nil {
+			return err
+		}
+		if admins > 0 {
+			return fail(409, "ADMIN_ALREADY_INITIALIZED")
+		}
+		var existing int
+		if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM users WHERE email=?`, in.Email).Scan(&existing); err != nil {
+			return err
+		}
+		if existing > 0 {
+			return fail(409, "EMAIL_EXISTS")
+		}
+		if _, err := tx.ExecContext(r.Context(), `INSERT INTO users(id,email,password_hash,role,status,created_at,updated_at) VALUES(?,?,?,'admin','active',?,?)`, uid, in.Email, hash, now(), now()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(r.Context(), `INSERT INTO admin_grants(user_id,role) VALUES(?,'owner')`, uid)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if in.BindMFA {
+		challenge, err := s.createAdminChallenge(r.Context(), uid, in.Email, true)
+		if err != nil {
+			return err
+		}
+		challenge["registered"] = true
+		respond(w, r, 201, challenge)
+		return nil
+	}
+	if p, err := s.securityPolicy(); err != nil {
+		return err
+	} else if p.RequireMFA {
+		respond(w, r, 201, map[string]any{"registered": true, "requiresMFA": true})
+		return nil
+	}
+	return s.issueAdmin(w, r, uid, false)
+}
 func (s *Server) secretCipher() (cipher.AEAD, error) {
 	s.policyMu.Lock()
 	defer s.policyMu.Unlock()
@@ -146,24 +264,7 @@ func (s *Server) openSecret(raw []byte) ([]byte, error) {
 	return g.Open(nil, raw[:g.NonceSize()], raw[g.NonceSize():], []byte("NoraMusic admin TOTP"))
 }
 func (s *Server) adminChallenge(w http.ResponseWriter, r *http.Request, uid, email string, enroll bool) error {
-	token := sessionToken()
-	var sealed []byte
-	out := map[string]any{"challenge": token, "enroll": enroll, "expiresIn": 300}
-	if enroll {
-		raw := make([]byte, 20)
-		if _, e := rand.Read(raw); e != nil {
-			return e
-		}
-		var e error
-		sealed, e = s.sealSecret(raw)
-		if e != nil {
-			return e
-		}
-		secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw)
-		out["secret"] = secret
-		out["otpauthUri"] = "otpauth://totp/" + url.PathEscape("NoraMusic:"+email) + "?issuer=NoraMusic&algorithm=SHA1&digits=6&period=30&secret=" + secret
-	}
-	_, e := s.DB.ExecContext(r.Context(), `INSERT INTO admin_challenges VALUES(?,?,?,?,0)`, digest(token), uid, sealed, now()+300000)
+	out, e := s.createAdminChallenge(r.Context(), uid, email, enroll)
 	if e != nil {
 		return e
 	}

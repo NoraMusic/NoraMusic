@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "id": "ink-wash",
   "name": "水墨丹青",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": { "name": "NoraMusic" },
-  "description": "宣纸底色、浓淡墨色与朱砂点缀的国风水墨主题。全局与播放页使用远山水墨背景，标题使用马善政毛笔楷书，动效舒缓。主题配置以 MIT 发布，内置字体 Ma Shan Zheng 遵循 SIL Open Font License 1.1。",
+  "description": "宣纸底色、浓淡墨色与朱砂点缀的国风水墨主题。全局与播放页使用远山水墨背景，全局文字使用马善政毛笔楷书，动效舒缓。主题配置以 MIT 发布，内置字体 Ma Shan Zheng 遵循 SIL Open Font License 1.1。",
   "license": "MIT AND OFL-1.1",
   "tags": ["ink", "chinese", "light", "calligraphy"],
   "preview": "preview.jpg"

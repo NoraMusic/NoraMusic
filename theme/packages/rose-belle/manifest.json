@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "id": "rose-belle",
+  "name": "玫瑰佳人",
+  "version": "1.0.0",
+  "author": { "name": "NoraMusic" },
+  "description": "柔雾玫瑰粉配香槟金点缀的优雅佳人主题。全局与播放页使用唯美人像插画背景，全局文字使用站酷小薇体，播放页为沉浸式图片背景、发光圆角封面与渐变歌词。主题配置以 MIT 发布，内置字体 ZCOOL XiaoWei 遵循 SIL Open Font License 1.1。",
+  "license": "MIT AND OFL-1.1",
+  "tags": ["beauty", "portrait", "rose", "elegant", "light"],
+  "preview": "preview.jpg"
+}

@@ -82,10 +82,8 @@ class ThemeController extends Notifier<ThemeState> {
 
     cloud.addListener(changed);
     final lifecycle = AppLifecycleListener(onResume: changed);
-    final timer = Timer.periodic(const Duration(minutes: 4), (_) => changed());
     ref.onDispose(() {
       _disposed = true;
-      timer.cancel();
       lifecycle.dispose();
       cloud.removeListener(changed);
     });
@@ -180,7 +178,9 @@ class ThemeController extends Notifier<ThemeState> {
           .read(themePackageManagerProvider.notifier)
           .loadInstalledTheme(target.id);
     } catch (e) {
-      debugPrint('⚠️ Failed to load theme package resources for ${target.id}: $e');
+      debugPrint(
+        '⚠️ Failed to load theme package resources for ${target.id}: $e',
+      );
     }
 
     try {
@@ -300,21 +300,22 @@ class ThemeController extends Notifier<ThemeState> {
   }
 }
 
-final themeControllerProvider = NotifierProvider<ThemeController, ThemeState>(
-  ThemeController.new,
-);
+final themeControllerProvider =
+    NotifierProvider.autoDispose<ThemeController, ThemeState>(
+      ThemeController.new,
+    );
 
 /// 当前生效的主题。`app.dart` 只 watch 这一个 provider。
-final activeThemeProvider = Provider<AppTheme>(
+final activeThemeProvider = Provider.autoDispose<AppTheme>(
   (ref) => ref.watch(themeControllerProvider).active,
 );
 
 /// 主题商店列表(内置 + 已安装)。
-final themeCatalogProvider = Provider<List<AppTheme>>(
+final themeCatalogProvider = Provider.autoDispose<List<AppTheme>>(
   (ref) => ref.watch(themeControllerProvider).catalog,
 );
 
 /// 是否正在切换主题,用于过渡动画。
-final themeTransitioningProvider = Provider<bool>(
+final themeTransitioningProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(themeControllerProvider).isTransitioning,
 );

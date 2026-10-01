@@ -1,23 +1,23 @@
 services:
   noramusic-backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: ${NORA_IMAGE:-mynora/nora-music:latest}
+    pull_policy: missing
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:8090:8090"
+      - "${BIND_ADDRESS:-0.0.0.0}:8090:8090"
     volumes:
       - ./backend/data:/data
     environment:
       LISTEN_ADDR: 0.0.0.0:8090
       DATABASE_PATH: /data/noramusic.db
       DATA_DIR: /data
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set the externally accessible server URL}
-      NORA_DEPLOY_MODE: ${NORA_DEPLOY_MODE:-public}
-      ALLOW_LAN_HTTP: ${ALLOW_LAN_HTTP:-false}
-      ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-127.0.0.0/8,::1/128}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8090/}
+      NORA_DEPLOY_MODE: ${NORA_DEPLOY_MODE:-lan}
+      ALLOW_LAN_HTTP: ${ALLOW_LAN_HTTP:-true}
+      ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
-      SERVER_INSTANCE_ID: ${SERVER_INSTANCE_ID:?Set a unique persistent instance ID}
+      SERVER_INSTANCE_ID: ${SERVER_INSTANCE_ID:-noramusic-local}
       REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
+      NORA_UPDATE_AUTO_PUBLISH: ${NORA_UPDATE_AUTO_PUBLISH:-false}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8090/api/v1/health"]

@@ -18,13 +18,22 @@
     <label>密码<input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"></label>
     <button>登录控制台 →</button>
   </form>
+  <form id="register-form" hidden>
+    <h2>创建首位管理员</h2>
+    <p>这是此实例第一次打开管理后台。创建完成后，公开注册入口会永久关闭。</p>
+    <label>管理员邮箱<input name="email" type="email" autocomplete="username" required></label>
+    <label>密码<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+    <label>确认密码<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+    <label><input name="bindMfa" type="checkbox" checked> 使用验证器绑定双因素认证</label>
+    <button>创建管理员 →</button>
+  </form>
   <form id="mfa-form" hidden>
     <h2>身份验证</h2>
     <div id="enroll"></div>
     <label>验证器中的 6 位验证码<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label>
     <button>验证并登录</button>
   </form>
-  <div class="hint">公网部署要求 HTTPS 与双因素认证。首次登录会引导绑定验证器。</div>
+  <div class="hint">公网部署要求 HTTPS 与双因素认证。验证器可以直接扫描二维码导入。</div>
 </div>
 
 <div id="console" hidden>

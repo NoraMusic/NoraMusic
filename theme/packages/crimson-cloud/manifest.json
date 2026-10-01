@@ -2,9 +2,9 @@
   "schemaVersion": 2,
   "id": "crimson-cloud",
   "name": "朱红云音",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": { "name": "NoraMusic" },
-  "description": "白底配朱红强调色的经典音乐应用风格。全局为淡朱红光晕与黑胶纹路背景，标题使用站酷庆科黄油体。播放页为封面模糊背景加旋转黑胶唱片，歌词居中、当前行朱红高亮。主题配置以 MIT 发布，内置字体 ZCOOL QingKe HuangYou 遵循 SIL Open Font License 1.1。",
+  "description": "白底配朱红强调色的经典音乐应用风格。全局为淡朱红光晕与黑胶纹路背景，全局文字使用站酷庆科黄油体。播放页为封面模糊背景加旋转黑胶唱片，歌词居中、当前行朱红高亮。主题配置以 MIT 发布，内置字体 ZCOOL QingKe HuangYou 遵循 SIL Open Font License 1.1。",
   "license": "MIT AND OFL-1.1",
   "tags": ["red", "light", "vinyl", "classic"],
   "preview": "preview.jpg"

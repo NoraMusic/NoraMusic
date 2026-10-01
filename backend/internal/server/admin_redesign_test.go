@@ -277,6 +277,53 @@ func TestAdminPublicMFA(t *testing.T) {
 	status, out = c.request("POST", "/admin/v1/auth/verify-mfa", verify)
 	expectCode(t, status, out, 401, "INVALID_MFA_CODE")
 }
+
+func TestAdminBootstrapRegistrationAndMFAQRCode(t *testing.T) {
+	_, s := setup(t, "")
+	s.Config.DeployMode = "lan"
+	s.Config.AllowLANHTTP = true
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	s.Config.PublicBaseURL, _ = url.Parse(ts.URL + "/")
+	client := ts.Client()
+	client.Jar, _ = cookiejar.New(nil)
+	c := &adminTestClient{t: t, server: ts, client: client}
+
+	status, out := c.request("GET", "/admin/v1/auth/bootstrap", nil)
+	if status != 200 || out["data"].(map[string]any)["setupRequired"] != true {
+		t.Fatalf("bootstrap before registration: %d %v", status, out)
+	}
+	status, out = c.request("POST", "/admin/v1/auth/register", map[string]any{
+		"email": "first-owner@example.invalid", "password": adminTestPassword, "bindMfa": true,
+	})
+	if status != 201 {
+		t.Fatalf("register: %d %v", status, out)
+	}
+	data := out["data"].(map[string]any)
+	if data["registered"] != true || !strings.HasPrefix(data["qrCode"].(string), "data:image/png;base64,") {
+		t.Fatalf("missing QR enrollment data: %v", data)
+	}
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(data["secret"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, out = c.request("POST", "/admin/v1/auth/verify-mfa", map[string]string{
+		"challenge": data["challenge"].(string), "code": testTOTP(secret, time.Now().Unix()),
+	})
+	if status != 200 {
+		t.Fatalf("verify registration MFA: %d %v", status, out)
+	}
+	c.session()
+	status, out = c.request("GET", "/admin/v1/auth/bootstrap", nil)
+	if status != 200 || out["data"].(map[string]any)["setupRequired"] != false {
+		t.Fatalf("bootstrap after registration: %d %v", status, out)
+	}
+	status, out = c.request("POST", "/admin/v1/auth/register", map[string]any{
+		"email": "second-owner@example.invalid", "password": adminTestPassword, "bindMfa": false,
+	})
+	expectCode(t, status, out, 409, "ADMIN_ALREADY_INITIALIZED")
+}
+
 func TestTOTPStandardVectorAndReplay(t *testing.T) {
 	counter, ok := totpCounter([]byte("12345678901234567890"), "287082", 59, -1)
 	if !ok || counter != 1 {

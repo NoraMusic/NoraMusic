@@ -28,16 +28,16 @@
 
 | 环境变量 | 作用与默认值 |
 | --- | --- |
-| `PUBLIC_BASE_URL` | 必填，App 可访问的服务器地址，允许带路径前缀 |
-| `SERVER_INSTANCE_ID` | 稳定、唯一的实例标识；Compose 要求显式填写 |
-| `NORA_DEPLOY_MODE` | `public` 默认，或 `lan` |
-| `ALLOW_LAN_HTTP` | 默认 `false`；仅 LAN 模式可开启 |
-| `ADMIN_ALLOWED_CIDRS` | 管理页面/API 来源网段，默认 `127.0.0.0/8,::1/128` |
+| `PUBLIC_BASE_URL` | App 可访问的服务器地址；Compose LAN 默认 `http://127.0.0.1:8090/` |
+| `SERVER_INSTANCE_ID` | 稳定、唯一的实例标识；Compose 默认 `noramusic-local` |
+| `NORA_DEPLOY_MODE` | Compose 默认 `lan`，公网部署改为 `public` |
+| `ALLOW_LAN_HTTP` | Compose LAN 默认 `true`；公网部署必须为 `false` |
+| `ADMIN_ALLOWED_CIDRS` | 管理页面/API 来源网段；Compose 默认允许常见私有网段 |
 | `TRUSTED_PROXY_CIDRS` | 明确受信代理网段，默认不信任代理头 |
-| `BIND_ADDRESS` | Compose 宿主机发布地址，默认 `127.0.0.1` |
+| `BIND_ADDRESS` | Compose 宿主机发布地址，默认 `0.0.0.0` |
 | `REGISTRATION_INVITE_CODE` | 可选；配置后网页才能选择邀请码注册 |
 
-公网模式要求管理入口使用 HTTPS、TOTP 双因素认证，主题默认要求 App 登录。反向代理必须覆盖 `X-Real-IP` 和 `X-Forwarded-Proto`，只把实际代理地址加入受信网段；`ADMIN_ALLOWED_CIDRS` 设置管理员来源网段。Docker 反向代理场景先确认容器看到的代理地址，不能直接假设它是宿主机 loopback。默认 Compose 端口只绑定宿主机 loopback，适合宿主机 HTTPS 反向代理。
+公网模式要求管理入口使用 HTTPS、TOTP 双因素认证，主题默认要求 App 登录。反向代理必须覆盖 `X-Real-IP` 和 `X-Forwarded-Proto`，只把实际代理地址加入受信网段；`ADMIN_ALLOWED_CIDRS` 设置管理员来源网段。Docker 反向代理场景先确认容器看到的代理地址，不能直接假设它是宿主机 loopback。默认 Compose 端口发布到所有宿主机地址；公网部署请在防火墙或反向代理限制管理入口。
 
 NAS 的显式 HTTP 配置示例：
 
@@ -53,9 +53,11 @@ ADMIN_ALLOWED_CIDRS=192.168.1.0/24,127.0.0.0/8,::1/128
 LAN HTTP 仅接受私有或 loopback **IP 字面量**作为服务器地址，并要求管理请求来源属于私有或 loopback 网段。局域网也可以使用 HTTPS。没有自动探测公网或自动降级认证的逻辑。
 
 ```sh
-docker compose build
+cp .env.example .env
 docker compose up -d
 ```
+
+Compose 默认拉取已发布镜像，因此部署机只需要 `.env` 和 `docker-compose.yml`。需要部署自己的镜像时，在 `.env` 设置 `NORA_IMAGE=registry.example.com/noramusic:tag`。完整数据和 MFA 加密密钥都保存在 `./backend/data`，升级前请备份该目录。
 
 本次修复了 Dockerfile 中未创建 `/opt/noramusic` 就执行 `chown` 的问题，删除了草稿 Compose 中未使用的 JWT 密钥变量及主题挂载目录，数据统一保存在 `/data`。镜像按构建目标架构编译，支持 amd64/arm64；`.dockerignore` 排除运行数据库、主题上传目录和部署密钥。
 
@@ -71,7 +73,7 @@ DATABASE_PATH=/data/noramusic.db noramusic-maint init-admin --email owner@exampl
 
 Docker 可使用 `docker compose exec -e ADMIN_BOOTSTRAP_PASSWORD noramusic-backend noramusic-maint init-admin --email owner@example.com` 传入当前终端已设置的环境变量。对已存在邮箱执行此命令会更新密码和 Owner 授权，并撤销其会话；它不清除原有 TOTP。
 
-进入服务器地址下的 `admin/`。公网首次登录需要把显示的密钥加入 TOTP 验证器，再输入验证码完成绑定。密钥使用 `/data/admin-mfa.key` 加密后保存，管理 Cookie 为 HttpOnly、SameSite Strict，在 HTTPS 下标记 Secure；没有把令牌写进浏览器 LocalStorage。管理会话 30 分钟不活动或 8 小时后失效。TOTP 按 30 秒计数器验证，拒绝重放，每个挑战最多尝试 5 次。
+进入服务器地址下的 `admin/`。数据库没有管理员时会显示一次性注册页；注册可以选择绑定 MFA，绑定流程会返回 `otpauth://` URI 和可扫描二维码，输入验证码后才完成绑定。创建首位管理员后，注册接口返回 `ADMIN_ALREADY_INITIALIZED` 并永久关闭。公网首次登录必须绑定 MFA。密钥使用 `/data/admin-mfa.key` 加密后保存，管理 Cookie 为 HttpOnly、SameSite Strict，在 HTTPS 下标记 Secure；没有把令牌写进浏览器 LocalStorage。管理会话 30 分钟不活动或 8 小时后失效。TOTP 按 30 秒计数器验证，拒绝重放，每个挑战最多尝试 5 次。
 
 丢失验证器时，通过有数据库权限的服务器终端恢复：
 
