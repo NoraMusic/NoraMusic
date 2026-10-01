@@ -38,16 +38,6 @@ class SettingsPage extends ConsumerWidget {
             subtitle: '当前：$activeThemeName',
             onTap: () => context.push('/settings/theme'),
           ),
-          PanelCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-            child: ToggleRow(
-              title: '背景光效',
-              description: '页面背景的氛围层',
-              value: settings.ambientEffects,
-              onChanged: (v) =>
-                  ref.read(settingsProvider.notifier).setAmbientEffects(v),
-            ),
-          ),
           const SizedBox(height: 18),
           const SectionTitle('播放'),
           const SizedBox(height: 10),
@@ -145,13 +135,6 @@ class SettingsPage extends ConsumerWidget {
             title: '维护与诊断',
             subtitle: '错误日志 / 数据迁移 / 诊断信息',
             onTap: () => context.push('/settings/maintenance'),
-          ),
-          EntryRow(
-            icon: Icons.system_update_alt_outlined,
-            colors: const [Color(0xFF38BDF8), Color(0xFF2563EB)],
-            title: '检查更新',
-            subtitle: '检查并安装最新版本',
-            onTap: () => context.push('/settings/update'),
           ),
           const SizedBox(height: 8),
           const SectionTitle('关于'),

@@ -423,18 +423,15 @@ class _SourcesScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final ambient = ref.watch(settingsProvider.select((s) => s.ambientEffects));
     return Scaffold(
       body: DecoratedBox(
         decoration: BoxDecoration(
           color: tokens.colors.surface,
-          gradient: ambient
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [tokens.colors.surface, tokens.colors.surfaceVariant],
-                )
-              : null,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [tokens.colors.surface, tokens.colors.surfaceVariant],
+          ),
         ),
         child: SafeArea(
           child: Stack(

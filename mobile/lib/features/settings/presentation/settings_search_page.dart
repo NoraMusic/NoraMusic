@@ -38,13 +38,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.brightness_6_outlined,
   ),
   SettingsSearchItem(
-    title: '背景光效',
-    group: '外观与主题',
-    route: '/settings',
-    keywords: '背景 光效 氛围',
-    icon: Icons.blur_on,
-  ),
-  SettingsSearchItem(
     title: '最高音质',
     group: '播放',
     route: '/settings/effects',

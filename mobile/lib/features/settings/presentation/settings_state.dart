@@ -6,7 +6,6 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 /// 应用设置；需要跨会话保留的选项由对应的设置写入本地存储。
 class AppSettings {
   const AppSettings({
-    this.ambientEffects = true,
     this.frostedGlass = true,
     this.fontScale = 1.0,
     this.homeSwipe = true,
@@ -27,9 +26,6 @@ class AppSettings {
     this.cacheSettingsError,
     this.savingCacheSettings = false,
   });
-
-  /// 环境氛围动效。
-  final bool ambientEffects;
 
   /// 磨玻璃效果（半透明卡片 + 背景模糊）。
   final bool frostedGlass;
@@ -73,7 +69,6 @@ class AppSettings {
   final bool savingCacheSettings;
 
   AppSettings copyWith({
-    bool? ambientEffects,
     bool? frostedGlass,
     double? fontScale,
     bool? homeSwipe,
@@ -94,7 +89,6 @@ class AppSettings {
     String? cacheSettingsError,
     bool? savingCacheSettings,
   }) => AppSettings(
-    ambientEffects: ambientEffects ?? this.ambientEffects,
     frostedGlass: frostedGlass ?? this.frostedGlass,
     fontScale: fontScale ?? this.fontScale,
     homeSwipe: homeSwipe ?? this.homeSwipe,
@@ -148,11 +142,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
                 .read('notification-settings')?['togetherApproval']
             as bool? ??
         true,
-    ambientEffects:
-        ref
-            .read(libraryPersistenceProvider)
-            .read('theme-effects')?['ambient'] !=
-        false,
     frostedGlass:
         ref
             .read(libraryPersistenceProvider)
@@ -166,25 +155,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
         true,
   );
 
-  void setAmbientEffects(bool v) {
-    state = state.copyWith(ambientEffects: v);
-    unawaited(
-      ref
-          .read(libraryPersistenceProvider)
-          .write('theme-effects', {'ambient': v, 'frosted': state.frostedGlass})
-          .catchError((Object _) {}),
-    );
-  }
-
   void setFrostedGlass(bool v) {
     state = state.copyWith(frostedGlass: v);
     unawaited(
       ref
           .read(libraryPersistenceProvider)
-          .write('theme-effects', {
-            'ambient': state.ambientEffects,
-            'frosted': v,
-          })
+          .write('theme-effects', {'frosted': v})
           .catchError((Object _) {}),
     );
   }
