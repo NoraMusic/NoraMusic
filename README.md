@@ -71,4 +71,4 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Compose 默认使用已发布的 `mynora/nora-music:latest` 镜像、持久化 `./backend/data`，并以 LAN HTTP 模式启动。首次打开 `/admin/` 时，如果数据库还没有管理员，会显示一次性注册页；注册时可以选择是否绑定 MFA，绑定时验证器可直接扫描二维码。创建首位管理员后，注册接口永久关闭。公网部署请改为 `NORA_DEPLOY_MODE=public`、`ALLOW_LAN_HTTP=false`，并在入口反向代理中启用 HTTPS。客户端配置此服务地址后，可在“我的”或“设置”中检查更新。更多发布、签名与升级注意事项见[发布与自动更新](docs/发布与自动更新.md)；参与开发请先阅读 [AGENTS.md](AGENTS.md)。
+Compose 默认使用已发布的 `mynora/nora-music:latest` 镜像、持久化 `./backend/data`，并以 LAN HTTP 模式启动；执行 `docker compose up -d` 时会检查并拉取新镜像。镜像内 `/opt/noramusic/releases/manifest.json` 是应用更新的来源，服务端直接读取它，不要求先把清单导入数据库。首次打开 `/admin/` 时，如果数据库还没有管理员，会显示一次性注册页；注册时可以选择是否绑定 MFA，绑定时验证器可直接扫描二维码。创建首位管理员后，注册接口永久关闭。公网部署请改为 `NORA_DEPLOY_MODE=public`、`ALLOW_LAN_HTTP=false`，并在入口反向代理中启用 HTTPS。客户端配置此服务地址后会在启动、回到前台和定时轮询时自动检查更新。更多发布、签名与升级注意事项见[发布与自动更新](docs/发布与自动更新.md)；参与开发请先阅读 [AGENTS.md](AGENTS.md)。

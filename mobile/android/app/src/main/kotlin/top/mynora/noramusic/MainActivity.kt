@@ -5,6 +5,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -32,6 +33,7 @@ class MainActivity : AudioServiceActivity() {
     private var multicast: WifiManager.MulticastLock? = null
     private var gateway: LxHostGateway? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingInstallFile: File? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -209,14 +211,12 @@ class MainActivity : AudioServiceActivity() {
                         @Suppress("DEPRECATION")
                         require(archive.versionCode > current.versionCode)
                         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                            pendingInstallFile = file
                             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:$packageName")))
                             result.error("INSTALL_PERMISSION_REQUIRED", "Installation permission required", null)
                         } else {
-                            val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
-                            startActivity(Intent(Intent.ACTION_VIEW)
-                                .setDataAndType(uri, "application/vnd.android.package-archive")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            launchUpdateInstaller(file)
                             result.success(null)
                         }
                     }
@@ -253,6 +253,30 @@ class MainActivity : AudioServiceActivity() {
             result.success(null)
         } catch (_: Exception) {
             result.error("NOTIFICATION_SETTINGS_UNAVAILABLE", "Notification settings unavailable", null)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val file = pendingInstallFile
+        if (file != null && Build.VERSION.SDK_INT >= 26 &&
+            packageManager.canRequestPackageInstalls() && file.isFile) {
+            pendingInstallFile = null
+            launchUpdateInstaller(file)
+        }
+    }
+
+    private fun launchUpdateInstaller(file: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+        val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
     }
 

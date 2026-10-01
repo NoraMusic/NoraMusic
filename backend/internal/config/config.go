@@ -13,20 +13,21 @@ import (
 )
 
 type Config struct {
-	ListenAddr        string
-	DatabasePath      string
-	DataDir           string
-	PublicBaseURL     *url.URL
-	InviteDigest      [32]byte
-	RegistrationOn    bool
-	AccessTTL         time.Duration
-	RefreshTTL        time.Duration
-	MaxBackupBytes    int64
-	InstanceID        string
-	DeployMode        string
-	AllowLANHTTP      bool
-	AdminCIDRs        []netip.Prefix
-	TrustedProxyCIDRs []netip.Prefix
+	ListenAddr         string
+	DatabasePath       string
+	DataDir            string
+	UpdateManifestPath string
+	PublicBaseURL      *url.URL
+	InviteDigest       [32]byte
+	RegistrationOn     bool
+	AccessTTL          time.Duration
+	RefreshTTL         time.Duration
+	MaxBackupBytes     int64
+	InstanceID         string
+	DeployMode         string
+	AllowLANHTTP       bool
+	AdminCIDRs         []netip.Prefix
+	TrustedProxyCIDRs  []netip.Prefix
 }
 
 func Load() (Config, error) {
@@ -43,6 +44,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	db := value("DATABASE_PATH", "backend.db")
+	dataDir := value("DATA_DIR", filepath.Dir(db))
+	manifestPath := os.Getenv("NORA_UPDATE_MANIFEST")
+	if manifestPath == "" {
+		manifestPath = filepath.Join(dataDir, "releases", "manifest.json")
+	}
 	limit := int64(16 << 20)
 	if raw := os.Getenv("MAX_BACKUP_BYTES"); raw != "" {
 		n, err := strconv.ParseInt(raw, 10, 64)
@@ -62,16 +68,17 @@ func Load() (Config, error) {
 	}
 	return Config{
 		DeployMode: mode, AllowLANHTTP: allowHTTP, AdminCIDRs: adminCIDRs, TrustedProxyCIDRs: proxies,
-		ListenAddr:     value("LISTEN_ADDR", "127.0.0.1:8090"),
-		DatabasePath:   db,
-		DataDir:        value("DATA_DIR", filepath.Dir(db)),
-		PublicBaseURL:  base,
-		InviteDigest:   sha256.Sum256([]byte(invite)),
-		RegistrationOn: invite != "",
-		AccessTTL:      15 * time.Minute,
-		RefreshTTL:     30 * 24 * time.Hour,
-		MaxBackupBytes: limit,
-		InstanceID:     value("SERVER_INSTANCE_ID", "noramusic-local"),
+		ListenAddr:         value("LISTEN_ADDR", "127.0.0.1:8090"),
+		DatabasePath:       db,
+		DataDir:            dataDir,
+		UpdateManifestPath: manifestPath,
+		PublicBaseURL:      base,
+		InviteDigest:       sha256.Sum256([]byte(invite)),
+		RegistrationOn:     invite != "",
+		AccessTTL:          15 * time.Minute,
+		RefreshTTL:         30 * 24 * time.Hour,
+		MaxBackupBytes:     limit,
+		InstanceID:         value("SERVER_INSTANCE_ID", "noramusic-local"),
 	}, nil
 }
 
