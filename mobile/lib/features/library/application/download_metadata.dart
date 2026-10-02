@@ -191,8 +191,13 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     );
     final missing = <String>[];
     var details = track;
-    if ((rules.basic && track.album == null) ||
-        (rules.cover && track.coverUrl == null)) {
+    // Recent-playback entries are persisted catalog snapshots.  They often
+    // already contain an album and a thumbnail URL, which used to make us
+    // skip the details request entirely.  Refresh details whenever a cover
+    // is being embedded so the cover loader can see the provider's canonical
+    // image URL instead of blindly reusing that stale thumbnail.
+    final requiresBasicDetails = rules.basic && track.album == null;
+    if (requiresBasicDetails || rules.cover) {
       try {
         final fresh = await call.wait(
           loadDetails(
@@ -202,9 +207,14 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
         );
         if (fresh.key == track.key) details = fresh;
       } on ServiceFailure {
-        rethrow;
+        // A cover refresh is best effort when the snapshot already has the
+        // basic metadata.  Keep the original URL available to the cover
+        // loader during a transient details failure.
+        if (requiresBasicDetails) rethrow;
       } catch (_) {
-        missing.add('歌曲资料');
+        if (rules.basic && track.album == null) {
+          missing.add('歌曲资料');
+        }
       }
     }
     call.check();
