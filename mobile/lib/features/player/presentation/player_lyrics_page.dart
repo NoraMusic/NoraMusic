@@ -51,15 +51,6 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
       original: catalogTrack,
       resource: state.resourceTrack,
     );
-    final duration = track.duration.inSeconds;
-    void seekTo(Duration position) {
-      if (duration <= 0) return;
-      ref.read(playerProvider.notifier).seekTo(
-        (position.inMilliseconds / track.duration.inMilliseconds)
-            .clamp(0.0, 1.0)
-            .toDouble(),
-      );
-    }
 
     return Scaffold(
       body: Stack(
@@ -146,9 +137,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                                 : _fontIndex == 1
                                     ? playerTokens.lyricsFontSizeMedium
                                     : playerTokens.lyricsFontSizeLarge,
-                            onTap: () => context.go('/player'),
                             onSwipeBack: () => context.go('/player'),
-                            onSeek: seekTo,
                           ),
                   ),
                 ),

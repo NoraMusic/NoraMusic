@@ -200,7 +200,23 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   ),
                   SizedBox(height: tokens.space.sm),
                   Expanded(
-                    child: _showLyric
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        final slide = Tween<Offset>(
+                          begin: const Offset(0.08, 0),
+                          end: Offset.zero,
+                        ).animate(animation);
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(position: slide, child: child),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey(_showLyric),
+                        child: _showLyric
                         ? _LyricView(
                             track: track,
                             lyrics: state.lyrics,
@@ -263,6 +279,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 fallbackImage: originalCover,
                                 onTap: () => setState(() => _showLyric = true),
                               ),
+                      ),
+                    ),
                   ),
                   SizedBox(height: tokens.space.xxl + tokens.space.sm),
                   Padding(

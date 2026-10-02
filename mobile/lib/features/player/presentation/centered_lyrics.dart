@@ -179,10 +179,6 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
           onNotification: _onScroll,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
-            // When rows support double-tap seeking, let their delayed tap
-            // recognizer own the single-tap decision. Otherwise the parent
-            // would return to the cover on the first tap of a double-tap.
-            onTap: widget.onSeek == null ? widget.onTap : null,
             onHorizontalDragEnd: widget.onSwipeBack == null
                 ? null
                 : (details) {
@@ -213,23 +209,14 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                       style: widget.style,
                       animate: animate,
                       tokens: tokens,
-                      onTap: widget.onTap,
-                      onDoubleTap: widget.onSeek == null
-                          ? null
-                          : () {
+                      onTap: widget.onSeek != null
+                          ? () {
                               HapticFeedback.lightImpact();
                               widget.onSeek!(
                                 widget.lines[i].start + widget.offset,
                               );
-                            },
-                      onVerticalDragEnd: widget.onSeek == null
-                          ? null
-                          : () {
-                              HapticFeedback.lightImpact();
-                              widget.onSeek!(
-                                widget.lines[i].start + widget.offset,
-                              );
-                            },
+                            }
+                          : widget.onTap,
                     ),
                 ],
               ),
@@ -254,8 +241,6 @@ class _LyricLineWidget extends StatefulWidget {
     required this.tokens,
     this.translation,
     this.onTap,
-    this.onDoubleTap,
-    this.onVerticalDragEnd,
   });
 
   final Key? lineKey;
@@ -268,8 +253,6 @@ class _LyricLineWidget extends StatefulWidget {
   final bool animate;
   final NoraThemeTokens tokens;
   final VoidCallback? onTap;
-  final VoidCallback? onDoubleTap;
-  final VoidCallback? onVerticalDragEnd;
 
   @override
   State<_LyricLineWidget> createState() => _LyricLineWidgetState();
@@ -279,7 +262,6 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
-  Timer? _tapTimer;
 
   @override
   void initState() {
@@ -296,7 +278,6 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
 
   @override
   void dispose() {
-    _tapTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -413,23 +394,7 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
 
     return GestureDetector(
       key: widget.lineKey,
-      onTap: widget.onDoubleTap == null
-          ? widget.onTap
-          : () {
-              _tapTimer?.cancel();
-              _tapTimer = Timer(const Duration(milliseconds: 260), () {
-                if (mounted) widget.onTap?.call();
-              });
-            },
-      onDoubleTap: widget.onDoubleTap == null
-          ? null
-          : () {
-              _tapTimer?.cancel();
-              widget.onDoubleTap!();
-            },
-      onVerticalDragEnd: widget.onVerticalDragEnd == null
-          ? null
-          : (_) => widget.onVerticalDragEnd!.call(),
+      onTap: widget.onTap,
       onTapDown: (_) => _controller.forward(),
       onTapUp: (_) => _controller.reverse(),
       onTapCancel: () => _controller.reverse(),
