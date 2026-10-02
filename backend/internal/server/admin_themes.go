@@ -24,15 +24,17 @@ var themeIDPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 var themeVersionPattern = regexp.MustCompile(`^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$`)
 
 type themeManifest struct {
-	SchemaVersion int    `json:"schemaVersion"`
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Version       string `json:"version"`
-	Author        struct {
+	SchemaVersion     int    `json:"schemaVersion"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Version           string `json:"version"`
+	Author            struct {
 		Name string `json:"name"`
 	} `json:"author"`
-	Description string   `json:"description"`
-	Tags        []string `json:"tags"`
+	Description       string   `json:"description"`
+	Tags              []string `json:"tags"`
+	BrightnessSupport string   `json:"brightnessSupport"` // "light", "dark", or "dual"
+	Category          string   `json:"category"`          // e.g., "anime", "chinese", "minimal"
 }
 type checkedTheme struct {
 	Manifest                 themeManifest
@@ -99,6 +101,14 @@ func checkThemePackage(raw []byte) (checkedTheme, error) {
 	m := out.Manifest
 	if m.SchemaVersion != 2 || !themeIDPattern.MatchString(m.ID) || !themeVersionPattern.MatchString(m.Version) || strings.TrimSpace(m.Name) == "" || len(m.Name) > 160 || len(m.Description) > 2000 || len(m.Author.Name) > 160 || len(m.Tags) > 12 {
 		return out, fail(400, "INVALID_THEME_MANIFEST")
+	}
+	// Validate brightnessSupport: must be empty, "light", "dark", or "dual"
+	if m.BrightnessSupport != "" && m.BrightnessSupport != "light" && m.BrightnessSupport != "dark" && m.BrightnessSupport != "dual" {
+		return out, fail(400, "INVALID_BRIGHTNESS_SUPPORT")
+	}
+	// Validate category: optional, max 64 chars
+	if len(m.Category) > 64 {
+		return out, fail(400, "INVALID_CATEGORY")
 	}
 	for _, tag := range m.Tags {
 		if len(tag) > 64 {
@@ -425,7 +435,28 @@ func (s *Server) themeItems(r *http.Request, tid string) ([]map[string]any, erro
 				}
 			}
 		}
-		items = append(items, map[string]any{"id": id, "packageId": m.ID, "name": m.Name, "author": m.Author.Name, "description": m.Description, "version": version, "tags": m.Tags, "previewColors": colors, "sha256": hash, "sizeBytes": size, "isPackage": true, "packageSize": fmtSize(size), "downloadUrl": "api/v1/themes/" + id + "/versions/" + version + "/download"})
+		brightnessSupport := m.BrightnessSupport
+		if brightnessSupport == "" {
+			brightnessSupport = "light"
+		}
+		category := m.Category
+		items = append(items, map[string]any{
+			"id":                id,
+			"packageId":         m.ID,
+			"name":              m.Name,
+			"author":            m.Author.Name,
+			"description":       m.Description,
+			"version":           version,
+			"tags":              m.Tags,
+			"brightnessSupport": brightnessSupport,
+			"category":          category,
+			"previewColors":     colors,
+			"sha256":            hash,
+			"sizeBytes":         size,
+			"isPackage":         true,
+			"packageSize":       fmtSize(size),
+			"downloadUrl":       "api/v1/themes/" + id + "/versions/" + version + "/download",
+		})
 	}
 	return items, rows.Err()
 }

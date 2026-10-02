@@ -9,10 +9,14 @@ import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/tokens/color_tokens.dart';
+import 'package:noramusic/theme/tokens/component_tokens.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_controller.dart';
+import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
@@ -143,35 +147,131 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
 
   @override
   Widget build(BuildContext context) {
-    // 本应用只有一套浅色主题,所以不接 darkTheme / themeMode —— 系统深色
-    // 切换不在本期范围内。换主题 = 换 activeTheme,页面代码零改动。
+    // 支持浅色/深色/跟随系统三种主题模式。
+    // 浅色和深色主题分别构建，由 MaterialApp.router 根据 themeMode 选择。
     final theme = ref.watch(activeThemeProvider);
-    final themeData = theme.build();
+    final themeMode = ref.watch(themeModeControllerProvider);
 
-    return AnimatedTheme(
-      data: themeData,
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-      child: MaterialApp.router(
-        title: 'NoraMusic',
-        debugShowCheckedModeBanner: false,
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-        theme: themeData,
-        routerConfig: widget.router,
-        builder: (context, child) {
-          final content = _UpdatePromptHost(
-            navigatorKey: widget.navigatorKey,
-            child: child ?? const SizedBox.shrink(),
-          );
-          return kDebugMode && widget.enableDebugConsole
-              ? _LogarteHost(child: content)
-              : content;
-        },
+    // 构建浅色主题
+    final lightTheme = theme.tokens.brightness == Brightness.light
+        ? theme.build()
+        : buildThemeData(theme.tokens.copyWith(brightness: Brightness.light));
+
+    // 构建深色主题
+    final darkTheme = theme.tokens.brightness == Brightness.dark
+        ? theme.build()
+        : buildThemeData(_deriveDarkTokens(theme.tokens));
+
+    return MaterialApp.router(
+      title: 'NoraMusic',
+      debugShowCheckedModeBanner: false,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: themeMode,
+      routerConfig: widget.router,
+      builder: (context, child) {
+        final content = _UpdatePromptHost(
+          navigatorKey: widget.navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        );
+        return kDebugMode && widget.enableDebugConsole
+            ? _LogarteHost(child: content)
+            : content;
+      },
+    );
+  }
+
+  /// 从浅色 token 派生深色 token。
+  /// 当用户选择的主题是浅色主题时，自动为其生成深色变体。
+  NoraThemeTokens _deriveDarkTokens(NoraThemeTokens light) {
+    return light.copyWith(
+      brightness: Brightness.dark,
+      colors: NoraColorTokens(
+        canvas: const Color(0xFF0A0D12),
+        canvasElevated: const Color(0xFF0F131C),
+        surface: const Color(0xFF161D2B),
+        surfaceVariant: const Color(0xFF1A2230),
+        surfaceSunken: const Color(0xFF05070C),
+        hairline: const Color(0x1FFFFFFF),
+        hairlineStrong: const Color(0x33FFFFFF),
+        textPrimary: const Color(0xFFF7F6F3),
+        textSecondary: const Color(0xFFD4D6DB),
+        textTertiary: const Color(0xFFA8ABB3),
+        textOnAccent: const Color(0xFFFFFFFF),
+        accent: light.colors.accent,
+        accentPress: light.colors.accentPress,
+        accentSubtle: light.colors.accentSubtle,
+        success: const Color(0xFF2AB66A),
+        successSubtle: const Color(0x1A2AB66A),
+        warning: const Color(0xFFE09028),
+        warningSubtle: const Color(0x1AE09028),
+        danger: const Color(0xFFE55555),
+        dangerSubtle: const Color(0x1AE55555),
+        scrim: const Color(0xBF000000),
+        shadow: const Color(0x3F000000),
+        currentPlaying: light.colors.currentPlaying,
+        rankFirst: light.colors.rankFirst,
+        rankSecond: light.colors.rankSecond,
+        rankThird: light.colors.rankThird,
+        favorite: light.colors.favorite,
+      ),
+      player: NoraPlayerTokens(
+        backgroundOverlayOpacity: 0.55,
+        // 复制其他 player token 参数
+        coverRadius: light.player.coverRadius,
+        coverMaxInset: light.player.coverMaxInset,
+        coverSize: light.player.coverSize,
+        titleGap: light.player.titleGap,
+        controlGap: light.player.controlGap,
+        playButtonSize: light.player.playButtonSize,
+        sideButtonSize: light.player.sideButtonSize,
+        playIconSize: light.player.playIconSize,
+        sideIconSize: light.player.sideIconSize,
+        progressThickness: light.player.progressThickness,
+        thumbSize: light.player.thumbSize,
+        backdropOpacity: light.player.backdropOpacity,
+        backdropBlurSigma: light.player.backdropBlurSigma,
+        playButtonShadowBlur: light.player.playButtonShadowBlur,
+        playButtonShadowOffsetY: light.player.playButtonShadowOffsetY,
+        playButtonShadowOpacity: light.player.playButtonShadowOpacity,
+        topBarHeight: light.player.topBarHeight,
+        topBarPaddingH: light.player.topBarPaddingH,
+        topBarPaddingTop: light.player.topBarPaddingTop,
+        topBarPaddingBottom: light.player.topBarPaddingBottom,
+        backgroundBlurIntensity: light.player.backgroundBlurIntensity,
+        darkBackgroundBase: light.player.darkBackgroundBase,
+        lightBackgroundBase: light.player.lightBackgroundBase,
+        haloEnabled: light.player.haloEnabled,
+        haloDuration: light.player.haloDuration,
+        haloBlur: light.player.haloBlur,
+        haloOpacity: light.player.haloOpacity,
+        haloSize: light.player.haloSize,
+        breathEnabled: light.player.breathEnabled,
+        breathDuration: light.player.breathDuration,
+        breathScale: light.player.breathScale,
+        coverBorderRadius: light.player.coverBorderRadius,
+        coverShadowBlur: light.player.coverShadowBlur,
+        coverShadowOpacity: light.player.coverShadowOpacity,
+        lyricsBackgroundBlur: light.player.lyricsBackgroundBlur,
+        lyricsDarkOverlayStart: light.player.lyricsDarkOverlayStart,
+        lyricsDarkOverlayEnd: light.player.lyricsDarkOverlayEnd,
+        lyricsLightOverlayStart: light.player.lyricsLightOverlayStart,
+        lyricsLightOverlayEnd: light.player.lyricsLightOverlayEnd,
+        lyricsTopBarHeight: light.player.lyricsTopBarHeight,
+        lyricsTopButtonSize: light.player.lyricsTopButtonSize,
+        lyricsTopButtonMargin: light.player.lyricsTopButtonMargin,
+        lyricsTopButtonIconSize: light.player.lyricsTopButtonIconSize,
+        lyricsTitleFontSize: light.player.lyricsTitleFontSize,
+        lyricsFontSizeSmall: light.player.lyricsFontSizeSmall,
+        lyricsFontSizeMedium: light.player.lyricsFontSizeMedium,
+        lyricsFontSizeLarge: light.player.lyricsFontSizeLarge,
+        scene: light.player.scene,
       ),
     );
   }

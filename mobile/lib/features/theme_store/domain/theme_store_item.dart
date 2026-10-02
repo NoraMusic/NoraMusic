@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 /// 主题商店中的一个主题项。
 ///
@@ -18,6 +18,8 @@ class ThemeStoreItem {
     this.downloads = 0,
     this.rating = 0.0,
     this.tags = const [],
+    this.brightnessSupport = 'light',
+    this.category,
     this.isPackage = false,
     this.packageSize,
     this.remoteMetadata,
@@ -57,6 +59,12 @@ class ThemeStoreItem {
   /// 标签，如 ['简约', '深色', '高对比']。
   final List<String> tags;
 
+  /// 主题支持的外观模式：'light'（仅浅色）、'dark'（仅深色）、'dual'（双色）
+  final String brightnessSupport;
+
+  /// 主题分类，如 'anime'（二次元）、'chinese'（国风）、'minimal'（极简）等
+  final String? category;
+
   /// 是否是压缩包主题（v2）
   final bool isPackage;
 
@@ -76,6 +84,8 @@ class ThemeStoreItem {
     int? downloads,
     double? rating,
     List<String>? tags,
+    String? brightnessSupport,
+    String? category,
     bool? isPackage,
     String? packageSize,
   }) => ThemeStoreItem(
@@ -90,6 +100,8 @@ class ThemeStoreItem {
     downloads: downloads ?? this.downloads,
     rating: rating ?? this.rating,
     tags: tags ?? this.tags,
+    brightnessSupport: brightnessSupport ?? this.brightnessSupport,
+    category: category ?? this.category,
     isPackage: isPackage ?? this.isPackage,
     packageSize: packageSize ?? this.packageSize,
     remoteMetadata: remoteMetadata,
@@ -114,6 +126,8 @@ class ThemeStoreItem {
       tags:
           (json['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
           [],
+      brightnessSupport: json['brightnessSupport'] as String? ?? 'light',
+      category: json['category'] as String?,
       isPackage: json['isPackage'] as bool? ?? false,
       packageSize: json['packageSize'] as String?,
       remoteMetadata: json['remoteMetadata'] as Map<String, dynamic>?,
@@ -132,8 +146,32 @@ class ThemeStoreItem {
     'downloads': downloads,
     'rating': rating,
     'tags': tags,
+    'brightnessSupport': brightnessSupport,
+    if (category != null) 'category': category,
     'isPackage': isPackage,
     'packageSize': packageSize,
     'remoteMetadata': remoteMetadata,
+  };
+
+  /// 判断主题是否支持指定的外观模式
+  bool supportsBrightness(String mode) {
+    if (brightnessSupport == 'dual') return true;
+    return brightnessSupport == mode;
+  }
+
+  /// 获取外观支持的显示文本
+  String get brightnessLabel => switch (brightnessSupport) {
+    'light' => '浅色',
+    'dark' => '深色',
+    'dual' => '浅色/深色',
+    _ => '未知',
+  };
+
+  /// 获取外观支持的图标
+  IconData get brightnessIcon => switch (brightnessSupport) {
+    'light' => Icons.light_mode_rounded,
+    'dark' => Icons.dark_mode_rounded,
+    'dual' => Icons.brightness_auto_rounded,
+    _ => Icons.help_outline_rounded,
   };
 }

@@ -7,5 +7,7 @@
   "description": "樱花粉、薰衣草紫与天空蓝的二次元风格主题。全局为粉彩星光樱花背景，全局文字使用站酷快乐体。播放页是缓慢流动的粉彩渐变、发光圆形封面与发光歌词，圆角更大，按压回弹更明显。主题配置以 MIT 发布，内置字体 ZCOOL KuaiLe 遵循 SIL Open Font License 1.1。",
   "license": "MIT AND OFL-1.1",
   "tags": ["anime", "pink", "pastel", "light", "cute"],
+  "brightnessSupport": "light",
+  "category": "anime",
   "preview": "preview.jpg"
 }

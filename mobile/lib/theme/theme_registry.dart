@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题注册表:内置主题 + 已安装主题的统一视图。
@@ -11,8 +12,11 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 abstract final class ThemeRegistry {
   /// 内置主题。**顺序即主题商店中的展示顺序**,首个为默认主题。
   ///
-  /// 只保留程序默认外观，用户主题由连接的后端提供。
-  static const List<AppTheme> builtin = [NoraLightTheme()];
+  /// 包含浅色和深色两套内置主题，用户主题由连接的后端提供。
+  static const List<AppTheme> builtin = [
+    NoraLightTheme(),
+    NoraDarkTheme(),
+  ];
 
   /// 默认主题 id。全新安装、主题损坏、卸载当前主题时都回退到这里。
   static String get defaultId => builtin.first.id;
@@ -90,12 +94,11 @@ abstract final class ThemeBundleCodec {
       throw const NoraThemeBundleException('主题包缺少 name');
     }
 
-    // 本期只支持浅色。深色包直接拒绝,而不是静默降级 —— 静默降级会
-    // 得到一个「亮度声明与实际 token 不符」的主题,比拒绝更糟。
+    // 支持浅色和深色主题包。brightness 必须明确声明。
     final brightness = json['brightness'];
-    if (brightness != null && brightness != 'light') {
+    if (brightness != null && brightness != 'light' && brightness != 'dark') {
       throw NoraThemeBundleException(
-        '当前版本只支持浅色主题',
+        '主题包 brightness 必须为 light 或 dark',
         detail: 'brightness=$brightness',
       );
     }

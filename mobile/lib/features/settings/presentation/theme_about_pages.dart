@@ -10,6 +10,7 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
+import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题设置 —— 形态是**主题商店**,不再是「配色选择器」。
@@ -56,6 +57,11 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SectionTitle('外观模式'),
+            const SizedBox(height: 10),
+            _ThemeModeSelector(),
+
+            const SizedBox(height: 22),
             const SectionTitle('当前主题'),
             const SizedBox(height: 10),
             _ActiveThemeCard(theme: themeState.active),
@@ -408,6 +414,66 @@ String _sourceLabel(AppThemeSource source) => switch (source) {
   AppThemeSource.local => '本地安装',
   AppThemeSource.remote => '在线下载',
 };
+
+/// 主题模式选择器 —— 浅色/深色/跟随系统
+class _ThemeModeSelector extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+    final currentMode = ref.watch(themeModeControllerProvider);
+
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '选择应用的外观模式',
+            style: t.typo.caption.copyWith(color: c.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<ThemeMode>(
+            selected: {currentMode},
+            onSelectionChanged: (Set<ThemeMode> selection) {
+              final mode = selection.first;
+              ref.read(themeModeControllerProvider.notifier).setMode(mode);
+            },
+            segments: const [
+              ButtonSegment(
+                value: ThemeMode.system,
+                label: Text('跟随系统'),
+                icon: Icon(Icons.brightness_auto_rounded),
+              ),
+              ButtonSegment(
+                value: ThemeMode.light,
+                label: Text('浅色'),
+                icon: Icon(Icons.light_mode_rounded),
+              ),
+              ButtonSegment(
+                value: ThemeMode.dark,
+                label: Text('深色'),
+                icon: Icon(Icons.dark_mode_rounded),
+              ),
+            ],
+            style: ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            currentMode == ThemeMode.system
+                ? '跟随系统深浅色设置自动切换'
+                : currentMode == ThemeMode.light
+                ? '始终使用浅色主题'
+                : '始终使用深色主题',
+            style: t.typo.caption.copyWith(color: c.textTertiary),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});

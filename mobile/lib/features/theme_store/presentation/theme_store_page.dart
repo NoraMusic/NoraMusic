@@ -11,7 +11,6 @@ import 'package:noramusic/features/theme_store/application/theme_store_controlle
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:vector_math/vector_math_64.dart' hide Colors;
 
 /// 在线主题商店页面。
 ///
@@ -28,6 +27,8 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   String _searchQuery = '';
+  String? _selectedBrightnessFilter;
+  String? _selectedCategoryFilter;
   Timer? _refreshTimer;
 
   @override
@@ -59,6 +60,29 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
 
   void _refreshThemes() {
     unawaited(ref.read(themeStoreControllerProvider.notifier).refresh());
+  }
+
+  List<ThemeStoreItem> _filteredThemes(List<ThemeStoreItem> themes) {
+    return themes.where((theme) {
+      // 按外观模式筛选
+      if (_selectedBrightnessFilter != null &&
+          theme.brightnessSupport != _selectedBrightnessFilter) {
+        return false;
+      }
+      // 按分类筛选
+      if (_selectedCategoryFilter != null &&
+          theme.category != _selectedCategoryFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Set<String> _extractCategories(List<ThemeStoreItem> themes) {
+    return themes
+        .where((theme) => theme.category != null)
+        .map((theme) => theme.category!)
+        .toSet();
   }
 
   @override
@@ -122,6 +146,21 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
 
             const SizedBox(height: 20),
 
+            // 筛选器
+            _FilterChips(
+              selectedBrightness: _selectedBrightnessFilter,
+              selectedCategory: _selectedCategoryFilter,
+              availableCategories: _extractCategories(storeState.themes),
+              onBrightnessChanged: (value) {
+                setState(() => _selectedBrightnessFilter = value);
+              },
+              onCategoryChanged: (value) {
+                setState(() => _selectedCategoryFilter = value);
+              },
+            ),
+
+            const SizedBox(height: 16),
+
             // 错误提示
             if (storeState.error != null) ...[
               NoticeBar(
@@ -155,12 +194,12 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
                   SectionTitle(
                     '服务器主题',
                     trailing: Text(
-                      '${storeState.themes.length} 套',
+                      '${_filteredThemes(storeState.themes).length} 套',
                       style: t.typo.numeric.copyWith(color: c.textTertiary),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  for (final theme in storeState.themes)
+                  for (final theme in _filteredThemes(storeState.themes))
                     _ThemeStoreCard(theme: theme, key: ValueKey(theme.id)),
                 ],
               ),
@@ -205,14 +244,11 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
         child: AnimatedContainer(
           duration: NoraAnimations.standard,
           curve: NoraAnimations.easeOut,
-          transform: Matrix4.identity()
-            ..translateByVector3(
-              Vector3(
-                _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
-                0.0,
-                0.0,
-              ),
-            ),
+          transform: Matrix4.translationValues(
+            _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
+            0.0,
+            0.0,
+          ),
           child: PanelCard(
             padding: EdgeInsets.all(t.space.lg),
             child: Column(
@@ -255,6 +291,12 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
                             spacing: t.space.md,
                             runSpacing: t.space.xs,
                             children: [
+                              // 外观模式标记
+                              _ThemeMeta(
+                                icon: widget.theme.brightnessIcon,
+                                label: widget.theme.brightnessLabel,
+                                color: c.accent,
+                              ),
                               if (widget.theme.author.trim().isNotEmpty)
                                 _ThemeMeta(
                                   icon: Icons.person_outline,
@@ -394,6 +436,145 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
         ),
       );
     }
+  }
+}
+
+/// 筛选器组件。
+class _FilterChips extends StatelessWidget {
+  const _FilterChips({
+    required this.selectedBrightness,
+    required this.selectedCategory,
+    required this.availableCategories,
+    required this.onBrightnessChanged,
+    required this.onCategoryChanged,
+  });
+
+  final String? selectedBrightness;
+  final String? selectedCategory;
+  final Set<String> availableCategories;
+  final ValueChanged<String?> onBrightnessChanged;
+  final ValueChanged<String?> onCategoryChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+
+    return Wrap(
+      spacing: t.space.sm,
+      runSpacing: t.space.sm,
+      children: [
+        // 外观模式筛选
+        _buildFilterChip(
+          context: context,
+          label: '浅色主题',
+          icon: Icons.light_mode_rounded,
+          isSelected: selectedBrightness == 'light',
+          onTap: () => onBrightnessChanged(
+            selectedBrightness == 'light' ? null : 'light',
+          ),
+        ),
+        _buildFilterChip(
+          context: context,
+          label: '深色主题',
+          icon: Icons.dark_mode_rounded,
+          isSelected: selectedBrightness == 'dark',
+          onTap: () => onBrightnessChanged(
+            selectedBrightness == 'dark' ? null : 'dark',
+          ),
+        ),
+        _buildFilterChip(
+          context: context,
+          label: '双色主题',
+          icon: Icons.brightness_auto_rounded,
+          isSelected: selectedBrightness == 'dual',
+          onTap: () => onBrightnessChanged(
+            selectedBrightness == 'dual' ? null : 'dual',
+          ),
+        ),
+
+        // 分类筛选
+        if (availableCategories.isNotEmpty) ...[
+          Container(
+            width: 1,
+            height: 28,
+            margin: EdgeInsets.symmetric(horizontal: t.space.xs),
+            color: c.hairline,
+          ),
+          for (final category in availableCategories.toList()..sort())
+            _buildFilterChip(
+              context: context,
+              label: _getCategoryLabel(category),
+              isSelected: selectedCategory == category,
+              onTap: () => onCategoryChanged(
+                selectedCategory == category ? null : category,
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFilterChip({
+    required BuildContext context,
+    required String label,
+    IconData? icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: EdgeInsets.symmetric(
+          horizontal: t.space.md,
+          vertical: t.space.sm,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected ? c.accentSubtle : c.surfaceSunken,
+          border: Border.all(
+            color: isSelected ? c.accent : Colors.transparent,
+            width: 1.5,
+          ),
+          borderRadius: BorderRadius.circular(t.shape.pill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 16,
+                color: isSelected ? c.accent : c.textSecondary,
+              ),
+              SizedBox(width: t.space.xs),
+            ],
+            Text(
+              label,
+              style: t.typo.label.copyWith(
+                color: isSelected ? c.accent : c.textSecondary,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _getCategoryLabel(String category) {
+    return switch (category) {
+      'anime' => '二次元',
+      'chinese' => '国风',
+      'minimal' => '极简',
+      'gradient' => '渐变',
+      'retro' => '复古',
+      'nature' => '自然',
+      _ => category,
+    };
   }
 }
 

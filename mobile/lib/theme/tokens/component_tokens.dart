@@ -337,7 +337,7 @@ class NoraPlayerTokens {
     this.backgroundBlurIntensity = 70.0,
     this.backgroundOverlayOpacity = 0.4,
     this.darkBackgroundBase = 0xFF06090E,
-    this.lightBackgroundBase = 0xFFF7F6F3,
+    this.lightBackgroundBase = 0xFFF7F7F5,
     this.haloEnabled = true,
     this.haloDuration = 16000,
     this.haloBlur = 120.0,
@@ -365,6 +365,25 @@ class NoraPlayerTokens {
     this.lyricsFontSizeMedium = 15.0,
     this.lyricsFontSizeLarge = 19.0,
     this.scene = NoraPlayerSceneTokens.standard,
+
+    // 黑胶唱片装饰参数
+    this.vinylEnabled = true,
+    this.vinylSize = 380.0,
+    this.vinylRotationDuration = 20000,
+    this.tonearmEnabled = true,
+    this.tonearmRotationAngle = 25.0,
+
+    // 标题下划线参数
+    this.titleUnderlineEnabled = true,
+    this.titleUnderlineWidth = 32.0,
+    this.titleUnderlineHeight = 3.0,
+    this.titleUnderlineColor = null,
+
+    // 底部操作栏参数
+    this.actionBarEnabled = true,
+    this.actionBarSpacing = 20.0,
+    this.actionBarIconSize = 28.0,
+    this.actionBarLabelSize = 13.0,
   });
 
   // 原有布局参数
@@ -483,6 +502,51 @@ class NoraPlayerTokens {
   /// 场景配置:背景模式、封面形态、歌词样式,见 [NoraPlayerSceneTokens]。
   final NoraPlayerSceneTokens scene;
 
+  // 黑胶唱片装饰参数
+
+  /// 是否启用黑胶唱片装饰
+  final bool vinylEnabled;
+
+  /// 黑胶唱片尺寸
+  final double vinylSize;
+
+  /// 黑胶唱片旋转周期（毫秒）
+  final int vinylRotationDuration;
+
+  /// 是否显示唱臂装饰
+  final bool tonearmEnabled;
+
+  /// 唱臂旋转角度（度）
+  final double tonearmRotationAngle;
+
+  // 标题下划线参数
+
+  /// 是否显示标题下划线
+  final bool titleUnderlineEnabled;
+
+  /// 标题下划线宽度
+  final double titleUnderlineWidth;
+
+  /// 标题下划线高度
+  final double titleUnderlineHeight;
+
+  /// 标题下划线颜色（null 则使用 accent 颜色）
+  final int? titleUnderlineColor;
+
+  // 底部操作栏参数
+
+  /// 是否显示底部操作栏
+  final bool actionBarEnabled;
+
+  /// 操作栏按钮间距
+  final double actionBarSpacing;
+
+  /// 操作栏图标尺寸
+  final double actionBarIconSize;
+
+  /// 操作栏标签字号
+  final double actionBarLabelSize;
+
   static const NoraPlayerTokens standard = NoraPlayerTokens();
 
   NoraPlayerTokens copyWith({
@@ -535,6 +599,19 @@ class NoraPlayerTokens {
     double? lyricsFontSizeMedium,
     double? lyricsFontSizeLarge,
     NoraPlayerSceneTokens? scene,
+    bool? vinylEnabled,
+    double? vinylSize,
+    int? vinylRotationDuration,
+    bool? tonearmEnabled,
+    double? tonearmRotationAngle,
+    bool? titleUnderlineEnabled,
+    double? titleUnderlineWidth,
+    double? titleUnderlineHeight,
+    int? titleUnderlineColor,
+    bool? actionBarEnabled,
+    double? actionBarSpacing,
+    double? actionBarIconSize,
+    double? actionBarLabelSize,
   }) {
     return NoraPlayerTokens(
       coverRadius: coverRadius ?? this.coverRadius,
@@ -586,6 +663,19 @@ class NoraPlayerTokens {
       lyricsFontSizeMedium: lyricsFontSizeMedium ?? this.lyricsFontSizeMedium,
       lyricsFontSizeLarge: lyricsFontSizeLarge ?? this.lyricsFontSizeLarge,
       scene: scene ?? this.scene,
+      vinylEnabled: vinylEnabled ?? this.vinylEnabled,
+      vinylSize: vinylSize ?? this.vinylSize,
+      vinylRotationDuration: vinylRotationDuration ?? this.vinylRotationDuration,
+      tonearmEnabled: tonearmEnabled ?? this.tonearmEnabled,
+      tonearmRotationAngle: tonearmRotationAngle ?? this.tonearmRotationAngle,
+      titleUnderlineEnabled: titleUnderlineEnabled ?? this.titleUnderlineEnabled,
+      titleUnderlineWidth: titleUnderlineWidth ?? this.titleUnderlineWidth,
+      titleUnderlineHeight: titleUnderlineHeight ?? this.titleUnderlineHeight,
+      titleUnderlineColor: titleUnderlineColor ?? this.titleUnderlineColor,
+      actionBarEnabled: actionBarEnabled ?? this.actionBarEnabled,
+      actionBarSpacing: actionBarSpacing ?? this.actionBarSpacing,
+      actionBarIconSize: actionBarIconSize ?? this.actionBarIconSize,
+      actionBarLabelSize: actionBarLabelSize ?? this.actionBarLabelSize,
     );
   }
 
@@ -638,6 +728,19 @@ class NoraPlayerTokens {
     'lyricsFontSizeSmall': lyricsFontSizeSmall,
     'lyricsFontSizeMedium': lyricsFontSizeMedium,
     'lyricsFontSizeLarge': lyricsFontSizeLarge,
+    'vinylEnabled': vinylEnabled,
+    'vinylSize': vinylSize,
+    'vinylRotationDuration': vinylRotationDuration,
+    'tonearmEnabled': tonearmEnabled,
+    'tonearmRotationAngle': tonearmRotationAngle,
+    'titleUnderlineEnabled': titleUnderlineEnabled,
+    'titleUnderlineWidth': titleUnderlineWidth,
+    'titleUnderlineHeight': titleUnderlineHeight,
+    if (titleUnderlineColor != null) 'titleUnderlineColor': titleUnderlineColor,
+    'actionBarEnabled': actionBarEnabled,
+    'actionBarSpacing': actionBarSpacing,
+    'actionBarIconSize': actionBarIconSize,
+    'actionBarLabelSize': actionBarLabelSize,
     ...scene.toJson(),
   };
 
@@ -702,6 +805,19 @@ class NoraPlayerTokens {
       lyricsFontSizeMedium: d('lyricsFontSizeMedium', f.lyricsFontSizeMedium),
       lyricsFontSizeLarge: d('lyricsFontSizeLarge', f.lyricsFontSizeLarge),
       scene: NoraPlayerSceneTokens.fromPlayerJson(json, fallback: f.scene),
+      vinylEnabled: b('vinylEnabled', f.vinylEnabled),
+      vinylSize: d('vinylSize', f.vinylSize),
+      vinylRotationDuration: i('vinylRotationDuration', f.vinylRotationDuration),
+      tonearmEnabled: b('tonearmEnabled', f.tonearmEnabled),
+      tonearmRotationAngle: d('tonearmRotationAngle', f.tonearmRotationAngle),
+      titleUnderlineEnabled: b('titleUnderlineEnabled', f.titleUnderlineEnabled),
+      titleUnderlineWidth: d('titleUnderlineWidth', f.titleUnderlineWidth),
+      titleUnderlineHeight: d('titleUnderlineHeight', f.titleUnderlineHeight),
+      titleUnderlineColor: json['titleUnderlineColor'] is num ? (json['titleUnderlineColor'] as num).toInt() : f.titleUnderlineColor,
+      actionBarEnabled: b('actionBarEnabled', f.actionBarEnabled),
+      actionBarSpacing: d('actionBarSpacing', f.actionBarSpacing),
+      actionBarIconSize: d('actionBarIconSize', f.actionBarIconSize),
+      actionBarLabelSize: d('actionBarLabelSize', f.actionBarLabelSize),
     );
   }
 

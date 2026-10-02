@@ -978,6 +978,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       },
     );
     mediaItem.add(item);
+    // Publish the media session as soon as its identity is known. Some
+    // Android versions create the notification/lock-screen card from the
+    // first coherent media item + playback state pair; waiting for the
+    // ExoPlayer source callback can leave that card absent while a source is
+    // resolving or buffering.
+    _publishState();
     try {
       final cache = _cache;
       final AudioSource source;
