@@ -60,6 +60,8 @@ class _Player implements AudioPlayer {
   @override
   Future<void> play() async => playing = true;
   @override
+  Future<void> pause() async => playing = false;
+  @override
   Future<void> stop() async => playing = false;
   @override
   Future<void> dispose() => durations.close();
@@ -251,4 +253,22 @@ void main() {
       }
     }
   });
+  test(
+    'system play resumes a loaded track if the app control is stale',
+    () async {
+      final load = handler.playTrack(track, localUri: file.uri);
+      await _flush();
+      player.loads.single.complete(const Duration(seconds: 210));
+      await load;
+      await handler.localPause();
+      expect(player.playing, isFalse);
+
+      // Simulate a recreated/stale Flutter controller that accepts the command
+      // but does not reach the audio engine.
+      handler.localControl = (action, _) async {};
+      await handler.play();
+
+      expect(player.playing, isTrue);
+    },
+  );
 }

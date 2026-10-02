@@ -44,6 +44,8 @@ void main() {
   late Track enriched;
   late LyricsDocument lyrics;
   late FileDownloadMetadataService service;
+  var detailsCalls = 0;
+  Track? coverTrack;
   final cover = Uint8List.fromList([
     0x89,
     0x50,
@@ -72,6 +74,8 @@ void main() {
   ]);
 
   setUp(() async {
+    detailsCalls = 0;
+    coverTrack = null;
     dir = await Directory.systemTemp.createTemp('nora-tags-');
     audio = File('${dir.path}/track.mp3');
     await audio.writeAsBytes([73, 68, 51, ...List.filled(64, 0)]);
@@ -95,9 +99,15 @@ void main() {
       fetchedAt: DateTime.utc(2026, 9, 27),
     );
     service = FileDownloadMetadataService(
-      loadDetails: (_, _) async => enriched,
+      loadDetails: (_, _) async {
+        detailsCalls++;
+        return enriched;
+      },
       loadLyrics: (_, _) async => lyrics,
-      loadCover: (_, _) async => cover,
+      loadCover: (track, _) async {
+        coverTrack = track;
+        return cover;
+      },
       writer: writer,
     );
   });
@@ -152,6 +162,55 @@ void main() {
     expect(hasCoverMinimumDimension(thumbnail, minimum: 800), isFalse);
   });
 
+  test('cover metadata refreshes a recent-playback snapshot', () async {
+    final snapshot = Track(
+      key: enriched.key,
+      title: enriched.title,
+      artists: enriched.artists,
+      album: enriched.album,
+      coverUrl: Uri.parse('https://example.com/thumbnail.jpg'),
+      sourceLabel: enriched.sourceLabel,
+      createdAt: enriched.createdAt,
+      updatedAt: enriched.updatedAt,
+    );
+
+    final result = await service.process(
+      snapshot,
+      audio.path,
+      const DownloadRules(basic: false, lyrics: false),
+      call,
+    );
+
+    expect(result.pendingReason, isNull);
+    expect(detailsCalls, 1);
+    expect(coverTrack, same(enriched));
+  });
+
+  test(
+    'cover refresh keeps the snapshot fallback on transient details failure',
+    () async {
+      service = FileDownloadMetadataService(
+        loadDetails: (_, _) async => throw const ServiceFailure('TIMEOUT'),
+        loadLyrics: (_, _) async => null,
+        loadCover: (track, _) async {
+          coverTrack = track;
+          return cover;
+        },
+        writer: writer,
+      );
+
+      final result = await service.process(
+        fakeTrack(),
+        audio.path,
+        const DownloadRules(basic: false, lyrics: false),
+        call,
+      );
+
+      expect(result.pendingReason, isNull);
+      expect(coverTrack?.key, fakeTrack().key);
+    },
+  );
+
   test('download cover fallback upgrades platform thumbnail URLs', () {
     final qq = Track(
       key: fakeTrack(source: SourceCode('tx')).key,
@@ -173,6 +232,29 @@ void main() {
     expect(
       upgradeDownloadCoverUri(netease).toString(),
       'https://p1.music.126.net/album.jpg?foo=bar&param=1000y1000',
+    );
+  });
+
+  test('dedicated thumbnail cover is upgraded before its raw URL', () {
+    final track = Track(
+      key: fakeTrack(source: SourceCode('tx')).key,
+      title: 'QQ',
+      artists: const [ArtistRef(name: '测试作者')],
+      coverUrl: Uri.parse(
+        'https://y.gtimg.cn/music/photo_new/T002R300x300M000album.jpg',
+      ),
+      sourceLabel: 'QQ',
+      createdAt: testNow,
+      updatedAt: testNow,
+    );
+    expect(
+      downloadCoverUris(
+        track,
+        Uri.parse(
+          'https://y.gtimg.cn/music/photo_new/T002R300x300M000album.jpg',
+        ),
+      ).first.toString(),
+      'https://y.gtimg.cn/music/photo_new/T002R800x800M000album.jpg',
     );
   });
 
