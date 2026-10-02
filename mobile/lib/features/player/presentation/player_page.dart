@@ -927,6 +927,7 @@ class _LyricView extends StatelessWidget {
                     fontSize: fontSize,
                     offset: offset,
                     onTap: onTapCover,
+                    onSwipeBack: onTapCover,
                     onSeek: (duration) {
                       final durationSeconds = track.duration.inSeconds;
                       if (durationSeconds > 0) {
