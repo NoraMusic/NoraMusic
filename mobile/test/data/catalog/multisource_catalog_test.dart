@@ -477,6 +477,34 @@ void main() {
     expect(page.pageInfo.hasMore, isTrue);
   });
 
+  test(
+    'Migu playlist caps provider page size before calculating hasMore',
+    () async {
+      transport.respond = (uri) {
+        expect(uri.queryParameters['pageSize'], '50');
+        return {
+          'code': '000000',
+          'data': {
+            'totalCount': 197,
+            'songList': [for (var i = 0; i < 50; i++) mgTrack('$i')],
+          },
+        };
+      };
+      final page = await MiguCatalogAdapter(transport).getPlaylistTracks(
+        CatalogEntityKey(
+          source: SourceCode('mg'),
+          remoteId: '700',
+          kind: CatalogEntityKind.playlist,
+        ),
+        PageRequest(pageSize: 100),
+        scope: scope(),
+      );
+      expect(page.pageInfo.pageSize, 50);
+      expect(page.pageInfo.providerRawCount, 50);
+      expect(page.pageInfo.hasMore, isTrue);
+    },
+  );
+
   test('Migu playlist metadata and tracks use their public hosts', () async {
     transport.respond = (uri) => uri.host == 'c.musicapp.migu.cn'
         ? {
