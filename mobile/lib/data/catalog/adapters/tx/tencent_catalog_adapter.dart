@@ -550,7 +550,11 @@ final class TencentCatalogAdapter extends CatalogStrategy {
   }
 
   Map<String, dynamic> _playlistData(Object? value, String id) {
-    final lists = array(_root(value)['cdlist']);
+    final root = _root(value);
+    final nested = root['data'];
+    final lists = array(
+      nested is Map<String, dynamic> ? nested['cdlist'] : root['cdlist'],
+    );
     if (lists.isEmpty) throw catalogFailure(ErrorCodes.trackNotFound, '未找到该歌单');
     if (lists.length != 1) schema();
     final data = object(lists.single);
@@ -567,12 +571,9 @@ final class TencentCatalogAdapter extends CatalogStrategy {
   Future<CatalogDocument> _playlist(CatalogEntityKey key, RequestScope scope) {
     requirePlaylist(key);
     return transport.get(
-      _uri('/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg', {
-        'type': '1',
-        'json': '1',
-        'utf8': '1',
-        'onlysong': '0',
-        'disstid': key.remoteId,
+      _uri('/v8/fcg-bin/fcg_v8_playlist_cp.fcg', {
+        'id': key.remoteId,
+        'newsong': '1',
       }),
       scope: scope,
       resource: 'playlist',

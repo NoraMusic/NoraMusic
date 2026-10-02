@@ -125,6 +125,22 @@ void main() {
     },
   );
 
+  test('playlist detail uses the public Kuwo HTTP endpoint', () async {
+    wire.body = """{'result':'ok','id':'7001','title':'Synthetic list',
+    'total':'1','musiclist':[{'MUSICRID':'MUSIC_123','SONGNAME':'Synthetic',
+    'ARTIST':'Test'}]}""";
+    await adapter.getPlaylist(
+      const CatalogEntityKey(
+        source: SourceCode.kw,
+        remoteId: '7001',
+        kind: CatalogEntityKind.playlist,
+      ),
+      scope: _scope(),
+    );
+    expect(wire.requests.single.uri.scheme, 'http');
+    expect(wire.requests.single.uri.host, 'nplserver.kuwo.cn');
+  });
+
   test('invalid 200 response never becomes cached empty success', () async {
     wire.body = '<html>blocked</html>';
     await expectLater(
@@ -192,6 +208,27 @@ void main() {
         ),
       );
       expect(wire.requests, hasLength(2));
+    },
+  );
+
+  test(
+    'rate limited response never falls back to stale successful content',
+    () async {
+      wire.body = """{'TOTAL':'1','SHOW':'1','abslist':[
+      {'MUSICRID':'MUSIC_123','SONGNAME':'Synthetic','ARTIST':'Test'}
+    ]}""";
+      await adapter.search(request, scope: _scope());
+      wire.status = 429;
+      await expectLater(
+        adapter.search(request, scope: _scope(refresh: true)),
+        throwsA(
+          isA<CatalogException>().having(
+            (e) => e.error.code,
+            'code',
+            ErrorCodes.rateLimited,
+          ),
+        ),
+      );
     },
   );
 
