@@ -31,6 +31,13 @@ final class PlaybackPrefetchCoordinator {
 
   bool get hasPlan => _plan != null;
 
+  bool hasPlanFor({required Track current, required int queueRevision}) {
+    final active = _plan;
+    return active != null &&
+        active.queueRevision == queueRevision &&
+        active.currentKey == current.key.toString();
+  }
+
   void sync({
     required List<Track> queue,
     required Track? current,
@@ -49,6 +56,7 @@ final class PlaybackPrefetchCoordinator {
         old.mode == mode) {
       return;
     }
+    _cancelRunning();
     _releaseReady();
     final unique = <String, Track>{
       for (final track in queue) track.key.toString(): track,
@@ -85,9 +93,15 @@ final class PlaybackPrefetchCoordinator {
   }
 
   void invalidate() {
-    _runningCancellation?.cancel();
+    _cancelRunning();
     _releaseReady();
     _plan = null;
+  }
+
+  void _cancelRunning() {
+    _runningCancellation?.cancel();
+    _runningCancellation = null;
+    _running = null;
   }
 
   Future<void> warm() {

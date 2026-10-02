@@ -465,7 +465,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _stopListening();
     if (!continuingFailureChain) {
       _failedQueueKeys.clear();
-      _prefetch.invalidate();
+      if (!_prefetch.hasPlanFor(
+        current: track,
+        queueRevision: _queueRevision,
+      )) {
+        _prefetch.invalidate();
+      }
     }
     _userPaused = false;
     _lastAudiblePosition = null;
@@ -1476,11 +1481,18 @@ class PlayerNotifier extends Notifier<PlayerState> {
           items[index].id: tracks[index],
       },
     );
-    await playCatalogTrack(
-      startTrack != null && tracks.any((t) => t.key == startTrack.key)
-          ? startTrack
-          : tracks.first,
+    final start =
+        startTrack != null && tracks.any((t) => t.key == startTrack.key)
+        ? startTrack
+        : tracks.first;
+    _prefetch.sync(
+      queue: tracks,
+      current: start,
+      mode: _prefetchMode(state.mode),
+      queueRevision: _queueRevision,
     );
+    unawaited(_prefetch.warm());
+    await playCatalogTrack(start);
   }
 
   void playNext(MockTrack track) {
@@ -1503,6 +1515,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: {...state.catalogTracks, item.id: track},
       queue: [...state.queue, item],
     );
+    _maybePrefetch();
   }
 
   void playCatalogNext(Track track) {
@@ -1515,6 +1528,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: {...state.catalogTracks, item.id: track},
     );
     playNext(item);
+    _maybePrefetch();
   }
 
   MockTrack _catalogQueueItem(Track track) => MockTrack(

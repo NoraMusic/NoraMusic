@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -99,4 +100,50 @@ void main() {
     // Releasing twice is safe and proves invalidation consumed ownership.
     preparation.release();
   });
+
+  test(
+    'a new plan can warm while a cancelled preparation is still unwinding',
+    () async {
+      final a = _track('a');
+      final b = _track('b');
+      final c = _track('c');
+      final started = <String, Completer<void>>{
+        'b': Completer<void>(),
+        'c': Completer<void>(),
+      };
+      final attempts = <String>[];
+      final coordinator = PlaybackPrefetchCoordinator(
+        prepare: (track, cancellation) async {
+          final id = track.key.remoteSongId;
+          attempts.add(id);
+          started[id]!.complete();
+          if (id == 'b') await cancellation.whenCancelled;
+          return _prepared(track);
+        },
+      );
+
+      coordinator.sync(
+        queue: [a, b],
+        current: a,
+        mode: PrefetchPlaybackMode.sequence,
+        queueRevision: 1,
+      );
+      final oldWarm = coordinator.warm();
+      await started['b']!.future;
+
+      coordinator.invalidate();
+      coordinator.sync(
+        queue: [a, c],
+        current: a,
+        mode: PrefetchPlaybackMode.sequence,
+        queueRevision: 2,
+      );
+      final newWarm = coordinator.warm();
+      await started['c']!.future.timeout(const Duration(seconds: 1));
+      await newWarm;
+      await oldWarm;
+
+      expect(attempts, ['b', 'c']);
+    },
+  );
 }
