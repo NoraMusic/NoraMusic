@@ -14,6 +14,7 @@ import 'package:noramusic/features/theme_store/application/theme_store_controlle
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
