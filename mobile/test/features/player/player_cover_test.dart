@@ -70,6 +70,34 @@ void main() {
     );
   }
 
+  testWidgets('mini player shows catalog metadata without a favorite action', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
+        playerProvider.overrideWith(() => TestPlayer(track)),
+        catalogTrackCoverProvider.overrideWith((ref, track) async => null),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(noraLightTokens),
+          home: const Scaffold(body: GlobalPlayerBar()),
+        ),
+      ),
+    );
+
+    expect(find.text(track.title), findsOneWidget);
+    expect(find.text(track.artists.single.name), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsNothing);
+    expect(find.byIcon(Icons.favorite_border), findsNothing);
+    expect(find.byIcon(Icons.queue_music), findsOneWidget);
+  });
+
   testWidgets('thumbnail is replaced by resolved platform cover', (
     tester,
   ) async {
