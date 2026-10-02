@@ -370,6 +370,10 @@ List<Uri> downloadCoverUris(Track track, Uri? resourceUri) {
     if (value != null && !result.contains(value)) result.add(value);
   }
 
+  // A dedicated cover endpoint can still return the same thumbnail URL as
+  // the track payload. Upgrade every provider URL before trying its raw form
+  // so a low-resolution response cannot win merely because it appears first.
+  add(upgradeDownloadCoverUri(resourceUri));
   add(resourceUri);
   add(upgradeDownloadCoverUri(track.coverUrl));
   add(track.coverUrl);
