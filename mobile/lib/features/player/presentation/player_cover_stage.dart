@@ -241,8 +241,8 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     );
 
     if (_cover.shape == PlayerCoverShape.vinyl) {
-      // 留出唱针的视觉空间，黑胶比普通封面略小一些。
-      final vinylSize = size * 0.88;
+      // 给唱针和歌曲信息留出空间，黑胶使用舞台尺寸的 70%。
+      final vinylSize = size * 0.70;
       final label = vinylSize * 0.62;
       final disc = Container(
         key: const ValueKey('player-cover-vinyl'),
@@ -265,7 +265,10 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
             child: AnimatedBuilder(
               animation: _needle,
               builder: (context, child) => CustomPaint(
-                painter: _TonearmPainter(progress: _needle.value),
+                painter: _TonearmPainter(
+                  progress: _needle.value,
+                  vinylSize: vinylSize,
+                ),
               ),
             ),
           ),
@@ -303,16 +306,19 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
 
 /// 唱针臂只随播放状态抬落，不随黑胶唱片旋转。
 class _TonearmPainter extends CustomPainter {
-  const _TonearmPainter({required this.progress});
+  const _TonearmPainter({required this.progress, required this.vinylSize});
 
   final double progress;
+  final double vinylSize;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pivot = Offset(size.width * 0.84, size.height * 0.15);
-    // 抬起时停在唱片外；落下时压在黑胶沟槽区域，避开中间封面。
-    final lifted = Offset(size.width * 0.75, size.height * 0.045);
-    final landed = Offset(size.width * 0.72, size.height * 0.30);
+    final center = size.center(Offset.zero);
+    final radius = vinylSize / 2;
+    final pivot = center + Offset(radius * 0.97, -radius * 1.00);
+    // 抬起时停在唱片外；落下时压在黑胶外圈沟槽，避开中间封面。
+    final lifted = center + Offset(radius * 0.82, -radius * 1.12);
+    final landed = center + Offset(radius * 0.75, -radius * 0.50);
     final head = Offset.lerp(lifted, landed, progress)!;
 
     final arm = Paint()
@@ -341,7 +347,7 @@ class _TonearmPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TonearmPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.vinylSize != vinylSize;
 }
 
 /// 黑胶唱片:深色盘面 + 细纹路 + 一道反光。
