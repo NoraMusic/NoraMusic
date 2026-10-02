@@ -244,6 +244,8 @@ class ParticleConfig {
 
 /// 主题包加载器
 class ThemePackageLoader {
+  static const int maxPackageBytes = 128 * 1024 * 1024;
+
   /// 获取主题存储目录
   static Future<Directory> getThemesDirectory() async {
     final appDir = await getApplicationDocumentsDirectory();
@@ -269,12 +271,10 @@ class ThemePackageLoader {
   ) async {
     final themeDir = await getThemeDirectory(themeId);
 
-    if (await packageFile.length() > 128 * 1024 * 1024)
+    if (await packageFile.length() > maxPackageBytes)
       throw const FormatException('Theme too large');
     final bytes = await packageFile.readAsBytes();
     final archive = validateStaticArchive(bytes);
-    if (await themeDir.exists())
-      return themeDir; // Immutable version directory.
     final parent = themeDir.parent;
     final staging = await parent.createTemp('.theme-staging-');
     try {
@@ -288,10 +288,47 @@ class ThemePackageLoader {
       if (config['colors'] is! Map || (config['colors'] as Map).isEmpty)
         throw const FormatException('Theme colors required');
       NoraThemeTokens.fromJson(config);
-      await staging.rename(themeDir.path);
+      await _replaceDirectory(staging, themeDir);
       return themeDir;
     } catch (_) {
       if (await staging.exists()) await staging.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  /// 读取并校验主题包 manifest。调用方可在落盘前获得稳定的主题 id。
+  static ThemePackageManifest readManifestFromBytes(List<int> bytes) {
+    final archive = validateStaticArchive(bytes);
+    final entry = archive.findFile('manifest.json');
+    if (entry == null || entry.size > 64 * 1024) {
+      throw const FormatException('Theme metadata missing');
+    }
+    final json = jsonDecode(utf8.decode(entry.content as List<int>));
+    if (json is! Map) throw const FormatException('Invalid theme manifest');
+    return ThemePackageManifest.fromJson(Map<String, dynamic>.from(json));
+  }
+
+  static Future<void> _replaceDirectory(
+    Directory staging,
+    Directory target,
+  ) async {
+    if (!await target.exists()) {
+      await staging.rename(target.path);
+      return;
+    }
+
+    final backupPath = path.join(
+      target.parent.path,
+      '.theme-backup-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    final backup = Directory(backupPath);
+    await target.rename(backup.path);
+    try {
+      await staging.rename(target.path);
+      await backup.delete(recursive: true);
+    } catch (_) {
+      if (await target.exists()) await target.delete(recursive: true);
+      await backup.rename(target.path);
       rethrow;
     }
   }
@@ -306,7 +343,7 @@ class ThemePackageLoader {
       !name.startsWith('../');
 
   static Archive validateStaticArchive(List<int> bytes) {
-    if (bytes.length > 128 * 1024 * 1024)
+    if (bytes.length > maxPackageBytes)
       throw const FormatException('Theme too large');
     final directory = ZipDirectory.read(InputStream(bytes));
     if (directory.fileHeaders.length > 512)
@@ -325,7 +362,7 @@ class ThemePackageLoader {
           size > 200 * (compressed < 1 ? 1 : compressed))
         throw const FormatException('Theme expansion limit');
       expanded += size;
-      if (expanded > 128 * 1024 * 1024)
+      if (expanded > maxPackageBytes)
         throw const FormatException('Theme expansion limit');
     }
     final archive = ZipDecoder().decodeBytes(bytes);

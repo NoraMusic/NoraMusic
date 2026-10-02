@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/services/theme_file_source.dart';
+import 'package:noramusic/domain/services/theme_link_source.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/infrastructure/theme/file_picker_theme_file_source.dart';
+import 'package:noramusic/infrastructure/theme/https_theme_link_source.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -23,6 +25,11 @@ final themeRepositoryProvider = Provider<ThemeRepository>((ref) {
 /// 主题文件选择器。未来接在线商店时换成实现即可,设置页无需改动。
 final themeFileSourceProvider = Provider<ThemeFileSource>(
   (ref) => const FilePickerThemeFileSource(),
+);
+
+/// 主题在线链接来源。设置页只依赖领域接口，便于测试时替换。
+final themeLinkSourceProvider = Provider<ThemeLinkSource>(
+  (ref) => const HttpsThemeLinkSource(),
 );
 
 class ThemeRepository {
@@ -108,6 +115,7 @@ class ThemeRepository {
   static AppThemeSource _sourceOf(Object? raw) => switch (raw) {
     'local' => AppThemeSource.local,
     'remote' => AppThemeSource.remote,
+    'onlineLink' => AppThemeSource.onlineLink,
     _ => AppThemeSource.local,
   };
 }

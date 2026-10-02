@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
@@ -15,8 +13,10 @@ import 'package:noramusic/routing/route_pages.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key, this.initialQuery, this.initialSource});
+
   final String? initialQuery;
   final String? initialSource;
+
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
 }
@@ -26,21 +26,33 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   final _focusNode = FocusNode();
   String _submitted = '';
   SearchType _type = SearchType.track;
+  SearchPageState _pageState = SearchPageState.initial;
   String? _initialSource;
-  Timer? _debounce;
+  bool _settingController = false;
 
   @override
   void initState() {
     super.initState();
-    _controller.text = widget.initialQuery?.trim() ?? '';
-    _submitted = _controller.text;
+    final initialQuery = widget.initialQuery?.trim() ?? '';
+    _controller.text = initialQuery;
+    _submitted = initialQuery;
+    _pageState = initialQuery.isEmpty
+        ? SearchPageState.initial
+        : SearchPageState.result;
     _initialSource = widget.initialSource;
     _controller.addListener(_inputChanged);
+
+    if (initialQuery.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(searchHistoryProvider.notifier).add(initialQuery);
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _controller.removeListener(_inputChanged);
     _controller.dispose();
     _focusNode.dispose();
@@ -48,28 +60,33 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 
   void _submit(String value) {
-    _debounce?.cancel();
     final query = value.trim();
     if (query.isEmpty) return;
+
+    _settingController = true;
     _controller.text = query;
-    _debounce?.cancel();
+    _controller.selection = TextSelection.collapsed(offset: query.length);
+    _settingController = false;
     _focusNode.unfocus();
-    setState(() => _submitted = query);
+    ref.read(searchHistoryProvider.notifier).add(query);
+    setState(() {
+      _submitted = query;
+      _pageState = SearchPageState.result;
+    });
   }
 
   void _inputChanged() {
-    _debounce?.cancel();
+    if (_settingController) return;
     final value = _controller.value;
+    if (value.composing.isValid && !value.composing.isCollapsed) return;
+
     final query = value.text.trim();
-    if (query == _submitted) return;
-    // Removing the previous feed releases its request subscription immediately.
-    setState(() => _submitted = '');
-    if (query.isEmpty ||
-        (value.composing.isValid && !value.composing.isCollapsed)) {
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 200), () {
-      if (mounted) setState(() => _submitted = query);
+    if (query == _submitted && _pageState == SearchPageState.result) return;
+    setState(() {
+      _submitted = '';
+      _pageState = query.isEmpty
+          ? SearchPageState.initial
+          : SearchPageState.suggest;
     });
   }
 
@@ -79,13 +96,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final source = _initialSource ?? ref.watch<String>(searchSourceProvider);
     final history = ref.watch(searchHistoryProvider);
     final query = searchQuery(source, _submitted, _type);
-    if (_submitted.isNotEmpty) {
-      ref.listen(catalogFeedProvider(query), (previous, next) {
-        if (!next.loading && next.error == null && !next.stale) {
-          ref.read(searchHistoryProvider.notifier).add(query.value);
-        }
-      });
-    }
+    final input = _controller.text.trim();
+
     return Scaffold(
       body: NoraPageBackdrop(
         child: SafeArea(
@@ -128,10 +140,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               child: TextField(
                                 controller: _controller,
                                 focusNode: _focusNode,
-                                autofocus: _submitted.isEmpty,
+                                autofocus: _pageState != SearchPageState.result,
                                 textInputAction: TextInputAction.search,
                                 decoration: const InputDecoration(
-                                  hintText: '搜索音乐',
+                                  hintText: '搜索歌曲、歌手、歌单…',
                                   border: InputBorder.none,
                                   isDense: true,
                                 ),
@@ -154,60 +166,138 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ],
                 ),
                 const SizedBox(height: 20),
-                if (_submitted.isEmpty) ...[
-                  if (_controller.text.trim().isNotEmpty)
-                    ListTile(
-                      leading: const Icon(Icons.search),
-                      title: Text('搜索「${_controller.text.trim()}」'),
-                      onTap: () => _submit(_controller.text),
-                    ),
-                  SectionTitle(
-                    '搜索历史',
-                    trailing: IconButton(
-                      tooltip: '清空搜索历史',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: history.isEmpty ? null : _clearHistory,
-                    ),
-                  ),
-                  if (history.isEmpty) const Text('暂无搜索历史'),
-                  for (final entry in history)
-                    ListTile(
-                      leading: const Icon(Icons.history),
-                      title: Text(entry),
-                      onTap: () => _submit(entry),
-                      trailing: IconButton(
-                        tooltip: '删除记录',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => ref
-                            .read(searchHistoryProvider.notifier)
-                            .remove(entry),
-                      ),
-                    ),
-                ] else ...[
-                  SegmentedButton<SearchType>(
-                    segments: const [
-                      ButtonSegment(value: SearchType.track, label: Text('单曲')),
-                      ButtonSegment(
-                        value: SearchType.artist,
-                        label: Text('歌手'),
-                      ),
-                      ButtonSegment(
-                        value: SearchType.playlist,
-                        label: Text('歌单'),
-                      ),
-                    ],
-                    selected: {_type},
-                    onSelectionChanged: (value) =>
-                        setState(() => _type = value.single),
-                  ),
-                  const SizedBox(height: 16),
-                  CatalogFeedBody(query: query),
-                ],
+                if (_pageState == SearchPageState.initial)
+                  _buildInitialPane(tokens, history)
+                else if (_pageState == SearchPageState.suggest)
+                  _buildSuggestionPane(input, history)
+                else
+                  _buildResultPane(query),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildInitialPane(NoraThemeTokens tokens, List<String> history) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('热门搜索'),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 9,
+          runSpacing: 9,
+          children: [
+            for (final word in hotSearchWords) _hotSearchChip(tokens, word),
+          ],
+        ),
+        const SizedBox(height: 22),
+        SectionTitle(
+          '搜索历史',
+          trailing: IconButton(
+            tooltip: '清空搜索历史',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: history.isEmpty ? null : _clearHistory,
+          ),
+        ),
+        if (history.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Text(
+              '暂无搜索历史，试试上面的热门搜索',
+              style: TextStyle(color: tokens.colors.textSecondary),
+            ),
+          )
+        else
+          for (final entry in history) _historyRow(entry),
+      ],
+    );
+  }
+
+  Widget _hotSearchChip(NoraThemeTokens tokens, HotSearchWord word) {
+    return ActionChip(
+      key: ValueKey('hot-search-${word.query}'),
+      onPressed: () => _submit(word.query),
+      avatar: word.hot
+          ? Container(
+              width: 16,
+              height: 16,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: tokens.colors.accent,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: const Text(
+                '热',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            )
+          : null,
+      label: Text(word.query),
+    );
+  }
+
+  Widget _historyRow(String entry) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: const Icon(Icons.history),
+      title: Text(entry, maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: () => _submit(entry),
+      trailing: IconButton(
+        tooltip: '删除记录',
+        icon: const Icon(Icons.close),
+        onPressed: () => ref.read(searchHistoryProvider.notifier).remove(entry),
+      ),
+    );
+  }
+
+  Widget _buildSuggestionPane(String input, List<String> history) {
+    final suggestions = searchSuggestions(input, history);
+    return Column(
+      children: [
+        for (final suggestion in suggestions)
+          ListTile(
+            key: ValueKey('search-suggestion-${suggestion.query}'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: Icon(_suggestionIcon(suggestion.kind)),
+            title: Text(
+              suggestion.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => _submit(suggestion.query),
+          ),
+      ],
+    );
+  }
+
+  IconData _suggestionIcon(SearchSuggestionKind kind) => switch (kind) {
+    SearchSuggestionKind.submit => Icons.search,
+    SearchSuggestionKind.hot => Icons.local_fire_department_outlined,
+    SearchSuggestionKind.history => Icons.history,
+  };
+
+  Widget _buildResultPane(CatalogFeedQuery query) {
+    return Column(
+      children: [
+        SegmentedButton<SearchType>(
+          segments: const [
+            ButtonSegment(value: SearchType.track, label: Text('单曲')),
+            ButtonSegment(value: SearchType.artist, label: Text('歌手')),
+            ButtonSegment(value: SearchType.playlist, label: Text('歌单')),
+          ],
+          selected: {_type},
+          onSelectionChanged: (value) => setState(() => _type = value.single),
+        ),
+        const SizedBox(height: 16),
+        CatalogFeedBody(query: query),
+      ],
     );
   }
 

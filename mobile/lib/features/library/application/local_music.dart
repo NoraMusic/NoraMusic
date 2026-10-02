@@ -159,6 +159,15 @@ final localAudioTagsProvider = FutureProvider.autoDispose
       (ref, file) => ref.watch(localMusicRepositoryProvider).readTags(file),
     );
 
+/// Reads tags from the managed audio file for playback. This intentionally
+/// does not use the inventory's cached summary, which omits artwork and can
+/// be stale while a download's metadata transaction is being committed.
+final localEmbeddedTagsProvider = FutureProvider.autoDispose
+    .family<LocalAudioTags?, SongKey>(
+      (ref, key) =>
+          ref.watch(localMusicRepositoryProvider).readEmbeddedTags(key),
+    );
+
 final class LocalMusicRepository {
   LocalMusicRepository(
     this.directories, {
@@ -358,6 +367,26 @@ final class LocalMusicRepository {
           .timeout(const Duration(seconds: 5));
     } catch (_) {
       return file.tags;
+    }
+  }
+
+  /// Reads the embedded metadata directly from the audio file for playback.
+  /// The inventory is used only to locate an already-known path; tag bytes
+  /// always come from a fresh native read of the file itself.
+  Future<LocalAudioTags?> readEmbeddedTags(SongKey key) async {
+    if (key.sourceCode != SourceCode.local) {
+      throw ArgumentError.value(key, 'key', 'Not a local song');
+    }
+    final cancellation = CancellationSignal();
+    try {
+      final entry = await _find(key, cancellation);
+      if (entry == null) return null;
+      final file = await _managedFile(entry);
+      return await tags.read(file).timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return null;
+    } finally {
+      cancellation.cancel();
     }
   }
 

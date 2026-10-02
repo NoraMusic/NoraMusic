@@ -1,5 +1,8 @@
 import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:noramusic/theme/theme_loader.dart';
 import 'package:noramusic/theme/theme_package.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -82,6 +85,26 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
       final error = 'Failed to install theme: $e';
       state = state.copyWith(isLoading: false, error: error);
       return error;
+    }
+  }
+
+  /// 从内存中的 `.noratheme` 包安装。临时文件只用于复用统一的 ZIP
+  /// 校验与资源解压流程，安装完成后立即删除。
+  Future<LoadedThemePackage?> installThemeFromBytes(
+    Uint8List bytes,
+    String themeId,
+  ) async {
+    final tempDir = await getTemporaryDirectory();
+    final file = File(
+      '${tempDir.path}/.nora-theme-${DateTime.now().microsecondsSinceEpoch}.noratheme',
+    );
+    await file.writeAsBytes(bytes, flush: true);
+    try {
+      final error = await installThemeFromFile(file, themeId);
+      if (error != null) throw StateError(error);
+      return state.loadedThemes[themeId];
+    } finally {
+      if (await file.exists()) await file.delete();
     }
   }
 

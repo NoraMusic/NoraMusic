@@ -549,8 +549,15 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  Track _mapPlaylistTrack(Map<String, dynamic> row) =>
+      mapTrack(row, detail: !row.containsKey('songmid'));
+
   Map<String, dynamic> _playlistData(Object? value, String id) {
-    final lists = array(_root(value)['cdlist']);
+    final root = _root(value);
+    final nested = root['data'];
+    final lists = array(
+      nested is Map<String, dynamic> ? nested['cdlist'] : root['cdlist'],
+    );
     if (lists.isEmpty) throw catalogFailure(ErrorCodes.trackNotFound, '未找到该歌单');
     if (lists.length != 1) schema();
     final data = object(lists.single);
@@ -560,19 +567,16 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     if (songs.length != count(data['total_song_num'])) {
       throw catalogFailure(ErrorCodes.accessRestricted, 'QQ 仅返回部分歌单曲目，可能需要登录');
     }
-    mapItems(songs, mapTrack, (t) => t.key);
+    mapItems(songs, _mapPlaylistTrack, (t) => t.key);
     return data;
   }
 
   Future<CatalogDocument> _playlist(CatalogEntityKey key, RequestScope scope) {
     requirePlaylist(key);
     return transport.get(
-      _uri('/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg', {
-        'type': '1',
-        'json': '1',
-        'utf8': '1',
-        'onlysong': '0',
-        'disstid': key.remoteId,
+      _uri('/v8/fcg-bin/fcg_v8_playlist_cp.fcg', {
+        'id': key.remoteId,
+        'newsong': '1',
       }),
       scope: scope,
       resource: 'playlist',
@@ -623,7 +627,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
         .skip((page.page - 1) * page.pageSize)
         .take(page.pageSize)
         .toList();
-    final items = mapItems(selected, mapTrack, (t) => t.key);
+    final items = mapItems(selected, _mapPlaylistTrack, (t) => t.key);
     return CatalogPage(
       items: items.items,
       pageInfo: PageInfo(

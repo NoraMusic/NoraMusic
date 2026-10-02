@@ -75,7 +75,10 @@ final class KwHttpTransport implements KwCatalogTransport {
         ),
       );
     }
-    return Uri.https('nplserver.kuwo.cn', '/pl.svc', {
+    // The public playlist endpoint is HTTP-only. Keep this endpoint on the
+    // scheme used by Kuwo's documented client request; the Android network
+    // security config explicitly permits this host's cleartext catalog call.
+    return Uri.http('nplserver.kuwo.cn', '/pl.svc', {
       'op': 'getlistinfo',
       'pid': params['id']!,
       'pn': params['pn'] ?? '0',
@@ -160,6 +163,8 @@ final class KwHttpTransport implements KwCatalogTransport {
         'Cancelled',
         'AccessRestricted',
         'CatalogSchemaChanged',
+        'RateLimited',
+        'PaginationStalled',
       }.contains(error.error.code)) {
         rethrow;
       }

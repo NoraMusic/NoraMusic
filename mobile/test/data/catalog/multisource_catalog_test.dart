@@ -104,6 +104,17 @@ Map<String, dynamic> txTrack(String mid) => {
   'strMediaMid': 'media-mid',
   'size320': 5000,
 };
+Map<String, dynamic> txDetailTrack(String mid) => {
+  'mid': mid,
+  'id': 88,
+  'title': 'Synthetic detail $mid',
+  'interval': 201,
+  'album': {'mid': 'album-mid', 'name': 'Test album'},
+  'singer': [
+    {'mid': 'artist-mid', 'name': 'Artist'},
+  ],
+  'file': {'media_mid': 'media-mid', 'size_320mp3': 5000},
+};
 Map<String, dynamic> kgTrack(String hash) => {
   'FileHash': hash,
   'SongName': 'Synthetic',
@@ -471,9 +482,79 @@ void main() {
       PageRequest(),
       scope: scope(),
     );
+    expect(transport.calls.single.host, 'app.c.nf.migu.cn');
     expect(page.items, hasLength(1));
     expect(page.pageInfo.total, 40);
     expect(page.pageInfo.hasMore, isTrue);
+  });
+
+  test(
+    'Migu playlist caps provider page size before calculating hasMore',
+    () async {
+      transport.respond = (uri) {
+        expect(uri.queryParameters['pageSize'], '50');
+        return {
+          'code': '000000',
+          'data': {
+            'totalCount': 197,
+            'songList': [for (var i = 0; i < 50; i++) mgTrack('$i')],
+          },
+        };
+      };
+      final page = await MiguCatalogAdapter(transport).getPlaylistTracks(
+        CatalogEntityKey(
+          source: SourceCode('mg'),
+          remoteId: '700',
+          kind: CatalogEntityKind.playlist,
+        ),
+        PageRequest(pageSize: 100),
+        scope: scope(),
+      );
+      expect(page.pageInfo.pageSize, 50);
+      expect(page.pageInfo.providerRawCount, 50);
+      expect(page.pageInfo.hasMore, isTrue);
+    },
+  );
+
+  test('Migu playlist metadata and tracks use their public hosts', () async {
+    transport.respond = (uri) => uri.host == 'c.musicapp.migu.cn'
+        ? {
+            'code': '000000',
+            'data': {
+              'musicListId': '700',
+              'title': 'Synthetic playlist',
+              'summary': 'Fixture',
+            },
+          }
+        : {
+            'code': '000000',
+            'data': {
+              'totalCount': 1,
+              'songList': [mgTrack('11')],
+            },
+          };
+    final adapter = MiguCatalogAdapter(transport);
+    await adapter.getPlaylist(
+      CatalogEntityKey(
+        source: SourceCode('mg'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      ),
+      scope: scope(),
+    );
+    await adapter.getPlaylistTracks(
+      CatalogEntityKey(
+        source: SourceCode('mg'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      ),
+      PageRequest(),
+      scope: scope(),
+    );
+    expect(transport.calls.map((uri) => uri.host), [
+      'c.musicapp.migu.cn',
+      'app.c.nf.migu.cn',
+    ]);
   });
 
   test(
@@ -550,6 +631,80 @@ void main() {
     expect(transport.calls.single.queryParameters['sin'], '20');
     expect(transport.calls.single.queryParameters['ein'], '39');
     expect(transport.calls.single.queryParameters['outCharset'], 'utf-8');
+  });
+
+  test(
+    'Tencent playlist import uses the current nested playlist endpoint',
+    () async {
+      transport.respond = (_) => {
+        'code': 0,
+        'data': {
+          'cdlist': [
+            {
+              'disstid': '700',
+              'dissname': 'Synthetic playlist',
+              'desc': 'Fixture',
+              'logo': 'https://img.example/cover.jpg',
+              'total_song_num': 1,
+              'songlist': [txTrack('song-mid')],
+            },
+          ],
+        },
+      };
+      final adapter = TencentCatalogAdapter(transport);
+      final key = CatalogEntityKey(
+        source: SourceCode('tx'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      );
+      await adapter.getPlaylist(key, scope: scope());
+      final page = await adapter.getPlaylistTracks(
+        key,
+        PageRequest(),
+        scope: scope(),
+      );
+      expect(transport.calls.map((uri) => uri.path), [
+        '/v8/fcg-bin/fcg_v8_playlist_cp.fcg',
+        '/v8/fcg-bin/fcg_v8_playlist_cp.fcg',
+      ]);
+      expect(
+        transport.calls.every((uri) => uri.queryParameters['id'] == '700'),
+        isTrue,
+      );
+      expect(page.items.single.key.remoteSongId, 'song-mid');
+    },
+  );
+
+  test('Tencent playlist accepts detail-shaped song rows', () async {
+    transport.respond = (_) => {
+      'code': 0,
+      'data': {
+        'cdlist': [
+          {
+            'disstid': '701',
+            'dissname': 'Detail-shaped playlist',
+            'desc': 'Fixture',
+            'logo': 'https://img.example/cover.jpg',
+            'total_song_num': 1,
+            'songlist': [txDetailTrack('detail-song-mid')],
+          },
+        ],
+      },
+    };
+    final adapter = TencentCatalogAdapter(transport);
+    final key = CatalogEntityKey(
+      source: SourceCode('tx'),
+      remoteId: '701',
+      kind: CatalogEntityKind.playlist,
+    );
+    final page = await adapter.getPlaylistTracks(
+      key,
+      PageRequest(),
+      scope: scope(),
+    );
+    expect(page.items.single.key.remoteSongId, 'detail-song-mid');
+    expect(page.items.single.title, 'Synthetic detail detail-song-mid');
+    expect(page.items.single.album?.remoteId, 'album-mid');
   });
 
   test('Tencent nonzero privacy subcode remains AccessRestricted', () async {

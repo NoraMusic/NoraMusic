@@ -4,12 +4,16 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/domain/services/theme_file_source.dart';
+import 'package:noramusic/domain/services/theme_link_source.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/application/about_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
+import 'package:noramusic/theme/theme_mode_controller.dart';
+import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题设置 —— 形态是**主题商店**,不再是「配色选择器」。
@@ -24,8 +28,8 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 ///
 /// - 当前主题卡片     —— 现在生效的是哪一套
 /// - 已安装主题列表   —— 用户装过的,可激活 / 卸载
-/// - 从本地安装       —— `.noratheme` / `.json` 文件
-/// - 在线主题商店     —— 占位,后端就绪后接上
+/// - 导入主题         —— 本地 `.noratheme` 文件或公开 HTTPS 链接
+/// - 在线主题商店     —— 当前后端提供的主题库
 /// - 恢复默认外观     —— 回到内置 Nora Light
 class ThemeSettingsPage extends ConsumerStatefulWidget {
   const ThemeSettingsPage({super.key});
@@ -35,6 +39,9 @@ class ThemeSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
+  bool _importing = false;
+  String? _importError;
+
   @override
   Widget build(BuildContext context) {
     final t = NoraTokens.of(context);
@@ -42,10 +49,8 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     final themeState = ref.watch(themeControllerProvider);
     final settings = ref.watch(settingsProvider);
 
-    // 已安装主题(不含内置)—— 卸载列表只该出现用户自己装的东西。
-    final installed = themeState.installed
-        .where((x) => x.source == AppThemeSource.remote)
-        .toList();
+    // 已安装主题不含内置主题；本地、链接和商店主题都可卸载。
+    final installed = themeState.installed.toList();
     final activeId = themeState.active.id;
 
     return SubPageScaffold(
@@ -56,6 +61,11 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SectionTitle('外观模式'),
+            const SizedBox(height: 10),
+            _ThemeModeSelector(),
+
+            const SizedBox(height: 22),
             const SectionTitle('当前主题'),
             const SizedBox(height: 10),
             _ActiveThemeCard(theme: themeState.active),
@@ -64,6 +74,16 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
               const SizedBox(height: 12),
               NoticeBar(kind: NoticeBarKind.warn, text: themeState.error!),
             ],
+
+            const SizedBox(height: 22),
+            const SectionTitle('导入主题'),
+            const SizedBox(height: 10),
+            _ThemeImportCard(
+              importing: _importing,
+              error: _importError,
+              onLocal: _installFromFile,
+              onLink: _installFromLink,
+            ),
 
             const SizedBox(height: 22),
             const SectionTitle('在线主题商店'),
@@ -163,6 +183,81 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     );
   }
 
+  Future<void> _installFromFile() async {
+    if (_importing) return;
+    await _runImport(() => ref.read(themeFileSourceProvider).pick());
+  }
+
+  Future<void> _installFromLink() async {
+    if (_importing) return;
+    var input = '';
+    final address = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('从在线链接导入'),
+        content: TextField(
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'HTTPS 主题链接',
+            hintText: 'https://example.com/theme.noratheme',
+          ),
+          onChanged: (value) => input = value,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(input.trim()),
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || address == null || address.isEmpty) return;
+    final uri = Uri.tryParse(address);
+    if (uri == null) {
+      setState(() => _importError = '请输入有效的 HTTPS 主题链接');
+      return;
+    }
+    await _runImport(
+      () => ref.read(themeLinkSourceProvider).fetch(uri),
+      source: AppThemeSource.onlineLink,
+    );
+  }
+
+  Future<void> _runImport(
+    Future<PickedThemeFile?> Function() fetch, {
+    AppThemeSource source = AppThemeSource.local,
+  }) async {
+    if (_importing) return;
+    setState(() {
+      _importing = true;
+      _importError = null;
+    });
+    try {
+      final picked = await fetch();
+      if (picked == null) return;
+      final theme = await ref
+          .read(themeControllerProvider.notifier)
+          .installPackage(picked.bytes, source: source);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('已安装「${theme.name}」')));
+    } on NoraThemeBundleException catch (error) {
+      if (mounted) setState(() => _importError = error.message);
+    } on ThemeLinkException catch (error) {
+      if (mounted) setState(() => _importError = error.message);
+    } on Object catch (error) {
+      if (mounted) setState(() => _importError = '主题导入失败：$error');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   Future<void> _uninstall(AppTheme theme) async {
     final confirmed = await showNoraConfirmDialog(
       context,
@@ -249,7 +344,58 @@ class _ActiveThemeCard extends StatelessWidget {
   }
 }
 
-/// 「从本地安装」卡片:说明 + 按钮 + 失败原因。
+/// 主题导入卡片：本地文件和在线链接共用忙碌/错误状态。
+class _ThemeImportCard extends StatelessWidget {
+  const _ThemeImportCard({
+    required this.importing,
+    required this.error,
+    required this.onLocal,
+    required this.onLink,
+  });
+
+  final bool importing;
+  final String? error;
+  final VoidCallback onLocal;
+  final VoidCallback onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '仅支持包含 manifest.json 和 theme.json 的 .noratheme ZIP 主题包。'
+            '导入后会保存在本机，不会自动切换当前主题。',
+            style: t.typo.caption.copyWith(color: c.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          NoraPrimaryButton(
+            onPressed: importing ? null : onLocal,
+            loading: importing,
+            icon: importing ? null : Icons.folder_open_outlined,
+            label: importing ? '正在导入…' : '从本地文件导入',
+            fullWidth: true,
+          ),
+          const SizedBox(height: 10),
+          NoraSecondaryButton(
+            onPressed: importing ? null : onLink,
+            icon: Icons.link_outlined,
+            label: '从在线链接导入',
+            fullWidth: true,
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 12),
+            NoticeBar(kind: NoticeBarKind.warn, text: error!),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _InstalledThemeRow extends StatefulWidget {
   const _InstalledThemeRow({
     required this.theme,
@@ -407,7 +553,68 @@ String _sourceLabel(AppThemeSource source) => switch (source) {
   AppThemeSource.builtin => '内置',
   AppThemeSource.local => '本地安装',
   AppThemeSource.remote => '在线下载',
+  AppThemeSource.onlineLink => '在线链接',
 };
+
+/// 主题模式选择器 —— 浅色/深色/跟随系统
+class _ThemeModeSelector extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+    final currentMode = ref.watch(themeModeControllerProvider);
+
+    return PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '选择应用的外观模式',
+            style: t.typo.caption.copyWith(color: c.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<ThemeMode>(
+            selected: {currentMode},
+            onSelectionChanged: (Set<ThemeMode> selection) {
+              final mode = selection.first;
+              ref.read(themeModeControllerProvider.notifier).setMode(mode);
+            },
+            segments: const [
+              ButtonSegment(
+                value: ThemeMode.system,
+                label: Text('跟随系统'),
+                icon: Icon(Icons.brightness_auto_rounded),
+              ),
+              ButtonSegment(
+                value: ThemeMode.light,
+                label: Text('浅色'),
+                icon: Icon(Icons.light_mode_rounded),
+              ),
+              ButtonSegment(
+                value: ThemeMode.dark,
+                label: Text('深色'),
+                icon: Icon(Icons.dark_mode_rounded),
+              ),
+            ],
+            style: ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            currentMode == ThemeMode.system
+                ? '跟随系统深浅色设置自动切换'
+                : currentMode == ThemeMode.light
+                ? '始终使用浅色主题'
+                : '始终使用深色主题',
+            style: t.typo.caption.copyWith(color: c.textTertiary),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});

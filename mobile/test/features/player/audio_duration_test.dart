@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:xml/xml.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
@@ -58,6 +59,8 @@ class _Player implements AudioPlayer {
 
   @override
   Future<void> play() async => playing = true;
+  @override
+  Future<void> pause() async => playing = false;
   @override
   Future<void> stop() async => playing = false;
   @override
@@ -229,4 +232,43 @@ void main() {
       ]),
     );
   });
+
+  test('system media control icons survive Android release shrinking', () {
+    handler.setFavorite(true);
+    final keep = XmlDocument.parse(
+      File('android/app/src/main/res/raw/audio_service_keep.xml')
+          .readAsStringSync(),
+    ).rootElement.getAttribute(
+      'keep',
+      namespace: 'http://schemas.android.com/tools',
+    )!.split(',').map((entry) => entry.trim()).toSet();
+    for (final control in handler.playbackState.value.controls) {
+      expect(keep, contains('@${control.androidIcon}'),
+          reason: '${control.label} is resolved by resource name at runtime');
+      if (control.customAction != null) {
+        final icon = File('android/app/src/main/res/${control.androidIcon}.xml');
+        expect(icon.existsSync(), isTrue);
+        expect(XmlDocument.parse(icon.readAsStringSync()).rootElement.name.local,
+            'vector');
+      }
+    }
+  });
+  test(
+    'system play resumes a loaded track if the app control is stale',
+    () async {
+      final load = handler.playTrack(track, localUri: file.uri);
+      await _flush();
+      player.loads.single.complete(const Duration(seconds: 210));
+      await load;
+      await handler.localPause();
+      expect(player.playing, isFalse);
+
+      // Simulate a recreated/stale Flutter controller that accepts the command
+      // but does not reach the audio engine.
+      handler.localControl = (action, _) async {};
+      await handler.play();
+
+      expect(player.playing, isTrue);
+    },
+  );
 }

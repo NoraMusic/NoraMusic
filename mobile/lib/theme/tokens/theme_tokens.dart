@@ -334,12 +334,19 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
       glass = NoraGlassTokens.standard;
     }
 
+    // 解析 brightness，支持 light 和 dark
+    Brightness parsedBrightness = Brightness.light;
+    if (json['brightness'] is String) {
+      final brightnessStr = json['brightness'] as String;
+      if (brightnessStr == 'dark') {
+        parsedBrightness = Brightness.dark;
+      }
+    }
+
     return NoraThemeTokens(
       id: json['id'] is String ? json['id'] as String : base.id,
       name: json['name'] is String ? json['name'] as String : base.name,
-      // 本期只支持浅色主题包;深色包在安装校验阶段就会被拒绝,
-      // 这里强制浅色以免漏进一个「亮度声明与实际 token 不符」的状态。
-      brightness: Brightness.light,
+      brightness: parsedBrightness,
       colors: colors,
       typo: typoWithFont,
       space: space,

@@ -46,6 +46,10 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
   late final AnimationController _halo = AnimationController(vsync: this);
   late final AnimationController _breath = AnimationController(vsync: this);
   late final AnimationController _spin = AnimationController(vsync: this);
+  late final AnimationController _needle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+  );
 
   @override
   void initState() {
@@ -78,7 +82,20 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
       run && t.breathEnabled,
       reverse: true,
     );
-    _drive(_spin, Duration(milliseconds: _cover.spinDuration), run && _cover.spin);
+    _drive(
+      _spin,
+      Duration(milliseconds: _cover.spinDuration),
+      run && _cover.spin,
+    );
+    if (_cover.shape == PlayerCoverShape.vinyl && widget.animate) {
+      if (widget.playing) {
+        _needle.forward();
+      } else {
+        _needle.reverse();
+      }
+    } else {
+      _needle.value = widget.playing ? 1 : 0;
+    }
   }
 
   /// 按需启停,周期变化时从当前进度继续。停止时保持在当前帧,
@@ -103,6 +120,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     _halo.dispose();
     _breath.dispose();
     _spin.dispose();
+    _needle.dispose();
     super.dispose();
   }
 
@@ -111,15 +129,16 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     final t = widget.tokens;
     final size = t.coverSize;
     Widget cover = _buildCover(context);
-    if (_cover.spin) {
+    if (_cover.spin && _cover.shape != PlayerCoverShape.vinyl) {
       cover = RotationTransition(turns: _spin, child: cover);
     }
     if (t.breathEnabled) {
       cover = ScaleTransition(
         scale: _breath.drive(
-          Tween(begin: 1.0, end: t.breathScale).chain(
-            CurveTween(curve: Curves.easeInOut),
-          ),
+          Tween(
+            begin: 1.0,
+            end: t.breathScale,
+          ).chain(CurveTween(curve: Curves.easeInOut)),
         ),
         child: cover,
       );
@@ -222,11 +241,13 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     );
 
     if (_cover.shape == PlayerCoverShape.vinyl) {
-      final label = size * 0.62;
-      return Container(
+      // 给唱针和歌曲信息留出空间，黑胶使用舞台尺寸的 70%。
+      final vinylSize = size * 0.70;
+      final label = vinylSize * 0.62;
+      final disc = Container(
         key: const ValueKey('player-cover-vinyl'),
-        width: size,
-        height: size,
+        width: vinylSize,
+        height: vinylSize,
         decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [shadow]),
         child: CustomPaint(
           painter: const _VinylPainter(),
@@ -234,6 +255,24 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
             child: ClipOval(child: _image(label, BorderRadius.zero)),
           ),
         ),
+      );
+      return Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          RotationTransition(turns: _spin, child: disc),
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _needle,
+              builder: (context, child) => CustomPaint(
+                painter: _TonearmPainter(
+                  progress: _needle.value,
+                  vinylSize: vinylSize,
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -263,6 +302,52 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
       borderRadius: radius,
     );
   }
+}
+
+/// 唱针臂只随播放状态抬落，不随黑胶唱片旋转。
+class _TonearmPainter extends CustomPainter {
+  const _TonearmPainter({required this.progress, required this.vinylSize});
+
+  final double progress;
+  final double vinylSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = vinylSize / 2;
+    final pivot = center + Offset(radius * 0.97, -radius * 1.00);
+    // 抬起时停在唱片外；落下时压在黑胶外圈沟槽，避开中间封面。
+    final lifted = center + Offset(radius * 0.82, -radius * 1.12);
+    final landed = center + Offset(radius * 0.75, -radius * 0.50);
+    final head = Offset.lerp(lifted, landed, progress)!;
+
+    final arm = Paint()
+      ..color = const Color(0xFFE5E7EB)
+      ..strokeWidth = size.width * 0.018
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(pivot, head, arm);
+
+    final pivotPaint = Paint()..color = const Color(0xFF69717C);
+    canvas.drawCircle(pivot, size.width * 0.035, pivotPaint);
+    canvas.drawCircle(
+      pivot,
+      size.width * 0.014,
+      Paint()..color = const Color(0xFF1F2937),
+    );
+
+    final headPaint = Paint()..color = const Color(0xFF4B5563);
+    canvas.drawCircle(head, size.width * 0.027, headPaint);
+    canvas.drawCircle(
+      head,
+      size.width * 0.010,
+      Paint()..color = const Color(0xFF111827),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TonearmPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.vinylSize != vinylSize;
 }
 
 /// 黑胶唱片:深色盘面 + 细纹路 + 一道反光。

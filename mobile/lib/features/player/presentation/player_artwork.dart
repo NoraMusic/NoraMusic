@@ -25,20 +25,18 @@ PlayerArtwork playerArtwork(
   required Track? resource,
 }) {
   final coverTrack = resource ?? original;
-  final localFile = original?.key.sourceCode == SourceCode.local
-      ? ref
-            .watch(localMusicProvider)
-            .files
-            .where((file) => file.track.key == original!.key)
-            .firstOrNull
+  final localTags = original?.key.sourceCode == SourceCode.local
+      ? ref.watch(localEmbeddedTagsProvider(original!.key))
       : null;
-  final tags = localFile == null
+  final tags = localTags?.asData?.value;
+  final waitingForLocalTags = localTags?.isLoading == true;
+  final resolved = original?.key.sourceCode == SourceCode.local
       ? null
-      : ref.watch(localAudioTagsProvider(localFile)).asData?.value ??
-            localFile.tags;
-  final resolved = catalogTrackCover(ref, coverTrack, preferResolved: true);
+      : catalogTrackCover(ref, coverTrack, preferResolved: true);
   final fallbackTrack = original?.coverUrl != null ? original : coverTrack;
   final fallback = fallbackTrack?.coverUrl == null
+      ? null
+      : waitingForLocalTags
       ? null
       : catalogCover(
           ref,
