@@ -47,6 +47,7 @@ class CenteredLyrics extends StatefulWidget {
     this.offset = Duration.zero,
     this.onTap,
     this.onSeek,
+    this.onSwipeBack,
   });
 
   final List<LyricLine> lines;
@@ -61,6 +62,7 @@ class CenteredLyrics extends StatefulWidget {
   final Duration offset;
   final VoidCallback? onTap;
   final void Function(Duration)? onSeek;
+  final VoidCallback? onSwipeBack;
 
   @override
   State<CenteredLyrics> createState() => _CenteredLyricsState();
@@ -175,37 +177,51 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         }
         return NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
-          child: SingleChildScrollView(
-            key: const ValueKey('lyrics-viewport'),
-            controller: _scroll,
-            padding: EdgeInsets.symmetric(vertical: constraints.maxHeight / 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < widget.lines.length; i++)
-                  _LyricLineWidget(
-                    key: ValueKey('lyric-line-$i'),
-                    lineKey: i == index ? _active : null,
-                    line: widget.lines[i],
-                    translation: widget.style.showTranslation
-                        ? translated[i]
-                        : null,
-                    isActive: i == index,
-                    distance: (i - index).abs(),
-                    fontSize: widget.fontSize,
-                    style: widget.style,
-                    animate: animate,
-                    tokens: tokens,
-                    onTap: widget.onSeek != null
-                        ? () {
-                            HapticFeedback.lightImpact();
-                            widget.onSeek!(
-                              widget.lines[i].start + widget.offset,
-                            );
-                          }
-                        : widget.onTap,
-                  ),
-              ],
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: widget.onTap,
+            onHorizontalDragEnd: widget.onSwipeBack == null
+                ? null
+                : (details) {
+                    if ((details.primaryVelocity ?? 0) > 300) {
+                      widget.onSwipeBack!();
+                    }
+                  },
+            child: SingleChildScrollView(
+              key: const ValueKey('lyrics-viewport'),
+              controller: _scroll,
+              padding: EdgeInsets.symmetric(
+                vertical: constraints.maxHeight / 2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < widget.lines.length; i++)
+                    _LyricLineWidget(
+                      key: ValueKey('lyric-line-$i'),
+                      lineKey: i == index ? _active : null,
+                      line: widget.lines[i],
+                      translation: widget.style.showTranslation
+                          ? translated[i]
+                          : null,
+                      isActive: i == index,
+                      distance: (i - index).abs(),
+                      fontSize: widget.fontSize,
+                      style: widget.style,
+                      animate: animate,
+                      tokens: tokens,
+                      onTap: widget.onTap,
+                      onDoubleTap: widget.onSeek == null
+                          ? null
+                          : () {
+                              HapticFeedback.lightImpact();
+                              widget.onSeek!(
+                                widget.lines[i].start + widget.offset,
+                              );
+                            },
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -227,6 +243,7 @@ class _LyricLineWidget extends StatefulWidget {
     required this.tokens,
     this.translation,
     this.onTap,
+    this.onDoubleTap,
   });
 
   final Key? lineKey;
@@ -239,6 +256,7 @@ class _LyricLineWidget extends StatefulWidget {
   final bool animate;
   final NoraThemeTokens tokens;
   final VoidCallback? onTap;
+  final VoidCallback? onDoubleTap;
 
   @override
   State<_LyricLineWidget> createState() => _LyricLineWidgetState();
@@ -381,6 +399,7 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
     return GestureDetector(
       key: widget.lineKey,
       onTap: widget.onTap,
+      onDoubleTap: widget.onDoubleTap,
       onTapDown: (_) => _controller.forward(),
       onTapUp: (_) => _controller.reverse(),
       onTapCancel: () => _controller.reverse(),
