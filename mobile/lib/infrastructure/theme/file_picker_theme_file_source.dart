@@ -19,13 +19,19 @@ final class FilePickerThemeFileSource implements ThemeFileSource {
 
   @override
   Future<PickedThemeFile?> pick() async {
+    // macOS cannot build an UTType for the app-specific `.noratheme`
+    // extension, so passing it as a native custom filter makes file_picker
+    // throw before the picker opens. Let the platform picker show files and
+    // enforce the extension after selection instead.
     final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: allowedExtensions,
+      type: FileType.any,
       withReadStream: true,
     );
     if (result == null || result.files.isEmpty) return null;
     final file = result.files.single;
+    if (!file.name.toLowerCase().endsWith('.noratheme')) {
+      throw const NoraThemeBundleException('请选择 .noratheme 主题包');
+    }
     return PickedThemeFile(fileName: file.name, bytes: await _readCapped(file));
   }
 
