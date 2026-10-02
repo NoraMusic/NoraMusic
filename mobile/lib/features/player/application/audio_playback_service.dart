@@ -1074,10 +1074,24 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   @override
-  Future<void> play() =>
-      roomControl?.call('room.play', null) ??
-      localControl?.call('play', null) ??
-      localPlay();
+  Future<void> play() async {
+    final room = roomControl;
+    if (room != null) {
+      await room('room.play', null);
+      return;
+    }
+    final control = localControl;
+    if (control != null) {
+      await control('play', null);
+      // The Flutter state controller normally resumes the engine through
+      // this callback. Keep the media-session command self-healing when the
+      // controller has been recreated or is temporarily out of sync while
+      // the current source is still loaded.
+      if (_trackLoaded && !_player.playing) await localPlay();
+      return;
+    }
+    await localPlay();
+  }
 
   Future<void> localPlay() {
     if (!_trackLoaded) return Future.value();
@@ -1090,10 +1104,19 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   @override
-  Future<void> pause() =>
-      roomControl?.call('room.pause', null) ??
-      localControl?.call('pause', null) ??
-      localPause();
+  Future<void> pause() async {
+    final room = roomControl;
+    if (room != null) {
+      await room('room.pause', null);
+      return;
+    }
+    final control = localControl;
+    if (control != null) {
+      await control('pause', null);
+      return;
+    }
+    await localPause();
+  }
 
   Future<void> localPause() => _player.pause();
 

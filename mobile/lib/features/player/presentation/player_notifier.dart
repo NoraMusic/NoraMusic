@@ -1103,7 +1103,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(isPlaying: !state.isPlaying);
   }
 
-  void pause() {
+  Future<void> pause() async {
     if (_roomId != null) {
       _sendRoomControl('room.pause');
       return;
@@ -1117,7 +1117,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _pendingCatalogGeneration = null;
       }
       state = state.copyWith(isPlaying: false, isLoading: false);
-      unawaited(ref.read(audioPlaybackServiceProvider).pause());
+      await ref.read(audioPlaybackServiceProvider).pause();
     } else {
       state = state.copyWith(isPlaying: false);
     }
@@ -1127,9 +1127,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (!ref.mounted) return;
     switch (action) {
       case 'play':
-        resume();
+        await resume();
       case 'pause':
-        pause();
+        await pause();
       case 'seek':
         if (position != null) seekSeconds(position.inSeconds);
       case 'stop':
@@ -1155,7 +1155,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
-  void resume() {
+  Future<void> resume() async {
     if (_roomId != null) {
       _sendRoomControl('room.play');
       return;
@@ -1172,7 +1172,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
               AudioProcessingState.idle) {
         unawaited(playCatalogTrack(state.catalogTrack!));
       } else {
-        unawaited(service.resume());
+        await service.resume();
       }
       return;
     }
