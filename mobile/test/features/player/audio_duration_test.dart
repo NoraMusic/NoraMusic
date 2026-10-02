@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:xml/xml.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
@@ -228,5 +229,26 @@ void main() {
         MediaAction.custom,
       ]),
     );
+  });
+
+  test('system media control icons survive Android release shrinking', () {
+    handler.setFavorite(true);
+    final keep = XmlDocument.parse(
+      File('android/app/src/main/res/raw/audio_service_keep.xml')
+          .readAsStringSync(),
+    ).rootElement.getAttribute(
+      'keep',
+      namespace: 'http://schemas.android.com/tools',
+    )!.split(',').map((entry) => entry.trim()).toSet();
+    for (final control in handler.playbackState.value.controls) {
+      expect(keep, contains('@${control.androidIcon}'),
+          reason: '${control.label} is resolved by resource name at runtime');
+      if (control.customAction != null) {
+        final icon = File('android/app/src/main/res/${control.androidIcon}.xml');
+        expect(icon.existsSync(), isTrue);
+        expect(XmlDocument.parse(icon.readAsStringSync()).rootElement.name.local,
+            'vector');
+      }
+    }
   });
 }
