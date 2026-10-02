@@ -52,10 +52,8 @@ final class PlaybackPrefetchCoordinator {
         _sameCandidates(old.candidates, candidates)) {
       return;
     }
+    _cancelRunning();
     _releaseReady();
-    _runningCancellation?.cancel();
-    _running = null;
-    _runningCancellation = null;
     _plan = _PrefetchPlan(
       id: ++_nextPlanId,
       queueRevision: queueRevision,
@@ -63,6 +61,13 @@ final class PlaybackPrefetchCoordinator {
       mode: PrefetchPlaybackMode.sequence,
       candidates: candidates,
     );
+  }
+
+  bool hasPlanFor({required Track current, required int queueRevision}) {
+    final active = _plan;
+    return active != null &&
+        active.queueRevision == queueRevision &&
+        active.currentKey == current.key.toString();
   }
 
   void sync({
@@ -83,6 +88,7 @@ final class PlaybackPrefetchCoordinator {
         old.mode == mode) {
       return;
     }
+    _cancelRunning();
     _releaseReady();
     final unique = <String, Track>{
       for (final track in queue) track.key.toString(): track,
@@ -119,9 +125,15 @@ final class PlaybackPrefetchCoordinator {
   }
 
   void invalidate() {
-    _runningCancellation?.cancel();
+    _cancelRunning();
     _releaseReady();
     _plan = null;
+  }
+
+  void _cancelRunning() {
+    _runningCancellation?.cancel();
+    _runningCancellation = null;
+    _running = null;
   }
 
   Future<void> warm() {
