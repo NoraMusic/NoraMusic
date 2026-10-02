@@ -61,6 +61,7 @@ final class MiguCatalogAdapter extends CatalogStrategy {
   static const hosts = {
     'app.c.nf.migu.cn',
     'app.u.nf.migu.cn',
+    'c.musicapp.migu.cn',
     'd.musicapp.migu.cn',
   };
   @override
@@ -92,6 +93,19 @@ final class MiguCatalogAdapter extends CatalogStrategy {
 
   Uri _uri(String path, [Map<String, String> query = const {}]) =>
       Uri.https('app.u.nf.migu.cn', path, query);
+
+  Uri _playlistInfoUri(String playlistId) => Uri.https(
+    'c.musicapp.migu.cn',
+    '/MIGUM3.0/resource/playlist/v2.0',
+    {'playlistId': playlistId},
+  );
+
+  Uri _playlistTracksUri(String playlistId, PageRequest page) =>
+      Uri.https('app.c.nf.migu.cn', '/MIGUM3.0/resource/playlist/song/v2.0', {
+        'playlistId': playlistId,
+        'pageNo': '${page.page}',
+        'pageSize': '${page.pageSize}',
+      });
   Object? _data(Object? value) {
     final root = object(value);
     checkCode(root, '000000');
@@ -525,7 +539,7 @@ final class MiguCatalogAdapter extends CatalogStrategy {
       return _chart(object(matches.first));
     }
     final response = await transport.get(
-      _uri('/resource/playlist/v2.0', {'playlistId': key.remoteId}),
+      _playlistInfoUri(key.remoteId),
       scope: scope,
       resource: 'playlist',
       validate: (v) {
@@ -546,11 +560,7 @@ final class MiguCatalogAdapter extends CatalogStrategy {
       return _chartTracks(key, page, scope);
     }
     final response = await transport.get(
-      _uri('/MIGUM3.0/resource/playlist/song/v2.0', {
-        'playlistId': key.remoteId,
-        'pageNo': '${page.page}',
-        'pageSize': '${page.pageSize}',
-      }),
+      _playlistTracksUri(key.remoteId, page),
       scope: scope,
       resource: 'playlistTracks',
       validate: (v) {

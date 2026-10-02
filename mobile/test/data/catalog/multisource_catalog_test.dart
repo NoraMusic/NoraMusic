@@ -471,9 +471,51 @@ void main() {
       PageRequest(),
       scope: scope(),
     );
+    expect(transport.calls.single.host, 'app.c.nf.migu.cn');
     expect(page.items, hasLength(1));
     expect(page.pageInfo.total, 40);
     expect(page.pageInfo.hasMore, isTrue);
+  });
+
+  test('Migu playlist metadata and tracks use their public hosts', () async {
+    transport.respond = (uri) => uri.host == 'c.musicapp.migu.cn'
+        ? {
+            'code': '000000',
+            'data': {
+              'musicListId': '700',
+              'title': 'Synthetic playlist',
+              'summary': 'Fixture',
+            },
+          }
+        : {
+            'code': '000000',
+            'data': {
+              'totalCount': 1,
+              'songList': [mgTrack('11')],
+            },
+          };
+    final adapter = MiguCatalogAdapter(transport);
+    await adapter.getPlaylist(
+      CatalogEntityKey(
+        source: SourceCode('mg'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      ),
+      scope: scope(),
+    );
+    await adapter.getPlaylistTracks(
+      CatalogEntityKey(
+        source: SourceCode('mg'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      ),
+      PageRequest(),
+      scope: scope(),
+    );
+    expect(transport.calls.map((uri) => uri.host), [
+      'c.musicapp.migu.cn',
+      'app.c.nf.migu.cn',
+    ]);
   });
 
   test(
@@ -551,6 +593,48 @@ void main() {
     expect(transport.calls.single.queryParameters['ein'], '39');
     expect(transport.calls.single.queryParameters['outCharset'], 'utf-8');
   });
+
+  test(
+    'Tencent playlist import uses the current nested playlist endpoint',
+    () async {
+      transport.respond = (_) => {
+        'code': 0,
+        'data': {
+          'cdlist': [
+            {
+              'disstid': '700',
+              'dissname': 'Synthetic playlist',
+              'desc': 'Fixture',
+              'logo': 'https://img.example/cover.jpg',
+              'total_song_num': 1,
+              'songlist': [txTrack('song-mid')],
+            },
+          ],
+        },
+      };
+      final adapter = TencentCatalogAdapter(transport);
+      final key = CatalogEntityKey(
+        source: SourceCode('tx'),
+        remoteId: '700',
+        kind: CatalogEntityKind.playlist,
+      );
+      await adapter.getPlaylist(key, scope: scope());
+      final page = await adapter.getPlaylistTracks(
+        key,
+        PageRequest(),
+        scope: scope(),
+      );
+      expect(transport.calls.map((uri) => uri.path), [
+        '/v8/fcg-bin/fcg_v8_playlist_cp.fcg',
+        '/v8/fcg-bin/fcg_v8_playlist_cp.fcg',
+      ]);
+      expect(
+        transport.calls.every((uri) => uri.queryParameters['id'] == '700'),
+        isTrue,
+      );
+      expect(page.items.single.key.remoteSongId, 'song-mid');
+    },
+  );
 
   test('Tencent nonzero privacy subcode remains AccessRestricted', () async {
     transport.respond = (_) => {
