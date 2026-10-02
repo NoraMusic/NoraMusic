@@ -885,7 +885,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     try {
       final lyrics =
           await (track.key.sourceCode == SourceCode.local
-                  ? _loadLocalLyrics(track, scope, cancellation)
+                  ? _loadLocalLyrics(track, cancellation)
                   : ref.read(playerLyricsLoaderProvider)(
                       state.resourceTrack ?? track,
                       scope,
@@ -927,39 +927,20 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   Future<LyricsDocument?> _loadLocalLyrics(
     Track track,
-    RequestScope scope,
     CancellationSignal cancellation,
   ) async {
-    final files = ref.read(localMusicProvider).files;
-    final local = await ref
+    // Playback reads the embedded tag from the audio file directly. The
+    // library inventory intentionally stores only lightweight summaries and
+    // must not be the source of truth for local lyrics.
+    final embedded = await ref
         .read(localMusicRepositoryProvider)
-        .lyrics(track.key, files, cancellation);
-    if (local != null || cancellation.isCancelled) return local;
-    final path = files
-        .where((file) => file.track.key == track.key)
-        .firstOrNull
-        ?.path;
-    if (path == null) return null;
-    final source = ref
-        .read(libraryPersistenceProvider)
-        .load()
-        .downloads
-        .where((task) => task.path == path && task.status == 'completed')
-        .firstOrNull
-        ?.track;
-    if (source == null || source.key.sourceCode == SourceCode.local) {
-      return null;
+        .readEmbeddedTags(track.key);
+    if (cancellation.isCancelled) return null;
+    final text = embedded?.lyrics;
+    if (text != null && text.trim().isNotEmpty) {
+      return parseLocalLyrics(track.key, text);
     }
-    final online = await ref.read(playerLyricsLoaderProvider)(source, scope);
-    if (online == null || cancellation.isCancelled) return null;
-    return LyricsDocument(
-      trackKey: track.key,
-      lines: online.lines,
-      translatedLines: online.translatedLines,
-      romanizedLines: online.romanizedLines,
-      sourceCode: online.sourceCode,
-      fetchedAt: online.fetchedAt,
-    );
+    return null;
   }
 
   void _setLyricsError(

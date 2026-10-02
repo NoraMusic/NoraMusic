@@ -674,6 +674,14 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               : '标签待处理：${outcome.pendingReason}',
         ),
       );
+      // Metadata is written after the audio is published. If the local music
+      // page scanned during that window, its tag/artwork provider may still
+      // hold the pre-tag file. Refresh an already-loaded inventory so local
+      // playback picks up the embedded high-resolution artwork immediately.
+      final localState = ref.read(localMusicProvider);
+      if (localState.scanned) {
+        unawaited(ref.read(localMusicProvider.notifier).refresh());
+      }
     } catch (_) {
       if (active()) {
         _updateDownload(

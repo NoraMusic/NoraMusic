@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
-import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:path/path.dart' as p;
@@ -168,6 +167,8 @@ void main() {
       final second = repository.readTags(entry);
       expect(identical(first, second), isTrue);
       expect((await first)!.artwork, tags.artwork);
+      final direct = await repository.readEmbeddedTags(entry.track.key);
+      expect(direct!.artwork, tags.artwork);
       final unchanged = (await repository.scan(CancellationSignal())).single;
       await repository.readTags(unchanged);
       expect(tags.calls.where((call) => call.$2), hasLength(1));
