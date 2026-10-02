@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/data/theme/remote_theme_access.dart';
@@ -9,6 +10,7 @@ import 'package:noramusic/theme/theme_registry.dart';
 import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/theme/theme_package_manager.dart';
+import 'package:noramusic/theme/theme_package.dart';
 
 /// 主题控制器的状态。
 @immutable
@@ -71,7 +73,9 @@ class ThemeController extends Notifier<ThemeState> {
     }
     final installed = _loadInstalled(repository);
     final restored = _restoreActive(repository, installed);
-    final active = restored.source != AppThemeSource.builtin
+    // 后端主题恢复前先显示默认主题，等待授权校验；本地与链接主题无需
+    // 远程授权，可直接恢复。
+    final active = restored.source == AppThemeSource.remote
         ? _defaultTheme
         : restored;
     _disposed = false;
@@ -90,6 +94,12 @@ class ThemeController extends Notifier<ThemeState> {
     if (restored.source == AppThemeSource.remote &&
         _remoteMetadata.containsKey(restored.id)) {
       Future.microtask(() => activate(restored.id));
+    } else if (restored.source != AppThemeSource.builtin) {
+      Future.microtask(
+        () => ref
+            .read(themePackageManagerProvider.notifier)
+            .loadInstalledTheme(restored.id),
+      );
     }
 
     return ThemeState(active: active, installed: installed);
@@ -145,10 +155,6 @@ class ThemeController extends Notifier<ThemeState> {
     final target = ThemeRegistry.find(id, state.installed);
     if (target == null) {
       state = state.copyWith(error: '主题不存在: $id');
-      return;
-    }
-    if (target.source == AppThemeSource.local) {
-      state = state.copyWith(error: '请先在后端上传并发布主题，再从主题商店下载安装');
       return;
     }
     if (target.source == AppThemeSource.remote) {
@@ -212,9 +218,36 @@ class ThemeController extends Notifier<ThemeState> {
     // 那套从内存和磁盘上一起抹掉。这里同步提交,第二次安装读到的是第一次的
     // 结果。写失败时不回滚:主题已经装上了,回收列表只会让用户看到「装完
     // 消失了」,错误交给 [ThemeState.error] 与持久化错误通道上报。
+    return _installTheme(theme);
+  }
+
+  /// 安装带资源的 `.noratheme` ZIP 包。
+  Future<AppTheme> installPackage(
+    Uint8List bytes, {
+    AppThemeSource source = AppThemeSource.local,
+  }) async {
+    if (source != AppThemeSource.local && source != AppThemeSource.onlineLink) {
+      throw ArgumentError.value(source, 'source', '必须是本地或在线链接来源');
+    }
+    final manifest = ThemePackageLoader.readManifestFromBytes(bytes);
+    if (ThemeRegistry.isBuiltin(manifest.id)) {
+      throw NoraThemeBundleException('id 与内置主题冲突', detail: manifest.id);
+    }
+    final package = await ref
+        .read(themePackageManagerProvider.notifier)
+        .installThemeFromBytes(bytes, manifest.id);
+    if (package == null) throw const FormatException('主题包安装失败');
+    final theme = TokenAppTheme(
+      tokens: package.tokens.copyWith(id: manifest.id, name: manifest.name),
+      source: source,
+      customDescription: manifest.description,
+    );
+    return _installTheme(theme);
+  }
+
+  Future<AppTheme> _installTheme(AppTheme theme) async {
     final next = [...state.installed.where((t) => t.id != theme.id), theme];
     state = state.copyWith(installed: next, error: null);
-
     await _writeInstalled(next);
     return theme;
   }
@@ -285,6 +318,13 @@ class ThemeController extends Notifier<ThemeState> {
     // 列表里查找 defaultId(能找到,但顺序上更易读)。
     state = state.copyWith(installed: next, error: null);
     await _writeInstalled(next);
+
+    final packageError = await ref
+        .read(themePackageManagerProvider.notifier)
+        .removeTheme(id);
+    if (packageError != null && !_disposed) {
+      state = state.copyWith(error: packageError);
+    }
 
     if (state.active.id == id) {
       await activate(ThemeRegistry.defaultId);

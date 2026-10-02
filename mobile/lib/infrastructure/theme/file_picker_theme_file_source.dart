@@ -7,17 +7,15 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// [ThemeFileSource] 的 `file_picker` 实现。
 ///
 /// 与 `FilePickerScriptSource` 一样用 `withReadStream` 流式读取,超过
-/// 上限立即中止 —— 主题包是纯 JSON,1 MiB 已经远超任何合理主题所需的
-/// 体积,超限的文件不该被整体读进内存。
+/// 上限立即中止，避免把异常大的压缩包整体读进内存。
 final class FilePickerThemeFileSource implements ThemeFileSource {
   const FilePickerThemeFileSource();
 
   /// 主题包体积上限。
-  static const int maxBytes = 1 << 20; // 1 MiB
+  static const int maxBytes = 128 * 1024 * 1024;
 
-  /// 允许的扩展名。`.json` 也放行 —— 主题包就是 JSON,用户从别处另存
-  /// 成 `.json` 是很自然的操作,拒绝它没有道理。
-  static const List<String> allowedExtensions = ['noratheme', 'json'];
+  /// 当前导入链路只接受带资源的 `.noratheme` ZIP 主题包。
+  static const List<String> allowedExtensions = ['noratheme'];
 
   @override
   Future<PickedThemeFile?> pick() async {
@@ -49,8 +47,6 @@ final class FilePickerThemeFileSource implements ThemeFileSource {
     return bytes;
   }
 
-  NoraThemeBundleException _tooLarge(int length) => NoraThemeBundleException(
-    '主题文件过大',
-    detail: '$length 字节,上限 $maxBytes',
-  );
+  NoraThemeBundleException _tooLarge(int length) =>
+      NoraThemeBundleException('主题包过大', detail: '$length 字节,上限 $maxBytes');
 }

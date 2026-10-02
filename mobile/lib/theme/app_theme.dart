@@ -46,6 +46,9 @@ enum AppThemeSource {
 
   /// 从在线主题商店下载。
   remote,
+
+  /// 从公开 HTTPS 链接下载并保存在本地。
+  onlineLink,
 }
 
 /// 把一套 token 反向填充成 `ThemeData`。
