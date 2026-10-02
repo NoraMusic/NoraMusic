@@ -1187,6 +1187,11 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           MediaControl.skipToPrevious,
           if (_player.playing) MediaControl.pause else MediaControl.play,
           MediaControl.skipToNext,
+          MediaControl.custom(
+            androidIcon: 'drawable/ic_favorite',
+            label: 'Favorite',
+            name: 'favorite',
+          ),
         ],
         systemActions: const {
           MediaAction.skipToPrevious,

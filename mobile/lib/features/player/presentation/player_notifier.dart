@@ -183,7 +183,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     String id, {
     Future<void> Function(String, Duration?)? control,
   }) {
-    _prefetch.invalidate();
+    _ensurePrefetch().invalidate();
     _roomId = id;
     _roomControl = control;
   }
@@ -209,7 +209,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   Future<void> stopRoomPlayback(String id) async {
     if (_roomId != id || state.catalogTrack == null) return;
     ++_playGeneration;
-    _prefetch.invalidate();
+    _ensurePrefetch().invalidate();
     _pendingCatalogGeneration = null;
     await ref.read(audioPlaybackServiceProvider).stop();
     if (ref.mounted && _roomId == id) {
@@ -279,18 +279,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
   final _failedQueueKeys = <String>{};
   Duration? _lastAudiblePosition;
   bool _userPaused = false;
-  late final PlaybackPrefetchCoordinator _prefetch;
+  PlaybackPrefetchCoordinator? _prefetch;
+  var _prefetchDisposeHookRegistered = false;
   var _queueRevision = 0;
 
-  void _stopListening() {
-    ref
-        .read(listeningHistoryProvider.notifier)
-        .update(session: _playGeneration, audible: false);
-  }
-
-  @override
-  PlayerState build() {
-    _prefetch = PlaybackPrefetchCoordinator(
+  PlaybackPrefetchCoordinator _ensurePrefetch() {
+    final existing = _prefetch;
+    if (existing != null) return existing;
+    final created = PlaybackPrefetchCoordinator(
       prepare: (track, cancellation) async {
         final service = ref.read(audioPlaybackServiceProvider);
         if (service is! PrefetchPlaybackService) return null;
@@ -300,9 +296,25 @@ class PlayerNotifier extends Notifier<PlayerState> {
         );
       },
     );
+    _prefetch = created;
+    if (!_prefetchDisposeHookRegistered) {
+      _prefetchDisposeHookRegistered = true;
+      ref.onDispose(created.invalidate);
+    }
+    return created;
+  }
+
+  void _stopListening() {
+    ref
+        .read(listeningHistoryProvider.notifier)
+        .update(session: _playGeneration, audible: false);
+  }
+
+  @override
+  PlayerState build() {
+    _ensurePrefetch();
     ref.read(listeningHistoryProvider);
     ref.onDispose(() {
-      _prefetch.invalidate();
       _timer?.cancel();
       _audioSubscription?.cancel();
       _mediaSubscription?.cancel();
@@ -367,7 +379,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void _queueChanged() {
     _queueRevision++;
-    _prefetch.invalidate();
+    _ensurePrefetch().invalidate();
   }
 
   PrefetchPlaybackMode _prefetchMode(PlaybackMode mode) => switch (mode) {
@@ -385,13 +397,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
         .map((item) => state.catalogTracks[item.id])
         .whereType<Track>()
         .toList();
-    _prefetch.sync(
+    _ensurePrefetch().sync(
       queue: tracks,
       current: current,
       mode: _prefetchMode(state.mode),
       queueRevision: _queueRevision,
     );
-    unawaited(_prefetch.warm());
+    unawaited(_ensurePrefetch().warm());
   }
 
   /// Prepares catalog tracks before the user starts playback.
@@ -401,16 +413,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// an offline cache.
   void primeCatalogTracks(Iterable<Track> tracks) {
     if (!ref.mounted || _roomId != null || state.catalogTrack != null) return;
-    final candidates = tracks.take(_prefetch.maxCandidates).toList();
+    final candidates = tracks.take(_ensurePrefetch().maxCandidates).toList();
     if (candidates.isEmpty) return;
-    _prefetch.prime(tracks: candidates, queueRevision: _queueRevision);
-    unawaited(_prefetch.warm());
+    _ensurePrefetch().prime(tracks: candidates, queueRevision: _queueRevision);
+    unawaited(_ensurePrefetch().warm());
   }
 
   void _autoNext() {
     if (_roomId != null) return;
     if (state.catalogTrack != null && state.mode != PlaybackMode.singleLoop) {
-      final claimed = _prefetch.claimNext(
+      final claimed = _ensurePrefetch().claimNext(
         skipFailed: ref.read(settingsProvider).skipOnPlaybackFailure,
       );
       if (claimed != null) {
@@ -478,11 +490,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _stopListening();
     if (!continuingFailureChain) {
       _failedQueueKeys.clear();
-      if (!_prefetch.hasPlanFor(
+      if (!_ensurePrefetch().hasPlanFor(
         current: track,
         queueRevision: _queueRevision,
       )) {
-        _prefetch.invalidate();
+        _ensurePrefetch().invalidate();
       }
     }
     _userPaused = false;
@@ -672,7 +684,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final current = state.currentTrack;
     if (current == null) return;
     _failedQueueKeys.add(current.id);
-    final preparedNext = _prefetch.claimNext(skipFailed: true);
+    final preparedNext = _ensurePrefetch().claimNext(skipFailed: true);
     if (preparedNext != null) {
       final (track, preparation) = preparedNext;
       await playCatalogTrack(
@@ -809,7 +821,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   void _leaveCatalogPlayback() {
-    _prefetch.invalidate();
+    _ensurePrefetch().invalidate();
     _stopListening();
     ++_playGeneration;
     _pendingCatalogGeneration = null;
@@ -1116,7 +1128,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     if (state.catalogTrack != null) {
-      _prefetch.invalidate();
+      _ensurePrefetch().invalidate();
       _userPaused = true;
       _stopListening();
       if (_pendingCatalogGeneration != null) {
@@ -1145,7 +1157,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
           return;
         }
         _userPaused = true;
-        _prefetch.invalidate();
+        _ensurePrefetch().invalidate();
         ++_playGeneration;
         _pendingCatalogGeneration = null;
         _stopListening();
@@ -1203,7 +1215,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       final nextItem = queue[nextIndex];
       final nextCatalog = state.catalogTracks[nextItem.id];
       if (nextCatalog != null) {
-        final preparation = _prefetch.takePreparedFor(nextCatalog);
+        final preparation = _ensurePrefetch().takePreparedFor(nextCatalog);
         if (preparation != null) {
           unawaited(
             playCatalogTrack(
@@ -1213,7 +1225,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
             ),
           );
         } else {
-          _prefetch.invalidate();
+          _ensurePrefetch().invalidate();
           unawaited(playCatalogTrack(nextCatalog));
         }
       } else {
@@ -1293,7 +1305,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     const modes = PlaybackMode.values;
     final nextIndex = (modes.indexOf(state.mode) + 1) % modes.length;
     _queueRevision++;
-    _prefetch.invalidate();
+    _ensurePrefetch().invalidate();
     state = state.copyWith(mode: modes[nextIndex]);
   }
 
@@ -1498,13 +1510,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
         startTrack != null && tracks.any((t) => t.key == startTrack.key)
         ? startTrack
         : tracks.first;
-    _prefetch.sync(
+    _ensurePrefetch().sync(
       queue: tracks,
       current: start,
       mode: _prefetchMode(state.mode),
       queueRevision: _queueRevision,
     );
-    unawaited(_prefetch.warm());
+    unawaited(_ensurePrefetch().warm());
     await playCatalogTrack(start);
   }
 
