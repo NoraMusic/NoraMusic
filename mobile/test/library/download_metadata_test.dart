@@ -176,6 +176,29 @@ void main() {
     );
   });
 
+  test('dedicated thumbnail cover is upgraded before its raw URL', () {
+    final track = Track(
+      key: fakeTrack(source: SourceCode('tx')).key,
+      title: 'QQ',
+      artists: const [ArtistRef(name: '测试作者')],
+      coverUrl: Uri.parse(
+        'https://y.gtimg.cn/music/photo_new/T002R300x300M000album.jpg',
+      ),
+      sourceLabel: 'QQ',
+      createdAt: testNow,
+      updatedAt: testNow,
+    );
+    expect(
+      downloadCoverUris(
+        track,
+        Uri.parse(
+          'https://y.gtimg.cn/music/photo_new/T002R300x300M000album.jpg',
+        ),
+      ).first.toString(),
+      'https://y.gtimg.cn/music/photo_new/T002R800x800M000album.jpg',
+    );
+  });
+
   test('word-level preference does not create synthetic lyrics', () async {
     final result = await service.process(
       fakeTrack(),
