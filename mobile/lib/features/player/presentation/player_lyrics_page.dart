@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
@@ -145,8 +146,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                                 : _fontIndex == 1
                                     ? playerTokens.lyricsFontSizeMedium
                                     : playerTokens.lyricsFontSizeLarge,
-                            onTap: () => routeBack(context, '/player'),
-                            onSwipeBack: () => routeBack(context, '/player'),
+                            onTap: () => context.go('/player'),
+                            onSwipeBack: () => context.go('/player'),
                             onSeek: seekTo,
                           ),
                   ),
