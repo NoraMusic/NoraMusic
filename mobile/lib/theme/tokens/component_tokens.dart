@@ -371,7 +371,7 @@ class NoraPlayerTokens {
     this.vinylSize = 260.0,
     this.vinylRotationDuration = 20000,
     this.tonearmEnabled = true,
-    this.tonearmRotationAngle = -32.0,
+    this.tonearmRotationAngle = 20,
 
     // 标题下划线参数
     this.titleUnderlineEnabled = true,

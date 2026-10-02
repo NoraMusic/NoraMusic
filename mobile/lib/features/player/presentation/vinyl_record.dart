@@ -329,7 +329,10 @@ class _TonearmState extends State<_Tonearm>
     return AnimatedBuilder(
       animation: _vibrateAnimation,
       builder: (context, child) {
-        final baseTurns = widget.playing ? -widget.rotationAngle / 360 : 0.0;
+        // 暂停位置在右侧外边，播放时逆时针旋转到黑胶上
+        final restPosition = 0.0;  // 暂停：0° (初始右侧位置)
+        final playPosition = -widget.rotationAngle / 360;  // 播放：逆时针旋转
+        final baseTurns = widget.playing ? playPosition : restPosition;
         final vibrateTurns = widget.playing ? _vibrateAnimation.value / 360 : 0.0;
         return AnimatedRotation(
           turns: baseTurns,
