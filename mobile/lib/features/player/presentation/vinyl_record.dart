@@ -138,8 +138,8 @@ class _RotatingVinylState extends State<_RotatingVinyl>
           painter: _VinylPainter(),
           child: Center(
             child: SizedBox(
-              width: widget.size * 0.62,
-              height: widget.size * 0.62,
+              width: widget.size * 0.50,
+              height: widget.size * 0.50,
               child: widget.child,
             ),
           ),
@@ -170,7 +170,7 @@ class _VinylPainter extends CustomPainter {
     canvas.drawCircle(center, radius, vinylPaint);
 
     // 2. 唱片沟槽 - 密集同心圆,透明度随半径起伏,并留出音轨分隔带
-    final grooveStart = radius * 0.64;
+    final grooveStart = radius * 0.52;
     final grooveEnd = radius - 4;
     final groovePaint = Paint()
       ..style = PaintingStyle.stroke
@@ -232,7 +232,7 @@ class _VinylPainter extends CustomPainter {
     canvas.drawCircle(center, radius - 4.5, rimLightPaint);
 
     // 5. 封面边缘柔和阴影 + 细描边,让圆形封面嵌入唱片
-    final coverRadius = radius * 0.62;
+    final coverRadius = radius * 0.50;
     final coverShadowPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4
@@ -263,7 +263,7 @@ class _VinylPainter extends CustomPainter {
 }
 
 /// 唱臂装饰 - 金属唱臂,播放时落下、暂停时抬起
-class _Tonearm extends StatelessWidget {
+class _Tonearm extends StatefulWidget {
   const _Tonearm({
     required this.playing,
     required this.rotationAngle,
@@ -275,15 +275,76 @@ class _Tonearm extends StatelessWidget {
   final double size;
 
   @override
+  State<_Tonearm> createState() => _TonearmState();
+}
+
+class _TonearmState extends State<_Tonearm>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _vibrateController;
+  late Animation<double> _vibrateAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _vibrateController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 120),
+    );
+    _vibrateAnimation = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 0.4), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.4, end: -0.3), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -0.3, end: 0.2), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.2, end: 0.0), weight: 1),
+    ]).animate(CurvedAnimation(
+      parent: _vibrateController,
+      curve: Curves.easeInOut,
+    ));
+
+    if (widget.playing) {
+      _vibrateController.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Tonearm old) {
+    super.didUpdateWidget(old);
+    if (widget.playing != old.playing) {
+      if (widget.playing) {
+        _vibrateController.repeat();
+      } else {
+        _vibrateController.stop();
+        _vibrateController.value = 0;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _vibrateController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return AnimatedRotation(
-      turns: playing ? rotationAngle / 360 : 0,
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeInOutCubic,
-      // 对齐支点轴位置(painter 中 pivot 的相对坐标)
-      alignment: const Alignment(0.72, -0.92),
+    return AnimatedBuilder(
+      animation: _vibrateAnimation,
+      builder: (context, child) {
+        final baseTurns = widget.playing ? -widget.rotationAngle / 360 : 0.0;
+        final vibrateTurns = widget.playing ? _vibrateAnimation.value / 360 : 0.0;
+        return AnimatedRotation(
+          turns: baseTurns,
+          duration: const Duration(milliseconds: 800),
+          curve: Curves.easeInOutCubic,
+          alignment: const Alignment(0.72, -0.92),
+          child: Transform.rotate(
+            angle: vibrateTurns * 2 * 3.14159,
+            alignment: const Alignment(0.72, -0.92),
+            child: child,
+          ),
+        );
+      },
       child: CustomPaint(
-        size: Size(size * 0.22, size * 0.35),
+        size: Size(widget.size * 0.22, widget.size * 0.35),
         painter: _TonearmPainter(),
       ),
     );
