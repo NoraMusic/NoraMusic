@@ -104,6 +104,17 @@ Map<String, dynamic> txTrack(String mid) => {
   'strMediaMid': 'media-mid',
   'size320': 5000,
 };
+Map<String, dynamic> txDetailTrack(String mid) => {
+  'mid': mid,
+  'id': 88,
+  'title': 'Synthetic detail $mid',
+  'interval': 201,
+  'album': {'mid': 'album-mid', 'name': 'Test album'},
+  'singer': [
+    {'mid': 'artist-mid', 'name': 'Artist'},
+  ],
+  'file': {'media_mid': 'media-mid', 'size_320mp3': 5000},
+};
 Map<String, dynamic> kgTrack(String hash) => {
   'FileHash': hash,
   'SongName': 'Synthetic',
@@ -663,6 +674,38 @@ void main() {
       expect(page.items.single.key.remoteSongId, 'song-mid');
     },
   );
+
+  test('Tencent playlist accepts detail-shaped song rows', () async {
+    transport.respond = (_) => {
+      'code': 0,
+      'data': {
+        'cdlist': [
+          {
+            'disstid': '701',
+            'dissname': 'Detail-shaped playlist',
+            'desc': 'Fixture',
+            'logo': 'https://img.example/cover.jpg',
+            'total_song_num': 1,
+            'songlist': [txDetailTrack('detail-song-mid')],
+          },
+        ],
+      },
+    };
+    final adapter = TencentCatalogAdapter(transport);
+    final key = CatalogEntityKey(
+      source: SourceCode('tx'),
+      remoteId: '701',
+      kind: CatalogEntityKind.playlist,
+    );
+    final page = await adapter.getPlaylistTracks(
+      key,
+      PageRequest(),
+      scope: scope(),
+    );
+    expect(page.items.single.key.remoteSongId, 'detail-song-mid');
+    expect(page.items.single.title, 'Synthetic detail detail-song-mid');
+    expect(page.items.single.album?.remoteId, 'album-mid');
+  });
 
   test('Tencent nonzero privacy subcode remains AccessRestricted', () async {
     transport.respond = (_) => {

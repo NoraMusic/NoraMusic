@@ -549,6 +549,9 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  Track _mapPlaylistTrack(Map<String, dynamic> row) =>
+      mapTrack(row, detail: !row.containsKey('songmid'));
+
   Map<String, dynamic> _playlistData(Object? value, String id) {
     final root = _root(value);
     final nested = root['data'];
@@ -564,7 +567,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     if (songs.length != count(data['total_song_num'])) {
       throw catalogFailure(ErrorCodes.accessRestricted, 'QQ 仅返回部分歌单曲目，可能需要登录');
     }
-    mapItems(songs, mapTrack, (t) => t.key);
+    mapItems(songs, _mapPlaylistTrack, (t) => t.key);
     return data;
   }
 
@@ -624,7 +627,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
         .skip((page.page - 1) * page.pageSize)
         .take(page.pageSize)
         .toList();
-    final items = mapItems(selected, mapTrack, (t) => t.key);
+    final items = mapItems(selected, _mapPlaylistTrack, (t) => t.key);
     return CatalogPage(
       items: items.items,
       pageInfo: PageInfo(
