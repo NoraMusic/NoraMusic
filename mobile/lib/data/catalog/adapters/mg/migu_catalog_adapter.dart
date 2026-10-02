@@ -18,6 +18,7 @@ import 'package:noramusic/domain/models/playlist_category.dart';
 final class MiguCatalogAdapter extends CatalogStrategy {
   MiguCatalogAdapter(this.transport);
   final CatalogTransport transport;
+  static const _playlistPageSizeLimit = 50;
   @override
   Future<List<PlaylistCategory>> playlistCategories({
     required RequestScope scope,
@@ -100,12 +101,21 @@ final class MiguCatalogAdapter extends CatalogStrategy {
     {'playlistId': playlistId},
   );
 
-  Uri _playlistTracksUri(String playlistId, PageRequest page) =>
-      Uri.https('app.c.nf.migu.cn', '/MIGUM3.0/resource/playlist/song/v2.0', {
+  Uri _playlistTracksUri(String playlistId, PageRequest page) {
+    final pageSize = page.pageSize > _playlistPageSizeLimit
+        ? _playlistPageSizeLimit
+        : page.pageSize;
+    return Uri.https(
+      'app.c.nf.migu.cn',
+      '/MIGUM3.0/resource/playlist/song/v2.0',
+      {
         'playlistId': playlistId,
         'pageNo': '${page.page}',
-        'pageSize': '${page.pageSize}',
-      });
+        'pageSize': '$pageSize',
+      },
+    );
+  }
+
   Object? _data(Object? value) {
     final root = object(value);
     checkCode(root, '000000');
@@ -572,15 +582,18 @@ final class MiguCatalogAdapter extends CatalogStrategy {
     final data = object(_data(response.value));
     final items = mapItems(array(data['songList']), mapTrack, (t) => t.key);
     final total = count(data['totalCount']);
+    final pageSize = page.pageSize > _playlistPageSizeLimit
+        ? _playlistPageSizeLimit
+        : page.pageSize;
     return CatalogPage(
       items: items.items,
       pageInfo: PageInfo(
         page: page.page,
-        pageSize: page.pageSize,
+        pageSize: pageSize,
         total: total,
         providerRawCount: items.rawCount,
         providerPageFingerprint: pageFingerprint(array(data['songList'])),
-        hasMore: page.page * page.pageSize < total,
+        hasMore: page.page * pageSize < total,
       ),
       fetchedAt: response.fetchedAt,
       stale: response.stale,
