@@ -16,7 +16,7 @@ import 'package:noramusic/features/player/presentation/player_sheets.dart';
 /// - Glass morphism design
 /// - Draggable progress bar
 /// - Circular rotating cover
-/// - Full controls: previous, play/pause, next, favorite, queue
+/// - Full controls: previous, play/pause, next, queue
 class GlobalPlayerBar extends ConsumerStatefulWidget {
   const GlobalPlayerBar({super.key});
 
@@ -74,6 +74,11 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
+    final displayTitle = track?.title ?? catalogTrack?.title;
+    final displayArtist =
+        track?.artist ??
+        catalogTrack?.artists.map((artist) => artist.name).join(' / ');
+    final hasTrack = track != null || catalogTrack != null;
     final artwork = playerArtwork(
       ref,
       original: catalogTrack,
@@ -81,8 +86,6 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     );
     final isPlaying = state.isPlaying;
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final favKey = catalogTrack?.key.toString() ?? track?.id;
-    final isFav = favKey != null && state.favorites.contains(favKey);
 
     // 控制旋转动画
     if (isPlaying && !_rotationController.isAnimating) {
@@ -92,7 +95,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     }
 
     return GestureDetector(
-      onTap: track == null ? null : () => context.push('/player'),
+      onTap: hasTrack ? () => context.push('/player') : null,
       child: GlassBottomBar(
         showTopBorder: false,
         child: Padding(
@@ -104,14 +107,16 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                 turns: _rotationController,
                 child: ClipOval(
                   child: CoverImage(
-                    semanticLabel: track == null ? '暂无播放' : '${track.title} 封面',
+                    semanticLabel: displayTitle == null
+                        ? '暂无播放'
+                        : '$displayTitle 封面',
                     size: 45,
                     image: artwork.image,
                     fallbackImage: artwork.fallback,
                     gradientColors:
                         track?.coverGradient ??
                         [tokens.colors.accent, tokens.colors.accentPress],
-                    title: track?.title ?? '♪',
+                    title: displayTitle ?? '♪',
                   ),
                 ),
               ),
@@ -123,7 +128,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      track?.title ?? '暂无播放',
+                      displayTitle ?? '暂无播放',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -137,7 +142,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                       state.playbackError ??
                           (state.isLoading
                               ? '正在加载音频'
-                              : track?.artist ?? '点击任意歌曲开始播放'),
+                              : displayArtist ?? '点击任意歌曲开始播放'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -223,36 +228,6 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
                           },
                   ),
                   const SizedBox(width: 4),
-                  // 收藏按钮
-                  PressableWidget(
-                    onTap: track == null
-                        ? null
-                        : () {
-                            HapticFeedback.lightImpact();
-                            ref
-                                .read(playerProvider.notifier)
-                                .toggleFav(favKey!);
-                          },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: tokens.colors.surfaceVariant.withValues(
-                          alpha: 0.5,
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        isFav ? Icons.favorite : Icons.favorite_border,
-                        color: track == null
-                            ? tokens.colors.textSecondary
-                            : isFav
-                            ? tokens.colors.favorite
-                            : tokens.colors.textPrimary,
-                        size: 20,
-                      ),
-                    ),
-                  ),
                   const SizedBox(width: 4),
                   // 队列按钮
                   PressableWidget(
