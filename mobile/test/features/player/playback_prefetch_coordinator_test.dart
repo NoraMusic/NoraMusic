@@ -53,6 +53,30 @@ void main() {
     },
   );
 
+  test(
+    'prime prepares the first queued track before playback starts',
+    () async {
+      final a = _track('a');
+      final b = _track('b');
+      final attempts = <String>[];
+      final coordinator = PlaybackPrefetchCoordinator(
+        maxCandidates: 2,
+        prepare: (track, _) async {
+          attempts.add(track.key.remoteSongId);
+          return _prepared(track);
+        },
+      );
+
+      coordinator.prime(tracks: [a, b], queueRevision: 1);
+      await coordinator.warm();
+
+      expect(attempts, ['a']);
+      final prepared = coordinator.takePreparedFor(a);
+      expect(prepared, isNotNull);
+      prepared?.release();
+    },
+  );
+
   test('shuffle plan is stable until the current song changes', () async {
     final tracks = [_track('a'), _track('b'), _track('c'), _track('d')];
     final attempts = <String>[];

@@ -186,25 +186,56 @@ class _UpdatePromptHost extends ConsumerStatefulWidget {
   ConsumerState<_UpdatePromptHost> createState() => _UpdatePromptHostState();
 }
 
-class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
+class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
+    with WidgetsBindingObserver {
+  Timer? _pollTimer;
+  DateTime? _lastCheckedAt;
+  bool _startupFinished = false;
+  bool _promptActive = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_runStartupPrompts());
     });
   }
 
-  Future<void> _runStartupPrompts() async {
-    final navigatorContext = await _navigatorContext();
-    if (!mounted || navigatorContext == null || !navigatorContext.mounted) {
-      return;
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _startupFinished) {
+      unawaited(_checkForUpdateIfDue(force: true));
     }
-    await maybeShowPermissionOnboarding(
-      navigatorContext,
-      persistence: ref.read(libraryPersistenceProvider),
-    );
-    if (mounted) await _checkForUpdate();
+  }
+
+  Future<void> _runStartupPrompts() async {
+    try {
+      final navigatorContext = await _navigatorContext();
+      if (!mounted || navigatorContext == null || !navigatorContext.mounted) {
+        return;
+      }
+      await maybeShowPermissionOnboarding(
+        navigatorContext,
+        persistence: ref.read(libraryPersistenceProvider),
+      );
+      if (mounted) await _checkForUpdateIfDue(force: true);
+    } finally {
+      _startupFinished = true;
+      if (mounted) {
+        _pollTimer ??= Timer.periodic(
+          const Duration(minutes: 15),
+          (_) => unawaited(_checkForUpdateIfDue()),
+        );
+      }
+    }
   }
 
   Future<BuildContext?> _navigatorContext() async {
@@ -214,6 +245,23 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     return null;
+  }
+
+  Future<void> _checkForUpdateIfDue({bool force = false}) async {
+    if (_promptActive) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastCheckedAt != null &&
+        now.difference(_lastCheckedAt!) < const Duration(minutes: 15)) {
+      return;
+    }
+    _lastCheckedAt = now;
+    _promptActive = true;
+    try {
+      await _checkForUpdate();
+    } finally {
+      _promptActive = false;
+    }
   }
 
   Future<void> _checkForUpdate() async {
@@ -259,9 +307,14 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost> {
     UpdatePromptController controller,
     Map<String, dynamic> release,
   ) async {
-    final call = ServiceCall(timeout: const Duration(minutes: 5));
+    final call = ServiceCall(
+      timeout: UpdateRepository.downloadTimeoutFor(release['sizeBytes']),
+    );
     final navigatorContext = widget.navigatorKey.currentState?.context;
-    if (navigatorContext == null || !navigatorContext.mounted) return;
+    if (navigatorContext == null || !navigatorContext.mounted) {
+      call.finish();
+      return;
+    }
     unawaited(
       showDialog<void>(
         context: navigatorContext,

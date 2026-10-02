@@ -7,6 +7,7 @@ import 'package:noramusic/core/services/service_support.dart';
 class SystemPermissionStatus {
   const SystemPermissionStatus({
     required this.notifications,
+    required this.mediaNotification,
     required this.microphone,
     required this.overlay,
     required this.background,
@@ -14,6 +15,10 @@ class SystemPermissionStatus {
   });
 
   final bool notifications;
+
+  /// Whether the runtime notification permission and the media notification
+  /// channel are both available for the lock-screen/system player.
+  final bool mediaNotification;
   final bool microphone;
   final bool overlay;
   final bool background;
@@ -24,6 +29,7 @@ class SystemPermissionStatus {
 
     return SystemPermissionStatus(
       notifications: value('notifications'),
+      mediaNotification: value('mediaNotification'),
       microphone: value('microphone'),
       overlay: value('overlay'),
       background: value('background'),

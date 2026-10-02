@@ -7,7 +7,7 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 const permissionOnboardingStorageKey = 'permission-onboarding';
-const permissionOnboardingVersion = 2;
+const permissionOnboardingVersion = 3;
 
 /// Returns whether this client version has completed the permission guide.
 ///
@@ -100,7 +100,11 @@ class _PermissionOnboardingDialogState
 
   Future<void> _requestCorePermissions() async {
     await _request('notifications');
-    if (!mounted || _status?.storage == true) return;
+    // If the media notification channel was disabled, the first request
+    // opens its system settings. Wait for the user to return and re-check
+    // before continuing with the unrelated storage permission.
+    if (!mounted || _status?.mediaNotification != true) return;
+    if (_status?.storage == true) return;
     await _request('storage');
   }
 
@@ -110,11 +114,11 @@ class _PermissionOnboardingDialogState
     final status = _status;
     final specs = [
       (
-        '通知',
-        '用于锁屏播放器、下载进度和一起听提醒',
+        '通知与锁屏播放器',
+        '开启通知权限和媒体通知分类，锁屏播放器才能显示',
         Icons.notifications_none_rounded,
         'notifications',
-        status?.notifications,
+        status?.mediaNotification,
       ),
       (
         '本地音乐',

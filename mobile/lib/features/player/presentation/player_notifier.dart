@@ -394,6 +394,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
     unawaited(_prefetch.warm());
   }
 
+  /// Prepares catalog tracks before the user starts playback.
+  ///
+  /// This resolves the short-lived playback URL and checks the complete local
+  /// cache, but it never starts the audio engine or publishes partial audio as
+  /// an offline cache.
+  void primeCatalogTracks(Iterable<Track> tracks) {
+    if (!ref.mounted || _roomId != null || state.catalogTrack != null) return;
+    final candidates = tracks.take(_prefetch.maxCandidates).toList();
+    if (candidates.isEmpty) return;
+    _prefetch.prime(tracks: candidates, queueRevision: _queueRevision);
+    unawaited(_prefetch.warm());
+  }
+
   void _autoNext() {
     if (_roomId != null) return;
     if (state.catalogTrack != null && state.mode != PlaybackMode.singleLoop) {
@@ -1503,6 +1516,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: {...state.catalogTracks, item.id: track},
       queue: [...state.queue, item],
     );
+    if (state.catalogTrack == null) {
+      primeCatalogTracks([track]);
+    } else {
+      _maybePrefetch();
+    }
   }
 
   void playCatalogNext(Track track) {
@@ -1515,6 +1533,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: {...state.catalogTracks, item.id: track},
     );
     playNext(item);
+    _maybePrefetch();
   }
 
   MockTrack _catalogQueueItem(Track track) => MockTrack(
