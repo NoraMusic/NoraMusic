@@ -178,8 +178,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               if (playerTokens.titleUnderlineEnabled) ...[
                                 SizedBox(height: tokens.space.xs),
                                 Container(
-                                  width: playerTokens.titleUnderlineWidth,
-                                  height: playerTokens.titleUnderlineHeight,
+                                  width: playerTokens.titleUnderlineWidth * 0.82,
+                                  height: playerTokens.titleUnderlineHeight * 0.9,
                                   decoration: BoxDecoration(
                                     color: playerTokens.titleUnderlineColor != null
                                         ? Color(playerTokens.titleUnderlineColor!)
@@ -264,10 +264,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 onTap: () => setState(() => _showLyric = true),
                               ),
                   ),
-                  SizedBox(height: tokens.space.xxl + 2),
+                  SizedBox(height: tokens.space.xxl + tokens.space.sm),
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
+                    padding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         // 歌曲名
                         Text(
@@ -276,13 +277,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: tokens.typo.display.copyWith(
-                            fontSize: 28,
+                            fontSize: 29,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.5,
                             color: _playerTextColor(context, isPrimary: true),
                           ),
                         ),
-                        SizedBox(height: tokens.space.sm),
+                        SizedBox(height: tokens.space.xs + 3),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.center,
@@ -295,10 +296,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: tokens.typo.body.copyWith(
-                                    fontSize: 16,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w400,
                                     height: 1.3,
-                                    color: _playerTextColor(context, isPrimary: false),
+                                    color: Theme.of(context).brightness == Brightness.dark
+                                        ? const Color(0xFFB5BAC2)
+                                        : const Color(0xFF70747A),
                                   ),
                                 ),
                               ),
@@ -307,14 +310,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                             Container(
                               height: 20,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 7,
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: tokens.colors.success.withValues(alpha: 0.1),
+                                color: tokens.colors.success.withValues(alpha: 0.08),
                                 borderRadius: BorderRadius.circular(tokens.shape.pill),
                                 border: Border.all(
-                                  color: tokens.colors.success.withValues(alpha: 0.3),
+                                  color: tokens.colors.success.withValues(alpha: 0.25),
                                   width: 0.5,
                                 ),
                               ),
@@ -326,86 +329,74 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                   fontSize: 11,
                                   height: 1,
                                   fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.2,
-                                  color: tokens.colors.success,
+                                  letterSpacing: 0.15,
+                                  color: tokens.colors.success.withValues(alpha: 0.85),
                                 ),
                               ),
                             ),
                           ],
                         ),
+                        SizedBox(height: tokens.space.xl + tokens.space.xs),
+                        if (playerTokens.actionBarEnabled)
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _CompactAction(
+                                  icon:
+                                      state.favorites.contains(
+                                        catalogTrack?.key.toString() ?? track.id,
+                                      )
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  label: '收藏',
+                                  color:
+                                      state.favorites.contains(
+                                        catalogTrack?.key.toString() ?? track.id,
+                                      )
+                                      ? tokens.colors.favorite
+                                      : _actionIconColor(context),
+                                  onTap: () => ref
+                                      .read(playerProvider.notifier)
+                                      .toggleFav(
+                                        catalogTrack?.key.toString() ?? track.id,
+                                      ),
+                                  textColor: _actionLabelColor(context),
+                                ),
+                                _CompactAction(
+                                  icon: Icons.chat_bubble_outline,
+                                  label: '评论',
+                                  count: catalogTrack == null
+                                      ? '${MockDiscoverData.comments.length}'
+                                      : state.comments == null
+                                      ? null
+                                      : '${state.comments!.total}',
+                                  onTap: () => showCommentsSheet(context, track),
+                                  color: _actionIconColor(context),
+                                  textColor: _actionLabelColor(context),
+                                ),
+                                _CompactAction(
+                                  icon: Icons.playlist_add,
+                                  label: '歌单',
+                                  onTap: () => _showAddToPlaylistSheet(context, track),
+                                  color: _actionIconColor(context),
+                                  textColor: _actionLabelColor(context),
+                                ),
+                                _CompactAction(
+                                  icon: Icons.equalizer,
+                                  label: '音效',
+                                  onTap: () => context.push('/player/effects'),
+                                  color: _actionIconColor(context),
+                                  textColor: _actionLabelColor(context),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  SizedBox(height: tokens.space.xxl + tokens.space.sm),
-                  if (playerTokens.actionBarEnabled)
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-                      child: SizedBox(
-                        height: 76,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _BottomAction(
-                              icon:
-                                  state.favorites.contains(
-                                    catalogTrack?.key.toString() ?? track.id,
-                                  )
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
-                              label: '收藏',
-                              color:
-                                  state.favorites.contains(
-                                    catalogTrack?.key.toString() ?? track.id,
-                                  )
-                                  ? tokens.colors.favorite
-                                  : _actionIconColor(context),
-                              onTap: () => ref
-                                  .read(playerProvider.notifier)
-                                  .toggleFav(
-                                    catalogTrack?.key.toString() ?? track.id,
-                                  ),
-                              iconSize: 26,
-                              labelSize: 13,
-                              textColor: _actionLabelColor(context),
-                            ),
-                            _BottomAction(
-                              icon: Icons.chat_bubble_outline,
-                              label: '评论',
-                              count: catalogTrack == null
-                                  ? '${MockDiscoverData.comments.length}'
-                                  : state.comments == null
-                                  ? null
-                                  : '${state.comments!.total}',
-                              onTap: () => showCommentsSheet(context, track),
-                              iconSize: 26,
-                              labelSize: 13,
-                              countSize: 11,
-                              textColor: _actionLabelColor(context),
-                              color: _actionIconColor(context),
-                            ),
-                            _BottomAction(
-                              icon: Icons.playlist_add,
-                              label: '歌单',
-                              onTap: () => _showAddToPlaylistSheet(context, track),
-                              iconSize: 26,
-                              labelSize: 13,
-                              textColor: _actionLabelColor(context),
-                              color: _actionIconColor(context),
-                            ),
-                            _BottomAction(
-                              icon: Icons.equalizer,
-                              label: '音效',
-                              onTap: () => context.push('/player/effects'),
-                              iconSize: 26,
-                              labelSize: 13,
-                              textColor: _actionLabelColor(context),
-                              color: _actionIconColor(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  SizedBox(height: tokens.space.md),
+                  SizedBox(height: tokens.space.xl + tokens.space.sm),
                   IgnorePointer(
                     ignoring: dur <= 0,
                     child: _ProgressBar(
@@ -495,16 +486,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: tokens.colors.accent.withValues(alpha: 0.35),
-                                  blurRadius: 20,
+                                  color: tokens.colors.accent.withValues(alpha: 0.28),
+                                  blurRadius: 16,
                                   spreadRadius: 0,
-                                  offset: const Offset(0, 8),
+                                  offset: const Offset(0, 6),
                                 ),
                                 BoxShadow(
-                                  color: tokens.colors.accent.withValues(alpha: 0.15),
-                                  blurRadius: 32,
+                                  color: tokens.colors.accent.withValues(alpha: 0.12),
+                                  blurRadius: 28,
                                   spreadRadius: 1,
-                                  offset: const Offset(0, 4),
+                                  offset: const Offset(0, 3),
                                 ),
                               ],
                             ),
@@ -1235,16 +1226,13 @@ class _ProgressBarState extends State<_ProgressBar> {
   }
 }
 
-class _BottomAction extends StatelessWidget {
-  const _BottomAction({
+class _CompactAction extends StatelessWidget {
+  const _CompactAction({
     required this.icon,
     required this.label,
     this.color,
     this.count,
     this.onTap,
-    this.iconSize,
-    this.labelSize,
-    this.countSize,
     this.textColor,
   });
 
@@ -1253,9 +1241,6 @@ class _BottomAction extends StatelessWidget {
   final Color? color;
   final String? count;
   final VoidCallback? onTap;
-  final double? iconSize;
-  final double? labelSize;
-  final double? countSize;
   final Color? textColor;
 
   @override
@@ -1263,54 +1248,52 @@ class _BottomAction extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final actionColor = color ?? textColor ?? tokens.colors.textSecondary;
     final finalTextColor = textColor ?? tokens.colors.textSecondary;
-    final finalIconSize = iconSize ?? tokens.space.xl;
-    final finalLabelSize = labelSize ?? (tokens.typo.label.fontSize! - 1);
-    final finalCountSize = countSize ?? (tokens.typo.label.fontSize! - 2);
 
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 76,
-          color: Colors.transparent,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(
-                height: 28,
-                child: Icon(icon, color: actionColor, size: finalIconSize),
-              ),
-              SizedBox(height: 7),
-              SizedBox(
-                height: 17,
-                child: Text(
-                  label,
-                  style: tokens.typo.label.copyWith(
-                    fontSize: finalLabelSize,
-                    color: finalTextColor,
-                    height: 1,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 64,
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 26,
+              child: Icon(icon, color: actionColor, size: 25),
+            ),
+            const SizedBox(height: 5),
+            SizedBox(
+              height: 16,
+              child: Text(
+                label,
+                style: tokens.typo.label.copyWith(
+                  fontSize: 13,
+                  color: finalTextColor,
+                  height: 1,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              SizedBox(height: 2),
-              SizedBox(
-                height: 16,
-                child: count != null
-                    ? Text(
+            ),
+            SizedBox(
+              height: 14,
+              child: count != null
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Text(
                         count!,
                         style: tokens.typo.label.copyWith(
-                          fontSize: finalCountSize,
-                          color: finalTextColor.withValues(alpha: 0.6),
+                          fontSize: 10,
+                          color: finalTextColor.withValues(alpha: 0.48),
                           height: 1,
                         ),
                         maxLines: 1,
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
         ),
       ),
     );

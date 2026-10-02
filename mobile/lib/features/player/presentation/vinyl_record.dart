@@ -40,8 +40,8 @@ class VinylRecord extends StatelessWidget {
           // 唱臂装饰
           if (tonearmEnabled)
             Positioned(
-              top: size * 0.1,
-              right: size * 0.02,
+              top: size * 0.08,
+              right: size * 0.05,
               child: _Tonearm(
                 playing: playing,
                 rotationAngle: tonearmRotationAngle,
@@ -120,13 +120,13 @@ class _RotatingVinylState extends State<_RotatingVinyl>
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.4),
+              color: Colors.black.withValues(alpha: 0.3),
               blurRadius: 24,
               spreadRadius: -4,
               offset: const Offset(0, 10),
             ),
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
+              color: Colors.black.withValues(alpha: 0.14),
               blurRadius: 48,
               spreadRadius: -12,
               offset: const Offset(0, 22),
@@ -181,8 +181,15 @@ class _VinylPainter extends CustomPainter {
       if ((t * 6) % 1 > 0.92) {
         continue;
       }
+      // 增加细微疏密变化
+      final density = 0.5 + 0.3 * math.sin(r * 1.2);
+      if (density < 0.35) continue;
+
       final wave = 0.5 + 0.5 * math.sin(r * 0.9);
-      final alpha = 0.04 + 0.075 * wave * (1 - t * 0.4);
+      // 增加轻微明暗层次
+      final baseAlpha = 0.038 + 0.068 * wave * (1 - t * 0.4);
+      final layerVariation = 0.015 * math.sin(t * 12);
+      final alpha = (baseAlpha + layerVariation).clamp(0.0, 0.12);
       groovePaint.color = Colors.white.withValues(alpha: alpha);
       canvas.drawCircle(center, r, groovePaint);
     }
@@ -274,9 +281,9 @@ class _Tonearm extends StatelessWidget {
       duration: const Duration(milliseconds: 800),
       curve: Curves.easeInOutCubic,
       // 对齐支点轴位置(painter 中 pivot 的相对坐标)
-      alignment: const Alignment(0.65, -0.88),
+      alignment: const Alignment(0.72, -0.92),
       child: CustomPaint(
-        size: Size(size * 0.24, size * 0.38),
+        size: Size(size * 0.22, size * 0.35),
         painter: _TonearmPainter(),
       ),
     );
@@ -287,9 +294,9 @@ class _Tonearm extends StatelessWidget {
 class _TonearmPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final pivot = Offset(size.width * 0.8, size.height * 0.07);
-    final head = Offset(size.width * 0.25, size.height * 0.8);
-    final control = Offset(size.width * 0.58, size.height * 0.4);
+    final pivot = Offset(size.width * 0.82, size.height * 0.08);
+    final head = Offset(size.width * 0.15, size.height * 0.85);
+    final control = Offset(size.width * 0.52, size.height * 0.42);
 
     Path armPath() => Path()
       ..moveTo(pivot.dx, pivot.dy)
@@ -310,7 +317,7 @@ class _TonearmPainter extends CustomPainter {
     // 2. 唱臂主体 - 银色金属渐变
     final armPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.2
+      ..strokeWidth = 4.0
       ..strokeCap = StrokeCap.round
       ..shader = LinearGradient(
         colors: const [
@@ -328,11 +335,11 @@ class _TonearmPainter extends CustomPainter {
     // 3. 唱臂上缘高光
     final highlightPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
+      ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round
-      ..color = Colors.white.withValues(alpha: 0.4);
+      ..color = Colors.white.withValues(alpha: 0.38);
     canvas.save();
-    canvas.translate(-0.7, -0.7);
+    canvas.translate(-0.6, -0.6);
     canvas.drawPath(armPath(), highlightPaint);
     canvas.restore();
 
@@ -344,8 +351,8 @@ class _TonearmPainter extends CustomPainter {
 
     final shellRect = Rect.fromCenter(
       center: Offset.zero,
-      width: 18,
-      height: 10,
+      width: 16,
+      height: 9,
     );
     final shellPaint = Paint()
       ..shader = LinearGradient(
@@ -369,20 +376,20 @@ class _TonearmPainter extends CustomPainter {
     // 5. 唱针 - 唱头下方细针尖
     final stylusPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
+      ..strokeWidth = 1.3
       ..strokeCap = StrokeCap.round
       ..color = const Color(0xFF1B1D21);
     canvas.drawLine(
       Offset(-shellRect.width / 2 + 2.5, -shellRect.height / 2 + 0.5),
-      Offset(-shellRect.width / 2 - 1.5, -shellRect.height / 2 - 8),
+      Offset(-shellRect.width / 2 - 2, -shellRect.height / 2 - 9),
       stylusPaint,
     );
     final stylusTipPaint = Paint()
       ..color = const Color(0xFFB9BFC9)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(
-      Offset(-shellRect.width / 2 - 1.5, -shellRect.height / 2 - 8),
-      1.2,
+      Offset(-shellRect.width / 2 - 2, -shellRect.height / 2 - 9),
+      1.1,
       stylusTipPaint,
     );
     canvas.restore();
@@ -391,21 +398,21 @@ class _TonearmPainter extends CustomPainter {
     final basePaint = Paint()
       ..shader = RadialGradient(
         colors: const [Color(0xFF565C66), Color(0xFF2E3238)],
-      ).createShader(Rect.fromCircle(center: pivot, radius: 13));
-    canvas.drawCircle(pivot, 13, basePaint);
+      ).createShader(Rect.fromCircle(center: pivot, radius: 12));
+    canvas.drawCircle(pivot, 12, basePaint);
 
     final baseRingPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
       ..color = Colors.white.withValues(alpha: 0.22);
-    canvas.drawCircle(pivot, 12.5, baseRingPaint);
+    canvas.drawCircle(pivot, 11.5, baseRingPaint);
 
     final bearingPaint = Paint()
       ..shader = RadialGradient(
         colors: const [Color(0xFFD5D9E0), Color(0xFF7A808B)],
         stops: const [0.0, 1.0],
-      ).createShader(Rect.fromCircle(center: pivot, radius: 7));
-    canvas.drawCircle(pivot, 7, bearingPaint);
+      ).createShader(Rect.fromCircle(center: pivot, radius: 6.5));
+    canvas.drawCircle(pivot, 6.5, bearingPaint);
 
     final spindlePaint = Paint()..color = const Color(0xFF2A2D33);
     canvas.drawCircle(pivot, 2.5, spindlePaint);
@@ -413,7 +420,7 @@ class _TonearmPainter extends CustomPainter {
     final pivotGlintPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.5)
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(pivot + const Offset(-2, -2), 1.2, pivotGlintPaint);
+    canvas.drawCircle(pivot + const Offset(-1.8, -1.8), 1.1, pivotGlintPaint);
   }
 
   @override
