@@ -984,8 +984,18 @@ List<Color> _overlayColors(BuildContext context, NoraPlayerTokens t) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final o = t.backgroundOverlayOpacity;
   if (isDark) {
-    // 深色主题使用轻微渐变背景
-    return [const Color(0xFF030507), const Color(0xFF080A0E)];
+    // 深色主题:`darkBackgroundBase` 默认不透明(渲染与旧版的实色深色
+    // 背景一致);主题把它写成半透明时,模糊封面会透过遮罩可见。
+    final base = Color(t.darkBackgroundBase);
+    final alpha = base.a;
+    return [
+      Color.lerp(base, Colors.black, o * 0.5)!.withValues(alpha: alpha),
+      Color.lerp(
+        base,
+        Colors.black,
+        o * 0.7,
+      )!.withValues(alpha: (alpha * 1.4).clamp(0.0, 1.0)),
+    ];
   }
   // 浅色主题使用温和纸感背景
   final base = Color(t.lightBackgroundBase);

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "id": "opera-red",
+  "name": "梨园红",
+  "version": "1.0.1",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "梨园戏韵配朱砂中国红的戏曲主题。以凤冠霞帔的戏曲人像为灵感，全局使用戏韵人像背景，全局文字使用马善政毛笔楷体，播放页采用专辑封面中心清晰、边缘渐隐模糊的沉浸效果。主题配置以 MIT 发布，内置字体 Ma Shan Zheng 遵循 SIL Open Font License 1.1。",
+  "license": "MIT AND OFL-1.1",
+  "tags": ["opera", "red", "chinese", "light", "portrait"],
+  "brightnessSupport": "light",
+  "category": "chinese",
+  "preview": "preview.jpg"
+}

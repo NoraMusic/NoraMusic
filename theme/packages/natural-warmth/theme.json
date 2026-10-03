@@ -145,6 +145,7 @@
     "backgroundBlurIntensity": 20.0,
     "backgroundOverlayOpacity": 0.15,
     "lightBackgroundBase": 1930693896,
+    "darkBackgroundBase": 1930693896,
     "haloEnabled": false,
     "breathEnabled": true,
     "breathDuration": 6000,

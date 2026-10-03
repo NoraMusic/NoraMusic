@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 2,
+  "fontFamily": "MaShanZheng",
+  "assets": {
+    "fonts": {
+      "MaShanZheng": {
+        "path": "assets/fonts/MaShanZheng-Regular.ttf",
+        "family": "MaShanZheng"
+      }
+    }
+  },
+  "brightness": "light",
+  "backgroundImage": "assets/backgrounds/opera_portrait.jpg",
+  "backgroundImageOpacity": 0.6,
+  "backgroundImageBlur": 0,
+  "colors": {
+    "canvas": "#FBF3EC",
+    "canvasElevated": "#FFFDFA",
+    "surface": "#FBF6F0",
+    "surfaceVariant": "#F3E6DC",
+    "surfaceSunken": "#EAD9CB",
+    "hairline": "#1A5A2E26",
+    "hairlineStrong": "#335A2E26",
+    "textPrimary": "#4A2B25",
+    "textSecondary": "#7A5A50",
+    "textTertiary": "#A98E83",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#C03B30",
+    "accentPress": "#A32F26",
+    "accentSubtle": "#1AC03B30",
+    "success": "#86986A",
+    "successSubtle": "#1A86986A",
+    "warning": "#D4A054",
+    "warningSubtle": "#1AD4A054",
+    "danger": "#B03A2E",
+    "dangerSubtle": "#1AB03A2E",
+    "favorite": "#C03B30",
+    "scrim": "#734A2B25",
+    "shadow": "#14C03B30",
+    "currentPlaying": "#C03B30",
+    "rankFirst": "#D4A054",
+    "rankSecond": "#9AA3AF",
+    "rankThird": "#C08457"
+  },
+  "typo": {
+    "display": {
+      "fontSize": 28,
+      "fontWeight": 600,
+      "height": 1.2,
+      "letterSpacing": -0.3
+    },
+    "title": {
+      "fontSize": 22,
+      "fontWeight": 600,
+      "height": 1.3,
+      "letterSpacing": -0.2
+    },
+    "heading": {
+      "fontSize": 18,
+      "fontWeight": 500,
+      "height": 1.4,
+      "letterSpacing": 0
+    },
+    "body": {
+      "fontSize": 15,
+      "fontWeight": 400,
+      "height": 1.5,
+      "letterSpacing": 0
+    },
+    "caption": {
+      "fontSize": 13,
+      "fontWeight": 400,
+      "height": 1.45,
+      "letterSpacing": 0
+    },
+    "label": {
+      "fontSize": 12,
+      "fontWeight": 500,
+      "height": 1.35,
+      "letterSpacing": 0.3
+    }
+  },
+  "space": {
+    "xxs": 4,
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 20,
+    "xl": 24,
+    "xxl": 32
+  },
+  "shape": {
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 24,
+    "xl": 32
+  },
+  "motion": {
+    "fast": 200,
+    "normal": 280,
+    "slow": 400,
+    "pageTransition": 320,
+    "stagger": 40,
+    "enter": "easeOutCubic",
+    "exit": "easeIn",
+    "emphasis": "easeInOutQuad",
+    "pressScale": 0.96
+  },
+  "glass": {
+    "lightOpacityLight": 0.68,
+    "mediumOpacityLight": 0.82,
+    "heavyOpacityLight": 0.90,
+    "borderOpacityLight": 0.50,
+    "borderWidth": 0.5,
+    "shadowOpacityLight": 0.08
+  },
+  "player": {
+    "preset": "immersive",
+    "foreground": "light",
+    "background": {
+      "mode": "coverFocus",
+      "flow": false
+    },
+    "lyricsBackground": {
+      "mode": "image",
+      "backgroundImage": "assets/backgrounds/opera_portrait.jpg",
+      "imageBlur": 0
+    },
+    "cover": {
+      "shape": "rounded",
+      "halo": "none",
+      "spin": false
+    },
+    "lyrics": {
+      "align": "center",
+      "highlight": "solid",
+      "activeScale": 4,
+      "inactiveOpacity": [0.6, 0.4, 0.25],
+      "lineHeight": 1.6,
+      "fadeEdge": 0.18
+    },
+    "vinylEnabled": false,
+    "tonearmEnabled": false,
+    "backgroundBlurIntensity": 20.0,
+    "backgroundOverlayOpacity": 0.15,
+    "lightBackgroundBase": 1932137488,
+    "darkBackgroundBase": 1932137488,
+    "haloEnabled": false,
+    "breathEnabled": true,
+    "breathDuration": 6000,
+    "breathScale": 1.015,
+    "coverBorderRadius": 24.0,
+    "coverShadowBlur": 36.0,
+    "coverShadowOpacity": 0.12,
+    "playButtonShadowOpacity": 0.25,
+    "lyricsLightOverlayStart": 2801529836,
+    "lyricsLightOverlayEnd": 3824940012
+  }
+}
