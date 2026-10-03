@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "id": "blue-feather",
+  "name": "蓝羽",
+  "version": "1.0.1",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "清透浅蓝配洁白羽毛的清新主题。以蓝调人像与白色羽毛为灵感，全局使用柔美人像背景，全局文字使用霞鹜文楷，播放页采用专辑封面中心清晰、边缘渐隐模糊的沉浸效果。主题配置以 MIT 发布，内置字体霞鹜文楷 Lite 遵循 SIL Open Font License 1.1。",
+  "license": "MIT AND OFL-1.1",
+  "tags": ["blue", "fresh", "healing", "light", "portrait"],
+  "brightnessSupport": "light",
+  "category": "nature",
+  "preview": "preview.jpg"
+}
