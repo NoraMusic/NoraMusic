@@ -1,16 +1,73 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/data/database/dao/cache_dao.dart';
+import 'package:noramusic/data/repositories/platform_cache_repository_impl.dart';
+import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
+import 'package:noramusic/infrastructure/persistence/app_database.dart';
 
+import '../support/artwork_cache.dart';
 import '../support/catalog_test_doubles.dart';
+import '../support/source_switch_test_support.dart';
+
+class _CoverCatalog extends MatchingCatalog {
+  @override
+  Future<CoverResource?> cover(
+    Track track, {
+    required RequestScope scope,
+  }) async {
+    expect(scope.forceRefresh, isTrue);
+    return null;
+  }
+}
+
+/// Exercise the provider's real cache validation while controlling only HTTP.
+class _CoverCache extends TestArtworkCache {
+  _CoverCache(this.repository, this.body);
+  final PlatformCacheRepository repository;
+  final String body;
+  int loads = 0;
+
+  @override
+  String keyFor(CacheIdentity identity) => repository.keyFor(identity);
+
+  @override
+  Future<CacheSnapshot> get(
+    CacheIdentity identity, {
+    required RequestScope scope,
+    required CacheLoader load,
+    required void Function(String body) validate,
+    bool forceRefresh = false,
+  }) => repository.get(
+    identity,
+    scope: scope,
+    forceRefresh: forceRefresh,
+    validate: validate,
+    load: (headers, _) async {
+      loads++;
+      // A rejected thumbnail must be discarded before issuing a new request.
+      expect(headers, isEmpty);
+      return CacheResponse(status: 200, headers: const {}, body: body);
+    },
+  );
+}
 
 class _TagWriter implements DownloadTagWriter {
   int calls = 0;
@@ -37,6 +94,7 @@ class _TagWriter implements DownloadTagWriter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
   late File audio;
   late ServiceCall call;
@@ -45,6 +103,8 @@ void main() {
   late LyricsDocument lyrics;
   late FileDownloadMetadataService service;
   var detailsCalls = 0;
+  var detailsRefreshed = false;
+  var coverRefreshed = false;
   Track? coverTrack;
   final cover = Uint8List.fromList([
     0x89,
@@ -75,6 +135,8 @@ void main() {
 
   setUp(() async {
     detailsCalls = 0;
+    detailsRefreshed = false;
+    coverRefreshed = false;
     coverTrack = null;
     dir = await Directory.systemTemp.createTemp('nora-tags-');
     audio = File('${dir.path}/track.mp3');
@@ -99,13 +161,15 @@ void main() {
       fetchedAt: DateTime.utc(2026, 9, 27),
     );
     service = FileDownloadMetadataService(
-      loadDetails: (_, _) async {
+      loadDetails: (_, scope) async {
         detailsCalls++;
+        detailsRefreshed = scope.forceRefresh;
         return enriched;
       },
       loadLyrics: (_, _) async => lyrics,
-      loadCover: (track, _) async {
+      loadCover: (track, scope) async {
         coverTrack = track;
+        coverRefreshed = scope.forceRefresh;
         return cover;
       },
       writer: writer,
@@ -162,6 +226,110 @@ void main() {
     expect(hasCoverMinimumDimension(thumbnail, minimum: 800), isFalse);
   });
 
+  testWidgets('download replaces a cached thumbnail with a full-size cover', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      Future<Uint8List> png(int size) async {
+        final image = await createTestImage(width: size, height: size);
+        try {
+          return (await image.toByteData(format: ui.ImageByteFormat.png))!
+              .buffer
+              .asUint8List();
+        } finally {
+          image.dispose();
+        }
+      }
+
+      final thumbnail = await png(300);
+      final fullCover = await png(1000);
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final store = CacheDao(db);
+      final repository = PlatformCacheRepositoryImpl(store: store);
+      final cache = _CoverCache(repository, base64Encode(fullCover));
+      final uri = Uri.parse('https://cover.example/full.png');
+      final identity = CacheIdentity(
+        platform: 'kw',
+        adapterVersion: '3',
+        resourceType: 'coverImage',
+        parameters: {'url': uri.toString()},
+        varyFingerprint: CatalogNetworkImage.userAgent,
+      );
+      await store.write(
+        CacheEntry(
+          key: cache.keyFor(identity),
+          platform: identity.platform,
+          adapterVersion: identity.adapterVersion,
+          resourceType: identity.resourceType,
+          varyFingerprint: identity.varyFingerprint,
+          body: base64Encode(thumbnail),
+          headers: const {'etag': 'old-thumbnail'},
+          fetchedAt: testNow,
+          lastValidatedAt: testNow,
+          expiresAt: DateTime.utc(9999),
+        ),
+      );
+      final catalog = _CoverCatalog()
+        ..onDetails = (key, scope) async {
+          expect(scope.forceRefresh, isTrue);
+          return Track(
+            key: key,
+            title: enriched.title,
+            artists: enriched.artists,
+            coverUrl: uri,
+            sourceLabel: 'kw',
+            createdAt: testNow,
+            updatedAt: testNow,
+          );
+        };
+      final container = ProviderContainer(
+        overrides: [
+          musicCatalogRepositoryProvider.overrideWithValue(catalog),
+          platformCacheRepositoryProvider.overrideWithValue(cache),
+        ],
+      );
+      Uint8List? writtenCover;
+      const channel = MethodChannel('noramusic/download_tags');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        method,
+      ) async {
+        writtenCover = (method.arguments as Map)['cover'] as Uint8List?;
+        return true;
+      });
+      try {
+        final service = container.read(downloadMetadataServiceProvider);
+        for (var i = 0; i < 2; i++) {
+          final outcome = await service.process(
+            enriched,
+            audio.path,
+            const DownloadRules(basic: false, lyrics: false),
+            call,
+          );
+          expect(outcome.pendingReason, isNull);
+          expect(writtenCover, fullCover);
+          expect(
+            hasCoverMinimumDimension(writtenCover!, minimum: 1000),
+            isTrue,
+          );
+        }
+        // The second download can reuse the now-verified full-size image.
+        expect(cache.loads, 1);
+        expect(
+          (await store.read(cache.keyFor(identity)))!.body,
+          base64Encode(fullCover),
+        );
+      } finally {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        );
+        container.dispose();
+        await repository.dispose();
+        await db.close();
+      }
+    });
+  });
+
   test('cover metadata refreshes a recent-playback snapshot', () async {
     final snapshot = Track(
       key: enriched.key,
@@ -183,6 +351,8 @@ void main() {
 
     expect(result.pendingReason, isNull);
     expect(detailsCalls, 1);
+    expect(detailsRefreshed, isTrue);
+    expect(coverRefreshed, isTrue);
     expect(coverTrack, same(enriched));
   });
 

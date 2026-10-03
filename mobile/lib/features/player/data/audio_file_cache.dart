@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
@@ -18,8 +19,6 @@ import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:path/path.dart' as p;
 
 typedef AudioFileValidator = Future<void> Function(File, Duration?);
-
-String _sourceFromSongKey(String key) => key.split(':').first;
 
 /// A private cache namespace. Sidecars are the atomic commit record; .part
 /// files and files without evidence are never returned as offline assets.
@@ -232,7 +231,9 @@ class AudioFileCache {
       check?.call();
       final file = File(p.join(record.parent.path, data['file'] as String));
       if (_deleteOnRelease.containsKey(file.path)) continue;
+      late Track resourceTrack;
       try {
+        resourceTrack = _downloadResourceTrack(track, data);
         final length = data['length'] as int;
         final ranges = data['coveredRanges'];
         if (data['status'] != 200 ||
@@ -285,7 +286,7 @@ class AudioFileCache {
         return CachedDownloadTransfer(
           temporary,
           data['quality'] as String,
-          _sourceFromSongKey(data['song'] as String),
+          resourceTrack,
           () => _serial(() async {
             if (await record.exists()) await record.delete();
             if (_leases.containsKey(file.path)) {
@@ -303,6 +304,34 @@ class AudioFileCache {
     }
     return null;
   });
+
+  Track _downloadResourceTrack(Track requested, Map<String, dynamic> data) {
+    final key = SongKey.parse(data['song'] as String);
+    if (key == requested.key) return requested;
+    final title = data['title'];
+    final artists = data['artists'];
+    final names = artists is List
+        ? artists.whereType<String>().where((name) => name.trim().isNotEmpty)
+        : const <String>[];
+    // The original song may be an alias for a resource on another platform.
+    // Preserve that resource's key so metadata requests use the audio's source.
+    // Foreign provider payloads, album IDs and thumbnail URLs must not follow it.
+    return Track(
+      key: key,
+      title: title is String && title.trim().isNotEmpty
+          ? title
+          : requested.title,
+      artists: names.isNotEmpty
+          ? names.map((name) => ArtistRef(name: name)).toList()
+          : requested.artists
+                .map((artist) => ArtistRef(name: artist.name))
+                .toList(),
+      duration: requested.duration,
+      sourceLabel: key.sourceCode.value,
+      createdAt: requested.createdAt,
+      updatedAt: requested.updatedAt,
+    );
+  }
 
   Future<AudioCacheLease?> acquireFile(Uri uri) => _serial(() async {
     if (!uri.isScheme('file')) return null;
@@ -516,10 +545,16 @@ class AudioFileCache {
 }
 
 class CachedDownloadTransfer {
-  CachedDownloadTransfer(this.file, this.quality, this.source, this._commit);
+  CachedDownloadTransfer(
+    this.file,
+    this.quality,
+    this.resourceTrack,
+    this._commit,
+  );
   final File file;
   final String quality;
-  final String source;
+  final Track resourceTrack;
+  String get source => resourceTrack.key.sourceCode.value;
   final Future<void> Function() _commit;
 
   Future<void> commit() => _commit();

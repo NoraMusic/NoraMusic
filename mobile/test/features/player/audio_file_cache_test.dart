@@ -210,65 +210,94 @@ void main() {
       expect(requests, 1);
     },
   );
-  test(
-    'cache from a matched resource is used by the original download task',
-    () async {
-      serve();
-      final original = Track(
-        key: SongKey(sourceCode: SourceCode('qs'), remoteSongId: 'original'),
-        title: track.title,
-        artists: track.artists,
-        sourceLabel: 'qs',
-        createdAt: track.createdAt,
-        updatedAt: track.updatedAt,
-      );
-      final resource = Track(
-        key: SongKey(sourceCode: SourceCode('kg'), remoteSongId: 'resource'),
-        title: track.title,
-        artists: track.artists,
-        sourceLabel: 'kg',
-        createdAt: track.createdAt,
-        updatedAt: track.updatedAt,
-      );
-      final source = cache.source(
-        resource,
-        ResolvedTrackUrl(
-          key: resource.key,
-          url: 'http://127.0.0.1:${server.port}/audio',
-          quality: '320k',
-          platform: SourceCode('kg'),
-          fromCache: false,
-          runtimeGeneration: 1,
-        ),
-        originalTrack: original,
-      );
-      final response = await source.request();
-      await response.stream.expand((v) => v).toList();
-      await source.completion;
-      await source.close();
+  for (final namePattern in ['%t - %s', '%t - %a - %s']) {
+    test(
+      'cache from a matched resource is used by the original download task ($namePattern)',
+      () async {
+        serve();
+        final original = Track(
+          key: SongKey(sourceCode: SourceCode('qs'), remoteSongId: 'original'),
+          title: track.title,
+          artists: track.artists,
+          album: const AlbumRef(title: 'Original album'),
+          coverUrl: Uri.parse('https://cover.example/original-thumbnail.jpg'),
+          sourceLabel: 'qs',
+          createdAt: track.createdAt,
+          updatedAt: track.updatedAt,
+        );
+        final resource = Track(
+          key: SongKey(sourceCode: SourceCode('kg'), remoteSongId: 'resource'),
+          title: track.title,
+          artists: track.artists,
+          sourceLabel: 'kg',
+          createdAt: track.createdAt,
+          updatedAt: track.updatedAt,
+        );
+        final source = cache.source(
+          resource,
+          ResolvedTrackUrl(
+            key: resource.key,
+            url: 'http://127.0.0.1:${server.port}/audio',
+            quality: '320k',
+            platform: SourceCode('kg'),
+            fromCache: false,
+            runtimeGeneration: 1,
+          ),
+          originalTrack: original,
+        );
+        final response = await source.request();
+        await response.stream.expand((v) => v).toList();
+        await source.completion;
+        await source.close();
 
-      final destination = await Directory('${root.path}/downloads').create();
-      final service = FileTrackDownloadService(
-        loadTrack: (_, _) => throw StateError('Should not load details'),
-        resolveUrl: (_, {preferred}) =>
-            throw StateError('Should not resolve URL'),
-        directory: () async => destination,
-        audioCache: cache,
-        maximumQuality: () => AudioQuality.lossless,
-      );
-      addTearDown(service.dispose);
-      final result = await service.download(
-        original,
-        ServiceCall(),
-        onProgress: (_, _) {},
-      );
+        final destination = await Directory('${root.path}/downloads').create();
+        var detailCalls = 0;
+        final service = FileTrackDownloadService(
+          loadTrack: (cachedTrack, _) async {
+            detailCalls++;
+            expect(cachedTrack.key, resource.key);
+            expect(cachedTrack.album, isNull);
+            expect(cachedTrack.coverUrl, isNull);
+            return Track(
+              key: resource.key,
+              title: resource.title,
+              artists: resource.artists,
+              album: const AlbumRef(title: 'Matched album'),
+              sourceLabel: resource.sourceLabel,
+              createdAt: resource.createdAt,
+              updatedAt: resource.updatedAt,
+            );
+          },
+          resolveUrl: (_, {preferred}) =>
+              throw StateError('Should not resolve URL'),
+          directory: () async => destination,
+          audioCache: cache,
+          maximumQuality: () => AudioQuality.lossless,
+        );
+        addTearDown(service.dispose);
+        final result = await service.download(
+          original,
+          ServiceCall(),
+          rules: DownloadRules(namePattern: namePattern),
+          onProgress: (_, _) {},
+        );
 
-      expect(result.quality, '320k');
-      expect(await File(result.path).readAsBytes(), bytes);
-      expect(await cache.usedBytes(), 0);
-      expect(requests, 1);
-    },
-  );
+        expect(result.quality, '320k');
+        expect(result.resourceTrack.key, resource.key);
+        expect(result.resourceTrack.coverUrl, isNull);
+        expect(detailCalls, namePattern.contains('%a') ? 1 : 0);
+        if (namePattern.contains('%a')) {
+          expect(result.resourceTrack.album?.title, 'Matched album');
+          expect(result.path, contains('Matched album'));
+        } else {
+          expect(result.resourceTrack.album, isNull);
+        }
+        expect(await File(result.path).readAsBytes(), bytes);
+        expect(await cache.usedBytes(), 0);
+        expect(requests, 1);
+      },
+    );
+  }
   test(
     'leased cache is copied then deleted when playback releases it',
     () async {

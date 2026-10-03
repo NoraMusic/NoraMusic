@@ -107,11 +107,7 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
           final snapshot = await cache.get(
             identity,
             scope: scope,
-            validate: (body) {
-              if (base64Decode(body).isEmpty) {
-                throw const FormatException('Empty cover');
-              }
-            },
+            validate: (body) => decodeDownloadCover(body),
             load: (conditional, shared) async {
               final client = CatalogHttpClient(
                 scheduler: scheduler,
@@ -137,11 +133,7 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
           );
           final entry = snapshot.entry;
           if (entry == null) continue;
-          final bytes = Uint8List.fromList(base64Decode(entry.body));
-          if (isDownloadCoverBytes(bytes) &&
-              hasCoverMinimumDimension(bytes, minimum: 800)) {
-            return bytes;
-          }
+          return decodeDownloadCover(entry.body);
         } catch (_) {
           if (scope.isCancelled) rethrow;
         }
@@ -187,6 +179,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
       generation: 0,
       deadline: DateTime.now().toUtc().add(const Duration(seconds: 25)),
       cancellation: cancellation,
+      forceRefresh: rules.cover && (purpose == 'details' || purpose == 'cover'),
       priority: RequestPriority.metadata,
     );
     final missing = <String>[];
@@ -368,6 +361,17 @@ bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
   return dimensions != null &&
       dimensions.$1 >= minimum &&
       dimensions.$2 >= minimum;
+}
+
+/// Validate cached images before reuse so a persisted thumbnail is evicted and
+/// fetched again instead of remaining a fresh, unusable cover forever.
+Uint8List decodeDownloadCover(String body) {
+  final bytes = base64Decode(body);
+  if (!isDownloadCoverBytes(bytes) ||
+      !hasCoverMinimumDimension(bytes, minimum: 800)) {
+    throw const FormatException('Download cover must be at least 800x800');
+  }
+  return bytes;
 }
 
 /// Returns the preferred cover URLs for embedding into a downloaded file.
