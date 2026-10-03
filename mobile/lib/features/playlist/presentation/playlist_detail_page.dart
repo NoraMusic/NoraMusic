@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {
@@ -20,12 +20,9 @@ class PlaylistDetailPage extends ConsumerStatefulWidget {
   ConsumerState<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
 }
 
-class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
-    with SingleTickerProviderStateMixin {
+class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   final _scrollController = ScrollController();
   bool _checkScheduled = false;
-  late AnimationController _headerController;
-  late Animation<double> _headerAnimation;
   bool _selectMode = false;
   final Set<String> _selected = {};
 
@@ -33,15 +30,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
   void initState() {
     super.initState();
     _scrollController.addListener(_scheduleLoadMore);
-    _headerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-    _headerAnimation = CurvedAnimation(
-      parent: _headerController,
-      curve: Curves.easeOutCubic,
-    );
-    _headerController.forward();
   }
 
   @override
@@ -50,8 +38,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     if (oldWidget.playlistId != widget.playlistId &&
         _scrollController.hasClients) {
       _scrollController.jumpTo(0);
-      _headerController.reset();
-      _headerController.forward();
       _selectMode = false;
       _selected.clear();
     }
@@ -128,7 +114,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
   @override
   void dispose() {
     _scrollController.dispose();
-    _headerController.dispose();
     super.dispose();
   }
 
@@ -242,12 +227,31 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
     CatalogFeedQuery query,
     NoraThemeTokens tokens,
   ) {
-    final tracks = ref.watch(catalogFeedProvider(query)).tracks;
+    final feed = ref.watch(catalogFeedProvider(query));
+    final tracks = feed.tracks;
     return ListView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
       children: [
+        if (feed.playlist != null) ...[
+          GlassCard(
+            child: ListTile(
+              title: Text(feed.playlist!.title),
+              subtitle: Text('${tracks.length} 首歌曲'),
+              trailing: FilledButton.icon(
+                onPressed: tracks.isEmpty
+                    ? null
+                    : () => ref
+                          .read(playerProvider.notifier)
+                          .playCatalogQueue(tracks),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('播放全部'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         // 歌曲列表
         CatalogFeedBody(
           query: query,
@@ -268,126 +272,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage>
       ],
     );
   }
-
-  Widget _buildPlaylistInfo(CatalogFeedQuery query, NoraThemeTokens tokens) {
-    return GlassCard(
-      intensity: GlassIntensity.medium,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // 歌单封面占位
-            Container(
-              width: 140,
-              height: 140,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [tokens.colors.accent, tokens.colors.accent],
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: tokens.colors.accent.withValues(alpha: 0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.queue_music,
-                  size: 48,
-                  color: Colors.white.withValues(alpha: 0.9),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 歌单标题
-            Text(
-              _getPlaylistTitle(query),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-                color: tokens.colors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-
-            // 来源信息
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                query.source,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.colors.textSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // 操作按钮
-            Row(
-              children: [
-                Expanded(
-                  child: _ActionButton(
-                    icon: Icons.bookmark_border,
-                    label: '收藏',
-                    primary: false,
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      // TODO: 实现收藏功能
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('收藏功能开发中')),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ActionButton(
-                    icon: Icons.play_arrow,
-                    label: '播放',
-                    primary: true,
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      // TODO: 播放歌单所有歌曲
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('开始播放歌单')),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _getPlaylistTitle(CatalogFeedQuery query) {
-    // 从query中提取歌单标题，如果没有则使用默认值
-    return query.value.isNotEmpty ? query.value : '歌单详情';
-  }
 }
 
 class _PressableIcon extends StatefulWidget {
-  const _PressableIcon({
-    required this.icon,
-    required this.onTap,
-  });
+  const _PressableIcon({required this.icon, required this.onTap});
 
   final IconData icon;
   final VoidCallback onTap;
@@ -408,9 +296,10 @@ class _PressableIconState extends State<_PressableIcon>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.92).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.92,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -441,107 +330,7 @@ class _PressableIconState extends State<_PressableIcon>
             borderRadius: BorderRadius.circular(tokens.shape.sm),
             border: Border.all(color: tokens.colors.hairline),
           ),
-          child: Icon(
-            widget.icon,
-            size: 18,
-            color: tokens.colors.textPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatefulWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-
-  @override
-  State<_ActionButton> createState() => _ActionButtonState();
-}
-
-class _ActionButtonState extends State<_ActionButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            gradient: widget.primary
-                ? LinearGradient(
-                    colors: [tokens.colors.accent, tokens.colors.accent],
-                  )
-                : null,
-            color: widget.primary ? null : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: widget.primary
-                ? [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                widget.icon,
-                size: 18,
-                color: widget.primary ? Colors.white : tokens.colors.textPrimary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                widget.label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: widget.primary ? Colors.white : tokens.colors.textPrimary,
-                ),
-              ),
-            ],
-          ),
+          child: Icon(widget.icon, size: 18, color: tokens.colors.textPrimary),
         ),
       ),
     );

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/track.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -27,7 +27,7 @@ final class SongFileMetadata {
 final class SongMetadata {
   const SongMetadata({required this.track, this.catalog, this.file});
 
-  final MockTrack track;
+  final PlaybackQueueItem track;
   final Track? catalog;
   final SongFileMetadata? file;
 }

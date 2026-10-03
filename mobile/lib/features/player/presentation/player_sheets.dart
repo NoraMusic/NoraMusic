@@ -7,12 +7,12 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/spectrum_bars.dart';
 import 'package:noramusic/domain/models/comments.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 /* ---------- 歌曲评论 ---------- */
 
-void showCommentsSheet(BuildContext context, MockTrack track) {
+void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
   showNoraSheet(
     context,
     child: Consumer(
@@ -50,7 +50,7 @@ class _CommentsBody extends StatefulWidget {
     required this.onRetry,
   });
 
-  final MockTrack track;
+  final PlaybackQueueItem track;
   final CommentsDocument? comments;
   final bool remote;
   final bool loading;
@@ -71,29 +71,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final list = widget.remote
-        ? [
-            for (final item in widget.comments?.items ?? const <CommentItem>[])
-              MockComment(
-                user: item.userName,
-                time: item.time,
-                likes: item.likes,
-                text: item.text,
-                replies: [
-                  for (final reply in item.replies)
-                    MockCommentReply(reply.userName, reply.text, reply.time),
-                ],
-              ),
-          ]
-        : List<MockComment>.of(MockDiscoverData.comments);
-    if (!widget.remote && _tab == 'hot') {
-      list.sort((a, b) => b.likes.compareTo(a.likes));
-    } else if (!widget.remote) {
-      final rev = list.reversed.toList();
-      list
-        ..clear()
-        ..addAll(rev);
-    }
+    final list = widget.comments?.items ?? const <CommentItem>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -127,7 +105,10 @@ class _CommentsBodyState extends State<_CommentsBody> {
                 if (widget.comments != null)
                   Text(
                     '共 ${widget.comments!.total} 条',
-                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 IconButton(
                   tooltip: '刷新评论',
@@ -166,36 +147,16 @@ class _CommentsBodyState extends State<_CommentsBody> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 56),
               child: Center(
-                child: Text('暂无评论', style: TextStyle(color: tokens.colors.textSecondary)),
+                child: Text(
+                  '暂无评论',
+                  style: TextStyle(color: tokens.colors.textSecondary),
+                ),
               ),
             )
           else ...[
             for (var i = 0; i < list.length; i++)
               _commentRow(list[i], i, i == list.length - 1),
           ],
-        if (!widget.remote) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    _tabChip('热门', 'hot'),
-                    const SizedBox(width: 10),
-                    _tabChip('最新', 'new'),
-                  ],
-                ),
-                Text(
-                  '${list.length} 条',
-                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          for (var i = 0; i < list.length; i++)
-            _commentRow(list[i], i, i == list.length - 1),
-        ],
       ],
     );
   }
@@ -219,7 +180,9 @@ class _CommentsBodyState extends State<_CommentsBody> {
         decoration: BoxDecoration(
           color: active ? tokens.colors.accent.withValues(alpha: 0.14) : null,
           borderRadius: tokens.shape.rPill,
-          border: Border.all(color: active ? Colors.transparent : tokens.colors.hairline),
+          border: Border.all(
+            color: active ? Colors.transparent : tokens.colors.hairline,
+          ),
         ),
         child: Text(
           label,
@@ -233,18 +196,20 @@ class _CommentsBodyState extends State<_CommentsBody> {
     );
   }
 
-  Widget _commentRow(MockComment cmt, int i, bool last) {
+  Widget _commentRow(CommentItem cmt, int i, bool last) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final commentId = widget.remote ? widget.comments!.items[i].id : cmt.user;
-    final liked = !widget.remote && _liked.contains(commentId);
-    final col =
-        MockDiscoverData.commentAvatarGradients[i %
-            MockDiscoverData.commentAvatarGradients.length];
+    final commentId = cmt.id;
+    final liked = _liked.contains(commentId);
+    final col = i.isEven
+        ? const [Color(0xFF3B82F6), Color(0xFF22D3EE)]
+        : const [Color(0xFFF59E0B), Color(0xFFEF4444)];
     final showReplies = _repliesOpen.contains(commentId);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
-        border: last ? null : Border(bottom: BorderSide(color: tokens.colors.hairline)),
+        border: last
+            ? null
+            : Border(bottom: BorderSide(color: tokens.colors.hairline)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,7 +227,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
             ),
             alignment: Alignment.center,
             child: Text(
-              cmt.user.characters.first,
+              cmt.userName.characters.first,
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -283,7 +248,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            cmt.user,
+                            cmt.userName,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -302,13 +267,11 @@ class _CommentsBodyState extends State<_CommentsBody> {
                       ),
                     ),
                     GestureDetector(
-                      onTap: widget.remote
-                          ? null
-                          : () => setState(() {
-                              liked
-                                  ? _liked.remove(commentId)
-                                  : _liked.add(commentId);
-                            }),
+                      onTap: () => setState(() {
+                        liked
+                            ? _liked.remove(commentId)
+                            : _liked.add(commentId);
+                      }),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Text(
@@ -376,7 +339,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                                 TextSpan(
                                   children: [
                                     TextSpan(
-                                      text: '${cmt.replies[r].user}:',
+                                      text: '${cmt.replies[r].userName}:',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
@@ -514,7 +477,10 @@ class QueuePanel extends ConsumerWidget {
                 _QueueRow(
                   index: i,
                   track: queue[i],
-                  cover: catalogTrackCover(ref, state.catalogTracks[queue[i].id]),
+                  cover: catalogTrackCover(
+                    ref,
+                    state.catalogTracks[queue[i].id],
+                  ),
                   isCurrent: state.currentTrack?.id == queue[i].id,
                   playing: state.isPlaying,
                   onTap: () {
@@ -540,8 +506,7 @@ class QueuePanel extends ConsumerWidget {
                 color: tokens.colors.surface,
                 borderRadius: tokens.shape.rPill,
                 border: Border.all(color: tokens.colors.hairline),
-                boxShadow:
-                    Theme.of(context).brightness == Brightness.dark
+                boxShadow: Theme.of(context).brightness == Brightness.dark
                     ? null
                     : tokens.elevation.raised,
               ),
@@ -628,7 +593,7 @@ class _QueueRow extends StatelessWidget {
   });
 
   final int index;
-  final MockTrack track;
+  final PlaybackQueueItem track;
   final bool isCurrent;
   final bool playing;
   final VoidCallback onTap;
@@ -657,12 +622,18 @@ class _QueueRow extends StatelessWidget {
               width: 18,
               child: isCurrent
                   ? Center(
-                      child: SpectrumBars(playing: playing, color: tokens.colors.accent),
+                      child: SpectrumBars(
+                        playing: playing,
+                        color: tokens.colors.accent,
+                      ),
                     )
                   : Text(
                       '${index + 1}',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
             ),
             const SizedBox(width: 10),
@@ -732,7 +703,11 @@ class _QueueRow extends StatelessWidget {
               child: SizedBox(
                 width: 32,
                 height: 32,
-                child: Icon(Icons.close, size: 16, color: tokens.colors.textSecondary),
+                child: Icon(
+                  Icons.close,
+                  size: 16,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ),
           ],

@@ -6,57 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 
-/// Temporary destination while the feature page groups are built in P0-04.
-/// It proves that a route and its stable parameter are available to the page.
-class RoutePlaceholderPage extends StatelessWidget {
-  const RoutePlaceholderPage({
-    super.key,
-    required this.name,
-    required this.title,
-    this.stableId,
-    this.fallback,
-    this.onBack,
-  });
-
-  final String name;
-  final String title;
-  final String? stableId;
-  final String? fallback;
-  final VoidCallback? onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final page = Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        automaticallyImplyLeading: false,
-        leading: fallback == null
-            ? null
-            : IconButton(
-                tooltip: '返回',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: onBack ?? () => routeBack(context, fallback!),
-              ),
-      ),
-      body: Center(
-        child: Column(
-          key: ValueKey('route-$name'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('此页面暂不可用'),
-            if (stableId != null) ...[
-              const SizedBox(height: 8),
-              SelectableText(stableId!),
-            ],
-          ],
-        ),
-      ),
-    );
-    if (fallback == null || onBack != null) return page;
-    return _FallbackOnSystemBack(fallback: fallback!, child: page);
-  }
-}
-
 class RouteErrorPage extends StatelessWidget {
   const RouteErrorPage({
     super.key,
@@ -68,7 +17,7 @@ class RouteErrorPage extends StatelessWidget {
   final String fallback;
 
   @override
-  Widget build(BuildContext context) => _FallbackOnSystemBack(
+  Widget build(BuildContext context) => RouteFallbackScope(
     fallback: fallback,
     child: Scaffold(
       appBar: AppBar(title: const Text('NoraMusic')),
@@ -91,31 +40,13 @@ class RouteErrorPage extends StatelessWidget {
   );
 }
 
-/// Wraps a real feature page with the same system-back fallback contract as
-/// [RoutePlaceholderPage]: when the route cannot pop, system back goes to
-/// [fallback] instead of leaving the app on a blank stack.
+/// Wraps a real feature page with a stable system-back fallback contract.
 class RouteFallbackScope extends StatelessWidget {
   const RouteFallbackScope({
     super.key,
     required this.fallback,
     required this.child,
   });
-
-  final String fallback;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: context.canPop(),
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) routeBack(context, fallback);
-    },
-    child: child,
-  );
-}
-
-class _FallbackOnSystemBack extends StatelessWidget {
-  const _FallbackOnSystemBack({required this.fallback, required this.child});
 
   final String fallback;
   final Widget child;

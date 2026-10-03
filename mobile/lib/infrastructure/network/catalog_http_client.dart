@@ -175,10 +175,11 @@ final class CatalogHttpClient {
               uri: current,
               duration: duration,
             );
-            if (duration >= lifetime.deadline.remaining || attempts.exhausted) {
-              throw requestFailure('RateLimited');
-            }
-            retryDelay = duration;
+            // A rate-limit response is already an explicit server decision
+            // to defer this request. Waiting and issuing the same request
+            // again can outlive the caller's scope (especially behind a
+            // shared cache refresh) and obscures the actionable error.
+            throw requestFailure('RateLimited');
           } else if ({500, 502, 503, 504}.contains(status) &&
               !attempts.exhausted) {
             await response.data?.stream.listen((_) {}).cancel();

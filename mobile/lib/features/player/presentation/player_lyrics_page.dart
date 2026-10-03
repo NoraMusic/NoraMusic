@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_backdrop.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -27,23 +27,20 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     final playerTokens = tokens.player;
     final isDark = tokens.brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
-    final track = state.currentTrack ?? MockDiscoverData.tracks.first;
+    final track =
+        state.currentTrack ??
+        (state.catalogTrack == null
+            ? null
+            : PlaybackQueueItem(
+                track: state.catalogTrack!,
+                catalogTrack: state.catalogTrack,
+              ));
+    if (track == null) return _empty(context, tokens);
     final catalogTrack = state.catalogTrack;
     final lyrics = state.lyrics;
     final progress = state.progress;
-    final lines = catalogTrack == null
-        ? MockDiscoverData.lyrics
-              .map(
-                (line) => LyricLine(
-                  start: Duration(seconds: line.seconds),
-                  text: line.text,
-                ),
-              )
-              .toList()
-        : lyrics?.lines ?? const <LyricLine>[];
-    final translations = catalogTrack == null
-        ? const <LyricLine>[]
-        : lyrics?.translatedLines ?? const <LyricLine>[];
+    final lines = lyrics?.lines ?? const <LyricLine>[];
+    final translations = lyrics?.translatedLines ?? const <LyricLine>[];
     final lyricsStyle = playerTokens.scene.lyrics;
     final fade = lyricsStyle.fadeEdge;
     final artwork = playerArtwork(
@@ -71,7 +68,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
               blur: playerTokens.lyricsBackgroundBlur,
               image: artwork.image,
               fallbackImage: artwork.fallback,
-              animate: state.isPlaying && !MediaQuery.disableAnimationsOf(context),
+              animate:
+                  state.isPlaying && !MediaQuery.disableAnimationsOf(context),
             ),
           ),
           SafeArea(
@@ -96,9 +94,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                       ),
                       _TopButton(
                         icon: Icons.text_fields,
-                        onTap: () => setState(
-                          () => _fontIndex = (_fontIndex + 1) % 3,
-                        ),
+                        onTap: () =>
+                            setState(() => _fontIndex = (_fontIndex + 1) % 3),
                       ),
                     ],
                   ),
@@ -135,8 +132,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                             fontSize: _fontIndex == 0
                                 ? playerTokens.lyricsFontSizeSmall
                                 : _fontIndex == 1
-                                    ? playerTokens.lyricsFontSizeMedium
-                                    : playerTokens.lyricsFontSizeLarge,
+                                ? playerTokens.lyricsFontSizeMedium
+                                : playerTokens.lyricsFontSizeLarge,
                             onSwipeBack: () => context.go('/player'),
                           ),
                   ),
@@ -148,6 +145,26 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
       ),
     );
   }
+
+  Widget _empty(BuildContext context, NoraThemeTokens tokens) => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.music_off_outlined,
+            size: 56,
+            color: tokens.colors.textSecondary,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '暂无正在播放的歌曲',
+            style: TextStyle(color: tokens.colors.textSecondary),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _TopButton extends StatelessWidget {
@@ -165,14 +182,20 @@ class _TopButton extends StatelessWidget {
       child: Container(
         width: playerTokens.lyricsTopButtonSize,
         height: playerTokens.lyricsTopButtonSize,
-        margin: EdgeInsets.symmetric(horizontal: playerTokens.lyricsTopButtonMargin),
+        margin: EdgeInsets.symmetric(
+          horizontal: playerTokens.lyricsTopButtonMargin,
+        ),
         decoration: BoxDecoration(
           color: tokens.colors.surface,
           shape: BoxShape.circle,
           border: Border.all(color: tokens.colors.hairline),
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: playerTokens.lyricsTopButtonIconSize, color: tokens.colors.textPrimary),
+        child: Icon(
+          icon,
+          size: playerTokens.lyricsTopButtonIconSize,
+          color: tokens.colors.textPrimary,
+        ),
       ),
     );
   }

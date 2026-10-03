@@ -1,31 +1,33 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 import '../../support/catalog_test_doubles.dart';
 
 void main() {
-  test('library play all preserves demo and catalog track order', () {
+  test('library play all preserves real track order', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    final demo = MockDiscoverData.tracks.first;
-    final catalog = fakeTrack();
+    final first = fakeTrack();
+    final second = fakeTrack(remoteSongId: 'track-2');
+    final third = fakeTrack(remoteSongId: 'track-3');
 
     container.read(playerProvider.notifier).playLibraryQueue([
-      demo,
-      catalog,
-      MockDiscoverData.tracks[1],
+      first,
+      second,
+      third,
     ]);
 
     final player = container.read(playerProvider);
-    expect(player.currentTrack, same(demo));
-    expect(player.isPlaying, isTrue);
+    expect(player.currentTrack?.id, first.key.toString());
+    // Catalog playback cannot become ready without an audio handler in this
+    // unit test; queue construction itself remains observable.
+    expect(player.isPlaying, isFalse);
     expect(player.queue.map((track) => track.id), [
-      demo.id,
-      catalog.key.toString(),
-      MockDiscoverData.tracks[1].id,
+      first.key.toString(),
+      second.key.toString(),
+      third.key.toString(),
     ]);
-    expect(player.catalogTracks[catalog.key.toString()], same(catalog));
+    expect(player.catalogTracks[first.key.toString()], same(first));
   });
 }
