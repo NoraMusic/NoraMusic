@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
@@ -10,6 +11,7 @@ import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/player/presentation/player_cover_stage.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
@@ -96,6 +98,52 @@ void main() {
     expect(find.byIcon(Icons.favorite), findsNothing);
     expect(find.byIcon(Icons.favorite_border), findsNothing);
     expect(find.byIcon(Icons.queue_music), findsOneWidget);
+  });
+
+  testWidgets('tapping the player cover opens the lyrics route', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final container = ProviderContainer(
+      overrides: [
+        platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
+        playerProvider.overrideWith(() => TestPlayer(track)),
+        catalogTrackCoverProvider.overrideWith((ref, track) async => null),
+      ],
+    );
+    addTearDown(container.dispose);
+    final router = GoRouter(
+      initialLocation: '/player',
+      routes: [
+        GoRoute(
+          path: '/player',
+          builder: (_, _) => const PlayerPage(),
+          routes: [
+            GoRoute(
+              path: 'lyrics',
+              builder: (_, _) => const Scaffold(body: Text('歌词页')),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: buildThemeData(noraLightTokens),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(PlayerCoverStage));
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, '/player/lyrics');
+    expect(find.text('歌词页'), findsOneWidget);
   });
 
   testWidgets('thumbnail is replaced by resolved platform cover', (

@@ -293,8 +293,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                     placeholderColors: track.coverGradient,
                                     image: cover,
                                     fallbackImage: originalCover,
-                                    onTap: () =>
-                                        setState(() => _showLyric = true),
+                                    onTap: () => context.push('/player/lyrics'),
                                   ),
                                 ),
                               )
@@ -307,7 +306,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 placeholderColors: track.coverGradient,
                                 image: cover,
                                 fallbackImage: originalCover,
-                                onTap: () => setState(() => _showLyric = true),
+                                onTap: () => context.push('/player/lyrics'),
                               ),
                       ),
                     ),
