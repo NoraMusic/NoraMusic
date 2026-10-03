@@ -12,8 +12,7 @@
 1. `NoraPageBackdrop` 的不透明 `ColoredBox` 触发框架断言
    "ListTile background color or ink splashes may be invisible"（16 处），
    且其中常开的 `AmbientBlobs` 无限重复动画使 `pumpAndSettle` 永不收敛（19 处）。
-2. `designsystem_test.dart` 两张黄金图在视觉改版后未重生成，像素差 83–87%。
-3. 产品行为与测试断言漂移：播放失败文案、`SourceRecord` 对 URL 导入声明的校验、
+2. 产品行为与测试断言漂移：播放失败文案、`SourceRecord` 对 URL 导入声明的校验、
    失败跳歌后的队列索引等（约 12 处）。
 
 ## 文件清单（原路径 → 现路径）
@@ -22,7 +21,6 @@
 | --- | --- |
 | test/app/app_test.dart | app_test.dart |
 | test/cloud/cloud_pages_test.dart | cloud_pages_test.dart |
-| test/designsystem/designsystem_test.dart | designsystem_test.dart |
 | test/domain/models/source_record_test.dart | source_record_test.dart |
 | test/features/catalog/discovery_loading_test.dart | discovery_loading_test.dart |
 | test/features/player/player_notifier_test.dart | player_notifier_test.dart |

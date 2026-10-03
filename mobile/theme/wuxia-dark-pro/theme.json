@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 2,
+  "id": "wuxia-dark-pro",
+  "name": "武侠意境 Pro",
+  "version": "1.0.0",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "侠客山河，暗金意境。深色背景配合暖金色强调，营造武侠氛围。",
+  "brightness": "dark",
+  "backgroundImage": "assets/backgrounds/wuxia_main.jpg",
+  "backgroundImageOpacity": 0.25,
+  "backgroundImageBlur": 8.0,
+  "colors": {
+    "canvas": "#0A0805",
+    "canvasElevated": "#1A140D",
+    "surface": "#241C12",
+    "surfaceVariant": "#2A2016",
+    "surfaceSunken": "#0D0A07",
+    "hairline": "#1AFFFFFF",
+    "hairlineStrong": "#33FFFFFF",
+    "textPrimary": "#F5F2E8",
+    "textSecondary": "#D9D3C5",
+    "textTertiary": "#AFA89A",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#D4A650",
+    "accentPress": "#B88D3E",
+    "accentSubtle": "#1AD4A650",
+    "success": "#7CAE63",
+    "successSubtle": "#1A7CAE63",
+    "warning": "#E0A028",
+    "warningSubtle": "#1AE0A028",
+    "danger": "#D86A5E",
+    "dangerSubtle": "#1AD86A5E",
+    "favorite": "#D86A5E",
+    "scrim": "#BF000000",
+    "shadow": "#4D000000",
+    "currentPlaying": "#D4A650",
+    "rankFirst": "#E0A32E",
+    "rankSecond": "#9AA3AF",
+    "rankThird": "#C08457"
+  },
+  "typo": {
+    "display": {
+      "fontSize": 28,
+      "fontWeight": 700,
+      "letterSpacing": -0.5,
+      "height": 1.2
+    },
+    "title": {
+      "fontSize": 22,
+      "fontWeight": 700,
+      "letterSpacing": -0.4,
+      "height": 1.3
+    },
+    "heading": {
+      "fontSize": 18,
+      "fontWeight": 600,
+      "letterSpacing": -0.3,
+      "height": 1.4
+    },
+    "bodyStrong": {
+      "fontSize": 15,
+      "fontWeight": 600,
+      "letterSpacing": 0,
+      "height": 1.5
+    },
+    "body": {
+      "fontSize": 15,
+      "fontWeight": 400,
+      "letterSpacing": 0,
+      "height": 1.5
+    },
+    "caption": {
+      "fontSize": 13,
+      "fontWeight": 400,
+      "letterSpacing": 0,
+      "height": 1.4
+    },
+    "label": {
+      "fontSize": 12,
+      "fontWeight": 500,
+      "letterSpacing": 0.2,
+      "height": 1.3
+    }
+  },
+  "space": {
+    "xxs": 4,
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 20,
+    "xl": 24,
+    "xxl": 32
+  },
+  "shape": {
+    "xs": 6,
+    "sm": 10,
+    "md": 14,
+    "lg": 20,
+    "xl": 28
+  },
+  "heights": {
+    "touchTarget": 48,
+    "iconSm": 16,
+    "iconMd": 20,
+    "iconLg": 24,
+    "appBarCompact": 56
+  },
+  "motion": {
+    "standard": 300,
+    "emphasized": 500,
+    "quick": 200
+  },
+  "glass": {
+    "lightBlur": 12.0,
+    "mediumBlur": 24.0,
+    "heavyBlur": 36.0,
+    "lightOpacityDark": 0.7,
+    "lightOpacityLight": 0.75,
+    "mediumOpacityDark": 0.8,
+    "mediumOpacityLight": 0.85,
+    "heavyOpacityDark": 0.85,
+    "heavyOpacityLight": 0.9,
+    "borderOpacityDark": 0.15,
+    "borderOpacityLight": 0.5,
+    "borderWidth": 0.5,
+    "shadowBlur": 28.0,
+    "shadowOffsetX": 0.0,
+    "shadowOffsetY": 10.0,
+    "shadowOpacityDark": 0.4,
+    "shadowOpacityLight": 0.1,
+    "pressScale": 0.96
+  },
+  "components": {
+    "button": {
+      "height": 48,
+      "tonalHeight": 44,
+      "ghostHeight": 44,
+      "paddingH": 20,
+      "iconGap": 8,
+      "iconSize": 20,
+      "borderWidth": 0
+    },
+    "card": {
+      "radius": 20,
+      "padding": 20,
+      "useFrostedByDefault": true
+    }
+  },
+  "player": {
+    "vinylEnabled": true,
+    "vinylSize": 290.0,
+    "tonearmEnabled": true,
+    "haloEnabled": true,
+    "haloOpacity": 0.35,
+    "breathEnabled": true,
+    "coverBorderRadius": 36.0,
+    "coverShadowBlur": 90.0,
+    "coverShadowOpacity": 0.6,
+    "backgroundBlurIntensity": 80.0,
+    "backgroundOverlayOpacity": 0.5,
+    "darkBackgroundBase": 4260878
+  }
+}

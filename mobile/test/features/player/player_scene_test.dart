@@ -45,34 +45,42 @@ void main() {
       expect(scene.lyrics.align, PlayerLyricsAlign.left);
     });
 
-    test('unknown enums, bad types and out-of-range values fall back or clamp', () {
-      final scene = NoraPlayerSceneTokens.fromPlayerJson(const {
-        'preset': 'neon',
-        'background': {
-          'mode': 'video',
-          'flowDuration': 10,
-          'colors': ['#112233', '#80FFFFFF', 'red', 12],
-          'imageBlur': 999,
-        },
-        'cover': {'shape': 3, 'spinDuration': 1},
-        'lyrics': {'activeScale': -4, 'fadeEdge': 2, 'inactiveOpacity': 'x'},
-      });
-      expect(scene.preset, PlayerPreset.standard);
-      expect(scene.background.mode, PlayerBackgroundMode.coverBlur);
-      expect(scene.background.flowDuration, 4000);
-      expect(scene.background.colors, [0xFF112233, 0x80FFFFFF, 12]);
-      expect(scene.background.imageBlur, 60);
-      expect(scene.cover.shape, PlayerCoverShape.rounded);
-      expect(scene.cover.spinDuration, greaterThanOrEqualTo(4000));
-      expect(scene.lyrics.activeScale, 0);
-      expect(scene.lyrics.fadeEdge, 0.4);
-      expect(scene.lyrics.inactiveOpacity, const PlayerLyricsSpec().inactiveOpacity);
-    });
+    test(
+      'unknown enums, bad types and out-of-range values fall back or clamp',
+      () {
+        final scene = NoraPlayerSceneTokens.fromPlayerJson(const {
+          'preset': 'neon',
+          'background': {
+            'mode': 'video',
+            'flowDuration': 10,
+            'colors': ['#112233', '#80FFFFFF', 'red', 12],
+            'imageBlur': 999,
+          },
+          'cover': {'shape': 3, 'spinDuration': 1},
+          'lyrics': {'activeScale': -4, 'fadeEdge': 2, 'inactiveOpacity': 'x'},
+        });
+        expect(scene.preset, PlayerPreset.standard);
+        expect(scene.background.mode, PlayerBackgroundMode.coverBlur);
+        expect(scene.background.flowDuration, 4000);
+        expect(scene.background.colors, [0xFF112233, 0x80FFFFFF, 12]);
+        expect(scene.background.imageBlur, 60);
+        expect(scene.cover.shape, PlayerCoverShape.rounded);
+        expect(scene.cover.spinDuration, greaterThanOrEqualTo(4000));
+        expect(scene.lyrics.activeScale, 0);
+        expect(scene.lyrics.fadeEdge, 0.4);
+        expect(
+          scene.lyrics.inactiveOpacity,
+          const PlayerLyricsSpec().inactiveOpacity,
+        );
+      },
+    );
 
     test('scene survives a player toJson round trip', () {
       final scene = NoraPlayerSceneTokens.fromPlayerJson(const {
         'preset': 'aurora',
-        'background': {'colors': ['#FF0000']},
+        'background': {
+          'colors': ['#FF0000'],
+        },
       });
       final tokens = NoraPlayerTokens.standard.copyWith(scene: scene);
       final restored = NoraPlayerTokens.fromJson(tokens.toJson());
@@ -86,6 +94,62 @@ void main() {
       expect(spec.opacityAt(2), 0.3);
       expect(spec.opacityAt(9), 0.3);
     });
+
+    test(
+      'immersive preset switches the page layout, standard stays legacy',
+      () {
+        expect(
+          NoraPlayerSceneTokens.forPreset(PlayerPreset.immersive).layout,
+          PlayerPageLayout.immersive,
+        );
+        expect(
+          NoraPlayerSceneTokens.standard.layout,
+          PlayerPageLayout.standard,
+        );
+        expect(
+          NoraPlayerSceneTokens.standard.foreground,
+          PlayerForeground.auto,
+        );
+        expect(NoraPlayerSceneTokens.standard.lyricsBackground, isNull);
+      },
+    );
+
+    test('layout, foreground and lyricsBackground parse with fallbacks', () {
+      final scene = NoraPlayerSceneTokens.fromPlayerJson(const {
+        'preset': 'immersive',
+        'layout': 'standard',
+        'foreground': 'light',
+        'background': {'mode': 'coverBlur'},
+        'lyricsBackground': {
+          'mode': 'image',
+          'backgroundImage': 'assets/bg.jpg',
+        },
+      });
+      // 显式 layout 覆盖预设展开。
+      expect(scene.layout, PlayerPageLayout.standard);
+      expect(scene.foreground, PlayerForeground.light);
+      expect(scene.lyricsBackground?.mode, PlayerBackgroundMode.image);
+      expect(scene.lyricsBackground?.backgroundImage, 'assets/bg.jpg');
+
+      final bad = NoraPlayerSceneTokens.fromPlayerJson(const {
+        'layout': 'weird',
+        'foreground': 3,
+      });
+      expect(bad.layout, PlayerPageLayout.standard);
+      expect(bad.foreground, PlayerForeground.auto);
+      expect(bad.lyricsBackground, isNull);
+    });
+
+    test('lyricsBackground survives a toJson round trip', () {
+      final scene = NoraPlayerSceneTokens.fromPlayerJson(const {
+        'foreground': 'dark',
+        'lyricsBackground': {'mode': 'solid', 'colors': '#101820'},
+      });
+      final tokens = NoraPlayerTokens.standard.copyWith(scene: scene);
+      final restored = NoraPlayerTokens.fromJson(tokens.toJson());
+      expect(restored.scene, scene);
+      expect(restored.scene.lyricsBackground?.mode, PlayerBackgroundMode.solid);
+    });
   });
 
   group('paletteFromPixels', () {
@@ -97,20 +161,23 @@ void main() {
       );
     });
 
-    test('dominant saturated color becomes primary, distinct colors follow', () {
-      final palette = paletteFromPixels(
-        _pixels([
-          (const Color(0xFFD02040), 900),
-          (const Color(0xFF2050D0), 500),
-          (const Color(0xFF20B060), 300),
-        ]),
-      )!;
-      expect(palette.primary, const Color(0xFFD02040));
-      expect(
-        {palette.secondary, palette.tertiary},
-        {const Color(0xFF2050D0), const Color(0xFF20B060)},
-      );
-    });
+    test(
+      'dominant saturated color becomes primary, distinct colors follow',
+      () {
+        final palette = paletteFromPixels(
+          _pixels([
+            (const Color(0xFFD02040), 900),
+            (const Color(0xFF2050D0), 500),
+            (const Color(0xFF20B060), 300),
+          ]),
+        )!;
+        expect(palette.primary, const Color(0xFFD02040));
+        expect(
+          {palette.secondary, palette.tertiary},
+          {const Color(0xFF2050D0), const Color(0xFF20B060)},
+        );
+      },
+    );
 
     test('single color derives the other two by lightness', () {
       final palette = paletteFromPixels(
@@ -166,8 +233,10 @@ void main() {
   });
 
   group('matchTranslations', () {
-    LyricLine line(int ms, String text) =>
-        LyricLine(start: Duration(milliseconds: ms), text: text);
+    LyricLine line(int ms, String text) => LyricLine(
+      start: Duration(milliseconds: ms),
+      text: text,
+    );
 
     test('pairs lines within 500ms and skips blanks or far ones', () {
       final result = matchTranslations(

@@ -167,23 +167,27 @@ class ExtendedThemeLoader {
 
     debugPrint('Final backgroundImage to be used: $backgroundImage');
 
-    // 播放页 image 背景:player.background.backgroundImage 同样解析为绝对路径。
+    // 播放页/歌词页 image 背景:player.background / player.lyricsBackground 下的
+    // backgroundImage 同样解析为绝对路径。
     final player = config['player'];
-    final playerBackground = player is Map ? player['background'] : null;
-    final playerImage = playerBackground is Map
-        ? playerBackground['backgroundImage']
-        : null;
-    if (playerImage is String &&
-        !playerImage.contains('://') &&
-        await ThemePackageLoader.assetExists(themeDir, playerImage)) {
-      modifiedConfig['player'] = {
-        ...Map<String, dynamic>.from(player as Map),
-        'background': {
-          ...Map<String, dynamic>.from(playerBackground as Map),
-          'backgroundImage':
-              'file://${ThemePackageLoader.resolveAssetPath(themeDir, playerImage)}',
-        },
-      };
+    if (player is Map) {
+      final resolvedPlayer = Map<String, dynamic>.from(player);
+      var changed = false;
+      for (final key in const ['background', 'lyricsBackground']) {
+        final section = player[key];
+        final image = section is Map ? section['backgroundImage'] : null;
+        if (image is String &&
+            !image.contains('://') &&
+            await ThemePackageLoader.assetExists(themeDir, image)) {
+          resolvedPlayer[key] = {
+            ...Map<String, dynamic>.from(section),
+            'backgroundImage':
+                'file://${ThemePackageLoader.resolveAssetPath(themeDir, image)}',
+          };
+          changed = true;
+        }
+      }
+      if (changed) modifiedConfig['player'] = resolvedPlayer;
     }
 
     // 使用现有的 fromJson 方法

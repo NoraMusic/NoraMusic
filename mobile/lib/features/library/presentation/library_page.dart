@@ -25,7 +25,6 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/features/library/application/collect_playlist.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
@@ -678,6 +677,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       // page scanned during that window, its tag/artwork provider may still
       // hold the pre-tag file. Refresh an already-loaded inventory so local
       // playback picks up the embedded high-resolution artwork immediately.
+      ref.invalidate(localEmbeddedTagsProvider);
       final localState = ref.read(localMusicProvider);
       if (localState.scanned) {
         unawaited(ref.read(localMusicProvider.notifier).refresh());
@@ -933,7 +933,10 @@ class LibraryPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ListTile(
-            leading: Icon(Icons.playlist_play, color: tokens.colors.textPrimary),
+            leading: Icon(
+              Icons.playlist_play,
+              color: tokens.colors.textPrimary,
+            ),
             title: Text(
               playlist.title,
               maxLines: 1,
@@ -998,9 +1001,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   bool _selectMode = false;
   final Set<String> _selected = {};
 
-  String _keyOf(Object track) =>
-      track is Track ? track.key.toString() : (track as MockTrack).id;
-
   void _enterSelect(String key) => setState(() {
     _selectMode = true;
     _selected.add(key);
@@ -1015,8 +1015,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     _selected.clear();
   });
 
-  void _toggleAll(List<Object> tracks) => setState(() {
-    final keys = tracks.map(_keyOf).toSet();
+  void _toggleAll(List<Track> tracks) => setState(() {
+    final keys = tracks.map((track) => track.key.toString()).toSet();
     if (_selected.length == keys.length) {
       _selected.clear();
     } else {
@@ -1026,24 +1026,21 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     }
   });
 
-  void _downloadSelected(List<Object> tracks) {
+  void _downloadSelected(List<Track> tracks) {
     final chosen = tracks
-        .whereType<Track>()
         .where((track) => _selected.contains(track.key.toString()))
         .toList();
-    final mockSkipped = tracks
-        .whereType<MockTrack>()
-        .where((track) => _selected.contains(track.id))
-        .length;
     final result = ref
         .read(libraryProvider.notifier)
         .createDownloadTasks(chosen);
     _cancelSelect();
-    final parts = <String>['已加入 ${result.created} 首下载任务'];
-    if (result.skipped > 0) parts.add('${result.skipped} 首已在下载或已完成');
-    if (mockSkipped > 0) parts.add('$mockSkipped 首演示曲目不支持下载');
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(parts.join('，'))));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.created == 0 ? '所选歌曲已在下载任务中' : '已加入 ${result.created} 首下载任务',
+        ),
+      ),
+    );
   }
 
   @override
@@ -1051,14 +1048,10 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     final player = ref.watch(playerProvider);
     ref.watch(libraryProvider);
     final library = ref.read(libraryProvider.notifier);
-    final tracks = player.favorites
-        .map(
-          (id) =>
-              MockDiscoverData.trackById(id) ??
-              player.favoriteCatalogTracks[id],
-        )
-        .whereType<Object>()
-        .toList();
+    final tracks = [
+      for (final id in player.favorites)
+        if (player.favoriteCatalogTracks[id] case final track?) track,
+    ];
     return LibraryScaffold(
       title: '我的收藏',
       child: ListView(
@@ -1077,7 +1070,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 ? null
                 : () => ref
                       .read(playerProvider.notifier)
-                      .playLibraryQueue(tracks),
+                      .playCatalogQueue(tracks),
           ),
           const SizedBox(height: 14),
           if (_selectMode && tracks.isNotEmpty)
@@ -1096,193 +1089,23 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             )
           else
             for (final track in tracks)
-              if (track is MockTrack)
-                TrackRow(
-                  key: ValueKey('favorite-${track.id}'),
-                  title: track.title,
-                  artist: track.artist,
-                  album: track.album,
-                  source: track.source,
-                  gradientColors: track.coverGradient,
-                  duration: track.durationText,
-                  selectMode: _selectMode,
-                  selected: _selected.contains(track.id),
-                  onLongPress: () => _enterSelect(track.id),
-                  onSelectToggle: () => _toggleSelect(track.id),
-                  onTap: () => ref
-                      .read(playerProvider.notifier)
-                      .playQueue(
-                        tracks.whereType<MockTrack>().toList(),
-                        startTrack: track,
-                      ),
-                  onMore: () => _showMockFavoriteActions(context, ref, track),
-                )
-              else if (track is Track)
-                TrackRow(
-                  key: ValueKey('favorite-${track.key}'),
-                  title: track.title,
-                  artist: track.artists
-                      .map((artist) => artist.name)
-                      .join(' / '),
-                  album: track.album?.title,
-                  source: track.key.sourceCode.value,
-                  cover: catalogTrackCover(ref, track),
-                  isDownloaded: library.isDownloaded(track),
-                  selectMode: _selectMode,
-                  selected: _selected.contains(track.key.toString()),
-                  onLongPress: () => _enterSelect(track.key.toString()),
-                  onSelectToggle: () => _toggleSelect(track.key.toString()),
-                  onTap: () =>
-                      ref.read(playerProvider.notifier).playCatalogTrack(track),
-                  onMore: () => showCatalogTrackActions(context, track),
-                ),
+              TrackRow(
+                key: ValueKey('favorite-${track.key}'),
+                title: track.title,
+                artist: track.artists.map((artist) => artist.name).join(' / '),
+                album: track.album?.title,
+                source: track.sourceLabel,
+                cover: catalogTrackCover(ref, track),
+                isDownloaded: library.isDownloaded(track),
+                selectMode: _selectMode,
+                selected: _selected.contains(track.key.toString()),
+                onLongPress: () => _enterSelect(track.key.toString()),
+                onSelectToggle: () => _toggleSelect(track.key.toString()),
+                onTap: () =>
+                    ref.read(playerProvider.notifier).playCatalogTrack(track),
+                onMore: () => showCatalogTrackActions(context, track),
+              ),
         ],
-      ),
-    );
-  }
-}
-
-/// 收藏页演示曲目(MockTrack)的三个点菜单。MockTrack 没有 catalog TrackKey,
-/// 无法加入歌单/下载,故只提供与发现弹窗样式一致的播放类操作。
-void _showMockFavoriteActions(
-  BuildContext context,
-  WidgetRef ref,
-  MockTrack track,
-) {
-  showNoraSheet(context, child: _MockFavoriteActions(track: track));
-}
-
-class _MockFavoriteActions extends ConsumerWidget {
-  const _MockFavoriteActions({required this.track});
-
-  final MockTrack track;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: tokens.colors.surfaceVariant,
-            borderRadius: tokens.shape.rMd,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: track.coverGradient),
-                  borderRadius: tokens.shape.rSm,
-                ),
-                child: const Icon(
-                  Icons.music_note,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tokens.colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      track.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _MockFavoriteAction(
-          icon: Icons.play_arrow_outlined,
-          title: '下一首播放',
-          reason: '插入当前播放歌曲之后',
-          onTap: () {
-            ref.read(playerProvider.notifier).playNext(track);
-            Navigator.of(context).pop();
-          },
-        ),
-        _MockFavoriteAction(
-          icon: Icons.queue_music,
-          title: '加入队列',
-          reason: '追加到播放队列末尾',
-          onTap: () {
-            ref.read(playerProvider.notifier).addToQueue(track);
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _MockFavoriteAction extends StatelessWidget {
-  const _MockFavoriteAction({
-    required this.icon,
-    required this.title,
-    required this.reason,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String reason;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Semantics(
-      button: true,
-      label: '$title，$reason',
-      child: Tooltip(
-        message: reason,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox(
-            height: 52,
-            child: Row(
-              children: [
-                Icon(icon, size: 22, color: tokens.colors.textSecondary),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1500,7 +1323,9 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             decoration: BoxDecoration(
               color: tokens.colors.accent.withValues(alpha: 0.08),
               borderRadius: tokens.shape.rMd,
-              border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.2)),
+              border: Border.all(
+                color: tokens.colors.accent.withValues(alpha: 0.2),
+              ),
             ),
             child: Row(
               children: [
@@ -1589,7 +1414,11 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 prefixIcon: Padding(
                   padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: Icon(Icons.link, color: tokens.colors.textSecondary, size: 20),
+                  child: Icon(
+                    Icons.link,
+                    color: tokens.colors.textSecondary,
+                    size: 20,
+                  ),
                 ),
                 prefixIconConstraints: const BoxConstraints(
                   minWidth: 0,
@@ -1655,7 +1484,11 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                   ],
                 ),
               ),
-              icon: Icon(Icons.help_outline, size: 18, color: tokens.colors.accent),
+              icon: Icon(
+                Icons.help_outline,
+                size: 18,
+                color: tokens.colors.accent,
+              ),
               label: Text(
                 '如何获取歌单链接？',
                 style: TextStyle(fontSize: 13, color: tokens.colors.accent),
@@ -1706,7 +1539,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [tokens.colors.accent, tokens.colors.accentSubtle],
+                            colors: [
+                              tokens.colors.accent,
+                              tokens.colors.accentSubtle,
+                            ],
                           ),
                           borderRadius: tokens.shape.rSm,
                         ),
@@ -1811,12 +1647,18 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               decoration: BoxDecoration(
                 color: tokens.colors.danger.withValues(alpha: 0.08),
                 borderRadius: tokens.shape.rMd,
-                border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.2)),
+                border: Border.all(
+                  color: tokens.colors.danger.withValues(alpha: 0.2),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.error_outline, size: 20, color: tokens.colors.danger),
+                  Icon(
+                    Icons.error_outline,
+                    size: 20,
+                    color: tokens.colors.danger,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1833,7 +1675,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                         const SizedBox(height: 4),
                         Text(
                           _message!,
-                          style: TextStyle(fontSize: 13, color: tokens.colors.danger),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: tokens.colors.danger,
+                          ),
                         ),
                       ],
                     ),
@@ -1854,12 +1699,19 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             ),
             child: Row(
               children: [
-                Icon(Icons.lock_outline, size: 16, color: tokens.colors.textSecondary),
+                Icon(
+                  Icons.lock_outline,
+                  size: 16,
+                  color: tokens.colors.textSecondary,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '仅用于读取公开歌单信息，不保存你的账号密码',
-                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -2166,7 +2018,11 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                 tokens.colors.textPrimary,
               ),
               const SizedBox(width: 10),
-              _Metric(summary.topArtist ?? '暂无', '最常听歌手', tokens.colors.textPrimary),
+              _Metric(
+                summary.topArtist ?? '暂无',
+                '最常听歌手',
+                tokens.colors.textPrimary,
+              ),
             ],
           ),
           const SizedBox(height: 24),
@@ -2500,9 +2356,16 @@ class DownloadsPage extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
         children: [
-          Icon(icon, size: 40, color: tokens.colors.textSecondary.withValues(alpha: 0.3)),
+          Icon(
+            icon,
+            size: 40,
+            color: tokens.colors.textSecondary.withValues(alpha: 0.3),
+          ),
           const SizedBox(height: 12),
-          Text(text, style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary)),
+          Text(
+            text,
+            style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
+          ),
         ],
       ),
     );
@@ -2767,8 +2630,14 @@ class _LibraryPlaylistDetailPageState
           children: [
             if (playlist.tracks.isNotEmpty)
               ListTile(
-                leading: Icon(Icons.checklist, color: tokens.colors.textPrimary),
-                title: Text('批量选择', style: TextStyle(color: tokens.colors.textPrimary)),
+                leading: Icon(
+                  Icons.checklist,
+                  color: tokens.colors.textPrimary,
+                ),
+                title: Text(
+                  '批量选择',
+                  style: TextStyle(color: tokens.colors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _enterSelect(playlist.tracks.first.key.toString());
@@ -2776,7 +2645,10 @@ class _LibraryPlaylistDetailPageState
               ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: tokens.colors.danger),
-              title: Text('删除歌单', style: TextStyle(color: tokens.colors.danger)),
+              title: Text(
+                '删除歌单',
+                style: TextStyle(color: tokens.colors.danger),
+              ),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _confirmDelete(playlist);
@@ -3268,6 +3140,8 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
     final playlist = widget.playlist;
     final row = GestureDetector(
       key: ValueKey('playlist-${playlist.id}'),
+      // 命中整行（包括封面、文字之间的留白），避免点击留白时首击无响应。
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
@@ -3367,7 +3241,9 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
       ),
     );
 
-    if (widget.grouped) return row;
+    if (widget.grouped) {
+      return SizedBox(width: double.infinity, child: row);
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -3427,9 +3303,9 @@ class _SummaryCard extends StatelessWidget {
       child: Row(
         children: [
           ShaderMask(
-            shaderCallback: (rect) =>
-                LinearGradient(colors: [tokens.colors.accent, tokens.colors.accentSubtle])
-                    .createShader(rect),
+            shaderCallback: (rect) => LinearGradient(
+              colors: [tokens.colors.accent, tokens.colors.accentSubtle],
+            ).createShader(rect),
             child: Text(
               value,
               style: const TextStyle(
@@ -3440,7 +3316,10 @@ class _SummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Text(label, style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+          ),
         ],
       ),
     );
@@ -3474,7 +3353,10 @@ class _ScanPanel extends StatelessWidget {
           '自动读取应用下载目录，不需要选择目录。播放缓存不会出现在本地音乐中。',
           style: TextStyle(
             fontSize: 12,
-            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+            color: Theme.of(context)
+                .extension<NoraThemeTokens>()!
+                .colors
+                .textSecondary,
           ),
         ),
         const SizedBox(height: 12),
@@ -3568,7 +3450,11 @@ class _DownloadToolbar extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.high_quality, size: 16, color: tokens.colors.success),
+                      Icon(
+                        Icons.high_quality,
+                        size: 16,
+                        color: tokens.colors.success,
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         '音质：自动',
@@ -3645,9 +3531,15 @@ class _StepperButton extends StatelessWidget {
         icon,
         size: 16,
         color: onTap == null
-            ? Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary
+            ? Theme.of(context)
+                  .extension<NoraThemeTokens>()!
+                  .colors
+                  .textSecondary
                   .withValues(alpha: 0.4)
-            : Theme.of(context).extension<NoraThemeTokens>()!.colors.textPrimary,
+            : Theme.of(context)
+                  .extension<NoraThemeTokens>()!
+                  .colors
+                  .textPrimary,
       ),
     ),
   );
@@ -3722,7 +3614,9 @@ class _SourceChip extends StatelessWidget {
     return Stack(
       children: [
         Material(
-          color: selected ? tokens.colors.surfaceVariant : tokens.colors.surface,
+          color: selected
+              ? tokens.colors.surfaceVariant
+              : tokens.colors.surface,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             onTap: onTap,
@@ -3732,7 +3626,9 @@ class _SourceChip extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: selected ? tokens.colors.accent : tokens.colors.hairline,
+                  color: selected
+                      ? tokens.colors.accent
+                      : tokens.colors.hairline,
                   width: selected ? 1.5 : 1,
                 ),
               ),
@@ -3813,7 +3709,10 @@ class _FormatPanel extends StatelessWidget {
       _ => const ['歌单 ID：123456789', '分享链接：对应平台的公开歌单分享链接'],
     };
     return _Surface(
-      color: Theme.of(context).extension<NoraThemeTokens>()!.colors.surfaceVariant,
+      color: Theme.of(context)
+          .extension<NoraThemeTokens>()!
+          .colors
+          .surfaceVariant,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3841,20 +3740,30 @@ class _Metric extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
       child: Column(
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: color,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
           ),
           const SizedBox(height: 4),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 10.5,
-              color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+              color: Theme.of(context)
+                  .extension<NoraThemeTokens>()!
+                  .colors
+                  .textSecondary,
             ),
           ),
         ],
@@ -3881,7 +3790,10 @@ class _InlineEmpty extends StatelessWidget {
         Icon(
           icon,
           size: 42,
-          color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary
+          color: Theme.of(context)
+              .extension<NoraThemeTokens>()!
+              .colors
+              .textSecondary
               .withValues(alpha: 0.45),
         ),
         const SizedBox(height: 12),
@@ -3895,7 +3807,10 @@ class _InlineEmpty extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
-            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+            color: Theme.of(context)
+                .extension<NoraThemeTokens>()!
+                .colors
+                .textSecondary,
           ),
         ),
       ],
@@ -3914,7 +3829,10 @@ class _Unavailable extends StatelessWidget {
         Icon(
           Icons.info_outline,
           size: 30,
-          color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+          color: Theme.of(context)
+              .extension<NoraThemeTokens>()!
+              .colors
+              .textSecondary,
         ),
         const SizedBox(height: 8),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -3924,7 +3842,10 @@ class _Unavailable extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
-            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+            color: Theme.of(context)
+                .extension<NoraThemeTokens>()!
+                .colors
+                .textSecondary,
           ),
         ),
       ],
@@ -3940,10 +3861,18 @@ class _Notice extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 14),
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
-      color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning.withValues(alpha: 0.08),
+      color: Theme.of(context)
+          .extension<NoraThemeTokens>()!
+          .colors
+          .warning
+          .withValues(alpha: 0.08),
       borderRadius: NoraThemeTokens.of(context).shape.rSm,
       border: Border.all(
-        color: Theme.of(context).extension<NoraThemeTokens>()!.colors.warning.withValues(alpha: 0.25),
+        color: Theme.of(context)
+            .extension<NoraThemeTokens>()!
+            .colors
+            .warning
+            .withValues(alpha: 0.25),
       ),
     ),
     child: Row(
@@ -3959,7 +3888,10 @@ class _Notice extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: 12,
-              color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+              color: Theme.of(context)
+                  .extension<NoraThemeTokens>()!
+                  .colors
+                  .textSecondary,
             ),
           ),
         ),
@@ -4200,7 +4132,11 @@ class _DownloadTaskCard extends StatelessWidget {
                       color: tokens.colors.surfaceVariant,
                       borderRadius: tokens.shape.rSm,
                     ),
-                    child: Icon(actionIcon, size: 18, color: tokens.colors.textPrimary),
+                    child: Icon(
+                      actionIcon,
+                      size: 18,
+                      color: tokens.colors.textPrimary,
+                    ),
                   ),
                 ],
               ],

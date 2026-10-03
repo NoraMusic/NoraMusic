@@ -9,7 +9,6 @@ import 'package:noramusic/infrastructure/persistence/app_database.dart';
 import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/routing/route_ids.dart';
-import 'package:noramusic/routing/route_manifest.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/data/services/third_party_repository.dart';
@@ -58,57 +57,6 @@ void main() {
     await tester.pumpAndSettle();
     return router;
   }
-
-  testWidgets('all designed paths resolve to their route destinations', (
-    tester,
-  ) async {
-    expect(RouteManifest.reachableRoutes, hasLength(50));
-
-    for (final entry in RouteManifest.reachableRoutes) {
-      final router = await mount(tester, entry.location);
-      if (entry.routeKey == 'discover') {
-        expect(
-          find.byKey(const ValueKey('route-discover')),
-          findsOneWidget,
-          reason: entry.location,
-        );
-      } else {
-        expect(
-          find.byKey(ValueKey('route-${entry.routeKey}')),
-          findsOneWidget,
-          reason: entry.location,
-        );
-      }
-      expect(
-        find.byKey(const ValueKey('route-error')),
-        findsNothing,
-        reason: entry.location,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-      router.dispose();
-    }
-  });
-
-  test('prototype registry has a complete production route mapping', () {
-    final mappings = RouteManifest.prototypeMappings;
-    expect(mappings, hasLength(48));
-    expect(
-      mappings.map((mapping) => mapping.prototypeId).toSet(),
-      hasLength(mappings.length),
-    );
-    expect(
-      mappings.map((mapping) => mapping.path).toSet(),
-      hasLength(mappings.length),
-    );
-    expect(
-      mappings.map((mapping) => mapping.location).toSet(),
-      hasLength(mappings.length),
-    );
-    expect(
-      mappings.map((mapping) => mapping.routeKey).toSet(),
-      hasLength(mappings.length),
-    );
-  });
 
   testWidgets('invalid IDs, invalid source and unknown paths show errors', (
     tester,

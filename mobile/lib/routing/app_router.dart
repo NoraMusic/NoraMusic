@@ -169,6 +169,10 @@ class AppRouter {
                           'libraryPlaylist',
                           '歌单',
                           '/library/playlists',
+                          transitionDuration: const Duration(milliseconds: 120),
+                          reverseTransitionDuration: const Duration(
+                            milliseconds: 100,
+                          ),
                           builder: (_, state) => LibraryPlaylistDetailPage(
                             playlistId: state.pathParameters['playlistId']!,
                           ),
@@ -390,7 +394,12 @@ class AppRouter {
                       'output',
                       '音频输出设备',
                       '/settings',
-                      builder: (_, _) => const OutputDevicesPage(),
+                      builder: (_, _) => const CapabilityStatusPage(
+                        title: '音频输出设备',
+                        capability: '系统音频路由',
+                        description: '当前播放使用系统默认音频输出。',
+                        details: '外接设备枚举、切换和试听尚未接入，页面不会伪造设备或播放结果。',
+                      ),
                     ),
                     _page(
                       'floating-lyrics',
@@ -404,7 +413,12 @@ class AppRouter {
                       'bluetoothLyrics',
                       '蓝牙歌词',
                       '/settings',
-                      builder: (_, _) => const BluetoothLyricsPage(),
+                      builder: (_, _) => const CapabilityStatusPage(
+                        title: '蓝牙歌词',
+                        capability: '蓝牙歌词发送',
+                        description: '蓝牙歌词发送服务尚未接入。',
+                        details: '不会扫描、连接或发送测试歌词。',
+                      ),
                     ),
                   ],
                 ),
@@ -478,8 +492,13 @@ class AppRouter {
               'playerOutput',
               '音频输出设备',
               '/player',
-              builder: (_, _) =>
-                  const OutputDevicesPage(backFallback: '/player'),
+              builder: (_, _) => const CapabilityStatusPage(
+                title: '音频输出设备',
+                capability: '系统音频路由',
+                backFallback: '/player',
+                description: '当前播放使用系统默认音频输出。',
+                details: '外接设备枚举、切换和试听尚未接入，页面不会伪造设备或播放结果。',
+              ),
             ),
           ],
         ),
@@ -545,8 +564,10 @@ class AppRouter {
     String? idParameter,
     _IdKind? idKind,
     bool validateSource = false,
-    Widget Function(BuildContext, GoRouterState)? builder,
+    required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
+    Duration transitionDuration = const Duration(milliseconds: 300),
+    Duration reverseTransitionDuration = const Duration(milliseconds: 250),
   }) => GoRoute(
     path: path,
     name: name,
@@ -571,29 +592,21 @@ class AppRouter {
           transitionsBuilder: _slideTransition,
         );
       }
-      Widget page;
-      if (builder != null) {
-        page = builder(context, state);
-        page = KeyedSubtree(
-          key: ValueKey('route-$name'),
-          child: fallback == null
-              ? page
-              : RouteFallbackScope(fallback: fallback, child: page),
-        );
-      } else {
-        page = RoutePlaceholderPage(
-          name: name,
-          title: title,
-          stableId: id,
-          fallback: fallback,
-        );
-      }
+      final page = KeyedSubtree(
+        key: ValueKey('route-$name'),
+        child: fallback == null
+            ? builder(context, state)
+            : RouteFallbackScope(
+                fallback: fallback,
+                child: builder(context, state),
+              ),
+      );
       return CustomTransitionPage(
         key: state.pageKey,
         child: page,
         transitionsBuilder: _slideTransition,
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 250),
+        transitionDuration: transitionDuration,
+        reverseTransitionDuration: reverseTransitionDuration,
       );
     },
   );

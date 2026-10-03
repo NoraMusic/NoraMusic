@@ -18,7 +18,7 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
-import 'package:noramusic/features/discover/presentation/mock_discover_data.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/application/playback_prefetch_coordinator.dart';
 import 'package:just_audio/just_audio.dart';
@@ -54,7 +54,7 @@ final class PlayerState {
     this.recentTracks = const [],
   });
 
-  final MockTrack? currentTrack;
+  final PlaybackQueueItem? currentTrack;
   final Track? catalogTrack;
   final Track? resourceTrack;
 
@@ -64,7 +64,7 @@ final class PlayerState {
       if (item.id != currentTrack?.id && catalogTracks[item.id] != null)
         catalogTracks[item.id]!,
   ];
-  final List<MockTrack> queue;
+  final List<PlaybackQueueItem> queue;
   final bool isPlaying;
   final bool isLoading;
   final String? playbackError;
@@ -98,14 +98,14 @@ final class PlayerState {
   final List<Track> recentTracks;
 
   PlayerState copyWith({
-    MockTrack? currentTrack,
+    PlaybackQueueItem? currentTrack,
     bool clearCurrentTrack = false,
     Track? catalogTrack,
     Track? resourceTrack,
     bool clearResourceTrack = false,
     bool clearCatalogTrack = false,
     Map<String, Track>? catalogTracks,
-    List<MockTrack>? queue,
+    List<PlaybackQueueItem>? queue,
     bool? isPlaying,
     bool? isLoading,
     String? playbackError,
@@ -459,7 +459,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     playQueuedTrack(state.queue[nextIndex].id);
   }
 
-  void playTrack(MockTrack track, {List<MockTrack>? queue}) {
+  void playTrack(PlaybackQueueItem track, {List<PlaybackQueueItem>? queue}) {
     if (_roomId != null) return;
     _leaveCatalogPlayback();
     _queueChanged();
@@ -883,14 +883,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
       forceRefresh: forceRefresh,
     );
     try {
-      final lyrics =
-          await (track.key.sourceCode == SourceCode.local
-                  ? _loadLocalLyrics(track, cancellation)
-                  : ref.read(playerLyricsLoaderProvider)(
-                      state.resourceTrack ?? track,
-                      scope,
-                    ))
-              .timeout(const Duration(seconds: 12));
+      final lyrics = await (() async {
+        final local = await _loadLocalLyrics(track, cancellation);
+        if (local != null || track.key.sourceCode == SourceCode.local) {
+          return local;
+        }
+        if (cancellation.isCancelled) return null;
+        return ref.read(playerLyricsLoaderProvider)(
+          state.resourceTrack ?? track,
+          scope,
+        );
+      })().timeout(const Duration(seconds: 12));
       if (!ref.mounted ||
           generation != _playGeneration ||
           state.catalogTrack?.key != track.key ||
@@ -929,18 +932,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Track track,
     CancellationSignal cancellation,
   ) async {
-    // Playback reads the embedded tag from the audio file directly. The
-    // library inventory intentionally stores only lightweight summaries and
-    // must not be the source of truth for local lyrics.
-    final embedded = await ref
-        .read(localMusicRepositoryProvider)
-        .readEmbeddedTags(track.key);
-    if (cancellation.isCancelled) return null;
-    final text = embedded?.lyrics;
-    if (text != null && text.trim().isNotEmpty) {
-      return parseLocalLyrics(track.key, text);
+    try {
+      return await ref
+          .read(localMusicRepositoryProvider)
+          .lyrics(track.key, const [], cancellation);
+    } on FileSystemException {
+      // Catalog songs without a completed download use the catalog loader.
+      if (track.key.sourceCode == SourceCode.local) rethrow;
+      return null;
     }
-    return null;
   }
 
   void _setLyricsError(
@@ -1034,7 +1034,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(commentsLoading: false, commentsError: message);
   }
 
-  void playQueue(List<MockTrack> queue, {MockTrack? startTrack}) {
+  void playQueue(
+    List<PlaybackQueueItem> queue, {
+    PlaybackQueueItem? startTrack,
+  }) {
     if (_roomId != null) return;
     if (queue.isEmpty) return;
     _leaveCatalogPlayback();
@@ -1049,40 +1052,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
-  /// Replace the queue with the mixed demo/catalog tracks shown by the library.
-  void playLibraryQueue(List<Object> tracks) {
+  /// Replace the library queue with canonical tracks and resolve the first one.
+  void playLibraryQueue(List<Track> tracks) {
     if (_roomId != null || tracks.isEmpty) return;
     _queueChanged();
-    final queue = <MockTrack>[];
-    final catalogTracks = <String, Track>{};
-    for (final track in tracks) {
-      if (track is MockTrack) {
-        queue.add(track);
-      } else if (track is Track) {
-        final item = _catalogQueueItem(track);
-        queue.add(item);
-        catalogTracks[item.id] = track;
-      } else {
-        throw ArgumentError.value(track, 'tracks', 'Unsupported library track');
-      }
-    }
-    final first = tracks.first;
-    if (first is MockTrack) {
-      _leaveCatalogPlayback();
-      state = state.copyWith(
-        currentTrack: first,
-        queue: queue,
-        catalogTracks: catalogTracks,
-        isPlaying: true,
-        progress: 0,
-        clearPlaybackDuration: true,
-        clearLyrics: true,
-        clearComments: true,
-      );
-    } else if (first is Track) {
-      state = state.copyWith(queue: queue, catalogTracks: catalogTracks);
-      unawaited(playCatalogTrack(first));
-    }
+    final items = [for (final track in tracks) _catalogQueueItem(track)];
+    state = state.copyWith(
+      queue: items,
+      catalogTracks: {
+        for (var index = 0; index < items.length; index++)
+          items[index].id: tracks[index],
+      },
+    );
+    unawaited(playCatalogTrack(tracks.first));
   }
 
   void togglePlay() {
@@ -1417,7 +1399,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _saveLibrary();
   }
 
-  void addToQueue(MockTrack track) {
+  void addToQueue(PlaybackQueueItem track) {
     if (state.queue.any((t) => t.id == track.id)) return;
     _queueChanged();
     state = state.copyWith(queue: [...state.queue, track]);
@@ -1501,10 +1483,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
     await playCatalogTrack(start);
   }
 
-  void playNext(MockTrack track) {
+  void playNext(PlaybackQueueItem track) {
     final current = state.currentTrack;
     if (current != null && current.id == track.id) return;
-    final queue = List<MockTrack>.of(state.queue);
+    final queue = List<PlaybackQueueItem>.of(state.queue);
     queue.removeWhere((t) => t.id == track.id);
     final currentIndex = queue.indexWhere((t) => t.id == current?.id);
     final insertIndex = currentIndex < 0 ? 0 : currentIndex + 1;
@@ -1541,15 +1523,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _maybePrefetch();
   }
 
-  MockTrack _catalogQueueItem(Track track) => MockTrack(
-    id: track.key.toString(),
-    title: track.title,
-    artist: track.artists.map((artist) => artist.name).join(' / '),
-    album: track.album?.title,
-    source: track.key.sourceCode.value,
-    duration: track.duration ?? Duration.zero,
-    coverGradient: const [Color(0xFF475569), Color(0xFF0EA5E9)],
-  );
+  PlaybackQueueItem _catalogQueueItem(Track track) =>
+      PlaybackQueueItem(track: track, catalogTrack: track);
 }
 
 final class PlaybackEngineFailure implements Exception {

@@ -196,29 +196,6 @@ class FileTrackDownloadService implements TrackDownloadService {
     final matched = coordinator?.matches.get(track);
     for (final candidate in [track, ?matched]) {
       call.check();
-      var namedTrack = candidate;
-      if (rules.namePattern.contains('%a') && candidate.album == null) {
-        final cancellation = CancellationSignal();
-        unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
-        try {
-          final scope = RequestScope(
-            requestId: 'download-cache-details-${candidate.key}',
-            generation: 0,
-            deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
-            cancellation: cancellation,
-          );
-          final details = await call.wait(
-            loadTrack(candidate, scope).timeout(const Duration(seconds: 12)),
-          );
-          if (details.key == candidate.key) namedTrack = details;
-        } on ServiceFailure {
-          rethrow;
-        } catch (_) {
-          // Missing album details must not discard valid cached audio.
-        } finally {
-          cancellation.cancel();
-        }
-      }
       final transferred = await cache.transferToDownload(
         candidate,
         ceiling,
@@ -227,6 +204,29 @@ class FileTrackDownloadService implements TrackDownloadService {
       );
       if (transferred == null) continue;
       try {
+        var namedTrack = transferred.resourceTrack;
+        if (rules.namePattern.contains('%a') && namedTrack.album == null) {
+          final cancellation = CancellationSignal();
+          unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
+          try {
+            final scope = RequestScope(
+              requestId: 'download-cache-details-${namedTrack.key}',
+              generation: 0,
+              deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+              cancellation: cancellation,
+            );
+            final details = await call.wait(
+              loadTrack(namedTrack, scope).timeout(const Duration(seconds: 12)),
+            );
+            if (details.key == namedTrack.key) namedTrack = details;
+          } on ServiceFailure {
+            rethrow;
+          } catch (_) {
+            // Missing album details must not discard valid cached audio.
+          } finally {
+            cancellation.cancel();
+          }
+        }
         call.check();
         final result = await _publish(
           transferred.file,

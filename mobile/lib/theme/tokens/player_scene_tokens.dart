@@ -1,12 +1,25 @@
 import 'package:flutter/foundation.dart';
 
-/// 播放页「场景」配置:背景模式、封面形态、歌词样式。
+/// 播放页「场景」配置:背景模式、封面形态、歌词样式、页面布局与前景明暗。
 ///
 /// 写在主题 JSON 的 `player.preset / player.background / player.cover /
-/// player.lyrics` 下,全部可选。解析顺序是 预设 → 显式字段,显式字段优先。
-/// 旧主题包没有这些键时,结果与改造前的播放页一致(即 [standard])。
+/// player.lyrics / player.lyricsBackground / player.layout /
+/// player.foreground` 下,全部可选。解析顺序是 预设 → 显式字段,显式字段优先。
+/// `lyricsBackground` 是歌词页独立背景,以主背景为底做增量覆盖;缺省时
+/// 歌词页沿用主背景。旧主题包没有这些键时,结果与改造前的播放页一致
+/// (即 [standard])。
 
-enum PlayerBackgroundMode { coverBlur, coverGradient, themeGradient, image, solid }
+enum PlayerBackgroundMode {
+  coverBlur,
+  coverGradient,
+  themeGradient,
+  image,
+  solid,
+
+  /// 封面中心清晰、向边缘渐隐模糊(类似 Apple Music 全屏播放页):
+  /// 底层是放大的模糊封面,上层用径向渐隐遮罩叠一张清晰封面。
+  coverFocus,
+}
 
 enum PlayerCoverShape { rounded, square, circle, vinyl }
 
@@ -17,6 +30,14 @@ enum PlayerLyricsAlign { center, left }
 enum PlayerLyricsHighlight { gradient, solid, glow }
 
 enum PlayerPreset { standard, immersive, vinyl, aurora, minimal }
+
+/// 播放页布局:`standard` 为封面大部件布局,`immersive` 为封面铺满背景、
+/// 无封面部件、当前歌词浮动的沉浸布局。
+enum PlayerPageLayout { standard, immersive }
+
+/// 播放页前景(文字/图标)明暗:`auto` 跟随主题亮度,`light` 强制浅色前景
+/// (用于深色遮罩上的白字),`dark` 强制深色前景。
+enum PlayerForeground { auto, light, dark }
 
 T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
   if (raw is! String) return null;
@@ -168,6 +189,7 @@ class PlayerCoverSpec {
   @override
   int get hashCode => Object.hash(shape, halo, spin, spinDuration);
 }
+
 @immutable
 class PlayerLyricsSpec {
   const PlayerLyricsSpec({
@@ -211,12 +233,16 @@ class PlayerLyricsSpec {
   PlayerLyricsSpec merge(Map<String, dynamic> json) {
     final rawOpacity = json['inactiveOpacity'];
     final opacity = rawOpacity is List
-        ? rawOpacity.whereType<num>().map((v) => v.toDouble().clamp(0.0, 1.0)).toList()
+        ? rawOpacity
+              .whereType<num>()
+              .map((v) => v.toDouble().clamp(0.0, 1.0))
+              .toList()
         : null;
     return PlayerLyricsSpec(
       align: _enumByName(PlayerLyricsAlign.values, json['align']) ?? align,
       highlight:
-          _enumByName(PlayerLyricsHighlight.values, json['highlight']) ?? highlight,
+          _enumByName(PlayerLyricsHighlight.values, json['highlight']) ??
+          highlight,
       activeScale: _clamp(json['activeScale'], activeScale, 0, 16),
       inactiveOpacity: opacity == null || opacity.isEmpty
           ? inactiveOpacity
@@ -227,7 +253,12 @@ class PlayerLyricsSpec {
       showTranslation: json['showTranslation'] is bool
           ? json['showTranslation'] as bool
           : showTranslation,
-      translationScale: _clamp(json['translationScale'], translationScale, 0.5, 1),
+      translationScale: _clamp(
+        json['translationScale'],
+        translationScale,
+        0.5,
+        1,
+      ),
     );
   }
 
@@ -277,6 +308,9 @@ class NoraPlayerSceneTokens {
     this.background = const PlayerBackgroundSpec(),
     this.cover = const PlayerCoverSpec(),
     this.lyrics = const PlayerLyricsSpec(),
+    this.layout = PlayerPageLayout.standard,
+    this.foreground = PlayerForeground.auto,
+    this.lyricsBackground,
   });
 
   final PlayerPreset preset;
@@ -284,76 +318,101 @@ class NoraPlayerSceneTokens {
   final PlayerCoverSpec cover;
   final PlayerLyricsSpec lyrics;
 
+  /// 播放页布局,见 [PlayerPageLayout]。
+  final PlayerPageLayout layout;
+
+  /// 播放页前景明暗,见 [PlayerForeground]。
+  final PlayerForeground foreground;
+
+  /// 歌词页独立背景;为 null 时沿用 [background]。
+  final PlayerBackgroundSpec? lyricsBackground;
+
   /// 与改造前播放页一致的默认场景。
   static const standard = NoraPlayerSceneTokens();
 
   /// 预设展开后的场景。主题显式写出的字段会在 [fromPlayerJson] 里覆盖它。
-  static NoraPlayerSceneTokens forPreset(PlayerPreset preset) => switch (preset) {
-    PlayerPreset.standard => standard,
-    PlayerPreset.immersive => const NoraPlayerSceneTokens(
-      preset: PlayerPreset.immersive,
-      background: PlayerBackgroundSpec(mode: PlayerBackgroundMode.coverBlur),
-      cover: PlayerCoverSpec(halo: PlayerHaloStyle.glow),
-      lyrics: PlayerLyricsSpec(
-        highlight: PlayerLyricsHighlight.solid,
-        activeScale: 7,
-        blurInactive: 1.2,
-        inactiveOpacity: [0.55, 0.35, 0.2],
-      ),
-    ),
-    PlayerPreset.vinyl => const NoraPlayerSceneTokens(
-      preset: PlayerPreset.vinyl,
-      background: PlayerBackgroundSpec(mode: PlayerBackgroundMode.coverGradient),
-      cover: PlayerCoverSpec(
-        shape: PlayerCoverShape.vinyl,
-        halo: PlayerHaloStyle.none,
-        spin: true,
-      ),
-    ),
-    PlayerPreset.aurora => const NoraPlayerSceneTokens(
-      preset: PlayerPreset.aurora,
-      background: PlayerBackgroundSpec(
-        mode: PlayerBackgroundMode.coverGradient,
-        flow: true,
-      ),
-      cover: PlayerCoverSpec(halo: PlayerHaloStyle.glow),
-      lyrics: PlayerLyricsSpec(highlight: PlayerLyricsHighlight.glow),
-    ),
-    PlayerPreset.minimal => const NoraPlayerSceneTokens(
-      preset: PlayerPreset.minimal,
-      background: PlayerBackgroundSpec(mode: PlayerBackgroundMode.solid),
-      cover: PlayerCoverSpec(
-        shape: PlayerCoverShape.square,
-        halo: PlayerHaloStyle.none,
-      ),
-      lyrics: PlayerLyricsSpec(
-        align: PlayerLyricsAlign.left,
-        highlight: PlayerLyricsHighlight.solid,
-        activeScale: 3,
-      ),
-    ),
-  };
+  static NoraPlayerSceneTokens forPreset(PlayerPreset preset) =>
+      switch (preset) {
+        PlayerPreset.standard => standard,
+        PlayerPreset.immersive => const NoraPlayerSceneTokens(
+          preset: PlayerPreset.immersive,
+          background: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverBlur,
+          ),
+          cover: PlayerCoverSpec(halo: PlayerHaloStyle.glow),
+          lyrics: PlayerLyricsSpec(
+            highlight: PlayerLyricsHighlight.solid,
+            activeScale: 7,
+            blurInactive: 1.2,
+            inactiveOpacity: [0.55, 0.35, 0.2],
+          ),
+          layout: PlayerPageLayout.immersive,
+        ),
+        PlayerPreset.vinyl => const NoraPlayerSceneTokens(
+          preset: PlayerPreset.vinyl,
+          background: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverGradient,
+          ),
+          cover: PlayerCoverSpec(
+            shape: PlayerCoverShape.vinyl,
+            halo: PlayerHaloStyle.none,
+            spin: true,
+          ),
+        ),
+        PlayerPreset.aurora => const NoraPlayerSceneTokens(
+          preset: PlayerPreset.aurora,
+          background: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverGradient,
+            flow: true,
+          ),
+          cover: PlayerCoverSpec(halo: PlayerHaloStyle.glow),
+          lyrics: PlayerLyricsSpec(highlight: PlayerLyricsHighlight.glow),
+        ),
+        PlayerPreset.minimal => const NoraPlayerSceneTokens(
+          preset: PlayerPreset.minimal,
+          background: PlayerBackgroundSpec(mode: PlayerBackgroundMode.solid),
+          cover: PlayerCoverSpec(
+            shape: PlayerCoverShape.square,
+            halo: PlayerHaloStyle.none,
+          ),
+          lyrics: PlayerLyricsSpec(
+            align: PlayerLyricsAlign.left,
+            highlight: PlayerLyricsHighlight.solid,
+            activeScale: 3,
+          ),
+        ),
+      };
 
   /// 从 `player` 对象读取场景。`preset` 存在时以预设为底,否则以 [fallback] 为底。
   factory NoraPlayerSceneTokens.fromPlayerJson(
     Map<String, dynamic> json, {
     NoraPlayerSceneTokens fallback = standard,
   }) {
-    Map<String, dynamic>? asMap(Object? raw) => raw is Map
-        ? raw.map((k, v) => MapEntry(k.toString(), v))
-        : null;
+    Map<String, dynamic>? asMap(Object? raw) =>
+        raw is Map ? raw.map((k, v) => MapEntry(k.toString(), v)) : null;
     final preset = _enumByName(PlayerPreset.values, json['preset']);
     final base = preset == null ? fallback : forPreset(preset);
     final background = asMap(json['background']);
     final cover = asMap(json['cover']);
     final lyrics = asMap(json['lyrics']);
+    final lyricsBackground = asMap(json['lyricsBackground']);
+    final resolvedBackground = background == null
+        ? base.background
+        : base.background.merge(background);
     return NoraPlayerSceneTokens(
       preset: base.preset,
-      background: background == null
-          ? base.background
-          : base.background.merge(background),
+      background: resolvedBackground,
       cover: cover == null ? base.cover : base.cover.merge(cover),
       lyrics: lyrics == null ? base.lyrics : base.lyrics.merge(lyrics),
+      layout:
+          _enumByName(PlayerPageLayout.values, json['layout']) ?? base.layout,
+      foreground:
+          _enumByName(PlayerForeground.values, json['foreground']) ??
+          base.foreground,
+      // 歌词页背景以主背景为底做增量覆盖,主题可以只写差异字段。
+      lyricsBackground: lyricsBackground == null
+          ? base.lyricsBackground
+          : resolvedBackground.merge(lyricsBackground),
     );
   }
 
@@ -362,6 +421,10 @@ class NoraPlayerSceneTokens {
     'background': background.toJson(),
     'cover': cover.toJson(),
     'lyrics': lyrics.toJson(),
+    'layout': layout.name,
+    'foreground': foreground.name,
+    if (lyricsBackground != null)
+      'lyricsBackground': lyricsBackground!.toJson(),
   };
 
   @override
@@ -370,8 +433,19 @@ class NoraPlayerSceneTokens {
       other.preset == preset &&
       other.background == background &&
       other.cover == cover &&
-      other.lyrics == lyrics;
+      other.lyrics == lyrics &&
+      other.layout == layout &&
+      other.foreground == foreground &&
+      other.lyricsBackground == lyricsBackground;
 
   @override
-  int get hashCode => Object.hash(preset, background, cover, lyrics);
+  int get hashCode => Object.hash(
+    preset,
+    background,
+    cover,
+    lyrics,
+    layout,
+    foreground,
+    lyricsBackground,
+  );
 }

@@ -213,7 +213,8 @@ class _AnimatedGridItemState extends State<AnimatedGridItem>
       animation: _controller,
       builder: (context, child) {
         return Opacity(
-          opacity: _opacityAnimation.value,
+          // easeOutBack 会产生轻微回弹，透明度必须保持在 Flutter 的合法范围内。
+          opacity: _opacityAnimation.value.clamp(0.0, 1.0),
           child: Transform.scale(
             scale: _scaleAnimation.value,
             child: child,

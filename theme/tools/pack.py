@@ -132,7 +132,7 @@ def check_player(player: dict):
             raise PackError(f"player.{key} 必须是整数")
         if key in BOOL_KEYS and type(value) is not bool:
             raise PackError(f"player.{key} 必须是布尔值")
-    for group in ("background", "cover", "lyrics"):
+    for group in ("background", "cover", "lyrics", "lyricsBackground"):
         sub = player.get(group)
         if sub is None:
             continue

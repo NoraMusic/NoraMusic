@@ -1,5 +1,6 @@
 package top.mynora.noramusic
 
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -7,7 +8,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
-import org.jaudiotagger.tag.images.AndroidArtwork
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -90,11 +90,12 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val cover = call.argument<ByteArray>("cover")
                 if (cover != null) {
                     require(cover.isNotEmpty() && cover.size <= 5 * 1024 * 1024)
-                    tag.setField(AndroidArtwork().apply {
-                        binaryData = cover
-                        mimeType = call.argument<String>("coverMime") ?: "image/jpeg"
-                        pictureType = 3
-                    })
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(cover, 0, cover.size, bounds)
+                    DownloadArtworkWriter.write(
+                        tag, cover, call.argument<String>("coverMime") ?: "image/jpeg",
+                        bounds.outWidth, bounds.outHeight,
+                    )
                 }
                 audio.commit()
                 check(System.currentTimeMillis() <= deadline)

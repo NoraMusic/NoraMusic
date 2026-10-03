@@ -12,6 +12,7 @@ class VinylRecord extends StatelessWidget {
     required this.rotationDuration,
     required this.tonearmEnabled,
     required this.tonearmRotationAngle,
+    this.progress = 0.0,
   });
 
   final double size;
@@ -20,6 +21,7 @@ class VinylRecord extends StatelessWidget {
   final int rotationDuration;
   final bool tonearmEnabled;
   final double tonearmRotationAngle;
+  final double progress;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +47,7 @@ class VinylRecord extends StatelessWidget {
               child: _Tonearm(
                 playing: playing,
                 rotationAngle: tonearmRotationAngle,
+                progress: progress,
                 size: size,
               ),
             ),
@@ -267,11 +270,13 @@ class _Tonearm extends StatefulWidget {
   const _Tonearm({
     required this.playing,
     required this.rotationAngle,
+    required this.progress,
     required this.size,
   });
 
   final bool playing;
   final double rotationAngle;
+  final double progress;
   final double size;
 
   @override
@@ -329,14 +334,32 @@ class _TonearmState extends State<_Tonearm>
     return AnimatedBuilder(
       animation: _vibrateAnimation,
       builder: (context, child) {
-        // 暂停位置在右侧外边，播放时逆时针旋转到黑胶上
-        final restPosition = 0.0;  // 暂停：0° (初始右侧位置)
-        final playPosition = -widget.rotationAngle / 360;  // 播放：逆时针旋转
-        final baseTurns = widget.playing ? playPosition : restPosition;
+        // 唱针位置计算
+        // 暂停态：停靠在右上角外侧（顺时针）
+        // 播放态：落在黑胶沟槽区域（逆时针或顺时针都可以）
+
+        const parkedAngle = 25.0;  // 暂停：顺时针25°（右上角外侧）
+        const playingOuterAngle = -20.0;  // 播放外圈：逆时针20°
+        const playingInnerAngle = -10.0;  // 播放内圈：逆时针10°
+
+        // 根据播放进度在外圈到内圈之间插值
+        final progressAngle = playingOuterAngle +
+            (playingInnerAngle - playingOuterAngle) * widget.progress;
+
+        // 暂停时显示停靠位置，播放时显示进度位置
+        final displayAngle = widget.playing ? progressAngle : parkedAngle;
+
+        // 调试输出
+        debugPrint('🎵 Tonearm: playing=${widget.playing}, progress=${widget.progress.toStringAsFixed(2)}, '
+                   'progressAngle=${progressAngle.toStringAsFixed(1)}, displayAngle=${displayAngle.toStringAsFixed(1)}');
+
+        // 转换为turns单位
+        final baseTurns = displayAngle / 360.0;
         final vibrateTurns = widget.playing ? _vibrateAnimation.value / 360 : 0.0;
+
         return AnimatedRotation(
           turns: baseTurns,
-          duration: const Duration(milliseconds: 800),
+          duration: const Duration(milliseconds: 600),
           curve: Curves.easeInOutCubic,
           alignment: const Alignment(0.72, -0.92),
           child: Transform.rotate(

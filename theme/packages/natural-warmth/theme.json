@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 2,
+  "fontFamily": "ZCOOLXiaoWei",
+  "assets": {
+    "fonts": {
+      "ZCOOLXiaoWei": {
+        "path": "assets/fonts/ZCOOLXiaoWei-Regular.ttf",
+        "family": "ZCOOLXiaoWei"
+      }
+    }
+  },
+  "brightness": "light",
+  "backgroundImage": "assets/backgrounds/natural_portrait.jpg",
+  "backgroundImageOpacity": 0.6,
+  "backgroundImageBlur": 0,
+  "colors": {
+    "canvas": "#F5F1E8",
+    "canvasElevated": "#FEFDFB",
+    "surface": "#FAF8F3",
+    "surfaceVariant": "#EDE7DC",
+    "surfaceSunken": "#E0D7C4",
+    "hairline": "#1A3C3328",
+    "hairlineStrong": "#333C3328",
+    "textPrimary": "#3C3328",
+    "textSecondary": "#6B6254",
+    "textTertiary": "#9A9183",
+    "textOnAccent": "#FFFFFF",
+    "accent": "#88A87E",
+    "accentPress": "#749170",
+    "accentSubtle": "#1A88A87E",
+    "success": "#7AA86E",
+    "successSubtle": "#1A7AA86E",
+    "warning": "#D4B074",
+    "warningSubtle": "#1AD4B074",
+    "danger": "#CC7C70",
+    "dangerSubtle": "#1ACC7C70",
+    "favorite": "#CC7C70",
+    "scrim": "#733C3328",
+    "shadow": "#1488A87E",
+    "currentPlaying": "#88A87E",
+    "rankFirst": "#D4B074",
+    "rankSecond": "#9AA3AF",
+    "rankThird": "#C08457"
+  },
+  "typo": {
+    "display": {
+      "fontSize": 28,
+      "fontWeight": 600,
+      "height": 1.2,
+      "letterSpacing": -0.3
+    },
+    "title": {
+      "fontSize": 22,
+      "fontWeight": 600,
+      "height": 1.3,
+      "letterSpacing": -0.2
+    },
+    "heading": {
+      "fontSize": 18,
+      "fontWeight": 500,
+      "height": 1.4,
+      "letterSpacing": 0
+    },
+    "body": {
+      "fontSize": 15,
+      "fontWeight": 400,
+      "height": 1.5,
+      "letterSpacing": 0
+    },
+    "caption": {
+      "fontSize": 13,
+      "fontWeight": 400,
+      "height": 1.45,
+      "letterSpacing": 0
+    },
+    "label": {
+      "fontSize": 12,
+      "fontWeight": 500,
+      "height": 1.35,
+      "letterSpacing": 0.3
+    }
+  },
+  "space": {
+    "xxs": 4,
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 20,
+    "xl": 24,
+    "xxl": 32
+  },
+  "shape": {
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 24,
+    "xl": 32
+  },
+  "motion": {
+    "fast": 200,
+    "normal": 280,
+    "slow": 400,
+    "pageTransition": 320,
+    "stagger": 40,
+    "enter": "easeOutCubic",
+    "exit": "easeIn",
+    "emphasis": "easeInOutQuad",
+    "pressScale": 0.96
+  },
+  "glass": {
+    "lightOpacityLight": 0.68,
+    "mediumOpacityLight": 0.82,
+    "heavyOpacityLight": 0.90,
+    "borderOpacityLight": 0.50,
+    "borderWidth": 0.5,
+    "shadowOpacityLight": 0.08
+  },
+  "player": {
+    "preset": "immersive",
+    "foreground": "light",
+    "background": {
+      "mode": "coverFocus",
+      "flow": false
+    },
+    "lyricsBackground": {
+      "mode": "image",
+      "backgroundImage": "assets/backgrounds/natural_portrait.jpg",
+      "imageBlur": 0
+    },
+    "cover": {
+      "shape": "rounded",
+      "halo": "none",
+      "spin": false
+    },
+    "lyrics": {
+      "align": "center",
+      "highlight": "solid",
+      "activeScale": 4,
+      "inactiveOpacity": [0.6, 0.4, 0.25],
+      "lineHeight": 1.6,
+      "fadeEdge": 0.18
+    },
+    "vinylEnabled": false,
+    "tonearmEnabled": false,
+    "backgroundBlurIntensity": 20.0,
+    "backgroundOverlayOpacity": 0.15,
+    "lightBackgroundBase": 1930693896,
+    "haloEnabled": false,
+    "breathEnabled": true,
+    "breathDuration": 6000,
+    "breathScale": 1.015,
+    "coverBorderRadius": 24.0,
+    "coverShadowBlur": 36.0,
+    "coverShadowOpacity": 0.12,
+    "playButtonShadowOpacity": 0.25,
+    "lyricsLightOverlayStart": 2801792750,
+    "lyricsLightOverlayEnd": 3825202926
+  }
+}

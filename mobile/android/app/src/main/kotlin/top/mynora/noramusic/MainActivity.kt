@@ -41,6 +41,9 @@ class MainActivity : AudioServiceActivity() {
         if (!flutterEngine.plugins.has(AudioEffectsPlugin::class.java)) {
             flutterEngine.plugins.add(AudioEffectsPlugin())
         }
+        if (!flutterEngine.plugins.has(AudioRoutePlugin::class.java)) {
+            flutterEngine.plugins.add(AudioRoutePlugin())
+        }
         if (!flutterEngine.plugins.has(DownloadTagPlugin::class.java)) {
             flutterEngine.plugins.add(DownloadTagPlugin())
         }

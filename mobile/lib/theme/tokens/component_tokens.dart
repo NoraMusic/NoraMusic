@@ -368,7 +368,7 @@ class NoraPlayerTokens {
 
     // 黑胶唱片装饰参数
     this.vinylEnabled = true,
-    this.vinylSize = 260.0,
+    this.vinylSize = 290.0,
     this.vinylRotationDuration = 20000,
     this.tonearmEnabled = true,
     this.tonearmRotationAngle = 20,
@@ -377,7 +377,7 @@ class NoraPlayerTokens {
     this.titleUnderlineEnabled = true,
     this.titleUnderlineWidth = 32.0,
     this.titleUnderlineHeight = 3.0,
-    this.titleUnderlineColor = null,
+    this.titleUnderlineColor,
 
     // 底部操作栏参数
     this.actionBarEnabled = true,
@@ -994,6 +994,39 @@ class NoraCoverTokens {
   }
 }
 
+/// 卡片形态 token。统一管理页面卡片的圆角、内边距和样式。
+@immutable
+class NoraCardTokens {
+  const NoraCardTokens({
+    this.radius = 18,
+    this.padding = 18,
+    this.useFrostedByDefault = true,
+  });
+
+  /// 卡片圆角半径。
+  final double radius;
+
+  /// 卡片默认内边距。
+  final double padding;
+
+  /// 是否默认使用磨砂玻璃效果。
+  final bool useFrostedByDefault;
+
+  static const NoraCardTokens standard = NoraCardTokens();
+
+  Map<String, dynamic> toJson() => {
+        'radius': radius,
+        'padding': padding,
+        'useFrostedByDefault': useFrostedByDefault,
+      };
+
+  factory NoraCardTokens.fromJson(Map<String, dynamic> json) => NoraCardTokens(
+        radius: (json['radius'] as num?)?.toDouble() ?? 18,
+        padding: (json['padding'] as num?)?.toDouble() ?? 18,
+        useFrostedByDefault: json['useFrostedByDefault'] as bool? ?? true,
+      );
+}
+
 /// 无封面时的占位呈现方式。第三方主题可切换风格而不改组件。
 enum CoverPlaceholderStyle {
   /// 单色 `surfaceSunken` 底 + 内容首字。
@@ -1020,6 +1053,7 @@ class NoraComponentTokens {
     this.sheet = NoraSheetTokens.standard,
     this.dialog = NoraDialogTokens.standard,
     this.cover = NoraCoverTokens.standard,
+    this.card = NoraCardTokens.standard,
   });
 
   final NoraButtonTokens button;
@@ -1032,6 +1066,7 @@ class NoraComponentTokens {
   final NoraSheetTokens sheet;
   final NoraDialogTokens dialog;
   final NoraCoverTokens cover;
+  final NoraCardTokens card;
 
   static const NoraComponentTokens standard = NoraComponentTokens();
 
@@ -1060,6 +1095,7 @@ class NoraComponentTokens {
       actionGap: space.md,
     ),
     cover: NoraCoverTokens(radius: shape.md),
+    card: NoraCardTokens(radius: shape.lg, padding: space.lg),
   );
 
   NoraComponentTokens copyWith({
@@ -1073,6 +1109,7 @@ class NoraComponentTokens {
     NoraSheetTokens? sheet,
     NoraDialogTokens? dialog,
     NoraCoverTokens? cover,
+    NoraCardTokens? card,
   }) => NoraComponentTokens(
     button: button ?? this.button,
     chip: chip ?? this.chip,
@@ -1084,6 +1121,7 @@ class NoraComponentTokens {
     sheet: sheet ?? this.sheet,
     dialog: dialog ?? this.dialog,
     cover: cover ?? this.cover,
+    card: card ?? this.card,
   );
 
   Map<String, dynamic> toJson() => {
@@ -1097,6 +1135,7 @@ class NoraComponentTokens {
         'sheet': sheet.toJson(),
         'dialog': dialog.toJson(),
         'cover': cover.toJson(),
+        'card': card.toJson(),
       };
 
   factory NoraComponentTokens.fromJson(
@@ -1138,6 +1177,9 @@ class NoraComponentTokens {
       cover: json['cover'] != null
           ? NoraCoverTokens.fromJson(json['cover'] as Map<String, dynamic>)
           : fallback.cover,
+      card: json['card'] != null
+          ? NoraCardTokens.fromJson(json['card'] as Map<String, dynamic>)
+          : fallback.card,
     );
   }
 }

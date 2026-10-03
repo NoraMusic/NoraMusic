@@ -311,7 +311,7 @@ zip -r -X ../my-theme.noratheme manifest.json theme.json assets -x '*.DS_Store' 
 
 #### 播放页场景
 
-在 `player` 下用 `preset`、`background`、`cover`、`lyrics` 控制播放页的整体效果。解析顺序是**预设 → 显式字段**：先展开 `preset`，再用你写的字段覆盖。不写这几个键时，播放页与旧版完全一致。
+在 `player` 下用 `preset`、`background`、`cover`、`lyrics`、`layout`、`foreground`、`lyricsBackground` 控制播放页的整体效果。解析顺序是**预设 → 显式字段**：先展开 `preset`，再用你写的字段覆盖。不写这几个键时，播放页与旧版完全一致。
 
 ```json
 "player": {
@@ -327,7 +327,7 @@ zip -r -X ../my-theme.noratheme manifest.json theme.json assets -x '*.DS_Store' 
 | 预设 | 效果 |
 | --- | --- |
 | `standard` | 默认，封面模糊背景 + 圆角封面 + 旋转光晕 |
-| `immersive` | 封面模糊背景，柔光光晕，歌词强调色高亮、非当前行轻微模糊 |
+| `immersive` | 沉浸布局：封面铺满全屏做模糊背景、无封面部件、当前歌词浮动在歌曲信息上方；歌词强调色高亮、非当前行轻微模糊 |
 | `vinyl` | 封面取色渐变背景，黑胶唱片封面，播放时旋转 |
 | `aurora` | 流动的封面取色渐变，柔光光晕，歌词发光高亮 |
 | `minimal` | 纯色背景，方形封面，无光晕，歌词左对齐 |
@@ -336,7 +336,7 @@ zip -r -X ../my-theme.noratheme manifest.json theme.json assets -x '*.DS_Store' 
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
-| `mode` | `coverBlur` | `coverBlur` 封面模糊；`coverGradient` 封面取色渐变；`themeGradient` 用 `colors` 渐变；`image` 包内图片；`solid` 纯色 |
+| `mode` | `coverBlur` | `coverBlur` 封面整体模糊；`coverFocus` 封面中心清晰、向边缘渐隐模糊（类 Apple Music，模糊强度取 `backgroundBlurIntensity`）；`coverGradient` 封面取色渐变；`themeGradient` 用 `colors` 渐变；`image` 包内图片；`solid` 纯色 |
 | `flow` | `false` | 渐变类背景是否缓慢流动，仅播放时运行 |
 | `flowDuration` | `18000` | 流动周期，毫秒，范围 4000–120000 |
 | `colors` | `[]` | `themeGradient` 的颜色，`solid` 取第一个。可写 `#RRGGBB`、`#AARRGGBB` 或 ARGB 整数。不写时用封面取色 |
@@ -345,7 +345,20 @@ zip -r -X ../my-theme.noratheme manifest.json theme.json assets -x '*.DS_Store' 
 
 封面取色在客户端完成，取不到颜色时回退到默认渐变。背景上方始终有一层遮罩，强度由 `backgroundOverlayOpacity` 控制，用来保证文字可读。
 
-> **想让播放页背景透出来，必须给 `lightBackgroundBase` 设置透明度。** 播放页遮罩的颜色从 `lightBackgroundBase` 推导而来，默认值 `0xFFF7F6F3` 完全不透明，会把封面模糊、渐变和图片背景整个盖住。建议透明度取 `0x66`–`0x99`，例如 `0x99F7F6F3` 写成十进制 `2583164659`。歌词页的遮罩由 `lyricsLightOverlayStart` / `lyricsLightOverlayEnd` 单独控制，默认就是半透明的。
+> **想让播放页背景透出来，必须给 `lightBackgroundBase` 设置透明度。** 播放页遮罩的颜色从 `lightBackgroundBase` 推导而来，默认值 `0xFFF7F6F3` 完全不透明，会把封面模糊、渐变和图片背景整个盖住。遮罩 alpha 取 `lightBackgroundBase` 的透明度（底部再加深 1.4 倍、封顶不透明），RGB 向白色按 `backgroundOverlayOpacity` 轻微混合。例如 `0x73140D08` 写成十进制 `1930693896`，约 45% 透明度的暖黑遮罩。歌词页的遮罩由 `lyricsLightOverlayStart` / `lyricsLightOverlayEnd` 单独控制，默认就是半透明的。
+
+`layout`：播放页布局，`standard`（默认，中央大封面）或 `immersive`（封面铺满全屏做背景，无封面部件，当前歌词浮动在歌曲信息上方，点歌词进全屏歌词页）。`immersive` 预设自带 `immersive` 布局，可显式写 `layout` 覆盖。
+
+`foreground`：播放页文字/图标明暗，`auto`（默认，跟随主题亮度）、`light`（浅色前景，配半透明深色遮罩）、`dark`。浅色主题做深色遮罩沉浸播放页时记得写 `"foreground": "light"`，否则文字是深色的。
+
+`lyricsBackground`：歌词页独立背景，字段与 `background` 相同，以主背景为底做增量覆盖（只需写差异字段）。不写时歌词页沿用 `background`。例：
+
+```json
+"lyricsBackground": {
+  "mode": "image",
+  "backgroundImage": "assets/backgrounds/bg.jpg"
+}
+```
 
 `cover`：
 
@@ -489,7 +502,7 @@ zip -r -X ../my-theme.noratheme manifest.json theme.json assets -x '*.DS_Store' 
 - [ ] 背景图、字体文件都在包里，路径和 JSON 中写的一致，大小写也一致
 - [ ] 包里没有 `.DS_Store`、`__MACOSX/`、`.bak` 等多余文件。可以用 `unzip -l my-theme.noratheme` 检查
 - [ ] 毫秒数和 `player` 的 6 个颜色字段写的是整数
-- [ ] 用了 `player.background.backgroundImage` 时，图片在包里
+- [ ] 用了 `player.background.backgroundImage` 或 `player.lyricsBackground.backgroundImage` 时，图片在包里
 - [ ] 用了封面模糊、渐变或图片作为播放页背景时，`lightBackgroundBase` 带了透明度
 
 ## 11. 示例主题
