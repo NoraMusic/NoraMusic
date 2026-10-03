@@ -169,6 +169,10 @@ class AppRouter {
                           'libraryPlaylist',
                           '歌单',
                           '/library/playlists',
+                          transitionDuration: const Duration(milliseconds: 120),
+                          reverseTransitionDuration: const Duration(
+                            milliseconds: 100,
+                          ),
                           builder: (_, state) => LibraryPlaylistDetailPage(
                             playlistId: state.pathParameters['playlistId']!,
                           ),
@@ -562,6 +566,8 @@ class AppRouter {
     bool validateSource = false,
     required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
+    Duration transitionDuration = const Duration(milliseconds: 300),
+    Duration reverseTransitionDuration = const Duration(milliseconds: 250),
   }) => GoRoute(
     path: path,
     name: name,
@@ -599,8 +605,8 @@ class AppRouter {
         key: state.pageKey,
         child: page,
         transitionsBuilder: _slideTransition,
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 250),
+        transitionDuration: transitionDuration,
+        reverseTransitionDuration: reverseTransitionDuration,
       );
     },
   );
