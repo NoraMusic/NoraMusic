@@ -1996,57 +1996,50 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     final now = DateTime.now();
     final summary = ListeningSummary(ref.watch(listeningHistoryProvider), now);
     final tracks = _frequent ? summary.frequent : recent;
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return LibraryScaffold(
       title: '最近播放',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Metric(
-                listeningDuration(summary.todayMilliseconds),
-                '今日听歌',
-                tokens.colors.textPrimary,
+              Expanded(
+                child: _RecentMetricCard(
+                  value: listeningDuration(summary.todayMilliseconds),
+                  label: '今日听歌',
+                ),
               ),
-              const SizedBox(width: 10),
-              _Metric(
-                listeningDuration(summary.weekMilliseconds),
-                '本周听歌',
-                tokens.colors.textPrimary,
+              const SizedBox(width: 11),
+              Expanded(
+                child: _RecentMetricCard(
+                  value: listeningDuration(summary.weekMilliseconds),
+                  label: '本周听歌',
+                ),
               ),
-              const SizedBox(width: 10),
-              _Metric(
-                summary.topArtist ?? '暂无',
-                '最常听歌手',
-                tokens.colors.textPrimary,
+              const SizedBox(width: 11),
+              Expanded(
+                child: _RecentMetricCard(
+                  value: summary.topArtist ?? '暂无',
+                  label: '最常听歌手',
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 24),
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('最近播放')),
-              ButtonSegment(value: true, label: Text('最常播放')),
-            ],
-            selected: {_frequent},
-            showSelectedIcon: false,
-            onSelectionChanged: (value) =>
-                setState(() => _frequent = value.single),
+          const SizedBox(height: 22),
+          _RecentSegmentControl(
+            selected: _frequent,
+            onChanged: (value) => setState(() => _frequent = value),
           ),
-          const SizedBox(height: 16),
-          NoraPrimaryButton(
-            label: '播放全部',
-            icon: Icons.play_arrow,
-            fullWidth: true,
+          const SizedBox(height: 18),
+          _RecentPlayAllButton(
+            enabled: tracks.isNotEmpty,
             onPressed: tracks.isEmpty
                 ? null
                 : () => ref
                       .read(playerProvider.notifier)
                       .playCatalogQueue(tracks),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 22),
           if (_selectMode && tracks.isNotEmpty)
             TrackSelectionBar(
               selectedCount: _selected.length,
@@ -4134,6 +4127,193 @@ class _DownloadTaskCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 最近播放页专用统计卡片 - 等高等宽
+class _RecentMetricCard extends StatelessWidget {
+  const _RecentMetricCard({
+    required this.value,
+    required this.label,
+  });
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return Container(
+      height: 108,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      decoration: BoxDecoration(
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tokens.colors.hairline),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            value,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: tokens.colors.textPrimary,
+              height: 1.15,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: tokens.colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 最近播放 / 最常播放切换控制 - 降低存在感
+class _RecentSegmentControl extends StatelessWidget {
+  const _RecentSegmentControl({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final bool selected;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 46,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F3F5),
+        borderRadius: BorderRadius.circular(23),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SegmentItem(
+              label: '最近播放',
+              isSelected: !selected,
+              onTap: () => onChanged(false),
+            ),
+          ),
+          Expanded(
+            child: _SegmentItem(
+              label: '最常播放',
+              isSelected: selected,
+              onTap: () => onChanged(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentItem extends StatelessWidget {
+  const _SegmentItem({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        margin: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? tokens.colors.accent.withValues(alpha: 0.08)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(19),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: isSelected
+                ? tokens.colors.accent
+                : tokens.colors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 播放全部按钮 - 降低阴影和尺寸
+class _RecentPlayAllButton extends StatelessWidget {
+  const _RecentPlayAllButton({
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final bool enabled;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: ElevatedButton(
+        onPressed: enabled ? onPressed : null,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: tokens.colors.accent,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: tokens.colors.surfaceVariant,
+          disabledForegroundColor: tokens.colors.textSecondary,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(17),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.play_arrow_rounded,
+              size: 22,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '播放全部',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );
