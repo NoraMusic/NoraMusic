@@ -234,24 +234,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
       children: [
-        if (feed.playlist != null) ...[
-          GlassCard(
-            child: ListTile(
-              title: Text(feed.playlist!.title),
-              subtitle: Text('${tracks.length} 首歌曲'),
-              trailing: FilledButton.icon(
-                onPressed: tracks.isEmpty
-                    ? null
-                    : () => ref
-                          .read(playerProvider.notifier)
-                          .playCatalogQueue(tracks),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('播放全部'),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
         // 歌曲列表
         CatalogFeedBody(
           query: query,

@@ -221,8 +221,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                       ],
                     ),
                   ),
-                  SizedBox(height: tokens.space.sm),
-                  Expanded(
+                  const SizedBox(height: 40),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 0),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 280),
                       switchInCurve: Curves.easeOutCubic,
@@ -273,28 +274,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                     ref.read(playerProvider.notifier).seekTo(f),
                               )
                             : playerTokens.vinylEnabled
-                            ? Center(
-                                child: VinylRecord(
-                                  size: playerTokens.vinylSize * 0.9,
-                                  playing: playing,
-                                  rotationDuration:
-                                      playerTokens.vinylRotationDuration,
-                                  tonearmEnabled: playerTokens.tonearmEnabled,
-                                  tonearmRotationAngle:
-                                      playerTokens.tonearmRotationAngle,
-                                  child: ClipOval(
-                                    child: PlayerCoverStage(
-                                      tokens: playerTokens,
-                                      colors: palette,
-                                      playing: playing,
-                                      animate: animate,
-                                      title: track.title,
-                                      placeholderColors: track.coverGradient,
-                                      image: cover,
-                                      fallbackImage: originalCover,
-                                      onTap: () =>
-                                          setState(() => _showLyric = true),
-                                    ),
+                            ? VinylRecord(
+                                size: playerTokens.vinylSize,
+                                playing: playing,
+                                rotationDuration:
+                                    playerTokens.vinylRotationDuration,
+                                tonearmEnabled: playerTokens.tonearmEnabled,
+                                tonearmRotationAngle:
+                                    playerTokens.tonearmRotationAngle,
+                                progress: dur > 0 ? (cur / dur).clamp(0.0, 1.0) : 0.0,
+                                child: ClipOval(
+                                  child: PlayerCoverStage(
+                                    tokens: playerTokens,
+                                    colors: palette,
+                                    playing: playing,
+                                    animate: animate,
+                                    title: track.title,
+                                    placeholderColors: track.coverGradient,
+                                    image: cover,
+                                    fallbackImage: originalCover,
+                                    onTap: () =>
+                                        setState(() => _showLyric = true),
                                   ),
                                 ),
                               )
@@ -312,7 +312,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                       ),
                     ),
                   ),
-                  SizedBox(height: tokens.space.xxl + tokens.space.sm),
+                  const SizedBox(height: 44),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
                     child: Column(
@@ -321,142 +321,83 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         // 歌曲名
                         Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: tokens.typo.display.copyWith(
-                            fontSize: 29,
+                            fontSize: 23,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
+                            letterSpacing: -0.3,
+                            height: 1.2,
                             color: _playerTextColor(context, isPrimary: true),
                           ),
                         ),
-                        SizedBox(height: tokens.space.xs + 3),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: GestureDetector(
-                                onTap: () => _goArtist(context, track),
-                                child: Text(
-                                  artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tokens.typo.body.copyWith(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.3,
-                                    color:
-                                        Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? const Color(0xFFB5BAC2)
-                                        : const Color(0xFF70747A),
-                                  ),
-                                ),
-                              ),
+                        const SizedBox(height: 10),
+                        // 歌手名（移除来源标签）
+                        GestureDetector(
+                          onTap: () => _goArtist(context, track),
+                          child: Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: tokens.typo.body.copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              height: 1.3,
+                              color:
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? const Color(0xFFB5BAC2)
+                                  : const Color(0xFF70747A),
                             ),
-                            const SizedBox(width: 8),
-                            Container(
-                              height: 20,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.colors.success.withValues(
-                                  alpha: 0.08,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  tokens.shape.pill,
-                                ),
-                                border: Border.all(
-                                  color: tokens.colors.success.withValues(
-                                    alpha: 0.25,
-                                  ),
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Text(
-                                catalogTrack == null
-                                    ? 'KW'
-                                    : catalogTrack.sourceLabel,
-                                style: tokens.typo.label.copyWith(
-                                  fontSize: 11,
-                                  height: 1,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.15,
-                                  color: tokens.colors.success.withValues(
-                                    alpha: 0.85,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                        SizedBox(height: tokens.space.xl + tokens.space.xs),
+                        const SizedBox(height: 26),
                         if (playerTokens.actionBarEnabled)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: tokens.space.lg,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _CompactAction(
-                                  icon:
-                                      state.favorites.contains(
-                                        catalogTrack?.key.toString() ??
-                                            track.id,
-                                      )
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  label: '收藏',
-                                  color:
-                                      state.favorites.contains(
-                                        catalogTrack?.key.toString() ??
-                                            track.id,
-                                      )
-                                      ? tokens.colors.favorite
-                                      : _actionIconColor(context),
-                                  onTap: () => ref
-                                      .read(playerProvider.notifier)
-                                      .toggleFav(
-                                        catalogTrack?.key.toString() ??
-                                            track.id,
-                                      ),
-                                  textColor: _actionLabelColor(context),
-                                ),
-                                _CompactAction(
-                                  icon: Icons.chat_bubble_outline,
-                                  label: '评论',
-                                  count: catalogTrack == null
-                                      ? null
-                                      : state.comments == null
-                                      ? null
-                                      : '${state.comments!.total}',
-                                  onTap: () =>
-                                      showCommentsSheet(context, track),
-                                  color: _actionIconColor(context),
-                                  textColor: _actionLabelColor(context),
-                                ),
-                                _CompactAction(
-                                  icon: Icons.playlist_add,
-                                  label: '歌单',
-                                  onTap: () =>
-                                      _showAddToPlaylistSheet(context, track),
-                                  color: _actionIconColor(context),
-                                  textColor: _actionLabelColor(context),
-                                ),
-                                _CompactAction(
-                                  icon: Icons.equalizer,
-                                  label: '音效',
-                                  onTap: () => context.push('/player/effects'),
-                                  color: _actionIconColor(context),
-                                  textColor: _actionLabelColor(context),
-                                ),
-                              ],
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _SimpleAction(
+                                icon:
+                                    state.favorites.contains(
+                                      catalogTrack?.key.toString() ??
+                                          track.id,
+                                    )
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                label: '收藏',
+                                color:
+                                    state.favorites.contains(
+                                      catalogTrack?.key.toString() ??
+                                          track.id,
+                                    )
+                                    ? tokens.colors.favorite
+                                    : _actionIconColor(context),
+                                onTap: () => ref
+                                    .read(playerProvider.notifier)
+                                    .toggleFav(
+                                      catalogTrack?.key.toString() ??
+                                          track.id,
+                                    ),
+                                textColor: _actionLabelColor(context),
+                              ),
+                              _SimpleAction(
+                                icon: Icons.chat_bubble_outline,
+                                label: '评论',
+                                onTap: () =>
+                                    showCommentsSheet(context, track),
+                                color: _actionIconColor(context),
+                                textColor: _actionLabelColor(context),
+                              ),
+                              _SimpleAction(
+                                icon: Icons.equalizer,
+                                label: '音效',
+                                onTap: () => context.push('/player/effects'),
+                                color: _actionIconColor(context),
+                                textColor: _actionLabelColor(context),
+                              ),
+                            ],
                           ),
                       ],
                     ),
@@ -1261,6 +1202,52 @@ class _ProgressBarState extends State<_ProgressBar> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// 简化的操作按钮组件 - 仅图标和文字，无计数
+class _SimpleAction extends StatelessWidget {
+  const _SimpleAction({
+    required this.icon,
+    required this.label,
+    this.color,
+    this.onTap,
+    this.textColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color? color;
+  final VoidCallback? onTap;
+  final Color? textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final actionColor = color ?? textColor ?? tokens.colors.textSecondary;
+    final finalTextColor = textColor ?? tokens.colors.textSecondary;
+
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: actionColor, size: 26),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: tokens.typo.label.copyWith(
+              fontSize: 12,
+              color: finalTextColor,
+              height: 1,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 }

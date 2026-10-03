@@ -368,7 +368,7 @@ class NoraPlayerTokens {
 
     // 黑胶唱片装饰参数
     this.vinylEnabled = true,
-    this.vinylSize = 260.0,
+    this.vinylSize = 290.0,
     this.vinylRotationDuration = 20000,
     this.tonearmEnabled = true,
     this.tonearmRotationAngle = 20,

@@ -33,12 +33,22 @@ class TrackSelectionBar extends StatelessWidget {
     final hasSelection = selectedCount > 0;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: tokens.colors.hairline.withValues(alpha: 0.3)),
+        color: tokens.colors.canvasElevated,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: tokens.colors.hairlineStrong.withValues(alpha: 0.08),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: tokens.colors.shadow.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -46,27 +56,32 @@ class TrackSelectionBar extends StatelessWidget {
           InkWell(
             onTap: onToggleAll,
             borderRadius: BorderRadius.circular(20),
-            child: Icon(
-              allSelected
-                  ? Icons.check_circle
-                  : Icons.radio_button_unchecked,
-              size: 26,
-              color: allSelected ? tokens.colors.accent : tokens.colors.textSecondary.withValues(alpha: 0.4),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Icon(
+                allSelected
+                    ? Icons.check_circle
+                    : Icons.radio_button_unchecked,
+                size: 22,
+                color: allSelected
+                    ? tokens.colors.accent
+                    : tokens.colors.textSecondary.withValues(alpha: 0.5),
+              ),
             ),
           ),
 
-          const SizedBox(width: 12),
+          const SizedBox(width: 6),
 
           // 全选文字
           InkWell(
             onTap: onToggleAll,
-            borderRadius: BorderRadius.circular(tokens.shape.sm),
+            borderRadius: BorderRadius.circular(tokens.shape.xs),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
               child: Text(
                 '全选',
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: tokens.colors.textPrimary,
                 ),
@@ -74,75 +89,58 @@ class TrackSelectionBar extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(width: 16),
+          const SizedBox(width: 8),
 
           // 已选数量徽章
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: tokens.colors.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(20),
+              color: tokens.colors.accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               '已选 $selectedCount 首',
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color: tokens.colors.accent,
               ),
             ),
           ),
 
-          if (hasSelection && onAddToPlaylist != null) ...[
-            const Spacer(),
-            _BarAction(
-              icon: Icons.playlist_add,
-              label: '加入歌单',
-              color: tokens.colors.textPrimary,
-              background: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-              onTap: onAddToPlaylist!,
-            ),
-          ],
-
           const Spacer(),
 
-          // 下载按钮
-          if (hasSelection) ...[
-            _BarAction(
-              icon: Icons.download_outlined,
-              label: downloadLabel,
-              color: tokens.colors.accent,
-              background: tokens.colors.accent.withValues(alpha: 0.1),
-              onTap: onDownload,
+          // 操作按钮组
+          if (hasSelection)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _BarAction(
+                  icon: Icons.download_outlined,
+                  label: downloadLabel,
+                  color: tokens.colors.accent,
+                  background: tokens.colors.accent.withValues(alpha: 0.12),
+                  onTap: onDownload,
+                ),
+                if (onDelete != null) ...[
+                  const SizedBox(width: 6),
+                  _BarAction(
+                    icon: Icons.delete_outline,
+                    label: '移除',
+                    color: tokens.colors.danger,
+                    background: tokens.colors.danger.withValues(alpha: 0.1),
+                    onTap: onDelete!,
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(width: 12),
-            if (onDelete != null) ...[
-              _BarAction(
-                icon: Icons.delete_outline,
-                label: '移除',
-                color: tokens.colors.danger,
-                background: tokens.colors.danger.withValues(alpha: 0.1),
-                onTap: onDelete!,
-              ),
-              const SizedBox(width: 12),
-            ],
-          ],
-
-          // 取消按钮
-          _BarAction(
-            icon: Icons.close,
-            label: '取消',
-            color: tokens.colors.textSecondary,
-            background: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-            onTap: onCancel,
-          ),
         ],
       ),
     );
   }
 }
 
-/// 操作栏内的「图标在上、文字在下」竖排操作按钮。
+/// 操作栏内的横排操作按钮（图标 + 文字）。
 class _BarAction extends StatelessWidget {
   const _BarAction({
     required this.icon,
@@ -162,22 +160,22 @@ class _BarAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: background,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(10),
         ),
-        child: Column(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 22, color: color),
-            const SizedBox(height: 2),
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: color,
               ),
