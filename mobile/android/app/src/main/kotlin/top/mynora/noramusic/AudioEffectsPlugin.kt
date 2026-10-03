@@ -102,9 +102,11 @@ class AudioEffectsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             call.argument<Number>("balance")!!.toFloat() else 0f
         require(balance.isFinite() && balance in -1f..1f)
         val compress = call.argument<Boolean>("compressor") == true
+        val preamp = call.argument<Number>("preampDb")?.toFloat() ?: 0f
+        require(preamp.isFinite() && preamp in -12f..0f)
         val cutoffs = floatArrayOf(44f, 88f, 177f, 354f, 707f, 1414f, 2828f, 5657f, 11314f, 22000f)
         val gains = bands.mapIndexed { i, value ->
-            value.toFloat() + if (bass && i < 3) (6 - i * 2).toFloat() else 0f
+            value.toFloat() + if (bass && i < 3) (3 - i).toFloat() else 0f
         }
         // Reserve headroom for positive EQ/bass gain; never raise the other channel
         // to implement balance, which could otherwise introduce clipping.
@@ -118,17 +120,17 @@ class AudioEffectsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             val attenuate = (i == 0 && balance > 0) || (i == 1 && balance < 0)
             val gain = if (attenuate)
                 max(-96f, 20f * log10(max(0.00001585f, 1f - abs(balance)))) else 0f
-            effect.setInputGainbyChannel(i, -headroom + gain)
+            effect.setInputGainbyChannel(i, -headroom + preamp + gain)
         }
         val mbc = effect.getMbcByChannelIndex(0)
         mbc.isEnabled = compress
         val band = mbc.getBand(0)
         band.isEnabled = true
         band.cutoffFrequency = 22000f
-        band.attackTime = 10f
-        band.releaseTime = 150f
-        band.ratio = 3f
-        band.threshold = -18f
+        band.attackTime = 15f
+        band.releaseTime = 180f
+        band.ratio = 2f
+        band.threshold = -20f
         band.kneeWidth = 6f
         band.noiseGateThreshold = -90f
         band.expanderRatio = 1f
@@ -136,8 +138,9 @@ class AudioEffectsPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         band.postGain = 0f
         mbc.setBand(0, band)
         effect.setMbcAllChannelsTo(mbc)
-        val active = gains.any { it != 0f } || balance != 0f || compress
-        check(effect.setEnabled(active) == AudioEffect.SUCCESS)
+        // Keep the DynamicsProcessing limiter in the signal path even for a
+        // flat profile; this is the final guard against transient clipping.
+        check(effect.setEnabled(true) == AudioEffect.SUCCESS)
     }
 
     private fun release() {
