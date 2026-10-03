@@ -9,7 +9,16 @@ import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
-const _presetOrder = ['流行', '摇滚', '古典', '人声', '自定义'];
+const _profileOrder = [
+  AudioProfileId.flat,
+  AudioProfileId.phoneSpeaker,
+  AudioProfileId.bluetoothHeadphone,
+  AudioProfileId.harmanSpeaker,
+  AudioProfileId.sagitarCar,
+  AudioProfileId.custom,
+];
+
+const _legacyPresetOrder = ['流行', '摇滚', '古典', '人声'];
 
 const _dspItems = [
   ('低音增强', '强化低频下潜与弹性'),
@@ -28,6 +37,8 @@ class AudioEffectsPage extends ConsumerStatefulWidget {
 }
 
 class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
+  String? _promptedBindingRouteKey;
+
   AudioEffectsController get controller =>
       ref.read(audioEffectsProvider.notifier);
 
@@ -50,6 +61,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
       caps.compressor,
     ];
     final ready = !state.loadError;
+    _scheduleUnknownBluetoothPrompt(state);
     return Scaffold(
       body: NoraPageBackdrop(
         child: SafeArea(
@@ -106,14 +118,19 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   '播放与下载的音质上限 · 资源不可用时逐级尝试低音质',
-                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ),
+              const SizedBox(height: 18),
+              _routeCard(context, tokens, state),
               const SizedBox(height: 24),
               SectionTitle(
-                '均衡器',
+                '设备音色',
                 trailing: Text(
-                  '十段 · ±12dB',
+                  '自动按输出切换',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -134,13 +151,45 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                       : caps.equalizer
                       ? '音效已应用'
                       : '当前设备不支持十段均衡器',
-                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [for (final p in _presetOrder) _presetChip(p)],
+                children: [
+                  for (final profile in _profileOrder)
+                    _presetChip(profile.label),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '兼容曲风（旧版）',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final p in _legacyPresetOrder) _presetChip(p)],
+              ),
+              const SizedBox(height: 20),
+              SectionTitle(
+                '高级均衡器',
+                trailing: Text(
+                  '十段 · ±12dB',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
               Container(
@@ -267,6 +316,27 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     );
   }
 
+  void _scheduleUnknownBluetoothPrompt(AudioEffectsState state) {
+    final route = state.route;
+    if (!state.needsBinding ||
+        route == null ||
+        _promptedBindingRouteKey == route.key) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final latest = ref.read(audioEffectsProvider);
+      final latestRoute = latest.route;
+      if (!latest.needsBinding ||
+          latestRoute == null ||
+          _promptedBindingRouteKey == latestRoute.key) {
+        return;
+      }
+      _promptedBindingRouteKey = latestRoute.key;
+      _showBindingDialog(context);
+    });
+  }
+
   Widget _qualityCard(
     String name,
     String line1,
@@ -343,7 +413,13 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
   Widget _presetChip(String name) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.read(audioEffectsProvider);
-    final active = state.settings.preset == name;
+    AudioProfileId? profile;
+    for (final value in AudioProfileId.values) {
+      if (value.label == name) profile = value;
+    }
+    final active = profile == null
+        ? state.settings.preset == name
+        : state.activeProfile == profile;
     final enabled = !state.loadError && state.capabilities.equalizer;
     return Semantics(
       button: true,
@@ -356,7 +432,9 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             gradient: active
-                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+                ? LinearGradient(
+                    colors: [tokens.colors.accent, tokens.colors.accent],
+                  )
                 : null,
             color: active ? null : tokens.colors.surfaceVariant,
             borderRadius: tokens.shape.rPill,
@@ -381,6 +459,101 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
         ),
       ),
     );
+  }
+
+  Widget _routeCard(
+    BuildContext context,
+    NoraThemeTokens tokens,
+    AudioEffectsState state,
+  ) {
+    final routeName = state.route?.name ?? '等待播放输出';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(tokens.shape.md),
+        border: Border.all(color: tokens.colors.hairline),
+        boxShadow: tokens.elevation.raised,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.volume_up_outlined, color: tokens.colors.accent),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('当前输出：$routeName'),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${state.profileSource} · ${state.activeProfile.label}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: state.preferences.autoRoute,
+                onChanged: state.loadError || !state.capabilities.equalizer
+                    ? null
+                    : controller.setAutoRoute,
+              ),
+            ],
+          ),
+          if (state.route?.isRemote == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '远程设备处理音效，本机均衡器不会作用于投屏输出',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.colors.textSecondary,
+                ),
+              ),
+            ),
+          if (state.needsBinding)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                onPressed: () => _showBindingDialog(context),
+                icon: const Icon(Icons.link, size: 17),
+                label: const Text('绑定这个蓝牙设备'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showBindingDialog(BuildContext context) async {
+    final profile = await showDialog<AudioProfileId>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('这个蓝牙设备用于？'),
+        children: [
+          for (final value in const [
+            AudioProfileId.bluetoothHeadphone,
+            AudioProfileId.harmanSpeaker,
+            AudioProfileId.sagitarCar,
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, value),
+              child: Text(value.label),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('暂不绑定'),
+          ),
+        ],
+      ),
+    );
+    if (profile != null && mounted) controller.bindCurrentRoute(profile);
   }
 }
 
@@ -410,7 +583,11 @@ class _PageTop extends StatelessWidget {
                   border: Border.all(color: tokens.colors.hairline),
                 ),
                 alignment: Alignment.center,
-                child: Icon(Icons.arrow_back, size: 18, color: tokens.colors.textPrimary),
+                child: Icon(
+                  Icons.arrow_back,
+                  size: 18,
+                  color: tokens.colors.textPrimary,
+                ),
               ),
             ),
           ),
@@ -521,7 +698,10 @@ class _EqBandState extends State<_EqBand> {
                           gradient: LinearGradient(
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
-                            colors: [tokens.colors.accent, tokens.colors.accent],
+                            colors: [
+                              tokens.colors.accent,
+                              tokens.colors.accent,
+                            ],
                           ),
                           borderRadius: BorderRadius.circular(9),
                         ),
@@ -599,7 +779,10 @@ class _DspRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   desc,
-                  style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -676,12 +859,19 @@ class _EntryRow extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     sub,
-                    style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, size: 18, color: tokens.colors.textSecondary),
+            Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: tokens.colors.textSecondary,
+            ),
           ],
         ),
       ),

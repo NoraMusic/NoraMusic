@@ -57,6 +57,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
                     children: [
                       _status(tokens),
+                      _buildRouteSummary(tokens),
                       _buildPresets(tokens),
                       const SizedBox(height: 24),
                       _buildEqualizer(tokens),
@@ -92,7 +93,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
           children: [
             Text(
               text,
-              style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                color: tokens.colors.textSecondary,
+              ),
             ),
             if (_effects.applyError != null)
               TextButton(
@@ -137,7 +141,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle(tokens, '临时预设'),
+        _sectionTitle(tokens, '切换档案'),
         const SizedBox(height: 12),
         Wrap(
           spacing: 10,
@@ -146,10 +150,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
             for (final preset in ['流行', '摇滚', '古典', '人声', '平直'])
               _PresetChip(
                 label: preset,
-                selected: preset == '平直'
-                    ? _settings.preset == '自定义' &&
-                          _settings.bands.every((value) => value == 0)
-                    : _settings.preset == preset,
+                selected: _isSelected(preset),
                 onTap: _sessionId == null || !_capabilities.equalizer
                     ? null
                     : () => preset == '平直'
@@ -166,9 +167,74 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
                               ),
                             ),
               ),
+            for (final profile in [
+              AudioProfileId.phoneSpeaker,
+              AudioProfileId.bluetoothHeadphone,
+              AudioProfileId.harmanSpeaker,
+              AudioProfileId.sagitarCar,
+            ])
+              _PresetChip(
+                label: profile.label,
+                selected: _effects.activeProfile == profile,
+                onTap: _sessionId == null || !_capabilities.equalizer
+                    ? null
+                    : () => _updateProfile(profile),
+              ),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildRouteSummary(NoraThemeTokens tokens) {
+    final route = _effects.route;
+    final output = route?.name ?? '等待播放输出';
+    final profile = _effects.activeProfile.label;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: tokens.colors.surface,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          border: Border.all(color: tokens.colors.hairline),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.volume_up_outlined,
+              size: 19,
+              color: tokens.colors.accent,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('当前输出：$output'),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${_effects.profileSource} · $profile',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.colors.textSecondary,
+                    ),
+                  ),
+                  if (route?.isRemote == true)
+                    Text(
+                      '由远程设备处理',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -249,6 +315,18 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
   void _update(AudioEffectSettings settings) =>
       ref.read(audioEffectsProvider.notifier).setTemporary(settings);
 
+  bool _isSelected(String preset) {
+    if (preset == '平直') {
+      return _settings.bands.every((value) => value == 0);
+    }
+    return _settings.preset == preset;
+  }
+
+  void _updateProfile(AudioProfileId profile) {
+    final settings = _effects.preferences.resolve(profile);
+    _update(settings.copyWith(preset: '自定义'));
+  }
+
   void _resetAll() => ref.read(audioEffectsProvider.notifier).resetTemporary();
 }
 
@@ -301,7 +379,10 @@ class _EffectRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   enabled ? description : '当前设备不可用',
-                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -353,7 +434,10 @@ class _EqSlider extends StatelessWidget {
               ),
             ),
           ),
-          Text(label, style: TextStyle(fontSize: 9, color: tokens.colors.textSecondary)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 9, color: tokens.colors.textSecondary),
+          ),
         ],
       ),
     ),
