@@ -107,6 +107,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       playerTokens.lyricsFontSizeMedium,
       playerTokens.lyricsFontSizeLarge,
     ];
+    final immersive = scene.layout == PlayerPageLayout.immersive;
+    // 前景(文字/图标)明暗:scene.foreground 可覆盖主题亮度,
+    // 用于浅色主题下深色遮罩 + 白字的沉浸播放页。
+    final darkBackdrop = switch (scene.foreground) {
+      PlayerForeground.light => true,
+      PlayerForeground.dark => false,
+      PlayerForeground.auto => Theme.of(context).brightness == Brightness.dark,
+    };
+    final favorite = state.favorites.contains(
+      catalogTrack?.key.toString() ?? track.id,
+    );
 
     return Scaffold(
       body: Stack(
@@ -132,287 +143,437 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               ),
               child: Column(
                 children: [
-                  SizedBox(
-                    height: playerTokens.topBarHeight,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _TopButton(
-                          icon: Icons.expand_more,
-                          onTap: () => routeBack(context, '/discover'),
-                        ),
-                        GestureDetector(
-                          onTap: _cycleRate,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '正在播放',
-                                    style: tokens.typo.body.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: _playerTextColor(
-                                        context,
-                                        isPrimary: true,
+                  if (immersive)
+                    // 沉浸布局:顶栏只保留收起按钮,标题/更多放到歌曲信息行。
+                    SizedBox(
+                      height: playerTokens.topBarHeight,
+                      child: Row(
+                        children: [
+                          _TopButton(
+                            icon: Icons.expand_more,
+                            darkBackdrop: darkBackdrop,
+                            onTap: () => routeBack(context, '/discover'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: playerTokens.topBarHeight,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _TopButton(
+                            icon: Icons.expand_more,
+                            darkBackdrop: darkBackdrop,
+                            onTap: () => routeBack(context, '/discover'),
+                          ),
+                          GestureDetector(
+                            onTap: _cycleRate,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '正在播放',
+                                      style: tokens.typo.body.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: _playerTextColor(
+                                          darkBackdrop,
+                                          isPrimary: true,
+                                        ),
+                                        letterSpacing: 1,
                                       ),
-                                      letterSpacing: 1,
+                                    ),
+                                    if (rate != 1.0) ...[
+                                      SizedBox(width: tokens.space.sm),
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: tokens.space.sm,
+                                          vertical: tokens.space.xs / 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: tokens.colors.warning
+                                              .withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(
+                                            tokens.shape.pill,
+                                          ),
+                                          border: Border.all(
+                                            color: tokens.colors.warning
+                                                .withValues(alpha: 0.3),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${rate}x',
+                                          style: tokens.typo.label.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: tokens.colors.warning,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                // 标题下划线装饰
+                                if (playerTokens.titleUnderlineEnabled) ...[
+                                  SizedBox(height: tokens.space.xs),
+                                  Container(
+                                    width:
+                                        playerTokens.titleUnderlineWidth * 0.82,
+                                    height:
+                                        playerTokens.titleUnderlineHeight * 0.9,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          playerTokens.titleUnderlineColor !=
+                                              null
+                                          ? Color(
+                                              playerTokens.titleUnderlineColor!,
+                                            )
+                                          : tokens.colors.accent,
+                                      borderRadius: BorderRadius.circular(
+                                        playerTokens.titleUnderlineHeight / 2,
+                                      ),
                                     ),
                                   ),
-                                  if (rate != 1.0) ...[
-                                    SizedBox(width: tokens.space.sm),
-                                    Container(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: tokens.space.sm,
-                                        vertical: tokens.space.xs / 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: tokens.colors.warning.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          tokens.shape.pill,
-                                        ),
-                                        border: Border.all(
-                                          color: tokens.colors.warning
-                                              .withValues(alpha: 0.3),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '${rate}x',
-                                        style: tokens.typo.label.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: tokens.colors.warning,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ],
+                              ],
+                            ),
+                          ),
+                          _TopButton(
+                            icon: Icons.more_vert,
+                            darkBackdrop: darkBackdrop,
+                            onTap: () => _showMoreSheet(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (immersive) ...[
+                    // 沉浸布局:封面铺满背景,点击中部任意位置(含浮动歌词)进入歌词页。
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => context.push('/player/lyrics'),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.space.xl,
+                          ),
+                          child: Align(
+                            alignment: Alignment.bottomLeft,
+                            child: _ImmersiveLyricLine(
+                              text: _activeLyricText(
+                                state.lyrics?.lines ?? const <LyricLine>[],
+                                Duration(seconds: cur),
                               ),
-                              // 标题下划线装饰
-                              if (playerTokens.titleUnderlineEnabled) ...[
-                                SizedBox(height: tokens.space.xs),
-                                Container(
-                                  width:
-                                      playerTokens.titleUnderlineWidth * 0.82,
-                                  height:
-                                      playerTokens.titleUnderlineHeight * 0.9,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        playerTokens.titleUnderlineColor != null
-                                        ? Color(
-                                            playerTokens.titleUnderlineColor!,
-                                          )
-                                        : tokens.colors.accent,
-                                    borderRadius: BorderRadius.circular(
-                                      playerTokens.titleUnderlineHeight / 2,
+                              color: _playerTextColor(
+                                darkBackdrop,
+                                isPrimary: true,
+                              ),
+                              style: tokens.typo.heading,
+                              onTap: () => context.push('/player/lyrics'),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: tokens.space.lg),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tokens.space.xl,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typo.display.copyWith(
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                    height: 1.2,
+                                    color: _playerTextColor(
+                                      darkBackdrop,
+                                      isPrimary: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                GestureDetector(
+                                  onTap: () => _goArtist(context, track),
+                                  child: Text(
+                                    artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tokens.typo.body.copyWith(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.3,
+                                      color: _playerTextColor(
+                                        darkBackdrop,
+                                        isPrimary: false,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ],
-                            ],
-                          ),
-                        ),
-                        _TopButton(
-                          icon: Icons.more_vert,
-                          onTap: () => _showMoreSheet(context),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 0),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 280),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        final slide = Tween<Offset>(
-                          begin: const Offset(0.08, 0),
-                          end: Offset.zero,
-                        ).animate(animation);
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(position: slide, child: child),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(_showLyric),
-                        child: _showLyric
-                            ? _LyricView(
-                                track: track,
-                                lyrics: state.lyrics,
-                                lyricsLoading: state.lyricsLoading,
-                                lyricsError: state.lyricsError,
-                                onRetry: () => ref
-                                    .read(playerProvider.notifier)
-                                    .retryLyrics(),
-                                progress: cur,
-                                fontSize: lyricFontSizes[_lyricFontIndex],
-                                style: scene.lyrics,
-                                offset: Duration(
-                                  milliseconds: (_lyricOffsetSeconds * 1000)
-                                      .round(),
-                                ),
-                                calibrating: _calibrating,
-                                onToggleCalibrate: () => setState(
-                                  () => _calibrating = !_calibrating,
-                                ),
-                                onOffsetChanged: (seconds) => setState(
-                                  () => _lyricOffsetSeconds = seconds,
-                                ),
-                                onTapCover: () =>
-                                    setState(() => _showLyric = false),
-                                onFontSize: () => setState(
-                                  () => _lyricFontIndex =
-                                      (_lyricFontIndex + 1) %
-                                      lyricFontSizes.length,
-                                ),
-                                onSeek: (f) =>
-                                    ref.read(playerProvider.notifier).seekTo(f),
-                              )
-                            : playerTokens.vinylEnabled
-                            ? VinylRecord(
-                                size: playerTokens.vinylSize,
-                                playing: playing,
-                                rotationDuration:
-                                    playerTokens.vinylRotationDuration,
-                                tonearmEnabled: playerTokens.tonearmEnabled,
-                                tonearmRotationAngle:
-                                    playerTokens.tonearmRotationAngle,
-                                progress: dur > 0 ? (cur / dur).clamp(0.0, 1.0) : 0.0,
-                                child: ClipOval(
-                                  child: PlayerCoverStage(
-                                    tokens: playerTokens,
-                                    colors: palette,
-                                    playing: playing,
-                                    animate: animate,
-                                    title: track.title,
-                                    placeholderColors: track.coverGradient,
-                                    image: cover,
-                                    fallbackImage: originalCover,
-                                    onTap: () => context.push('/player/lyrics'),
-                                  ),
-                                ),
-                              )
-                            : PlayerCoverStage(
-                                tokens: playerTokens,
-                                colors: palette,
-                                playing: playing,
-                                animate: animate,
-                                title: track.title,
-                                placeholderColors: track.coverGradient,
-                                image: cover,
-                                fallbackImage: originalCover,
-                                onTap: () => context.push('/player/lyrics'),
-                              ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 44),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // 歌曲名
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: tokens.typo.display.copyWith(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                            height: 1.2,
-                            color: _playerTextColor(context, isPrimary: true),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        // 歌手名（移除来源标签）
-                        GestureDetector(
-                          onTap: () => _goArtist(context, track),
-                          child: Text(
-                            artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: tokens.typo.body.copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              height: 1.3,
-                              color:
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? const Color(0xFFB5BAC2)
-                                  : const Color(0xFF70747A),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 26),
-                        if (playerTokens.actionBarEnabled)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Center(
-                                  child: _SimpleAction(
-                                    icon:
-                                        state.favorites.contains(
-                                          catalogTrack?.key.toString() ??
-                                              track.id,
-                                        )
-                                        ? Icons.favorite
-                                        : Icons.favorite_border,
-                                    label: '收藏',
-                                    color:
-                                        state.favorites.contains(
-                                          catalogTrack?.key.toString() ??
-                                              track.id,
-                                        )
-                                        ? tokens.colors.favorite
-                                        : _actionIconColor(context),
-                                    onTap: () => ref
-                                        .read(playerProvider.notifier)
-                                        .toggleFav(
-                                          catalogTrack?.key.toString() ??
-                                              track.id,
-                                        ),
-                                    textColor: _actionLabelColor(context),
-                                  ),
+                          PressableWidget(
+                            onTap: () => ref
+                                .read(playerProvider.notifier)
+                                .toggleFav(
+                                  catalogTrack?.key.toString() ?? track.id,
+                                ),
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Center(
+                                child: Icon(
+                                  favorite
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  size: 26,
+                                  color: favorite
+                                      ? tokens.colors.favorite
+                                      : _primaryControlColor(darkBackdrop),
                                 ),
                               ),
-                              Expanded(
-                                child: Center(
-                                  child: _SimpleAction(
-                                    icon: Icons.chat_bubble_outline,
-                                    label: '评论',
-                                    onTap: () =>
-                                        showCommentsSheet(context, track),
-                                    color: _actionIconColor(context),
-                                    textColor: _actionLabelColor(context),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: Center(
-                                  child: _SimpleAction(
-                                    icon: Icons.equalizer,
-                                    label: '音效',
-                                    onTap: () =>
-                                        context.push('/player/effects'),
-                                    color: _actionIconColor(context),
-                                    textColor: _actionLabelColor(context),
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                      ],
+                          PressableWidget(
+                            onTap: () => _showMoreSheet(context),
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: Center(
+                                child: Icon(
+                                  Icons.more_vert,
+                                  size: 26,
+                                  color: _primaryControlColor(darkBackdrop),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ] else ...[
+                    const SizedBox(height: 40),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 0),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) {
+                          final slide = Tween<Offset>(
+                            begin: const Offset(0.08, 0),
+                            end: Offset.zero,
+                          ).animate(animation);
+                          return FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: slide,
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: KeyedSubtree(
+                          key: ValueKey(_showLyric),
+                          child: _showLyric
+                              ? _LyricView(
+                                  track: track,
+                                  lyrics: state.lyrics,
+                                  lyricsLoading: state.lyricsLoading,
+                                  lyricsError: state.lyricsError,
+                                  onRetry: () => ref
+                                      .read(playerProvider.notifier)
+                                      .retryLyrics(),
+                                  progress: cur,
+                                  fontSize: lyricFontSizes[_lyricFontIndex],
+                                  style: scene.lyrics,
+                                  offset: Duration(
+                                    milliseconds: (_lyricOffsetSeconds * 1000)
+                                        .round(),
+                                  ),
+                                  calibrating: _calibrating,
+                                  onToggleCalibrate: () => setState(
+                                    () => _calibrating = !_calibrating,
+                                  ),
+                                  onOffsetChanged: (seconds) => setState(
+                                    () => _lyricOffsetSeconds = seconds,
+                                  ),
+                                  onTapCover: () =>
+                                      setState(() => _showLyric = false),
+                                  onFontSize: () => setState(
+                                    () => _lyricFontIndex =
+                                        (_lyricFontIndex + 1) %
+                                        lyricFontSizes.length,
+                                  ),
+                                  onSeek: (f) => ref
+                                      .read(playerProvider.notifier)
+                                      .seekTo(f),
+                                )
+                              : playerTokens.vinylEnabled
+                              ? VinylRecord(
+                                  size: playerTokens.vinylSize,
+                                  playing: playing,
+                                  rotationDuration:
+                                      playerTokens.vinylRotationDuration,
+                                  tonearmEnabled: playerTokens.tonearmEnabled,
+                                  tonearmRotationAngle:
+                                      playerTokens.tonearmRotationAngle,
+                                  progress: dur > 0
+                                      ? (cur / dur).clamp(0.0, 1.0)
+                                      : 0.0,
+                                  child: ClipOval(
+                                    child: PlayerCoverStage(
+                                      tokens: playerTokens,
+                                      colors: palette,
+                                      playing: playing,
+                                      animate: animate,
+                                      title: track.title,
+                                      placeholderColors: track.coverGradient,
+                                      image: cover,
+                                      fallbackImage: originalCover,
+                                      onTap: () =>
+                                          context.push('/player/lyrics'),
+                                    ),
+                                  ),
+                                )
+                              : PlayerCoverStage(
+                                  tokens: playerTokens,
+                                  colors: palette,
+                                  playing: playing,
+                                  animate: animate,
+                                  title: track.title,
+                                  placeholderColors: track.coverGradient,
+                                  image: cover,
+                                  fallbackImage: originalCover,
+                                  onTap: () => context.push('/player/lyrics'),
+                                ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 44),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tokens.space.xl,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // 歌曲名
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: tokens.typo.display.copyWith(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              height: 1.2,
+                              color: _playerTextColor(
+                                darkBackdrop,
+                                isPrimary: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          // 歌手名（移除来源标签）
+                          GestureDetector(
+                            onTap: () => _goArtist(context, track),
+                            child: Text(
+                              artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: tokens.typo.body.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.3,
+                                color: darkBackdrop
+                                    ? const Color(0xFFB5BAC2)
+                                    : const Color(0xFF70747A),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 26),
+                          if (playerTokens.actionBarEnabled)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Center(
+                                    child: _SimpleAction(
+                                      icon:
+                                          state.favorites.contains(
+                                            catalogTrack?.key.toString() ??
+                                                track.id,
+                                          )
+                                          ? Icons.favorite
+                                          : Icons.favorite_border,
+                                      label: '收藏',
+                                      color:
+                                          state.favorites.contains(
+                                            catalogTrack?.key.toString() ??
+                                                track.id,
+                                          )
+                                          ? tokens.colors.favorite
+                                          : _actionIconColor(darkBackdrop),
+                                      onTap: () => ref
+                                          .read(playerProvider.notifier)
+                                          .toggleFav(
+                                            catalogTrack?.key.toString() ??
+                                                track.id,
+                                          ),
+                                      textColor: _actionLabelColor(
+                                        darkBackdrop,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: _SimpleAction(
+                                      icon: Icons.chat_bubble_outline,
+                                      label: '评论',
+                                      onTap: () =>
+                                          showCommentsSheet(context, track),
+                                      color: _actionIconColor(darkBackdrop),
+                                      textColor: _actionLabelColor(
+                                        darkBackdrop,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: _SimpleAction(
+                                      icon: Icons.equalizer,
+                                      label: '音效',
+                                      onTap: () =>
+                                          context.push('/player/effects'),
+                                      color: _actionIconColor(darkBackdrop),
+                                      textColor: _actionLabelColor(
+                                        darkBackdrop,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                   SizedBox(height: tokens.space.xl + tokens.space.sm),
                   IgnorePointer(
                     ignoring: dur <= 0,
@@ -420,6 +581,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                       key: ValueKey(track.id),
                       current: cur,
                       duration: dur,
+                      darkBackdrop: darkBackdrop,
                       onSeek: (f) =>
                           ref.read(playerProvider.notifier).seekTo(f),
                     ),
@@ -457,7 +619,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               child: Icon(
                                 _modeIcons[state.mode],
                                 size: 26,
-                                color: _secondaryControlColor(context),
+                                color: _secondaryControlColor(darkBackdrop),
                               ),
                             ),
                           ),
@@ -474,7 +636,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               child: Icon(
                                 Icons.skip_previous,
                                 size: 30,
-                                color: _primaryControlColor(context),
+                                color: _primaryControlColor(darkBackdrop),
                               ),
                             ),
                           ),
@@ -552,7 +714,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               child: Icon(
                                 Icons.skip_next,
                                 size: 30,
-                                color: _primaryControlColor(context),
+                                color: _primaryControlColor(darkBackdrop),
                               ),
                             ),
                           ),
@@ -567,7 +729,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                               child: Icon(
                                 Icons.queue_music,
                                 size: 26,
-                                color: _secondaryControlColor(context),
+                                color: _secondaryControlColor(darkBackdrop),
                               ),
                             ),
                           ),
@@ -736,15 +898,22 @@ class _PlaybackModeNotice extends StatelessWidget {
 }
 
 class _TopButton extends StatelessWidget {
-  const _TopButton({required this.icon, required this.onTap});
+  const _TopButton({
+    required this.icon,
+    required this.onTap,
+    this.darkBackdrop = false,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
 
+  /// 背景是否偏暗(由 scene.foreground 或主题亮度决定),决定按钮配色。
+  final bool darkBackdrop;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = darkBackdrop;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -772,45 +941,45 @@ class _TopButton extends StatelessWidget {
   }
 }
 
-/// 根据主题亮度返回播放页文字颜色。背景遮罩由主题亮度主导(深色压暗、浅色压白),
-/// 因此文字颜色跟随主题而非封面,保证任何封面下都清晰可读。
-Color _playerTextColor(BuildContext context, {required bool isPrimary}) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  if (isDark) {
+/// 根据背景明暗返回播放页文字颜色。[darkBackdrop] 由 scene.foreground 或
+/// 主题亮度决定:背景遮罩偏暗时用浅色文字,保证任何封面下都清晰可读。
+Color _playerTextColor(bool darkBackdrop, {required bool isPrimary}) {
+  if (darkBackdrop) {
     return isPrimary
-        ? const Color(0xFFF7F6F3) // 深色主题浅色主文字
-        : const Color(0xFFD4D6DB); // 深色主题浅色副文字
+        ? const Color(0xFFF7F6F3) // 深色背景浅色主文字
+        : const Color(0xFFD4D6DB); // 深色背景浅色副文字
   }
   return isPrimary
-      ? const Color(0xFF171717) // 浅色主题深色主文字
-      : const Color(0xFF666666); // 浅色主题深色副文字
+      ? const Color(0xFF171717) // 浅色背景深色主文字
+      : const Color(0xFF666666); // 浅色背景深色副文字
 }
 
 /// 功能区 Icon 颜色
-Color _actionIconColor(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return isDark ? const Color(0xFFB7BBC2) : const Color(0xFF555A61);
+Color _actionIconColor(bool darkBackdrop) {
+  return darkBackdrop ? const Color(0xFFB7BBC2) : const Color(0xFF555A61);
 }
 
 /// 功能区 Label 颜色
-Color _actionLabelColor(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return isDark ? const Color(0xFFA5AAB2) : const Color(0xFF666A70);
+Color _actionLabelColor(bool darkBackdrop) {
+  return darkBackdrop ? const Color(0xFFA5AAB2) : const Color(0xFF666A70);
 }
 
 /// 播放控制区主按钮颜色（上一首/下一首）
-Color _primaryControlColor(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return isDark ? const Color(0xFFE2E4E8) : const Color(0xFF202328);
+Color _primaryControlColor(bool darkBackdrop) {
+  return darkBackdrop ? const Color(0xFFE2E4E8) : const Color(0xFF202328);
 }
 
 /// 播放控制区次要按钮颜色（循环/队列）
-Color _secondaryControlColor(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return isDark ? const Color(0xFFAEB3BB) : const Color(0xFF555A61);
+Color _secondaryControlColor(bool darkBackdrop) {
+  return darkBackdrop ? const Color(0xFFAEB3BB) : const Color(0xFF555A61);
 }
 
-/// 背景上方的明暗遮罩,保证前景文字可读;取值与旧版背景一致。
+/// 背景上方的明暗遮罩,保证前景文字可读。
+///
+/// 遮罩 RGB 由基础色向白(浅色)混合,alpha 通道保留基础色的不透明度:
+/// 内置主题的基础色是不透明的,渲染结果与旧版一致(实色纸感背景);
+/// 主题把 `lightBackgroundBase` 写成半透明(如 0x5C140D08)时,模糊封面会
+/// 透过遮罩可见,底部比顶部略深以保证控制区可读。
 List<Color> _overlayColors(BuildContext context, NoraPlayerTokens t) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final o = t.backgroundOverlayOpacity;
@@ -820,10 +989,60 @@ List<Color> _overlayColors(BuildContext context, NoraPlayerTokens t) {
   }
   // 浅色主题使用温和纸感背景
   final base = Color(t.lightBackgroundBase);
+  final alpha = base.a;
   return [
-    Color.lerp(base, Colors.white, o * 0.5)!,
-    Color.lerp(base, Colors.white, o * 0.7)!,
+    Color.lerp(base, Colors.white, o * 0.5)!.withValues(alpha: alpha),
+    Color.lerp(
+      base,
+      Colors.white,
+      o * 0.7,
+    )!.withValues(alpha: (alpha * 1.4).clamp(0.0, 1.0)),
   ];
+}
+
+/// 播放页当前应显示的歌词行:最后一个已开始的非空行。
+String? _activeLyricText(List<LyricLine> lines, Duration position) {
+  String? text;
+  for (final line in lines) {
+    if (line.start > position) break;
+    if (line.text.trim().isNotEmpty) text = line.text;
+  }
+  return text;
+}
+
+/// 沉浸布局里浮动的当前歌词行,点击进全屏歌词页。
+class _ImmersiveLyricLine extends StatelessWidget {
+  const _ImmersiveLyricLine({
+    required this.text,
+    required this.color,
+    required this.style,
+    required this.onTap,
+  });
+
+  final String? text;
+  final Color color;
+  final TextStyle style;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = text;
+    if (value == null) return const SizedBox.shrink();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        child: Text(
+          value,
+          key: ValueKey(value),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: style.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
 }
 
 class _LyricView extends StatelessWidget {
@@ -989,11 +1208,15 @@ class _ProgressBar extends StatefulWidget {
     required this.current,
     required this.duration,
     required this.onSeek,
+    this.darkBackdrop = false,
   });
 
   final int current;
   final int duration;
   final ValueChanged<double> onSeek;
+
+  /// 背景是否偏暗,决定轨道与时间文字的配色。
+  final bool darkBackdrop;
 
   @override
   State<_ProgressBar> createState() => _ProgressBarState();
@@ -1020,6 +1243,9 @@ class _ProgressBarState extends State<_ProgressBar> {
     final displayTime = _isDragging
         ? (widget.duration * currentProgress).toInt()
         : widget.current;
+    final timeColor = widget.darkBackdrop
+        ? const Color(0xFFD4D6DB)
+        : tokens.colors.textSecondary;
 
     return Column(
       children: [
@@ -1065,7 +1291,7 @@ class _ProgressBarState extends State<_ProgressBar> {
               _fmt(widget.current),
               style: tokens.typo.label.copyWith(
                 fontSize: 13,
-                color: tokens.colors.textSecondary,
+                color: timeColor,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -1123,9 +1349,7 @@ class _ProgressBarState extends State<_ProgressBar> {
                             children: [
                               Container(
                                 decoration: BoxDecoration(
-                                  color:
-                                      Theme.of(context).brightness ==
-                                          Brightness.dark
+                                  color: widget.darkBackdrop
                                       ? tokens.colors.surfaceVariant.withValues(
                                           alpha: 0.4,
                                         )
@@ -1206,7 +1430,7 @@ class _ProgressBarState extends State<_ProgressBar> {
               widget.duration > 0 ? _fmt(widget.duration) : '--:--',
               style: tokens.typo.label.copyWith(
                 fontSize: 13,
-                color: tokens.colors.textSecondary,
+                color: timeColor,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

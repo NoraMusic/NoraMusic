@@ -58,7 +58,9 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
         children: [
           Positioned.fill(
             child: PlayerBackdrop(
-              spec: playerTokens.scene.background,
+              spec:
+                  playerTokens.scene.lyricsBackground ??
+                  playerTokens.scene.background,
               colors: playerPalette(ref, artwork.image, track.coverGradient),
               overlay: isDark
                   ? [

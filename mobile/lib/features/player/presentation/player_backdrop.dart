@@ -45,6 +45,12 @@ class PlayerBackdrop extends StatelessWidget {
           placeholder: gradient,
         ),
       ),
+      PlayerBackgroundMode.coverFocus => _FocusCover(
+        image: image,
+        fallbackImage: fallbackImage,
+        placeholder: gradient,
+        blur: blur,
+      ),
       PlayerBackgroundMode.coverGradient => _FlowGradient(
         colors: colors,
         flow: spec.flow,
@@ -103,6 +109,67 @@ class _SoftGradient extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// 封面中心清晰、向边缘渐隐模糊的背景(类 Apple Music 全屏播放页)。
+///
+/// 底层是略微放大的高斯模糊封面(放大避免模糊后边缘露出底色),上层按宽度
+/// 完整铺一张清晰方形封面(fitWidth 不裁切),渐隐遮罩直接套在封面方块上,
+/// 让它的上下边缘柔和融进底层。[blur] 控制边缘模糊强度,
+/// 取播放页的 `backgroundBlurIntensity`。
+class _FocusCover extends StatelessWidget {
+  const _FocusCover({
+    required this.image,
+    required this.fallbackImage,
+    required this.placeholder,
+    required this.blur,
+  });
+
+  final ImageProvider? image;
+  final ImageProvider? fallbackImage;
+  final Widget placeholder;
+  final double blur;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cover({BoxFit fit = BoxFit.cover}) => FallbackImage(
+      image: image,
+      fallbackImage: fallbackImage,
+      placeholder: placeholder,
+      fit: fit,
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: Transform.scale(scale: 1.25, child: cover()),
+        ),
+        // 遮罩挂在封面方块(而非全屏)上:渐隐带相对封面自身定位,
+        // 封面边缘处不透明度恰好归零,与底层之间不会产生切割线。
+        Align(
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+                stops: [0.0, 0.18, 0.7, 1.0],
+              ).createShader(rect),
+              child: cover(fit: BoxFit.fitWidth),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// 封面色组成的几团径向光斑;[flow] 为 true 时缓慢漂移。

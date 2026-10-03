@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "id": "natural-warmth",
+  "name": "自然暖光",
+  "version": "1.0.4",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "温暖米色配柔和绿意的治愈系主题。以人物与花卉的和谐美感为灵感，全局使用柔美人像背景，全局文字使用站酷小薇体，播放页采用专辑封面模糊融合效果，营造自然温暖的沉浸体验。主题配置以 MIT 发布，内置字体 ZCOOL XiaoWei 遵循 SIL Open Font License 1.1。",
+  "license": "MIT AND OFL-1.1",
+  "tags": ["warm", "nature", "healing", "light", "portrait"],
+  "brightnessSupport": "light",
+  "category": "nature",
+  "preview": "preview.jpg"
+}
