@@ -144,15 +144,28 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                 textInputAction: TextInputAction.search,
                                 decoration: const InputDecoration(
                                   hintText: '搜索歌曲、歌手、歌单…',
+                                  filled: false,
                                   border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
                                   isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 8,
+                                  ),
                                 ),
                                 onSubmitted: _submit,
                               ),
                             ),
                             IconButton(
                               tooltip: '搜索',
-                              icon: const Icon(Icons.search),
+                              icon: const Icon(Icons.search, size: 22),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 36,
+                                minHeight: 36,
+                              ),
                               onPressed: () => _submit(_controller.text),
                             ),
                           ],
@@ -161,6 +174,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     ),
                     TextButton(
                       onPressed: () => routeBack(context, '/discover'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                       child: const Text('取消'),
                     ),
                   ],
@@ -198,7 +216,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           '搜索历史',
           trailing: IconButton(
             tooltip: '清空搜索历史',
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Icons.delete_outline, size: 20),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             onPressed: history.isEmpty ? null : _clearHistory,
           ),
         ),

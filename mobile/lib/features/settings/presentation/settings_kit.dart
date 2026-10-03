@@ -231,7 +231,7 @@ class PanelCard extends ConsumerStatefulWidget {
   const PanelCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding,
     this.onTap,
     this.margin,
     this.frosted = true,
@@ -239,7 +239,7 @@ class PanelCard extends ConsumerStatefulWidget {
   });
 
   final Widget child;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? margin;
   final bool frosted;
@@ -255,6 +255,8 @@ class _PanelCardState extends ConsumerState<PanelCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final glass = tokens.glass;
+    final cardTokens = tokens.components.card;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // 读取全局磨玻璃开关
@@ -263,59 +265,66 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     );
     final useFrosted = widget.frosted && frostedEnabled;
 
-    // 磨玻璃底色:浅色 75% 透明白,深色 60% 透明黑
+    // 使用 token 的圆角
+    final radius = cardTokens.radius;
+
+    // 磨玻璃底色:使用 glass token 的透明度
     final baseColor = useFrosted
         ? (isDark
-            ? Colors.black.withValues(alpha: 0.6)
-            : tokens.colors.surface.withValues(alpha: 0.75))
+            ? tokens.colors.surfaceSunken.withValues(alpha: glass.mediumOpacityDark)
+            : tokens.colors.surface.withValues(alpha: glass.mediumOpacityLight))
         : tokens.colors.surface;
 
-    // 边框:磨玻璃用半透明白边,实色用主题边框色
+    // 边框:使用 glass token 的边框透明度
     final borderColor = useFrosted
         ? (isDark
-            ? Colors.white.withValues(alpha: 0.1)
-            : Colors.white.withValues(alpha: 0.2))
+            ? Colors.white.withValues(alpha: glass.borderOpacityDark)
+            : Colors.white.withValues(alpha: glass.borderOpacityLight))
         : tokens.colors.hairline;
 
-    // 多层柔和阴影
+    // 阴影:使用 glass token 的阴影参数
+    final shadowOpacity = isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight;
     final shadows = _isHovered && widget.hoverable
         ? [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
+              blurRadius: glass.shadowBlur * 0.33,
+              offset: Offset(0, glass.shadowOffset.dy * 0.25),
             ),
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 32,
-              offset: const Offset(0, 12),
+              color: Colors.black.withValues(alpha: shadowOpacity * 2),
+              blurRadius: glass.shadowBlur * 1.33,
+              offset: Offset(0, glass.shadowOffset.dy * 1.5),
             ),
           ]
         : [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 3,
-              offset: const Offset(0, 1),
+              color: Colors.black.withValues(alpha: shadowOpacity),
+              blurRadius: glass.shadowBlur * 0.125,
+              offset: Offset(0, glass.shadowOffset.dy * 0.125),
             ),
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
+              blurRadius: glass.shadowBlur,
+              offset: glass.shadowOffset,
             ),
           ];
 
+    // 内边距:使用 token 或回退到默认值
+    final effectivePadding = widget.padding ?? EdgeInsets.all(cardTokens.padding);
+
     Widget card = ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(radius),
       child: useFrosted
           ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              filter: ImageFilter.blur(sigmaX: glass.mediumBlur, sigmaY: glass.mediumBlur),
               child: Container(
                 margin: widget.margin,
-                padding: widget.padding,
+                padding: effectivePadding,
                 decoration: BoxDecoration(
                   color: baseColor,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: borderColor, width: 1),
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(color: borderColor, width: glass.borderWidth),
                   boxShadow: shadows,
                 ),
                 child: widget.child,
@@ -323,11 +332,11 @@ class _PanelCardState extends ConsumerState<PanelCard> {
             )
           : Container(
               margin: widget.margin,
-              padding: widget.padding,
+              padding: effectivePadding,
               decoration: BoxDecoration(
                 color: baseColor,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: borderColor, width: 1),
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: borderColor, width: glass.borderWidth),
                 boxShadow: shadows,
               ),
               child: widget.child,
@@ -358,7 +367,7 @@ class _PanelCardState extends ConsumerState<PanelCard> {
         button: true,
         child: InkWell(
           onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(radius),
           child: card,
         ),
       );
