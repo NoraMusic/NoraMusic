@@ -15,6 +15,7 @@ import '../../support/catalog_test_doubles.dart';
 
 class _Player implements AudioPlayer {
   final durations = StreamController<Duration?>.broadcast();
+  final loadEvents = StreamController<int>.broadcast();
   final loads = <Completer<Duration?>>[];
   final preloads = <bool>[];
   @override
@@ -54,7 +55,13 @@ class _Player implements AudioPlayer {
     preloads.add(preload);
     final reply = Completer<Duration?>();
     loads.add(reply);
+    loadEvents.add(loads.length);
     return reply.future;
+  }
+
+  Future<void> waitForLoadCount(int count) async {
+    if (loads.length >= count) return;
+    await loadEvents.stream.firstWhere((actual) => actual >= count);
   }
 
   @override
@@ -64,7 +71,10 @@ class _Player implements AudioPlayer {
   @override
   Future<void> stop() async => playing = false;
   @override
-  Future<void> dispose() => durations.close();
+  Future<void> dispose() async {
+    await durations.close();
+    await loadEvents.close();
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -111,7 +121,7 @@ void main() {
         originalTrack: track,
         localUri: file.uri,
       );
-      await _flush();
+      await player.waitForLoadCount(1);
       player.loads.single.complete(const Duration(seconds: 210));
       await play;
       expect(handler.mediaItem.value!.id, track.key.toString());
@@ -137,7 +147,7 @@ void main() {
         runtimeGeneration: 1,
       ),
     );
-    await _flush();
+    await player.waitForLoadCount(1);
     expect(player.preloads, [false]);
     player.loads.single.complete(null);
     await play;
@@ -147,7 +157,7 @@ void main() {
     'load result updates system media duration, late valid events refine it',
     () async {
       final play = handler.playTrack(track, localUri: file.uri);
-      await _flush();
+      await player.waitForLoadCount(1);
       expect(player.loads, hasLength(1));
       player.emitDuration(const Duration(seconds: 999));
       await _flush();
@@ -167,7 +177,7 @@ void main() {
 
   test('unknown load duration can become available after ready', () async {
     final play = handler.playTrack(track, localUri: file.uri);
-    await _flush();
+    await player.waitForLoadCount(1);
     player.loads.single.complete(null);
     await play;
     expect(handler.mediaItem.value!.duration, isNull);
@@ -180,10 +190,10 @@ void main() {
     'old load completion cannot overwrite the next track duration',
     () async {
       final first = handler.playTrack(track, localUri: file.uri);
-      await _flush();
+      await player.waitForLoadCount(1);
       final next = fakeTrack(remoteSongId: 'next');
       final second = handler.playTrack(next, localUri: file.uri);
-      await _flush();
+      await player.waitForLoadCount(2);
       expect(player.loads, hasLength(2));
       player.loads.last.complete(const Duration(seconds: 90));
       await second;
@@ -200,7 +210,7 @@ void main() {
 
   test('stopped load and duration callbacks cannot resurrect media', () async {
     final play = handler.playTrack(track, localUri: file.uri);
-    await _flush();
+    await player.waitForLoadCount(1);
     await handler.stop();
     player.loads.single.complete(const Duration(seconds: 300));
     await play;
@@ -257,7 +267,7 @@ void main() {
     'system play resumes a loaded track if the app control is stale',
     () async {
       final load = handler.playTrack(track, localUri: file.uri);
-      await _flush();
+      await player.waitForLoadCount(1);
       player.loads.single.complete(const Duration(seconds: 210));
       await load;
       await handler.localPause();
