@@ -53,7 +53,7 @@ class GlassBottomBar extends StatelessWidget {
     // 默认内边距从 space token
     final effectivePadding = padding ?? EdgeInsets.symmetric(
       horizontal: tokens.space.md,
-      vertical: tokens.space.sm + 2,
+      vertical: tokens.space.xs,
     );
 
     return Container(
@@ -203,7 +203,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: tokens.space.sm,
-          vertical: tokens.space.xs,
+          vertical: tokens.space.xxs,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -256,7 +256,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
                 ),
               ],
             ),
-            SizedBox(height: tokens.space.xs),
+            SizedBox(height: tokens.space.xxs),
             // 标签文字
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 200),

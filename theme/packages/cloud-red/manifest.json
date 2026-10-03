@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "id": "cloud-red",
+  "name": "云村红",
+  "version": "1.0.1",
+  "author": {
+    "name": "NoraMusic"
+  },
+  "description": "经典云村红配极简黑白灰的网易云风主题。浅色清爽、深色自动派生，双模式皆宜；播放页为默认黑胶唱片样式，唱针与转盘俱全；全局文字使用思源黑体。主题配置以 MIT 发布，内置字体 Noto Sans SC 遵循 SIL Open Font License 1.1。",
+  "license": "MIT AND OFL-1.1",
+  "tags": [
+    "red",
+    "netease",
+    "simple",
+    "dual",
+    "vinyl"
+  ],
+  "brightnessSupport": "dual",
+  "category": "simple",
+  "preview": "preview.jpg"
+}
