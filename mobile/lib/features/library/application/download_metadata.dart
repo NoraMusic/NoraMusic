@@ -259,12 +259,13 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
             scope('lyrics'),
           ).timeout(const Duration(seconds: 25)),
         );
-        if (rules.lyricFormat == '逐字歌词') {
-          missing.add('逐字歌词（来源仅有逐行时间）');
-        } else if (document == null || document.lines.isEmpty) {
+        if (document == null || document.lines.isEmpty) {
           missing.add('歌词');
         } else {
           lrc = encodeLrc(document);
+          if (rules.lyricFormat == '逐字歌词') {
+            missing.add('逐字歌词（已保存标准LRC歌词）');
+          }
         }
       } on ServiceFailure {
         rethrow;

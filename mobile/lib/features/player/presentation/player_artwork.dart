@@ -25,8 +25,8 @@ PlayerArtwork playerArtwork(
   required Track? resource,
 }) {
   final coverTrack = resource ?? original;
-  final localTags = original?.key.sourceCode == SourceCode.local
-      ? ref.watch(localEmbeddedTagsProvider(original!.key))
+  final localTags = original != null
+      ? ref.watch(localEmbeddedTagsProvider(original.key))
       : null;
   final tags = localTags?.asData?.value;
   final waitingForLocalTags = localTags?.isLoading == true;

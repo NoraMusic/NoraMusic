@@ -171,6 +171,8 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                 selected: rules.lyricFormat,
                 onChanged: (value) => save(rules.copyWith(lyricFormat: value)),
               ),
+              if (rules.lyricFormat == '逐字歌词')
+                const Text('来源没有逐字歌词时，保存标准 LRC 歌词'),
             ],
           ),
         ),

@@ -32,7 +32,7 @@ class _TagWriter implements DownloadTagWriter {
     this.lyrics = lyrics;
     if (pending != null) await pending!.future;
     if (fail) throw StateError('write failed');
-    await file.writeAsBytes([0x1, 0x2], mode: FileMode.append);
+    file.writeAsBytesSync([0x1, 0x2], mode: FileMode.append);
   }
 }
 
@@ -258,16 +258,27 @@ void main() {
     );
   });
 
-  test('word-level preference does not create synthetic lyrics', () async {
+  test('default download rules embed the available timed lyrics', () async {
     final result = await service.process(
       fakeTrack(),
       audio.path,
-      const DownloadRules(separateLrc: true),
+      const DownloadRules(),
+      call,
+    );
+    expect(result.pendingReason, isNull);
+    expect(writer.lyrics, '[00:01.00]第一句\n');
+  });
+
+  test('word-level preference preserves the available standard LRC', () async {
+    final result = await service.process(
+      fakeTrack(),
+      audio.path,
+      const DownloadRules(lyricFormat: '逐字歌词', separateLrc: true),
       call,
     );
     expect(result.pendingReason, contains('逐字歌词'));
-    expect(writer.lyrics, isNull);
-    expect(await File('${dir.path}/track.lrc').exists(), isFalse);
+    expect(writer.lyrics, '[00:01.00]第一句\n');
+    expect(await File('${dir.path}/track.lrc').readAsString(), writer.lyrics);
     expect(await audio.exists(), isTrue);
   });
 

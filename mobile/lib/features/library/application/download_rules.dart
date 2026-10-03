@@ -11,7 +11,7 @@ final class DownloadRules {
     this.cover = true,
     this.lyrics = true,
     this.separateLrc = false,
-    this.lyricFormat = '逐字歌词',
+    this.lyricFormat = '标准LRC歌词',
   });
 
   final String namePattern;
@@ -46,7 +46,7 @@ final class DownloadRules {
       cover: json['cover'] as bool? ?? true,
       lyrics: json['lyrics'] as bool? ?? true,
       separateLrc: json['separateLrc'] as bool? ?? false,
-      lyricFormat: json['lyricFormat'] as String? ?? '逐字歌词',
+      lyricFormat: json['lyricFormat'] as String? ?? '标准LRC歌词',
     );
     validateDownloadPattern(rules.namePattern);
     if (!{'逐字歌词', '标准LRC歌词'}.contains(rules.lyricFormat)) {

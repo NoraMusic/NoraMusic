@@ -677,6 +677,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       // page scanned during that window, its tag/artwork provider may still
       // hold the pre-tag file. Refresh an already-loaded inventory so local
       // playback picks up the embedded high-resolution artwork immediately.
+      ref.invalidate(localEmbeddedTagsProvider);
       final localState = ref.read(localMusicProvider);
       if (localState.scanned) {
         unawaited(ref.read(localMusicProvider.notifier).refresh());

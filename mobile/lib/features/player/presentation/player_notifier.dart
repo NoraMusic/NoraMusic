@@ -883,14 +883,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
       forceRefresh: forceRefresh,
     );
     try {
-      final lyrics =
-          await (track.key.sourceCode == SourceCode.local
-                  ? _loadLocalLyrics(track, cancellation)
-                  : ref.read(playerLyricsLoaderProvider)(
-                      state.resourceTrack ?? track,
-                      scope,
-                    ))
-              .timeout(const Duration(seconds: 12));
+      final lyrics = await (() async {
+        final local = await _loadLocalLyrics(track, cancellation);
+        if (local != null || track.key.sourceCode == SourceCode.local) {
+          return local;
+        }
+        if (cancellation.isCancelled) return null;
+        return ref.read(playerLyricsLoaderProvider)(
+          state.resourceTrack ?? track,
+          scope,
+        );
+      })().timeout(const Duration(seconds: 12));
       if (!ref.mounted ||
           generation != _playGeneration ||
           state.catalogTrack?.key != track.key ||
@@ -929,18 +932,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Track track,
     CancellationSignal cancellation,
   ) async {
-    // Playback reads the embedded tag from the audio file directly. The
-    // library inventory intentionally stores only lightweight summaries and
-    // must not be the source of truth for local lyrics.
-    final embedded = await ref
-        .read(localMusicRepositoryProvider)
-        .readEmbeddedTags(track.key);
-    if (cancellation.isCancelled) return null;
-    final text = embedded?.lyrics;
-    if (text != null && text.trim().isNotEmpty) {
-      return parseLocalLyrics(track.key, text);
+    try {
+      return await ref
+          .read(localMusicRepositoryProvider)
+          .lyrics(track.key, const [], cancellation);
+    } on FileSystemException {
+      // Catalog songs without a completed download use the catalog loader.
+      if (track.key.sourceCode == SourceCode.local) rethrow;
+      return null;
     }
-    return null;
   }
 
   void _setLyricsError(

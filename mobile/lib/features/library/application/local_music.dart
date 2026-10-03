@@ -163,10 +163,20 @@ final localAudioTagsProvider = FutureProvider.autoDispose
 /// the full read cached by the file fingerprint, while the inventory summary
 /// remains lightweight and omits artwork.
 final localEmbeddedTagsProvider = FutureProvider.autoDispose
-    .family<LocalAudioTags?, SongKey>(
-      (ref, key) =>
-          ref.watch(localMusicRepositoryProvider).readEmbeddedTags(key),
-    );
+    .family<LocalAudioTags?, SongKey>((ref, key) {
+      ref.watch(
+        localMusicProvider.select(
+          (state) => state.files
+              .where(
+                (file) => file.track.key == key || file.sourceTrack?.key == key,
+              )
+              .firstOrNull
+              ?.track
+              .updatedAt,
+        ),
+      );
+      return ref.watch(localMusicRepositoryProvider).readEmbeddedTags(key);
+    });
 
 final class LocalMusicRepository {
   LocalMusicRepository(
@@ -216,6 +226,7 @@ final class LocalMusicRepository {
   void invalidate() {
     _inventoryRevision++;
     _lastScan = null;
+    _tagReads.clear();
   }
 
   static List<LocalAudioFile> _sorted(Iterable<_LocalIndexEntry> entries) =>
@@ -374,9 +385,6 @@ final class LocalMusicRepository {
   /// cache used by [readTags]. This shares artwork and lyrics reads across
   /// inventory, player, and lyrics callers while invalidating on file change.
   Future<LocalAudioTags?> readEmbeddedTags(SongKey key) async {
-    if (key.sourceCode != SourceCode.local) {
-      throw ArgumentError.value(key, 'key', 'Not a local song');
-    }
     final cancellation = CancellationSignal();
     try {
       final entry = await _find(key, cancellation);
@@ -413,23 +421,7 @@ final class LocalMusicRepository {
   /// persisted download here keeps that playback path offline and avoids
   /// invoking a remote resolver again.
   Future<Uri?> resolveDownloaded(Track track) async {
-    final downloads = persistence?.load().downloads ?? const <StoredDownload>[];
-    final candidates =
-        downloads
-            .where(
-              (item) =>
-                  item.status == 'completed' &&
-                  item.path != null &&
-                  item.track.key == track.key,
-            )
-            .toList()
-          ..sort(
-            (a, b) => (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0))
-                .compareTo(
-                  a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0),
-                ),
-          );
-    for (final item in candidates) {
+    for (final item in _completedDownloads(track.key)) {
       try {
         final file = await _managedPath(item.path!);
         final stat = await file.stat();
@@ -449,11 +441,71 @@ final class LocalMusicRepository {
     return null;
   }
 
+  List<StoredDownload> _completedDownloads(SongKey key) {
+    final downloads = persistence?.load().downloads ?? const <StoredDownload>[];
+    return downloads
+        .where(
+          (item) =>
+              item.status == 'completed' &&
+              item.path != null &&
+              item.track.key == key,
+        )
+        .toList()
+      ..sort(
+        (a, b) => (b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0))
+            .compareTo(a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0)),
+      );
+  }
+
   Future<LocalAudioFile?> _find(
     SongKey key,
     CancellationSignal cancellation,
   ) async {
     _check(cancellation);
+    if (key.sourceCode != SourceCode.local) {
+      // Recent playback retains the catalog identity. Its completed download
+      // still owns the offline metadata, just as it owns the audio payload.
+      for (final download in _completedDownloads(key)) {
+        try {
+          _check(cancellation);
+          final file = await _managedPath(download.path!);
+          final stat = await file.stat();
+          if (stat.type != FileSystemEntityType.file || stat.size == 0) {
+            continue;
+          }
+          await _readHeader(file);
+          final path = p.normalize(file.absolute.path);
+          final previous = _index[path];
+          if (previous?.matches(stat) == true) return previous!.file;
+          final entry = _localFile(
+            path,
+            LocalAudioOrigin.download,
+            LocalAudioTags(
+              title: download.track.title,
+              artist: download.track.artists
+                  .map((artist) => artist.name)
+                  .join(' / '),
+              album: download.track.album?.title,
+            ),
+            sourceTrack: download.track,
+            updatedAt: stat.modified.toUtc(),
+          );
+          _index[path] = _LocalIndexEntry(
+            file: entry,
+            size: stat.size,
+            modified: stat.modified.microsecondsSinceEpoch,
+            changed: stat.changed.microsecondsSinceEpoch,
+            summaryLoaded: true,
+          );
+          return entry;
+        } on FileSystemException {
+          // A removed download must not hide another completed candidate.
+        } on FormatException {
+          // Reject an unrelated or incomplete asset before reading its tags.
+        }
+      }
+      return null;
+    }
     final known = _index.values
         .where((entry) => entry.file.track.key == key)
         .firstOrNull

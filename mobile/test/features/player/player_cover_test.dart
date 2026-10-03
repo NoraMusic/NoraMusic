@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/presentation/player_cover_stage.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
@@ -278,6 +280,48 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
+  }
+
+  for (final mini in [false, true]) {
+    testWidgets('downloaded catalog song uses embedded artwork mini=$mini', (
+      tester,
+    ) async {
+      final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5XcAAAAASUVORK5CYII=',
+      );
+      final container = ProviderContainer(
+        overrides: [
+          platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
+          playerProvider.overrideWith(() => TestPlayer(track)),
+          catalogTrackCoverProvider.overrideWith(
+            (ref, track) async => cover(track),
+          ),
+          localEmbeddedTagsProvider.overrideWith(
+            (ref, key) async => LocalAudioTags(artwork: bytes),
+          ),
+        ],
+      );
+      if (mini) {
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildThemeData(noraLightTokens),
+              home: const Scaffold(body: GlobalPlayerBar()),
+            ),
+          ),
+        );
+      } else {
+        await mount(tester, container);
+      }
+      await tester.pump();
+      await tester.pump();
+      final image = tester.widget<CoverImage>(find.byType(CoverImage)).image;
+      expect(image, isA<MemoryImage>());
+      expect((image as MemoryImage).bytes, bytes);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 
   testWidgets('late cover from previous song cannot overwrite current song', (
