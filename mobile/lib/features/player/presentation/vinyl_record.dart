@@ -338,7 +338,7 @@ class _TonearmState extends State<_Tonearm>
         // 暂停态：停靠在右上角外侧（顺时针）
         // 播放态：落在黑胶沟槽区域（逆时针或顺时针都可以）
 
-        const parkedAngle = 0.0;  // 暂停：顺时针25°（右上角外侧）
+        const parkedAngle = 25.0;  // 暂停：顺时针25°（右上角外侧）
         const playingOuterAngle = -20.0;  // 播放外圈：逆时针20°
         const playingInnerAngle = -10.0;  // 播放内圈：逆时针10°
 
