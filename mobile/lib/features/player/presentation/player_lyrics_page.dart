@@ -211,6 +211,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final playerTokens = tokens.player;
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final iconColor = isDark
@@ -225,7 +226,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
         tokens.space.lg,
         tokens.space.sm,
         tokens.space.lg,
-        tokens.space.sm,
+        playerTokens.topBarPaddingBottom + tokens.space.huge + tokens.space.xs,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
