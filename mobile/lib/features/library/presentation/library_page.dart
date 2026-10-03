@@ -3268,6 +3268,8 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
     final playlist = widget.playlist;
     final row = GestureDetector(
       key: ValueKey('playlist-${playlist.id}'),
+      // 命中整行（包括封面、文字之间的留白），避免点击留白时首击无响应。
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
@@ -3367,7 +3369,9 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
       ),
     );
 
-    if (widget.grouped) return row;
+    if (widget.grouped) {
+      return SizedBox(width: double.infinity, child: row);
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

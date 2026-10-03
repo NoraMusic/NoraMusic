@@ -359,54 +359,69 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                           Padding(
                             padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                _CompactAction(
-                                  icon:
-                                      state.favorites.contains(
-                                        catalogTrack?.key.toString() ?? track.id,
-                                      )
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  label: '收藏',
-                                  color:
-                                      state.favorites.contains(
-                                        catalogTrack?.key.toString() ?? track.id,
-                                      )
-                                      ? tokens.colors.favorite
-                                      : _actionIconColor(context),
-                                  onTap: () => ref
-                                      .read(playerProvider.notifier)
-                                      .toggleFav(
-                                        catalogTrack?.key.toString() ?? track.id,
-                                      ),
-                                  textColor: _actionLabelColor(context),
+                                Expanded(
+                                  child: Center(
+                                    child: _CompactAction(
+                                      icon:
+                                          state.favorites.contains(
+                                            catalogTrack?.key.toString() ?? track.id,
+                                          )
+                                          ? Icons.favorite
+                                          : Icons.favorite_border,
+                                      label: '收藏',
+                                      color:
+                                          state.favorites.contains(
+                                            catalogTrack?.key.toString() ?? track.id,
+                                          )
+                                          ? tokens.colors.favorite
+                                          : _actionIconColor(context),
+                                      onTap: () => ref
+                                          .read(playerProvider.notifier)
+                                          .toggleFav(
+                                            catalogTrack?.key.toString() ?? track.id,
+                                          ),
+                                      textColor: _actionLabelColor(context),
+                                    ),
+                                  ),
                                 ),
-                                _CompactAction(
-                                  icon: Icons.chat_bubble_outline,
-                                  label: '评论',
-                                  count: catalogTrack == null
-                                      ? '${MockDiscoverData.comments.length}'
-                                      : state.comments == null
-                                      ? null
-                                      : '${state.comments!.total}',
-                                  onTap: () => showCommentsSheet(context, track),
-                                  color: _actionIconColor(context),
-                                  textColor: _actionLabelColor(context),
+                                Expanded(
+                                  child: Center(
+                                    child: _CompactAction(
+                                      icon: Icons.chat_bubble_outline,
+                                      label: '评论',
+                                      count: catalogTrack == null
+                                          ? '${MockDiscoverData.comments.length}'
+                                          : state.comments == null
+                                          ? null
+                                          : '${state.comments!.total}',
+                                      onTap: () => showCommentsSheet(context, track),
+                                      color: _actionIconColor(context),
+                                      textColor: _actionLabelColor(context),
+                                    ),
+                                  ),
                                 ),
-                                _CompactAction(
-                                  icon: Icons.playlist_add,
-                                  label: '歌单',
-                                  onTap: () => _showAddToPlaylistSheet(context, track),
-                                  color: _actionIconColor(context),
-                                  textColor: _actionLabelColor(context),
+                                Expanded(
+                                  child: Center(
+                                    child: _CompactAction(
+                                      icon: Icons.playlist_add,
+                                      label: '歌单',
+                                      onTap: () => _showAddToPlaylistSheet(context, track),
+                                      color: _actionIconColor(context),
+                                      textColor: _actionLabelColor(context),
+                                    ),
+                                  ),
                                 ),
-                                _CompactAction(
-                                  icon: Icons.equalizer,
-                                  label: '音效',
-                                  onTap: () => context.push('/player/effects'),
-                                  color: _actionIconColor(context),
-                                  textColor: _actionLabelColor(context),
+                                Expanded(
+                                  child: Center(
+                                    child: _CompactAction(
+                                      icon: Icons.equalizer,
+                                      label: '音效',
+                                      onTap: () => context.push('/player/effects'),
+                                      color: _actionIconColor(context),
+                                      textColor: _actionLabelColor(context),
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
