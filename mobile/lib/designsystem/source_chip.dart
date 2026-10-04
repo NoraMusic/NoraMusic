@@ -25,7 +25,9 @@ class SourceLogo extends StatelessWidget {
                 colors: [tokens.colors.accent, tokens.colors.accent],
               )
             : null,
-        color: isAll ? null : (SourceChip._brandColors[code] ?? tokens.colors.accent),
+        color: isAll
+            ? null
+            : (SourceChip._brandColors[code] ?? tokens.colors.accent),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -38,6 +40,63 @@ class SourceLogo extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 搜索框内联的源选择器:无独立底色与边框,Logo + 名称 + 下拉箭头
+/// 直接裸排在搜索框内,右侧由调用方接 1px 分隔线,与搜索框融为一体。
+class InlineSourceSelector extends StatelessWidget {
+  const InlineSourceSelector({
+    super.key,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SourceLogo(code: value, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              SourceChip.nameOf(value),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: tokens.colors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: 14,
+              color: tokens.colors.textSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 搜索框内、源选择器与输入区之间的细分隔线。
+class SourceSelectorDivider extends StatelessWidget {
+  const SourceSelectorDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return Container(width: 1, height: 18, color: tokens.colors.hairline);
   }
 }
 
@@ -95,7 +154,11 @@ class SourceChip extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.keyboard_arrow_down, size: 9, color: tokens.colors.textSecondary),
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: 9,
+              color: tokens.colors.textSecondary,
+            ),
           ],
         ),
       ),
