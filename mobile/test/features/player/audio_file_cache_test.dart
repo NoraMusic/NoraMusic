@@ -38,6 +38,8 @@ void main() {
   });
   tearDown(() async {
     await server.close(force: true);
+    // Lease release queues filesystem work; drain it before removing the fixture.
+    await cache.trim();
     await root.delete(recursive: true);
   });
   ResolvedTrackUrl resolved([String quality = '128k']) => ResolvedTrackUrl(
