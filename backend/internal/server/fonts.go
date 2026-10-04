@@ -1,0 +1,201 @@
+package server
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+)
+
+const maxFontBytes = 32 << 20
+
+func validFontBytes(format string, data []byte) bool {
+	if len(data) < 4 {
+		return false
+	}
+	if format == "ttf" {
+		return (data[0] == 0 && data[1] == 1 && data[2] == 0 && data[3] == 0) ||
+			string(data[:4]) == "true" || string(data[:4]) == "ttcf"
+	}
+	return string(data[:4]) == "OTTO"
+}
+
+func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
+	if e := requireAdmin(r, "owner", "admin", "themes"); e != nil {
+		return e
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFontBytes+(1<<20))
+	reader, e := r.MultipartReader()
+	if e != nil {
+		return fail(400, "MULTIPART_REQUIRED")
+	}
+	var raw []byte
+	var filename, name, family string
+	for {
+		part, next := reader.NextPart()
+		if next == io.EOF {
+			break
+		}
+		if next != nil {
+			return next
+		}
+		value, readErr := io.ReadAll(io.LimitReader(part, maxFontBytes+1))
+		part.Close()
+		if readErr != nil {
+			return readErr
+		}
+		switch part.FormName() {
+		case "file":
+			if len(raw) > 0 {
+				return fail(400, "ONE_FONT_FILE_REQUIRED")
+			}
+			raw, filename = value, part.FileName()
+		case "name":
+			name = strings.TrimSpace(string(value))
+		case "family":
+			family = strings.TrimSpace(string(value))
+		}
+	}
+	if len(raw) == 0 || name == "" || family == "" || len(name) > 160 || len(family) > 160 {
+		return fail(400, "FONT_METADATA_REQUIRED")
+	}
+	if int64(len(raw)) > maxFontBytes {
+		return fail(413, "FONT_SIZE_LIMIT")
+	}
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext != ".ttf" && ext != ".otf" {
+		return fail(400, "UNSUPPORTED_FONT_FILE")
+	}
+	format := strings.TrimPrefix(ext, ".")
+	if !validFontBytes(format, raw) {
+		return fail(400, "INVALID_FONT_FILE")
+	}
+	sum := sha256.Sum256(raw)
+	hash := hex.EncodeToString(sum[:])
+	root := filepath.Join(s.Config.DataDir, "font-blobs")
+	if e = os.MkdirAll(root, 0700); e != nil {
+		return e
+	}
+	temp, e := os.CreateTemp(root, "upload-*")
+	if e != nil {
+		return e
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	if _, e = temp.Write(raw); e == nil {
+		e = temp.Sync()
+	}
+	if closeErr := temp.Close(); e == nil {
+		e = closeErr
+	}
+	if e != nil {
+		return e
+	}
+	final := filepath.Join(root, hash)
+	if e = os.Link(tempPath, final); e != nil && !os.IsExist(e) {
+		return e
+	}
+	fontID := id("font_")
+	e = txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
+		var existing string
+		if scanErr := tx.QueryRowContext(r.Context(), `SELECT id FROM font_catalog WHERE sha256=?`, hash).Scan(&existing); scanErr == nil {
+			fontID = existing
+			return nil
+		} else if scanErr != sql.ErrNoRows {
+			return scanErr
+		}
+		_, err := tx.ExecContext(r.Context(), `INSERT INTO font_catalog(id,name,family,format,sha256,size_bytes,storage_key,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)`, fontID, name, family, format, hash, len(raw), hash, adminCurrent(r).ID, time.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		return auditTx(tx, r, "font.upload", fontID)
+	})
+	if e != nil {
+		return e
+	}
+	respond(w, r, 201, map[string]any{"id": fontID, "name": name, "family": family, "format": format, "sha256": hash, "sizeBytes": len(raw)})
+	return nil
+}
+
+func (s *Server) adminListFonts(w http.ResponseWriter, r *http.Request) error {
+	return s.adminRows(w, r, `SELECT id,name,family,format,sha256,size_bytes,created_at FROM font_catalog ORDER BY created_at DESC LIMIT 200`)
+}
+
+func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {
+	if e := requireAdmin(r, "owner", "admin", "themes"); e != nil {
+		return e
+	}
+	idValue := chi.URLParam(r, "id")
+	var key string
+	e := txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
+		if scanErr := tx.QueryRowContext(r.Context(), `SELECT storage_key FROM font_catalog WHERE id=?`, idValue).Scan(&key); scanErr == sql.ErrNoRows {
+			return fail(404, "FONT_NOT_FOUND")
+		} else if scanErr != nil {
+			return scanErr
+		}
+		if _, deleteErr := tx.ExecContext(r.Context(), `DELETE FROM font_catalog WHERE id=?`, idValue); deleteErr != nil {
+			return deleteErr
+		}
+		return auditTx(tx, r, "font.delete", idValue)
+	})
+	if e != nil {
+		return e
+	}
+	_ = os.Remove(filepath.Join(s.Config.DataDir, "font-blobs", key))
+	respond(w, r, 200, map[string]bool{"deleted": true})
+	return nil
+}
+
+func (s *Server) publicFonts(w http.ResponseWriter, r *http.Request) error {
+	return s.themeAccess(func(w http.ResponseWriter, r *http.Request) error {
+		rows, e := s.DB.QueryContext(r.Context(), `SELECT id,name,family,format,sha256,size_bytes FROM font_catalog ORDER BY name,id LIMIT 200`)
+		if e != nil {
+			return e
+		}
+		defer rows.Close()
+		items := make([]map[string]any, 0)
+		for rows.Next() {
+			var idValue, name, family, format, hash string
+			var size int64
+			if e = rows.Scan(&idValue, &name, &family, &format, &hash, &size); e != nil {
+				return e
+			}
+			items = append(items, map[string]any{"id": idValue, "name": name, "family": family, "format": format, "sha256": hash, "sizeBytes": size})
+		}
+		if e = rows.Err(); e != nil {
+			return e
+		}
+		respond(w, r, 200, map[string]any{"items": items, "limit": 200})
+		return nil
+	})(w, r)
+}
+
+func (s *Server) publicFontDownload(w http.ResponseWriter, r *http.Request) error {
+	return s.themeAccess(func(w http.ResponseWriter, r *http.Request) error {
+		var key, format string
+		var size int64
+		if e := s.DB.QueryRowContext(r.Context(), `SELECT storage_key,format,size_bytes FROM font_catalog WHERE id=?`, chi.URLParam(r, "id")).Scan(&key, &format, &size); e == sql.ErrNoRows {
+			return fail(404, "FONT_NOT_FOUND")
+		} else if e != nil {
+			return e
+		}
+		file, e := os.Open(filepath.Join(s.Config.DataDir, "font-blobs", key))
+		if e != nil {
+			return fail(404, "FONT_FILE_NOT_FOUND")
+		}
+		defer file.Close()
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Type", "font/"+format)
+		w.Header().Set("Content-Disposition", `attachment; filename="font.`+format+`"`)
+		http.ServeContent(w, r, "font."+format, time.Time{}, io.NewSectionReader(file, 0, size))
+		return nil
+	})(w, r)
+}

@@ -19,7 +19,6 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
-import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
@@ -28,6 +27,7 @@ import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
 
 const _rateOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -64,8 +64,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(playerProvider);
 
-    // 从 activeThemeProvider 获取当前主题
-    final activeTheme = ref.watch(activeThemeProvider);
+    // 从有效主题 provider 获取主题与用户播放器覆盖设置。
+    final activeTheme = ref.watch(appearanceEffectiveThemeProvider);
     final tokens = activeTheme.tokens;
     final playerTokens = tokens.player;
     final scene = playerTokens.scene;

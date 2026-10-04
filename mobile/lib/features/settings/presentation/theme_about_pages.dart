@@ -12,6 +12,7 @@ import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/features/settings/application/about_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
@@ -63,6 +64,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     final themeState = ref.watch(themeControllerProvider);
     final storeState = ref.watch(themeStoreControllerProvider);
     final settings = ref.watch(settingsProvider);
+    final appearance = ref.watch(appearanceControllerProvider);
 
     // 已安装主题不含内置主题；本地、链接和商店主题都可卸载。
     final installed = themeState.installed.toList();
@@ -98,6 +100,37 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
               error: _importError,
               onLocal: _installFromFile,
               onLink: _installFromLink,
+            ),
+
+            const SizedBox(height: 22),
+            const SectionTitle('个性化'),
+            const SizedBox(height: 10),
+            EntryRow(
+              icon: Icons.font_download_outlined,
+              title: '字体设置',
+              subtitle: appearance.fontMode == AppearanceFontMode.theme
+                  ? '跟随主题'
+                  : '自定义：${appearance.font?.name ?? '加载中'}',
+              onTap: () => context.push('/settings/theme/font'),
+            ),
+            EntryRow(
+              icon: Icons.album_outlined,
+              title: '播放模式',
+              subtitle: switch (appearance.playbackMode) {
+                AppearancePlaybackMode.theme => '跟随主题',
+                AppearancePlaybackMode.immersive => '沉浸模式',
+                AppearancePlaybackMode.vinyl => '黑胶模式',
+              },
+              onTap: () => context.push('/settings/theme/playback'),
+            ),
+            EntryRow(
+              icon: Icons.wallpaper_outlined,
+              title: '背景图片',
+              subtitle:
+                  appearance.backgroundMode == AppearanceBackgroundMode.theme
+                  ? '跟随主题'
+                  : '自定义背景',
+              onTap: () => context.push('/settings/theme/background'),
             ),
 
             const SizedBox(height: 22),
