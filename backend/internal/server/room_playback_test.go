@@ -173,8 +173,19 @@ func TestTwoRoomClientsRequestChatPlaybackReconnectAndClose(t *testing.T) {
 		t.Fatalf("member rejoin: %d %v", status, response)
 	}
 	read(ownerWS)
-	joinedRoom := response["data"].(map[string]any)["room"].(map[string]any)
-	version = int64(joinedRoom["version"].(float64))
+	joinedSnapshot, ok := response["data"].(map[string]any)["room"].(map[string]any)
+	if !ok {
+		t.Fatalf("member rejoin missing room snapshot: %v", response)
+	}
+	joinedRoom, ok := joinedSnapshot["room"].(map[string]any)
+	if !ok {
+		t.Fatalf("member rejoin snapshot missing room metadata: %v", joinedSnapshot)
+	}
+	joinedVersion, ok := joinedRoom["version"].(float64)
+	if !ok {
+		t.Fatalf("member rejoin room version missing or invalid: %v", joinedRoom)
+	}
+	version = int64(joinedVersion)
 	memberWS, restored := dial(member, []string{"op_two_chat"})
 	payload := restored["payload"].(map[string]any)
 	if len(payload["committedOperations"].([]any)) != 1 || len(payload["messages"].([]any)) != 1 {
