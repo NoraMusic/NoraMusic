@@ -73,6 +73,13 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.skip_next,
   ),
   SettingsSearchItem(
+    title: '音源管理',
+    group: '播放',
+    route: '/settings/sources',
+    keywords: '音源 平台 自定义源 源管理',
+    icon: Icons.settings_input_antenna,
+  ),
+  SettingsSearchItem(
     title: '存储与缓存',
     group: '下载与存储',
     route: '/settings/storage',
@@ -81,7 +88,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
   ),
   SettingsSearchItem(
     title: '下载管理',
-    group: '音乐库',
+    group: '下载与存储',
     route: '/library/downloads',
     keywords: '下载 下载管理 任务 文件名格式 标签写入 歌词文件',
     icon: Icons.download_for_offline_outlined,

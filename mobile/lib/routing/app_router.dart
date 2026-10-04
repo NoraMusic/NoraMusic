@@ -55,7 +55,6 @@ class AppRouter {
     final rootKey =
         navigatorKey ?? GlobalKey<NavigatorState>(debugLabel: 'root');
     final discoverKey = GlobalKey<NavigatorState>(debugLabel: 'discover');
-    final libraryKey = GlobalKey<NavigatorState>(debugLabel: 'library');
     final togetherKey = GlobalKey<NavigatorState>(debugLabel: 'together');
     final profileKey = GlobalKey<NavigatorState>(debugLabel: 'profile');
 
@@ -129,9 +128,45 @@ class AppRouter {
               ],
             ),
             StatefulShellBranch(
-              navigatorKey: libraryKey,
-              initialLocation: AppRoutePaths.library,
+              navigatorKey: togetherKey,
+              initialLocation: AppRoutePaths.together,
               routes: [
+                GoRoute(
+                  path: AppRoutePaths.together,
+                  name: 'together',
+                  builder: (_, _) => const TogetherPage(),
+                  routes: [
+                    GoRoute(
+                      path: 'create',
+                      name: 'roomCreate',
+                      builder: (_, _) => const RoomEntryPage(create: true),
+                    ),
+                    GoRoute(
+                      path: 'join',
+                      name: 'roomJoin',
+                      builder: (_, _) => const RoomEntryPage(create: false),
+                    ),
+                    GoRoute(
+                      path: 'recent',
+                      name: 'recentRooms',
+                      builder: (_, _) => const RecentRoomsPage(),
+                    ),
+                    _roomRoute(),
+                  ],
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              navigatorKey: profileKey,
+              initialLocation: AppRoutePaths.profile,
+              routes: [
+                GoRoute(
+                  path: AppRoutePaths.profile,
+                  name: 'profile',
+                  builder: (_, _) => const ProfilePage(),
+                ),
+                // 音乐库已并入「我的」tab,路由原路径挂到 profile 分支下,
+                // 深层链接(/library/favorites、/library/playlists/:id 等)不变。
                 GoRoute(
                   path: AppRoutePaths.library,
                   name: 'library',
@@ -202,46 +237,6 @@ class AppRouter {
                       builder: (_, _) => const DownloadsPage(),
                     ),
                   ],
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              navigatorKey: togetherKey,
-              initialLocation: AppRoutePaths.together,
-              routes: [
-                GoRoute(
-                  path: AppRoutePaths.together,
-                  name: 'together',
-                  builder: (_, _) => const TogetherPage(),
-                  routes: [
-                    GoRoute(
-                      path: 'create',
-                      name: 'roomCreate',
-                      builder: (_, _) => const RoomEntryPage(create: true),
-                    ),
-                    GoRoute(
-                      path: 'join',
-                      name: 'roomJoin',
-                      builder: (_, _) => const RoomEntryPage(create: false),
-                    ),
-                    GoRoute(
-                      path: 'recent',
-                      name: 'recentRooms',
-                      builder: (_, _) => const RecentRoomsPage(),
-                    ),
-                    _roomRoute(),
-                  ],
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              navigatorKey: profileKey,
-              initialLocation: AppRoutePaths.profile,
-              routes: [
-                GoRoute(
-                  path: AppRoutePaths.profile,
-                  name: 'profile',
-                  builder: (_, _) => const ProfilePage(),
                 ),
                 _page(
                   '/account',
@@ -712,11 +707,6 @@ class _BottomNav extends StatelessWidget {
 
   static const _items = [
     (icon: Icons.explore_outlined, filledIcon: Icons.explore, label: '发现'),
-    (
-      icon: Icons.library_music_outlined,
-      filledIcon: Icons.library_music,
-      label: '音乐库',
-    ),
     (icon: Icons.group_outlined, filledIcon: Icons.group, label: '一起听'),
     (icon: Icons.person_outline, filledIcon: Icons.person, label: '我的'),
   ];
@@ -725,18 +715,19 @@ class _BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassBottomBar(
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           for (var i = 0; i < _items.length; i++)
-            GlassBottomBarItem(
-              icon: _items[i].icon,
-              filledIcon: _items[i].filledIcon,
-              label: _items[i].label,
-              active: i == shell.currentIndex,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                shell.goBranch(i);
-              },
+            Expanded(
+              child: GlassBottomBarItem(
+                icon: _items[i].icon,
+                filledIcon: _items[i].filledIcon,
+                label: _items[i].label,
+                active: i == shell.currentIndex,
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  shell.goBranch(i);
+                },
+              ),
             ),
         ],
       ),

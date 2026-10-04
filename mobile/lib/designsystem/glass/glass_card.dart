@@ -62,8 +62,12 @@ class GlassCard extends StatelessWidget {
         ? Colors.white.withValues(alpha: glass.borderOpacityDark)
         : Colors.white.withValues(alpha: glass.borderOpacityLight);
 
-    // 阴影从 token
-    final effectiveShadows = shadows ?? _getDefaultShadows(glass, isDark);
+    // 阴影从 token。有插画背景的主题不画默认投影——阴影落在花哨
+    // 背景上会读成一条脏灰边,此时只保留描边来维持卡片轮廓。
+    final effectiveShadows = shadows ??
+        (tokens.backgroundImage != null
+            ? const <BoxShadow>[]
+            : _getDefaultShadows(glass, isDark));
 
     final glassContent = Container(
       margin: margin,
