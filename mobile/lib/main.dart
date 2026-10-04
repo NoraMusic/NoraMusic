@@ -25,6 +25,15 @@ Future<void> _runApp(AppLogger logger) async {
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    // 边到边绘制 + 透明系统导航栏，让页面背景延伸到手势条区域，
+    // 避免底部出现与页面背景不一致的系统白条。
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        systemNavigationBarColor: Color(0x00000000),
+        systemNavigationBarContrastEnforced: false,
+      ),
+    );
     final NoraAudioHandler audioHandler =
         await AudioService.init<NoraAudioHandler>(
           builder: NoraAudioHandler.new,

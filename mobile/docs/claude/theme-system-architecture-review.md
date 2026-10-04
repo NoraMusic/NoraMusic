@@ -127,7 +127,7 @@ NoraMusic 主题系统是一个完整的、模块化的主题管理框架，支�
   "version": "1.0.0",
   "author": { "name": "作者" },
   "description": "主题描述",
-  "preview": "preview.jpg",
+  "preview": "blue_portrait.jpg",
   "license": "MIT",
   "tags": ["标签1", "标签2"],
   "assets": {

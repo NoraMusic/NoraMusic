@@ -152,7 +152,7 @@ class AudioFileCache {
           : (b.$2['accessed'] as int).compareTo(a.$2['accessed'] as int);
     });
     for (final (record, data) in entries) {
-      final file = File('${record.parent.path}/${data['file']}');
+      final file = File(p.join(record.parent.path, data['file'] as String));
       if (_deleteOnRelease.containsKey(file.path)) continue;
       try {
         final stat = await file.stat();
@@ -417,7 +417,7 @@ class AudioFileCache {
     final id = fingerprint(
       '${source.track.key}|${source.resolved.quality}|$version',
     );
-    final target = File('${file.parent.path}/$id.$extension');
+    final target = File(p.join(file.parent.path, '$id.$extension'));
     // Open readers keep their descriptor across rename; new range readers
     // use the published path. No duplicate audio file is needed.
     await file.rename(target.path);
@@ -426,7 +426,7 @@ class AudioFileCache {
       await target.delete();
       return;
     }
-    await _writeRecord(File('${file.parent.path}/$id.json'), {
+    await _writeRecord(File(p.join(file.parent.path, '$id.json')), {
       'validator': 1,
       'song': source.track.key.toString(),
       if (source.originalTrack case final original?)
@@ -447,7 +447,7 @@ class AudioFileCache {
       'accessed': DateTime.now().millisecondsSinceEpoch,
       'uses': 1,
     });
-    final record = File('${file.parent.path}/$id.json');
+    final record = File(p.join(file.parent.path, '$id.json'));
     _indexRecord(record, await _readRecord(record) ?? const {});
     final stat = await target.stat();
     _verified[target.path] = (
@@ -490,7 +490,7 @@ class AudioFileCache {
     });
     for (final (record, data) in entries) {
       if ((used + other) * 2 <= maxBytes) break;
-      final file = File('${record.parent.path}/${data['file']}');
+      final file = File(p.join(record.parent.path, data['file'] as String));
       if (_leases.containsKey(file.path)) continue;
       await record.delete();
       if (await file.exists()) await file.delete();
@@ -508,7 +508,7 @@ class AudioFileCache {
       writer.storeEnabled = false;
     }
     for (final (record, data) in await _entries()) {
-      final file = File('${record.parent.path}/${data['file']}');
+      final file = File(p.join(record.parent.path, data['file'] as String));
       if (_leases.containsKey(file.path)) {
         _deleteOnRelease[file.path] = record;
         continue;
@@ -531,7 +531,7 @@ class AudioFileCache {
     if (!await root.exists()) return;
     final active = _writers.map((s) => s.file?.path).toSet();
     final known = (await _entries())
-        .map((e) => '${root.path}/${e.$2['file']}')
+        .map((e) => p.join(root.path, e.$2['file'] as String))
         .toSet();
     await for (final file in root.list(followLinks: false)) {
       if (file is File &&
@@ -749,7 +749,10 @@ class CachingAudioSource extends StreamAudioSource {
       await root.create(recursive: true);
       _check();
       file = File(
-        '${root.path}/${AudioFileCache.fingerprint('${track.key}-${DateTime.now().microsecondsSinceEpoch}')}.part',
+        p.join(
+          root.path,
+          '${AudioFileCache.fingerprint('${track.key}-${DateTime.now().microsecondsSinceEpoch}')}.part',
+        ),
       );
       final writer = await file!.open(mode: FileMode.write);
       _headers.complete();

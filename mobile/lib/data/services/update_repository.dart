@@ -193,14 +193,27 @@ class UpdateRepository {
   Future<Map<String, dynamic>> diagnostics(ServiceCall call) async {
     final info = await appInfo(call);
     await call.wait(cloud.ready);
-    final database = await cloud.store.customSelect('PRAGMA quick_check').get();
+    // A full PRAGMA quick_check can wait behind a long-running write and make
+    // the settings page look frozen. Diagnostics must stay best effort, so use
+    // a small probe with its own deadline and report an unhealthy/unknown state
+    // instead of blocking the UI indefinitely.
+    var databaseHealthy = false;
+    try {
+      final database = await cloud.store
+          .customSelect('SELECT 1 AS health_probe')
+          .get()
+          .timeout(const Duration(seconds: 3));
+      databaseHealthy =
+          database.isNotEmpty && database.first.data['health_probe'] == 1;
+    } catch (_) {
+      databaseHealthy = false;
+    }
     return {
       'appVersion': info['version'],
       'abi': info['abi'],
       'androidSdk': info['sdk'],
       'databaseVersion': cloud.store.schemaVersion,
-      'databaseHealthy':
-          database.isNotEmpty && database.first.data.values.first == 'ok',
+      'databaseHealthy': databaseHealthy,
       'cloudConfigured': cloud.base != null,
       'signedIn': cloud.loggedIn,
       'microphonePermission': info['microphonePermission'],

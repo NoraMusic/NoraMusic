@@ -94,13 +94,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.cloud_sync_outlined,
   ),
   SettingsSearchItem(
-    title: 'LX 同步',
-    group: '备份与同步',
-    route: '/settings/lx-sync',
-    keywords: 'LX 同步 桌面端 洛雪同步',
-    icon: Icons.sync,
-  ),
-  SettingsSearchItem(
     title: '全局字号',
     group: '导航与交互',
     route: '/settings/navigation',
@@ -111,7 +104,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     title: '导航与交互',
     group: '导航与交互',
     route: '/settings/navigation',
-    keywords: '导航 底部 侧边 手势 预加载 滑动',
+    keywords: '导航 手势 预加载 滑动',
     icon: Icons.tune,
   ),
   SettingsSearchItem(
@@ -242,14 +235,21 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
             ),
             child: Row(
               children: [
-                Icon(Icons.search, size: 16, color: tokens.colors.textSecondary),
+                Icon(
+                  Icons.search,
+                  size: 16,
+                  color: tokens.colors.textSecondary,
+                ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: TextField(
                     controller: _ctl,
                     autofocus: true,
                     onChanged: (v) => setState(() => _query = v),
-                    style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: tokens.colors.textPrimary,
+                    ),
                     cursorColor: tokens.colors.accent,
                     decoration: InputDecoration(
                       hintText: '输入关键词,如「歌词」「缓存」',
@@ -320,7 +320,10 @@ class _ResultRow extends StatelessWidget {
                 ),
                 Text(
                   item.group,
-                  style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ],
             ),

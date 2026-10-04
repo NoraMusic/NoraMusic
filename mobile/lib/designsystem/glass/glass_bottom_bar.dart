@@ -1,15 +1,12 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 玻璃态底部栏容器
+/// 底部栏容器
 ///
 /// 特性：
-/// - 统一的底部导航栏/迷你播放器容器样式
-/// - 顶部细线高光
-/// - 柔和上阴影
+/// - 统一的底部导航栏容器样式
+/// - 完全透明、无模糊，直接融入页面背景
 /// - 自动适配安全区域
-/// - 所有视觉参数从 NoraGlassTokens 读取
 class GlassBottomBar extends StatelessWidget {
   const GlassBottomBar({
     super.key,
@@ -17,93 +14,29 @@ class GlassBottomBar extends StatelessWidget {
     this.height,
     this.padding,
     this.margin,
-    this.showTopBorder = true,
   });
 
   final Widget child;
   final double? height;
   final EdgeInsets? padding;
   final EdgeInsets? margin;
-  final bool showTopBorder;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final glass = tokens.glass;
-    final isDark = tokens.brightness == Brightness.dark;
-
-    // 背景色和透明度从 token
-    final backgroundColor = isDark
-        ? tokens.colors.surfaceSunken.withValues(alpha: glass.mediumOpacityDark)
-        : Colors.white.withValues(alpha: glass.mediumOpacityLight);
-
-    // 边框高光从 token
-    final topBorderColor = isDark
-        ? Colors.white.withValues(alpha: glass.borderOpacityDark)
-        : Colors.white.withValues(alpha: glass.borderOpacityLight);
-
-    // 默认边距从 space token
-    final effectiveMargin = margin ?? EdgeInsets.fromLTRB(
-      tokens.space.md,
-      0,
-      tokens.space.md,
-      tokens.space.sm,
-    );
 
     // 默认内边距从 space token
-    final effectivePadding = padding ?? EdgeInsets.symmetric(
-      horizontal: tokens.space.md,
-      vertical: tokens.space.xs,
-    );
+    final effectivePadding = padding ??
+        EdgeInsets.symmetric(
+          horizontal: tokens.space.md,
+          vertical: tokens.space.xs,
+        );
 
     return Container(
       height: height,
-      margin: effectiveMargin,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(tokens.shape.lg),
-        boxShadow: [
-          // 向上的柔和阴影，参数从 token
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight,
-            ),
-            blurRadius: glass.shadowBlur,
-            offset: Offset(0, -glass.shadowOffset.dy * 0.5),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: isDark ? glass.shadowOpacityDark * 0.5 : glass.shadowOpacityLight * 0.5,
-            ),
-            blurRadius: glass.shadowBlur * 0.5,
-            offset: Offset(0, -glass.shadowOffset.dy * 0.25),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(tokens.shape.lg),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: glass.mediumBlur,
-            sigmaY: glass.mediumBlur,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: backgroundColor,
-              borderRadius: BorderRadius.circular(tokens.shape.lg),
-              border: showTopBorder
-                  ? Border(
-                      top: BorderSide(
-                        color: topBorderColor,
-                        width: glass.borderWidth,
-                      ),
-                    )
-                  : null,
-            ),
-            padding: effectivePadding,
-            child: child,
-          ),
-        ),
-      ),
+      margin: margin,
+      padding: effectivePadding,
+      child: child,
     );
   }
 }

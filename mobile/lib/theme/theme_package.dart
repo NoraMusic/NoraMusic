@@ -17,7 +17,7 @@ class ThemePackageManifest {
     this.author,
     this.description,
     this.license,
-    this.previewPath = 'preview.jpg',
+    this.previewPath = 'blue_portrait.jpg',
     this.tags = const [],
   });
 
@@ -42,7 +42,7 @@ class ThemePackageManifest {
           : null,
       description: json['description'] as String?,
       license: json['license'] as String?,
-      previewPath: json['preview'] as String? ?? 'preview.jpg',
+      previewPath: json['preview'] as String? ?? 'blue_portrait.jpg',
       tags: json['tags'] != null
           ? (json['tags'] as List).map((e) => e.toString()).toList()
           : const [],

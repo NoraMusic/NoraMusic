@@ -58,19 +58,6 @@ class CapabilityStatusPage extends StatelessWidget {
   }
 }
 
-/// LX 同步没有客户端同步服务时只展示真实能力状态，不伪造连接结果。
-class LxSyncPage extends StatelessWidget {
-  const LxSyncPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => const CapabilityStatusPage(
-    title: 'LX 同步',
-    capability: 'LX 同步服务',
-    description: '加密同步连接尚未接入。',
-    details: '当前不会创建连接、写入同步记录或展示演示差异。',
-  );
-}
-
 /// 目录监听依赖系统文件观察器和 SAF 授权，服务未接入时保持只读说明。
 class DirectoriesPage extends StatelessWidget {
   const DirectoriesPage({super.key});

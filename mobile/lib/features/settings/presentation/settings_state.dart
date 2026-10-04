@@ -9,7 +9,6 @@ class AppSettings {
     this.frostedGlass = true,
     this.fontScale = 1.0,
     this.homeSwipe = true,
-    this.hidePlayerBarOnKeyboard = true,
     this.preloadPages = true,
     this.crossfade = true,
     this.autoSourceSwitchEnabled = true,
@@ -35,9 +34,6 @@ class AppSettings {
 
   /// 首页左右滑动切 Tab。
   final bool homeSwipe;
-
-  /// 键盘弹出时隐藏播放条。
-  final bool hidePlayerBarOnKeyboard;
 
   /// 预加载相邻页面。
   final bool preloadPages;
@@ -72,7 +68,6 @@ class AppSettings {
     bool? frostedGlass,
     double? fontScale,
     bool? homeSwipe,
-    bool? hidePlayerBarOnKeyboard,
     bool? preloadPages,
     bool? crossfade,
     bool? autoSourceSwitchEnabled,
@@ -92,8 +87,6 @@ class AppSettings {
     frostedGlass: frostedGlass ?? this.frostedGlass,
     fontScale: fontScale ?? this.fontScale,
     homeSwipe: homeSwipe ?? this.homeSwipe,
-    hidePlayerBarOnKeyboard:
-        hidePlayerBarOnKeyboard ?? this.hidePlayerBarOnKeyboard,
     preloadPages: preloadPages ?? this.preloadPages,
     crossfade: crossfade ?? this.crossfade,
     autoSourceSwitchEnabled:
@@ -168,8 +161,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setFontScale(double v) =>
       state = state.copyWith(fontScale: v.clamp(0.85, 1.2));
   void setHomeSwipe(bool v) => state = state.copyWith(homeSwipe: v);
-  void setHidePlayerBarOnKeyboard(bool v) =>
-      state = state.copyWith(hidePlayerBarOnKeyboard: v);
   void setPreloadPages(bool v) => state = state.copyWith(preloadPages: v);
   void setCrossfade(bool v) => state = state.copyWith(crossfade: v);
 

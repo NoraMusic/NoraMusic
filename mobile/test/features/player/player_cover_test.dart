@@ -69,12 +69,15 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: buildThemeData(noraLightTokens), home: const PlayerPage()),
+        child: MaterialApp(
+          theme: buildThemeData(noraLightTokens),
+          home: const PlayerPage(),
+        ),
       ),
     );
   }
 
-  testWidgets('mini player shows catalog metadata without a favorite action', (
+  testWidgets('mini player is a circular cover without legacy bar controls', (
     tester,
   ) async {
     final container = ProviderContainer(
@@ -95,14 +98,17 @@ void main() {
       ),
     );
 
-    expect(find.text(track.title), findsOneWidget);
-    expect(find.text(track.artists.single.name), findsOneWidget);
+    expect(find.byType(CoverImage), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsNothing);
     expect(find.byIcon(Icons.favorite_border), findsNothing);
-    expect(find.byIcon(Icons.queue_music), findsOneWidget);
+    expect(find.byIcon(Icons.queue_music), findsNothing);
+    expect(find.byIcon(Icons.skip_previous), findsNothing);
+    expect(find.byIcon(Icons.skip_next), findsNothing);
   });
 
-  testWidgets('tapping the player cover opens the lyrics route', (tester) async {
+  testWidgets('tapping the player cover opens the lyrics route', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = ProviderContainer(
