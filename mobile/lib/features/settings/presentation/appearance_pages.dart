@@ -17,6 +17,8 @@ class FontAppearancePage extends ConsumerStatefulWidget {
 
 class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
   List<ServerFontItem> _fonts = const [];
+  final _searchController = TextEditingController();
+  String _query = '';
   String? _loadError;
   bool _loadingFonts = false;
 
@@ -44,10 +46,75 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<ServerFontItem> get _visibleFonts {
+    final query = _query.trim().toLowerCase();
+    final values = query.isEmpty
+        ? [..._fonts]
+        : _fonts
+              .where(
+                (font) =>
+                    font.name.toLowerCase().contains(query) ||
+                    font.family.toLowerCase().contains(query) ||
+                    font.format.toLowerCase().contains(query),
+              )
+              .toList();
+    values.sort((a, b) {
+      if (a.downloaded != b.downloaded) return a.downloaded ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return values;
+  }
+
+  Future<void> _uninstallServerFont(ServerFontItem font) async {
+    final confirmed = await showNoraConfirmDialog(
+      context,
+      title: '卸载字体',
+      message: '卸载后会删除本机字体文件，下次使用时需要重新下载。',
+      okText: '卸载',
+      danger: true,
+    );
+    if (confirmed != true || !mounted) return;
+    await ref
+        .read(appearanceControllerProvider.notifier)
+        .uninstallServerFont(font);
+    if (mounted) await _loadFonts();
+  }
+
+  Future<void> _uninstallLocalFont(AppearanceFontSelection font) async {
+    final confirmed = await showNoraConfirmDialog(
+      context,
+      title: '删除本地字体',
+      message: '将从本机删除「${font.name}」字体文件。',
+      okText: '删除',
+      danger: true,
+    );
+    if (confirmed != true || !mounted) return;
+    await ref
+        .read(appearanceControllerProvider.notifier)
+        .uninstallLocalFont(font);
+  }
+
+  Future<void> _selectServerFont(ServerFontItem font) async {
+    await ref
+        .read(appearanceControllerProvider.notifier)
+        .selectServerFont(font);
+    if (mounted) await _loadFonts();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final settings = ref.watch(appearanceControllerProvider);
     final controller = ref.read(appearanceControllerProvider.notifier);
+    final localFonts = settings.localFonts
+        .where((font) => File(font.path).existsSync())
+        .toList(growable: false);
+    final serverFonts = _visibleFonts;
     return SubPageScaffold(
       title: '字体设置',
       child: Column(
@@ -59,75 +126,221 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                _radio(
+                _sourceTile(
                   context,
                   title: '跟随主题',
                   subtitle: '使用当前主题指定的字体',
-                  value: AppearanceFontMode.theme,
-                  groupValue: settings.fontMode,
-                  onChanged: (value) => controller.setFontMode(value!),
+                  selected: settings.fontMode == AppearanceFontMode.theme,
+                  onTap: () => controller.setFontMode(AppearanceFontMode.theme),
                 ),
-                _radio(
+                _hairline(context),
+                _sourceTile(
                   context,
                   title: '自定义字体',
                   subtitle: settings.font?.name ?? '选择服务器字体或导入本地字体',
-                  value: AppearanceFontMode.custom,
-                  groupValue: settings.fontMode,
-                  onChanged: (value) => controller.setFontMode(value!),
+                  selected: settings.fontMode == AppearanceFontMode.custom,
+                  onTap: () =>
+                      controller.setFontMode(AppearanceFontMode.custom),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
-          const SectionTitle('服务器字体'),
-          const SizedBox(height: 10),
-          if (_loadingFonts)
-            const LinearProgressIndicator(minHeight: 2)
-          else if (_loadError != null)
-            NoticeBar(
-              kind: NoticeBarKind.warn,
-              text: _loadError!,
-              trailing: TextButton(
-                onPressed: _loadFonts,
-                child: const Text('重试'),
-              ),
-            )
-          else if (_fonts.isEmpty)
-            const PanelCard(child: Text('当前服务器还没有上传字体'))
-          else
+          if (localFonts.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            const SectionTitle('本地字体'),
+            const SizedBox(height: 10),
             PanelCard(
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
-                  for (final font in _fonts)
-                    ListTile(
-                      title: Text(font.name),
-                      subtitle: Text(
-                        '${font.family} · ${font.format.toUpperCase()}',
-                      ),
-                      trailing: settings.font?.id == font.id
-                          ? Icon(
-                              Icons.check_circle,
-                              color: tokens.colors.accent,
-                            )
-                          : const Icon(Icons.download_outlined),
+                  for (var i = 0; i < localFonts.length; i++) ...[
+                    if (i > 0) _hairline(context),
+                    _fontTile(
+                      context,
+                      title: localFonts[i].name,
+                      subtitle: '${localFonts[i].family} · 本地字体',
+                      selected: settings.font?.id == localFonts[i].id,
+                      status: '已导入',
+                      statusColor: tokens.colors.accent,
+                      trailingIcon: Icons.delete_outline,
+                      trailingLabel: '删除本地字体',
                       onTap: settings.loading
                           ? null
-                          : () => controller.selectServerFont(font),
+                          : () => controller.selectLocalFont(localFonts[i]),
+                      onTrailing: settings.loading
+                          ? null
+                          : () => _uninstallLocalFont(localFonts[i]),
                     ),
+                  ],
                 ],
               ),
             ),
-          const SizedBox(height: 14),
-          NoraSecondaryButton(
-            onPressed: settings.loading ? null : controller.importLocalFont,
-            icon: Icons.folder_open_outlined,
-            label: '从本地导入 TTF / OTF',
-            fullWidth: true,
+          ],
+          const SizedBox(height: 22),
+          SectionTitle(
+            '服务器字体',
+            trailing: Semantics(
+              button: true,
+              label: '从本地导入 TTF / OTF 字体',
+              child: InkWell(
+                onTap: settings.loading ? null : controller.importLocalFont,
+                borderRadius: tokens.shape.rPill,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.colors.accent.withValues(alpha: 0.08),
+                    borderRadius: tokens.shape.rPill,
+                    border: Border.all(
+                      color: tokens.colors.accent.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.folder_open_outlined,
+                        size: 14,
+                        color: tokens.colors.accent,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '导入本地字体',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          PanelCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search,
+                        size: 16,
+                        color: tokens.colors.textSecondary,
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) => setState(() => _query = value),
+                          textInputAction: TextInputAction.search,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: tokens.colors.textPrimary,
+                          ),
+                          cursorColor: tokens.colors.accent,
+                          decoration: InputDecoration(
+                            hintText: '搜索字体名称、字体族或格式',
+                            hintStyle: TextStyle(
+                              fontSize: 14,
+                              color: tokens.colors.textSecondary,
+                            ),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            disabledBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_query.isNotEmpty)
+                        GestureDetector(
+                          onTap: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Icon(
+                              Icons.close,
+                              size: 16,
+                              color: tokens.colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (_loadingFonts)
+                  const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: ProgressLine(),
+                  )
+                else if (_loadError != null)
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: NoticeBar(
+                      kind: NoticeBarKind.warn,
+                      text: _loadError!,
+                      trailing: TextButton(
+                        onPressed: _loadFonts,
+                        child: const Text('重试'),
+                      ),
+                    ),
+                  )
+                else if (_fonts.isEmpty)
+                  _emptyHint(context, '当前服务器还没有上传字体')
+                else if (serverFonts.isEmpty)
+                  _emptyHint(context, '没有匹配的服务器字体')
+                else ...[
+                  _hairline(context),
+                  for (var i = 0; i < serverFonts.length; i++) ...[
+                    if (i > 0) _hairline(context),
+                    _fontTile(
+                      context,
+                      title: serverFonts[i].name,
+                      subtitle:
+                          '${serverFonts[i].family} · ${serverFonts[i].format.toUpperCase()}',
+                      selected: settings.font?.id == serverFonts[i].id,
+                      status: serverFonts[i].downloaded ? '已下载' : '未下载',
+                      statusColor: serverFonts[i].downloaded
+                          ? tokens.colors.accent
+                          : tokens.colors.textSecondary,
+                      trailingIcon: serverFonts[i].downloaded
+                          ? Icons.delete_outline
+                          : Icons.download_outlined,
+                      trailingLabel: serverFonts[i].downloaded
+                          ? '卸载字体'
+                          : '下载字体',
+                      onTap: settings.loading
+                          ? null
+                          : () => _selectServerFont(serverFonts[i]),
+                      onTrailing: settings.loading
+                          ? null
+                          : serverFonts[i].downloaded
+                          ? () => _uninstallServerFont(serverFonts[i])
+                          : () => _selectServerFont(serverFonts[i]),
+                    ),
+                  ],
+                ],
+              ],
+            ),
           ),
           if (settings.loading) ...[
             const SizedBox(height: 10),
-            const LinearProgressIndicator(minHeight: 2),
+            const ProgressLine(),
           ],
           if (settings.error != null) ...[
             const SizedBox(height: 10),
@@ -138,20 +351,191 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     );
   }
 
-  Widget _radio(
+  Widget _fontTile(
     BuildContext context, {
     required String title,
     required String subtitle,
-    required AppearanceFontMode value,
-    required AppearanceFontMode groupValue,
-    required ValueChanged<AppearanceFontMode?> onChanged,
-  }) => RadioListTile<AppearanceFontMode>(
-    value: value,
-    groupValue: groupValue,
-    title: Text(title),
-    subtitle: Text(subtitle),
-    onChanged: onChanged,
-  );
+    required bool selected,
+    required String status,
+    required Color statusColor,
+    required IconData trailingIcon,
+    required String trailingLabel,
+    required VoidCallback? onTap,
+    required VoidCallback? onTrailing,
+  }) {
+    final tokens = NoraTokens.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: InkWell(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          color: selected
+              ? tokens.colors.accent.withValues(alpha: 0.06)
+              : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.1),
+                  borderRadius: tokens.shape.rPill,
+                ),
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.check_circle, size: 18, color: tokens.colors.accent),
+              ],
+              const SizedBox(width: 4),
+              SizedBox(
+                width: 32,
+                height: 32,
+                child: IconButton(
+                  tooltip: trailingLabel,
+                  onPressed: onTrailing,
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 18,
+                  color: tokens.colors.textSecondary,
+                  icon: Icon(trailingIcon),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceTile(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = NoraTokens.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: InkWell(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          color: selected
+              ? tokens.colors.accent.withValues(alpha: 0.06)
+              : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Icon(
+                selected ? Icons.check_circle : Icons.circle_outlined,
+                size: 20,
+                color: selected
+                    ? tokens.colors.accent
+                    : tokens.colors.textTertiary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _hairline(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    return Divider(
+      height: 1,
+      thickness: 1,
+      indent: 14,
+      endIndent: 14,
+      color: tokens.colors.hairline,
+    );
+  }
+
+  Widget _emptyHint(BuildContext context, String text) {
+    final tokens = NoraTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Center(
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 13,
+            color: tokens.colors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class PlaybackAppearancePage extends ConsumerWidget {
@@ -267,6 +651,17 @@ class BackgroundAppearancePage extends ConsumerWidget {
                   onChanged: (value) => controller.setBackgroundMode(value!),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '选择背景图片时，系统相册只会授权当前选中的图片。',
+              style: TextStyle(
+                fontSize: 12,
+                color: tokens.colors.textSecondary,
+              ),
             ),
           ),
           if (settings.backgroundMode == AppearanceBackgroundMode.custom &&

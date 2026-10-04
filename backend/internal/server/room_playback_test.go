@@ -67,7 +67,7 @@ func TestTwoRoomClientsRequestChatPlaybackReconnectAndClose(t *testing.T) {
 	owner, _ := setup(t, "invite-123")
 	owner.register("room-owner@example.com", "invite-123")
 	member := &testClient{t: t, server: owner.server}
-	member.register("room-member@example.com", "invite-123")
+	memberID := member.register("room-member@example.com", "invite-123")["account"].(map[string]any)["id"].(string)
 	status, response := owner.request("POST", "/api/v1/rooms", map[string]any{
 		"operationId": "op_two_room", "name": "Two clients", "type": "duo", "joinPolicy": "open",
 	})
@@ -143,10 +143,16 @@ func TestTwoRoomClientsRequestChatPlaybackReconnectAndClose(t *testing.T) {
 	read(memberWS)
 	version++
 	requestID := request["payload"].(map[string]any)["requestId"]
+	if request["payload"].(map[string]any)["requestedBy"] != memberID {
+		t.Fatalf("request notification recipient missing: %v", request)
+	}
 	send(ownerWS, "room.request-review", "op_two_approve", map[string]any{"requestId": requestID, "approve": true})
 	approved := read(ownerWS)
 	read(memberWS)
 	version++
+	if approved["payload"].(map[string]any)["requestedBy"] != memberID {
+		t.Fatalf("review notification recipient missing: %v", approved)
+	}
 	item := approved["payload"].(map[string]any)["roomItemId"]
 	send(ownerWS, "room.play", "op_two_play", map[string]any{"roomItemId": item, "positionMs": 4000})
 	read(ownerWS)
@@ -160,14 +166,33 @@ func TestTwoRoomClientsRequestChatPlaybackReconnectAndClose(t *testing.T) {
 	read(memberWS)
 	version++
 	memberWS.CloseNow()
+	status, response = member.request("POST", "/api/v1/rooms/join", map[string]any{
+		"operationId": "op_two_rejoin", "roomId": rid,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("member rejoin: %d %v", status, response)
+	}
+	read(ownerWS)
+	joinedRoom := response["data"].(map[string]any)["room"].(map[string]any)
+	version = int64(joinedRoom["version"].(float64))
 	memberWS, restored := dial(member, []string{"op_two_chat"})
 	payload := restored["payload"].(map[string]any)
 	if len(payload["committedOperations"].([]any)) != 1 || len(payload["messages"].([]any)) != 1 {
 		t.Fatalf("reconciliation failed: %v", restored)
 	}
 	send(ownerWS, "room.leave", "op_two_close", map[string]any{})
-	// Closure may arrive before the queued leave receipt; REST is authoritative.
-	_, _, _ = memberWS.Read(ctx)
+	// The owner leaves without closing the room; the remaining member becomes owner.
+	leaveEvent := read(memberWS)
+	if leaveEvent["type"] != "room.leave" {
+		t.Fatalf("unexpected leave event: %v", leaveEvent)
+	}
 	status, response = member.request("GET", "/api/v1/rooms/"+rid, nil)
-	expectCode(t, status, response, 410, "ROOM_CLOSED")
+	if status != http.StatusOK {
+		t.Fatalf("room remained unavailable after owner leave: %d %v", status, response)
+	}
+	roomData := response["data"].(map[string]any)
+	roomSnapshot := roomData["room"].(map[string]any)
+	if roomSnapshot["ownerId"] != memberID {
+		t.Fatalf("remaining member did not become owner: %v", roomSnapshot)
+	}
 }

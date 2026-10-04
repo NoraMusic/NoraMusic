@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +40,8 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   final code = TextEditingController();
   bool duo = false;
   bool showCode = false;
+  String playbackPermission = 'owner_admin';
+  String songRequestPolicy = 'approval';
   bool busy = false;
   String? error;
   String? entryError;
@@ -80,6 +81,8 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
             duo: duo,
             accessCode: code.text.trim(),
             allowInvite: true,
+            playbackPermission: playbackPermission,
+            songRequestPolicy: songRequestPolicy,
           )
         : await hub.joinRoom(roomId: name.text, accessCode: code.text.trim());
     if (!mounted) return;
@@ -147,7 +150,10 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                     '房间名称',
                     trailing: Text(
                       '${name.text.characters.length}/30',
-                      style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
                   ),
                 ] else ...[
@@ -158,7 +164,10 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   enabled: !busy,
                   maxLength: widget.create ? 30 : 8192,
                   maxLines: widget.create ? 1 : 3,
-                  style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: tokens.colors.textPrimary,
+                  ),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: widget.create ? '给房间起个名字' : '邀请内容或房间 ID',
@@ -186,7 +195,10 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   '房间口令',
                   trailing: Text(
                     '可选',
-                    style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ),
                 TextField(
@@ -233,14 +245,42 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                 if (widget.create) ...[
                   const SizedBox(height: 12),
                   const RoomFieldHeading('房间权限'),
-                  _permissionRow(
-                    tokens,
-                    Icons.admin_panel_settings_outlined,
-                    '播放控制',
-                    '房主 / 管理员',
+                  DropdownButtonFormField<String>(
+                    initialValue: playbackPermission,
+                    decoration: const InputDecoration(
+                      labelText: '播放控制',
+                      prefixIcon: Icon(Icons.admin_panel_settings_outlined),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'owner_admin',
+                        child: Text('房主 / 管理员'),
+                      ),
+                      DropdownMenuItem(value: 'all_members', child: Text('全员')),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (value) => setState(() {
+                            if (value != null) playbackPermission = value;
+                          }),
                   ),
-                  Divider(color: tokens.colors.hairline, height: 1),
-                  _permissionRow(tokens, Icons.playlist_add_check, '成员点歌', '需审批'),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: songRequestPolicy,
+                    decoration: const InputDecoration(
+                      labelText: '成员点歌',
+                      prefixIcon: Icon(Icons.playlist_add_check),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'approval', child: Text('需审批')),
+                      DropdownMenuItem(value: 'direct', child: Text('直接加入队列')),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (value) => setState(() {
+                            if (value != null) songRequestPolicy = value;
+                          }),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 if (entryError != null)
@@ -265,7 +305,9 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
                   ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
+                    gradient: LinearGradient(
+                      colors: [tokens.colors.accent, tokens.colors.accent],
+                    ),
                     borderRadius: tokens.shape.rMd,
                   ),
                   child: NoraPrimaryButton(
@@ -293,28 +335,6 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
     );
   }
 
-  Widget _permissionRow(
-    NoraThemeTokens tokens,
-    IconData icon,
-    String title,
-    String value,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 14),
-    child: Row(
-      children: [
-        Icon(icon, size: 19, color: tokens.colors.accent),
-        const SizedBox(width: 10),
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 13))),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class RecentRoomsPage extends ConsumerWidget {
@@ -594,7 +614,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                           LocalRoomPlaybackStatus.resolving =>
                                             '本机等待播放资源',
                                           LocalRoomPlaybackStatus
-                                                .blockedBySource =>
+                                              .blockedBySource =>
                                             '本机播放不可用',
                                           LocalRoomPlaybackStatus.offline =>
                                             '本机已暂停跟随',
@@ -622,9 +642,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                 '${room.members.length} 位成员',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: NoraThemeTokens.of(
-                                    context,
-                                  ).colors.textSecondary,
+                                  color: NoraThemeTokens.of(context)
+                                      .colors
+                                      .textSecondary,
                                 ),
                               ),
                             ],
@@ -645,9 +665,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                       if (!typing)
                         RoomActionBar(
                           expanded: expandedPlayer,
-                          onToggleExpand: () => setState(
-                            () => expandedPlayer = !expandedPlayer,
-                          ),
+                          onToggleExpand: () =>
+                              setState(() => expandedPlayer = !expandedPlayer),
                           enabled: enabled,
                           onAddSong: () => showModalBottomSheet<void>(
                             context: context,
@@ -667,14 +686,14 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: NoraThemeTokens.of(
-                                context,
-                              ).colors.danger.withValues(alpha: 0.08),
-                              borderRadius: NoraThemeTokens.of(context).shape.rMd,
+                              color: NoraThemeTokens.of(context).colors.danger
+                                  .withValues(alpha: 0.08),
+                              borderRadius: NoraThemeTokens.of(context)
+                                  .shape
+                                  .rMd,
                               border: Border.all(
-                                color: NoraThemeTokens.of(
-                                  context,
-                                ).colors.danger.withValues(alpha: 0.25),
+                                color: NoraThemeTokens.of(context).colors.danger
+                                    .withValues(alpha: 0.25),
                               ),
                             ),
                             child: Row(
@@ -682,7 +701,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                 Icon(
                                   Icons.error_outline,
                                   size: 16,
-                                  color: NoraThemeTokens.of(context).colors.danger,
+                                  color: NoraThemeTokens.of(context)
+                                      .colors
+                                      .danger,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -690,9 +711,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                     error!,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: NoraThemeTokens.of(
-                                        context,
-                                      ).colors.danger,
+                                      color: NoraThemeTokens.of(context)
+                                          .colors
+                                          .danger,
                                     ),
                                   ),
                                 ),
@@ -701,7 +722,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                   child: Icon(
                                     Icons.close,
                                     size: 16,
-                                    color: NoraThemeTokens.of(context).colors.danger,
+                                    color: NoraThemeTokens.of(context)
+                                        .colors
+                                        .danger,
                                   ),
                                 ),
                               ],
@@ -796,8 +819,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                   requestedBy: request.requestedBy,
                                   coverUrl: snapshot?.requests
                                       .where(
-                                        (item) =>
-                                            item.requestId == request.id,
+                                        (item) => item.requestId == request.id,
                                       )
                                       .firstOrNull
                                       ?.track
@@ -1030,13 +1052,20 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.search, size: 18, color: tokens.colors.textSecondary),
+                  Icon(
+                    Icons.search,
+                    size: 18,
+                    color: tokens.colors.textSecondary,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: query,
                       cursorColor: tokens.colors.accent,
-                      style: TextStyle(fontSize: 13.5, color: tokens.colors.textPrimary),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: tokens.colors.textPrimary,
+                      ),
                       decoration: InputDecoration(
                         hintText: '搜索歌曲或歌手',
                         hintStyle: TextStyle(
@@ -1117,7 +1146,9 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: selected ? tokens.colors.accent : tokens.colors.textSecondary,
+                        color: selected
+                            ? tokens.colors.accent
+                            : tokens.colors.textSecondary,
                       ),
                     ),
                   ),
@@ -1131,12 +1162,19 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
               child: Row(
                 children: [
-                  Icon(Icons.error_outline, size: 15, color: tokens.colors.danger),
+                  Icon(
+                    Icons.error_outline,
+                    size: 15,
+                    color: tokens.colors.danger,
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       error!,
-                      style: TextStyle(fontSize: 12, color: tokens.colors.danger),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.danger,
+                      ),
                     ),
                   ),
                 ],
@@ -1161,7 +1199,10 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               child: Text(
                 needApproval ? '点歌后将由房主审批加入队列' : '点歌后直接加入共享队列',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ),
           ),
@@ -1205,7 +1246,10 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                   : searching
                   ? '没有找到相关歌曲'
                   : '输入歌曲或歌手名称开始搜索',
-              style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
+              style: TextStyle(
+                fontSize: 13,
+                color: tokens.colors.textSecondary,
+              ),
             ),
             if (result.error != null) ...[
               const SizedBox(height: 12),
@@ -1224,8 +1268,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 6),
       children: [
-        for (final track in result.tracks)
-          _buildTrackRow(tokens, track),
+        for (final track in result.tracks) _buildTrackRow(tokens, track),
         if (result.error != null)
           Center(
             child: TextButton.icon(
@@ -1283,7 +1326,10 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                     '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -1314,11 +1360,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                         colors: [tokens.colors.accent, tokens.colors.accent],
                       ),
                     ),
-                    child: const Icon(
-                      Icons.add,
-                      size: 16,
-                      color: Colors.white,
-                    ),
+                    child: const Icon(Icons.add, size: 16, color: Colors.white),
                   ),
                 ),
               ),
@@ -1328,7 +1370,6 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 }
-
 
 class RoomSettingsPage extends ConsumerStatefulWidget {
   const RoomSettingsPage({super.key, required this.roomId});
@@ -1340,6 +1381,60 @@ class RoomSettingsPage extends ConsumerStatefulWidget {
 class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
   bool busy = false;
   String? error;
+
+  Future<void> _transferOwner(LiveRoom room) async {
+    final candidates = room.members
+        .where(
+          (member) => member.userId.isNotEmpty && !member.role.contains('房主'),
+        )
+        .toList();
+    if (candidates.isEmpty) return;
+    final target = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('选择新房主'),
+        children: [
+          for (final member in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, member.userId),
+              child: Text(member.name),
+            ),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    final selected = candidates.firstWhere((member) => member.userId == target);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('转让房主？'),
+        content: Text('确定将房主转让给${selected.name}吗？转让后你将成为普通成员。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('确认转让'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await ref.read(roomHubProvider.notifier).transferOwner(room.id, target);
+    } on RoomOpException catch (e) {
+      if (mounted) setState(() => error = roomErrorText(e.code));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final room = ref.watch(roomHubProvider).room(widget.roomId);
@@ -1365,18 +1460,24 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
             title: const Text('房间 ID'),
             subtitle: SelectableText(widget.roomId),
           ),
+          if (room?.isOwner == true && room!.members.length > 1)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('转让房主'),
+              onPressed: busy ? null : () => _transferOwner(room),
+            ),
           if (error != null) Text(error!),
           if (room != null)
             FilledButton.icon(
               icon: const Icon(Icons.logout),
-              label: Text(room.isOwner ? '解散房间' : '退出房间'),
+              label: const Text('退出房间'),
               onPressed: busy
                   ? null
                   : () async {
                       final confirmed = await showDialog<bool>(
                         context: context,
                         builder: (context) => AlertDialog(
-                          title: Text(room.isOwner ? '解散房间？' : '退出房间？'),
+                          title: const Text('退出房间？'),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(context, false),
@@ -1396,11 +1497,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
                       });
                       try {
                         final hub = ref.read(roomHubProvider.notifier);
-                        if (room.isOwner) {
-                          await hub.dissolve(room.id);
-                        } else {
-                          await hub.leaveRoom(room.id);
-                        }
+                        await hub.leaveRoom(room.id);
                         if (context.mounted) context.go('/together');
                       } on RoomOpException catch (e) {
                         if (mounted) {

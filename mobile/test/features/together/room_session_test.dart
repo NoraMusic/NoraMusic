@@ -24,6 +24,8 @@ Map<String, dynamic> _trackJson(String key, String title) => {
 Map<String, dynamic> _snapshotJson({
   int version = 1,
   String role = 'owner',
+  String playbackPermission = 'owner_admin',
+  String songRequestPolicy = 'approval',
   List<Map<String, dynamic>> queue = const [],
   List<Map<String, dynamic>> messages = const [],
   List<Map<String, dynamic>> requests = const [],
@@ -39,6 +41,8 @@ Map<String, dynamic> _snapshotJson({
       'joinPolicy': 'open',
       'ownerId': ownerId,
       'version': version,
+      'playbackPermission': playbackPermission,
+      'songRequestPolicy': songRequestPolicy,
     },
     'members': [
       {'userId': _me, 'role': role},
@@ -554,6 +558,48 @@ void main() {
       expect(view.isOwner, isFalse);
       expect(view.canControlPlayback, isFalse);
       expect(view.needApproval, isTrue);
+    });
+
+    test(
+      'member follows configurable all-members/direct permissions',
+      () async {
+        final view = await _viewFromSnapshot(
+          _snapshotJson(
+            role: 'member',
+            playbackPermission: 'all_members',
+            songRequestPolicy: 'direct',
+          ),
+        );
+
+        expect(view.canControlPlayback, isTrue);
+        expect(view.needApproval, isFalse);
+      },
+    );
+
+    test('membership events remove departed members immediately', () async {
+      final harness = _SocketHarness();
+      final session = await _connectedSession(harness);
+      addTearDown(session.dispose);
+
+      harness.emit(
+        RoomEnvelope(
+          type: 'room.members.changed',
+          operationId: '',
+          roomId: _roomId,
+          version: 2,
+          payload: {
+            'members': [
+              {'userId': _me, 'role': 'owner'},
+            ],
+            'ownerId': _me,
+            'userId': _other,
+            'reason': 'leave',
+          },
+        ),
+      );
+      await _settle();
+
+      expect(session.snapshot?.members.map((member) => member.userId), [_me]);
     });
 
     test('队列 / 消息映射为视图模型并标记自己发送的消息', () async {

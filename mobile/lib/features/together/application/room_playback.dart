@@ -34,9 +34,12 @@ class RoomPlaybackFollower extends ChangeNotifier {
     final snapshot = session.snapshot;
     if (_disposed || snapshot == null) return;
     final me = session.sessionClient.data.account?.id;
-    if (!snapshot.members.any(
-      (m) => m.userId == me && (m.role == 'owner' || m.role == 'admin'),
-    )) {
+    final role = snapshot.members
+        .where((member) => member.userId == me)
+        .map((member) => member.role)
+        .firstOrNull;
+    final privileged = role == 'owner' || role == 'admin';
+    if (!privileged && snapshot.playbackPermission != 'all_members') {
       throw const RoomOpException('ROOM_FORBIDDEN');
     }
     var itemId = snapshot.playback.currentItemId;

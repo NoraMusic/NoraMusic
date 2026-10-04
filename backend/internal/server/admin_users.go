@@ -2,6 +2,7 @@ package server
 
 import (
 	"database/sql"
+	"fmt"
 	"github.com/go-chi/chi/v5"
 	"net/http"
 	"net/mail"
@@ -19,8 +20,21 @@ func (s *Server) adminRows(w http.ResponseWriter, r *http.Request, query string,
 			return fail(400, "INVALID_CURSOR")
 		}
 	}
-	query = strings.TrimSuffix(query, "LIMIT 200") + "LIMIT 201 OFFSET ?"
-	args = append(args, cursor)
+	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	if len(search) > 120 {
+		return fail(400, "INVALID_SEARCH")
+	}
+	searching := search != ""
+	if searching {
+		// Search is applied to the complete metadata result before pagination so
+		// a match on a later page is still discoverable. The cap protects the
+		// admin endpoint from an unbounded in-memory result while keeping it well
+		// above the normal page size.
+		query = strings.TrimSuffix(query, "LIMIT 200") + "LIMIT 10000"
+	} else {
+		query = strings.TrimSuffix(query, "LIMIT 200") + "LIMIT 201 OFFSET ?"
+		args = append(args, cursor)
+	}
 	rows, e := s.DB.QueryContext(r.Context(), query, args...)
 	if e != nil {
 		return e
@@ -52,6 +66,39 @@ func (s *Server) adminRows(w http.ResponseWriter, r *http.Request, query string,
 	}
 	if e = rows.Err(); e != nil {
 		return e
+	}
+	if searching {
+		filtered := items[:0]
+		for _, item := range items {
+			matched := false
+			for _, value := range item {
+				if strings.Contains(strings.ToLower(fmt.Sprint(value)), search) {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				filtered = append(filtered, item)
+			}
+		}
+		items = filtered
+		if cursor < len(items) {
+			end := cursor + 200
+			if end > len(items) {
+				end = len(items)
+			}
+			pageItems := items[cursor:end]
+			items = pageItems
+			if end < len(filtered) {
+				next := strconv.Itoa(end)
+				respond(w, r, 200, map[string]any{"items": items, "limit": 200, "nextCursor": next, "cursor": cursor, "query": search})
+				return nil
+			}
+		} else {
+			items = []map[string]any{}
+		}
+		respond(w, r, 200, map[string]any{"items": items, "limit": 200, "nextCursor": "", "cursor": cursor, "query": search})
+		return nil
 	}
 	next := ""
 	if len(items) > 200 {

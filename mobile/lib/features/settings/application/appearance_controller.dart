@@ -19,6 +19,15 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+const _systemChannel = MethodChannel('noramusic/system');
+
+class _SelectedBackground {
+  const _SelectedBackground({required this.name, required this.bytes});
+
+  final String name;
+  final Uint8List bytes;
+}
+
 enum AppearanceFontMode { theme, custom }
 
 enum AppearancePlaybackMode { theme, immersive, vinyl, coverFocus, coverOnly }
@@ -81,6 +90,7 @@ class AppearanceSettings {
   const AppearanceSettings({
     this.fontMode = AppearanceFontMode.theme,
     this.font,
+    this.localFonts = const [],
     this.playbackMode = AppearancePlaybackMode.theme,
     this.backgroundMode = AppearanceBackgroundMode.theme,
     this.backgroundPath,
@@ -90,6 +100,10 @@ class AppearanceSettings {
 
   final AppearanceFontMode fontMode;
   final AppearanceFontSelection? font;
+
+  /// Local imports are kept as an install index so switching fonts never
+  /// removes the previous file and the user can choose it again offline.
+  final List<AppearanceFontSelection> localFonts;
   final AppearancePlaybackMode playbackMode;
   final AppearanceBackgroundMode backgroundMode;
   final String? backgroundPath;
@@ -99,6 +113,7 @@ class AppearanceSettings {
   AppearanceSettings copyWith({
     AppearanceFontMode? fontMode,
     Object? font = _unset,
+    List<AppearanceFontSelection>? localFonts,
     AppearancePlaybackMode? playbackMode,
     AppearanceBackgroundMode? backgroundMode,
     Object? backgroundPath = _unset,
@@ -109,6 +124,7 @@ class AppearanceSettings {
     font: identical(font, _unset)
         ? this.font
         : font as AppearanceFontSelection?,
+    localFonts: localFonts ?? this.localFonts,
     playbackMode: playbackMode ?? this.playbackMode,
     backgroundMode: backgroundMode ?? this.backgroundMode,
     backgroundPath: identical(backgroundPath, _unset)
@@ -121,6 +137,7 @@ class AppearanceSettings {
   Map<String, dynamic> toJson() => {
     'fontMode': fontMode.name,
     if (font != null) 'font': font!.toJson(),
+    'localFonts': localFonts.map((item) => item.toJson()).toList(),
     'playbackMode': playbackMode.name,
     'backgroundMode': backgroundMode.name,
     if (backgroundPath != null) 'backgroundPath': backgroundPath,
@@ -142,9 +159,21 @@ class AppearanceSettings {
           orElse: () => AppearanceBackgroundMode.theme,
         );
     final background = json['backgroundPath'];
+    final selected = AppearanceFontSelection.fromJson(json['font']);
+    final localFonts = <AppearanceFontSelection>[
+      for (final raw in (json['localFonts'] as List? ?? const []))
+        if (AppearanceFontSelection.fromJson(raw) case final item?)
+          if (item.source == AppearanceFontSource.local) item,
+    ];
+    // Migrate the previously selected local font into the install index.
+    if (selected?.source == AppearanceFontSource.local &&
+        !localFonts.any((item) => item.id == selected!.id)) {
+      localFonts.insert(0, selected!);
+    }
     return AppearanceSettings(
       fontMode: parseFontMode(),
-      font: AppearanceFontSelection.fromJson(json['font']),
+      font: selected,
+      localFonts: List.unmodifiable(localFonts),
       playbackMode: parsePlaybackMode(),
       backgroundMode: parseBackgroundMode(),
       backgroundPath: background is String && background.isNotEmpty
@@ -164,6 +193,7 @@ class ServerFontItem {
     required this.format,
     required this.sha256,
     required this.sizeBytes,
+    this.downloaded = false,
   });
 
   final String id;
@@ -172,6 +202,7 @@ class ServerFontItem {
   final String format;
   final String sha256;
   final int sizeBytes;
+  final bool downloaded;
 
   factory ServerFontItem.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
@@ -198,6 +229,16 @@ class ServerFontItem {
       sizeBytes: size,
     );
   }
+
+  ServerFontItem copyWith({bool? downloaded}) => ServerFontItem(
+    id: id,
+    name: name,
+    family: family,
+    format: format,
+    sha256: sha256,
+    sizeBytes: sizeBytes,
+    downloaded: downloaded ?? this.downloaded,
+  );
 }
 
 final appearanceControllerProvider =
@@ -339,23 +380,18 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   }
 
   Future<void> importBackground() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'webp'],
-      withReadStream: true,
-    );
-    if (result == null || result.files.isEmpty) return;
-    final file = result.files.single;
-    final extension = p.extension(file.name).toLowerCase();
-    final bytes = await _readFile(file, 32 * 1024 * 1024);
-    if (!_isSupportedImage(extension, bytes)) {
-      state = state.copyWith(error: '请选择有效的 JPG 或 WebP 图片');
-      return;
-    }
-    final hash = sha256.convert(bytes).toString();
-    final directory = await _assetDirectory('backgrounds');
-    final target = File(p.join(directory.path, '$hash$extension'));
     try {
+      final selected = await _selectBackground();
+      if (selected == null) return;
+      final extension = p.extension(selected.name).toLowerCase();
+      final bytes = selected.bytes;
+      if (!_isSupportedImage(extension, bytes)) {
+        state = state.copyWith(error: '请选择有效的 JPG 或 WebP 图片');
+        return;
+      }
+      final hash = sha256.convert(bytes).toString();
+      final directory = await _assetDirectory('backgrounds');
+      final target = File(p.join(directory.path, '$hash$extension'));
       if (!await target.exists()) await _writeAtomic(target, bytes);
       await _commit(
         state.copyWith(
@@ -365,7 +401,50 @@ class AppearanceController extends Notifier<AppearanceSettings> {
         ),
       );
     } catch (_) {
-      state = state.copyWith(error: '背景图片保存失败，请重试');
+      state = state.copyWith(error: '背景图片读取或保存失败，请重试');
+    }
+  }
+
+  /// Android uses the Photo Picker, which grants access only to the image
+  /// selected in this operation. The file-picker fallback retains the same
+  /// per-document access semantics on platforms without the native channel.
+  Future<_SelectedBackground?> _selectBackground() async {
+    try {
+      final raw = await _systemChannel.invokeMethod<Object?>(
+        'pickBackgroundImage',
+      );
+      if (raw == null) {
+        return null;
+      }
+      if (raw is! Map) {
+        throw const FormatException('Invalid image picker result');
+      }
+      final path = raw['path'];
+      final name = raw['name'];
+      if (path is! String || path.isEmpty) {
+        throw const FormatException('Image picker returned no path');
+      }
+      final file = File(path);
+      try {
+        return _SelectedBackground(
+          name: name is String && name.isNotEmpty ? name : p.basename(path),
+          bytes: await file.readAsBytes(),
+        );
+      } finally {
+        if (await file.exists()) await file.delete();
+      }
+    } on MissingPluginException {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'webp'],
+        withReadStream: true,
+      );
+      if (result == null || result.files.isEmpty) return null;
+      final file = result.files.single;
+      return _SelectedBackground(
+        name: file.name,
+        bytes: await _readFile(file, 32 * 1024 * 1024),
+      );
     }
   }
 
@@ -411,6 +490,11 @@ class AppearanceController extends Notifier<AppearanceSettings> {
         path: target.path,
         sha256: hash,
       );
+      final localFonts = [
+        selection,
+        ...state.localFonts.where((item) => item.id != selection.id),
+      ];
+      state = state.copyWith(localFonts: localFonts);
       await _loadAndCommitFont(selection);
     } catch (error) {
       state = state.copyWith(error: _message(error));
@@ -418,38 +502,25 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   }
 
   Future<void> selectServerFont(ServerFontItem item) async {
-    if (state.fontMode == AppearanceFontMode.custom &&
-        state.font?.id == item.id) {
-      return;
-    }
-    final cloud = ref.read(cloudRepositoryProvider);
-    if (cloud.base == null) {
-      state = state.copyWith(error: '请先配置云服务器');
-      return;
-    }
     final op = ++_operation;
     state = state.copyWith(loading: true, error: null);
     final call = ServiceCall(timeout: const Duration(seconds: 120));
     try {
-      final access = await _fontAccess(cloud, call);
-      final bytes = List<int>.from(
-        await cloud.request(
-          'GET',
-          ['fonts', item.id, 'download'],
-          call,
-          authenticated: access != 'anonymous',
-          responseType: ResponseType.bytes,
-          maxBytes: item.sizeBytes,
-        ) as List,
-      );
-      if (bytes.length != item.sizeBytes ||
-          sha256.convert(bytes).toString() != item.sha256) {
-        throw const ServiceFailure('FONT_CHECKSUM_MISMATCH');
-      }
       final directory = await _assetDirectory('fonts');
       final target = File(
         p.join(directory.path, '${item.sha256}.${item.format}'),
       );
+      List<int> bytes;
+      if (await target.exists()) {
+        bytes = await target.readAsBytes();
+        if (bytes.length != item.sizeBytes ||
+            sha256.convert(bytes).toString() != item.sha256) {
+          await target.delete();
+          bytes = await _downloadServerFont(item, call);
+        }
+      } else {
+        bytes = await _downloadServerFont(item, call);
+      }
       if (!await target.exists()) await _writeAtomic(target, bytes);
       if (op != _operation) return;
       await _loadAndCommitFont(
@@ -471,6 +542,42 @@ class AppearanceController extends Notifier<AppearanceSettings> {
     }
   }
 
+  Future<void> selectLocalFont(AppearanceFontSelection selection) async {
+    if (state.fontMode == AppearanceFontMode.custom &&
+        state.font?.id == selection.id) {
+      return;
+    }
+    if (!await File(selection.path).exists()) {
+      state = state.copyWith(error: '本地字体文件不存在，请重新导入');
+      return;
+    }
+    await _loadAndCommitFont(selection);
+  }
+
+  Future<List<int>> _downloadServerFont(
+    ServerFontItem item,
+    ServiceCall call,
+  ) async {
+    final cloud = ref.read(cloudRepositoryProvider);
+    if (cloud.base == null) throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
+    final access = await _fontAccess(cloud, call);
+    final bytes = List<int>.from(
+      await cloud.request(
+        'GET',
+        ['fonts', item.id, 'download'],
+        call,
+        authenticated: access != 'anonymous',
+        responseType: ResponseType.bytes,
+        maxBytes: item.sizeBytes,
+      ) as List,
+    );
+    if (bytes.length != item.sizeBytes ||
+        sha256.convert(bytes).toString() != item.sha256) {
+      throw const ServiceFailure('FONT_CHECKSUM_MISMATCH');
+    }
+    return bytes;
+  }
+
   Future<List<ServerFontItem>> fetchServerFonts() async {
     final cloud = ref.read(cloudRepositoryProvider);
     final call = ServiceCall();
@@ -486,12 +593,34 @@ class AppearanceController extends Notifier<AppearanceSettings> {
       );
       final items = raw['items'];
       if (items is! List) throw const ServiceFailure('INVALID_RESPONSE');
-      return [
+      final serverFonts = [
         for (final value in items) ServerFontItem.fromJson(object(value)),
       ];
+      final directory = await _assetDirectory('fonts');
+      final decorated = <ServerFontItem>[];
+      for (final item in serverFonts) {
+        decorated.add(
+          item.copyWith(downloaded: await _isCachedFont(item, directory)),
+        );
+      }
+      decorated.sort((a, b) {
+        if (a.downloaded != b.downloaded) return a.downloaded ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      return decorated;
     } finally {
       call.finish();
     }
+  }
+
+  Future<bool> _isCachedFont(ServerFontItem item, Directory directory) async {
+    final target = File(
+      p.join(directory.path, '${item.sha256}.${item.format}'),
+    );
+    if (!await target.exists() || await target.length() != item.sizeBytes) {
+      return false;
+    }
+    return sha256.convert(await target.readAsBytes()).toString() == item.sha256;
   }
 
   Future<String> _fontAccess(CloudRepository cloud, ServiceCall call) async {
@@ -519,6 +648,45 @@ class AppearanceController extends Notifier<AppearanceSettings> {
       await _loadFont(selection.family, await file.readAsBytes());
     } catch (_) {
       state = state.copyWith(fontMode: AppearanceFontMode.theme, font: null);
+    }
+  }
+
+  Future<void> uninstallServerFont(ServerFontItem item) async {
+    final directory = await _assetDirectory('fonts');
+    for (final extension in const ['ttf', 'otf']) {
+      final file = File(p.join(directory.path, '${item.sha256}.$extension'));
+      if (await file.exists()) await file.delete();
+    }
+    if (state.font?.id == item.id &&
+        state.font?.source == AppearanceFontSource.server) {
+      await _commit(
+        state.copyWith(
+          fontMode: AppearanceFontMode.theme,
+          font: null,
+          error: null,
+        ),
+      );
+    }
+  }
+
+  Future<void> uninstallLocalFont(AppearanceFontSelection selection) async {
+    final file = File(selection.path);
+    if (await file.exists()) await file.delete();
+    final remaining = state.localFonts
+        .where((item) => item.id != selection.id)
+        .toList(growable: false);
+    if (state.font?.id == selection.id &&
+        state.font?.source == AppearanceFontSource.local) {
+      await _commit(
+        state.copyWith(
+          fontMode: AppearanceFontMode.theme,
+          font: null,
+          localFonts: remaining,
+          error: null,
+        ),
+      );
+    } else {
+      await _commit(state.copyWith(localFonts: remaining, error: null));
     }
   }
 

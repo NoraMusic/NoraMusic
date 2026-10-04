@@ -214,6 +214,8 @@ final class RoomSnapshot {
     required this.status,
     required this.joinPolicy,
     required this.ownerId,
+    required this.playbackPermission,
+    required this.songRequestPolicy,
     required this.version,
     required this.members,
     required this.queue,
@@ -229,6 +231,8 @@ final class RoomSnapshot {
   final String status;
   final String joinPolicy;
   final String ownerId;
+  final String playbackPermission;
+  final String songRequestPolicy;
   final int version;
   final List<RoomMember> members;
   final List<RoomQueueItem> queue;
@@ -252,6 +256,9 @@ final class RoomSnapshot {
       status: room['status'] as String? ?? 'active',
       joinPolicy: room['joinPolicy'] as String? ?? 'open',
       ownerId: room['ownerId'] as String,
+      playbackPermission:
+          room['playbackPermission'] as String? ?? 'owner_admin',
+      songRequestPolicy: room['songRequestPolicy'] as String? ?? 'approval',
       version: room['version'] as int,
       serverNowMs: json['serverTimeMs'] as int?,
       members: [
@@ -374,6 +381,8 @@ class RoomsRestClient {
     required String operationId,
     required String name,
     required bool duo,
+    String playbackPermission = 'owner_admin',
+    String songRequestPolicy = 'approval',
     String? accessCode,
   }) async {
     final code = accessCode?.trim() ?? '';
@@ -384,6 +393,8 @@ class RoomsRestClient {
         'operationId': operationId,
         'name': name,
         'type': duo ? 'duo' : 'multi',
+        'playbackPermission': playbackPermission,
+        'songRequestPolicy': songRequestPolicy,
         'joinPolicy': code.isEmpty ? 'open' : 'code_required',
         if (code.isNotEmpty) 'accessCode': code,
       },

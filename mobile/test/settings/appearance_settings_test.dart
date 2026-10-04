@@ -22,23 +22,35 @@ void main() {
         path: '/tmp/font.ttf',
         sha256: 'hash',
       ),
+      localFonts: const [
+        AppearanceFontSelection(
+          source: AppearanceFontSource.local,
+          id: 'local_hash',
+          name: '霞鹜文楷',
+          family: 'NoraLocal_hash',
+          path: '/tmp/font.ttf',
+          sha256: 'hash',
+        ),
+      ],
       playbackMode: AppearancePlaybackMode.vinyl,
       backgroundMode: AppearanceBackgroundMode.custom,
       backgroundPath: '/tmp/background.webp',
     );
     final restored = AppearanceSettings.fromJson(settings.toJson());
     expect(restored.font?.family, 'NoraLocal_hash');
+    expect(restored.localFonts, hasLength(1));
+    expect(restored.localFonts.single.id, 'local_hash');
     expect(restored.playbackMode, AppearancePlaybackMode.vinyl);
     expect(restored.backgroundPath, '/tmp/background.webp');
 
-    final coverFocus = AppearanceSettings.fromJson(
-      const {'playbackMode': 'coverFocus'},
-    );
+    final coverFocus = AppearanceSettings.fromJson(const {
+      'playbackMode': 'coverFocus',
+    });
     expect(coverFocus.playbackMode, AppearancePlaybackMode.coverFocus);
 
-    final coverOnly = AppearanceSettings.fromJson(
-      const {'playbackMode': 'coverOnly'},
-    );
+    final coverOnly = AppearanceSettings.fromJson(const {
+      'playbackMode': 'coverOnly',
+    });
     expect(coverOnly.playbackMode, AppearancePlaybackMode.coverOnly);
   });
 
@@ -70,10 +82,7 @@ void main() {
       const AppearanceSettings(playbackMode: AppearancePlaybackMode.coverOnly),
     );
     expect(tokens.player.scene.preset, PlayerPreset.coverOnly);
-    expect(
-      tokens.player.scene.background.mode,
-      PlayerBackgroundMode.coverOnly,
-    );
+    expect(tokens.player.scene.background.mode, PlayerBackgroundMode.coverOnly);
     expect(
       tokens.player.scene.lyricsBackground?.mode,
       PlayerBackgroundMode.coverOnly,
