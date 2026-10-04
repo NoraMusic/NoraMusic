@@ -126,4 +126,35 @@ void main() {
       expect(adapter.requests, hasLength(1));
     },
   );
+
+  test('diagnostics uses a bounded lightweight database probe', () async {
+    final cloud = CloudRepository(
+      CloudStore(NativeDatabase.memory()),
+      MemorySecrets(),
+    );
+    await cloud.ready;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(UpdateRepository.native, (call) async {
+      if (call.method == 'appInfo') {
+        return {
+          'version': '1.0.0',
+          'abi': 'arm64-v8a',
+          'sdk': 35,
+          'microphonePermission': true,
+        };
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(UpdateRepository.native, null);
+      cloud.dispose();
+    });
+
+    final call = ServiceCall(timeout: const Duration(seconds: 5));
+    addTearDown(call.finish);
+    final report = await UpdateRepository(cloud).diagnostics(call);
+    expect(report['databaseHealthy'], isTrue);
+    expect(report['databaseVersion'], 1);
+  });
 }

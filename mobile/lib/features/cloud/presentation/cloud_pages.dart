@@ -1,16 +1,21 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/data/cloud/backup_repository.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/data/services/system_repository.dart';
+import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
+import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
 enum CloudSection {
@@ -60,6 +65,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   String? localVersion;
   String? localAbi;
   String? _partition;
+  List<SourceDiagnosticEntry> _sourceDiagnosticEntries = const [];
 
   @override
   void initState() {
@@ -719,10 +725,75 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   };
 
   List<Widget> diagnosticWidgets() => [
-    button('本地诊断', (call) async {
+    const SectionTitle('运行概况'),
+    const SizedBox(height: 10),
+    PanelCard(
+      child: report == null
+          ? const Text('点击“刷新本地诊断”读取当前应用、数据库和权限状态。')
+          : Column(
+              children: [
+                _diagnosticRow(
+                  Icons.apps_outlined,
+                  '应用版本',
+                  '${report!['appVersion'] ?? '未知'} · ${_abiLabel(report!['abi'])}',
+                ),
+                _diagnosticRow(
+                  Icons.android_outlined,
+                  'Android SDK',
+                  '${report!['androidSdk'] ?? '未知'}',
+                ),
+                _diagnosticRow(
+                  Icons.phone_android_outlined,
+                  '运行环境',
+                  '${report!['target'] ?? 'android'}'
+                      '${report!['debugMode'] == true ? ' · Debug' : ' · Release'}',
+                ),
+                _diagnosticRow(
+                  Icons.storage_outlined,
+                  '本地数据库',
+                  'v${report!['databaseVersion'] ?? '?'} · '
+                      '${report!['databaseHealthy'] == true ? '正常' : '需检查'}',
+                  good: report!['databaseHealthy'] == true,
+                ),
+                _diagnosticRow(
+                  Icons.cloud_outlined,
+                  '云服务',
+                  report!['cloudConfigured'] == true
+                      ? (report!['signedIn'] == true ? '已连接并登录' : '已配置，未登录')
+                      : '未配置',
+                  good: report!['cloudConfigured'] == true,
+                ),
+                _diagnosticRow(
+                  Icons.mic_none_outlined,
+                  '麦克风权限',
+                  report!['microphonePermission'] == true ? '已允许' : '未允许',
+                  good: report!['microphonePermission'] == true,
+                ),
+                _diagnosticRow(
+                  Icons.bug_report_outlined,
+                  '诊断记录',
+                  '${report!['sourceDiagnosticCount'] ?? 0} 条音源 · '
+                      '${report!['applicationLogCount'] ?? 0} 条应用错误',
+                ),
+              ],
+            ),
+    ),
+    const SizedBox(height: 10),
+    button('刷新本地诊断', (call) async {
       final value = await UpdateRepository(cloud).diagnostics(call);
       call.check();
-      report = value;
+      final sourceEntries = ref.read(sourceDiagnosticsProvider).entries;
+      final appLogs = ref.read(appLoggerProvider).debugEntries.value;
+      setState(() {
+        _sourceDiagnosticEntries = sourceEntries;
+        report = {
+          ...value,
+          'sourceDiagnosticCount': sourceEntries.length,
+          'applicationLogCount': appLogs.length,
+          'target': defaultTargetPlatform.name,
+          'debugMode': kDebugMode,
+        };
+      });
     }, icon: Icons.health_and_safety_outlined),
     if (cloud.account?['role'] == 'admin')
       button('服务端诊断', (call) async {
@@ -730,8 +801,62 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         call.check();
         report = value;
       }, icon: Icons.dns_outlined),
+    const SizedBox(height: 18),
+    const SectionTitle('最近应用错误'),
+    const SizedBox(height: 10),
+    ValueListenableBuilder<List<String>>(
+      valueListenable: ref.read(appLoggerProvider).debugEntries,
+      builder: (context, entries, _) => PanelCard(
+        child: entries.isEmpty
+            ? const Text('暂无已捕获的应用错误。异常信息会自动脱敏后保留在这里。')
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final entry in entries.reversed.take(8))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SelectableText(
+                        entry,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                ],
+              ),
+      ),
+    ),
+    const SizedBox(height: 18),
+    const SectionTitle('最近音源诊断'),
+    const SizedBox(height: 10),
+    PanelCard(
+      child: _sourceDiagnosticEntries.isEmpty
+          ? const Text('暂无音源错误或换源记录。播放、搜索和音源激活产生的诊断会在这里汇总。')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final entry in _sourceDiagnosticEntries.reversed.take(6))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SelectableText(
+                      entry.text,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+    ),
     if (report != null)
-      SelectableText(const JsonEncoder.withIndent('  ').convert(report)),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: const Text('查看完整诊断报告'),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SelectableText(
+              const JsonEncoder.withIndent('  ').convert(report),
+            ),
+          ),
+        ],
+      ),
     if (report != null)
       button(
         '导出诊断报告',
@@ -739,4 +864,27 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         icon: Icons.ios_share,
       ),
   ];
+
+  Widget _diagnosticRow(
+    IconData icon,
+    String label,
+    String value, {
+    bool? good,
+  }) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(icon),
+    title: Text(label),
+    trailing: Text(
+      value,
+      textAlign: TextAlign.right,
+      style: TextStyle(
+        color: good == null
+            ? null
+            : good
+            ? Colors.green.shade700
+            : Theme.of(context).colorScheme.error,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }

@@ -271,6 +271,10 @@ class NoraMiniPlayerTokens {
     this.buttonSize = 40,
     this.iconSize = 24,
     this.progressThickness = 2,
+    this.orbSize = 64,
+    this.orbProgressThickness = 2,
+    this.orbBottomGap = 12,
+    this.orbShadowBlur = 20,
   });
 
   final double coverSize;
@@ -282,6 +286,18 @@ class NoraMiniPlayerTokens {
   /// 迷你播放器底部 2px 进度线。
   final double progressThickness;
 
+  /// 悬浮圆形迷你播放器尺寸。
+  final double orbSize;
+
+  /// 悬浮圆形迷你播放器进度环宽度。
+  final double orbProgressThickness;
+
+  /// 圆形播放器与底部导航或系统安全区的间距。
+  final double orbBottomGap;
+
+  /// 圆形播放器的柔和阴影半径。
+  final double orbShadowBlur;
+
   static const NoraMiniPlayerTokens standard = NoraMiniPlayerTokens();
 
   Map<String, dynamic> toJson() => {
@@ -291,6 +307,10 @@ class NoraMiniPlayerTokens {
         'buttonSize': buttonSize,
         'iconSize': iconSize,
         'progressThickness': progressThickness,
+        'orbSize': orbSize,
+        'orbProgressThickness': orbProgressThickness,
+        'orbBottomGap': orbBottomGap,
+        'orbShadowBlur': orbShadowBlur,
       };
 
   factory NoraMiniPlayerTokens.fromJson(Map<String, dynamic> json) =>
@@ -301,6 +321,11 @@ class NoraMiniPlayerTokens {
         buttonSize: (json['buttonSize'] as num?)?.toDouble() ?? 40,
         iconSize: (json['iconSize'] as num?)?.toDouble() ?? 24,
         progressThickness: (json['progressThickness'] as num?)?.toDouble() ?? 2,
+        orbSize: (json['orbSize'] as num?)?.toDouble() ?? 64,
+        orbProgressThickness:
+            (json['orbProgressThickness'] as num?)?.toDouble() ?? 2,
+        orbBottomGap: (json['orbBottomGap'] as num?)?.toDouble() ?? 12,
+        orbShadowBlur: (json['orbShadowBlur'] as num?)?.toDouble() ?? 20,
       );
 }
 

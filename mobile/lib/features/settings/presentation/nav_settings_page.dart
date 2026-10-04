@@ -35,12 +35,6 @@ class NavSettingsPage extends ConsumerWidget {
                   onChanged: notifier.setHomeSwipe,
                 ),
                 ToggleRow(
-                  title: '键盘弹出时隐藏播放栏',
-                  description: '输入时收起迷你播放器避免遮挡',
-                  value: settings.hidePlayerBarOnKeyboard,
-                  onChanged: notifier.setHidePlayerBarOnKeyboard,
-                ),
-                ToggleRow(
                   title: '页面预加载',
                   description: '提前加载相邻页面,切换更流畅',
                   value: settings.preloadPages,
@@ -48,37 +42,6 @@ class NavSettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 18),
-          const SectionTitle('导航方向'),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _NavCard(
-                icon: Icons.dock_outlined,
-                colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                title: '底部导航',
-                desc: '经典底部标签栏,单手可达',
-                active: true,
-                onTap: () {},
-              ),
-              const SizedBox(width: 10),
-              _NavCard(
-                icon: Icons.vertical_split_outlined,
-                colors: const [Color(0xFF64748B), Color(0xFF334155)],
-                title: '侧边导航',
-                desc: '横屏/平板场景的侧边栏布局',
-                badge: const NoraBadge('即将支持'),
-                onTap: () {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(content: Text('侧边导航即将支持')),
-                    );
-                },
-              ),
-            ],
           ),
           const SizedBox(height: 18),
           const SectionTitle('全局字号'),
@@ -95,7 +58,10 @@ class NavSettingsPage extends ConsumerWidget {
                 const SizedBox(height: 10),
                 Text(
                   '即时预览:调整后全局界面文字随之缩放(当前仅记录偏好,全局缩放 P2 接入)。',
-                  style: TextStyle(fontSize: 11.5, color: tokens(context).colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: tokens(context).colors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -140,101 +106,5 @@ class NavSettingsPage extends ConsumerWidget {
     if (fontScale < 1.0) return 0.92;
     if (fontScale > 1.0) return 1.08;
     return 1.0;
-  }
-}
-
-/// 导航方向卡:选中为 accent 1.5px 边框 + 阴影;
-/// 未支持项带 plan 徽章「即将支持」。
-class _NavCard extends StatelessWidget {
-  const _NavCard({
-    required this.icon,
-    required this.colors,
-    required this.title,
-    required this.desc,
-    required this.onTap,
-    this.active = false,
-    this.badge,
-  });
-
-  final IconData icon;
-  final List<Color> colors;
-  final String title;
-  final String desc;
-  final VoidCallback onTap;
-  final bool active;
-  final Widget? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: active,
-        label: title,
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
-              borderRadius: BorderRadius.circular(tokens.shape.md),
-              border: Border.all(
-                color: active ? tokens.colors.accent : tokens.colors.hairline,
-                width: 1.5,
-              ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: tokens.colors.accent.withValues(alpha: 0.16),
-                        blurRadius: 16,
-                        offset: const Offset(0, 5),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GradientIcon(
-                  colors: colors,
-                  size: 38,
-                  radius: 11,
-                  child: Icon(icon, size: 17, color: Colors.white),
-                ),
-                const SizedBox(height: 9),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (badge != null) ...[const SizedBox(width: 6), badge!],
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  desc,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: tokens.colors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

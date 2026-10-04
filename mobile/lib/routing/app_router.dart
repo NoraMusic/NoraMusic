@@ -32,6 +32,7 @@ import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -337,13 +338,6 @@ class AppRouter {
                       builder: (_, _) => const SourcesPage(
                         backFallback: AppRoutePaths.profile,
                       ),
-                    ),
-                    _page(
-                      'lx-sync',
-                      'lxSync',
-                      'LX 同步',
-                      '/settings',
-                      builder: (_, _) => const LxSyncPage(),
                     ),
                     _page(
                       'storage',
@@ -682,21 +676,29 @@ class _TabShell extends StatelessWidget {
         // 退出房间后恢复显示。
         final inRoom = router.routeInformationProvider.value.uri.path
             .startsWith('/together/room/');
+        final media = MediaQuery.of(context);
+        final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+        final orbBottom =
+            media.padding.bottom +
+            tokens.heights.navBar +
+            tokens.components.miniPlayer.orbBottomGap +
+            28;
         return Scaffold(
           extendBody: true,
-          body: shell,
+          body: Stack(
+            children: [
+              shell,
+              if (!inRoom)
+                Positioned(
+                  right: 12,
+                  bottom: orbBottom,
+                  child: const GlobalPlayerBar(),
+                ),
+            ],
+          ),
           bottomNavigationBar: inRoom
               ? null
-              : SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const GlobalPlayerBar(),
-                      _BottomNav(shell: shell),
-                    ],
-                  ),
-                ),
+              : SafeArea(top: false, child: _BottomNav(shell: shell)),
         );
       },
     );

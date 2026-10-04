@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
@@ -10,6 +8,7 @@ import 'package:noramusic/features/player/presentation/player_backdrop.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
+import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -212,8 +211,6 @@ class _LyricsPlaybackControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final playerTokens = tokens.player;
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final iconColor = isDark
@@ -223,132 +220,25 @@ class _LyricsPlaybackControls extends StatelessWidget {
         ? const Color(0xFFB5BAC2)
         : const Color(0xFF555A61);
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tokens.space.lg,
-        tokens.space.sm,
-        tokens.space.lg,
-        playerTokens.topBarPaddingBottom + tokens.space.huge + tokens.space.xs,
+    return PlayerControlsSection(
+      progress: _LyricsProgressBar(
+        current: progress,
+        duration: duration,
+        enabled: hasTrack && !state.isLoading,
+        onSeek: onSeek,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _LyricsProgressBar(
-            current: progress,
-            duration: duration,
-            enabled: hasTrack && !state.isLoading,
-            onSeek: onSeek,
-          ),
-          SizedBox(height: tokens.space.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _LyricsControlButton(
-                tooltip: '播放模式',
-                icon: _playbackModeIcon(state.mode),
-                color: secondaryColor,
-                onTap: hasTrack ? onCycleMode : null,
-              ),
-              _LyricsControlButton(
-                tooltip: '上一首',
-                icon: Icons.skip_previous,
-                color: iconColor,
-                onTap: hasTrack && !state.isLoading ? onPrevious : null,
-              ),
-              PressableWidget(
-                onTap: hasTrack && !state.isLoading ? onTogglePlay : null,
-                child: Container(
-                  width: 66,
-                  height: 66,
-                  decoration: BoxDecoration(
-                    color: tokens.colors.accent,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: tokens.colors.accent.withValues(alpha: 0.28),
-                        blurRadius: 16,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: state.isLoading
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            valueColor: AlwaysStoppedAnimation(Colors.white),
-                          ),
-                        )
-                      : Icon(
-                          state.isPlaying ? Icons.pause : Icons.play_arrow,
-                          size: 32,
-                          color: Colors.white,
-                        ),
-                ),
-              ),
-              _LyricsControlButton(
-                tooltip: '下一首',
-                icon: Icons.skip_next,
-                color: iconColor,
-                onTap: hasTrack && !state.isLoading ? onNext : null,
-              ),
-              _LyricsControlButton(
-                tooltip: '播放队列',
-                icon: Icons.queue_music,
-                color: secondaryColor,
-                onTap: hasTrack ? onShowQueue : null,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-IconData _playbackModeIcon(PlaybackMode mode) => switch (mode) {
-  PlaybackMode.sequence => Icons.repeat_one,
-  PlaybackMode.listLoop => Icons.repeat,
-  PlaybackMode.shuffle => Icons.shuffle,
-  PlaybackMode.singleLoop => Icons.repeat_one,
-};
-
-class _LyricsControlButton extends StatelessWidget {
-  const _LyricsControlButton({
-    required this.tooltip,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: PressableWidget(
-        onTap: onTap == null
-            ? null
-            : () {
-                HapticFeedback.lightImpact();
-                onTap!();
-              },
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Icon(
-            icon,
-            size: 28,
-            color: onTap == null ? color.withValues(alpha: 0.38) : color,
-          ),
-        ),
+      controls: PlayerTransportControls(
+        mode: state.mode,
+        isPlaying: state.isPlaying,
+        isLoading: state.isLoading,
+        enabled: hasTrack,
+        primaryColor: iconColor,
+        secondaryColor: secondaryColor,
+        onCycleMode: onCycleMode,
+        onPrevious: onPrevious,
+        onTogglePlay: onTogglePlay,
+        onNext: onNext,
+        onShowQueue: onShowQueue,
       ),
     );
   }
