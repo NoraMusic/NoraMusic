@@ -282,65 +282,75 @@ class _PanelCardState extends ConsumerState<PanelCard> {
             : Colors.white.withValues(alpha: glass.borderOpacityLight))
         : tokens.colors.hairline;
 
-    // 阴影:使用 glass token 的阴影参数
+    // 阴影:使用 glass token 的阴影参数。
+    // 有插画背景的主题不画投影——阴影落在花哨背景上会读成一条脏灰边,
+    // 此时只保留描边来维持卡片轮廓。
+    final hasArtworkBackground = tokens.backgroundImage != null;
     final shadowOpacity = isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight;
-    final shadows = _isHovered && widget.hoverable
-        ? [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
-              blurRadius: glass.shadowBlur * 0.33,
-              offset: Offset(0, glass.shadowOffset.dy * 0.25),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity * 2),
-              blurRadius: glass.shadowBlur * 1.33,
-              offset: Offset(0, glass.shadowOffset.dy * 1.5),
-            ),
-          ]
-        : [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity),
-              blurRadius: glass.shadowBlur * 0.125,
-              offset: Offset(0, glass.shadowOffset.dy * 0.125),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
-              blurRadius: glass.shadowBlur,
-              offset: glass.shadowOffset,
-            ),
-          ];
+    final shadows = hasArtworkBackground
+        ? const <BoxShadow>[]
+        : _isHovered && widget.hoverable
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
+                  blurRadius: glass.shadowBlur * 0.33,
+                  offset: Offset(0, glass.shadowOffset.dy * 0.25),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: shadowOpacity * 2),
+                  blurRadius: glass.shadowBlur * 1.33,
+                  offset: Offset(0, glass.shadowOffset.dy * 1.5),
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: shadowOpacity),
+                  blurRadius: glass.shadowBlur * 0.125,
+                  offset: Offset(0, glass.shadowOffset.dy * 0.125),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
+                  blurRadius: glass.shadowBlur,
+                  offset: glass.shadowOffset,
+                ),
+              ];
 
     // 内边距:使用 token 或回退到默认值
     final effectivePadding = widget.padding ?? EdgeInsets.all(cardTokens.padding);
 
-    Widget card = ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: useFrosted
-          ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: glass.mediumBlur, sigmaY: glass.mediumBlur),
-              child: Container(
-                margin: widget.margin,
+    // margin 与阴影必须在模糊层外侧:margin 若放在 BackdropFilter 内,
+    // 底部间距条会被模糊采样原始背景图,在卡片下缘形成一条脏色带。
+    Widget card = Container(
+      margin: widget.margin,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: shadows,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: useFrosted
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: glass.mediumBlur, sigmaY: glass.mediumBlur),
+                child: Container(
+                  padding: effectivePadding,
+                  decoration: BoxDecoration(
+                    color: baseColor,
+                    borderRadius: BorderRadius.circular(radius),
+                    border: Border.all(color: borderColor, width: glass.borderWidth),
+                  ),
+                  child: widget.child,
+                ),
+              )
+            : Container(
                 padding: effectivePadding,
                 decoration: BoxDecoration(
                   color: baseColor,
                   borderRadius: BorderRadius.circular(radius),
                   border: Border.all(color: borderColor, width: glass.borderWidth),
-                  boxShadow: shadows,
                 ),
                 child: widget.child,
               ),
-            )
-          : Container(
-              margin: widget.margin,
-              padding: effectivePadding,
-              decoration: BoxDecoration(
-                color: baseColor,
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: borderColor, width: glass.borderWidth),
-                boxShadow: shadows,
-              ),
-              child: widget.child,
-            ),
+      ),
     );
 
     // 悬浮动画

@@ -890,19 +890,19 @@ class LibraryPage extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           if (playlists.isEmpty)
-            const _InlineEmpty(
+            const InlineEmpty(
               icon: Icons.queue_music_outlined,
               title: '还没有歌单',
               description: '暂无收藏、导入或本地创建的歌单。',
             )
           else
-            _PlaylistGroup(
+            PlaylistGroupCard(
               children: [
                 for (var index = 0; index < playlists.length; index++)
                   AnimatedListItem(
                     index: index,
                     staggerDelay: const Duration(milliseconds: 50),
-                    child: _PlaylistRow(
+                    child: PlaylistRow(
                       playlist: playlists[index],
                       grouped: true,
                       onTap: () => context.push(
@@ -1082,7 +1082,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               onCancel: _cancelSelect,
             ),
           if (tracks.isEmpty)
-            const _InlineEmpty(
+            const InlineEmpty(
               icon: Icons.favorite_border,
               title: '还没有收藏歌曲',
               description: '在播放器或歌曲列表中点击心形按钮收藏歌曲。',
@@ -1129,14 +1129,14 @@ class UserPlaylistsPage extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
           if (playlists.isEmpty)
-            const _InlineEmpty(
+            const InlineEmpty(
               icon: Icons.queue_music_outlined,
               title: '还没有歌单',
               description: '暂无收藏、导入或本地创建的歌单。',
             )
           else
             for (final playlist in playlists)
-              _PlaylistRow(
+              PlaylistRow(
                 playlist: playlist,
                 onTap: () => context.push(
                   '/library/playlists/${Uri.encodeComponent(playlist.id)}',
@@ -1756,7 +1756,7 @@ class PlaylistRefreshPage extends ConsumerWidget {
             const SizedBox(height: 18),
             const SectionTitle('本地歌单'),
             for (final playlist in playlists)
-              _PlaylistRow(
+              PlaylistRow(
                 playlist: playlist,
                 onTap: () => context.push(
                   '/library/playlists/${Uri.encodeComponent(playlist.id)}',
@@ -1867,7 +1867,7 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
               ],
               if (local.scanned && files.isEmpty) ...[
                 const SizedBox(height: 20),
-                _InlineEmpty(
+                InlineEmpty(
                   icon: Icons.library_music_outlined,
                   title: _query.isEmpty ? '没有本地歌曲' : '没有匹配的歌曲',
                   description: _query.isEmpty ? '下载目录中暂无可读取的歌曲。' : '试试其他关键词。',
@@ -2057,7 +2057,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               onCancel: _cancelSelect,
             ),
           if (tracks.isEmpty)
-            const _InlineEmpty(
+            const InlineEmpty(
               icon: Icons.history,
               title: '还没有播放历史',
               description: '还没有播放记录。',
@@ -2503,7 +2503,7 @@ class _LibraryPlaylistDetailPageState
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
           if (playlist == null)
-            const _InlineEmpty(
+            const InlineEmpty(
               icon: Icons.error_outline,
               title: '歌单不存在',
               description: '这个本地歌单可能已被删除。',
@@ -2524,7 +2524,7 @@ class _LibraryPlaylistDetailPageState
                               : SourceCode(playlist.platform!),
                         ),
                   title: playlist.title,
-                  gradientColors: _gradient(playlist.title),
+                  gradientColors: libraryPlaylistGradient(playlist.title),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -2565,7 +2565,7 @@ class _LibraryPlaylistDetailPageState
                 onCancel: _cancelSelect,
               ),
             if (tracks.isEmpty)
-              const _InlineEmpty(
+              const InlineEmpty(
                 icon: Icons.music_note_outlined,
                 title: '歌单还是空的',
                 description: '可以从播放器或收藏中加入歌曲。',
@@ -3067,8 +3067,8 @@ class _GlassTileState extends State<_GlassTile>
 }
 
 /// 歌单分组容器:白底大圆角卡片,内部子项之间以细分隔线相连。
-class _PlaylistGroup extends StatelessWidget {
-  const _PlaylistGroup({required this.children});
+class PlaylistGroupCard extends StatelessWidget {
+  const PlaylistGroupCard({super.key, required this.children});
 
   final List<Widget> children;
 
@@ -3109,8 +3109,9 @@ class _PlaylistGroup extends StatelessWidget {
   }
 }
 
-class _PlaylistRow extends ConsumerStatefulWidget {
-  const _PlaylistRow({
+class PlaylistRow extends ConsumerStatefulWidget {
+  const PlaylistRow({
+    super.key,
     required this.playlist,
     required this.onTap,
     this.onDelete,
@@ -3124,14 +3125,14 @@ class _PlaylistRow extends ConsumerStatefulWidget {
   /// 右侧「⋮」菜单;为 null 时回退到 chevron/删除按钮。
   final VoidCallback? onMore;
 
-  /// 分组模式下不再自绘卡片底与圆角,由 [_PlaylistGroup] 提供。
+  /// 分组模式下不再自绘卡片底与圆角,由 [PlaylistGroupCard] 提供。
   final bool grouped;
 
   @override
-  ConsumerState<_PlaylistRow> createState() => _PlaylistRowState();
+  ConsumerState<PlaylistRow> createState() => PlaylistRowState();
 }
 
-class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
+class PlaylistRowState extends ConsumerState<PlaylistRow> {
   bool _pressed = false;
 
   @override
@@ -3168,7 +3169,7 @@ class _PlaylistRowState extends ConsumerState<_PlaylistRow> {
                             : SourceCode(playlist.platform!),
                       ),
                 title: playlist.title,
-                gradientColors: _gradient(playlist.title),
+                gradientColors: libraryPlaylistGradient(playlist.title),
                 borderRadius: BorderRadius.circular(10),
               ),
               const SizedBox(width: 12),
@@ -3772,8 +3773,9 @@ class _Metric extends StatelessWidget {
   );
 }
 
-class _InlineEmpty extends StatelessWidget {
-  const _InlineEmpty({
+class InlineEmpty extends StatelessWidget {
+  const InlineEmpty({
+    super.key,
     required this.icon,
     required this.title,
     required this.description,
@@ -3957,7 +3959,7 @@ class _IconBox extends StatelessWidget {
   }
 }
 
-List<Color> _gradient(String title) {
+List<Color> libraryPlaylistGradient(String title) {
   const values = [
     [Color(0xFF3B82F6), Color(0xFF22D3EE)],
     [Color(0xFF8B5CF6), Color(0xFFEC4899)],

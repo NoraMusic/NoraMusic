@@ -11,6 +11,7 @@ import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:noramusic/theme/tokens/player_scene_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 class PlayerLyricsPage extends ConsumerStatefulWidget {
@@ -51,25 +52,50 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
       original: catalogTrack,
       resource: state.resourceTrack,
     );
+    final palette = playerPalette(ref, artwork.image, track.coverGradient);
+    // 歌词页遮罩:径向渐变,圆心较深地混入封面主色、向外压深,
+    // 衬托歌词文字;无取色时回退为主题 token 的线性明暗遮罩。
+    // 主题包自带背景图(mode == image)时不混封面色——背景已由主题
+    // 决定,再叠加歌曲取色会污染主题画面。
+    final backgroundSpec =
+        playerTokens.scene.lyricsBackground ?? playerTokens.scene.background;
+    final hasThemeImage = backgroundSpec.mode == PlayerBackgroundMode.image &&
+        backgroundSpec.backgroundImage != null;
+    final overlayStart = Color(
+      isDark
+          ? playerTokens.lyricsDarkOverlayStart
+          : playerTokens.lyricsLightOverlayStart,
+    );
+    final overlayEnd = Color(
+      isDark
+          ? playerTokens.lyricsDarkOverlayEnd
+          : playerTokens.lyricsLightOverlayEnd,
+    );
+    final Gradient overlay = palette.isEmpty || hasThemeImage
+        ? LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [overlayStart, overlayEnd],
+          )
+        : RadialGradient(
+            center: const Alignment(0, -0.2),
+            radius: 1.3,
+            stops: const [0.0, 0.6, 1.0],
+            colors: [
+              Color.lerp(overlayStart, palette.first, 0.5)!,
+              Color.lerp(overlayEnd, palette.first, 0.28)!,
+              Color.lerp(overlayEnd, palette.first, 0.15)!,
+            ],
+          );
 
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
             child: PlayerBackdrop(
-              spec:
-                  playerTokens.scene.lyricsBackground ??
-                  playerTokens.scene.background,
-              colors: playerPalette(ref, artwork.image, track.coverGradient),
-              overlay: isDark
-                  ? [
-                      Color(playerTokens.lyricsDarkOverlayStart),
-                      Color(playerTokens.lyricsDarkOverlayEnd),
-                    ]
-                  : [
-                      Color(playerTokens.lyricsLightOverlayStart),
-                      Color(playerTokens.lyricsLightOverlayEnd),
-                    ],
+              spec: backgroundSpec,
+              colors: palette,
+              overlay: overlay,
               blur: playerTokens.lyricsBackgroundBlur,
               image: artwork.image,
               fallbackImage: artwork.fallback,

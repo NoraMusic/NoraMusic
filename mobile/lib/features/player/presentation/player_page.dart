@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,7 +121,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
             child: PlayerBackdrop(
               spec: scene.background,
               colors: palette,
-              overlay: _overlayColors(context, playerTokens),
+              overlay: _overlayColors(context, playerTokens, palette),
               blur: playerTokens.backgroundBlurIntensity,
               image: cover,
               fallbackImage: originalCover,
@@ -381,10 +382,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                             ),
                           ),
                         ] else ...[
-                          const SizedBox(height: 40),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 0),
-                            child: AnimatedSwitcher(
+                          // 封面区用 Expanded 吸收剩余空间并垂直居中,
+                          // 避免进度条上方留出大段空白;唱片尺寸随可用空间收紧。
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, cons) {
+                                final vinylSize = math.min(
+                                  playerTokens.vinylSize,
+                                  math.min(
+                                    cons.maxHeight * 0.92,
+                                    cons.maxWidth * 0.78,
+                                  ),
+                                );
+                                return AnimatedSwitcher(
                               duration: const Duration(milliseconds: 280),
                               switchInCurve: Curves.easeOutCubic,
                               switchOutCurve: Curves.easeInCubic,
@@ -441,7 +451,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                       )
                                     : playerTokens.vinylEnabled
                                     ? VinylRecord(
-                                        size: playerTokens.vinylSize,
+                                        size: vinylSize,
                                         playing: playing,
                                         rotationDuration:
                                             playerTokens.vinylRotationDuration,
@@ -481,127 +491,115 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                             context.push('/player/lyrics'),
                                       ),
                               ),
-                            ),
+                            );
+                          },
+                        ),
                           ),
-                          const SizedBox(height: 44),
+                          SizedBox(height: tokens.space.lg),
+                          // 标题区左对齐,与进度条同一左右边距;
+                          // 收藏按钮描边圆形,与歌名首行起平。
                           Padding(
                             padding: EdgeInsets.symmetric(
-                              horizontal: tokens.space.xl,
+                              horizontal: tokens.space.lg,
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // 歌曲名
-                                Text(
-                                  title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: tokens.typo.display.copyWith(
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.3,
-                                    height: 1.2,
-                                    color: _playerTextColor(
-                                      darkBackdrop,
-                                      isPrimary: true,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                // 歌手名（移除来源标签）
-                                GestureDetector(
-                                  onTap: () => _goArtist(context, track),
-                                  child: Text(
-                                    artist,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: tokens.typo.body.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w400,
-                                      height: 1.3,
-                                      color: darkBackdrop
-                                          ? const Color(0xFFB5BAC2)
-                                          : const Color(0xFF70747A),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 26),
-                                if (playerTokens.actionBarEnabled)
-                                  Row(
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      Expanded(
-                                        child: Center(
-                                          child: _SimpleAction(
-                                            icon:
-                                                state.favorites.contains(
-                                                  catalogTrack?.key
-                                                          .toString() ??
-                                                      track.id,
-                                                )
-                                                ? Icons.favorite
-                                                : Icons.favorite_border,
-                                            label: '收藏',
-                                            color:
-                                                state.favorites.contains(
-                                                  catalogTrack?.key
-                                                          .toString() ??
-                                                      track.id,
-                                                )
-                                                ? tokens.colors.favorite
-                                                : _actionIconColor(
-                                                    darkBackdrop,
-                                                  ),
-                                            onTap: () => ref
-                                                .read(playerProvider.notifier)
-                                                .toggleFav(
-                                                  catalogTrack?.key
-                                                          .toString() ??
-                                                      track.id,
-                                                ),
-                                            textColor: _actionLabelColor(
-                                              darkBackdrop,
-                                            ),
+                                      // 歌曲名
+                                      Text(
+                                        title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tokens.typo.display.copyWith(
+                                          fontSize: 23,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.3,
+                                          height: 1.2,
+                                          color: _playerTextColor(
+                                            darkBackdrop,
+                                            isPrimary: true,
                                           ),
                                         ),
                                       ),
-                                      Expanded(
-                                        child: Center(
-                                          child: _SimpleAction(
-                                            icon: Icons.chat_bubble_outline,
-                                            label: '评论',
-                                            onTap: () => showCommentsSheet(
-                                              context,
-                                              track,
-                                            ),
-                                            color: _actionIconColor(
-                                              darkBackdrop,
-                                            ),
-                                            textColor: _actionLabelColor(
-                                              darkBackdrop,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: Center(
-                                          child: _SimpleAction(
-                                            icon: Icons.equalizer,
-                                            label: '音效',
-                                            onTap: () =>
-                                                context.push('/player/effects'),
-                                            color: _actionIconColor(
-                                              darkBackdrop,
-                                            ),
-                                            textColor: _actionLabelColor(
-                                              darkBackdrop,
-                                            ),
+                                      const SizedBox(height: 6),
+                                      // 歌手名（移除来源标签）
+                                      GestureDetector(
+                                        onTap: () => _goArtist(context, track),
+                                        child: Text(
+                                          artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tokens.typo.body.copyWith(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w400,
+                                            height: 1.3,
+                                            color: darkBackdrop
+                                                ? const Color(0xFFB5BAC2)
+                                                : const Color(0xFF70747A),
                                           ),
                                         ),
                                       ),
                                     ],
                                   ),
+                                ),
+                                SizedBox(width: tokens.space.md),
+                                // 按钮中心与歌名首行文字中心对齐
+                                Transform.translate(
+                                  offset: const Offset(0, -4),
+                                  child: PressableWidget(
+                                  onTap: () => ref
+                                      .read(playerProvider.notifier)
+                                      .toggleFav(
+                                        catalogTrack?.key.toString() ??
+                                            track.id,
+                                      ),
+                                  child: Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: darkBackdrop
+                                            ? Colors.white.withValues(
+                                                alpha: 0.22,
+                                              )
+                                            : Colors.black.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      transitionBuilder: (child, animation) =>
+                                          ScaleTransition(
+                                            scale: animation,
+                                            child: child,
+                                          ),
+                                      child: Icon(
+                                        favorite
+                                            ? Icons.favorite_rounded
+                                            : Icons.favorite_border_rounded,
+                                        key: ValueKey(favorite),
+                                        size: 22,
+                                        color: favorite
+                                            ? tokens.colors.favorite
+                                            : _primaryControlColor(
+                                                darkBackdrop,
+                                              ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                               ],
                             ),
                           ),
@@ -868,16 +866,6 @@ Color _playerTextColor(bool darkBackdrop, {required bool isPrimary}) {
       : const Color(0xFF666666); // 浅色背景深色副文字
 }
 
-/// 功能区 Icon 颜色
-Color _actionIconColor(bool darkBackdrop) {
-  return darkBackdrop ? const Color(0xFFB7BBC2) : const Color(0xFF555A61);
-}
-
-/// 功能区 Label 颜色
-Color _actionLabelColor(bool darkBackdrop) {
-  return darkBackdrop ? const Color(0xFFA5AAB2) : const Color(0xFF666A70);
-}
-
 /// 播放控制区主按钮颜色（上一首/下一首）
 Color _primaryControlColor(bool darkBackdrop) {
   return darkBackdrop ? const Color(0xFFE2E4E8) : const Color(0xFF202328);
@@ -888,40 +876,92 @@ Color _secondaryControlColor(bool darkBackdrop) {
   return darkBackdrop ? const Color(0xFFAEB3BB) : const Color(0xFF555A61);
 }
 
-/// 背景上方的明暗遮罩,保证前景文字可读。
+/// 背景上方的遮罩渐变,保证前景文字可读。
 ///
-/// 遮罩 RGB 由基础色向白(浅色)混合,alpha 通道保留基础色的不透明度:
-/// 内置主题的基础色是不透明的,渲染结果与旧版一致(实色纸感背景);
-/// 主题把 `lightBackgroundBase` 写成半透明(如 0x5C140D08)时,模糊封面会
-/// 透过遮罩可见,底部比顶部略深以保证控制区可读。
-List<Color> _overlayColors(BuildContext context, NoraPlayerTokens t) {
+/// 内置主题的基础色是不透明的:线性遮罩中混入封面取色([palette] 主色/辅色),
+/// 顶部着色更浓、底部回归基础色,背景随封面呈现明显的色彩渐变,同时保持
+/// 文字与控制区可读。主题包若已把基础色写成半透明(如 0x5C140D08),说明
+/// 它选择让模糊封面直接透出,此时尊重其设置,沿用原来的明暗遮罩。
+Gradient _overlayColors(
+  BuildContext context,
+  NoraPlayerTokens t,
+  List<Color> palette,
+) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final o = t.backgroundOverlayOpacity;
+  final primary = palette.isNotEmpty ? palette.first : null;
+  final secondary = palette.length > 1 ? palette[1] : primary;
   if (isDark) {
-    // 深色主题:`darkBackgroundBase` 默认不透明(渲染与旧版的实色深色
-    // 背景一致);主题把它写成半透明时,模糊封面会透过遮罩可见。
     final base = Color(t.darkBackgroundBase);
     final alpha = base.a;
-    return [
-      Color.lerp(base, Colors.black, o * 0.5)!.withValues(alpha: alpha),
-      Color.lerp(
-        base,
-        Colors.black,
-        o * 0.7,
-      )!.withValues(alpha: (alpha * 1.4).clamp(0.0, 1.0)),
-    ];
+    if (alpha < 0.99 || primary == null) {
+      // 主题包半透明基础色:模糊封面直接透出,维持原逻辑。
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color.lerp(base, Colors.black, o * 0.5)!.withValues(alpha: alpha),
+          Color.lerp(
+            base,
+            Colors.black,
+            o * 0.7,
+          )!.withValues(alpha: (alpha * 1.4).clamp(0.0, 1.0)),
+        ],
+      );
+    }
+    // 内置深色:深色底混入封面主色,顶部色调更饱和。
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color.lerp(
+          Color.lerp(base, primary, 0.4)!,
+          Colors.black,
+          o * 0.35,
+        )!.withValues(alpha: 0.88),
+        Color.lerp(
+          Color.lerp(base, secondary!, 0.2)!,
+          Colors.black,
+          o * 0.55,
+        )!.withValues(alpha: 0.96),
+      ],
+    );
   }
-  // 浅色主题使用温和纸感背景
   final base = Color(t.lightBackgroundBase);
   final alpha = base.a;
-  return [
-    Color.lerp(base, Colors.white, o * 0.5)!.withValues(alpha: alpha),
-    Color.lerp(
-      base,
-      Colors.white,
-      o * 0.7,
-    )!.withValues(alpha: (alpha * 1.4).clamp(0.0, 1.0)),
-  ];
+  if (alpha < 0.99 || primary == null) {
+    // 主题包半透明基础色:模糊封面直接透出,维持原逻辑。
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color.lerp(base, Colors.white, o * 0.5)!.withValues(alpha: alpha),
+        Color.lerp(
+          base,
+          Colors.white,
+          o * 0.7,
+        )!.withValues(alpha: (alpha * 1.4).clamp(0.0, 1.0)),
+      ],
+    );
+  }
+  // 内置浅色:纸感底混入封面主色(顶部浓)与辅色(底部淡),
+  // 再向白柔化,得到明显但不刺眼的颜色渐变。
+  return LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color.lerp(
+        Color.lerp(base, primary, 0.55)!,
+        Colors.white,
+        o * 0.3,
+      )!.withValues(alpha: 0.94),
+      Color.lerp(
+        Color.lerp(base, secondary!, 0.28)!,
+        Colors.white,
+        o * 0.45,
+      )!.withValues(alpha: 0.97),
+    ],
+  );
 }
 
 /// 播放页当前应显示的歌词行:最后一个已开始的非空行。
@@ -1304,18 +1344,18 @@ class _ProgressBarState extends State<_ProgressBar> {
                               Positioned(
                                 left:
                                     (cons.maxWidth * currentProgress -
-                                            (_isDragging ? 5 : 3))
+                                            (_isDragging ? 6 : 4))
                                         .clamp(
                                           0.0,
                                           cons.maxWidth -
-                                              (_isDragging ? 10 : 6),
+                                              (_isDragging ? 12 : 8),
                                         ),
-                                top: _isDragging ? -3 : -1.5,
+                                top: _isDragging ? -4 : -2.5,
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 150),
                                   key: const ValueKey('progress-thumb'),
-                                  width: _isDragging ? 10 : 6,
-                                  height: _isDragging ? 10 : 6,
+                                  width: _isDragging ? 12 : 8,
+                                  height: _isDragging ? 12 : 8,
                                   decoration: BoxDecoration(
                                     color: Colors.white,
                                     shape: BoxShape.circle,
@@ -1361,52 +1401,6 @@ class _ProgressBarState extends State<_ProgressBar> {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// 简化的操作按钮组件 - 仅图标和文字，无计数
-class _SimpleAction extends StatelessWidget {
-  const _SimpleAction({
-    required this.icon,
-    required this.label,
-    this.color,
-    this.onTap,
-    this.textColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color? color;
-  final VoidCallback? onTap;
-  final Color? textColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final actionColor = color ?? textColor ?? tokens.colors.textSecondary;
-    final finalTextColor = textColor ?? tokens.colors.textSecondary;
-
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: actionColor, size: 26),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: tokens.typo.label.copyWith(
-              fontSize: 12,
-              color: finalTextColor,
-              height: 1,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1495,6 +1489,14 @@ class PlayerMoreSheet extends ConsumerWidget {
     final rate = player.rate;
     final options = ref.watch(playbackOptionsProvider);
     final controller = ref.read(playbackOptionsProvider.notifier);
+    final sheetTrack =
+        player.currentTrack ??
+        (player.catalogTrack == null
+            ? null
+            : PlaybackQueueItem(
+                track: player.catalogTrack!,
+                catalogTrack: player.catalogTrack,
+              ));
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -1596,6 +1598,23 @@ class PlayerMoreSheet extends ConsumerWidget {
                 ),
             ],
             Divider(color: tokens.colors.hairline),
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline_rounded),
+              title: const Text('评论'),
+              enabled: sheetTrack != null,
+              onTap: sheetTrack == null
+                  ? null
+                  : () => showCommentsSheet(context, sheetTrack),
+            ),
+            ListTile(
+              leading: const Icon(Icons.equalizer_rounded),
+              title: const Text('音效'),
+              onTap: () {
+                final router = GoRouter.of(context);
+                Navigator.of(context).pop();
+                router.push('/player/effects');
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.time_to_leave),
               title: const Text('驾驶模式'),

@@ -38,6 +38,12 @@ class SettingsPage extends ConsumerWidget {
             subtitle: '当前：$activeThemeName',
             onTap: () => context.push('/settings/theme'),
           ),
+          EntryRow(
+            icon: Icons.notifications_outlined,
+            title: '通知设置',
+            subtitle: '管理推送通知',
+            onTap: () => context.push('/settings/notifications'),
+          ),
           const SizedBox(height: 18),
           const SectionTitle('播放'),
           const SizedBox(height: 10),
@@ -47,6 +53,12 @@ class SettingsPage extends ConsumerWidget {
             title: '最高音质',
             subtitle: '播放与下载音质上限',
             onTap: () => context.push('/settings/effects'),
+          ),
+          EntryRow(
+            icon: Icons.settings_input_antenna,
+            title: '音源管理',
+            subtitle: '内置平台 · 自定义源',
+            onTap: () => context.push('/settings/sources'),
           ),
           PanelCard(
             margin: const EdgeInsets.only(bottom: 10),
@@ -85,6 +97,12 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: 8),
           const SectionTitle('下载与存储'),
           const SizedBox(height: 10),
+          EntryRow(
+            icon: Icons.download_for_offline_outlined,
+            title: '下载管理',
+            subtitle: '查看下载任务与进度',
+            onTap: () => context.push('/library/downloads'),
+          ),
           EntryRow(
             icon: Icons.download_rounded,
             title: '存储与缓存',

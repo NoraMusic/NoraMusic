@@ -26,7 +26,8 @@ class GlassBottomBar extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     // 默认内边距从 space token
-    final effectivePadding = padding ??
+    final effectivePadding =
+        padding ??
         EdgeInsets.symmetric(
           horizontal: tokens.space.md,
           vertical: tokens.space.xs,
@@ -79,13 +80,17 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
     // 图标缩放动画: 1.0 → 1.15 → 1.0
     _scaleAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.0, end: 1.15)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.15,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
         weight: 50,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.15, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeInCubic)),
+        tween: Tween<double>(
+          begin: 1.15,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInCubic)),
         weight: 50,
       ),
     ]).animate(_controller);
@@ -94,10 +99,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
     _indicatorWidthAnimation = Tween<double>(
       begin: 0.0,
       end: 48.0,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutBack,
-    ));
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
     if (widget.active) {
       _controller.value = 1.0;
@@ -125,7 +127,6 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = tokens.brightness == Brightness.dark;
 
     final activeColor = tokens.colors.accent;
     final inactiveColor = tokens.colors.textSecondary;
@@ -173,10 +174,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
                     transitionBuilder: (child, animation) {
                       return FadeTransition(
                         opacity: animation,
-                        child: ScaleTransition(
-                          scale: animation,
-                          child: child,
-                        ),
+                        child: ScaleTransition(scale: animation, child: child),
                       );
                     },
                     child: Icon(
