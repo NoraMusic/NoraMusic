@@ -430,6 +430,24 @@ func TestBackupAndRooms(t *testing.T) {
 	if err := conn.Close(websocket.StatusNormalClosure, "reconnect"); err != nil {
 		t.Fatal(err)
 	}
+	status, response = c.request("POST", "/api/v1/rooms/join", map[string]any{
+		"operationId": "op_rejoin_rest", "roomId": rid, "accessCode": "123456",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("rejoin room: %d %v", status, response)
+	}
+	joinedSnapshot, ok := response["data"].(map[string]any)["room"].(map[string]any)
+	if !ok {
+		t.Fatalf("rejoin response missing room snapshot: %v", response)
+	}
+	joinedRoom, ok := joinedSnapshot["room"].(map[string]any)
+	if !ok {
+		t.Fatalf("rejoin snapshot missing room metadata: %v", joinedSnapshot)
+	}
+	rejoinVersion, ok := joinedRoom["version"].(float64)
+	if !ok {
+		t.Fatalf("rejoin room version missing or invalid: %v", joinedRoom)
+	}
 	conn, _, err = websocket.Dial(t.Context(), wsURL, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": []string{"Bearer " + c.token}}})
 	if err != nil {
 		t.Fatal(err)
@@ -443,7 +461,7 @@ func TestBackupAndRooms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = json.Unmarshal(raw, &snapshot); err != nil || snapshot["version"] != float64(2) ||
+	if err = json.Unmarshal(raw, &snapshot); err != nil || snapshot["version"] != rejoinVersion ||
 		len(snapshot["payload"].(map[string]any)["committedOperations"].([]any)) != 1 {
 		t.Fatalf("reconnect snapshot %v %s", err, raw)
 	}
