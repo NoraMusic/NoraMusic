@@ -40,8 +40,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(tester.takeException(), isNull);
-    for (final label in ['收藏', '评论', '音效']) {
-      final rect = tester.getRect(find.text(label));
+    // The compact action bar keeps favorite as an icon. Comments and effects
+    // are available from the overflow sheet and are not part of this layout.
+    for (final icon in [Icons.favorite_border_rounded, Icons.more_vert]) {
+      final rect = tester.getRect(find.byIcon(icon));
       expect(rect.left, greaterThanOrEqualTo(0));
       expect(rect.right, lessThanOrEqualTo(360));
     }
