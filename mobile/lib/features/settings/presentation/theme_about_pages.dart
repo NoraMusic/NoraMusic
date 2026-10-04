@@ -120,6 +120,8 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                 AppearancePlaybackMode.theme => '跟随主题',
                 AppearancePlaybackMode.immersive => '沉浸模式',
                 AppearancePlaybackMode.vinyl => '黑胶模式',
+                AppearancePlaybackMode.coverFocus => '封面渐变',
+                AppearancePlaybackMode.coverOnly => '纯封面',
               },
               onTap: () => context.push('/settings/theme/playback'),
             ),

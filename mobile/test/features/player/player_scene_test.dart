@@ -114,6 +114,22 @@ void main() {
       },
     );
 
+    test('cover focus preset fades a clear cover into the backdrop', () {
+      final scene = NoraPlayerSceneTokens.forPreset(PlayerPreset.coverFocus);
+      expect(scene.preset, PlayerPreset.coverFocus);
+      expect(scene.background.mode, PlayerBackgroundMode.coverFocus);
+      expect(scene.layout, PlayerPageLayout.immersive);
+      expect(scene.lyricsBackground?.mode, PlayerBackgroundMode.coverBlur);
+    });
+
+    test('cover only preset uses a clear cover on both pages', () {
+      final scene = NoraPlayerSceneTokens.forPreset(PlayerPreset.coverOnly);
+      expect(scene.preset, PlayerPreset.coverOnly);
+      expect(scene.background.mode, PlayerBackgroundMode.coverOnly);
+      expect(scene.lyricsBackground?.mode, PlayerBackgroundMode.coverOnly);
+      expect(scene.layout, PlayerPageLayout.immersive);
+    });
+
     test('layout, foreground and lyricsBackground parse with fallbacks', () {
       final scene = NoraPlayerSceneTokens.fromPlayerJson(const {
         'preset': 'immersive',

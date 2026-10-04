@@ -19,6 +19,9 @@ enum PlayerBackgroundMode {
   /// 封面中心清晰、向边缘渐隐模糊(类似 Apple Music 全屏播放页):
   /// 底层是放大的模糊封面,上层用径向渐隐遮罩叠一张清晰封面。
   coverFocus,
+
+  /// 仅使用清晰封面铺满背景,不做模糊或渐隐处理。
+  coverOnly,
 }
 
 enum PlayerCoverShape { rounded, square, circle, vinyl }
@@ -29,7 +32,15 @@ enum PlayerLyricsAlign { center, left }
 
 enum PlayerLyricsHighlight { gradient, solid, glow }
 
-enum PlayerPreset { standard, immersive, vinyl, aurora, minimal }
+enum PlayerPreset {
+  standard,
+  immersive,
+  vinyl,
+  aurora,
+  minimal,
+  coverFocus,
+  coverOnly,
+}
 
 /// 播放页布局:`standard` 为封面大部件布局,`immersive` 为封面铺满背景、
 /// 无封面部件、当前歌词浮动的沉浸布局。
@@ -347,6 +358,27 @@ class NoraPlayerSceneTokens {
             inactiveOpacity: [0.55, 0.35, 0.2],
           ),
           layout: PlayerPageLayout.immersive,
+        ),
+        PlayerPreset.coverFocus => const NoraPlayerSceneTokens(
+          preset: PlayerPreset.coverFocus,
+          background: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverFocus,
+          ),
+          // 清晰封面由背景层展示，避免叠加独立封面挡住渐隐效果。
+          layout: PlayerPageLayout.immersive,
+          lyricsBackground: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverBlur,
+          ),
+        ),
+        PlayerPreset.coverOnly => const NoraPlayerSceneTokens(
+          preset: PlayerPreset.coverOnly,
+          background: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverOnly,
+          ),
+          layout: PlayerPageLayout.immersive,
+          lyricsBackground: PlayerBackgroundSpec(
+            mode: PlayerBackgroundMode.coverOnly,
+          ),
         ),
         PlayerPreset.vinyl => const NoraPlayerSceneTokens(
           preset: PlayerPreset.vinyl,

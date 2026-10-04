@@ -21,7 +21,7 @@ import 'package:path_provider/path_provider.dart';
 
 enum AppearanceFontMode { theme, custom }
 
-enum AppearancePlaybackMode { theme, immersive, vinyl }
+enum AppearancePlaybackMode { theme, immersive, vinyl, coverFocus, coverOnly }
 
 enum AppearanceBackgroundMode { theme, custom }
 
@@ -224,9 +224,13 @@ NoraThemeTokens applyAppearanceOverrides(
     );
   }
   if (settings.playbackMode != AppearancePlaybackMode.theme) {
-    final preset = settings.playbackMode == AppearancePlaybackMode.immersive
-        ? PlayerPreset.immersive
-        : PlayerPreset.vinyl;
+    final preset = switch (settings.playbackMode) {
+      AppearancePlaybackMode.theme => PlayerPreset.standard,
+      AppearancePlaybackMode.immersive => PlayerPreset.immersive,
+      AppearancePlaybackMode.vinyl => PlayerPreset.vinyl,
+      AppearancePlaybackMode.coverFocus => PlayerPreset.coverFocus,
+      AppearancePlaybackMode.coverOnly => PlayerPreset.coverOnly,
+    };
     next = next.copyWith(
       player: next.player.copyWith(
         scene: NoraPlayerSceneTokens.forPreset(preset),
@@ -242,6 +246,33 @@ NoraThemeTokens applyAppearanceOverrides(
     );
   }
   return next;
+}
+
+/// 纯封面模式没有可用歌曲封面时，临时恢复当前主题的播放场景。
+///
+/// 这是显示层回退，不会修改已保存的外观选择；下一首有封面时会自动恢复纯封面。
+NoraPlayerSceneTokens resolveAppearancePlayerScene({
+  required NoraPlayerSceneTokens appearanceScene,
+  required NoraPlayerSceneTokens themeScene,
+  required bool hasArtwork,
+}) {
+  if (!hasArtwork && appearanceScene.preset == PlayerPreset.coverOnly) {
+    return themeScene;
+  }
+  return appearanceScene;
+}
+
+/// 将“个性化 → 背景图片”转换为播放页可复用的清晰背景规格。
+PlayerBackgroundSpec? appearancePersonalizedBackground(
+  NoraThemeTokens tokens,
+) {
+  final image = tokens.backgroundImage;
+  if (image == null || image.trim().isEmpty) return null;
+  return PlayerBackgroundSpec(
+    mode: PlayerBackgroundMode.image,
+    backgroundImage: image,
+    imageBlur: tokens.backgroundImageBlur,
+  );
 }
 
 extension on AppTheme {

@@ -28,6 +28,7 @@ import 'package:noramusic/features/settings/application/audio_effects_controller
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
+import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
 
 const _rateOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -66,9 +67,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
     // 从有效主题 provider 获取主题与用户播放器覆盖设置。
     final activeTheme = ref.watch(appearanceEffectiveThemeProvider);
+    final themeScene = ref.watch(activeThemeProvider).tokens.player.scene;
     final tokens = activeTheme.tokens;
     final playerTokens = tokens.player;
-    final scene = playerTokens.scene;
     final animate = !MediaQuery.disableAnimationsOf(context);
 
     final track =
@@ -88,6 +89,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
     final cover = artwork.image;
     final originalCover = artwork.fallback;
+    final scene = resolveAppearancePlayerScene(
+      appearanceScene: playerTokens.scene,
+      themeScene: themeScene,
+      hasArtwork: cover != null || originalCover != null,
+    );
+    final personalizedBackground = appearancePersonalizedBackground(tokens);
+    final backgroundSpec = playerTokens.scene.preset == PlayerPreset.coverOnly &&
+            personalizedBackground != null
+        ? personalizedBackground
+        : scene.background;
     final title = catalogTrack?.title ?? track.title;
     final artist = catalogTrack == null
         ? track.artist
@@ -119,10 +130,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         children: [
           Positioned.fill(
             child: PlayerBackdrop(
-              spec: scene.background,
+              spec: backgroundSpec,
               colors: palette,
               overlay: _overlayColors(context, playerTokens, palette),
               blur: playerTokens.backgroundBlurIntensity,
+              imageOpacity: tokens.backgroundImageOpacity,
               image: cover,
               fallbackImage: originalCover,
               animate: playing && animate,

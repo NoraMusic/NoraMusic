@@ -48,7 +48,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     title: '播放模式',
     group: '外观与主题',
     route: '/settings/theme/playback',
-    keywords: '沉浸模式 黑胶模式 播放器 外观',
+    keywords: '沉浸模式 黑胶模式 封面渐变 纯封面 歌曲封面 播放器 外观',
     icon: Icons.album_outlined,
   ),
   SettingsSearchItem(

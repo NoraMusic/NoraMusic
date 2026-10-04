@@ -21,6 +21,7 @@ class PlayerBackdrop extends StatelessWidget {
     this.image,
     this.fallbackImage,
     this.animate = true,
+    this.imageOpacity = 1,
   });
 
   final PlayerBackgroundSpec spec;
@@ -32,6 +33,9 @@ class PlayerBackdrop extends StatelessWidget {
 
   /// 是否允许漂移动画。暂停播放或系统关闭动画时为 false。
   final bool animate;
+
+  /// 主题/个性化背景图的不透明度;封面背景模式不受此值影响。
+  final double imageOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +56,11 @@ class PlayerBackdrop extends StatelessWidget {
         placeholder: gradient,
         blur: blur,
       ),
+      PlayerBackgroundMode.coverOnly => FallbackImage(
+        image: image,
+        fallbackImage: fallbackImage,
+        placeholder: gradient,
+      ),
       PlayerBackgroundMode.coverGradient => _FlowGradient(
         colors: colors,
         flow: spec.flow,
@@ -67,6 +76,7 @@ class PlayerBackdrop extends StatelessWidget {
       PlayerBackgroundMode.image => _ThemeImage(
         path: spec.backgroundImage,
         blur: spec.imageBlur,
+        opacity: imageOpacity,
         placeholder: gradient,
       ),
       PlayerBackgroundMode.solid => ColoredBox(
@@ -278,18 +288,23 @@ class _ThemeImage extends StatelessWidget {
   const _ThemeImage({
     required this.path,
     required this.blur,
+    required this.opacity,
     required this.placeholder,
   });
 
   final String? path;
   final double blur;
+  final double opacity;
   final Widget placeholder;
 
   @override
   Widget build(BuildContext context) {
     final value = path;
     if (value == null) return placeholder;
-    final ImageProvider provider = value.startsWith('file://')
+    final ImageProvider provider = value.startsWith('http://') ||
+            value.startsWith('https://')
+        ? NetworkImage(value)
+        : value.startsWith('file://')
         ? FileImage(File(value.substring(7)))
         : AssetImage(value);
     final image = Image(
@@ -297,11 +312,12 @@ class _ThemeImage extends StatelessWidget {
       fit: BoxFit.cover,
       errorBuilder: (_, _, _) => placeholder,
     );
-    return blur <= 0
+    final filtered = blur <= 0
         ? image
         : ImageFiltered(
             imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
             child: image,
           );
+    return Opacity(opacity: opacity.clamp(0.0, 1.0), child: filtered);
   }
 }
