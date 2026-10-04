@@ -81,6 +81,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/themes/{id}", wrap(s.publicTheme))
 		r.Get("/themes/{id}/versions/{version}/download", wrap(s.themeDownload))
 		r.Post("/themes/validate-installed", wrap(s.validateInstalled))
+		r.Get("/fonts", wrap(s.publicFonts))
+		r.Get("/fonts/{id}/download", wrap(s.publicFontDownload))
 		r.Post("/auth/register", wrap(s.register))
 		r.Post("/auth/login", wrap(s.login))
 		r.Post("/auth/refresh", wrap(s.refresh))

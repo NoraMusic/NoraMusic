@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/theme_store/data/theme_store_repository.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
+import 'package:noramusic/features/theme_store/domain/theme_update.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_package_manager.dart';
@@ -19,6 +20,10 @@ class ThemeStoreState {
     this.error,
     this.downloadingThemeId,
     this.installingThemeId,
+    this.upgradingThemeId,
+    this.availableUpdates = const {},
+    this.isCheckingUpdates = false,
+    this.updateCheckError,
   });
 
   /// 商店中的主题列表。
@@ -35,11 +40,17 @@ class ThemeStoreState {
 
   /// 正在安装的主题 ID。
   final String? installingThemeId;
+  final String? upgradingThemeId;
+  final Map<String, ThemeStoreItem> availableUpdates;
+  final bool isCheckingUpdates;
+  final String? updateCheckError;
 
   bool isDownloading(String themeId) => downloadingThemeId == themeId;
   bool isInstalling(String themeId) => installingThemeId == themeId;
   bool isBusy(String themeId) =>
-      isDownloading(themeId) || isInstalling(themeId);
+      isDownloading(themeId) ||
+      isInstalling(themeId) ||
+      upgradingThemeId == themeId;
 
   ThemeStoreState copyWith({
     List<ThemeStoreItem>? themes,
@@ -47,13 +58,24 @@ class ThemeStoreState {
     String? error,
     String? downloadingThemeId,
     String? installingThemeId,
+    String? upgradingThemeId,
+    Map<String, ThemeStoreItem>? availableUpdates,
+    bool? isCheckingUpdates,
+    String? updateCheckError,
   }) => ThemeStoreState(
     themes: themes ?? this.themes,
     isLoading: isLoading ?? this.isLoading,
     error: error,
     downloadingThemeId: downloadingThemeId,
     installingThemeId: installingThemeId,
+    upgradingThemeId: upgradingThemeId,
+    availableUpdates: availableUpdates ?? this.availableUpdates,
+    isCheckingUpdates: isCheckingUpdates ?? this.isCheckingUpdates,
+    updateCheckError: updateCheckError,
   );
+
+  ThemeStoreItem? updateFor(String installedId) =>
+      availableUpdates[installedId];
 }
 
 /// 主题商店控制器。
@@ -76,26 +98,62 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
       _disposed = true;
       cloud.removeListener(changed);
     });
-    // 自动加载主题列表
-    Future.microtask(() => _loadThemes());
+    // 自动加载主题列表 once the persisted connection has been restored.
+    Future.microtask(() async {
+      await cloud.ready.catchError((Object _) {});
+      if (cloud.base != null) {
+        await _loadThemes();
+      } else if (!_disposed) {
+        state = state.copyWith(isLoading: false, isCheckingUpdates: false);
+      }
+    });
     return const ThemeStoreState(isLoading: true);
   }
 
   Future<void> _loadThemes() async {
     if (_disposed) return;
+    final cloud = ref.read(cloudRepositoryProvider);
+    await cloud.ready.catchError((Object _) {});
+    if (cloud.base == null) {
+      if (!_disposed) {
+        state = state.copyWith(
+          isLoading: false,
+          isCheckingUpdates: false,
+          availableUpdates: const {},
+          updateCheckError: null,
+        );
+      }
+      return;
+    }
     final revision = ++_revision;
-    state = state.copyWith(isLoading: true, error: null);
+    state = state.copyWith(
+      isLoading: true,
+      error: null,
+      updateCheckError: null,
+      isCheckingUpdates: true,
+      availableUpdates: const {},
+    );
     try {
       final repository = ref.read(themeStoreRepositoryProvider);
       final themes = await repository.fetchThemes();
       if (_disposed || revision != _revision) return;
-      state = state.copyWith(themes: themes, isLoading: false);
+      state = state.copyWith(
+        themes: themes,
+        isLoading: false,
+        isCheckingUpdates: false,
+        availableUpdates: _findUpdates(themes),
+      );
     } on Object catch (e) {
       if (_disposed || revision != _revision) return;
       state = state.copyWith(
         isLoading: false,
         themes: const [],
         error: themeStoreFailureText(e),
+        isCheckingUpdates: false,
+        availableUpdates: const {},
+        updateCheckError: ref.read(cloudRepositoryProvider).base == null
+            ? null
+            : themeStoreFailureText(e),
       );
     }
   }
@@ -171,6 +229,74 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     }
   }
 
+  Map<String, ThemeStoreItem> _findUpdates(List<ThemeStoreItem> themes) {
+    final installed = ref.read(themeControllerProvider).installed;
+    final updates = <String, ThemeStoreItem>{};
+    for (final theme in installed) {
+      if (theme.source != AppThemeSource.remote) continue;
+      final metadata = ref
+          .read(themeControllerProvider.notifier)
+          .remoteMetadataFor(theme.id);
+      final latest = themes
+          .where((item) => isThemeUpgrade(metadata, item))
+          .firstOrNull;
+      if (latest != null) updates[theme.id] = latest;
+    }
+    return updates;
+  }
+
+  Future<AppTheme> upgradeInstalledTheme(
+    AppTheme installed,
+    ThemeStoreItem latest,
+  ) async {
+    if (state.isBusy(installed.id)) throw StateError('操作进行中');
+    state = state.copyWith(upgradingThemeId: installed.id, error: null);
+    var newPackageInstalled = false;
+    try {
+      final repository = ref.read(themeStoreRepositoryProvider);
+      final bundle = await repository.downloadTheme(latest.id);
+      if (!bundle.startsWith('file://') || latest.remoteMetadata == null) {
+        throw StateError('服务端主题包无效');
+      }
+      final file = File(bundle.substring(7));
+      final manager = ref.read(themePackageManagerProvider.notifier);
+      try {
+        final installError = await manager.installThemeFromFile(
+          file,
+          latest.id,
+        );
+        if (installError != null) throw StateError(installError);
+        newPackageInstalled = true;
+        final tokens = manager.getThemeTokens(latest.id);
+        if (tokens == null) throw StateError('无法加载主题');
+        final result = await ref
+            .read(themeControllerProvider.notifier)
+            .replaceRemote(
+              installed.id,
+              tokens.copyWith(id: latest.id, name: latest.name),
+              latest.remoteMetadata!,
+            );
+        final updates = Map<String, ThemeStoreItem>.from(state.availableUpdates)
+          ..remove(installed.id);
+        state = state.copyWith(
+          upgradingThemeId: null,
+          availableUpdates: updates,
+        );
+        return result;
+      } finally {
+        if (await file.exists()) await file.delete();
+      }
+    } on Object catch (e) {
+      if (newPackageInstalled) {
+        await ref
+            .read(themePackageManagerProvider.notifier)
+            .removeTheme(latest.id);
+      }
+      state = state.copyWith(upgradingThemeId: null, error: '升级失败：$e');
+      rethrow;
+    }
+  }
+
   /// 清除错误提示。
   void clearError() {
     if (state.error != null) {
@@ -179,7 +305,22 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
   }
 
   /// 商店版本由服务端决定，不再从 APK assets 自动安装。
-  Future<void> checkAndUpdateInstalledThemes() async {}
+  Future<void> checkAndUpdateInstalledThemes() async {
+    final cloud = ref.read(cloudRepositoryProvider);
+    await cloud.ready.catchError((Object _) {});
+    if (cloud.base == null) {
+      if (!_disposed) {
+        state = state.copyWith(
+          isLoading: false,
+          isCheckingUpdates: false,
+          availableUpdates: const {},
+          updateCheckError: null,
+        );
+      }
+      return;
+    }
+    await refresh();
+  }
 }
 
 final themeStoreControllerProvider =

@@ -116,7 +116,7 @@ func (s *Server) capabilities(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	respond(w, r, 200, map[string]any{"service": "noramusic", "apiVersion": "v1", "serverInstanceId": s.Config.InstanceID, "themes": map[string]any{"enabled": p.ThemesEnabled, "access": p.ThemeAccess, "offlinePolicy": p.OfflinePolicy, "scriptsAllowed": false, "schemaVersions": []int{2}, "maxBytes": p.MaxThemeMiB << 20}})
+	respond(w, r, 200, map[string]any{"service": "noramusic", "apiVersion": "v1", "serverInstanceId": s.Config.InstanceID, "themes": map[string]any{"enabled": p.ThemesEnabled, "access": p.ThemeAccess, "offlinePolicy": p.OfflinePolicy, "scriptsAllowed": false, "schemaVersions": []int{2}, "maxBytes": p.MaxThemeMiB << 20}, "fonts": map[string]any{"enabled": p.ThemesEnabled, "access": p.ThemeAccess, "maxBytes": maxFontBytes}})
 	return nil
 }
 func (s *Server) themeAccess(next handler) handler {

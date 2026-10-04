@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
-import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
 import 'package:noramusic/domain/services/source_import_quota.dart';
@@ -16,7 +14,6 @@ import 'package:noramusic/features/sources/application/source_manager_state.dart
 import 'package:noramusic/features/sources/presentation/source_diagnostics_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
-import 'package:noramusic/routing/route_pages.dart';
 
 /// 音源与插件管理页。
 ///
@@ -243,61 +240,43 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final state = ref.watch(sourceManagerProvider);
     final settings = ref.watch(settingsProvider);
     final settingsNotifier = ref.read(settingsProvider.notifier);
-    final catalog = ref.watch(musicPlatformRegistryProvider);
     final atCapacity = state.records.length >= SourceImportQuota.maxRecords;
     final tokens = NoraThemeTokens.of(context);
 
-    return _SourcesScaffold(
+    return SubPageScaffold(
+      title: '音源与插件',
       backFallback: widget.backFallback,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const NoticeBar(text: '自定义源基于洛雪 JS 协议，运行在受限沙箱中，仅暴露声明的桥接能力。'),
-          SizedBox(height: tokens.space.lg),
+          const SizedBox(height: 18),
           const SectionTitle('默认平台'),
-          SizedBox(height: tokens.space.md),
-          Padding(
-            padding: EdgeInsets.all(tokens.space.lg),
+          const SizedBox(height: 10),
+          PanelCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _PlatformGridPicker(
+                  selected: settings.defaultPlatform,
+                  onChanged: settingsNotifier.setDefaultPlatform,
+                ),
+                const SizedBox(height: 12),
                 Text(
-                  '设置后，发现首页默认展示该平台的推荐歌单与榜单；仍可在发现页搜索框临时切换。',
+                  '发现首页默认展示该平台的推荐歌单与榜单；仍可在发现页搜索框临时切换。',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     color: tokens.colors.textSecondary,
                     height: 1.5,
                   ),
                 ),
-                SizedBox(height: tokens.space.md),
-                _PlatformPicker(
-                  selected: settings.defaultPlatform,
-                  onChanged: settingsNotifier.setDefaultPlatform,
-                ),
               ],
             ),
           ),
-          SizedBox(height: tokens.space.xl),
-          const SectionTitle('内置平台'),
-          SizedBox(height: tokens.space.md),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Column(
-              children: [
-                for (var i = 0; i < _builtInPlatforms.length; i++)
-                  _BuiltInPlatformRow(
-                    name: _builtInPlatforms[i].$2,
-                    code: _builtInPlatforms[i].$1,
-                    capabilities: catalog.capabilities(
-                      SourceCode(_builtInPlatforms[i].$1),
-                    ),
-                    showDivider: i < _builtInPlatforms.length - 1,
-                  ),
-              ],
-            ),
-          ),
-          SizedBox(height: tokens.space.md),
-          Padding(
+          const SizedBox(height: 18),
+          const SectionTitle('播放策略'),
+          const SizedBox(height: 10),
+          PanelCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             child: Column(
               children: [
@@ -319,27 +298,47 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          SizedBox(height: tokens.space.xl),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              key: const ValueKey('source-diagnostics'),
-              onPressed: () => showSourceDiagnostics(context),
-              icon: const Icon(Icons.article_outlined),
-              label: const Text('全部日志'),
-            ),
-          ),
+          const SizedBox(height: 18),
           SectionTitle(
             '自定义源',
-            trailing: Text(
-              '${state.records.length}/${SourceImportQuota.maxRecords}',
-              style: TextStyle(
-                fontSize: 12,
-                color: tokens.colors.textSecondary,
-              ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${state.records.length}/${SourceImportQuota.maxRecords}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                GestureDetector(
+                  key: const ValueKey('source-diagnostics'),
+                  onTap: () => showSourceDiagnostics(context),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.article_outlined,
+                        size: 14,
+                        color: tokens.colors.textSecondary,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '全部日志',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          SizedBox(height: tokens.space.md),
+          const SizedBox(height: 10),
           if (state.loading && state.records.isEmpty)
             const PanelCard(
               child: Padding(
@@ -414,99 +413,6 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
 bool _isActiveRecord(SourceRecord record, SourceManagerState state) =>
     state.active.scriptId == record.id && state.active.isReady;
 
-class _SourcesScaffold extends ConsumerWidget {
-  const _SourcesScaffold({required this.backFallback, required this.child});
-
-  final String backFallback;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tokens.colors.surface,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [tokens.colors.surface, tokens.colors.surfaceVariant],
-          ),
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 18, 16),
-                        child: Row(
-                          children: [
-                            IconButton.outlined(
-                              tooltip: '返回',
-                              onPressed: () => routeBack(context, backFallback),
-                              icon: const Icon(
-                                Icons.arrow_back_ios_new,
-                                size: 20,
-                              ),
-                              style: IconButton.styleFrom(
-                                foregroundColor: tokens.colors.textPrimary,
-                                backgroundColor: tokens.colors.surface,
-                                side: BorderSide(color: tokens.colors.hairline),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  '音源与插件',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.colors.textPrimary,
-                                    letterSpacing: 0,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView(
-                          key: const PageStorageKey('sources-list'),
-                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 88),
-                          children: [child],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 18,
-                bottom: 16,
-                child: FloatingActionButton(
-                  tooltip: 'AI 助手',
-                  onPressed: () => context.push('/assistant'),
-                  foregroundColor: Colors.white,
-                  backgroundColor: tokens.colors.accent,
-                  shape: const CircleBorder(),
-                  child: const Icon(Icons.auto_awesome),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ImportButton extends StatelessWidget {
   const _ImportButton({this.onPressed});
 
@@ -519,7 +425,9 @@ class _ImportButton extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: onPressed == null
             ? null
-            : LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
+            : LinearGradient(
+                colors: [tokens.colors.accent, tokens.colors.accent],
+              ),
         color: onPressed == null ? tokens.colors.surfaceVariant : null,
         borderRadius: BorderRadius.circular(tokens.shape.md),
       ),
@@ -573,81 +481,6 @@ List<String> _capabilityLabels(SourceRecord record, SourceManagerState state) {
     labels.add('无损');
   }
   return labels;
-}
-
-class _BuiltInPlatformRow extends StatelessWidget {
-  const _BuiltInPlatformRow({
-    required this.name,
-    required this.code,
-    required this.capabilities,
-    required this.showDivider,
-  });
-
-  final String name;
-  final String code;
-  final CatalogCapabilities capabilities;
-  final bool showDivider;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final features = [
-      if (capabilities.searchTypes.isNotEmpty) '搜索',
-      if (capabilities.recommendedPlaylists || capabilities.playlistTracks)
-        '歌单',
-      if (capabilities.charts) '排行',
-      if (capabilities.lyrics) '歌词',
-    ];
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: showDivider
-          ? BoxDecoration(
-              border: Border(bottom: BorderSide(color: tokens.colors.hairline)),
-            )
-          : null,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.colors.textPrimary,
-                      ),
-                    ),
-                    _SourceBadge(
-                      label: features.isEmpty ? '未接入' : '已接入',
-                      color: features.isEmpty
-                          ? tokens.colors.textSecondary
-                          : tokens.colors.textPrimary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$code · ${features.isEmpty ? '目录能力暂不可用' : features.join(' / ')}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: tokens.colors.textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _CustomSourceCard extends StatelessWidget {
@@ -771,7 +604,9 @@ class _CustomSourceCard extends StatelessWidget {
                   activeTrackColor: tokens.colors.accent,
                   inactiveThumbColor: tokens.colors.textPrimary,
                   inactiveTrackColor: tokens.colors.surfaceVariant,
-                  trackOutlineColor: WidgetStatePropertyAll(tokens.colors.hairline),
+                  trackOutlineColor: WidgetStatePropertyAll(
+                    tokens.colors.hairline,
+                  ),
                 ),
               ),
             ],
@@ -831,65 +666,109 @@ class _CustomSourceCard extends StatelessWidget {
   }
 }
 
-class _PlatformPicker extends StatelessWidget {
-  const _PlatformPicker({required this.selected, required this.onChanged});
+/// 默认平台宫格选择器:3 列平铺平台 Logo 磁贴,选中项 accent 描边
+/// + 淡色底 + 右上角对勾,比文字胶囊更直观。
+class _PlatformGridPicker extends StatelessWidget {
+  const _PlatformGridPicker({required this.selected, required this.onChanged});
 
   final String selected;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (code, name) in _SourcesPageState._platforms)
-          Semantics(
-            selected: selected == code,
-            button: true,
-            child: Material(
-              color: Colors.transparent,
-              child: Ink(
-                decoration: BoxDecoration(
-                  gradient: selected == code
-                      ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
-                      : null,
-                  color: selected == code ? null : tokens.colors.surfaceVariant,
-                  borderRadius: tokens.shape.rPill,
-                  border: Border.all(color: tokens.colors.hairline),
-                ),
-                child: InkWell(
-                  onTap: () => onChanged(code),
-                  borderRadius: tokens.shape.rPill,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 56,
-                      minHeight: 48,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: selected == code
-                              ? Colors.white
-                              : tokens.colors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+    return LayoutBuilder(
+      builder: (context, cons) {
+        const spacing = 10.0;
+        final tileWidth = (cons.maxWidth - spacing * 2) / 3;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final (code, name) in _SourcesPageState._platforms)
+              _PlatformTile(
+                code: code,
+                name: name,
+                width: tileWidth,
+                selected: selected == code,
+                onTap: () => onChanged(code),
               ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PlatformTile extends StatelessWidget {
+  const _PlatformTile({
+    required this.code,
+    required this.name,
+    required this.width,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String code;
+  final String name;
+  final double width;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final accent = tokens.colors.accent;
+
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: name,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          width: width,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: 0.1)
+                : tokens.colors.surfaceVariant.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(tokens.shape.md),
+            border: Border.all(
+              color: selected ? accent : tokens.colors.hairline,
+              width: selected ? 1.2 : 1,
             ),
           ),
-      ],
+          child: Stack(
+            children: [
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SourceLogo(code: code, size: 30),
+                    const SizedBox(height: 8),
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: selected ? accent : tokens.colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Positioned(
+                  top: 2,
+                  right: 6,
+                  child: Icon(Icons.check_circle, size: 14, color: accent),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -973,7 +852,9 @@ class _SourceAction extends StatelessWidget {
         side: BorderSide(
           color: (color ?? tokens.colors.textSecondary).withValues(alpha: 0.4),
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(tokens.shape.sm)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.shape.sm),
+        ),
       ),
     );
   }
@@ -989,7 +870,11 @@ class _EmptySourcesCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Column(
         children: [
-          Icon(Icons.hub_outlined, size: 34, color: tokens.colors.textSecondary),
+          Icon(
+            Icons.hub_outlined,
+            size: 34,
+            color: tokens.colors.textSecondary,
+          ),
           const SizedBox(height: 10),
           Text(
             '尚未导入自定义源',
@@ -1037,7 +922,11 @@ class _ErrorBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(fontSize: 12, color: tokens.colors.danger, height: 1.4),
+              style: TextStyle(
+                fontSize: 12,
+                color: tokens.colors.danger,
+                height: 1.4,
+              ),
             ),
           ),
         ],

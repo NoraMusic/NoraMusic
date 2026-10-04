@@ -106,6 +106,26 @@ class ThemeRepository {
         ],
       });
 
+  Future<void> replaceRemote({
+    required List<InstalledThemeRecord> installed,
+    required void Function() check,
+    AppTheme? active,
+  }) => _persistence.writeConfirmedBatch({
+    installedKey: {
+      'items': [
+        for (final item in installed)
+          {
+            'id': item.id,
+            'source': item.source.name,
+            'bundle': item.bundle,
+            'remoteMetadata': item.remoteMetadata,
+          },
+      ],
+    },
+    if (active != null)
+      activeKey: {'id': active.id, 'bundle': active.tokens.toJson()},
+  }, check: check);
+
   /// 清除主题持久化。仅测试与「恢复默认外观」的彻底重置使用。
   Future<void> clear() async {
     await _persistence.write(activeKey, const {});

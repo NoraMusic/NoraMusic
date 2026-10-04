@@ -82,16 +82,17 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     children: [
                       PageHead('发现', sub: '来听点新鲜的'),
                       const SizedBox(height: 8),
-                      // 搜索栏玻璃化
+                      // 搜索栏玻璃化:胶囊形,源选择器内联裸排 + 细分隔线
                       GlassCard(
                         intensity: GlassIntensity.light,
+                        borderRadius: tokens.shape.rPill,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                          horizontal: 14,
+                          vertical: 8,
                         ),
                         child: Row(
                           children: [
-                            SourceChip(
+                            InlineSourceSelector(
                               value: source,
                               onTap: () => showSourcePickerSheet(
                                 context,
@@ -102,7 +103,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                                     .set(code),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
+                            const SourceSelectorDivider(),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: InkWell(
                                 onTap: () => context.push(
@@ -116,12 +119,18 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                                     '搜索歌曲、歌手、歌单…',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: tokens.colors.textSecondary),
+                                    style: TextStyle(
+                                      color: tokens.colors.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                            const Icon(Icons.search, size: 20),
+                            Icon(
+                              Icons.search,
+                              size: 20,
+                              color: tokens.colors.textSecondary,
+                            ),
                           ],
                         ),
                       ),
@@ -195,9 +204,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                   ),
                 ),
                 SliverPadding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.space.xl,
-                  ),
+                  padding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
                   sliver: CatalogChartsSliver(
                     query: chartQuery,
                     limit: _chartsExpanded ? null : 3,

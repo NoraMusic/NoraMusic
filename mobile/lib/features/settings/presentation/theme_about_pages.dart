@@ -7,9 +7,12 @@ import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/domain/services/theme_file_source.dart';
 import 'package:noramusic/domain/services/theme_link_source.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
+import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/features/settings/application/about_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
@@ -43,11 +46,25 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
   String? _importError;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref
+            .read(themeStoreControllerProvider.notifier)
+            .checkAndUpdateInstalledThemes();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = NoraTokens.of(context);
     final c = t.colors;
     final themeState = ref.watch(themeControllerProvider);
+    final storeState = ref.watch(themeStoreControllerProvider);
     final settings = ref.watch(settingsProvider);
+    final appearance = ref.watch(appearanceControllerProvider);
 
     // 已安装主题不含内置主题；本地、链接和商店主题都可卸载。
     final installed = themeState.installed.toList();
@@ -86,6 +103,39 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
             ),
 
             const SizedBox(height: 22),
+            const SectionTitle('个性化'),
+            const SizedBox(height: 10),
+            EntryRow(
+              icon: Icons.font_download_outlined,
+              title: '字体设置',
+              subtitle: appearance.fontMode == AppearanceFontMode.theme
+                  ? '跟随主题'
+                  : '自定义：${appearance.font?.name ?? '加载中'}',
+              onTap: () => context.push('/settings/theme/font'),
+            ),
+            EntryRow(
+              icon: Icons.album_outlined,
+              title: '播放模式',
+              subtitle: switch (appearance.playbackMode) {
+                AppearancePlaybackMode.theme => '跟随主题',
+                AppearancePlaybackMode.immersive => '沉浸模式',
+                AppearancePlaybackMode.vinyl => '黑胶模式',
+                AppearancePlaybackMode.coverFocus => '封面渐变',
+                AppearancePlaybackMode.coverOnly => '纯封面',
+              },
+              onTap: () => context.push('/settings/theme/playback'),
+            ),
+            EntryRow(
+              icon: Icons.wallpaper_outlined,
+              title: '背景图片',
+              subtitle:
+                  appearance.backgroundMode == AppearanceBackgroundMode.theme
+                  ? '跟随主题'
+                  : '自定义背景',
+              onTap: () => context.push('/settings/theme/background'),
+            ),
+
+            const SizedBox(height: 22),
             const SectionTitle('在线主题商店'),
             const SizedBox(height: 10),
 
@@ -121,6 +171,23 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                     ),
             ),
             const SizedBox(height: 10),
+            if (storeState.isCheckingUpdates) ...[
+              const LinearProgressIndicator(minHeight: 2),
+              const SizedBox(height: 8),
+            ],
+            if (storeState.updateCheckError != null) ...[
+              NoticeBar(
+                kind: NoticeBarKind.warn,
+                text: '主题版本检查失败，当前主题仍可正常使用。',
+                trailing: TextButton(
+                  onPressed: () => ref
+                      .read(themeStoreControllerProvider.notifier)
+                      .checkAndUpdateInstalledThemes(),
+                  child: const Text('重试'),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             if (installed.isEmpty)
               _EmptyInstalled(space: t.space.xs)
             else
@@ -128,10 +195,13 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                 _InstalledThemeRow(
                   theme: theme,
                   active: theme.id == activeId,
+                  update: storeState.updateFor(theme.id),
+                  updating: storeState.upgradingThemeId == theme.id,
                   onActivate: () => ref
                       .read(themeControllerProvider.notifier)
                       .activate(theme.id),
                   onUninstall: () => _uninstall(theme),
+                  onUpgrade: (latest) => _upgrade(theme, latest),
                 ),
 
             // 磨玻璃效果开关
@@ -270,6 +340,22 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     await ref.read(themeControllerProvider.notifier).uninstall(theme.id);
   }
 
+  Future<void> _upgrade(AppTheme theme, ThemeStoreItem latest) async {
+    try {
+      await ref
+          .read(themeStoreControllerProvider.notifier)
+          .upgradeInstalledTheme(theme, latest);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('「${latest.name}」已升级到 v${latest.version}')),
+      );
+    } on Object catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(const SnackBar(content: Text('主题升级失败，原主题仍然保留')));
+    }
+  }
+
   Future<void> _restoreDefaults() async {
     final confirmed = await showNoraConfirmDialog(
       context,
@@ -402,12 +488,18 @@ class _InstalledThemeRow extends StatefulWidget {
     required this.active,
     required this.onActivate,
     required this.onUninstall,
+    required this.update,
+    required this.updating,
+    required this.onUpgrade,
   });
 
   final AppTheme theme;
   final bool active;
   final VoidCallback onActivate;
   final VoidCallback onUninstall;
+  final ThemeStoreItem? update;
+  final bool updating;
+  final ValueChanged<ThemeStoreItem> onUpgrade;
 
   @override
   State<_InstalledThemeRow> createState() => _InstalledThemeRowState();
@@ -506,20 +598,37 @@ class _InstalledThemeRowState extends State<_InstalledThemeRow> {
                     ],
                   ),
                 ),
-                // 卸载按钮，悬浮时更明显（但始终可点击，无障碍考虑）
-                AnimatedOpacity(
-                  duration: const Duration(milliseconds: 200),
-                  opacity: _isHovered ? 1.0 : 0.6,
-                  child: IconButton(
-                    onPressed: widget.onUninstall,
-                    tooltip: '卸载',
-                    icon: Icon(
-                      Icons.delete_outline,
-                      size: t.heights.iconMd,
-                      color: c.danger,
+                if (widget.update != null)
+                  TextButton.icon(
+                    onPressed: widget.updating
+                        ? null
+                        : () => widget.onUpgrade(widget.update!),
+                    icon: widget.updating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.system_update_alt_outlined,
+                            size: 18,
+                          ),
+                    label: Text(widget.updating ? '升级中…' : '升级'),
+                  )
+                else
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 200),
+                    opacity: _isHovered ? 1.0 : 0.6,
+                    child: IconButton(
+                      onPressed: widget.onUninstall,
+                      tooltip: '卸载',
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: t.heights.iconMd,
+                        color: c.danger,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

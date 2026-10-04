@@ -18,6 +18,7 @@ import 'package:noramusic/features/settings/presentation/audio_effects_page.dart
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
 import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
+import 'package:noramusic/features/settings/presentation/appearance_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
 import 'package:noramusic/features/theme_store/presentation/theme_store_page.dart';
 import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
@@ -292,6 +293,27 @@ class AppRouter {
                           '主题商店',
                           '/settings/theme',
                           builder: (_, _) => const ThemeStorePage(),
+                        ),
+                        _page(
+                          'font',
+                          'fontAppearanceSettings',
+                          '字体设置',
+                          '/settings/theme',
+                          builder: (_, _) => const FontAppearancePage(),
+                        ),
+                        _page(
+                          'playback',
+                          'playbackAppearanceSettings',
+                          '播放模式',
+                          '/settings/theme',
+                          builder: (_, _) => const PlaybackAppearancePage(),
+                        ),
+                        _page(
+                          'background',
+                          'backgroundAppearanceSettings',
+                          '背景图片',
+                          '/settings/theme',
+                          builder: (_, _) => const BackgroundAppearancePage(),
                         ),
                       ],
                     ),

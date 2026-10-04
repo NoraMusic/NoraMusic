@@ -15,13 +15,13 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/routing/app_router.dart';
-import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -149,7 +149,7 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
   Widget build(BuildContext context) {
     // 支持浅色/深色/跟随系统三种主题模式。
     // 浅色和深色主题分别构建，由 MaterialApp.router 根据 themeMode 选择。
-    final theme = ref.watch(activeThemeProvider);
+    final theme = ref.watch(appearanceEffectiveThemeProvider);
     final themeMode = ref.watch(themeModeControllerProvider);
 
     // 构建浅色主题

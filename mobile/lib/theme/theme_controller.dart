@@ -62,6 +62,12 @@ class ThemeController extends Notifier<ThemeState> {
   final _remoteMetadata = <String, Map<String, dynamic>>{};
   bool _disposed = false;
   int _activationEpoch = 0;
+  bool _replacingRemote = false;
+
+  Map<String, dynamic>? remoteMetadataFor(String id) {
+    final metadata = _remoteMetadata[id];
+    return metadata == null ? null : Map.unmodifiable(metadata);
+  }
 
   @override
   ThemeState build() {
@@ -151,6 +157,7 @@ class ThemeController extends Notifier<ThemeState> {
   /// 主题不存在时只设置 [ThemeState.error] 而不改变当前外观 ——
   /// 「切换失败」不该表现为「界面变成了另一套东西」。
   Future<void> activate(String id) async {
+    if (_replacingRemote) return;
     final epoch = ++_activationEpoch;
     final target = ThemeRegistry.find(id, state.installed);
     if (target == null) {
@@ -226,6 +233,7 @@ class ThemeController extends Notifier<ThemeState> {
     Uint8List bytes, {
     AppThemeSource source = AppThemeSource.local,
   }) async {
+    if (_replacingRemote) throw StateError('主题升级正在保存，请稍后重试');
     if (source != AppThemeSource.local && source != AppThemeSource.onlineLink) {
       throw ArgumentError.value(source, 'source', '必须是本地或在线链接来源');
     }
@@ -246,6 +254,7 @@ class ThemeController extends Notifier<ThemeState> {
   }
 
   Future<AppTheme> _installTheme(AppTheme theme) async {
+    if (_replacingRemote) throw StateError('主题升级正在保存，请稍后重试');
     final next = [...state.installed.where((t) => t.id != theme.id), theme];
     state = state.copyWith(installed: next, error: null);
     await _writeInstalled(next);
@@ -265,6 +274,7 @@ class ThemeController extends Notifier<ThemeState> {
     }
     await access.validate(grant);
     access.cloud.checkGeneration(generation);
+    if (_replacingRemote) throw StateError('主题升级正在保存，请稍后重试');
     final theme = TokenAppTheme(tokens: tokens, source: AppThemeSource.remote);
     _remoteMetadata[theme.id] = grant;
     final next = [...state.installed.where((x) => x.id != theme.id), theme];
@@ -273,8 +283,105 @@ class ThemeController extends Notifier<ThemeState> {
     return theme;
   }
 
+  /// New resources are already loaded under a separate version ID. Commit both
+  /// records before releasing the old resources; any failed commit retains them.
+  Future<AppTheme> replaceRemote(
+    String installedId,
+    NoraThemeTokens tokens,
+    Map<String, dynamic> metadata,
+  ) async {
+    if (_replacingRemote) throw StateError('主题升级正在保存，请稍后重试');
+    final original = state.installed
+        .where((t) => t.id == installedId)
+        .firstOrNull;
+    final previous = _remoteMetadata[installedId];
+    if (original?.source != AppThemeSource.remote ||
+        previous == null ||
+        tokens.id == installedId ||
+        [
+          'base',
+          'instanceId',
+          'serverThemeId',
+        ].any((key) => previous[key] != metadata[key])) {
+      throw StateError('已安装主题已改变，请重新检查更新');
+    }
+    final grant = Map<String, dynamic>.from(metadata);
+    final access = ref.read(remoteThemeAccessProvider);
+    final generation = access.cloud.generation;
+    void check() {
+      if (_disposed ||
+          grant['generation'] != generation ||
+          access.cloud.base.toString() != grant['base']) {
+        throw StateError('后端连接已改变，请重新检查更新');
+      }
+      access.cloud.checkGeneration(generation);
+    }
+
+    check();
+    await access.validate(grant);
+    check();
+    if (!state.installed.contains(original) || _replacingRemote) {
+      throw StateError('已安装主题已改变，请重新检查更新');
+    }
+    _replacingRemote = true;
+    ++_activationEpoch;
+    final upgraded = TokenAppTheme(
+      tokens: tokens,
+      source: AppThemeSource.remote,
+    );
+    final next = [
+      for (final theme in state.installed)
+        if (theme.id == installedId)
+          upgraded
+        else if (theme.id != upgraded.id)
+          theme,
+    ];
+    final wasActive = state.active.id == installedId;
+    try {
+      await ref
+          .read(themeRepositoryProvider)
+          .replaceRemote(
+            installed: [
+              for (final theme in next)
+                InstalledThemeRecord(
+                  id: theme.id,
+                  source: theme.source,
+                  bundle: theme.tokens.toJson(),
+                  remoteMetadata: theme.id == upgraded.id
+                      ? grant
+                      : _remoteMetadata[theme.id],
+                ),
+            ],
+            active: wasActive ? upgraded : null,
+            check: check,
+          );
+      _remoteMetadata.remove(installedId);
+      _remoteMetadata[upgraded.id] = grant;
+      if (!_disposed)
+        state = state.copyWith(
+          installed: next,
+          active: wasActive ? upgraded : null,
+          isTransitioning: false,
+          error: null,
+        );
+    } finally {
+      _replacingRemote = false;
+    }
+    // Cleanup failure must not turn a committed upgrade into a failed upgrade.
+    final cleanupError = await ref
+        .read(themePackageManagerProvider.notifier)
+        .removeTheme(installedId);
+    if (!_disposed && cleanupError != null) {
+      state = state.copyWith(error: '主题已升级，旧版资源清理失败');
+    }
+    return upgraded;
+  }
+
   Future<void> _validateActiveRemote() async {
-    if (_disposed || state.active.source != AppThemeSource.remote) return;
+    if (_disposed ||
+        _replacingRemote ||
+        state.active.source != AppThemeSource.remote)
+      return;
     final id = state.active.id;
     final metadata = _remoteMetadata[id];
     try {
@@ -303,6 +410,7 @@ class ThemeController extends Notifier<ThemeState> {
 
   /// 卸载一个已安装主题。卸载当前激活主题时自动回退到内置默认。
   Future<void> uninstall(String id) async {
+    if (_replacingRemote) return;
     if (ThemeRegistry.isBuiltin(id)) {
       state = state.copyWith(error: '内置主题无法卸载');
       return;
@@ -317,6 +425,7 @@ class ThemeController extends Notifier<ThemeState> {
     // 先摘掉这一条再激活默认主题,否则 activate 会在还带着待卸载主题的
     // 列表里查找 defaultId(能找到,但顺序上更易读)。
     state = state.copyWith(installed: next, error: null);
+    _remoteMetadata.remove(id);
     await _writeInstalled(next);
 
     final packageError = await ref

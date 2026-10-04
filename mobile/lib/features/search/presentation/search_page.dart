@@ -121,7 +121,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         ),
                         child: Row(
                           children: [
-                            SourceChip(
+                            InlineSourceSelector(
                               value: source,
                               onTap: () => showSourcePickerSheet(
                                 context,
@@ -136,6 +136,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                               ),
                             ),
                             const SizedBox(width: 8),
+                            const SourceSelectorDivider(),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: TextField(
                                 controller: _controller,

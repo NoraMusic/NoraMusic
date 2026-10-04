@@ -38,6 +38,27 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.brightness_6_outlined,
   ),
   SettingsSearchItem(
+    title: '字体设置',
+    group: '外观与主题',
+    route: '/settings/theme/font',
+    keywords: '字体 字体库 自定义字体 TTF OTF',
+    icon: Icons.font_download_outlined,
+  ),
+  SettingsSearchItem(
+    title: '播放模式',
+    group: '外观与主题',
+    route: '/settings/theme/playback',
+    keywords: '沉浸模式 黑胶模式 封面渐变 纯封面 歌曲封面 播放器 外观',
+    icon: Icons.album_outlined,
+  ),
+  SettingsSearchItem(
+    title: '背景图片',
+    group: '外观与主题',
+    route: '/settings/theme/background',
+    keywords: '背景 图片 JPG WebP 动图 壁纸',
+    icon: Icons.wallpaper_outlined,
+  ),
+  SettingsSearchItem(
     title: '最高音质',
     group: '播放',
     route: '/settings/effects',

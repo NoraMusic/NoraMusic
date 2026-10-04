@@ -62,6 +62,43 @@ class LibraryPersistence {
   Future<void> writeConfirmed(String key, Map<String, dynamic> value) =>
       _write(key, value, optimistic: false);
 
+  /// Commit related documents together, keeping memory unchanged on failure.
+  /// The guard runs inside the transaction so a changed connection rolls back.
+  Future<void> writeConfirmedBatch(
+    Map<String, Map<String, dynamic>> documents, {
+    required VoidCallback check,
+  }) {
+    if (_disposed) return Future.error(StateError('Library store closed'));
+    final snapshot = Map<String, Map<String, dynamic>>.from(
+      (jsonDecode(jsonEncode(documents)) as Map).map(
+        (key, value) =>
+            MapEntry(key as String, Map<String, dynamic>.from(value as Map)),
+      ),
+    );
+    final operation = _writes.then((_) async {
+      check();
+      if (store != null) {
+        await store!.transaction(() async {
+          for (final entry in snapshot.entries) {
+            await store!.put(bucket, entry.key, {
+              'key': entry.key,
+              'value': entry.value,
+            });
+          }
+          check();
+        });
+      }
+      _documents.addAll(snapshot);
+    });
+    _writes = operation.catchError((Object _) {});
+    // Do not time out a transaction which could still commit after the caller
+    // rolls back its new theme files.
+    return operation.catchError((Object error) {
+      if (!_disposed) this.error.value = '本地保存失败，请重试；退出应用可能丢失未保存的修改';
+      throw error;
+    });
+  }
+
   Future<void> _write(
     String key,
     Map<String, dynamic> value, {
