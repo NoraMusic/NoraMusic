@@ -10,6 +10,8 @@ import 'package:noramusic/data/cloud/cloud_session_client.dart';
 import 'package:noramusic/data/together/room_protocol.dart';
 import 'package:noramusic/features/together/application/room_hub_providers.dart';
 import 'package:noramusic/features/together/application/room_session.dart';
+import 'package:noramusic/features/together/application/together_notification_service.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// 一起听视图模型。真实状态来自 Go 服务端（backend/internal/server/rooms.go），
@@ -64,12 +66,14 @@ class RoomQueueEntry {
 class RoomMemberView {
   const RoomMemberView(
     this.name, {
+    this.userId = '',
     required this.role,
     required this.color,
     this.online = true,
   });
 
   final String name;
+  final String userId;
 
   /// 展示角色：房主 / 管理员 / 成员。
   final String role;
@@ -424,6 +428,8 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     required bool duo,
     required String accessCode,
     required bool allowInvite,
+    String playbackPermission = 'owner_admin',
+    String songRequestPolicy = 'approval',
   }) async {
     await recentsReady;
     if (!ref.mounted) return 'SESSION_CLOSED';
@@ -437,7 +443,13 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     _setBusy(true);
     final generation = _identityGeneration;
     try {
-      final body = jsonEncode([trimmed, duo, accessCode]);
+      final body = jsonEncode([
+        trimmed,
+        duo,
+        accessCode,
+        playbackPermission,
+        songRequestPolicy,
+      ]);
       if (_retryCreateBody != body) {
         _retryCreateBody = body;
         _retryCreateId = _opIds.next();
@@ -446,6 +458,8 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
         operationId: _retryCreateId!,
         name: trimmed,
         duo: duo,
+        playbackPermission: playbackPermission,
+        songRequestPolicy: songRequestPolicy,
         accessCode: accessCode.isEmpty ? null : accessCode,
       );
       if (!ref.mounted || generation != _identityGeneration) {
@@ -561,6 +575,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       opIds: _opIds,
     );
     session.addListener(() => _syncRoom(roomId));
+    session.addEventListener((event) => _handleRoomEvent(session, event));
     _openSessions.add(session);
     unawaited(session.connect());
     state = RoomHubState(
@@ -572,6 +587,43 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     );
     _syncRoom(roomId);
     return session;
+  }
+
+  void _handleRoomEvent(RoomSession session, RoomEnvelope event) {
+    if (!ref.mounted) return;
+    final settings = ref.read(settingsProvider);
+    final approvalEvent =
+        event.type == 'room.request-song' ||
+        event.type == 'room.request-review';
+    final enabled = approvalEvent
+        ? settings.togetherApprovalNotifications
+        : event.type == 'room.chat.send'
+        ? settings.togetherChatNotifications
+        : false;
+    if (!enabled) return;
+
+    final me = _sessionClient.data.account?.id ?? '';
+    final snapshot = session.snapshot;
+    var role = '';
+    if (snapshot != null) {
+      role = snapshot.ownerId == me
+          ? 'owner'
+          : snapshot.members
+                    .where((member) => member.userId == me)
+                    .map((member) => member.role)
+                    .firstOrNull ??
+                '';
+    }
+    final notification = notificationForRoomEvent(
+      event: event,
+      roomName: snapshot?.name ?? session.localName ?? '一起听',
+      currentUserId: me,
+      currentRole: role,
+      enabled: true,
+    );
+    if (notification != null) {
+      unawaited(const TogetherNotificationService().show(notification));
+    }
   }
 
   /// 页面导航前置：仅标记当前房间（会话不存在时由页面触发 rejoinRecent）。
@@ -586,7 +638,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     );
   }
 
-  /// 离开并解散（owner）：发送 room.leave，服务端关房广播。
+  /// 退出房间并移除本地会话；服务端会回收成员和连接。
   Future<void> dissolve(String roomId) async {
     final session = state.sessions[roomId];
     if (session != null) {
@@ -604,8 +656,25 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     _dropSession(roomId, removeRecent: false);
   }
 
-  /// 返回上级页面：只断开本地 WS，不通知服务端（成员关系保留，可重进）。
-  void closeSession(String roomId) => _dropSession(roomId, removeRecent: false);
+  Future<void> transferOwner(String roomId, String targetUserId) async {
+    final session = state.sessions[roomId];
+    if (session == null) throw const RoomOpException('SESSION_CLOSED');
+    await session.submit('room.owner.transfer', {'targetUserId': targetUserId});
+  }
+
+  /// 返回上级页面：尽力发送退出事件后立即断开本地连接。
+  Future<void> exitSession(String roomId) async {
+    final session = state.sessions[roomId];
+    if (session != null) {
+      await session.leaveAndClose(awaitReceipt: false);
+    }
+    _dropSession(roomId, removeRecent: false);
+  }
+
+  /// 兼容旧调用方；新页面应等待 [exitSession] 完成。
+  void closeSession(String roomId) {
+    unawaited(exitSession(roomId));
+  }
 
   void _dropSession(String roomId, {required bool removeRecent}) {
     final session = state.sessions[roomId];
@@ -729,6 +798,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       for (final member in snapshot.members)
         RoomMemberView(
           displayName(member.userId, me),
+          userId: member.userId,
           role: roleLabel(member.role),
           color:
               memberPalette[member.userId.hashCode.abs() %
@@ -753,7 +823,7 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       isDuo: snapshot.isDuo,
       isOwner: isOwner,
       owner: displayName(snapshot.ownerId, me),
-      needApproval: !isPrivileged,
+      needApproval: snapshot.songRequestPolicy == 'approval' && !isPrivileged,
       allowInvite: true,
       members: members,
       queue: [
@@ -791,7 +861,8 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       connection: state.connection,
       roomClosed: state.roomClosed || snapshot.status == 'closed',
       lastErrorCode: state.lastError?.code,
-      canControlPlayback: isPrivileged,
+      canControlPlayback:
+          snapshot.playbackPermission == 'all_members' || isPrivileged,
       currentItemId: currentItemId,
     );
   }

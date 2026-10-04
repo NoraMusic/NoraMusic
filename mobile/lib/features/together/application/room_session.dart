@@ -25,6 +25,8 @@ class PendingRoomOp {
   Timer? deadline;
 }
 
+typedef RoomSessionEventListener = void Function(RoomEnvelope event);
+
 class RoomSessionState {
   const RoomSessionState({
     this.snapshot,
@@ -38,7 +40,7 @@ class RoomSessionState {
   final RoomConnectionStatus connection;
   final RoomWireError? lastError;
 
-  /// 房主解散（room.leave 回执 status=closed）或 410 ROOM_CLOSED。
+  /// 服务端明确关闭房间或收到 410 ROOM_CLOSED。
   final bool roomClosed;
   final int pendingCount;
 
@@ -93,6 +95,7 @@ class RoomSession extends ChangeNotifier {
   RoomSnapshot? get snapshot => _state.snapshot;
 
   final Map<String, PendingRoomOp> _pending = {};
+  final List<RoomSessionEventListener> _eventListeners = [];
   RoomSocket? _socket;
   StreamSubscription<RoomEnvelope>? _subscription;
   Timer? _reconnectTimer;
@@ -106,6 +109,16 @@ class RoomSession extends ChangeNotifier {
   Completer<void>? _backoff;
   PendingRoomOp? _uncertain;
   PendingRoomOp? _reconciled;
+
+  /// Registers a listener for accepted room broadcasts after they have been
+  /// merged into the local snapshot.
+  void addEventListener(RoomSessionEventListener listener) {
+    if (!_eventListeners.contains(listener)) _eventListeners.add(listener);
+  }
+
+  void removeEventListener(RoomSessionEventListener listener) {
+    _eventListeners.remove(listener);
+  }
 
   int get serverNowMs => DateTime.now().millisecondsSinceEpoch + _clockOffsetMs;
 
@@ -196,9 +209,14 @@ class RoomSession extends ChangeNotifier {
     }
   }
 
-  /// 正常离开：owner 触发解散（服务端关房），member 标记离开。
-  Future<void> leaveAndClose() async {
-    await submit('room.leave', const {});
+  /// 正常离开：标记成员离开；连接关闭由服务端清理逻辑兜底。
+  Future<void> leaveAndClose({bool awaitReceipt = true}) async {
+    final result = submit('room.leave', const {});
+    if (awaitReceipt) {
+      await result;
+    } else {
+      unawaited(result.catchError((Object _) {}));
+    }
     close();
   }
 
@@ -232,6 +250,7 @@ class RoomSession extends ChangeNotifier {
       }
     }
     _pending.clear();
+    _eventListeners.clear();
     _disposed = true;
     super.dispose();
   }
@@ -385,7 +404,7 @@ class RoomSession extends ChangeNotifier {
     }
     switch (event.type) {
       case 'room.members.changed':
-        unawaited(refreshSnapshot());
+        _applyMembershipEvent(event);
       case 'room.snapshot':
         _applySnapshotEvent(event);
       case 'room.error':
@@ -513,7 +532,49 @@ class RoomSession extends ChangeNotifier {
       return;
     }
     _completePending(event.operationId);
-    unawaited(refreshSnapshot());
+    if (!_mergeMembership(event)) unawaited(refreshSnapshot());
+  }
+
+  void _applyMembershipEvent(RoomEnvelope event) {
+    if (!_mergeMembership(event)) unawaited(refreshSnapshot());
+  }
+
+  bool _mergeMembership(RoomEnvelope event) {
+    final snapshot = _state.snapshot;
+    final rawMembers = event.payload['members'];
+    if (snapshot == null || rawMembers is! List) return false;
+    if (event.version <= snapshot.version) return true;
+    if (event.version != snapshot.version + 1) return false;
+    try {
+      final members = [
+        for (final raw in rawMembers)
+          RoomMember.fromJson(Map<String, dynamic>.from(raw as Map)),
+      ];
+      final ownerId = event.payload['ownerId'] as String? ?? snapshot.ownerId;
+      _replaceSnapshot(
+        RoomSnapshot(
+          roomId: snapshot.roomId,
+          name: snapshot.name,
+          type: snapshot.type,
+          status: snapshot.status,
+          joinPolicy: snapshot.joinPolicy,
+          ownerId: ownerId,
+          playbackPermission: snapshot.playbackPermission,
+          songRequestPolicy: snapshot.songRequestPolicy,
+          version: event.version,
+          members: members,
+          queue: snapshot.queue,
+          playback: snapshot.playback,
+          messages: snapshot.messages,
+          requests: snapshot.requests,
+        ),
+      );
+      return true;
+    } on FormatException {
+      return false;
+    } on TypeError {
+      return false;
+    }
   }
 
   RoomSnapshot? _withStatus(String status) {
@@ -526,6 +587,8 @@ class RoomSession extends ChangeNotifier {
       status: status,
       joinPolicy: snapshot.joinPolicy,
       ownerId: snapshot.ownerId,
+      playbackPermission: snapshot.playbackPermission,
+      songRequestPolicy: snapshot.songRequestPolicy,
       version: snapshot.version,
       members: snapshot.members,
       queue: snapshot.queue,
@@ -551,13 +614,22 @@ class RoomSession extends ChangeNotifier {
       unawaited(refreshSnapshot());
       return;
     }
+    var accepted = false;
     try {
       _mergeReceipt(event, snapshot);
+      accepted = true;
     } on FormatException {
       // 回执字段异常时以服务端快照为准，避免本地状态漂移。
       unawaited(refreshSnapshot());
     } on TypeError {
       unawaited(refreshSnapshot());
+    }
+    if (accepted) {
+      for (final listener in List<RoomSessionEventListener>.of(
+        _eventListeners,
+      )) {
+        listener(event);
+      }
     }
     if (completePending) _completePending(event.operationId);
   }
@@ -567,6 +639,8 @@ class RoomSession extends ChangeNotifier {
     var playback = snapshot.playback;
     var messages = snapshot.messages;
     var requests = snapshot.requests;
+    var members = snapshot.members;
+    var ownerId = snapshot.ownerId;
     final payload = event.payload;
     switch (event.type) {
       case 'room.queue.add':
@@ -622,6 +696,14 @@ class RoomSession extends ChangeNotifier {
         if (payload['status'] == 'approved' && payload['roomItemId'] != null) {
           unawaited(refreshSnapshot());
         }
+      case 'room.owner.transfer':
+        final rawMembers = payload['members'];
+        if (rawMembers is! List) throw const FormatException('Invalid members');
+        members = [
+          for (final raw in rawMembers)
+            RoomMember.fromJson(Map<String, dynamic>.from(raw as Map)),
+        ];
+        ownerId = payload['ownerId'] as String? ?? ownerId;
       default:
         break;
     }
@@ -632,9 +714,11 @@ class RoomSession extends ChangeNotifier {
         type: snapshot.type,
         status: snapshot.status,
         joinPolicy: snapshot.joinPolicy,
-        ownerId: snapshot.ownerId,
+        ownerId: ownerId,
+        playbackPermission: snapshot.playbackPermission,
+        songRequestPolicy: snapshot.songRequestPolicy,
         version: max(snapshot.version, event.version),
-        members: snapshot.members,
+        members: members,
         queue: queue,
         playback: playback,
         messages: messages,

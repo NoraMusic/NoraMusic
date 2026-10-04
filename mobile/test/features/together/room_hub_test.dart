@@ -50,6 +50,8 @@ class RetryRest extends FakeRoomsRestClient {
     required String operationId,
     required String name,
     required bool duo,
+    String playbackPermission = 'owner_admin',
+    String songRequestPolicy = 'approval',
     String? accessCode,
   }) async {
     operations.add(operationId);
@@ -88,6 +90,8 @@ void main() {
         duo: false,
         accessCode: '',
         allowInvite: true,
+        playbackPermission: 'owner_admin',
+        songRequestPolicy: 'approval',
       );
       expect(await create(), 'NETWORK_UNAVAILABLE');
       expect(await create(), isNull);
@@ -125,6 +129,8 @@ void main() {
       duo: false,
       accessCode: '',
       allowInvite: true,
+      playbackPermission: 'owner_admin',
+      songRequestPolicy: 'approval',
     );
     await Future<void>.delayed(Duration.zero);
     hub.cancelEntry();

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
 /// 应用设置；需要跨会话保留的选项由对应的设置写入本地存储。
@@ -224,6 +225,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
       notificationSettingsError: null,
     );
     try {
+      final needsNotificationPermission =
+          (next.togetherChatNotifications &&
+              !state.togetherChatNotifications) ||
+          (next.togetherApprovalNotifications &&
+              !state.togetherApprovalNotifications);
+      if (needsNotificationPermission) {
+        await const SystemRepository().ensureNotificationPermission();
+      }
       await ref.read(libraryPersistenceProvider).writeConfirmed(
         'notification-settings',
         {

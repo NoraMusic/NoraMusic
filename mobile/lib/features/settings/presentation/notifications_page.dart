@@ -22,7 +22,7 @@ class NotificationsPage extends ConsumerWidget {
           const NoticeBar(
             kind: NoticeBarKind.info,
             icon: Icons.notifications_none,
-            text: '只接收你开启的消息提醒，播放控制通知由系统播放器管理。',
+            text: '仅在房间保持连接时接收你开启的消息提醒，播放控制通知由系统播放器管理。',
           ),
           const SizedBox(height: 18),
           const SectionTitle('一起听'),
@@ -35,7 +35,7 @@ class NotificationsPage extends ConsumerWidget {
                   ignoring: settings.savingNotificationSettings,
                   child: ToggleRow(
                     title: '聊天消息',
-                    description: '房间收到新的聊天消息时提醒我',
+                    description: '房间连接期间收到新的聊天消息时提醒我',
                     value: settings.togetherChatNotifications,
                     onChanged: controller.setTogetherChatNotifications,
                   ),
@@ -45,7 +45,7 @@ class NotificationsPage extends ConsumerWidget {
                   ignoring: settings.savingNotificationSettings,
                   child: ToggleRow(
                     title: '点歌审批',
-                    description: '有新的点歌申请或审批结果时提醒我',
+                    description: '房间连接期间有新的点歌申请或审批结果时提醒我',
                     value: settings.togetherApprovalNotifications,
                     onChanged: controller.setTogetherApprovalNotifications,
                   ),

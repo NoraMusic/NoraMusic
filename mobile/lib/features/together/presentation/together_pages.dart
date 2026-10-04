@@ -20,6 +20,7 @@ String roomErrorText(String? code) => switch (code) {
   'ROOM_CLOSED' => '房间已解散或关闭',
   'ROOM_FULL' => '房间人数已满',
   'ROOM_FORBIDDEN' => '没有该房间权限',
+  'ROOM_MEMBER_NOT_FOUND' => '该成员已离开房间',
   'NOT_FOUND' => '房间不存在',
   'VERSION_CONFLICT' => '房间状态已更新，请重试',
   'ROOM_QUEUE_FULL' => '共享队列已满(500 首)',

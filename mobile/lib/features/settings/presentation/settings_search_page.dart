@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
+import 'package:noramusic/features/settings/presentation/settings_search_history.dart';
 
 /// 设置搜索索引项:[title] 标题、[group] 分组名、[route] 目标路由、
 /// [keywords] 额外匹配关键词。
@@ -209,7 +212,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
 
 /// 设置搜索页,与原型 SettingsSearchScreen 一致:
 /// 标题或关键词包含输入即命中(去空格、大小写不敏感),空输入显示全部。
-class SettingsSearchPage extends StatefulWidget {
+class SettingsSearchPage extends ConsumerStatefulWidget {
   const SettingsSearchPage({
     super.key,
     this.initialQuery = '',
@@ -220,10 +223,11 @@ class SettingsSearchPage extends StatefulWidget {
   final String backFallback;
 
   @override
-  State<SettingsSearchPage> createState() => _SettingsSearchPageState();
+  ConsumerState<SettingsSearchPage> createState() =>
+      _SettingsSearchPageState();
 }
 
-class _SettingsSearchPageState extends State<SettingsSearchPage> {
+class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
   late final TextEditingController _ctl;
   late String _query;
 
@@ -240,9 +244,32 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
     super.dispose();
   }
 
+  void _recordHistory(String query) {
+    ref.read(settingsSearchHistoryProvider.notifier).add(query);
+  }
+
+  void _applyHistory(String entry) {
+    _recordHistory(entry);
+    _ctl.value = TextEditingValue(
+      text: entry,
+      selection: TextSelection.collapsed(offset: entry.length),
+    );
+    setState(() => _query = entry);
+  }
+
+  void _openResult(SettingsSearchItem item) {
+    _recordHistory(_query);
+    context.push(item.route);
+  }
+
+  void _clearHistory() {
+    ref.read(settingsSearchHistoryProvider.notifier).clear();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final history = ref.watch(settingsSearchHistoryProvider);
     final q = SettingsSearchItem._normalize(_query);
     final results = q.isEmpty
         ? settingsSearchIndex
@@ -274,6 +301,7 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
                     controller: _ctl,
                     autofocus: true,
                     onChanged: (v) => setState(() => _query = v),
+                    onSubmitted: _recordHistory,
                     style: TextStyle(
                       fontSize: 14,
                       color: tokens.colors.textPrimary,
@@ -285,7 +313,13 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
                         fontSize: 14,
                         color: tokens.colors.textSecondary,
                       ),
+                      filled: false,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     ),
@@ -295,13 +329,47 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
             ),
           ),
           const SizedBox(height: 10),
+          if (q.isEmpty && history.isNotEmpty) ...[
+            SectionTitle(
+              '搜索历史',
+              trailing: IconButton(
+                tooltip: '清空搜索历史',
+                icon: const Icon(Icons.delete_outline, size: 18),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                color: tokens.colors.textSecondary,
+                onPressed: _clearHistory,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 9,
+              runSpacing: 9,
+              children: [
+                for (final entry in history)
+                  ActionChip(
+                    key: ValueKey('settings-search-history-$entry'),
+                    avatar: Icon(
+                      Icons.history,
+                      size: 16,
+                      color: tokens.colors.textSecondary,
+                    ),
+                    label: Text(entry),
+                    onPressed: () => _applyHistory(entry),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           if (results.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 40),
               child: EmptyState(title: '没有匹配的设置项', description: '换个关键词试试'),
             )
           else
-            for (final item in results) _ResultRow(item),
+            for (final item in results)
+              _ResultRow(item, onTap: () => _openResult(item)),
         ],
       ),
     );
@@ -309,9 +377,10 @@ class _SettingsSearchPageState extends State<SettingsSearchPage> {
 }
 
 class _ResultRow extends StatelessWidget {
-  const _ResultRow(this.item);
+  const _ResultRow(this.item, {this.onTap});
 
   final SettingsSearchItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +391,7 @@ class _ResultRow extends StatelessWidget {
         button: true,
         label: item.title,
         child: InkWell(
-          onTap: () => context.push(item.route),
+          onTap: onTap ?? () => context.push(item.route),
           borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),

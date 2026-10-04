@@ -57,15 +57,31 @@ func (h *roomHub) add(c *roomClient) bool {
 	h.clients[c.room][c] = struct{}{}
 	return true
 }
-func (h *roomHub) remove(c *roomClient) {
+func (h *roomHub) remove(c *roomClient) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.clients[c.room], c)
 	if len(h.clients[c.room]) == 0 {
 		delete(h.clients, c.room)
+		return true
 	}
+	return false
+}
+func (h *roomHub) hasUser(room, user string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients[room] {
+		if c.user == user {
+			return true
+		}
+	}
+	return false
 }
 func (h *roomHub) broadcast(room string, message any) {
+	h.broadcastExcept(room, nil, message)
+}
+
+func (h *roomHub) broadcastExcept(room string, skip *roomClient, message any) {
 	raw, err := json.Marshal(message)
 	if err != nil {
 		return
@@ -77,6 +93,9 @@ func (h *roomHub) broadcast(room string, message any) {
 	}
 	h.mu.Unlock()
 	for _, c := range clients {
+		if c == skip {
+			continue
+		}
 		select {
 		case c.events <- raw:
 		default:
@@ -91,9 +110,42 @@ func (h *roomHub) closeRoom(room string) {
 	for c := range h.clients[room] {
 		clients = append(clients, c)
 	}
+	delete(h.clients, room)
 	h.mu.Unlock()
 	for _, c := range clients {
 		_ = c.conn.Close(websocket.StatusNormalClosure, "room closed")
+	}
+}
+
+// closeEmptyRoom atomically detaches the current connections from the hub.
+// The caller must have already observed an empty membership set; the second
+// check prevents a concurrent join from having its newly opened connection
+// closed as part of stale cleanup.
+func (s *Server) closeEmptyRoom(room string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var active int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM room_members WHERE room_id=? AND left_at IS NULL`, room).Scan(&active); err != nil || active != 0 {
+		return
+	}
+	s.rooms.mu.Lock()
+	if len(s.rooms.clients[room]) == 0 {
+		delete(s.rooms.clients, room)
+		s.rooms.mu.Unlock()
+		return
+	}
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM room_members WHERE room_id=? AND left_at IS NULL`, room).Scan(&active); err != nil || active != 0 {
+		s.rooms.mu.Unlock()
+		return
+	}
+	clients := make([]*roomClient, 0, len(s.rooms.clients[room]))
+	for c := range s.rooms.clients[room] {
+		clients = append(clients, c)
+	}
+	delete(s.rooms.clients, room)
+	s.rooms.mu.Unlock()
+	for _, c := range clients {
+		_ = c.conn.Close(websocket.StatusNormalClosure, "room empty")
 	}
 }
 
@@ -135,6 +187,7 @@ func (h *roomHub) closeAll() {
 			clients = append(clients, c)
 		}
 	}
+	h.clients = map[string]map[*roomClient]struct{}{}
 	h.mu.Unlock()
 	for _, c := range clients {
 		_ = c.conn.Close(websocket.StatusGoingAway, "server shutting down")
@@ -173,11 +226,11 @@ func (s *Server) roomSnapshot(ctx context.Context, room, uid string) (map[string
 }
 
 func (s *Server) readRoomSnapshot(ctx context.Context, tx *sql.Tx, room, uid string) (map[string]any, error) {
-	var name, kind, status, policy, owner, playback string
+	var name, kind, status, policy, owner, playback, playbackPermission, songRequestPolicy string
 	var version int64
 	var expiry sql.NullInt64
-	err := tx.QueryRowContext(ctx, `SELECT name,room_type,status,join_policy,owner_id,version,playback_json,expires_at FROM rooms WHERE id=?`, room).
-		Scan(&name, &kind, &status, &policy, &owner, &version, &playback, &expiry)
+	err := tx.QueryRowContext(ctx, `SELECT name,room_type,status,join_policy,owner_id,version,playback_json,playback_permission,song_request_policy,expires_at FROM rooms WHERE id=?`, room).
+		Scan(&name, &kind, &status, &policy, &owner, &version, &playback, &playbackPermission, &songRequestPolicy, &expiry)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fail(404, "NOT_FOUND")
 	}
@@ -275,18 +328,55 @@ func (s *Server) readRoomSnapshot(ctx context.Context, tx *sql.Tx, room, uid str
 		}
 	}
 	return map[string]any{
-		"room":    map[string]any{"roomId": room, "name": name, "type": kind, "status": status, "joinPolicy": policy, "ownerId": owner, "version": version},
+		"room":    map[string]any{"roomId": room, "name": name, "type": kind, "status": status, "joinPolicy": policy, "ownerId": owner, "version": version, "playbackPermission": playbackPermission, "songRequestPolicy": songRequestPolicy},
 		"members": members, "queue": items, "playback": json.RawMessage(playback), "messages": messages, "requests": requests, "serverTimeMs": now(),
 	}, nil
 }
 
+func (s *Server) roomMembersChanged(ctx context.Context, room, user, reason string) (map[string]any, error) {
+	var owner string
+	if err := s.DB.QueryRowContext(ctx, `SELECT owner_id FROM rooms WHERE id=?`, room).Scan(&owner); err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id`, room)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	members := []any{}
+	for rows.Next() {
+		var id, role string
+		if err := rows.Scan(&id, &role); err != nil {
+			return nil, err
+		}
+		members = append(members, map[string]any{"userId": id, "role": role})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return map[string]any{"members": members, "ownerId": owner, "userId": user, "reason": reason}, nil
+}
+
+func (s *Server) broadcastRoomMembersChanged(ctx context.Context, room, user, reason string, version int64) {
+	payload, err := s.roomMembersChanged(ctx, room, user, reason)
+	if err != nil {
+		return
+	}
+	s.rooms.broadcast(room, map[string]any{
+		"type": "room.members.changed", "roomId": room, "version": version,
+		"payload": payload,
+	})
+}
+
 func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		OperationID string `json:"operationId"`
-		Name        string `json:"name"`
-		Type        string `json:"type"`
-		AccessCode  string `json:"accessCode"`
-		JoinPolicy  string `json:"joinPolicy"`
+		OperationID        string `json:"operationId"`
+		Name               string `json:"name"`
+		Type               string `json:"type"`
+		AccessCode         string `json:"accessCode"`
+		JoinPolicy         string `json:"joinPolicy"`
+		PlaybackPermission string `json:"playbackPermission"`
+		SongRequestPolicy  string `json:"songRequestPolicy"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
@@ -294,9 +384,17 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) error {
 	if err := requiredOperation(in.OperationID); err != nil {
 		return err
 	}
+	if in.PlaybackPermission == "" {
+		in.PlaybackPermission = "owner_admin"
+	}
+	if in.SongRequestPolicy == "" {
+		in.SongRequestPolicy = "approval"
+	}
 	if len(in.Name) < 1 || len(in.Name) > 128 || (in.Type != "multi" && in.Type != "duo") ||
 		(in.JoinPolicy != "open" && in.JoinPolicy != "code_required") ||
-		(in.JoinPolicy == "code_required" && (len(in.AccessCode) < 6 || len(in.AccessCode) > 64)) {
+		(in.JoinPolicy == "code_required" && (len(in.AccessCode) < 6 || len(in.AccessCode) > 64)) ||
+		(in.PlaybackPermission != "owner_admin" && in.PlaybackPermission != "all_members") ||
+		(in.SongRequestPolicy != "approval" && in.SongRequestPolicy != "direct") {
 		return fail(400, "INVALID_ROOM")
 	}
 	var codeHash any
@@ -318,8 +416,8 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 		rid := id("room_")
-		_, e = tx.ExecContext(r.Context(), `INSERT INTO rooms(id,owner_id,name,room_type,join_policy,access_code_hash,status,version,playback_json,created_at,updated_at)
-			VALUES (?,?,?,?,?,?,'active',1,?,?,?)`, rid, uid, in.Name, in.Type, in.JoinPolicy, codeHash, `{"currentItemId":null,"positionMs":0,"isPlaying":false,"mode":"listLoop"}`, now(), now())
+		_, e = tx.ExecContext(r.Context(), `INSERT INTO rooms(id,owner_id,name,room_type,join_policy,access_code_hash,status,version,playback_json,playback_permission,song_request_policy,created_at,updated_at)
+			VALUES (?,?,?,?,?,?,'active',1,?,?,?,?,?)`, rid, uid, in.Name, in.Type, in.JoinPolicy, codeHash, `{"currentItemId":null,"positionMs":0,"isPlaying":false,"mode":"listLoop"}`, in.PlaybackPermission, in.SongRequestPolicy, now(), now())
 		if e != nil {
 			return e
 		}
@@ -396,11 +494,23 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		var existing int
-		if e := tx.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM room_members WHERE room_id=? AND user_id=? AND left_at IS NULL`, in.RoomID, uid).Scan(&existing); e != nil {
+		var existingRole string
+		if e := tx.QueryRowContext(r.Context(), `SELECT COUNT(*),COALESCE(MAX(role),'') FROM room_members WHERE room_id=? AND user_id=? AND left_at IS NULL`, in.RoomID, uid).Scan(&existing, &existingRole); e != nil {
 			return e
 		}
-		_, e := tx.ExecContext(r.Context(), `INSERT INTO room_members(room_id,user_id,role,joined_at) VALUES (?,?,'member',?)
-			ON CONFLICT(room_id,user_id) DO UPDATE SET left_at=NULL`, in.RoomID, uid, now())
+		role := "member"
+		if count == 0 {
+			role = "owner"
+			if _, e := tx.ExecContext(r.Context(), `UPDATE rooms SET owner_id=?,updated_at=? WHERE id=?`, uid, now(), in.RoomID); e != nil {
+				return e
+			}
+		} else if existing > 0 {
+			role = existingRole
+		}
+		joinedAt := now()
+		_, e := tx.ExecContext(r.Context(), `INSERT INTO room_members(room_id,user_id,role,joined_at) VALUES (?,?,?,?)
+			ON CONFLICT(room_id,user_id) DO UPDATE SET left_at=NULL,role=excluded.role,
+			joined_at=CASE WHEN room_members.left_at IS NULL THEN room_members.joined_at ELSE excluded.joined_at END`, in.RoomID, uid, role, joinedAt)
 		if e != nil {
 			return e
 		}
@@ -420,11 +530,7 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if joinedVersion > 0 {
-		s.rooms.broadcast(in.RoomID, map[string]any{
-			"type": "room.members.changed", "roomId": in.RoomID,
-			"version": joinedVersion, "operationId": in.OperationID,
-			"payload": map[string]any{},
-		})
+		s.broadcastRoomMembersChanged(r.Context(), in.RoomID, uid, "join", joinedVersion)
 	}
 	respond(w, r, 200, map[string]any{"room": snapshot, "connection": map[string]any{"websocketPath": "api/v1/rooms/" + in.RoomID + "/ws"}})
 	return nil
@@ -450,6 +556,72 @@ type roomMessage struct {
 	RoomID      string          `json:"roomId"`
 	Version     int64           `json:"version"`
 	Payload     json.RawMessage `json:"payload"`
+}
+
+func (s *Server) cleanupDisconnectedMember(c *roomClient) {
+	if s.rooms.hasUser(c.room, c.user) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var changed bool
+	var version int64
+	var empty bool
+	err := txDo(ctx, s.DB, func(tx *sql.Tx) error {
+		var status, owner, role string
+		err := tx.QueryRowContext(ctx, `SELECT r.status,r.owner_id,m.role
+			FROM rooms r JOIN room_members m ON m.room_id=r.id
+			WHERE r.id=? AND m.user_id=? AND m.left_at IS NULL`, c.room, c.user).
+			Scan(&status, &owner, &role)
+		if errors.Is(err, sql.ErrNoRows) || status != "active" {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE room_members SET left_at=? WHERE room_id=? AND user_id=? AND left_at IS NULL`, now(), c.room, c.user); err != nil {
+			return err
+		}
+		if role == "owner" || owner == c.user {
+			var next string
+			err = tx.QueryRowContext(ctx, `SELECT user_id FROM room_members
+				WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id LIMIT 1`, c.room).Scan(&next)
+			if errors.Is(err, sql.ErrNoRows) {
+				err = nil
+			} else if err != nil {
+				return err
+			} else {
+				if _, err = tx.ExecContext(ctx, `UPDATE rooms SET owner_id=? WHERE id=?`, next, c.room); err != nil {
+					return err
+				}
+				if _, err = tx.ExecContext(ctx, `UPDATE room_members SET role='member' WHERE room_id=? AND role='owner'`, c.room); err != nil {
+					return err
+				}
+				if _, err = tx.ExecContext(ctx, `UPDATE room_members SET role='owner' WHERE room_id=? AND user_id=? AND left_at IS NULL`, c.room, next); err != nil {
+					return err
+				}
+			}
+		}
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM room_members WHERE room_id=? AND left_at IS NULL`, c.room).Scan(&version); err != nil {
+			return err
+		}
+		empty = version == 0
+		if _, err = tx.ExecContext(ctx, `UPDATE rooms SET version=version+1,updated_at=? WHERE id=?`, now(), c.room); err != nil {
+			return err
+		}
+		if err = tx.QueryRowContext(ctx, `SELECT version FROM rooms WHERE id=?`, c.room).Scan(&version); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	if err != nil || !changed {
+		return
+	}
+	s.broadcastRoomMembersChanged(ctx, c.room, c.user, "leave", version)
+	if empty {
+		s.closeEmptyRoom(c.room)
+	}
 }
 
 func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
@@ -507,7 +679,10 @@ func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
 		_ = conn.Close(websocket.StatusPolicyViolation, "connection limit")
 		return nil
 	}
-	defer s.rooms.remove(c)
+	defer func() {
+		s.rooms.remove(c)
+		s.cleanupDisconnectedMember(c)
+	}()
 	snapshot, err := s.roomSnapshot(ctx, rid, c.user)
 	if err != nil {
 		return nil
@@ -605,7 +780,16 @@ func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
 			_ = c.send(replyCtx, reply)
 			done()
 		} else {
-			s.rooms.broadcast(rid, reply)
+			if msg.Type == "room.leave" {
+				// Deliver the leave receipt directly before closing this client's
+				// socket; other members receive the same event through the hub.
+				replyCtx, done := context.WithTimeout(ctx, 2*time.Second)
+				_ = c.send(replyCtx, reply)
+				done()
+				s.rooms.broadcastExcept(rid, c, reply)
+			} else {
+				s.rooms.broadcast(rid, reply)
+			}
 		}
 		if msg.Type == "room.leave" {
 			if message, ok := reply.(map[string]any); ok {
@@ -613,6 +797,7 @@ func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
 					s.rooms.closeRoom(rid)
 				} else {
 					s.rooms.closeUser(rid, c.user)
+					s.closeEmptyRoom(rid)
 				}
 			}
 			return nil
@@ -653,10 +838,10 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			return err
 		}
 		var version int64
-		var role, status string
+		var role, status, playbackPermission, songRequestPolicy string
 		var expiry sql.NullInt64
-		err = tx.QueryRowContext(ctx, `SELECT r.version,r.status,m.role,r.expires_at FROM rooms r JOIN room_members m ON m.room_id=r.id WHERE r.id=? AND m.user_id=? AND m.left_at IS NULL`, msg.RoomID, uid).
-			Scan(&version, &status, &role, &expiry)
+		err = tx.QueryRowContext(ctx, `SELECT r.version,r.status,m.role,r.playback_permission,r.song_request_policy,r.expires_at FROM rooms r JOIN room_members m ON m.room_id=r.id WHERE r.id=? AND m.user_id=? AND m.left_at IS NULL`, msg.RoomID, uid).
+			Scan(&version, &status, &role, &playbackPermission, &songRequestPolicy, &expiry)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fail(403, "ROOM_FORBIDDEN")
 		}
@@ -686,7 +871,11 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			if role == "guest" {
 				return fail(403, "ROOM_FORBIDDEN")
 			}
-			if msg.Type == "room.queue.add" && role != "owner" && role != "admin" {
+			privileged := role == "owner" || role == "admin"
+			if msg.Type == "room.queue.add" && !privileged && songRequestPolicy != "direct" {
+				return fail(403, "ROOM_FORBIDDEN")
+			}
+			if msg.Type == "room.request-song" && !privileged && songRequestPolicy != "approval" {
 				return fail(403, "ROOM_FORBIDDEN")
 			}
 			raw, _ := json.Marshal(in.Track)
@@ -766,9 +955,9 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 					itemID, msg.RoomID, track.Key, raw, count, requester, now()); e != nil {
 					return e
 				}
-				payload = map[string]any{"requestId": in.ReviewID, "status": nextStatus, "roomItemId": itemID}
+				payload = map[string]any{"requestId": in.ReviewID, "status": nextStatus, "roomItemId": itemID, "requestedBy": requester}
 			} else {
-				payload = map[string]any{"requestId": in.ReviewID, "status": nextStatus}
+				payload = map[string]any{"requestId": in.ReviewID, "status": nextStatus, "requestedBy": requester}
 			}
 			_, err = tx.ExecContext(ctx, `UPDATE room_requests SET status=?,reviewed_at=? WHERE id=?`, nextStatus, now(), in.ReviewID)
 		case "room.queue.remove":
@@ -874,7 +1063,7 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			}
 			payload = map[string]any{"roomItemId": in.RoomItemID, "afterItemId": in.AfterItemID}
 		case "room.play", "room.pause", "room.seek":
-			if role != "owner" && role != "admin" {
+			if playbackPermission != "all_members" && role != "owner" && role != "admin" {
 				return fail(403, "ROOM_FORBIDDEN")
 			}
 			var in struct {
@@ -915,6 +1104,54 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			raw, _ := json.Marshal(play)
 			_, err = tx.ExecContext(ctx, `UPDATE rooms SET playback_json=? WHERE id=?`, string(raw), msg.RoomID)
 			payload = play
+		case "room.owner.transfer":
+			if role != "owner" {
+				return fail(403, "ROOM_FORBIDDEN")
+			}
+			var in struct {
+				BaseVersion  int64  `json:"baseVersion"`
+				TargetUserID string `json:"targetUserId"`
+			}
+			if strictJSON(msg.Payload, &in) != nil || in.TargetUserID == "" || in.TargetUserID == uid {
+				return fail(400, "INVALID_ROOM_OPERATION")
+			}
+			var targetRole string
+			if e := tx.QueryRowContext(ctx, `SELECT role FROM room_members WHERE room_id=? AND user_id=? AND left_at IS NULL`, msg.RoomID, in.TargetUserID).Scan(&targetRole); errors.Is(e, sql.ErrNoRows) {
+				return fail(404, "ROOM_MEMBER_NOT_FOUND")
+			} else if e != nil {
+				return e
+			}
+			if targetRole == "guest" {
+				return fail(403, "ROOM_FORBIDDEN")
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE room_members SET role='member' WHERE room_id=? AND role='owner'`, msg.RoomID); err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE room_members SET role='owner' WHERE room_id=? AND user_id=? AND left_at IS NULL`, msg.RoomID, in.TargetUserID); err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE rooms SET owner_id=? WHERE id=?`, in.TargetUserID, msg.RoomID); err != nil {
+				return err
+			}
+			members := []any{}
+			rows, queryErr := tx.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id`, msg.RoomID)
+			if queryErr != nil {
+				return queryErr
+			}
+			for rows.Next() {
+				var memberID, memberRole string
+				if err = rows.Scan(&memberID, &memberRole); err != nil {
+					rows.Close()
+					return err
+				}
+				members = append(members, map[string]any{"userId": memberID, "role": memberRole})
+			}
+			if err = rows.Err(); err != nil {
+				rows.Close()
+				return err
+			}
+			rows.Close()
+			payload = map[string]any{"ownerId": in.TargetUserID, "members": members, "userId": in.TargetUserID, "reason": "owner_changed"}
 		case "room.chat.send":
 			if role == "guest" {
 				return fail(403, "ROOM_FORBIDDEN")
@@ -950,13 +1187,52 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			if strictJSON(msg.Payload, &in) != nil {
 				return fail(400, "INVALID_ROOM_OPERATION")
 			}
-			if role == "owner" {
-				_, err = tx.ExecContext(ctx, `UPDATE rooms SET status='closed' WHERE id=?`, msg.RoomID)
-				payload = map[string]any{"status": "closed"}
-			} else {
-				_, err = tx.ExecContext(ctx, `UPDATE room_members SET left_at=? WHERE room_id=? AND user_id=?`, now(), msg.RoomID, uid)
-				payload = map[string]any{"userId": uid}
+			if _, err = tx.ExecContext(ctx, `UPDATE room_members SET left_at=? WHERE room_id=? AND user_id=? AND left_at IS NULL`, now(), msg.RoomID, uid); err != nil {
+				return err
 			}
+			if role == "owner" {
+				var next string
+				err = tx.QueryRowContext(ctx, `SELECT user_id FROM room_members
+					WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id LIMIT 1`, msg.RoomID).Scan(&next)
+				if errors.Is(err, sql.ErrNoRows) {
+					err = nil
+				} else if err != nil {
+					return err
+				} else {
+					if _, err = tx.ExecContext(ctx, `UPDATE rooms SET owner_id=? WHERE id=?`, next, msg.RoomID); err != nil {
+						return err
+					}
+					if _, err = tx.ExecContext(ctx, `UPDATE room_members SET role='member' WHERE room_id=? AND role='owner'`, msg.RoomID); err != nil {
+						return err
+					}
+					if _, err = tx.ExecContext(ctx, `UPDATE room_members SET role='owner' WHERE room_id=? AND user_id=? AND left_at IS NULL`, msg.RoomID, next); err != nil {
+						return err
+					}
+				}
+			}
+			var ownerID string
+			if err = tx.QueryRowContext(ctx, `SELECT owner_id FROM rooms WHERE id=?`, msg.RoomID).Scan(&ownerID); err != nil {
+				return err
+			}
+			members := []any{}
+			rows, queryErr := tx.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id`, msg.RoomID)
+			if queryErr != nil {
+				return queryErr
+			}
+			for rows.Next() {
+				var memberID, memberRole string
+				if err = rows.Scan(&memberID, &memberRole); err != nil {
+					rows.Close()
+					return err
+				}
+				members = append(members, map[string]any{"userId": memberID, "role": memberRole})
+			}
+			if err = rows.Err(); err != nil {
+				rows.Close()
+				return err
+			}
+			rows.Close()
+			payload = map[string]any{"status": "active", "userId": uid, "ownerId": ownerID, "members": members, "reason": "leave"}
 		default:
 			return fail(400, "UNSUPPORTED_ROOM_OPERATION")
 		}

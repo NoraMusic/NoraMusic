@@ -125,6 +125,8 @@ class FakeRoomsRestClient extends RoomsRestClient {
     required String operationId,
     required String name,
     required bool duo,
+    String playbackPermission = 'owner_admin',
+    String songRequestPolicy = 'approval',
     String? accessCode,
   }) async => (roomId: roomId, name: name, type: 'multi', version: 1);
 }

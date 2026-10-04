@@ -16,15 +16,20 @@ import (
 
 const maxFontBytes = 32 << 20
 
-func validFontBytes(format string, data []byte) bool {
+func validFontBytes(data []byte) bool {
 	if len(data) < 4 {
 		return false
 	}
-	if format == "ttf" {
-		return (data[0] == 0 && data[1] == 1 && data[2] == 0 && data[3] == 0) ||
-			string(data[:4]) == "true" || string(data[:4]) == "ttcf"
+	// OpenType can contain TrueType or CFF outlines. The filename extension
+	// does not reliably identify the outline format; use the sfnt signature.
+	switch string(data[:4]) {
+	case "\x00\x01\x00\x00", "true", "ttcf":
+		return true
+	case "OTTO":
+		return true
+	default:
+		return false
 	}
-	return string(data[:4]) == "OTTO"
 }
 
 func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
@@ -74,7 +79,7 @@ func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
 		return fail(400, "UNSUPPORTED_FONT_FILE")
 	}
 	format := strings.TrimPrefix(ext, ".")
-	if !validFontBytes(format, raw) {
+	if !validFontBytes(raw) {
 		return fail(400, "INVALID_FONT_FILE")
 	}
 	sum := sha256.Sum256(raw)

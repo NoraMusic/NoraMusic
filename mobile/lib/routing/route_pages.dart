@@ -70,7 +70,7 @@ void routeBack(BuildContext context, String fallback) {
 }
 
 /// Intercepts actual back attempts without treating a tab switch as leaving.
-/// 返回只断开本地 WebSocket（服务端成员关系保留），可从最近房间重进。
+/// 返回会退出房间并断开本地 WebSocket，可从最近房间重新加入。
 class RoomRoutePage extends ConsumerStatefulWidget {
   const RoomRoutePage({super.key, required this.stableId});
 
@@ -137,7 +137,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     }
     if (!mounted || leave != true) return;
     if (widget.stableId case final id?) {
-      ref.read(roomHubProvider.notifier).closeSession(id);
+      await ref.read(roomHubProvider.notifier).exitSession(id);
     }
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
