@@ -6,10 +6,10 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 播放模式对应的图标,封面页与歌词页共用。
 IconData playbackModeIcon(PlaybackMode mode) => switch (mode) {
-  PlaybackMode.sequence => Icons.repeat_one,
-  PlaybackMode.listLoop => Icons.repeat,
-  PlaybackMode.shuffle => Icons.shuffle,
-  PlaybackMode.singleLoop => Icons.repeat_one,
+  PlaybackMode.sequence => Icons.repeat_one_rounded,
+  PlaybackMode.listLoop => Icons.repeat_rounded,
+  PlaybackMode.shuffle => Icons.shuffle_rounded,
+  PlaybackMode.singleLoop => Icons.repeat_one_rounded,
 };
 
 /// 播放控制栏:播放模式 / 上一首 / 播放暂停 / 下一首 / 播放队列。
@@ -74,7 +74,7 @@ class PlayerTransportControls extends StatelessWidget {
         ),
         _TransportButton(
           tooltip: '上一首',
-          icon: Icons.skip_previous,
+          icon: Icons.skip_previous_rounded,
           color: primaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,
@@ -92,7 +92,14 @@ class PlayerTransportControls extends StatelessWidget {
             width: playerTokens.playButtonSize,
             height: playerTokens.playButtonSize,
             decoration: BoxDecoration(
-              color: accent,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(accent, Colors.white, 0.08)!,
+                  Color.lerp(accent, Colors.black, 0.1)!,
+                ],
+              ),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
@@ -119,7 +126,7 @@ class PlayerTransportControls extends StatelessWidget {
                     transitionBuilder: (child, animation) =>
                         ScaleTransition(scale: animation, child: child),
                     child: Icon(
-                      isPlaying ? Icons.pause : Icons.play_arrow,
+                      isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       key: ValueKey(isPlaying),
                       size: playerTokens.playIconSize,
                       color: Colors.white,
@@ -129,7 +136,7 @@ class PlayerTransportControls extends StatelessWidget {
         ),
         _TransportButton(
           tooltip: '下一首',
-          icon: Icons.skip_next,
+          icon: Icons.skip_next_rounded,
           color: primaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,
@@ -137,7 +144,7 @@ class PlayerTransportControls extends StatelessWidget {
         ),
         _TransportButton(
           tooltip: '播放队列',
-          icon: Icons.queue_music,
+          icon: Icons.queue_music_rounded,
           color: secondaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,

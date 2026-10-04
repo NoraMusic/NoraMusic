@@ -9,7 +9,8 @@ import 'package:noramusic/theme/tokens/player_scene_tokens.dart';
 /// 播放页与歌词页共用的背景层,按 [PlayerBackgroundSpec.mode] 渲染。
 ///
 /// [colors] 是封面取色(取色失败时由调用方回退到曲目的占位渐变);
-/// [overlay] 是叠在最上面的遮罩渐变,两个页面各自用自己的 token 决定。
+/// [overlay] 是叠在最上面的遮罩渐变(线性/径向由调用方决定),两个页面
+/// 各自用自己的 token 决定。
 class PlayerBackdrop extends StatelessWidget {
   const PlayerBackdrop({
     super.key,
@@ -24,7 +25,7 @@ class PlayerBackdrop extends StatelessWidget {
 
   final PlayerBackgroundSpec spec;
   final List<Color> colors;
-  final List<Color> overlay;
+  final Gradient overlay;
   final double blur;
   final ImageProvider? image;
   final ImageProvider? fallbackImage;
@@ -80,13 +81,7 @@ class PlayerBackdrop extends StatelessWidget {
         children: [
           base,
           DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: overlay,
-              ),
-            ),
+            decoration: BoxDecoration(gradient: overlay),
           ),
         ],
       ),
