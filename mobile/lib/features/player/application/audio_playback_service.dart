@@ -1093,14 +1093,19 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await localPlay();
   }
 
-  Future<void> localPlay() {
-    if (!_trackLoaded) return Future.value();
+  Future<void> localPlay() async {
+    if (!_trackLoaded) return;
     final operation = _operation;
-    return _player.play().catchError((Object error) {
-      if (operation != _operation) return;
-      _playbackError = '音频播放失败，请重试或更换音源';
-      _publishState();
-    });
+    // just_audio completes play() only when playback ends, pauses or stops.
+    // A control command must finish after dispatch, otherwise the system play
+    // fallback above can resume the engine again after the next user pause.
+    unawaited(
+      _player.play().catchError((Object error) {
+        if (operation != _operation) return;
+        _playbackError = '音频播放失败，请重试或更换音源';
+        _publishState();
+      }),
+    );
   }
 
   @override
@@ -1214,7 +1219,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       PlaybackState(
         controls: [
           MediaControl.skipToPrevious,
-          if (_player.playing) MediaControl.pause else MediaControl.play,
+          // audio_service maps a play action to KEYCODE_MUTE on Android.
+          // Some devices discard it before it reaches the media session.
+          // Keep the state-specific icon, but dispatch the standard toggle key.
+          (_player.playing ? MediaControl.pause : MediaControl.play).copyWith(
+            action: MediaAction.playPause,
+          ),
           MediaControl.skipToNext,
           MediaControl.custom(
             androidIcon: 'drawable/ic_favorite',

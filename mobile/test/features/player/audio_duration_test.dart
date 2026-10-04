@@ -18,6 +18,9 @@ class _Player implements AudioPlayer {
   final loadEvents = StreamController<int>.broadcast();
   final loads = <Completer<Duration?>>[];
   final preloads = <bool>[];
+  final playerStates = StreamController<PlayerState>.broadcast();
+  Completer<void>? _playCompletion;
+  int playCalls = 0;
   @override
   Duration? duration;
   @override
@@ -33,7 +36,7 @@ class _Player implements AudioPlayer {
   @override
   Stream<Duration?> get durationStream => durations.stream;
   @override
-  Stream<PlayerState> get playerStateStream => const Stream.empty();
+  Stream<PlayerState> get playerStateStream => playerStates.stream;
   @override
   Stream<PlaybackEvent> get playbackEventStream => const Stream.empty();
   @override
@@ -65,15 +68,29 @@ class _Player implements AudioPlayer {
   }
 
   @override
-  Future<void> play() async => playing = true;
+  Future<void> play() {
+    if (playing) return Future.value();
+    playCalls++;
+    playing = true;
+    playerStates.add(PlayerState(playing, processingState));
+    // just_audio's play future lasts until playback ends, pauses or stops.
+    return (_playCompletion = Completer<void>()).future;
+  }
   @override
-  Future<void> pause() async => playing = false;
+  Future<void> pause() async {
+    playing = false;
+    playerStates.add(PlayerState(playing, processingState));
+    _playCompletion?.complete();
+    _playCompletion = null;
+  }
   @override
-  Future<void> stop() async => playing = false;
+  Future<void> stop() => pause();
   @override
   Future<void> dispose() async {
+    await pause();
     await durations.close();
     await loadEvents.close();
+    await playerStates.close();
   }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -263,6 +280,46 @@ void main() {
       }
     }
   });
+  test(
+    'system controls pause once and resume across repeated cycles',
+    () async {
+      final load = handler.playTrack(track, localUri: file.uri);
+      await player.waitForLoadCount(1);
+      player.processingState = ProcessingState.ready;
+      player.loads.single.complete(const Duration(seconds: 210));
+      await load;
+      await handler.localPause();
+
+      handler.localControl = (action, _) async {
+        if (action == 'play') await handler.localPlay();
+        if (action == 'pause') await handler.localPause();
+      };
+      for (var cycle = 0; cycle < 3; cycle++) {
+        final play = handler.click();
+        await _flush();
+        expect(player.playing, isTrue);
+        expect(handler.playbackState.value.playing, isTrue);
+        expect(
+          handler.playbackState.value.controls[1],
+          MediaControl.pause.copyWith(action: MediaAction.playPause),
+        );
+        final playCalls = player.playCalls;
+
+        await handler.click();
+        await _flush();
+
+        expect(player.playing, isFalse);
+        expect(player.playCalls, playCalls);
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(
+          handler.playbackState.value.controls[1],
+          MediaControl.play.copyWith(action: MediaAction.playPause),
+        );
+        await play;
+      }
+    },
+  );
+
   test(
     'system play resumes a loaded track if the app control is stale',
     () async {
