@@ -41,7 +41,9 @@ void main() {
                 backgroundImage: 'missing/bg.png',
               ),
               colors: _colors,
-              overlay: const [Color(0x22000000), Color(0x44000000)],
+              overlay: const LinearGradient(
+                colors: [Color(0x22000000), Color(0x44000000)],
+              ),
               blur: 40,
             ),
           ),
@@ -62,7 +64,9 @@ void main() {
       Widget backdrop({required bool animate}) => PlayerBackdrop(
         spec: spec,
         colors: _colors,
-        overlay: const [Colors.transparent, Colors.transparent],
+        overlay: const LinearGradient(
+          colors: [Colors.transparent, Colors.transparent],
+        ),
         blur: 0,
         animate: animate,
       );
