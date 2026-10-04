@@ -471,6 +471,7 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 		return fail(403, "ROOM_ACCESS_DENIED")
 	}
 	var joinedVersion int64
+	var snapshot map[string]any
 	err = txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
 		var count int
 		var liveStatus string
@@ -520,12 +521,12 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 			}
 			e = tx.QueryRowContext(r.Context(), `SELECT version FROM rooms WHERE id=?`, in.RoomID).Scan(&joinedVersion)
 		}
+		if e != nil {
+			return e
+		}
+		snapshot, e = s.readRoomSnapshot(r.Context(), tx, in.RoomID, uid)
 		return e
 	})
-	if err != nil {
-		return err
-	}
-	snapshot, err := s.roomSnapshot(r.Context(), in.RoomID, uid)
 	if err != nil {
 		return err
 	}
