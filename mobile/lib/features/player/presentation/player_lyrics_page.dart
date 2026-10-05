@@ -44,6 +44,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     final catalogTrack = state.catalogTrack;
     final lyrics = state.lyrics;
     final progress = state.progress;
+    final playbackPosition =
+        state.playbackPosition ?? Duration(seconds: progress);
     final duration = state.duration?.inSeconds ?? track.duration.inSeconds;
     final lines = lyrics?.lines ?? const <LyricLine>[];
     final translations = lyrics?.translatedLines ?? const <LyricLine>[];
@@ -172,12 +174,25 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                             lines: lines,
                             translations: translations,
                             style: lyricsStyle,
-                            position: Duration(seconds: progress),
+                            position: playbackPosition,
                             fontSize: _fontIndex == 0
                                 ? playerTokens.lyricsFontSizeSmall
                                 : _fontIndex == 1
                                 ? playerTokens.lyricsFontSizeMedium
                                 : playerTokens.lyricsFontSizeLarge,
+                            onSeek: (position) {
+                              final duration = state.duration;
+                              if (duration == null ||
+                                  duration <= Duration.zero) {
+                                return;
+                              }
+                              ref
+                                  .read(playerProvider.notifier)
+                                  .seekTo(
+                                    position.inMicroseconds /
+                                        duration.inMicroseconds,
+                                  );
+                            },
                             onSwipeBack: () => context.go('/player'),
                           ),
                   ),

@@ -865,7 +865,7 @@ class _SongMetadataBody extends ConsumerWidget {
               label: '存储',
               value: file == null
                   ? '在线播放，无本地文件'
-                  : file.origin == LocalAudioOrigin.download
+                  : file.origin == SongFileOrigin.download
                   ? '用户下载'
                   : '播放缓存',
             ),

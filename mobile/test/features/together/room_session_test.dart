@@ -78,6 +78,7 @@ class _SocketHarness {
   final connections = <_FakeSocket>[];
   _FakeSocket? _current;
   bool failNextConnect = false;
+  String? rejectNextConnectCode;
   int connectCount = 0;
 
   _FakeSocket get current => _current!;
@@ -92,6 +93,11 @@ class _SocketHarness {
     if (failNextConnect) {
       failNextConnect = false;
       throw const RoomOpException('CONNECT_FAILED');
+    }
+    final rejection = rejectNextConnectCode;
+    if (rejection != null) {
+      rejectNextConnectCode = null;
+      throw RoomOpException(rejection);
     }
     final controller = StreamController<RoomEnvelope>();
     final socket = _FakeSocket(controller)
@@ -127,6 +133,9 @@ class _FakeRest extends RoomsRestClient {
 
   RoomSnapshot? snapshot;
   int fetchCount = 0;
+  int joinCount = 0;
+  String? joinedAccessCode;
+  String? joinFailure;
 
   @override
   Future<RoomSnapshot> fetchSnapshot(String roomId) async {
@@ -136,6 +145,19 @@ class _FakeRest extends RoomsRestClient {
       throw const CloudHttpException(status: 404, code: 'NOT_FOUND');
     }
     return next;
+  }
+
+  @override
+  Future<RoomSnapshot> joinRoom({
+    required String operationId,
+    required String roomId,
+    String? accessCode,
+  }) async {
+    joinCount++;
+    joinedAccessCode = accessCode;
+    final failure = joinFailure;
+    if (failure != null) throw RoomOpException(failure);
+    return snapshot ?? RoomSnapshot.fromJson(_snapshotJson());
   }
 }
 
@@ -538,6 +560,63 @@ void main() {
       await pendingExpectation;
 
       session.dispose();
+    });
+
+    test('后台断线后 ROOM_FORBIDDEN 会先恢复成员关系再重连', () async {
+      final harness = _SocketHarness();
+      final rest = _FakeRest();
+      final session = await _connectedSession(harness, rest: rest);
+      addTearDown(session.dispose);
+      session.accessCode = 'share-code';
+
+      harness.rejectNextConnectCode = 'ROOM_FORBIDDEN';
+      harness.drop();
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      await _settle();
+
+      expect(rest.joinCount, 1);
+      expect(rest.joinedAccessCode, 'share-code');
+      expect(harness.connectCount, 3, reason: '拒绝一次后应 REST 复活成员并再次建立 WS');
+
+      harness.emitSnapshot(_snapshotJson(version: 2), version: 2);
+      await _settle();
+      expect(session.state.connection, RoomConnectionStatus.online);
+    });
+
+    test('初次进房收到 ROOM_FORBIDDEN 不会自动重新加入', () async {
+      final harness = _SocketHarness()
+        ..rejectNextConnectCode = 'ROOM_FORBIDDEN';
+      final rest = _FakeRest();
+      final session = RoomSession(
+        roomId: _roomId,
+        rest: rest,
+        connectSocket: harness.connect,
+        sessionClient: _sessionClient(),
+      );
+
+      await session.connect();
+
+      expect(rest.joinCount, 0);
+      expect(session.state.connection, RoomConnectionStatus.closed);
+      expect(session.state.lastError?.code, 'ROOM_FORBIDDEN');
+      session.dispose();
+    });
+
+    test('成员恢复确认房间已关闭时仍保持关闭状态', () async {
+      final harness = _SocketHarness();
+      final rest = _FakeRest()..joinFailure = 'ROOM_CLOSED';
+      final session = await _connectedSession(harness, rest: rest);
+      addTearDown(session.dispose);
+
+      harness.rejectNextConnectCode = 'ROOM_FORBIDDEN';
+      harness.drop();
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      await _settle();
+
+      expect(rest.joinCount, 1);
+      expect(session.state.connection, RoomConnectionStatus.closed);
+      expect(session.state.roomClosed, isTrue);
+      expect(session.state.lastError?.code, 'ROOM_CLOSED');
     });
   });
 

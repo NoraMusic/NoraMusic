@@ -481,11 +481,14 @@ async function main() {
   process.stdout.write(`${localUrl}\n`);
   process.stdout.write("Keep this process running while using the mirror. Press Ctrl-C to stop.\n");
 
-  const close = () => {
+  let closing = false;
+  const requestClose = () => {
+    if (closing) return;
+    closing = true;
     server.close(() => process.exit(0));
   };
-  process.on("SIGINT", close);
-  process.on("SIGTERM", close);
+  process.on("SIGINT", requestClose);
+  process.on("SIGTERM", requestClose);
 }
 
 main().catch((error) => {

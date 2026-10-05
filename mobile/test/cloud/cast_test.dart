@@ -42,6 +42,10 @@ void main() {
       call,
       key: 'kw:1',
     );
+    expect(
+      adapter.requests.first.data.toString(),
+      contains('protocolInfo="http-get:*:audio/mpeg:*"'),
+    );
     expect(repository.trackKey, 'kw:1');
     expect(repository.state, 'playing');
     await repository.pause(call);
@@ -50,6 +54,86 @@ void main() {
     expect(repository.connected, isNull);
     expect(adapter.requests, hasLength(4));
   });
+
+  test(
+    'casting leaves MIME open for signed URLs without an extension',
+    () async {
+      final http = isolatedDio();
+      final adapter = FakeAdapter(
+        (_) => ResponseBody.fromString(
+          '<Envelope><Body><Response/></Body></Envelope>',
+          200,
+        ),
+      );
+      http.httpClientAdapter = adapter;
+      final repository = CastRepository(http: http);
+      addTearDown(repository.dispose);
+      final call = ServiceCall();
+      addTearDown(call.finish);
+
+      await repository.play(
+        CastDevice(
+          'device',
+          'Living room',
+          Uri.parse('http://192.168.1.8/control'),
+        ),
+        Uri.parse('https://audio.example.invalid/stream?token=abc'),
+        call,
+      );
+
+      expect(
+        adapter.requests.first.data.toString(),
+        contains('protocolInfo="http-get:*:*:*"'),
+      );
+    },
+  );
+
+  test(
+    'casting retries with wildcard MIME when a renderer rejects metadata',
+    () async {
+      final http = isolatedDio();
+      var first = true;
+      final adapter = FakeAdapter((_) {
+        if (first) {
+          first = false;
+          return ResponseBody.fromString(
+            '<Envelope><Body><Fault/></Body></Envelope>',
+            200,
+          );
+        }
+        return ResponseBody.fromString(
+          '<Envelope><Body><Response/></Body></Envelope>',
+          200,
+        );
+      });
+      http.httpClientAdapter = adapter;
+      final repository = CastRepository(http: http);
+      addTearDown(repository.dispose);
+      final call = ServiceCall();
+      addTearDown(call.finish);
+
+      await repository.play(
+        CastDevice(
+          'device',
+          'Living room',
+          Uri.parse('http://192.168.1.8/control'),
+        ),
+        Uri.parse('https://audio.example.invalid/music.mp3'),
+        call,
+      );
+
+      expect(adapter.requests, hasLength(3));
+      expect(
+        adapter.requests[0].data.toString(),
+        contains('protocolInfo="http-get:*:audio/mpeg:*"'),
+      );
+      expect(
+        adapter.requests[1].data.toString(),
+        contains('protocolInfo="http-get:*:*:*"'),
+      );
+    },
+  );
+
   test('SSDP rejects public and loopback addresses', () {
     for (final ip in [
       '127.0.0.1',

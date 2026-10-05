@@ -68,7 +68,7 @@ void main() {
     ],
   );
 
-  test('local player reads an LRC sidecar without embedded lyrics', () async {
+  test('local player ignores an LRC sidecar without embedded lyrics', () async {
     final local = (await repository.scan(CancellationSignal())).single.track;
     await File('${directory.path}/song.lrc').writeAsString('[00:02.00]Sidecar');
     final container = containerFor(local);
@@ -78,24 +78,27 @@ void main() {
 
     final state = container.read(playerProvider);
     expect(state.lyricsError, isNull);
-    expect(state.lyrics!.trackKey, local.key);
-    expect(state.lyrics!.lines.single.text, 'Sidecar');
-    expect(state.lyrics!.lines.single.start, const Duration(seconds: 2));
+    expect(state.lyrics, isNull);
   });
 
-  test('local player still reads embedded lyrics without a sidecar', () async {
-    tags.value = const LocalAudioTags(lyrics: '[00:03.00]Embedded');
-    final local = (await repository.scan(CancellationSignal())).single.track;
-    final container = containerFor(local);
-    addTearDown(container.dispose);
+  test(
+    'local player reads embedded lyrics even with a different sidecar',
+    () async {
+      tags.value = const LocalAudioTags(lyrics: '[00:03.00]Embedded');
+      await File('${directory.path}/song.lrc')
+          .writeAsString('[00:02.00]Sidecar');
+      final local = (await repository.scan(CancellationSignal())).single.track;
+      final container = containerFor(local);
+      addTearDown(container.dispose);
 
-    await container.read(playerProvider.notifier).retryLyrics();
+      await container.read(playerProvider.notifier).retryLyrics();
 
-    expect(
-      container.read(playerProvider).lyrics!.lines.single.text,
-      'Embedded',
-    );
-  });
+      expect(
+        container.read(playerProvider).lyrics!.lines.single.text,
+        'Embedded',
+      );
+    },
+  );
 
   test('recent catalog playback reads the downloaded lyrics offline', () async {
     final original = fakeTrack();
@@ -123,6 +126,41 @@ void main() {
     expect(state.lyrics!.trackKey, original.key);
     expect(state.lyrics!.lines.single.text, 'Downloaded');
     expect(tags.reads, 1);
+  });
+
+  test('downloaded catalog songs do not fall back to remote lyrics', () async {
+    final original = fakeTrack();
+    persistence.save(
+      LibraryDocument(
+        downloads: [
+          StoredDownload(
+            id: 'saved',
+            track: original,
+            status: 'completed',
+            message: 'Done',
+            path: audio.path,
+          ),
+        ],
+      ),
+    );
+    tags.value = const LocalAudioTags();
+    final requested = <Track>[];
+    final container = ProviderContainer(
+      overrides: [
+        localMusicRepositoryProvider.overrideWithValue(repository),
+        playerProvider.overrideWith(() => _Player(original)),
+        playerLyricsLoaderProvider.overrideWithValue((track, _) async {
+          requested.add(track);
+          return parseLocalLyrics(track.key, '[00:04.00]Remote');
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(playerProvider.notifier).retryLyrics();
+
+    expect(container.read(playerProvider).lyrics, isNull);
+    expect(requested, isEmpty);
   });
 
   test(

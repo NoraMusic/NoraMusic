@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -21,6 +22,35 @@ Future<void> waitFor(bool Function() ready) async {
 }
 
 void main() {
+  test('restoring the download list drops stale local-song tasks', () async {
+    final persistence = LibraryPersistence();
+    persistence.save(
+      LibraryDocument(
+        downloads: [
+          StoredDownload(
+            id: 'stale-local',
+            track: fakeTrack(source: SourceCode.local),
+            status: 'failed',
+            message: '旧本地歌曲',
+          ),
+        ],
+      ),
+    );
+    await persistence.flush();
+    final container = ProviderContainer(
+      overrides: [libraryPersistenceProvider.overrideWithValue(persistence)],
+    );
+    try {
+      final controller = container.read(libraryProvider.notifier);
+      expect(controller.downloads, isEmpty);
+      await persistence.flush();
+      expect(persistence.load().downloads, isEmpty);
+    } finally {
+      container.dispose();
+      persistence.dispose();
+    }
+  });
+
   test(
     'download retains original identity and persists the actual tag source',
     () async {

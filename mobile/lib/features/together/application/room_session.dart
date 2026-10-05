@@ -267,11 +267,10 @@ class RoomSession extends ChangeNotifier {
       try {
         final lastKnown = _state.snapshot?.version ?? 0;
         final unacked = _pending.keys.take(50).toList();
-        final connected = await connectSocket(
-          roomId: roomId,
+        final connected = await _connectWithMembershipRecovery(
+          generation: generation,
           lastKnownVersion: lastKnown,
           operationIds: unacked,
-          accessCode: accessCode,
         );
         if (_disposed || generation != _generation) {
           connected.socket.close();
@@ -353,6 +352,56 @@ class RoomSession extends ChangeNotifier {
         if (_disposed || generation != _generation) return;
       }
     }
+  }
+
+  /// 后台切换应用或系统暂时挂起网络时，服务端可能已经清理了旧的
+  /// WebSocket 成员记录。此时第一次重连会收到 ROOM_FORBIDDEN，
+  /// 但这不等于用户被拒绝加入：当前会话已经拿到过权威快照，且没有
+  /// 主动离开操作，应先用原凭据恢复成员关系，再建立 WebSocket。
+  /// 初次进房、主动离开和已关闭房间不会走这条恢复路径。
+  Future<({RoomSocket socket, Stream<RoomEnvelope> events})>
+  _connectWithMembershipRecovery({
+    required int generation,
+    required int lastKnownVersion,
+    required List<String> operationIds,
+  }) async {
+    try {
+      return await connectSocket(
+        roomId: roomId,
+        lastKnownVersion: lastKnownVersion,
+        operationIds: operationIds,
+        accessCode: accessCode,
+      );
+    } catch (error) {
+      final wireError = _toWireError(error);
+      if (wireError.code != 'ROOM_FORBIDDEN' ||
+          !_canRestoreMembership(generation)) {
+        rethrow;
+      }
+      await rest.joinRoom(
+        operationId: _opIds.next(),
+        roomId: roomId,
+        accessCode: accessCode,
+      );
+      if (_disposed || generation != _generation || _state.roomClosed) {
+        throw const RoomOpException('SESSION_CLOSED');
+      }
+      return connectSocket(
+        roomId: roomId,
+        lastKnownVersion: lastKnownVersion,
+        operationIds: operationIds,
+        accessCode: accessCode,
+      );
+    }
+  }
+
+  bool _canRestoreMembership(int generation) {
+    if (_disposed || generation != _generation || _state.roomClosed) {
+      return false;
+    }
+    if (_state.snapshot == null) return false;
+    // leave 尚未收到回执时，断线重连也必须保持离开语义，不能自动复活。
+    return !_pending.values.any((pending) => pending.type == 'room.leave');
   }
 
   static RoomWireError _toWireError(Object error) => switch (error) {

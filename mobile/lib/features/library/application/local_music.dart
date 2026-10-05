@@ -369,6 +369,29 @@ final class LocalMusicRepository {
     return reading;
   }
 
+  /// Deletes a managed local audio file and removes its disposable index entry.
+  Future<void> delete(LocalAudioFile file) async {
+    final managed = await _managedFile(file);
+    if (await managed.exists()) {
+      await managed.delete();
+    }
+    final sidecar = File(p.setExtension(managed.path, '.lrc'));
+    if (await sidecar.exists()) {
+      await sidecar.delete();
+    }
+    _index.remove(file.path);
+    _tagReads.removeWhere((key, _) => key.$1 == file.path);
+    invalidate();
+    try {
+      await persistence?.write(_indexKey, {
+        'version': 1,
+        'files': _index.values.map((entry) => entry.toJson()).toList(),
+      });
+    } catch (_) {
+      // The audio file is authoritative; a later scan repairs a stale index.
+    }
+  }
+
   Future<LocalAudioTags?> _readTags(LocalAudioFile file) async {
     if (file.tags?.artwork != null) return file.tags;
     try {
@@ -389,7 +412,7 @@ final class LocalMusicRepository {
     try {
       final entry = await _find(key, cancellation);
       if (entry == null) return null;
-      return await readTags(entry);
+      return await readTags(entry) ?? const LocalAudioTags();
     } catch (_) {
       return null;
     } finally {
@@ -573,22 +596,12 @@ final class LocalMusicRepository {
         await _find(key, cancellation);
     if (file == null) throw FileSystemException('Local audio missing');
     await _managedFile(file);
-    final sidecar = File(p.setExtension(file.path, '.lrc'));
-    if (await sidecar.exists() && await sidecar.length() <= 2 * 1024 * 1024) {
-      final bytes = await sidecar.readAsBytes().timeout(
-        const Duration(seconds: 5),
-      );
-      _check(cancellation);
-      final text = utf8.decode(bytes, allowMalformed: true);
-      final parsed = parseLocalLyrics(key, text);
-      if (parsed != null) return parsed;
-    }
     var embedded = file.tags?.lyrics;
     if (embedded == null || embedded.trim().isEmpty) {
       try {
         embedded = (await readTags(file))?.lyrics;
       } catch (_) {
-        // Sidecar and embedded lyrics are both optional.
+        // Embedded lyrics are optional; local playback does not fetch them.
       }
     }
     _check(cancellation);
@@ -825,6 +838,20 @@ class LocalMusicNotifier extends Notifier<LocalMusicState> {
     if (ref.mounted && state.scanning) {
       state = LocalMusicState(files: state.files, scanned: state.scanned);
     }
+  }
+
+  /// Removes a file from the visible inventory immediately after its managed
+  /// audio has been deleted. A subsequent scan still repairs the full index.
+  void remove(String path) {
+    if (!ref.mounted) return;
+    final files = state.files.where((file) => file.path != path).toList();
+    if (files.length == state.files.length) return;
+    state = LocalMusicState(
+      files: files,
+      scanning: state.scanning,
+      scanned: state.scanned,
+      error: state.error,
+    );
   }
 
   Future<void> ensureLoaded() async {
