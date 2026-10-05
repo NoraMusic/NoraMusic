@@ -31,11 +31,11 @@ Copy and use this checklist to systematically resolve layout constraint violatio
 ### Task Progress
 - [ ] Run the application in debug mode to capture the exact layout exception in the console.
 - [ ] Identify the primary error message (ignore cascading "RenderBox was not laid out" errors).
-- [ ] Apply the conditional fix based on the specific error type:
-  - **If "Vertical viewport was given unbounded height"**: Wrap the scrollable child (`ListView`, `GridView`) in an `Expanded` widget to consume remaining space, or wrap it in a `SizedBox` to provide an absolute height constraint.
-  - **If "An InputDecorator...cannot have an unbounded width"**: Wrap the `TextField` or `TextFormField` in an `Expanded` or `Flexible` widget.
-  - **If "RenderFlex overflowed"**: Constrain the overflowing child by wrapping it in an `Expanded` widget (to force it to fit) or a `Flexible` widget (to allow it to be smaller than the allocated space).
-  - **If "Incorrect use of ParentData widget"**: Move the `ParentDataWidget` to be a direct child of its required parent. Ensure `Expanded`/`Flexible` are direct children of `Row`/`Column`/`Flex`. Ensure `Positioned` is a direct child of `Stack`.
+- [ ] Apply a fix that matches the actual constraint tree:
+  - **If "Vertical viewport was given unbounded height"**: Give the scrollable a finite height through `Expanded`, `Flexible`, `SizedBox`, a bounded sliver context, or a different scroll composition. Choose based on the parent rather than applying `Expanded` mechanically.
+  - **If "An InputDecorator...cannot have an unbounded width"**: Give the field a finite width through `Expanded`, `Flexible`, `SizedBox`, or a bounded parent.
+  - **If "RenderFlex overflowed"**: First identify the overflowing child and whether wrapping, truncation, scrolling, or a different layout is intended; then use `Expanded`/`Flexible` only when their sizing semantics fit.
+  - **If "Incorrect use of ParentData widget"**: Move the `ParentDataWidget` to a direct descendant of its required ancestor. Ensure `Expanded`/`Flexible` are direct children of `Row`/`Column`/`Flex`, and `Positioned` is a direct child of `Stack`.
 - [ ] Execute Flutter hot reload.
 - [ ] Run validator -> review errors -> fix: Inspect the UI to verify the red/grey error screen or yellow/black overflow stripes are resolved. If new layout errors appear, repeat the workflow.
 

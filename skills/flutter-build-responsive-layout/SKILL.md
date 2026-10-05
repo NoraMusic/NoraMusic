@@ -30,7 +30,7 @@ Understand and apply Flutter's core layout rule: **Constraints go down. Sizes go
     *   Use `Expanded` to force a child to fill all remaining available space (equivalent to `Flexible` with `fit: FlexFit.tight` and a `flex` factor of 1.0).
     *   Use `Flexible` to allow a child to size itself up to a specific limit while still expanding/contracting. Use the `flex` factor to define the ratio of space consumption among siblings.
 *   **Constrain Width:** Prevent widgets from consuming all horizontal space on large screens. Wrap widgets like `GridView` or `ListView` in a `ConstrainedBox` or `Container` and define a `maxWidth` in the `BoxConstraints`.
-*   **Lazy Rendering:** Always use `ListView.builder` or `GridView.builder` when rendering lists with an unknown or large number of items.
+*   **Lazy Rendering:** Use `ListView.builder`, `GridView.builder`, or another lazy sliver appropriate to the content semantics when rendering unknown or large collections. Do not change a list into a grid solely for responsiveness.
 
 ## Device and Orientation Behaviors
 Ensure the app behaves correctly across all device form factors and input methods.
@@ -48,7 +48,7 @@ Follow this workflow to implement a layout that adapts to the available `BoxCons
 - [ ] Wrap the widget tree in a `LayoutBuilder`.
 - [ ] Extract the `constraints.maxWidth` from the builder callback.
 - [ ] Define an adaptive breakpoint (e.g., `largeScreenMinWidth = 600`).
-- [ ] **If `maxWidth > largeScreenMinWidth`:** Return a large-screen layout (e.g., a `Row` placing a navigation sidebar and content area side-by-side).
+- [ ] **If `maxWidth > largeScreenMinWidth`:** Return a large-screen layout when the product benefits from it (e.g., a `Row` placing navigation and content side-by-side).
 - [ ] **If `maxWidth <= largeScreenMinWidth`:** Return a small-screen layout (e.g., a `Column` or standard navigation-style approach).
 - [ ] Run validator -> resize the application window -> review layout transitions -> fix overflow errors.
 
@@ -58,7 +58,7 @@ Follow this workflow to prevent UI elements from stretching unnaturally on large
 
 **Task Progress:**
 - [ ] Identify full-width components (e.g., `ListView`, text blocks, forms).
-- [ ] **If optimizing a list:** Convert `ListView.builder` to `GridView.builder` using `SliverGridDelegateWithMaxCrossAxisExtent` to automatically adjust column counts based on window size.
+- [ ] **If optimizing a collection:** Choose between a list, grid, or sliver based on item relationships and interaction semantics; use `SliverGridDelegateWithMaxCrossAxisExtent` only when a grid is appropriate.
 - [ ] **If optimizing a form or text block:** Wrap the component in a `ConstrainedBox`.
 - [ ] Apply `BoxConstraints(maxWidth: [optimal_width])` to the `ConstrainedBox`.
 - [ ] Wrap the `ConstrainedBox` in a `Center` widget to keep the constrained content centered on large screens.

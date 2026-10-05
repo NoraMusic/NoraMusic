@@ -18,7 +18,7 @@ curl -s 'http://127.0.0.1:<port>/logs?lines=500&package=team.example'
 curl -s 'http://127.0.0.1:<port>/crash?package=team.example'
 ```
 
-Use `/crash` after a launch, tap, preview navigation, or blank-screen symptom. It filters common crash markers such as `AndroidRuntime`, `FATAL EXCEPTION`, `ANR`, `ReactNativeJS`, `Exception`, and `Error`.
+Use `/crash` after a launch, tap, or blank-screen symptom. It filters common crash markers such as `AndroidRuntime`, `FATAL EXCEPTION`, `ANR`, `Exception`, and `Error`.
 
 ## Debug Checklist
 
@@ -30,4 +30,4 @@ For interaction failures, capture:
 - `/logs` or `/crash` output.
 - The exact input endpoint and selector or coordinates used.
 
-For build or install failures, use project-native logs first: Expo CLI, React Native CLI, Gradle output, or EAS output.
+For build or install failures, use the Flutter and Android build output first, then inspect filtered device logs.

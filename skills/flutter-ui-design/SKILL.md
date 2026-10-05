@@ -15,13 +15,13 @@ For widget structure, forms, UI state, and navigation, follow NoraMusic's existi
 
 ## Preflight
 
-Before proposing a redesign:
+Before proposing a redesign or substantial visual change:
 
 1. Inspect `pubspec.yaml`, supported platforms, nearby screens, assets, fonts, and any supplied references.
 2. Find existing `ThemeData`, `ColorScheme`, `TextTheme`, component themes, `ThemeExtension`s, and design-system widgets.
 3. Preserve the established brand and component vocabulary unless the request explicitly authorizes a redesign.
 4. Inspect the current screen at a representative viewport when the project is runnable. Source alone is insufficient evidence of its visual baseline.
-5. Do not add a UI package, font, icon set, or competing theme merely because it is familiar.
+5. Do not add a UI package, font, icon set, or competing theme merely because it is familiar. For a small visual fix, inspect only the relevant theme and component code instead of running the full redesign workflow.
 
 ## Design workflow
 
@@ -29,7 +29,7 @@ Before proposing a redesign:
 2. Classify the assignment as preservation, refinement, visible transformation, or reference parity. Match the requested ambition; do not answer a visible-redesign request with a barely changed safe default.
 3. Define a concise design signature covering background, surface treatment, type character, accent behavior, shape language, motion, and content voice. Each choice must support the same product idea.
 4. Establish or extend semantic tokens before styling individual widgets. Treat the project's existing tokens and shared components as the source of truth; extend them only when the product is missing a stable semantic concept, not to rename or duplicate the current system.
-5. Compose a representative populated screen around realistic copy and data, including at least one long-content fixture that exercises wrapping or truncation, then cover the relevant empty, loading, failure, offline, stale, disabled, and interaction states. For every actionable state, choose one primary recovery or progression action; do not leave alternatives such as “retry or dismiss” unresolved in a concrete state matrix. Do not seed production data merely to make a screenshot attractive.
+5. For a substantial screen redesign, compose a representative populated screen around realistic copy and data, including at least one long-content fixture, then cover the relevant empty, loading, failure, offline, stale, disabled, and interaction states. For a small visual fix, verify only the affected states. Do not seed production data merely to make a screenshot attractive.
 6. Implement through the existing theme and component system. Prefer Flutter core primitives when they can express the direction without a new dependency. Add no second theme system, font, icon pack, or UI dependency unless the brief or inspected project evidence requires it.
 7. Render the same fixtures before and after. Critique hierarchy, identity, density, default-widget residue, state quality, and reference gaps, then perform another implementation pass for material issues.
 
@@ -57,7 +57,7 @@ Before proposing a redesign:
 
 ## Verification
 
-Capture stable screenshots or golden fixtures for representative states and form factors. For a visible redesign, include at least one populated primary state and the most important edge state. Define an explicit verification matrix that names light and dark themes, normal and enlarged text scales, actual contrast checks for custom foreground/background pairs, and representative compact and wide form factors; add localization, pointer or keyboard focus, and platform-specific controls where relevant. Do not assume framework defaults make custom combinations accessible. Test behavior separately from appearance.
+Capture stable screenshots or golden fixtures when the change is visual and the project can render the affected screen. For a substantial redesign, include at least one populated primary state and the most important edge state, and check the relevant themes, text scales, contrast, and form factors. For a small visual fix, a focused screenshot or widget test is sufficient. Do not assume framework defaults make custom combinations accessible. Test behavior separately from appearance.
 
 If the runnable project or required assets are not supplied, define the smallest representative fixture matrix and state what must be rendered later; do not claim visual verification from a design proposal or source text alone.
 

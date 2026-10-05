@@ -1,6 +1,6 @@
 # Proof Workflows
 
-Do not claim Android browser QA or preview QA from a loaded local URL alone. Capture visible and diagnostic evidence.
+Do not claim Android browser QA from a loaded local URL alone. Capture visible and diagnostic evidence.
 
 ## Save Proof
 
@@ -31,11 +31,11 @@ report.md
 Mention:
 
 - Serial and model.
-- App package and launch or preview command.
+- App package and launch command.
 - Mirror URL.
 - Whether the mirror URL was claimed/opened in the Codex in-app Browser panel when that capability was available.
 - Proof bundle path.
 - Screenshot path when useful.
 - Any crash or logcat signal relevant to the diagnosis.
 
-If a device, adb, project command, or preview host is unavailable, say which piece blocked live validation.
+If a device, adb, or project command is unavailable, say which piece blocked live validation.

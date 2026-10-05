@@ -18,8 +18,8 @@ metadata:
 
 Ensure the testing environment is properly configured before authoring widget tests.
 
-1. Add the `flutter_test` dependency to the `dev_dependencies` section of `pubspec.yaml`.
-2. Place all test files in the `test/` directory at the root of the project.
+1. Confirm that the Flutter package under test has `flutter_test` in `dev_dependencies`; NoraMusic's package is `mobile/`, and the dependency is already present in `mobile/pubspec.yaml`.
+2. Place tests for the production client in `mobile/test/` (or the corresponding `test/` directory when working inside another Flutter package).
 3. Suffix all test file names with `_test.dart` (e.g., `widget_test.dart`).
 
 ## Core Components
@@ -42,7 +42,7 @@ Copy the following checklist to track progress when implementing a new widget te
 - [ ] **Step 5: Simulate interactions.** Execute gestures or inputs (e.g., `await tester.tap(buttonFinder)`).
 - [ ] **Step 6: Rebuild the tree.** Call `await tester.pump()` or `await tester.pumpAndSettle()` to process state changes.
 - [ ] **Step 7: Verify updated state.** Use `expect()` to validate the UI after the interaction.
-- [ ] **Step 8: Run and validate.** Execute `flutter test test/your_test_file_test.dart`.
+- [ ] **Step 8: Run and validate.** From the Flutter package directory, execute `flutter test test/your_test_file_test.dart` (for NoraMusic: `cd mobile && flutter test test/your_test_file_test.dart`).
 - [ ] **Step 9: Feedback Loop.** Review test output -> identify failing matchers -> adjust widget logic or test assertions -> re-run until passing.
 
 ## Interaction & State Management

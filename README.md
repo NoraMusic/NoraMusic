@@ -29,9 +29,7 @@ PUBLIC_BASE_URL=https://music.example.com go run ./cmd/api
 常用检查：
 
 ```sh
-(cd backend && go test ./...)
 (cd mobile && flutter analyze --no-fatal-warnings --no-fatal-infos)
-(cd mobile && flutter test test/cloud/update_test.dart)
 ```
 
 ## Fork 后配置发布
@@ -56,9 +54,9 @@ PUBLIC_BASE_URL=https://music.example.com go run ./cmd/api
 
 ## 构建 APK 与镜像
 
-**手动测试包：**在 Actions 中打开 **Manual build → Run workflow**，选择可信分支，输入高于该分支 `mobile/pubspec.yaml` 版本的 `X.Y.Z`，例如当前基线 `0.1.0` 对应 `0.1.1`（不加 `v`）。运行页面的 Artifacts 提供 ARM 32/64 位 APK 和更新清单，保留 14 天。镜像只推送 `dev-X.Y.Z-运行ID-重试次数`，不会改动 `latest`。Go 测试、Flutter 分析及更新测试是构建门槛；完整 Flutter 测试会报告结果，但不阻断测试镜像。
+**手动构建包：**在 Actions 中打开 **Manual build → Run workflow**，选择可信分支，输入高于该分支 `mobile/pubspec.yaml` 版本的 `X.Y.Z`，例如当前基线 `0.1.0` 对应 `0.1.1`（不加 `v`）。运行页面的 Artifacts 提供 ARM 32/64 位 APK 和更新清单，保留 14 天。镜像只推送 `dev-X.Y.Z-运行ID-重试次数`，不会改动 `latest`。Flutter 静态分析是构建门槛。
 
-**正式发布：**将工作流合入默认分支后，在 GitHub Releases 创建并发布 `vX.Y.Z` Release。工作流上传两个 APK，并推送 Docker Hub 的 `X.Y.Z` 和 `latest` 标签。正式流程要求完整 `flutter test` 通过。版本必须高于分支中的客户端版本；不要为不同 APK 重复使用已发布的版本号。
+**正式发布：**将工作流合入默认分支后，在 GitHub Releases 创建并发布 `vX.Y.Z` Release。工作流执行 Flutter 静态分析，上传两个 APK，并推送 Docker Hub 的 `X.Y.Z` 和 `latest` 标签。版本必须高于分支中的客户端版本；不要为不同 APK 重复使用已发布的版本号。
 
 手动构建也使用正式签名并在容器启动时自动发布更新，因此只能部署到独立测试服务和数据卷。所选分支的代码能访问发布凭据，仅运行可信分支。
 

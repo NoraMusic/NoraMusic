@@ -24,7 +24,7 @@ export async function getRecentLogs(config, options = {}) {
   if (!options.packageName) return output;
   return output
     .split(/\r?\n/)
-    .filter((line) => line.includes(options.packageName) || /AndroidRuntime|FATAL EXCEPTION|ReactNative|Expo| ANR /.test(line))
+    .filter((line) => line.includes(options.packageName) || /AndroidRuntime|FATAL EXCEPTION| ANR /.test(line))
     .join("\n");
 }
 

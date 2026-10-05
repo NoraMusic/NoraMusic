@@ -1,6 +1,6 @@
 ---
 name: android-emulator-browser
-description: Mirror, show, control, automate, debug, and preview adb-connected Android emulators or devices from the Codex in-app browser. Use when Codex needs the Android screen opened in the right-side browser panel, visual proof, live interaction, selector automation, logcat/crash diagnosis, React Native/Expo preview deep links, Jetpack Compose preview hosts, Android XML/View preview hosts, or an Android counterpart to ios-simulator-browser.
+description: Mirror, show, control, automate, and debug the Flutter Android app on an adb-connected emulator or device from the Codex in-app browser. Use for visible device proof, selector automation, logcat/crash diagnosis, and Android UI validation.
 ---
 
 # Android Emulator Browser
@@ -14,7 +14,6 @@ Use this skill to make an adb-connected Android screen visible and interactive i
 - Tap, swipe, text, hardware key, and selector-based input.
 - Accessibility snapshots from `uiautomator`.
 - Activity, focused window, logcat, and crash inspection.
-- Preview launching through `scripts/android-preview-browser.mjs`.
 - Structured proof bundles with screenshots, snapshots, logs, and a report.
 
 Keep the skill adb-first and portable. Do not require root, `scrcpy`, global adb resets, or project source edits unless the user explicitly asks.
@@ -28,7 +27,7 @@ Keep the skill adb-first and portable. Do not require root, `scrcpy`, global adb
    emulator -list-avds
    ```
 
-2. Build, install, and launch with the project's own commands first. See `references/android-workflows.md` for Expo, React Native, and Gradle examples.
+2. Build, install, and launch the Flutter Android app with the project's own commands first. See `references/android-workflows.md` only for the applicable Android/Flutter workflow.
 
 3. Start the browser mirror in a long-running terminal:
 
@@ -82,32 +81,6 @@ curl -s http://127.0.0.1:<port>/crash
 
 Read `references/debug-workflows.md` for logcat scoping, crash diagnosis, and foreground activity checks.
 
-## Preview Workflow
-
-Preview is integrated into this skill. Use it when a project has a preview registry or host:
-
-```bash
-node <skill-root>/scripts/android-preview-browser.mjs \
-  /absolute/path/to/project \
-  --target <preview-target> \
-  --device <serial>
-```
-
-The CLI supports:
-
-- React Native / Expo deep-link preview targets.
-- Jetpack Compose existing preview host Activity targets.
-- Android XML/View existing preview host Activity targets.
-- Snapshot-rendering tasks such as Paparazzi or Roborazzi when registered.
-
-Read `references/preview-workflows.md` first, then read the framework-specific reference:
-
-- `references/react-native-expo-preview.md`
-- `references/compose-preview.md`
-- `references/android-view-xml-preview.md`
-
-Generated Compose/XML preview hosts are intentionally gated behind explicit future work. Do not modify a user's app to add preview support unless the user asks for that code change.
-
 ## Proof Workflow
 
 Create a structured proof bundle:
@@ -118,7 +91,7 @@ curl -s -X POST http://127.0.0.1:<port>/proof \
   --data '{"packageName":"<package.name>"}'
 ```
 
-The bundle includes `device.json`, `project.json`, `session.json`, `steps.jsonl`, `screenshots/`, `snapshots/`, `logs/`, and `report.md`. Read `references/proof-workflows.md` before claiming Android visual QA, preview QA, or debug reproduction is complete.
+The bundle includes `device.json`, `project.json`, `session.json`, `steps.jsonl`, `screenshots/`, `snapshots/`, `logs/`, and `report.md`. Read `references/proof-workflows.md` before claiming Android visual QA or debug reproduction is complete.
 
 ## Safety
 
