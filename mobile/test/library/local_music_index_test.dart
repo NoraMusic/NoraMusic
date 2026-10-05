@@ -121,6 +121,27 @@ void main() {
     );
   });
 
+  test('deleting a local file removes its audio, lyrics sidecar and index entry', () async {
+    final file = await File(p.join(downloads.path, 'song.mp3')).writeAsBytes(audio);
+    final sidecar = await File(p.join(downloads.path, 'song.lrc')).writeAsString('[00:01]Lyric');
+    final repository = LocalMusicRepository(
+      directories,
+      tags: tags,
+      persistence: persistence,
+    );
+    final entry = (await repository.scan(CancellationSignal())).single;
+
+    await repository.delete(entry);
+
+    expect(await file.exists(), isFalse);
+    expect(await sidecar.exists(), isFalse);
+    expect(repository.cachedFiles, isEmpty);
+    expect(
+      LocalMusicRepository(directories, persistence: persistence).cachedFiles,
+      isEmpty,
+    );
+  });
+
   test(
     'recent catalog tracks resolve to completed downloads without scanning',
     () async {

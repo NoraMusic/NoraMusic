@@ -369,6 +369,29 @@ final class LocalMusicRepository {
     return reading;
   }
 
+  /// Deletes a managed local audio file and removes its disposable index entry.
+  Future<void> delete(LocalAudioFile file) async {
+    final managed = await _managedFile(file);
+    if (await managed.exists()) {
+      await managed.delete();
+    }
+    final sidecar = File(p.setExtension(managed.path, '.lrc'));
+    if (await sidecar.exists()) {
+      await sidecar.delete();
+    }
+    _index.remove(file.path);
+    _tagReads.removeWhere((key, _) => key.$1 == file.path);
+    invalidate();
+    try {
+      await persistence?.write(_indexKey, {
+        'version': 1,
+        'files': _index.values.map((entry) => entry.toJson()).toList(),
+      });
+    } catch (_) {
+      // The audio file is authoritative; a later scan repairs a stale index.
+    }
+  }
+
   Future<LocalAudioTags?> _readTags(LocalAudioFile file) async {
     if (file.tags?.artwork != null) return file.tags;
     try {

@@ -713,6 +713,24 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _pumpDownloads();
   }
 
+  /// Removes the completed download record associated with a local file.
+  /// The file itself is deleted by [LocalMusicRepository].
+  int removeDownloadForPath(String path) {
+    final normalized = File(path).absolute.path;
+    final before = _downloads.length;
+    _downloads.removeWhere(
+      (item) =>
+          item.status == DownloadTaskStatus.completed &&
+          item.path != null &&
+          File(item.path!).absolute.path == normalized,
+    );
+    final removed = before - _downloads.length;
+    if (removed == 0) return 0;
+    state = PageContent<void>(null);
+    _persist();
+    return removed;
+  }
+
   void setDownloadParallel(int value) {
     downloadParallel = value.clamp(1, 5);
     state = PageContent<void>(null);
@@ -1825,6 +1843,7 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
               isPlaying: playingKey == file.track.key,
               onTap: (track) =>
                   ref.read(playerProvider.notifier).playCatalogTrack(track),
+              onMore: () => _showLocalTrackActions(context, ref, file, track),
             );
           }
           return Column(
@@ -1889,6 +1908,7 @@ class _LocalTrackRow extends ConsumerWidget {
     required this.rank,
     required this.isPlaying,
     required this.onTap,
+    required this.onMore,
   });
 
   final Track track;
@@ -1896,6 +1916,7 @@ class _LocalTrackRow extends ConsumerWidget {
   final int rank;
   final bool isPlaying;
   final ValueChanged<Track>? onTap;
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1915,8 +1936,74 @@ class _LocalTrackRow extends ConsumerWidget {
           : catalogTrackCover(ref, track),
       isPlaying: isPlaying,
       onTap: onTap == null ? null : () => onTap!(track),
+      onMore: onMore,
     );
   }
+}
+
+Future<void> _showLocalTrackActions(
+  BuildContext context,
+  WidgetRef ref,
+  LocalAudioFile file,
+  Track track,
+) async {
+  final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  await showNoraSheet(
+    context,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          leading: Icon(Icons.music_note, color: tokens.colors.textPrimary),
+          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(track.artists.map((artist) => artist.name).join(' / ')),
+        ),
+        const Divider(height: 1),
+        ListTile(
+          leading: Icon(Icons.delete_outline, color: tokens.colors.danger),
+          title: Text('删除本地歌曲', style: TextStyle(color: tokens.colors.danger)),
+          onTap: () async {
+            Navigator.of(context, rootNavigator: true).pop();
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text('删除本地歌曲？'),
+                content: Text('将删除「${track.title}」的本地文件，之后需要重新下载才能播放。'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: const Text('取消'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: const Text('删除'),
+                  ),
+                ],
+              ),
+            );
+            if (ok != true || !context.mounted) return;
+            try {
+              await ref.read(localMusicRepositoryProvider).delete(file);
+              ref.read(libraryProvider.notifier).removeDownloadForPath(file.path);
+              await ref.read(localMusicProvider.notifier).refresh();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('本地歌曲已删除')),
+                );
+              }
+            } catch (_) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('删除失败，请稍后重试')),
+                );
+              }
+            }
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 class RecentPage extends ConsumerStatefulWidget {
