@@ -17,7 +17,10 @@ export function runCollect(command, args, options = {}) {
   const maxBytes = options.maxBytes ?? 32 * 1024 * 1024;
 
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: process.platform === "win32",
+    });
     const stdout = [];
     const stderr = [];
     let stdoutBytes = 0;
@@ -27,7 +30,7 @@ export function runCollect(command, args, options = {}) {
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
-        child.kill("SIGTERM");
+        child.kill();
         reject(new Error(`${command} ${args.join(" ")} timed out after ${timeoutMs}ms`));
       }
     }, timeoutMs);
@@ -35,7 +38,7 @@ export function runCollect(command, args, options = {}) {
     child.stdout.on("data", (chunk) => {
       stdoutBytes += chunk.length;
       if (stdoutBytes > maxBytes) {
-        child.kill("SIGTERM");
+        child.kill();
         return;
       }
       stdout.push(chunk);
