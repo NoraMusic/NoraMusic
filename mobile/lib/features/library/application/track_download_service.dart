@@ -218,7 +218,14 @@ class FileTrackDownloadService implements TrackDownloadService {
             final details = await call.wait(
               loadTrack(namedTrack, scope).timeout(const Duration(seconds: 12)),
             );
-            if (details.key == namedTrack.key) namedTrack = details;
+            if (details.key == namedTrack.key) {
+              // Details endpoints can omit artwork (and provider payloads
+              // needed by lyrics) even when the cached resource carried it.
+              // Keep verified cache metadata as a fallback instead of turning
+              // a successful cache promotion into a blurry or lyric-less
+              // download.
+              namedTrack = _mergeDownloadMetadata(namedTrack, details);
+            }
           } on ServiceFailure {
             rethrow;
           } catch (_) {
@@ -250,6 +257,23 @@ class FileTrackDownloadService implements TrackDownloadService {
     }
     return null;
   }
+
+  Track _mergeDownloadMetadata(Track cached, Track details) => Track(
+    key: details.key,
+    title: details.title,
+    artists: details.artists,
+    album: details.album ?? cached.album,
+    duration: details.duration ?? cached.duration,
+    coverUrl: details.coverUrl ?? cached.coverUrl,
+    explicit: details.explicit,
+    sourceLabel: details.sourceLabel,
+    qualityHints: details.qualityHints,
+    metadataVersion: details.metadataVersion,
+    providerPayload: details.providerPayload ?? cached.providerPayload,
+    importSource: details.importSource ?? cached.importSource,
+    createdAt: details.createdAt,
+    updatedAt: details.updatedAt,
+  );
 
   Future<TrackDownloadResult> _downloadWithFallback(
     Track track,

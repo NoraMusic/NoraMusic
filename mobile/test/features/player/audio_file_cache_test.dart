@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
@@ -232,6 +233,21 @@ void main() {
           title: track.title,
           artists: track.artists,
           sourceLabel: 'kg',
+          providerPayload: ProviderPayload(
+            key: SongKey(
+              sourceCode: SourceCode('kg'),
+              remoteSongId: 'resource',
+            ),
+            fetchedAt: DateTime.utc(2026),
+            completeness: PayloadCompleteness.complete,
+            musicInfo: {
+              'source': 'kg',
+              'songmid': 'resource',
+              'name': 'Song',
+              'singer': 'Artist',
+              'meta': {'lrcUrl': 'https://lyrics.example/song.lrc'},
+            },
+          ),
           createdAt: track.createdAt,
           updatedAt: track.updatedAt,
         );
@@ -259,7 +275,13 @@ void main() {
             detailCalls++;
             expect(cachedTrack.key, resource.key);
             expect(cachedTrack.album, isNull);
-            expect(cachedTrack.coverUrl, isNull);
+            expect(
+              cachedTrack.coverUrl,
+              Uri.parse('https://cover.example/original-thumbnail.jpg'),
+            );
+            expect(cachedTrack.providerPayload?.musicInfo['meta'], {
+              'lrcUrl': 'https://lyrics.example/song.lrc',
+            });
             return Track(
               key: resource.key,
               title: resource.title,
@@ -286,7 +308,10 @@ void main() {
 
         expect(result.quality, '320k');
         expect(result.resourceTrack.key, resource.key);
-        expect(result.resourceTrack.coverUrl, isNull);
+        expect(
+          result.resourceTrack.coverUrl,
+          Uri.parse('https://cover.example/original-thumbnail.jpg'),
+        );
         expect(detailCalls, namePattern.contains('%a') ? 1 : 0);
         if (namePattern.contains('%a')) {
           expect(result.resourceTrack.album?.title, 'Matched album');

@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
+import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
@@ -327,10 +328,76 @@ class AudioFileCache {
                 .map((artist) => ArtistRef(name: artist.name))
                 .toList(),
       duration: requested.duration,
+      coverUrl: requested.coverUrl,
       sourceLabel: key.sourceCode.value,
+      providerPayload: _restoreProviderPayload(key, data['providerPayload']),
       createdAt: requested.createdAt,
       updatedAt: requested.updatedAt,
     );
+  }
+
+  ProviderPayload? _restoreProviderPayload(SongKey key, Object? value) {
+    if (value is! Map) return null;
+    try {
+      final data = Map<String, dynamic>.from(value);
+      final fetchedAt = DateTime.tryParse(data['fetchedAt'] as String? ?? '');
+      final completeness = PayloadCompleteness.values.byName(
+        data['completeness'] as String? ?? '',
+      );
+      final info = Map<String, dynamic>.from(data['musicInfo'] as Map);
+      if (fetchedAt == null) return null;
+      return ProviderPayload(
+        key: key,
+        fetchedAt: fetchedAt.toUtc(),
+        completeness: completeness,
+        musicInfo: info,
+      );
+    } catch (_) {
+      // Cache metadata is optional; an invalid record must remain playable.
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? _storeProviderPayload(ProviderPayload? payload) {
+    if (payload == null) return null;
+    try {
+      final source = payload.musicInfo['source'];
+      final songmid = payload.musicInfo['songmid'];
+      final name = payload.musicInfo['name'];
+      final singer = payload.musicInfo['singer'];
+      final rawMeta = payload.musicInfo['meta'];
+      if (source is! String ||
+          songmid is! String && songmid is! int ||
+          name is! String ||
+          singer is! String && singer is! List ||
+          rawMeta is! Map) {
+        return null;
+      }
+      // Cache only the fields that catalog lyric adapters need. In
+      // particular, never persist a provider's playback URL or request
+      // headers alongside an audio asset.
+      final meta = <String, dynamic>{};
+      for (final key in ['lrcUrl', 'mrcUrl', 'trcUrl']) {
+        final value = rawMeta[key];
+        if (value is String && value.trim().isNotEmpty) meta[key] = value;
+      }
+      if (meta.isEmpty) return null;
+      final value = {
+        'fetchedAt': payload.fetchedAt.toIso8601String(),
+        'completeness': payload.completeness.name,
+        'musicInfo': {
+          'source': source,
+          'songmid': songmid,
+          'name': name,
+          'singer': singer,
+          'meta': meta,
+        },
+      };
+      ProviderPayload.validateSize(value);
+      return value;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<AudioCacheLease?> acquireFile(Uri uri) => _serial(() async {
@@ -426,6 +493,7 @@ class AudioFileCache {
       await target.delete();
       return;
     }
+    final providerPayload = _storeProviderPayload(source.track.providerPayload);
     await _writeRecord(File(p.join(file.parent.path, '$id.json')), {
       'validator': 1,
       'song': source.track.key.toString(),
@@ -442,6 +510,7 @@ class AudioFileCache {
       ],
       'title': source.track.title,
       'artists': source.track.artists.map((a) => a.name).toList(),
+      ...?providerPayload == null ? null : {'providerPayload': providerPayload},
       'completedAt': DateTime.now().toUtc().toIso8601String(),
       'verifiedAt': DateTime.now().toUtc().toIso8601String(),
       'accessed': DateTime.now().millisecondsSinceEpoch,
