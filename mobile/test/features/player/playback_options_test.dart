@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -13,9 +14,13 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
+import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
 import 'package:noramusic/features/player/application/player_cast.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/song_metadata.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 
@@ -67,6 +72,8 @@ class _Cast extends CastRepository {
     Uri.parse('http://192.168.1.2/control'),
   );
   int plays = 0;
+  int remotePauses = 0;
+  int remoteResumes = 0;
   Completer<List<CastDevice>>? discovery;
   @override
   Future<List<CastDevice>> discover(ServiceCall call) async =>
@@ -88,7 +95,23 @@ class _Cast extends CastRepository {
   @override
   Future<void> pause(ServiceCall call) async {
     call.check();
+    remotePauses++;
     state = 'paused';
+  }
+
+  @override
+  Future<void> resume(ServiceCall call) async {
+    call.check();
+    remoteResumes++;
+    state = 'playing';
+  }
+
+  @override
+  Future<void> stop(ServiceCall call) async {
+    call.check();
+    connected = null;
+    trackKey = null;
+    state = 'stopped';
   }
 }
 
@@ -106,11 +129,25 @@ void main() {
     container = ProviderContainer(
       overrides: [
         catalogArtworkProvider.overrideWith((ref, request) => null),
+        songMetadataProvider(track.key.toString()).overrideWith(
+          (ref) async => SongMetadata(
+            track: PlaybackQueueItem(track: track, catalogTrack: track),
+            catalog: track,
+          ),
+        ),
+        audioFileCacheProvider.overrideWithValue(
+          AudioFileCache(
+            directory: () async => Directory(
+              '${Directory.systemTemp.path}/noramusic-test-audio-cache',
+            ),
+          ),
+        ),
         audioPlaybackServiceProvider.overrideWithValue(audio),
         playbackOptionsClockProvider.overrideWithValue(() => now),
         castRepositoryProvider.overrideWithValue(cast),
         castTrackResolverProvider.overrideWithValue(
-          (track, call) async => Uri.parse('https://example.com/song.mp3'),
+          (track, call, {device}) async =>
+              Uri.parse('https://example.com/song.mp3'),
         ),
         playerLyricsLoaderProvider.overrideWith(
           (ref) =>
@@ -232,6 +269,50 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('cast keeps the phone silent and follows phone track changes', (
+    tester,
+  ) async {
+    await setup();
+    final subscription = container.listen(playerCastProvider, (_, _) {});
+    final controller = container.read(playerCastProvider.notifier);
+    await controller.play(_Cast.device, track);
+    final next = fakeTrack(remoteSongId: 'next');
+
+    await container.read(playerProvider.notifier).playCatalogTrack(next);
+    await tester.pump();
+    await tester.pump();
+
+    expect(cast.plays, 2);
+    expect(cast.trackKey, next.key.toString());
+    // The phone is paused once when casting starts; subsequent track changes
+    // stay on the renderer and must not restart local audio.
+    expect(audio.pauses, 1);
+    expect(audio.played, hasLength(1));
+
+    await container.read(playerProvider.notifier).pause();
+    await container.read(playerProvider.notifier).resume();
+    expect(cast.remotePauses, 1);
+    expect(cast.remoteResumes, 1);
+    subscription.close();
+    await finish(tester);
+  });
+
+  testWidgets('exiting cast returns playback to the phone', (tester) async {
+    await setup();
+    final subscription = container.listen(playerCastProvider, (_, _) {});
+    final controller = container.read(playerCastProvider.notifier);
+    await controller.play(_Cast.device, track);
+    await controller.stop();
+
+    final next = fakeTrack(remoteSongId: 'after-cast');
+    await container.read(playerProvider.notifier).playCatalogTrack(next);
+
+    expect(cast.state, 'stopped');
+    expect(audio.played.last.key, next.key);
+    subscription.close();
+    await finish(tester);
+  });
+
   for (final theme in [buildThemeData(noraLightTokens)]) {
     testWidgets(
       'options match reference and custom validation ${theme.brightness}',
@@ -322,11 +403,18 @@ void main() {
           ),
         ),
       );
+      final playButton = find.text('播放');
+      for (var i = 0; i < 20 && playButton.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(playButton, findsOneWidget);
+      await tester.scrollUntilVisible(
+        playButton,
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.pump();
-      await tester.pump();
-      await tester.drag(find.byType(ListView).last, const Offset(0, -450));
-      await tester.pump();
-      await tester.tap(find.text('播放'));
+      await tester.tap(playButton);
       await tester.pump();
       expect(audio.played, hasLength(2));
       expect(container.read(playerProvider).catalogTrack?.key, track.key);

@@ -1,11 +1,32 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/cast_repository.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:dio/dio.dart';
 
 import 'test_support.dart';
 
 void main() {
+  test('renderer capabilities keep the highest compatible quality', () {
+    final tv = CastDevice(
+      'tv',
+      'TV',
+      Uri.parse('http://192.168.1.8/control'),
+      supportedMimeTypes: {'audio/mpeg', 'audio/mp4'},
+    );
+    expect(tv.preferredQuality, AudioQuality.high);
+    expect(tv.supportsMime('audio/mpeg'), isTrue);
+    expect(tv.supportsMime('audio/x-flac'), isFalse);
+
+    final lossless = CastDevice(
+      'lossless',
+      'Lossless',
+      Uri.parse('http://192.168.1.9/control'),
+      supportedMimeTypes: {'audio/x-flac', 'audio/mpeg'},
+    );
+    expect(lossless.preferredQuality, isNull);
+  });
+
   test('casting uses isolated LAN transport, rejects local resources, confirms SOAP success', () async {
     final http = isolatedDio();
     final adapter = FakeAdapter((r) {

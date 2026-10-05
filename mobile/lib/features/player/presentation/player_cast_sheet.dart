@@ -61,12 +61,19 @@ class PlayerCastSheet extends ConsumerWidget {
         // 提示信息
         Row(
           children: [
-            Icon(Icons.info_outline, size: 16, color: tokens.colors.textSecondary),
+            Icon(
+              Icons.info_outline,
+              size: 16,
+              color: tokens.colors.textSecondary,
+            ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 '手机与设备需连接同一 Wi-Fi',
-                style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ),
           ],
@@ -80,7 +87,9 @@ class PlayerCastSheet extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: tokens.colors.accent.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(tokens.shape.sm),
-                border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.2)),
+                border: Border.all(
+                  color: tokens.colors.accent.withValues(alpha: 0.2),
+                ),
               ),
               child: Text(
                 state.message!,
@@ -138,7 +147,10 @@ class PlayerCastSheet extends ConsumerWidget {
               border: Border.all(color: tokens.colors.hairline),
             ),
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 4,
+              ),
               leading: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -199,14 +211,20 @@ class PlayerCastSheet extends ConsumerWidget {
                 ],
               ),
               borderRadius: BorderRadius.circular(tokens.shape.md),
-              border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.3)),
+              border: Border.all(
+                color: tokens.colors.accent.withValues(alpha: 0.3),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.check_circle, size: 20, color: tokens.colors.accent),
+                    Icon(
+                      Icons.check_circle,
+                      size: 20,
+                      color: tokens.colors.accent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -220,13 +238,23 @@ class PlayerCastSheet extends ConsumerWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  '手机已静音 · 播放控制已交给电视，手机切歌会同步投屏',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
                       child: NoraSecondaryButton(
                         label: state.transport == 'playing' ? '暂停' : '继续',
-                        icon: state.transport == 'playing' ? Icons.pause : Icons.play_arrow,
+                        icon: state.transport == 'playing'
+                            ? Icons.pause
+                            : Icons.play_arrow,
                         onPressed: state.busy
                             ? null
                             : state.transport == 'playing'
