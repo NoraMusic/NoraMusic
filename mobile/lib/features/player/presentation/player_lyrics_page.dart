@@ -178,6 +178,19 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                                 : _fontIndex == 1
                                 ? playerTokens.lyricsFontSizeMedium
                                 : playerTokens.lyricsFontSizeLarge,
+                            onSeek: (position) {
+                              final duration = state.duration;
+                              if (duration == null ||
+                                  duration <= Duration.zero) {
+                                return;
+                              }
+                              ref
+                                  .read(playerProvider.notifier)
+                                  .seekTo(
+                                    position.inMicroseconds /
+                                        duration.inMicroseconds,
+                                  );
+                            },
                             onSwipeBack: () => context.go('/player'),
                           ),
                   ),
