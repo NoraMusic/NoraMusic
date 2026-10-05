@@ -45,6 +45,33 @@ class CastRepository {
         (b[0] == 169 && b[1] == 254);
   }
 
+  /// Picks the protocolInfo advertised in DIDL metadata from the media URL.
+  ///
+  /// `audio/mp3` is not the usual DLNA MIME type for an MP3 stream (the
+  /// interoperable value is `audio/mpeg`).  More importantly, source URLs may
+  /// point to lossless or container formats, so always sending
+  /// [AudioMime.mp3] can make a renderer reject `SetAVTransportURI` before it
+  /// ever attempts to fetch the URL.  Use a specific type when the URL gives
+  /// us a reliable extension and leave the type open for signed URLs without
+  /// one.
+  static AudioMime _audioMime(Uri media) {
+    final path = media.path.toLowerCase();
+    final extension = path.lastIndexOf('.') == -1
+        ? ''
+        : path.substring(path.lastIndexOf('.') + 1);
+    return switch (extension) {
+      'mp3' || 'mp2' || 'mpa' || 'mpga' || 'mpeg' => AudioMime.mpeg,
+      'm4a' || 'mp4' => AudioMime.mp4,
+      'flac' => AudioMime.xFlac,
+      'wav' => AudioMime.wav,
+      'wma' => AudioMime.wma,
+      'ape' => AudioMime.xApe,
+      'm3u' || 'm3u8' => AudioMime.mpegurl,
+      'mka' => AudioMime.xMatroska,
+      _ => AudioMime.any,
+    };
+  }
+
   Future<List<CastDevice>> discover(ServiceCall call) async {
     _calls.add(call);
     RawDatagramSocket? socket;
@@ -184,6 +211,42 @@ class CastRepository {
     }
   }
 
+  Future<void> _setMediaUri(
+    CastDevice device,
+    Uri media,
+    ServiceCall call,
+  ) async {
+    final mime = _audioMime(media);
+    try {
+      await _command(
+        device,
+        'SetAVTransportURI',
+        XmlText.setPlayURLXml(
+          media.toString(),
+          title: 'NoraMusic',
+          type: mime,
+        ),
+        call,
+      );
+    } on ServiceFailure catch (error) {
+      // A few renderers reject a specific protocolInfo even though they can
+      // play the stream. Retry once with the DLNA wildcard before surfacing
+      // the device failure. Do not retry network errors or an already
+      // wildcard declaration.
+      if (error.code != 'CAST_REJECTED' || mime == AudioMime.any) rethrow;
+      await _command(
+        device,
+        'SetAVTransportURI',
+        XmlText.setPlayURLXml(
+          media.toString(),
+          title: 'NoraMusic',
+          type: AudioMime.any,
+        ),
+        call,
+      );
+    }
+  }
+
   Future<void> play(
     CastDevice device,
     Uri media,
@@ -197,16 +260,7 @@ class CastRepository {
         InternetAddress.tryParse(media.host)?.isLoopback == true) {
       throw const ServiceFailure('CAST_RESOURCE_UNAVAILABLE');
     }
-    await _command(
-      device,
-      'SetAVTransportURI',
-      XmlText.setPlayURLXml(
-        media.toString(),
-        title: 'NoraMusic',
-        type: AudioMime.mp3,
-      ),
-      call,
-    );
+    await _setMediaUri(device, media, call);
     await _command(device, 'Play', XmlText.playActionXml(), call);
     connected = device;
     trackKey = key;
