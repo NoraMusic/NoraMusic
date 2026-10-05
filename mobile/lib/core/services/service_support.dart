@@ -246,6 +246,10 @@ String failureText(Object error) {
     'INVALID_PLAYLIST' => '歌单或歌曲信息不符合要求',
     'SELECT_DEVICE' => '请先选择投屏设备',
     'CAST_REJECTED' => '设备拒绝播放，请检查音频格式与设备网络',
+    'CAST_UNSUPPORTED_FORMAT' => '电视不支持当前音频格式，已停止投屏，请切换音质或设备',
+    'CAST_PLAYBACK_TIMEOUT' => '电视未进入播放状态，请检查电视网络、音频地址和格式',
+    'CAST_STATUS_UNAVAILABLE' => '无法确认电视播放状态，请检查设备连接后重试',
+    'CAST_ROOM_ACTIVE' => '请先退出一起听再投屏',
     'CAST_RESOURCE_UNAVAILABLE' => '设备无法访问此音频地址',
     _ => '操作未完成 ($code)',
   };

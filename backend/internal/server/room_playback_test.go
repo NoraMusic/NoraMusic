@@ -166,14 +166,29 @@ func TestTwoRoomClientsRequestChatPlaybackReconnectAndClose(t *testing.T) {
 	read(memberWS)
 	version++
 	memberWS.CloseNow()
+	left := read(ownerWS)
+	if left["type"] != "room.members.changed" {
+		t.Fatalf("unexpected member leave event: %v", left)
+	}
+	leftPayload, ok := left["payload"].(map[string]any)
+	if !ok || leftPayload["reason"] != "leave" || leftPayload["userId"] != memberID {
+		t.Fatalf("member leave was not committed before rejoin: %v", left)
+	}
 	status, response = member.request("POST", "/api/v1/rooms/join", map[string]any{
 		"operationId": "op_two_rejoin", "roomId": rid,
 	})
 	if status != http.StatusOK {
 		t.Fatalf("member rejoin: %d %v", status, response)
 	}
-	read(ownerWS)
-	joinedSnapshot, ok := response["data"].(map[string]any)["room"].(map[string]any)
+	joinedEvent := read(ownerWS)
+	if joinedEvent["type"] != "room.members.changed" {
+		t.Fatalf("unexpected member rejoin event: %v", joinedEvent)
+	}
+	joinedPayload, ok := joinedEvent["payload"].(map[string]any)
+	if !ok || joinedPayload["reason"] != "join" || joinedPayload["userId"] != memberID {
+		t.Fatalf("member rejoin was not committed: %v", joinedEvent)
+	}
+	joinedSnapshot, ok = response["data"].(map[string]any)["room"].(map[string]any)
 	if !ok {
 		t.Fatalf("member rejoin missing room snapshot: %v", response)
 	}

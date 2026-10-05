@@ -6,14 +6,19 @@ import 'package:noramusic/data/services/cast_repository.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/application/remote_playback_output.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
-typedef CastTrackResolver = Future<Uri> Function(Track, ServiceCall);
+typedef CastTrackResolver = Future<Uri> Function(
+  Track,
+  ServiceCall, {
+  CastDevice? device,
+});
 
 final castTrackResolverProvider = Provider<CastTrackResolver>((ref) {
-  return (track, call) async {
+  return (track, call, {device}) async {
     final cancellation = CancellationSignal();
     unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
     try {
@@ -23,6 +28,7 @@ final castTrackResolverProvider = Provider<CastTrackResolver>((ref) {
             track,
             allowSwitch: ref.read(settingsProvider).autoSourceSwitchEnabled,
             cancellation: cancellation,
+            preferred: device?.preferredQuality,
           );
       return await call.wait(
         session.run((resource, _) async => Uri.parse(resource.resolvedUrl.url)),
@@ -49,18 +55,30 @@ class PlayerCastState {
 }
 
 final playerCastProvider =
-    NotifierProvider.autoDispose<PlayerCastNotifier, PlayerCastState>(
+    NotifierProvider<PlayerCastNotifier, PlayerCastState>(
       PlayerCastNotifier.new,
     );
 
-class PlayerCastNotifier extends Notifier<PlayerCastState> {
+class PlayerCastNotifier extends Notifier<PlayerCastState>
+    implements RemotePlaybackOutput {
   ServiceCall? _call;
+  ServiceCall? _pollCall;
+  Timer? _pollTimer;
   late CastRepository _repository;
+  bool _attached = false;
+  int _revision = 0;
+  CastPlaybackSnapshot? _lastSnapshot;
 
   @override
   PlayerCastState build() {
     _repository = ref.read(castRepositoryProvider);
-    ref.onDispose(() => _call?.cancel());
+    final player = ref.read(playerProvider.notifier);
+    ref.onDispose(() {
+      _call?.cancel();
+      _pollCall?.cancel();
+      _pollTimer?.cancel();
+      player.detachRemoteOutput(this, updateState: false);
+    });
     return PlayerCastState(
       connected: _repository.connected,
       transport: _repository.state,
@@ -70,6 +88,7 @@ class PlayerCastNotifier extends Notifier<PlayerCastState> {
   void cancel() {
     _call?.cancel();
     _call = null;
+    ++_revision;
     state = PlayerCastState(
       devices: state.devices,
       connected: _repository.connected,
@@ -81,8 +100,14 @@ class PlayerCastNotifier extends Notifier<PlayerCastState> {
   Future<void> _run(
     Future<String> Function(ServiceCall) action, {
     Duration timeout = const Duration(seconds: 35),
+    bool replace = false,
+    bool propagate = false,
   }) async {
-    if (state.busy) return;
+    if (state.busy && !replace) return;
+    _call?.cancel();
+    _pollCall?.cancel();
+    ++_revision;
+    _lastSnapshot = null;
     final call = _call = ServiceCall(timeout: timeout);
     state = PlayerCastState(
       devices: state.devices,
@@ -93,8 +118,12 @@ class PlayerCastNotifier extends Notifier<PlayerCastState> {
     String? message;
     try {
       message = await call.wait(action(call));
-    } catch (_) {
-      message = '投屏操作失败，请检查音源、同一 Wi-Fi 和设备后重试';
+    } catch (error) {
+      final mapped = failureText(error);
+      message = mapped.startsWith('操作未完成')
+          ? '投屏操作失败，请检查音源、同一 Wi-Fi 和设备后重试'
+          : mapped;
+      if (propagate) rethrow;
     } finally {
       call.cancel();
       if (ref.mounted && identical(_call, call)) {
@@ -122,45 +151,176 @@ class PlayerCastNotifier extends Notifier<PlayerCastState> {
     return devices.isEmpty ? '未发现设备' : '请选择设备';
   });
 
-  Future<void> play(CastDevice device, Track track) => _run(
+  Future<void> _sendTrack(
+    CastDevice device,
+    Track track, {
+    bool propagate = false,
+  }) => _run(
     (call) async {
-      final uri = await ref.read(castTrackResolverProvider)(track, call);
+      final player = ref.read(playerProvider.notifier);
+      if (!player.canCast) throw const ServiceFailure('CAST_ROOM_ACTIVE');
+      final uri = await ref.read(castTrackResolverProvider)(
+        track,
+        call,
+        device: device,
+      );
       call.check();
       if (ref.read(playerProvider).catalogTrack?.key != track.key) {
-        return '歌曲已切换，请重新选择设备';
+        throw const ServiceFailure('CANCELLED');
       }
-      final control = ServiceCall(timeout: const Duration(seconds: 35));
-      unawaited(call.token.whenCancel.then((_) => control.cancel()));
-      try {
-        await _repository.play(device, uri, control, key: track.key.toString());
-      } finally {
-        control.cancel();
-      }
+      await _repository.play(device, uri, call, key: track.key.toString());
       call.check();
-      if (!ref.mounted ||
-          ref.read(playerProvider).catalogTrack?.key != track.key) {
-        return '设备已接收原歌曲；手机歌曲已切换，未暂停手机';
+      if (!_attached) {
+        await player.attachRemoteOutput(this);
+        call.check();
+        _attached = true;
+        _pollTimer ??= Timer.periodic(const Duration(seconds: 2), (_) {
+          unawaited(_poll());
+        });
       }
-      // Only silence the phone after the renderer acknowledges playback.
-      await ref.read(playerProvider.notifier).expireSleepTimer();
-      call.check();
-      return '已发送到 ${device.name}';
+      // A selection made while the initial connection was being confirmed also
+      // belongs to the TV. Do not leave the renderer on the previous song.
+      final selected = ref.read(playerProvider).catalogTrack;
+      if (selected != null && selected.key != track.key) {
+        scheduleMicrotask(() {
+          if (ref.mounted && _attached)
+            unawaited(player.playCatalogTrack(selected));
+        });
+      }
+      return '正在 ${device.name} 播放，手机仅控制';
     },
     timeout:
         SourceSwitchCoordinator.maxResolutionBudget +
         const Duration(seconds: 35),
+    replace: true,
+    propagate: propagate,
   );
 
-  Future<void> pause() => _run((call) async {
-    await _repository.pause(call);
-    return '已暂停';
-  });
-  Future<void> resume() => _run((call) async {
-    await _repository.resume(call);
-    return '已继续播放';
-  });
+  Future<void> play(CastDevice device, Track track) =>
+      _sendTrack(device, track);
+
+  @override
+  Future<void> playTrack(Track track) async {
+    final device = _repository.connected;
+    if (device == null) throw const ServiceFailure('SELECT_DEVICE');
+    await _sendTrack(device, track, propagate: true);
+  }
+
+  Future<void> _pause({bool propagate = false}) => _run(
+    (call) async {
+      await _repository.pause(call);
+      call.check();
+      ref
+          .read(playerProvider.notifier)
+          .updateRemotePlayback(this, playing: false);
+      return '已暂停电视播放';
+    },
+    replace: true,
+    propagate: propagate,
+  );
+
+  Future<void> pause() => _pause();
+  @override
+  Future<void> pauseRemote() => _pause(propagate: true);
+
+  Future<void> _resume({bool propagate = false}) async {
+    final track = ref.read(playerProvider).catalogTrack;
+    if (track != null && _repository.trackKey != track.key.toString()) {
+      final device = _repository.connected;
+      if (device != null) {
+        await _sendTrack(device, track, propagate: propagate);
+        ref
+            .read(playerProvider.notifier)
+            .updateRemotePlayback(this, playing: true);
+        return;
+      }
+    }
+    await _run(
+      (call) async {
+        await _repository.resume(call);
+        call.check();
+        ref
+            .read(playerProvider.notifier)
+            .updateRemotePlayback(this, playing: true);
+        return '已继续电视播放';
+      },
+      replace: true,
+      propagate: propagate,
+    );
+  }
+
+  Future<void> resume() => _resume();
+  @override
+  Future<void> resumeRemote() => _resume(propagate: true);
+
+  @override
+  Future<void> seekRemote(Duration position) => _run((call) async {
+    await _repository.seek(position, call);
+    return '已调整电视播放进度';
+  }, propagate: true);
+
+  @override
+  Future<void> stopPlayback() => pauseRemote();
+
   Future<void> stop() => _run((call) async {
     await _repository.stop(call);
-    return '已停止投屏';
-  });
+    call.check();
+    _attached = false;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    ref.read(playerProvider.notifier).detachRemoteOutput(this);
+    return '已退出投屏，点击播放可在手机继续';
+  }, replace: true);
+
+  Future<void> _poll() async {
+    if (!ref.mounted || !_attached || state.busy || _pollCall != null) return;
+    final revision = _revision;
+    final call = _pollCall = ServiceCall(timeout: const Duration(seconds: 5));
+    try {
+      final snapshot = await call.wait(_repository.snapshot(call));
+      call.check();
+      if (!ref.mounted || revision != _revision || !_attached) return;
+      final last = _lastSnapshot;
+      final duration = last?.duration;
+      final position = last?.position;
+      final completed =
+          snapshot.transport == 'STOPPED' &&
+          last?.playing == true &&
+          duration != null &&
+          position != null &&
+          duration > Duration.zero &&
+          duration - position <= const Duration(seconds: 3);
+      _lastSnapshot = snapshot;
+      if (snapshot.transport == 'PLAYING' ||
+          snapshot.transport == 'PAUSED_PLAYBACK' ||
+          snapshot.transport == 'STOPPED') {
+        _repository.state = snapshot.playing
+            ? 'playing'
+            : snapshot.transport == 'PAUSED_PLAYBACK'
+            ? 'paused'
+            : 'stopped';
+        state = PlayerCastState(
+          devices: state.devices,
+          connected: _repository.connected,
+          transport: _repository.state,
+          message: state.message,
+        );
+        ref
+            .read(playerProvider.notifier)
+            .updateRemotePlayback(
+              this,
+              playing: snapshot.playing,
+              position: snapshot.position,
+              duration: snapshot.duration,
+              completed: completed,
+            );
+      }
+    } catch (_) {
+      // A network/status failure must never switch audio back to the phone.
+      // The next poll can recover; the user explicitly exits the cast session.
+    } finally {
+      call.cancel();
+      if (identical(_pollCall, call)) _pollCall = null;
+    }
+  }
 }

@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/comments.dart';
@@ -20,6 +21,7 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/application/remote_playback_output.dart';
 import 'package:noramusic/features/player/application/playback_prefetch_coordinator.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -77,6 +79,7 @@ final class PlayerState {
   final String? commentsError;
   final CommentSort commentsSort;
   final int progress;
+
   /// Precise playback position used by timeline-sensitive surfaces such as lyrics.
   final Duration? playbackPosition;
   final Duration? playbackDuration;
@@ -183,11 +186,81 @@ final class PlayerState {
 class PlayerNotifier extends Notifier<PlayerState> {
   String? _roomId;
   Future<void> Function(String, Duration?)? _roomControl;
+  RemotePlaybackOutput? _remoteOutput;
+  bool get canCast => _roomId == null;
+  bool get isRemotePlayback => _remoteOutput != null;
+
+  Future<void> attachRemoteOutput(RemotePlaybackOutput output) async {
+    if (!canCast) throw StateError('请先退出一起听再投屏');
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    _ensurePrefetch().invalidate();
+    _stopListening();
+    _remoteOutput = output;
+    try {
+      final phone = ref.read(audioPlaybackServiceProvider);
+      await phone.stop().timeout(const Duration(seconds: 5));
+      await phone.pause().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      if (identical(_remoteOutput, output)) _remoteOutput = null;
+      rethrow;
+    }
+    if (ref.mounted && identical(_remoteOutput, output)) {
+      _userPaused = false;
+      state = state.copyWith(
+        isPlaying: true,
+        isLoading: false,
+        rate: 1,
+        clearPlaybackError: true,
+      );
+    }
+  }
+
+  void detachRemoteOutput(
+    RemotePlaybackOutput output, {
+    bool updateState = true,
+  }) {
+    if (!identical(_remoteOutput, output)) return;
+    _remoteOutput = null;
+    ++_playGeneration;
+    _pendingCatalogGeneration = null;
+    if (updateState && ref.mounted) {
+      state = state.copyWith(isPlaying: false, isLoading: false);
+    }
+  }
+
+  void updateRemotePlayback(
+    RemotePlaybackOutput output, {
+    required bool playing,
+    Duration? position,
+    Duration? duration,
+    bool completed = false,
+  }) {
+    if (!ref.mounted ||
+        !identical(_remoteOutput, output) ||
+        _pendingCatalogGeneration != null ||
+        state.playbackError != null)
+      return;
+    state = state.copyWith(
+      isPlaying: playing,
+      isLoading: false,
+      progress: position?.inSeconds,
+      playbackPosition: position,
+      playbackDuration: duration != null && duration > Duration.zero
+          ? duration
+          : null,
+    );
+    if (completed && _completedGeneration != _playGeneration) {
+      _completedGeneration = _playGeneration;
+      _autoNext();
+    }
+  }
 
   void attachRoom(
     String id, {
     Future<void> Function(String, Duration?)? control,
   }) {
+    if (_remoteOutput != null) throw StateError('请先退出投屏再加入一起听');
     _ensurePrefetch().invalidate();
     _roomId = id;
     _roomControl = control;
@@ -398,7 +471,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
   };
 
   void _maybePrefetch() {
-    if (!ref.mounted || _roomId != null || !state.isPlaying) return;
+    if (!ref.mounted ||
+        _roomId != null ||
+        _remoteOutput != null ||
+        !state.isPlaying)
+      return;
     final current = state.catalogTrack;
     if (current == null || state.mode == PlaybackMode.singleLoop) return;
     final tracks = state.queue
@@ -450,10 +527,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (state.catalogTrack case final track?) {
           unawaited(playCatalogTrack(track));
         } else {
-          state = state.copyWith(
-            progress: 0,
-            playbackPosition: Duration.zero,
-          );
+          state = state.copyWith(progress: 0, playbackPosition: Duration.zero);
         }
       case PlaybackMode.listLoop:
         next(loop: true);
@@ -538,6 +612,30 @@ class PlayerNotifier extends Notifier<PlayerState> {
         !track.requiresSourceMatching) {
       unawaited(_loadComments(track, generation, sort: CommentSort.hot));
     }
+    final remote = _remoteOutput;
+    if (remote != null) {
+      prepared?.release();
+      try {
+        await remote.playTrack(track);
+        if (ref.mounted &&
+            generation == _playGeneration &&
+            identical(_remoteOutput, remote)) {
+          state = state.copyWith(isPlaying: true, isLoading: false);
+        }
+      } catch (error) {
+        if (ref.mounted && generation == _playGeneration) {
+          state = state.copyWith(
+            isPlaying: false,
+            isLoading: false,
+            playbackError: failureText(error),
+          );
+        }
+      } finally {
+        if (_pendingCatalogGeneration == generation)
+          _pendingCatalogGeneration = null;
+      }
+      return;
+    }
     PlaybackService? service;
     try {
       final playback = ref.read(audioPlaybackServiceProvider);
@@ -610,6 +708,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _acceptResource(PlaybackResourceEvent event) {
     final playback = ref.read(audioPlaybackServiceProvider);
     if (!ref.mounted ||
+        _remoteOutput != null ||
         state.catalogTrack?.key != event.originalKey ||
         playback is! ResourcePlaybackService ||
         event.generation !=
@@ -636,6 +735,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Duration position,
   ) async {
     if (!ref.mounted ||
+        _remoteOutput != null ||
         generation != _playGeneration ||
         _failedGeneration == generation ||
         _userPaused) {
@@ -729,6 +829,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void _acceptMediaItem(MediaItem? item) {
     if (!ref.mounted ||
+        _remoteOutput != null ||
         _pendingCatalogGeneration != null ||
         state.playbackError != null ||
         state.catalogTrack == null ||
@@ -752,6 +853,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void _acceptPlaybackSnapshot(PlaybackState snapshot) {
     if (!ref.mounted ||
+        _remoteOutput != null ||
         state.catalogTrack == null ||
         _pendingCatalogGeneration != null ||
         state.playbackError != null ||
@@ -1116,6 +1218,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
       _sendRoomControl('room.pause');
       return;
     }
+    final remote = _remoteOutput;
+    if (remote != null) {
+      ++_playGeneration;
+      _pendingCatalogGeneration = null;
+      await remote.pauseRemote();
+      if (ref.mounted)
+        state = state.copyWith(isPlaying: false, isLoading: false);
+      return;
+    }
     if (state.catalogTrack != null) {
       _ensurePrefetch().invalidate();
       _userPaused = true;
@@ -1141,6 +1252,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       case 'seek':
         if (position != null) seekSeconds(position.inSeconds);
       case 'stop':
+        if (_remoteOutput case final remote?) {
+          await remote.stopPlayback();
+          if (ref.mounted) state = state.copyWith(isPlaying: false);
+          return;
+        }
         if (_roomId != null) {
           _sendRoomControl('room.pause');
           return;
@@ -1171,6 +1287,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
   Future<void> resume() async {
     if (_roomId != null) {
       _sendRoomControl('room.play');
+      return;
+    }
+    final remote = _remoteOutput;
+    if (remote != null) {
+      if (_pendingCatalogGeneration != null) return;
+      if (state.playbackError != null) {
+        await playCatalogTrack(state.catalogTrack!);
+      } else {
+        await remote.resumeRemote();
+        if (ref.mounted) state = state.copyWith(isPlaying: true);
+      }
       return;
     }
     if (state.currentTrack == null) return;
@@ -1276,7 +1403,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
         progress: position.inSeconds,
         playbackPosition: position,
       );
-      unawaited(ref.read(audioPlaybackServiceProvider).seek(position));
+      unawaited(
+        (_remoteOutput?.seekRemote(position) ??
+                ref.read(audioPlaybackServiceProvider).seek(position))
+            .catchError((Object error) {
+              if (ref.mounted)
+                state = state.copyWith(playbackError: error.toString());
+            }),
+      );
       return;
     }
     state = state.copyWith(
@@ -1298,12 +1432,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (state.catalogTrack != null) {
       _lastAudiblePosition = null;
       final position = Duration(seconds: bounded);
-      state = state.copyWith(
-        progress: bounded,
-        playbackPosition: position,
-      );
+      state = state.copyWith(progress: bounded, playbackPosition: position);
       unawaited(
-        ref.read(audioPlaybackServiceProvider).seek(position),
+        (_remoteOutput?.seekRemote(position) ??
+                ref.read(audioPlaybackServiceProvider).seek(position))
+            .catchError((Object error) {
+              if (ref.mounted)
+                state = state.copyWith(playbackError: error.toString());
+            }),
       );
       return;
     }
@@ -1324,6 +1460,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   bool _ratePending = false;
   Future<void> setRate(double rate) async {
+    if (_remoteOutput != null) throw StateError('投屏暂不支持倍速');
     if (_roomId != null) return;
     if (_ratePending || ![0.5, 0.75, 1.0, 1.25, 1.5, 2.0].contains(rate)) {
       return;
@@ -1343,6 +1480,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   Future<void> expireSleepTimer() async {
+    if (_remoteOutput != null) {
+      await pause();
+      return;
+    }
     _userPaused = true;
     int generation;
     // Invalidate an in-flight song resolve before stopping it.
