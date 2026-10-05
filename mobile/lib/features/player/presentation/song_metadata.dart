@@ -5,6 +5,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:path/path.dart' as p;
 
@@ -18,11 +19,13 @@ final class SongFileMetadata {
   });
 
   final String path;
-  final LocalAudioOrigin origin;
+  final SongFileOrigin origin;
   final int? sizeBytes;
   final String? container;
   final LocalAudioHeader? header;
 }
+
+enum SongFileOrigin { download, playbackCache }
 
 final class SongMetadata {
   const SongMetadata({required this.track, this.catalog, this.file});
@@ -67,12 +70,20 @@ final songMetadataProvider = FutureProvider.family<SongMetadata, String>((
       .firstOrNull;
 
   String? path;
-  var origin = LocalAudioOrigin.download;
+  var origin = SongFileOrigin.download;
   if (download != null) {
     path = download.path;
   } else if (local != null) {
     path = local.path;
-    origin = local.origin;
+  } else {
+    final cachedTrack =
+        player.catalogTracks[trackKey] ?? track.catalogTrack ?? track.track;
+    final lease = await ref.read(audioFileCacheProvider).acquire(cachedTrack, null);
+    if (lease != null) {
+      path = lease.file.path;
+      origin = SongFileOrigin.playbackCache;
+      lease.release();
+    }
   }
 
   SongFileMetadata? file;
