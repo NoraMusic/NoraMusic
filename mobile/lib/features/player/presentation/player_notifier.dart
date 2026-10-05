@@ -43,6 +43,7 @@ final class PlayerState {
     this.commentsError,
     this.commentsSort = CommentSort.hot,
     this.progress = 0,
+    this.playbackPosition,
     this.playbackDuration,
     this.mode = PlaybackMode.sequence,
     this.rate = 1.0,
@@ -76,6 +77,8 @@ final class PlayerState {
   final String? commentsError;
   final CommentSort commentsSort;
   final int progress;
+  /// Precise playback position used by timeline-sensitive surfaces such as lyrics.
+  final Duration? playbackPosition;
   final Duration? playbackDuration;
 
   /// The loaded resource owns the timeline, not the catalog's full-track hint.
@@ -120,6 +123,7 @@ final class PlayerState {
     bool clearComments = false,
     CommentSort? commentsSort,
     int? progress,
+    Duration? playbackPosition,
     Duration? playbackDuration,
     bool clearPlaybackDuration = false,
     PlaybackMode? mode,
@@ -153,6 +157,7 @@ final class PlayerState {
     commentsError: clearComments ? null : (commentsError ?? this.commentsError),
     commentsSort: commentsSort ?? this.commentsSort,
     progress: progress ?? this.progress,
+    playbackPosition: playbackPosition ?? this.playbackPosition,
     playbackDuration: clearPlaybackDuration
         ? null
         : playbackDuration ?? this.playbackDuration,
@@ -372,7 +377,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
       if (next >= max) {
         _autoNext();
       } else {
-        state = state.copyWith(progress: next);
+        state = state.copyWith(
+          progress: next,
+          playbackPosition: Duration(seconds: next),
+        );
       }
     });
   }
@@ -442,7 +450,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (state.catalogTrack case final track?) {
           unawaited(playCatalogTrack(track));
         } else {
-          state = state.copyWith(progress: 0);
+          state = state.copyWith(
+            progress: 0,
+            playbackPosition: Duration.zero,
+          );
         }
       case PlaybackMode.listLoop:
         next(loop: true);
@@ -469,6 +480,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: const {},
       isPlaying: true,
       progress: 0,
+      playbackPosition: Duration.zero,
       clearPlaybackDuration: true,
       clearLyrics: true,
       clearComments: true,
@@ -515,6 +527,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       isLoading: true,
       clearPlaybackError: true,
       progress: 0,
+      playbackPosition: Duration.zero,
       clearPlaybackDuration: true,
       clearLyrics: true,
     );
@@ -785,7 +798,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _recoverPlaybackFailure(
           PlaybackEngineFailure(snapshot.errorMessage ?? '音频加载失败，请重试'),
           _playGeneration,
-          Duration(seconds: state.progress),
+          state.playbackPosition ?? Duration(seconds: state.progress),
         ),
       );
       return;
@@ -795,6 +808,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         state = state.copyWith(
           isPlaying: false,
           progress: snapshot.updatePosition.inSeconds,
+          playbackPosition: snapshot.updatePosition,
         );
         return;
       }
@@ -816,6 +830,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
           ? snapshot.errorMessage ?? '音频加载失败，请重试'
           : null,
       progress: snapshot.updatePosition.inSeconds,
+      playbackPosition: snapshot.updatePosition,
     );
     if (audible) _maybePrefetch();
   }
@@ -835,6 +850,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         clearCatalogTrack: true,
         clearResourceTrack: true,
         clearPlaybackDuration: true,
+        playbackPosition: Duration.zero,
         clearPlaybackError: true,
         isLoading: false,
         clearLyrics: true,
@@ -1058,6 +1074,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: const {},
       isPlaying: true,
       progress: 0,
+      playbackPosition: Duration.zero,
     );
   }
 
@@ -1133,7 +1150,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
         ++_playGeneration;
         _pendingCatalogGeneration = null;
         _stopListening();
-        state = state.copyWith(isPlaying: false, isLoading: false, progress: 0);
+        state = state.copyWith(
+          isPlaying: false,
+          isLoading: false,
+          progress: 0,
+          playbackPosition: Duration.zero,
+        );
         await ref.read(audioPlaybackServiceProvider).stop();
       case 'previous':
         prev();
@@ -1209,7 +1231,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       if (state.catalogTrack != null) {
         unawaited(_acceptLocalControl('stop', null));
       }
-      state = state.copyWith(isPlaying: false, progress: 0);
+      state = state.copyWith(
+        isPlaying: false,
+        progress: 0,
+        playbackPosition: Duration.zero,
+      );
     }
   }
 
@@ -1246,10 +1272,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
     if (state.catalogTrack != null) {
       _lastAudiblePosition = null;
+      state = state.copyWith(
+        progress: position.inSeconds,
+        playbackPosition: position,
+      );
       unawaited(ref.read(audioPlaybackServiceProvider).seek(position));
       return;
     }
-    state = state.copyWith(progress: position.inSeconds);
+    state = state.copyWith(
+      progress: position.inSeconds,
+      playbackPosition: position,
+    );
   }
 
   void seekSeconds(int seconds) {
@@ -1264,12 +1297,20 @@ class PlayerNotifier extends Notifier<PlayerState> {
         : seconds.clamp(0, duration.inSeconds);
     if (state.catalogTrack != null) {
       _lastAudiblePosition = null;
+      final position = Duration(seconds: bounded);
+      state = state.copyWith(
+        progress: bounded,
+        playbackPosition: position,
+      );
       unawaited(
-        ref.read(audioPlaybackServiceProvider).seek(Duration(seconds: bounded)),
+        ref.read(audioPlaybackServiceProvider).seek(position),
       );
       return;
     }
-    state = state.copyWith(progress: bounded);
+    state = state.copyWith(
+      progress: bounded,
+      playbackPosition: Duration(seconds: bounded),
+    );
   }
 
   void cycleMode() {
@@ -1430,6 +1471,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
           clearCurrentTrack: true,
           isPlaying: false,
           progress: 0,
+          playbackPosition: Duration.zero,
         );
       } else {
         playQueuedTrack(newQueue[index.clamp(0, newQueue.length - 1)].id);
@@ -1462,7 +1504,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     _leaveCatalogPlayback();
-    state = state.copyWith(currentTrack: track, progress: 0, isPlaying: true);
+    state = state.copyWith(
+      currentTrack: track,
+      progress: 0,
+      playbackPosition: Duration.zero,
+      isPlaying: true,
+    );
   }
 
   /// 用 [tracks] 整体替换当前播放队列,并从第一首开始播放。

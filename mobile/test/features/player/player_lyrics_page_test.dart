@@ -24,6 +24,7 @@ final class _LyricsPlayer extends PlayerNotifier {
   PlayerState build() => PlayerState(
     catalogTrack: track,
     lyrics: document,
+    playbackPosition: const Duration(milliseconds: 1432),
     playbackDuration: trackDuration,
   );
 
@@ -49,7 +50,7 @@ void main() {
       trackKey: track.key,
       lines: [
         LyricLine(start: Duration.zero, text: '第一句'),
-        LyricLine(start: const Duration(milliseconds: 7500), text: '第二句'),
+        LyricLine(start: const Duration(milliseconds: 1432), text: '第二句'),
       ],
       fetchedAt: testNow,
     );
@@ -76,11 +77,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final secondLine = find.text('第二句');
+    expect(tester.widget<Text>(secondLine).style?.color, Colors.white);
     await tester.ensureVisible(secondLine);
     await tester.tap(secondLine);
     await tester.pump();
 
     final player = container.read(playerProvider.notifier) as _LyricsPlayer;
-    expect(player.soughtFraction, closeTo(0.25, 0.000001));
+    expect(player.soughtFraction, closeTo(1.432 / 30, 0.000001));
   });
 }
