@@ -216,7 +216,6 @@ class UpdateRepository {
       'databaseHealthy': databaseHealthy,
       'cloudConfigured': cloud.base != null,
       'signedIn': cloud.loggedIn,
-      'microphonePermission': info['microphonePermission'],
     };
   }
 }

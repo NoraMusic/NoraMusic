@@ -1094,8 +1094,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     ref.watch(libraryProvider);
     final library = ref.read(libraryProvider.notifier);
     final tracks = [
-      for (final id in player.favorites)
-        if (player.favoriteCatalogTracks[id] case final track?) track,
+      for (final id in player.favorites) ?player.favoriteCatalogTracks[id],
     ];
     return LibraryScaffold(
       title: '我的收藏',

@@ -13,7 +13,6 @@ import 'package:noramusic/theme/tokens/color_tokens.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
-import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
@@ -125,26 +124,6 @@ class _ThemedApp extends ConsumerStatefulWidget {
 }
 
 class _ThemedAppState extends ConsumerState<_ThemedApp> {
-  @override
-  void initState() {
-    super.initState();
-    // 在应用启动后检查并更新主题
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkThemeUpdates();
-    });
-  }
-
-  Future<void> _checkThemeUpdates() async {
-    try {
-      // 等待主题商店初始化完成
-      await Future.delayed(const Duration(seconds: 1));
-      final controller = ref.read(themeStoreControllerProvider.notifier);
-      await controller.checkAndUpdateInstalledThemes();
-    } catch (e) {
-      debugPrint('Theme update check failed: $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     // 支持浅色/深色/跟随系统三种主题模式。

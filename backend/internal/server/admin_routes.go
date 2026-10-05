@@ -10,7 +10,6 @@ import (
 //go:embed admin_web/*
 var adminFiles embed.FS
 
-func (s *Server) HandlerWithAdmin() http.Handler { return s.Handler() }
 func (s *Server) adminStatic() http.Handler {
 	files, _ := fs.Sub(adminFiles, "admin_web")
 	return s.adminNetwork(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +50,6 @@ func (s *Server) RegisterAdminRoutes(r chi.Router) {
 			r.Get("/rooms", wrap(s.adminListRooms))
 			r.Post("/rooms/{id}/close", wrap(s.adminCloseRoom))
 			r.Get("/data", wrap(s.adminData))
-			r.Post("/shares/{id}/revoke", wrap(s.adminRevokeShare))
 			r.Get("/updates", wrap(s.adminListUpdates))
 			r.Post("/updates/{id}/withdraw", wrap(s.adminWithdrawUpdate))
 			r.Get("/diagnostics", wrap(s.adminDiagnostics))

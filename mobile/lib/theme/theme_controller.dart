@@ -74,8 +74,9 @@ class ThemeController extends Notifier<ThemeState> {
     final repository = ref.read(themeRepositoryProvider);
     _remoteMetadata.clear();
     for (final record in repository.readInstalled()) {
-      if (record.remoteMetadata != null)
+      if (record.remoteMetadata != null) {
         _remoteMetadata[record.id] = record.remoteMetadata!;
+      }
     }
     final installed = _loadInstalled(repository);
     final restored = _restoreActive(repository, installed);
@@ -357,13 +358,14 @@ class ThemeController extends Notifier<ThemeState> {
           );
       _remoteMetadata.remove(installedId);
       _remoteMetadata[upgraded.id] = grant;
-      if (!_disposed)
+      if (!_disposed) {
         state = state.copyWith(
           installed: next,
           active: wasActive ? upgraded : null,
           isTransitioning: false,
           error: null,
         );
+      }
     } finally {
       _replacingRemote = false;
     }
@@ -380,8 +382,9 @@ class ThemeController extends Notifier<ThemeState> {
   Future<void> _validateActiveRemote() async {
     if (_disposed ||
         _replacingRemote ||
-        state.active.source != AppThemeSource.remote)
+        state.active.source != AppThemeSource.remote) {
       return;
+    }
     final id = state.active.id;
     final metadata = _remoteMetadata[id];
     try {

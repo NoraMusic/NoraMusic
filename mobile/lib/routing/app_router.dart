@@ -26,9 +26,7 @@ import 'package:noramusic/features/settings/presentation/system_pages.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/missing_pages.dart';
 import 'package:noramusic/features/settings/presentation/notifications_page.dart';
-import 'package:noramusic/features/assistant/presentation/assistant_pages.dart';
 import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
-import 'package:noramusic/features/cloud/presentation/service_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
@@ -44,7 +42,7 @@ abstract final class AppRoutePaths {
   static const profile = '/profile';
 }
 
-enum _IdKind { catalog, playlist, server }
+enum _IdKind { catalog, playlist }
 
 class AppRouter {
   const AppRouter._();
@@ -433,39 +431,6 @@ class AppRouter {
                     ),
                   ],
                 ),
-                _page(
-                  '/recognition',
-                  'recognition',
-                  '听歌识曲',
-                  AppRoutePaths.profile,
-                  builder: (_, _) =>
-                      const ServicePage(section: ServiceSection.recognition),
-                ),
-                _page(
-                  '/assistant',
-                  'assistant',
-                  'AI 助手',
-                  AppRoutePaths.profile,
-                  builder: (_, _) =>
-                      const ServicePage(section: ServiceSection.ai),
-                  routes: [
-                    _page(
-                      'settings',
-                      'assistantSettings',
-                      'AI 设置',
-                      '/assistant',
-                      builder: (_, _) =>
-                          const ServicePage(section: ServiceSection.aiSettings),
-                    ),
-                    _page(
-                      'tools',
-                      'assistantTools',
-                      'AI 工具设置',
-                      '/assistant',
-                      builder: (_, _) => const AssistantToolsPage(),
-                    ),
-                  ],
-                ),
               ],
             ),
           ],
@@ -531,35 +496,9 @@ class AppRouter {
               SongInfoPage(trackKey: state.pathParameters['trackKey']!),
         ),
         _page(
-          '/share/create',
-          'shareCreate',
-          '创建分享',
-          AppRoutePaths.discover,
-          builder: (_, _) => const CloudPage(section: CloudSection.share),
-        ),
-        _page(
-          '/share/:shareId',
-          'share',
-          '分享',
-          AppRoutePaths.discover,
-          idParameter: 'shareId',
-          idKind: _IdKind.server,
-          builder: (_, state) => CloudPage(
-            section: CloudSection.share,
-            shareId: state.pathParameters['shareId']!,
-          ),
-        ),
-        _page(
-          '/cast',
-          'cast',
-          '投屏',
-          AppRoutePaths.discover,
-          builder: (_, _) => const ServicePage(section: ServiceSection.cast),
-        ),
-        _page(
           '/backup',
           'backup',
-          '分享和备份',
+          '云备份',
           AppRoutePaths.profile,
           builder: (_, _) => const CloudPage(section: CloudSection.backup),
         ),
@@ -588,7 +527,6 @@ class AppRouter {
       final validId = switch (idKind) {
         _IdKind.catalog => RouteIds.validCatalogId(id),
         _IdKind.playlist => RouteIds.validPlaylistId(id),
-        _IdKind.server => RouteIds.validServerId(id),
         null => true,
       };
       if (!validId ||

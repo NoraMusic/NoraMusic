@@ -18,20 +18,11 @@ import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
-enum CloudSection {
-  account,
-  server,
-  playlists,
-  backup,
-  share,
-  update,
-  diagnostics,
-}
+enum CloudSection { account, server, playlists, backup, update, diagnostics }
 
 class CloudPage extends ConsumerStatefulWidget {
-  const CloudPage({super.key, required this.section, this.shareId});
+  const CloudPage({super.key, required this.section});
   final CloudSection section;
-  final String? shareId;
   @override
   ConsumerState<CloudPage> createState() => _CloudPageState();
 }
@@ -44,24 +35,17 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   final invite = TextEditingController();
   bool register = false;
   bool replace = false;
-  bool loginRequired = false;
-  int expiryDays = 7;
   late final CloudRepository cloud;
   late final BackupRepository backups;
   List<Map<String, dynamic>> playlists = [];
   List<Map<String, dynamic>> conflicts = [];
   List<Map<String, dynamic>> remoteBackups = [];
   List<Map<String, dynamic>> localPlaylists = [];
-  List<Map<String, dynamic>> shareRequests = [];
-  Map<String, dynamic>? selected;
-  Map<String, dynamic>? share;
   Map<String, dynamic>? update;
   Map<String, dynamic>? report;
   BackupDocument? document;
   Map<String, int>? preview;
   String? packagePath;
-  String? shareOperation;
-  DateTime? shareExpiry;
   String? localVersion;
   String? localAbi;
   String? _partition;
@@ -96,13 +80,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
             localVersion = info['version'] as String?;
             localAbi = info['abi'] as String?;
           }
-          if (widget.shareId != null && cloud.base != null) {
-            url.text = endpoint(cloud.base!, [
-              'share',
-              widget.shareId!,
-            ]).toString();
-            share = await backups.readShare(url.text, call);
-          }
           await reload(call);
         });
       }
@@ -117,13 +94,9 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         playlists = [];
         conflicts = [];
         remoteBackups = [];
-        shareRequests = [];
-        selected = null;
-        share = null;
         report = null;
         update = null;
         packagePath = null;
-        shareOperation = null;
       }
     });
   }
@@ -137,9 +110,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     final pending = cloud.loggedIn
         ? await cloud.conflicts()
         : <Map<String, dynamic>>[];
-    final requests = cloud.loggedIn
-        ? await backups.shareRequests()
-        : <Map<String, dynamic>>[];
     call.check();
     cloud.checkGeneration(generation);
     if (!mounted) return;
@@ -147,7 +117,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       localPlaylists = local;
       playlists = lists;
       conflicts = pending;
-      shareRequests = requests;
     });
   }
 
@@ -180,8 +149,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       CloudSection.account => '账号',
       CloudSection.server => '云服务器',
       CloudSection.playlists => '云歌单与同步',
-      CloudSection.backup => '分享和备份',
-      CloudSection.share => '分享',
+      CloudSection.backup => '云备份',
       CloudSection.update => '更新',
       CloudSection.diagnostics => '维护诊断',
     };
@@ -197,7 +165,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
             CloudSection.server => serverWidgets(),
             CloudSection.playlists => playlistWidgets(),
             CloudSection.backup => backupWidgets(),
-            CloudSection.share => shareWidgets(),
             CloudSection.update => updateWidgets(),
             CloudSection.diagnostics => diagnosticWidgets(),
           },
@@ -258,7 +225,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       onTap: () => context.push('/account/sync'),
     ),
     ListTile(
-      title: const Text('分享和备份'),
+      title: const Text('云备份'),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => context.push('/backup'),
     ),
@@ -537,148 +504,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       ),
   ];
 
-  List<Widget> shareWidgets() => [
-    serviceField(url, '分享链接'),
-    button('读取分享', (call) async {
-      final value = await backups.readShare(url.text, call);
-      call.check();
-      share = value;
-    }, icon: Icons.link),
-    DropdownButtonFormField<String>(
-      decoration: const InputDecoration(labelText: '分享歌单'),
-      items: [
-        for (final p in [...localPlaylists, ...playlists])
-          DropdownMenuItem(
-            value: p['id'] as String,
-            child: Text(p['title'] as String),
-          ),
-      ],
-      onChanged: busy
-          ? null
-          : (id) => setState(() {
-              selected = [
-                ...localPlaylists,
-                ...playlists,
-              ].firstWhere((p) => p['id'] == id);
-              shareOperation = null;
-              shareExpiry = null;
-            }),
-    ),
-    DropdownButtonFormField<int>(
-      initialValue: expiryDays,
-      decoration: const InputDecoration(labelText: '有效期'),
-      items: [
-        for (final day in [1, 7, 30])
-          DropdownMenuItem(value: day, child: Text('$day 天')),
-      ],
-      onChanged: busy
-          ? null
-          : (v) => setState(() {
-              expiryDays = v!;
-              shareOperation = null;
-              shareExpiry = null;
-            }),
-    ),
-    CheckboxListTile(
-      value: loginRequired,
-      title: const Text('访问者需要登录'),
-      onChanged: busy
-          ? null
-          : (v) => setState(() {
-              loginRequired = v!;
-              shareOperation = null;
-              shareExpiry = null;
-            }),
-    ),
-    if (selected != null)
-      button('分享歌单文本', (call) {
-        final p = selected!;
-        final text =
-            '${p['title']}\n${(p['entries'] as List).map((entry) => '${entry['snapshot']['title']} - ${(entry['snapshot']['artistNames'] as List).join(' / ')}').join('\n')}';
-        return const SystemRepository().shareText(text, call);
-      }, icon: Icons.ios_share),
-    if (selected != null)
-      button('创建分享', (call) async {
-        shareOperation ??= const Uuid().v4();
-        shareExpiry ??= DateTime.now().add(Duration(days: expiryDays));
-        share = await backups.sharePlaylist(
-          selected!,
-          call,
-          operationId: shareOperation!,
-          expiresAt: shareExpiry!,
-          requireLogin: loginRequired,
-        );
-        call.check();
-        await reload(call);
-      }, icon: Icons.share_outlined),
-    for (final request in shareRequests)
-      ListTile(
-        title: Text(request['title'] as String),
-        subtitle: Text(request['result'] == null ? '等待确认创建结果' : '已创建'),
-        trailing: IconButton(
-          tooltip: request['result'] == null ? '重试创建' : '查看分享',
-          icon: Icon(request['result'] == null ? Icons.refresh : Icons.link),
-          onPressed: busy
-              ? null
-              : () => run((call) async {
-                  share = request['result'] != null
-                      ? object(request['result'])
-                      : await backups.retryShare(
-                          request['operationId'] as String,
-                          call,
-                        );
-                  call.check();
-                  await reload(call);
-                }),
-        ),
-      ),
-    if (share != null) ...[
-      if (share!['title'] != null) Text(share!['title'] as String),
-      SelectableText(share!['publicUrl'] as String? ?? ''),
-      if (share!['snapshot'] != null)
-        ...snapshotWidgets(object(share!['snapshot'])),
-      button(
-        '系统分享',
-        (call) => const SystemRepository().shareText(
-          share!['publicUrl'] as String,
-          call,
-        ),
-        icon: Icons.share,
-      ),
-      if (cloud.loggedIn &&
-          shareRequests.any(
-            (request) =>
-                request['result']?['shareId'] == share!['shareId'] &&
-                request['result']?['publicUrl'] == share!['publicUrl'],
-          ))
-        button('撤销分享', (call) async {
-          if (!await confirm('撤销分享？', '撤销后此分享链接将无法访问。')) return;
-          await backups.revokeShare(share!['shareId'] as String, call);
-          call.check();
-          share = null;
-          shareOperation = null;
-          await reload(call);
-          message = '分享已撤销';
-        }, icon: Icons.link_off),
-    ],
-  ];
-
-  List<Widget> snapshotWidgets(Map<String, dynamic> snapshot) {
-    final tracks = snapshot['tracks'] is List
-        ? (snapshot['tracks'] as List)
-              .map((entry) => object(entry['snapshot']))
-              .toList()
-        : [snapshot];
-    return [
-      for (final track in tracks)
-        ListTile(
-          leading: const Icon(Icons.music_note_outlined),
-          title: Text(track['title'] as String),
-          subtitle: Text((track['artistNames'] as List).join(' / ')),
-        ),
-    ];
-  }
-
   List<Widget> updateWidgets() => [
     Text('当前版本：${localVersion ?? '读取中'}'),
     Text('设备架构：${_abiLabel(localAbi)}'),
@@ -762,12 +587,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
                       ? (report!['signedIn'] == true ? '已连接并登录' : '已配置，未登录')
                       : '未配置',
                   good: report!['cloudConfigured'] == true,
-                ),
-                _diagnosticRow(
-                  Icons.mic_none_outlined,
-                  '麦克风权限',
-                  report!['microphonePermission'] == true ? '已允许' : '未允许',
-                  good: report!['microphonePermission'] == true,
                 ),
                 _diagnosticRow(
                   Icons.bug_report_outlined,

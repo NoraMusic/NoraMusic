@@ -35,9 +35,6 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _refreshThemes();
-    });
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted && _searchQuery.isEmpty) _refreshThemes();
     });
@@ -90,6 +87,8 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     final t = NoraTokens.of(context);
     final c = t.colors;
     final storeState = ref.watch(themeStoreControllerProvider);
+    final filteredThemes = _filteredThemes(storeState.themes);
+    final availableCategories = _extractCategories(storeState.themes);
 
     return SubPageScaffold(
       key: const ValueKey('route-themeStore'),
@@ -126,21 +125,20 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
-                          _refreshThemes();
+                          unawaited(
+                            ref
+                                .read(themeStoreControllerProvider.notifier)
+                                .search(''),
+                          );
                         },
                       )
                     : null,
               ),
               onChanged: (value) {
                 setState(() => _searchQuery = value);
-                if (value.isEmpty) {
-                  _refreshThemes();
-                }
-              },
-              onSubmitted: (value) {
-                if (value.isNotEmpty) {
-                  ref.read(themeStoreControllerProvider.notifier).search(value);
-                }
+                unawaited(
+                  ref.read(themeStoreControllerProvider.notifier).search(value),
+                );
               },
             ),
 
@@ -150,7 +148,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
             _FilterChips(
               selectedBrightness: _selectedBrightnessFilter,
               selectedCategory: _selectedCategoryFilter,
-              availableCategories: _extractCategories(storeState.themes),
+              availableCategories: availableCategories,
               onBrightnessChanged: (value) {
                 setState(() => _selectedBrightnessFilter = value);
               },
@@ -184,7 +182,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
               )
             else if (storeState.error != null)
               const SizedBox.shrink()
-            else if (storeState.themes.isEmpty)
+            else if (filteredThemes.isEmpty)
               _EmptyState(searchQuery: _searchQuery, onRetry: _refreshThemes)
             else
               // 主题列表
@@ -194,12 +192,12 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
                   SectionTitle(
                     '服务器主题',
                     trailing: Text(
-                      '${_filteredThemes(storeState.themes).length} 套',
+                      '${filteredThemes.length} 套',
                       style: t.typo.numeric.copyWith(color: c.textTertiary),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  for (final theme in _filteredThemes(storeState.themes))
+                  for (final theme in filteredThemes)
                     _ThemeStoreCard(theme: theme, key: ValueKey(theme.id)),
                 ],
               ),
@@ -479,18 +477,16 @@ class _FilterChips extends StatelessWidget {
           label: '深色主题',
           icon: Icons.dark_mode_rounded,
           isSelected: selectedBrightness == 'dark',
-          onTap: () => onBrightnessChanged(
-            selectedBrightness == 'dark' ? null : 'dark',
-          ),
+          onTap: () =>
+              onBrightnessChanged(selectedBrightness == 'dark' ? null : 'dark'),
         ),
         _buildFilterChip(
           context: context,
           label: '双色主题',
           icon: Icons.brightness_auto_rounded,
           isSelected: selectedBrightness == 'dual',
-          onTap: () => onBrightnessChanged(
-            selectedBrightness == 'dual' ? null : 'dual',
-          ),
+          onTap: () =>
+              onBrightnessChanged(selectedBrightness == 'dual' ? null : 'dual'),
         ),
 
         // 分类筛选

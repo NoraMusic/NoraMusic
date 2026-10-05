@@ -92,8 +92,6 @@ class MainActivity : AudioServiceActivity() {
                             "buildNumber" to if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toString() else @Suppress("DEPRECATION") info.versionCode.toString(),
                             "abi" to abi,
                             "sdk" to Build.VERSION.SDK_INT,
-                            "microphonePermission" to
-                                (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                         ))
                     }
                     "pickBackgroundImage" -> {
@@ -121,8 +119,6 @@ class MainActivity : AudioServiceActivity() {
                         result.success(mapOf(
                             "notifications" to notifications,
                             "mediaNotification" to mediaNotification,
-                            "microphone" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                                PackageManager.PERMISSION_GRANTED),
                             "overlay" to overlay,
                             "background" to background,
                             "storage" to storage,
@@ -141,13 +137,6 @@ class MainActivity : AudioServiceActivity() {
                                     return@setMethodCallHandler
                                 }
                                 openMediaNotificationSettings(result)
-                                return@setMethodCallHandler
-                            }
-                            "microphone" -> {
-                                requestRuntimePermission(
-                                    arrayOf(Manifest.permission.RECORD_AUDIO),
-                                    result,
-                                )
                                 return@setMethodCallHandler
                             }
                             "storage" -> {

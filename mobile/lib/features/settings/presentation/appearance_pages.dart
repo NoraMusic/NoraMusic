@@ -528,10 +528,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
       child: Center(
         child: Text(
           text,
-          style: TextStyle(
-            fontSize: 13,
-            color: tokens.colors.textSecondary,
-          ),
+          style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
         ),
       ),
     );
@@ -554,44 +551,40 @@ class PlaybackAppearancePage extends ConsumerWidget {
           const SizedBox(height: 10),
           PanelCard(
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                _modeTile(
-                  '跟随主题',
-                  '使用当前主题的播放器场景',
-                  AppearancePlaybackMode.theme,
-                  settings.playbackMode,
-                  controller,
-                ),
-                _modeTile(
-                  '沉浸模式',
-                  '封面融入背景，歌词突出显示',
-                  AppearancePlaybackMode.immersive,
-                  settings.playbackMode,
-                  controller,
-                ),
-                _modeTile(
-                  '黑胶模式',
-                  '使用黑胶唱片封面和旋转效果',
-                  AppearancePlaybackMode.vinyl,
-                  settings.playbackMode,
-                  controller,
-                ),
-                _modeTile(
-                  '封面渐变',
-                  '清晰展示歌曲封面，边缘渐隐融入背景',
-                  AppearancePlaybackMode.coverFocus,
-                  settings.playbackMode,
-                  controller,
-                ),
-                _modeTile(
-                  '纯封面',
-                  '播放页和歌词页使用清晰封面背景，无封面时跟随主题',
-                  AppearancePlaybackMode.coverOnly,
-                  settings.playbackMode,
-                  controller,
-                ),
-              ],
+            child: RadioGroup<AppearancePlaybackMode>(
+              groupValue: settings.playbackMode,
+              onChanged: (next) {
+                if (next != null) controller.setPlaybackMode(next);
+              },
+              child: Column(
+                children: [
+                  _modeTile(
+                    '跟随主题',
+                    '使用当前主题的播放器场景',
+                    AppearancePlaybackMode.theme,
+                  ),
+                  _modeTile(
+                    '沉浸模式',
+                    '封面融入背景，歌词突出显示',
+                    AppearancePlaybackMode.immersive,
+                  ),
+                  _modeTile(
+                    '黑胶模式',
+                    '使用黑胶唱片封面和旋转效果',
+                    AppearancePlaybackMode.vinyl,
+                  ),
+                  _modeTile(
+                    '封面渐变',
+                    '清晰展示歌曲封面，边缘渐隐融入背景',
+                    AppearancePlaybackMode.coverFocus,
+                  ),
+                  _modeTile(
+                    '纯封面',
+                    '播放页和歌词页使用清晰封面背景，无封面时跟随主题',
+                    AppearancePlaybackMode.coverOnly,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -603,16 +596,10 @@ class PlaybackAppearancePage extends ConsumerWidget {
     String title,
     String subtitle,
     AppearancePlaybackMode value,
-    AppearancePlaybackMode groupValue,
-    AppearanceController controller,
   ) => RadioListTile<AppearancePlaybackMode>(
     value: value,
-    groupValue: groupValue,
     title: Text(title),
     subtitle: Text(subtitle),
-    onChanged: (next) {
-      if (next != null) controller.setPlaybackMode(next);
-    },
   );
 }
 
@@ -634,23 +621,25 @@ class BackgroundAppearancePage extends ConsumerWidget {
           const SizedBox(height: 10),
           PanelCard(
             padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                RadioListTile<AppearanceBackgroundMode>(
-                  value: AppearanceBackgroundMode.theme,
-                  groupValue: settings.backgroundMode,
-                  title: const Text('跟随主题'),
-                  subtitle: const Text('使用当前主题的背景图片'),
-                  onChanged: (value) => controller.setBackgroundMode(value!),
-                ),
-                RadioListTile<AppearanceBackgroundMode>(
-                  value: AppearanceBackgroundMode.custom,
-                  groupValue: settings.backgroundMode,
-                  title: const Text('自定义背景'),
-                  subtitle: const Text('支持 JPG、JPEG 和动态 WebP'),
-                  onChanged: (value) => controller.setBackgroundMode(value!),
-                ),
-              ],
+            child: RadioGroup<AppearanceBackgroundMode>(
+              groupValue: settings.backgroundMode,
+              onChanged: (value) {
+                if (value != null) controller.setBackgroundMode(value);
+              },
+              child: Column(
+                children: [
+                  const RadioListTile<AppearanceBackgroundMode>(
+                    value: AppearanceBackgroundMode.theme,
+                    title: Text('跟随主题'),
+                    subtitle: Text('使用当前主题的背景图片'),
+                  ),
+                  const RadioListTile<AppearanceBackgroundMode>(
+                    value: AppearanceBackgroundMode.custom,
+                    title: Text('自定义背景'),
+                    subtitle: Text('支持 JPG、JPEG 和动态 WebP'),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 8),

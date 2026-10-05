@@ -35,8 +35,9 @@ class CastPlaybackSnapshot {
         !seconds.isFinite ||
         hours < 0 ||
         minutes < 0 ||
-        seconds < 0)
+        seconds < 0) {
       return null;
+    }
     return Duration(
       milliseconds: ((hours * 3600 + minutes * 60 + seconds) * 1000).round(),
     );
@@ -185,8 +186,9 @@ class CastRepository {
           parts[0].toLowerCase() == 'http-get' &&
           parts[2].trim().isNotEmpty) {
         final mime = _normalizeMime(parts[2]);
-        if (mime == '*' || (mime != null && mime.startsWith('audio/')))
+        if (mime == '*' || (mime != null && mime.startsWith('audio/'))) {
           result.add(mime!);
+        }
       }
     }
     return result;
@@ -231,8 +233,10 @@ class CastRepository {
         ),
       );
       call.check();
-      if ((response.statusCode ?? 0) < 200 || (response.statusCode ?? 0) >= 300)
+      if ((response.statusCode ?? 0) < 200 ||
+          (response.statusCode ?? 0) >= 300) {
         return null;
+      }
       return _normalizeMime(response.headers.value(Headers.contentTypeHeader));
     } on DioException catch (error) {
       if (call.cancelled) transportFailure(error, call);
@@ -514,8 +518,9 @@ class CastRepository {
       ),
     );
     final transportState = _field(transport, 'CurrentTransportState');
-    if (transportState == null)
+    if (transportState == null) {
       throw const ServiceFailure('CAST_STATUS_UNAVAILABLE');
+    }
     Duration? position;
     Duration? duration;
     try {
@@ -556,10 +561,12 @@ class CastRepository {
       );
       final transport = _field(xml, 'CurrentTransportState');
       if (transport == 'PLAYING') return;
-      if (transport == null)
+      if (transport == null) {
         throw const ServiceFailure('CAST_STATUS_UNAVAILABLE');
-      if (_field(xml, 'CurrentTransportStatus') == 'ERROR_OCCURRED')
+      }
+      if (_field(xml, 'CurrentTransportStatus') == 'ERROR_OCCURRED') {
         throw const ServiceFailure('CAST_REJECTED');
+      }
       await Future.any([
         Future<void>.delayed(pollInterval),
         call.token.whenCancel,
@@ -584,8 +591,9 @@ class CastRepository {
     final mime = _audioMimeFromContentType(advertisedMime) ?? _audioMime(media);
     if (device.capabilitiesKnown &&
         mime != AudioMime.any &&
-        !device.supportsMime(mime.protocolInfo.split(':')[2]))
+        !device.supportsMime(mime.protocolInfo.split(':')[2])) {
       throw const ServiceFailure('CAST_UNSUPPORTED_FORMAT');
+    }
     mediaMime =
         advertisedMime ??
         (mime == AudioMime.any ? null : mime.protocolInfo.split(':')[2]);

@@ -167,27 +167,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.system_update_alt_outlined,
   ),
   SettingsSearchItem(
-    title: '听歌识曲',
-    group: '功能',
-    route: '/recognition',
-    keywords: '听歌识曲 识别',
-    icon: Icons.mic_outlined,
-  ),
-  SettingsSearchItem(
-    title: 'AI 助手',
-    group: '功能',
-    route: '/assistant',
-    keywords: 'AI 助手 模型 推荐',
-    icon: Icons.auto_awesome,
-  ),
-  SettingsSearchItem(
-    title: 'AI 设置',
-    group: '功能',
-    route: '/assistant/settings',
-    keywords: 'API Key 模型 服务商',
-    icon: Icons.key_outlined,
-  ),
-  SettingsSearchItem(
     title: '导入平台歌单',
     group: '音乐库',
     route: '/library/playlists/import',
@@ -223,8 +202,7 @@ class SettingsSearchPage extends ConsumerStatefulWidget {
   final String backFallback;
 
   @override
-  ConsumerState<SettingsSearchPage> createState() =>
-      _SettingsSearchPageState();
+  ConsumerState<SettingsSearchPage> createState() => _SettingsSearchPageState();
 }
 
 class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {

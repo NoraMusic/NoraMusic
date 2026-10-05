@@ -239,8 +239,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (!ref.mounted ||
         !identical(_remoteOutput, output) ||
         _pendingCatalogGeneration != null ||
-        state.playbackError != null)
+        state.playbackError != null) {
       return;
+    }
     state = state.copyWith(
       isPlaying: playing,
       isLoading: false,
@@ -474,8 +475,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (!ref.mounted ||
         _roomId != null ||
         _remoteOutput != null ||
-        !state.isPlaying)
+        !state.isPlaying) {
       return;
+    }
     final current = state.catalogTrack;
     if (current == null || state.mode == PlaybackMode.singleLoop) return;
     final tracks = state.queue
@@ -631,8 +633,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
           );
         }
       } finally {
-        if (_pendingCatalogGeneration == generation)
+        if (_pendingCatalogGeneration == generation) {
           _pendingCatalogGeneration = null;
+        }
       }
       return;
     }
@@ -1223,8 +1226,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
       ++_playGeneration;
       _pendingCatalogGeneration = null;
       await remote.pauseRemote();
-      if (ref.mounted)
+      if (ref.mounted) {
         state = state.copyWith(isPlaying: false, isLoading: false);
+      }
       return;
     }
     if (state.catalogTrack != null) {
@@ -1407,8 +1411,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
         (_remoteOutput?.seekRemote(position) ??
                 ref.read(audioPlaybackServiceProvider).seek(position))
             .catchError((Object error) {
-              if (ref.mounted)
+              if (ref.mounted) {
                 state = state.copyWith(playbackError: error.toString());
+              }
             }),
       );
       return;
@@ -1437,8 +1442,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
         (_remoteOutput?.seekRemote(position) ??
                 ref.read(audioPlaybackServiceProvider).seek(position))
             .catchError((Object error) {
-              if (ref.mounted)
+              if (ref.mounted) {
                 state = state.copyWith(playbackError: error.toString());
+              }
             }),
       );
       return;

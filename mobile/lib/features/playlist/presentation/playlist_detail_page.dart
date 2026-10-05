@@ -3,13 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
-import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {

@@ -64,13 +64,6 @@ abstract final class RouteIds {
     return '/together/room/${Uri.encodeComponent(roomId)}';
   }
 
-  static String share(String shareId) {
-    if (!validServerId(shareId)) {
-      throw ArgumentError.value(shareId, 'shareId');
-    }
-    return '/share/${Uri.encodeComponent(shareId)}';
-  }
-
   static String search(String query, {String? sourceCode}) {
     if (!validSourceCode(sourceCode)) {
       throw ArgumentError.value(sourceCode, 'sourceCode');

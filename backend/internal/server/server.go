@@ -86,7 +86,6 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/register", wrap(s.register))
 		r.Post("/auth/login", wrap(s.login))
 		r.Post("/auth/refresh", wrap(s.refresh))
-		r.Get("/share/{id}", wrap(s.getShare))
 		r.Get("/updates", wrap(s.updates))
 		r.Get("/updates/assets/{id}", wrap(s.updateAsset))
 		r.Get("/site/release", wrap(s.siteRelease))
@@ -100,8 +99,6 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/playlists/{id}", wrap(s.deletePlaylist))
 			r.Post("/sync", wrap(s.sync))
 			r.Get("/sync/snapshot", wrap(s.syncSnapshot))
-			r.Post("/share", wrap(s.createShare))
-			r.Delete("/share/{id}", wrap(s.revokeShare))
 			r.Post("/backup", wrap(s.uploadBackup))
 			r.Get("/backup", wrap(s.listBackups))
 			r.Get("/backup/{id}", wrap(s.downloadBackup))
@@ -118,7 +115,6 @@ func (s *Server) Handler() http.Handler {
 	r.Handle("/admin/*", s.adminStatic())
 	r.Get("/", wrap(s.siteIndex))
 	r.Get("/download/apk", wrap(s.downloadAPK))
-	r.Get("/share/{id}", wrap(s.sharePage))
 	return r
 }
 
@@ -275,7 +271,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond(w, r, 200, map[string]any{
 		"service": "noramusic", "apiVersion": "v1", "serverInstanceId": s.Config.InstanceID,
-		"publicCapabilities": []string{"share", "updates", "rooms"},
+		"publicCapabilities": []string{"updates", "rooms"},
 	})
 	return nil
 }

@@ -8,7 +8,6 @@ class SystemPermissionStatus {
   const SystemPermissionStatus({
     required this.notifications,
     required this.mediaNotification,
-    required this.microphone,
     required this.overlay,
     required this.background,
     required this.storage,
@@ -19,7 +18,6 @@ class SystemPermissionStatus {
   /// Whether the runtime notification permission and the media notification
   /// channel are both available for the lock-screen/system player.
   final bool mediaNotification;
-  final bool microphone;
   final bool overlay;
   final bool background;
   final bool storage;
@@ -30,7 +28,6 @@ class SystemPermissionStatus {
     return SystemPermissionStatus(
       notifications: value('notifications'),
       mediaNotification: value('mediaNotification'),
-      microphone: value('microphone'),
       overlay: value('overlay'),
       background: value('background'),
       storage: value('storage'),
@@ -72,22 +69,6 @@ class SystemRepository {
     } catch (_) {
       // Notification permission is an enhancement; playback remains usable
       // when the platform channel is unavailable or the request is rejected.
-    }
-  }
-
-  /// Request microphone access for user initiated audio recognition.
-  /// Returning false lets the caller show the existing permission error when
-  /// the user declines or the platform cannot provide a runtime permission.
-  Future<bool> ensureMicrophonePermission() async {
-    try {
-      var status = await permissionStatus().timeout(const Duration(seconds: 2));
-      if (status.microphone) return true;
-      await requestPermission('microphone')
-          .timeout(const Duration(seconds: 15));
-      status = await permissionStatus().timeout(const Duration(seconds: 2));
-      return status.microphone;
-    } catch (_) {
-      return false;
     }
   }
 

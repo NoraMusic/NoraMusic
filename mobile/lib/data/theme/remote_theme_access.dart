@@ -26,11 +26,13 @@ class RemoteThemeAccess {
           authenticated: false,
         ),
       );
-      if (caps['serverInstanceId'] != metadata['instanceId'])
+      if (caps['serverInstanceId'] != metadata['instanceId']) {
         throw const ServiceFailure('THEME_SERVER_CHANGED');
+      }
       final policy = object(caps['themes']);
-      if (policy['enabled'] != true)
+      if (policy['enabled'] != true) {
         throw const ServiceFailure('THEMES_DISABLED');
+      }
       metadata['offlinePolicy'] = policy['offlinePolicy'];
       metadata['access'] = policy['access'];
       await cloud.request(
@@ -50,8 +52,9 @@ class RemoteThemeAccess {
             'NETWORK_UNAVAILABLE',
             'TIMEOUT',
             'TLS_ERROR',
-          }.contains(error.code))
+          }.contains(error.code)) {
         return;
+      }
       rethrow;
     } finally {
       call.finish();
