@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
+import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/application/cover_palette.dart';
 
@@ -29,23 +30,35 @@ PlayerArtwork playerArtwork(
       ? ref.watch(localEmbeddedTagsProvider(original.key))
       : null;
   final tags = localTags?.asData?.value;
+  final embeddedArtwork = tags?.artwork;
+  final usableEmbeddedArtwork =
+      embeddedArtwork != null &&
+      hasCoverMinimumDimension(embeddedArtwork, minimum: 800);
+  final rejectedEmbeddedArtwork =
+      embeddedArtwork != null && !usableEmbeddedArtwork;
   final waitingForLocalTags = localTags?.isLoading == true;
-  final resolved = original?.key.sourceCode == SourceCode.local
+  // A catalog track can still be backed by a completed local download. Once
+  // its tags have been read, artwork must come from that file only.
+  final localOnly =
+      original?.key.sourceCode == SourceCode.local || tags != null;
+  final resolved = localOnly
       ? null
       : catalogTrackCover(ref, coverTrack, preferResolved: true);
   final fallbackTrack = original?.coverUrl != null ? original : coverTrack;
-  final fallback = fallbackTrack?.coverUrl == null
-      ? null
-      : waitingForLocalTags
-      ? null
-      : catalogCover(
-          ref,
-          fallbackTrack!.coverUrl!,
-          fallbackTrack.key.sourceCode,
-        );
+  ImageProvider? fallback;
+  if (!localOnly &&
+      !rejectedEmbeddedArtwork &&
+      fallbackTrack?.coverUrl != null &&
+      !waitingForLocalTags) {
+    fallback = catalogCover(
+      ref,
+      fallbackTrack!.coverUrl!,
+      fallbackTrack.key.sourceCode,
+    );
+  }
   return (
-    image: tags?.artwork != null
-        ? MemoryImage(tags!.artwork!)
+    image: usableEmbeddedArtwork
+        ? MemoryImage(embeddedArtwork)
         : resolved ?? fallback,
     fallback: fallback,
   );

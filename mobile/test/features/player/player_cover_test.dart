@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,7 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_cover_stage.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
@@ -292,9 +294,16 @@ void main() {
     testWidgets('downloaded catalog song uses embedded artwork mini=$mini', (
       tester,
     ) async {
-      final bytes = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5XcAAAAASUVORK5CYII=',
-      );
+      final bytes = (await tester.runAsync(() async {
+        final image = await createTestImage(width: 1000, height: 1000);
+        try {
+          return (await image.toByteData(format: ui.ImageByteFormat.png))!
+              .buffer
+              .asUint8List();
+        } finally {
+          image.dispose();
+        }
+      }))!;
       final container = ProviderContainer(
         overrides: [
           platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
@@ -329,6 +338,62 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets(
+    'low-resolution embedded artwork is never used as a remote fallback',
+    (tester) async {
+      final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5XcAAAAASUVORK5CYII=',
+      );
+      expect(hasCoverMinimumDimension(bytes, minimum: 800), isFalse);
+      final container = ProviderContainer(
+        overrides: [
+          platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
+          playerProvider.overrideWith(() => TestPlayer(track)),
+          catalogTrackCoverProvider.overrideWith(
+            (ref, track) async => cover(track),
+          ),
+          localEmbeddedTagsProvider.overrideWith(
+            (ref, key) async => LocalAudioTags(artwork: bytes),
+          ),
+        ],
+      );
+      await mount(tester, container);
+      await tester.pump();
+      await tester.pump();
+      final artwork = tester.widget<CoverImage>(find.byType(CoverImage));
+      expect(artwork.image, isNull);
+      expect(artwork.fallbackImage, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'downloaded song without embedded artwork has no remote fallback',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          platformCacheRepositoryProvider.overrideWithValue(TestArtworkCache()),
+          playerProvider.overrideWith(() => TestPlayer(track)),
+          catalogTrackCoverProvider.overrideWith(
+            (ref, track) async => cover(track),
+          ),
+          // A non-null tag result means the local download was found; it simply
+          // has no artwork to display yet.
+          localEmbeddedTagsProvider.overrideWith(
+            (ref, key) async => const LocalAudioTags(),
+          ),
+        ],
+      );
+      await mount(tester, container);
+      await tester.pump();
+      await tester.pump();
+      final artwork = tester.widget<CoverImage>(find.byType(CoverImage));
+      expect(artwork.image, isNull);
+      expect(artwork.fallbackImage, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('late cover from previous song cannot overwrite current song', (
     tester,

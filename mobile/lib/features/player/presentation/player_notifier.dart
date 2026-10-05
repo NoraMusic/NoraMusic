@@ -889,6 +889,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
           return local;
         }
         if (cancellation.isCancelled) return null;
+        // A downloaded catalog track is still a local playback surface. Do
+        // not fall through to the network when its embedded lyrics are empty.
+        if (await ref
+                .read(localMusicRepositoryProvider)
+                .resolveDownloaded(track) !=
+            null) {
+          return null;
+        }
+        if (cancellation.isCancelled) return null;
         return ref.read(playerLyricsLoaderProvider)(
           state.resourceTrack ?? track,
           scope,

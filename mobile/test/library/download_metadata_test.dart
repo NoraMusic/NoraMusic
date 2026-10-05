@@ -403,6 +403,14 @@ void main() {
       upgradeDownloadCoverUri(netease).toString(),
       'https://p1.music.126.net/album.jpg?foo=bar&param=1000y1000',
     );
+
+    final kuwo = Uri.parse(
+      'http://img4.kuwo.cn/star/albumcover/120/s4s80/24/225945998.jpg',
+    );
+    expect(
+      upgradeDownloadCoverUri(kuwo).toString(),
+      'http://img4.kuwo.cn/star/albumcover/0/s4s80/24/225945998.jpg',
+    );
   });
 
   test('dedicated thumbnail cover is upgraded before its raw URL', () {

@@ -280,10 +280,24 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           ),
         ),
       );
+    final storedDownloads = document.downloads.where((item) {
+      // Local files are already managed by the local music index. A local
+      // source entry in the download queue is a stale task and must not be
+      // shown as a downloadable item after restart.
+      if (item.track.key.sourceCode == SourceCode.local) return false;
+      // A file can be removed from Android's file manager while its download
+      // record remains persisted. Do not resurrect that orphan in Downloads.
+      if (item.status == 'completed' &&
+          item.path != null &&
+          item.path!.startsWith('/')) {
+        return File(item.path!).existsSync();
+      }
+      return true;
+    }).toList();
     _downloads
       ..clear()
       ..addAll(
-        document.downloads.map(
+        storedDownloads.map(
           (item) => DownloadTask(
             id: item.id,
             track: item.track,
@@ -311,6 +325,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           ),
         ),
       );
+    if (storedDownloads.length != document.downloads.length) {
+      _persist();
+    }
   }
 
   void _persist() {
@@ -713,17 +730,27 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _pumpDownloads();
   }
 
-  /// Removes the completed download record associated with a local file.
+  /// Removes the download record associated with a local file.
   /// The file itself is deleted by [LocalMusicRepository].
   int removeDownloadForPath(String path) {
     final normalized = File(path).absolute.path;
     final before = _downloads.length;
     _downloads.removeWhere(
       (item) =>
-          item.status == DownloadTaskStatus.completed &&
-          item.path != null &&
-          File(item.path!).absolute.path == normalized,
+          item.path != null && File(item.path!).absolute.path == normalized,
     );
+    final removed = before - _downloads.length;
+    if (removed == 0) return 0;
+    state = PageContent<void>(null);
+    _persist();
+    return removed;
+  }
+
+  /// Removes any persisted download record belonging to a local song that was
+  /// deleted. This also clears failed records that never received a path.
+  int removeDownloadForTrack(SongKey key) {
+    final before = _downloads.length;
+    _downloads.removeWhere((item) => item.track.key == key);
     final removed = before - _downloads.length;
     if (removed == 0) return 0;
     state = PageContent<void>(null);
@@ -1835,12 +1862,15 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
         itemBuilder: (context, index) {
           if (index > 0) {
             final file = files[index - 1];
+            final track = file.withDownloadMetadata(
+              completedDownloads[file.path],
+            );
             return _LocalTrackRow(
               key: ValueKey('local-${file.track.key}'),
               file: file,
-              track: file.withDownloadMetadata(completedDownloads[file.path]),
+              track: track,
               rank: index,
-              isPlaying: playingKey == file.track.key,
+              isPlaying: playingKey == track.key,
               onTap: (track) =>
                   ref.read(playerProvider.notifier).playCatalogTrack(track),
               onMore: () => _showLocalTrackActions(context, ref, file, track),
@@ -1922,6 +1952,7 @@ class _LocalTrackRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tags =
         ref.watch(localAudioTagsProvider(file)).asData?.value ?? file.tags;
+    final embeddedArtwork = tags?.artwork;
     return TrackRow(
       title: track.title,
       artist:
@@ -1931,9 +1962,11 @@ class _LocalTrackRow extends ConsumerWidget {
       source: '下载',
       rank: rank,
       isDownloaded: true,
-      cover: tags?.artwork != null
-          ? MemoryImage(tags!.artwork!)
-          : catalogTrackCover(ref, track),
+      cover:
+          embeddedArtwork != null &&
+              hasCoverMinimumDimension(embeddedArtwork, minimum: 800)
+          ? MemoryImage(embeddedArtwork)
+          : null,
       isPlaying: isPlaying,
       onTap: onTap == null ? null : () => onTap!(track),
       onMore: onMore,
@@ -1956,8 +1989,14 @@ Future<void> _showLocalTrackActions(
       children: [
         ListTile(
           leading: Icon(Icons.music_note, color: tokens.colors.textPrimary),
-          title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(track.artists.map((artist) => artist.name).join(' / ')),
+          title: Text(
+            track.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            track.artists.map((artist) => artist.name).join(' / '),
+          ),
         ),
         const Divider(height: 1),
         ListTile(
@@ -1985,18 +2024,22 @@ Future<void> _showLocalTrackActions(
             if (ok != true || !context.mounted) return;
             try {
               await ref.read(localMusicRepositoryProvider).delete(file);
-              ref.read(libraryProvider.notifier).removeDownloadForPath(file.path);
+              ref
+                  .read(libraryProvider.notifier)
+                  .removeDownloadForPath(file.path);
+              ref
+                  .read(libraryProvider.notifier)
+                  .removeDownloadForTrack(file.track.key);
+              ref.read(localMusicProvider.notifier).remove(file.path);
               await ref.read(localMusicProvider.notifier).refresh();
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('本地歌曲已删除')),
-                );
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('本地歌曲已删除')));
               }
             } catch (_) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('删除失败，请稍后重试')),
-                );
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('删除失败，请稍后重试')));
               }
             }
           },
