@@ -699,13 +699,16 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       if (localState.scanned) {
         unawaited(ref.read(localMusicProvider.notifier).refresh());
       }
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint(
+        'NoraMusic metadata failed for ${task.track.key}: $error\n$stackTrace',
+      );
       if (active()) {
         _updateDownload(
           task.id,
           task.copyWith(
             metadataStatus: 'pending',
-            metadataMessage: '标签待处理：处理失败，请重试',
+            metadataMessage: '标签待处理：${metadataFailureCode(error)}，请重试',
           ),
         );
       }
@@ -714,6 +717,14 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       if (active()) _metadataCalls.remove(task.id);
     }
   }
+
+  String metadataFailureCode(Object error) => switch (error) {
+    PlatformException(:final code) => code,
+    ServiceFailure(:final code) => code,
+    FileSystemException(:final osError) =>
+      '文件操作失败${osError == null ? '' : '(${osError.errorCode})'}',
+    _ => error.runtimeType.toString(),
+  };
 
   void cancelDownload(String id) {
     final call = _downloadCalls.remove(id);
@@ -1963,7 +1974,10 @@ class _LocalTrackRow extends ConsumerWidget {
       isDownloaded: true,
       cover:
           embeddedArtwork != null &&
-              hasCoverMinimumDimension(embeddedArtwork, minimum: 800)
+              hasCoverMinimumDimension(
+                embeddedArtwork,
+                minimum: minimumEmbeddedCoverDimension,
+              )
           ? MemoryImage(embeddedArtwork)
           : null,
       isPlaying: isPlaying,

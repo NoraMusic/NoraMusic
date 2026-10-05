@@ -20,7 +20,8 @@ import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 import 'package:path/path.dart' as p;
 
-export 'cover_artwork.dart' show hasCoverMinimumDimension;
+export 'cover_artwork.dart'
+    show hasCoverMinimumDimension, minimumEmbeddedCoverDimension;
 
 final class MetadataOutcome {
   const MetadataOutcome({this.pendingReason, this.checksum});
@@ -203,10 +204,11 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
         );
         if (fresh.key == track.key) details = fresh;
       } on ServiceFailure {
-        // A cover refresh is best effort when the snapshot already has the
-        // basic metadata.  Keep the original URL available to the cover
-        // loader during a transient details failure.
-        if (requiresBasicDetails) rethrow;
+        // Metadata fields are independent. A transient details failure must
+        // not prevent the cover and lyrics from being embedded in the audio.
+        // Keep the original snapshot as the best available source.
+        if (cancellation.isCancelled) rethrow;
+        missing.add('歌曲资料');
       } catch (_) {
         if (rules.basic && track.album == null) {
           missing.add('歌曲资料');
@@ -241,7 +243,10 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
           missing.add('封面');
         }
       } on ServiceFailure {
-        rethrow;
+        // Cover is best effort. Keep the audio and lyrics usable when the
+        // cover endpoint is temporarily unavailable.
+        if (cancellation.isCancelled) rethrow;
+        missing.add('封面');
       } catch (_) {
         missing.add('封面');
       }
@@ -264,7 +269,10 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
           }
         }
       } on ServiceFailure {
-        rethrow;
+        // Keep the cover and basic tags usable when the lyrics endpoint is
+        // temporarily unavailable. The pending reason makes this retryable.
+        if (cancellation.isCancelled) rethrow;
+        missing.add('歌词');
       } catch (_) {
         missing.add('歌词');
       }
@@ -321,7 +329,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
           checksum = (await call.wait(sha256.bind(temp.openRead()).first))
               .toString();
           call.check();
-          await temp.rename(source.path);
+          await _replaceTaggedFile(temp, source);
         } finally {
           if (await temp.exists()) await temp.delete();
         }
@@ -335,7 +343,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
       try {
         await temp.writeAsString(lrc, flush: true);
         call.check();
-        await temp.rename(target.path);
+        await _replaceTaggedFile(temp, target);
       } finally {
         if (await temp.exists()) await temp.delete();
       }
@@ -345,6 +353,24 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
       pendingReason: missing.isEmpty ? null : missing.toSet().join('、'),
       checksum: checksum,
     );
+  }
+}
+
+/// Replaces a published download after the temporary copy has been fully
+/// written and verified. Android normally performs an atomic POSIX rename,
+/// but some vendor file systems reject renaming over an existing path. In
+/// that case remove only the already-verified original and retry the rename.
+/// The original is never touched before the temporary copy passes tag and
+/// checksum validation above.
+Future<void> _replaceTaggedFile(File temp, File source) async {
+  try {
+    await temp.rename(source.path);
+    return;
+  } on FileSystemException {
+    if (!await temp.exists() && await source.exists()) return;
+    if (!await source.exists()) rethrow;
+    await source.delete();
+    await temp.rename(source.path);
   }
 }
 
@@ -364,8 +390,11 @@ String encodeLrc(LyricsDocument lyrics) {
 Uint8List decodeDownloadCover(String body) {
   final bytes = base64Decode(body);
   if (!isDownloadCoverBytes(bytes) ||
-      !hasCoverMinimumDimension(bytes, minimum: 800)) {
-    throw const FormatException('Download cover must be at least 800x800');
+      !hasCoverMinimumDimension(
+        bytes,
+        minimum: minimumEmbeddedCoverDimension,
+      )) {
+    throw const FormatException('Download cover is below the minimum size');
   }
   return bytes;
 }

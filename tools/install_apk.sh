@@ -8,7 +8,7 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-apk="${2:-$root/mobile/build/app/outputs/flutter-apk/app-release.apk}"
+apk="${2:-$root/mobile/build/app/outputs/flutter-apk/app-debug.apk}"
 
 resolve_serial() {
 	if [ -n "${1:-}" ]; then

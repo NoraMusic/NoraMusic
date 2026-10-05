@@ -1,5 +1,12 @@
 import 'dart:typed_data';
 
+/// Minimum artwork size accepted for a downloaded/local cover.
+///
+/// Kuwo's highest stable album-art endpoint currently returns 700x700. The
+/// player uses that same source, so rejecting it at 800x800 makes downloads
+/// lose their cover even though direct playback can display it.
+const minimumEmbeddedCoverDimension = 500;
+
 /// Returns whether an embedded cover has enough pixels for the player.
 ///
 /// This intentionally inspects headers only: playback must decide which
