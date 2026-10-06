@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
+import 'package:noramusic/theme/builtin/nora_cinematic_theme.dart';
+import 'package:noramusic/theme/builtin/nora_aurora_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题注册表:内置主题 + 已安装主题的统一视图。
@@ -16,6 +18,8 @@ abstract final class ThemeRegistry {
   static const List<AppTheme> builtin = [
     NoraLightTheme(),
     NoraDarkTheme(),
+    NoraCinematicTheme(),
+    NoraAuroraTheme(),
   ];
 
   /// 默认主题 id。全新安装、主题损坏、卸载当前主题时都回退到这里。

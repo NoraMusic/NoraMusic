@@ -179,25 +179,28 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                   darkBackdrop: darkBackdrop,
                                   onTap: () => routeBack(context, '/discover'),
                                 ),
-                                GestureDetector(
-                                  onTap: _cycleRate,
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            '正在播放',
-                                            style: tokens.typo.body.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              color: _playerTextColor(
-                                                darkBackdrop,
-                                                isPrimary: true,
+                                Semantics(
+                                  label: '播放速度 ${rate}x，点击切换',
+                                  button: true,
+                                  child: GestureDetector(
+                                    onTap: _cycleRate,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '正在播放',
+                                              style: tokens.typo.body.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: _playerTextColor(
+                                                  darkBackdrop,
+                                                  isPrimary: true,
+                                                ),
+                                                letterSpacing: 1,
                                               ),
-                                              letterSpacing: 1,
                                             ),
-                                          ),
                                           if (rate != 1.0) ...[
                                             SizedBox(width: tokens.space.sm),
                                             Container(
@@ -264,11 +267,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                     ],
                                   ),
                                 ),
+                                ),
                                 // 「更多」已移到歌名行(与收藏并排),
                                 // 此处按 _TopButton 尺寸占位,保持标题居中。
                                 SizedBox(
-                                  width:
-                                      tokens.space.huge + tokens.space.xs + 2,
+                                  width: tokens.space.huge + tokens.space.xs + 2,
                                 ),
                               ],
                             ),
@@ -613,13 +616,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                     // 按钮中心与歌名首行文字中心对齐
                                     Transform.translate(
                                       offset: const Offset(8, -4),
-                                      child: PressableWidget(
-                                        onTap: () => ref
-                                            .read(playerProvider.notifier)
-                                            .toggleFav(
-                                              catalogTrack?.key.toString() ??
-                                                  track.id,
-                                            ),
+                                      child: Semantics(
+                                        label: favorite ? '取消收藏' : '收藏歌曲',
+                                        button: true,
+                                        child: PressableWidget(
+                                          onTap: () => ref
+                                              .read(playerProvider.notifier)
+                                              .toggleFav(
+                                                catalogTrack?.key.toString() ??
+                                                    track.id,
+                                              ),
                                         child: Container(
                                           width: 46,
                                           height: 46,
@@ -661,6 +667,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                             ),
                                           ),
                                         ),
+                                      ),
                                       ),
                                     ),
                                     // 更多操作(原顶栏 ⋮),与收藏并排
@@ -1342,13 +1349,16 @@ class _ProgressBarState extends State<_ProgressBar> {
             ),
             SizedBox(width: tokens.space.sm),
             Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                height: _isDragging ? 20 : 16,
-                child: LayoutBuilder(
-                  builder: (context, cons) {
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+              child: Container(
+                height: 48, // 确保触控区域达到 44pt+ 标准
+                alignment: Alignment.center,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  height: _isDragging ? 20 : 16,
+                  child: LayoutBuilder(
+                    builder: (context, cons) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                       onTapDown: (d) {
                         final progress = (d.localPosition.dx / cons.maxWidth)
                             .clamp(0.0, 1.0);
@@ -1469,6 +1479,7 @@ class _ProgressBarState extends State<_ProgressBar> {
                   },
                 ),
               ),
+            ),
             ),
             SizedBox(width: tokens.space.sm),
             Text(
