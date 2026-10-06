@@ -17,7 +17,7 @@ class NoraDarkTheme implements AppTheme {
   String get name => 'Nora Dark';
 
   @override
-  String get description => '暗底多层次表面与高对比度文字的深色主题';
+  String get description => '沉浸式深色主题,OLED 友好,活力绿色强调';
 
   @override
   AppThemeSource get source => AppThemeSource.builtin;
@@ -32,50 +32,50 @@ class NoraDarkTheme implements AppTheme {
 /// 内置深色主题的 token。
 final NoraThemeTokens noraDarkTokens = NoraThemeTokens.fromJson(_darkSpec);
 
-/// `Nora Dark` 的完整规格。颜色反转,其余配置复用浅色主题。
+/// `Nora Dark` 的完整规格。沉浸式深色音乐播放器主题。
 const Map<String, dynamic> _darkSpec = {
   'schemaVersion': NoraThemeTokens.schemaVersion,
   'id': 'nora-dark',
   'name': 'Nora Dark',
   'brightness': 'dark',
 
-  // 深色底色体系 —— 5 层表面,从深到浅
+  // 深邃多层次暗色体系 —— OLED 友好的深色背景
   'colors': {
-    'canvas': '#030507', // 最深底色
-    'canvasElevated': '#0F131C', // 悬浮层(导航栏、迷你播放器)
-    'surface': '#161D2B', // 卡片底
-    'surfaceVariant': '#1A2230', // 表面变体
-    'surfaceSunken': '#05070C', // 内陷区(搜索框底、chip 底)
-    // 分隔线 —— 深色下用亮色线
-    'hairline': '#1FFFFFFF', // 12% 白色
-    'hairlineStrong': '#33FFFFFF', // 20% 白色
-    // 文字反转 —— 白底变黑字,黑字变白字
-    'textPrimary': '#F7F6F3', // 主文字(浅色主题的 canvas)
-    'textSecondary': '#D4D6DB', // 副文字(显著提高对比度)
-    'textTertiary': '#A8ABB3', // 三级文字(显著提高对比度)
+    'canvas': '#0F0F23', // 深邃底色,接近纯黑但略带蓝紫调
+    'canvasElevated': '#1E1B4B', // 悬浮层(导航栏、迷你播放器) - 深紫蓝
+    'surface': '#27273B', // 卡片底 - 中性暗紫
+    'surfaceVariant': '#312E81', // 表面变体 - 饱和暗紫
+    'surfaceSunken': '#0A0A18', // 内陷区(搜索框底、chip 底) - 更深的底
+    // 分隔线 —— 深色下用细腻的亮色线
+    'hairline': '#1AFFFFFF', // 10% 白色,更细腻
+    'hairlineStrong': '#2FFFFFFF', // 18% 白色
+    // 高对比度文字层级
+    'textPrimary': '#F8FAFC', // 主文字 - 高对比度白
+    'textSecondary': '#CBD5E1', // 副文字 - 明显区分
+    'textTertiary': '#94A3B8', // 三级文字 - 中等对比度
     'textOnAccent': '#FFFFFF', // 强调色上的文字
-    // 强调色保持 —— 蓝色在深色下依然清晰
-    'accent': '#2F6BFF',
-    'accentPress': '#2455D6',
-    'accentSubtle': '#1A2F6BFF',
+    // 活力绿色强调 —— 音乐播放的视觉语言
+    'accent': '#22C55E', // 鲜活的绿色
+    'accentPress': '#16A34A', // 按下态深绿
+    'accentSubtle': '#1A22C55E', // 绿色淡底
 
-    // 状态色 —— 在深色下稍微提亮
-    'success': '#2AB66A',
-    'successSubtle': '#1A2AB66A',
-    'warning': '#E09028',
-    'warningSubtle': '#1AE09028',
-    'danger': '#E55555',
-    'dangerSubtle': '#1AE55555',
-    'favorite': '#E55555',
+    // 状态色 —— 清晰可辨
+    'success': '#10B981',
+    'successSubtle': '#1A10B981',
+    'warning': '#F59E0B',
+    'warningSubtle': '#1AF59E0B',
+    'danger': '#EF4444',
+    'dangerSubtle': '#1AEF4444',
+    'favorite': '#EF4444',
 
     // 遮罩与阴影
-    'scrim': '#BF000000', // 深色下遮罩更不透明
-    'shadow': '#3F000000', // 深色下阴影更明显
+    'scrim': '#CC000000', // 深色下遮罩更厚重
+    'shadow': '#66000000', // 深色下阴影明显
     // 功能色
-    'currentPlaying': '#2F6BFF',
-    'rankFirst': '#E0A32E',
-    'rankSecond': '#9AA3AF',
-    'rankThird': '#C08457',
+    'currentPlaying': '#22C55E', // 当前播放用绿色
+    'rankFirst': '#FBBF24',
+    'rankSecond': '#94A3B8',
+    'rankThird': '#FB923C',
   },
 
   // 排版、间距、形状、高度完全复用浅色主题
@@ -162,122 +162,122 @@ const Map<String, dynamic> _lightSpecMotion = {
 
 const Map<String, dynamic> _lightSpecComponents = {
   'button': {
-    'height': 48,
-    'paddingH': 24,
-    'iconSize': 20,
-    'iconSpacing': 8,
+    'height': 52, // 增加按钮高度,更易触控
+    'paddingH': 28,
+    'iconSize': 22,
+    'iconSpacing': 10,
     'borderWidth': 1,
   },
-  'chip': {'height': 32, 'paddingH': 12, 'iconSize': 16, 'iconSpacing': 6},
+  'chip': {'height': 34, 'paddingH': 14, 'iconSize': 18, 'iconSpacing': 7},
   'input': {
-    'height': 48,
-    'paddingH': 16,
-    'iconSize': 20,
-    'iconSpacing': 8,
+    'height': 52,
+    'paddingH': 18,
+    'iconSize': 22,
+    'iconSpacing': 10,
     'borderWidth': 1,
   },
   'list': {
     'dividerHeight': 0.5,
-    'coverSize': 56,
-    'coverRadius': 10,
-    'itemSpacing': 0,
+    'coverSize': 60, // 增大封面尺寸
+    'coverRadius': 12, // 更圆润的封面
+    'itemSpacing': 2, // 增加列表项间距
     'indicatorWidth': 3,
   },
   'nav': {
-    'iconSize': 24,
-    'iconSizeActive': 26,
-    'labelSpacing': 4,
+    'iconSize': 26,
+    'iconSizeActive': 28,
+    'labelSpacing': 6,
     'indicatorHeight': 3,
   },
   'miniPlayer': {
-    'coverSize': 48,
-    'coverRadius': 10,
-    'titleSpacing': 12,
-    'controlSpacing': 16,
+    'coverSize': 54, // 增大迷你播放器封面
+    'coverRadius': 12,
+    'titleSpacing': 14,
+    'controlSpacing': 18,
     'bottomSafeArea': 12,
   },
   'sheet': {
-    'handleWidth': 36,
-    'handleHeight': 4,
-    'handleSpacing': 12,
-    'maxHeightRatio': 0.9,
+    'handleWidth': 40,
+    'handleHeight': 5,
+    'handleSpacing': 14,
+    'maxHeightRatio': 0.92,
   },
   'dialog': {
-    'minWidth': 280,
-    'maxWidth': 420,
-    'paddingH': 24,
-    'paddingV': 24,
-    'actionSpacing': 8,
+    'minWidth': 300,
+    'maxWidth': 440,
+    'paddingH': 26,
+    'paddingV': 26,
+    'actionSpacing': 10,
   },
   'cover': {
-    'radiusSmall': 10,
-    'radiusMedium': 14,
-    'radiusLarge': 20,
-    'playingBorderWidth': 2,
-    'shadowBlur': 12,
-    'shadowOffset': 4,
+    'radiusSmall': 12,
+    'radiusMedium': 16,
+    'radiusLarge': 24, // 更圆润的大封面
+    'playingBorderWidth': 2.5, // 加粗播放中边框
+    'shadowBlur': 20, // 增强阴影
+    'shadowOffset': 6,
     'placeholderStyle': 'gradient',
   },
   'player': {
-    'backgroundBlurIntensity': 70,
+    'backgroundBlurIntensity': 80, // 增强背景模糊
     'haloEnabled': true,
-    'haloOpacity': 0.35,
-    'haloBlur': 80,
-    'haloScale': 1.2,
-    'overlayOpacity': 0.55,
-    'topBarHeight': 40,
-    'playButtonSize': 70,
-    'controlButtonSize': 46,
-    'smallButtonSize': 38,
-    'coverSize': 262,
-    'progressBarHeight': 4,
-    'topBarPaddingLeft': 22,
-    'topBarPaddingTop': 10,
-    'topBarPaddingRight': 22,
-    'topBarPaddingBottom': 20,
-    'contentPaddingH': 28,
-    'contentPaddingV': 22,
-    'controlsSpacing': 40,
-    'darkBackgroundBase': 0xFF06090E,
-    'lightBackgroundBase': 0xFFF7F7F5,
-    'progressBarBackground': 0x1F1A2230,
-    'coverShadowBlur': 26,
+    'haloOpacity': 0.45, // 增强光晕效果
+    'haloBlur': 100,
+    'haloScale': 1.3,
+    'overlayOpacity': 0.65, // 增强遮罩
+    'topBarHeight': 44,
+    'playButtonSize': 76, // 增大播放按钮
+    'controlButtonSize': 50,
+    'smallButtonSize': 42,
+    'coverSize': 280, // 增大封面尺寸
+    'progressBarHeight': 5, // 加粗进度条
+    'topBarPaddingLeft': 24,
+    'topBarPaddingTop': 12,
+    'topBarPaddingRight': 24,
+    'topBarPaddingBottom': 22,
+    'contentPaddingH': 32,
+    'contentPaddingV': 26,
+    'controlsSpacing': 48,
+    'darkBackgroundBase': 0xFF0F0F23, // 使用新的深邃底色
+    'lightBackgroundBase': 0xFFF7F8FA,
+    'progressBarBackground': 0x2A1E1B4B, // 更明显的进度条背景
+    'coverShadowBlur': 32, // 更强的封面阴影
     'coverShadowOffsetX': 0,
-    'coverShadowOffsetY': 10,
-    'coverShadowOpacity': 0.45,
-    'lyricsBackgroundBlur': 70,
-    'lyricsDarkOverlayStart': 0xBD06090E,
-    'lyricsDarkOverlayEnd': 0xEB06090E,
+    'coverShadowOffsetY': 12,
+    'coverShadowOpacity': 0.6,
+    'lyricsBackgroundBlur': 80,
+    'lyricsDarkOverlayStart': 0xCC0F0F23, // 使用新底色
+    'lyricsDarkOverlayEnd': 0xF00F0F23,
     'lyricsLightOverlayStart': 0x8CF7F6F3,
     'lyricsLightOverlayEnd': 0xDBF7F6F3,
-    'lyricsTopBarHeight': 40,
-    'lyricsTopButtonSize': 38,
-    'lyricsTopButtonMargin': 12,
-    'lyricsTopButtonIconSize': 20,
-    'lyricsTitleFontSize': 14,
-    'lyricsFontSizeSmall': 12,
-    'lyricsFontSizeMedium': 15,
-    'lyricsFontSizeLarge': 19,
+    'lyricsTopBarHeight': 44,
+    'lyricsTopButtonSize': 42,
+    'lyricsTopButtonMargin': 14,
+    'lyricsTopButtonIconSize': 22,
+    'lyricsTitleFontSize': 15,
+    'lyricsFontSizeSmall': 13,
+    'lyricsFontSizeMedium': 16,
+    'lyricsFontSizeLarge': 21, // 增大歌词字号
   },
 };
 
 const Map<String, dynamic> _lightSpecGlass = {
-  'lightBlur': 10,
-  'mediumBlur': 20,
-  'heavyBlur': 30,
-  'lightOpacityDark': 0.65,
-  'lightOpacityLight': 0.7,
-  'mediumOpacityDark': 0.75,
-  'mediumOpacityLight': 0.85,
-  'heavyOpacityDark': 0.8,
-  'heavyOpacityLight': 0.9,
-  'borderOpacityDark': 0.1,
-  'borderOpacityLight': 0.5,
-  'borderWidth': 0.5,
-  'shadowBlur': 24,
+  'lightBlur': 15,
+  'mediumBlur': 25,
+  'heavyBlur': 40, // 增强玻璃模糊效果
+  'lightOpacityDark': 0.7,
+  'lightOpacityLight': 0.75,
+  'mediumOpacityDark': 0.8,
+  'mediumOpacityLight': 0.88,
+  'heavyOpacityDark': 0.85,
+  'heavyOpacityLight': 0.92,
+  'borderOpacityDark': 0.15, // 增强边框可见度
+  'borderOpacityLight': 0.6,
+  'borderWidth': 0.8,
+  'shadowBlur': 28,
   'shadowOffsetX': 0,
-  'shadowOffsetY': 8,
-  'shadowOpacityDark': 0.3,
-  'shadowOpacityLight': 0.08,
+  'shadowOffsetY': 10,
+  'shadowOpacityDark': 0.4,
+  'shadowOpacityLight': 0.12,
   'pressScale': 0.96,
 };

@@ -108,7 +108,20 @@ class DownloadTagPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
             main.post {
                 if (outcome.isSuccess) result.success(outcome.getOrNull())
-                else result.error("TAG_${call.method.uppercase()}_FAILED", "Tag ${call.method} failed", null)
+                else {
+                    val error = outcome.exceptionOrNull()
+                    val details = mapOf(
+                        "operation" to call.method,
+                        "exceptionType" to error?.javaClass?.name,
+                        "exceptionMessage" to error?.message,
+                        "stackTrace" to error?.stackTraceToString(),
+                    )
+                    result.error(
+                        "TAG_${call.method.uppercase()}_FAILED",
+                        "Tag ${call.method} failed",
+                        details,
+                    )
+                }
             }
         }
     }

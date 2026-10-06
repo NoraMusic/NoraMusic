@@ -110,7 +110,7 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/storage'),
           ),
           const SizedBox(height: 8),
-          const SectionTitle('备份与同步'),
+          const SectionTitle('同步'),
           const SizedBox(height: 10),
           EntryRow(
             icon: Icons.cloud_sync_outlined,

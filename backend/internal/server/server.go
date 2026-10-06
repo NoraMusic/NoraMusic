@@ -74,6 +74,13 @@ func (s *Server) Handler() http.Handler {
 	r.Use(requestID)
 	r.Use(s.observe)
 	r.Use(requestDeadline)
+	r.Route("/api/v2", func(r chi.Router) {
+		r.Use(s.authorize)
+		r.Get("/sync/summary", wrap(s.syncV2Summary))
+		r.Post("/sync/batch", wrap(s.syncV2Batch))
+		r.Get("/sync/snapshot", wrap(s.syncV2Snapshot))
+		r.Delete("/sync/habits", wrap(s.clearV2Habits))
+	})
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", wrap(s.health))
 		r.Get("/capabilities", wrap(s.capabilities))
@@ -99,10 +106,10 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/playlists/{id}", wrap(s.deletePlaylist))
 			r.Post("/sync", wrap(s.sync))
 			r.Get("/sync/snapshot", wrap(s.syncSnapshot))
-			r.Post("/backup", wrap(s.uploadBackup))
-			r.Get("/backup", wrap(s.listBackups))
-			r.Get("/backup/{id}", wrap(s.downloadBackup))
-			r.Delete("/backup/{id}", wrap(s.deleteBackup))
+			r.Post("/backup", wrap(featureRemoved))
+			r.Get("/backup", wrap(featureRemoved))
+			r.Get("/backup/{id}", wrap(featureRemoved))
+			r.Delete("/backup/{id}", wrap(featureRemoved))
 			r.Post("/rooms", wrap(s.createRoom))
 			r.Post("/rooms/join", wrap(s.joinRoom))
 			r.Get("/rooms/{id}", wrap(s.getRoom))
@@ -237,6 +244,10 @@ func wrap(h handler) http.HandlerFunc {
 			writeError(w, r, err)
 		}
 	}
+}
+
+func featureRemoved(http.ResponseWriter, *http.Request) error {
+	return fail(http.StatusGone, "FEATURE_REMOVED")
 }
 
 func decode(r *http.Request, dst any) error {
