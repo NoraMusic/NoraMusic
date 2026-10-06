@@ -97,7 +97,6 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
         'notifications',
         status?.mediaNotification,
       ),
-      ('麦克风', '听歌识曲需要录音权限', 'microphone', status?.microphone),
       ('悬浮窗', '悬浮歌词需要该权限', 'overlay', status?.overlay),
       ('后台运行', '避免系统在锁屏后暂停播放和下载', 'background', status?.background),
       ('本地音乐', '扫描设备上的本地音乐文件', 'storage', status?.storage),

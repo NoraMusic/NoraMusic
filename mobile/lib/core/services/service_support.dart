@@ -20,7 +20,6 @@ class ServiceFailure implements Exception {
       'TIMEOUT' => AppErrorKind.timeout,
       'NETWORK_UNAVAILABLE' || 'TLS_ERROR' => AppErrorKind.network,
       'CONFLICT' => AppErrorKind.conflict,
-      'PERMISSION_REQUIRED' ||
       'INSTALL_PERMISSION_REQUIRED' => AppErrorKind.permission,
       'INVALID_RESPONSE' ||
       'INVALID_BACKUP' ||
@@ -227,11 +226,7 @@ String failureText(Object error) {
     'EMAIL_INVALID' => '邮箱格式不正确',
     'CLOUD_NOT_CONFIGURED' => '尚未配置云服务器',
     'INVALID_SERVER_URL' => '请输入有效的服务器域名或地址（可含端口和路径）',
-    'THIRD_PARTY_NOT_CONFIGURED' => '请先配置第三方服务',
-    'PERMISSION_REQUIRED' => '需要麦克风权限',
-    'CONSENT_REQUIRED' => '需要同意上传音频片段',
     'RATE_LIMITED' => '请求过于频繁，请稍后重试',
-    'SHARE_EXPIRED' => '分享已过期或撤销',
     'CONFLICT' => '存在冲突，请选择保留的版本',
     'NETWORK_UNAVAILABLE' => '网络不可用，数据已保留',
     'TLS_ERROR' => '服务器证书校验失败',
@@ -241,8 +236,6 @@ String failureText(Object error) {
     'PENDING_SYNC' => '此歌单有待同步修改，请先同步或处理冲突',
     'INSTALL_PERMISSION_REQUIRED' => '请允许安装应用后重试',
     'UNSUPPORTED_ABI' => '当前设备架构暂不支持自动更新',
-    'THIRD_PARTY_AUTH_INVALID' => '第三方服务拒绝凭据，请检查 API Key',
-    'STREAM_INTERRUPTED' => '回复连接中断，可重试',
     'INVALID_PLAYLIST' => '歌单或歌曲信息不符合要求',
     'SELECT_DEVICE' => '请先选择投屏设备',
     'CAST_REJECTED' => '设备拒绝播放，请检查音频格式与设备网络',

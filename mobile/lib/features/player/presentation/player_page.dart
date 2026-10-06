@@ -95,7 +95,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       hasArtwork: cover != null || originalCover != null,
     );
     final personalizedBackground = appearancePersonalizedBackground(tokens);
-    final backgroundSpec = playerTokens.scene.preset == PlayerPreset.coverOnly &&
+    final backgroundSpec =
+        playerTokens.scene.preset == PlayerPreset.coverOnly &&
             personalizedBackground != null
         ? personalizedBackground
         : scene.background;
@@ -822,10 +823,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _showMoreSheet(BuildContext context) {
     showNoraSheet(context, child: const PlayerMoreSheet());
   }
-
-  void _showAddToPlaylistSheet(BuildContext context, PlaybackQueueItem track) {
-    showCatalogTrackActions(context, track.track);
-  }
 }
 
 class _PlaybackModeNotice extends StatelessWidget {
@@ -1485,80 +1482,6 @@ class _ProgressBarState extends State<_ProgressBar> {
           ],
         ),
       ],
-    );
-  }
-}
-
-class _CompactAction extends StatelessWidget {
-  const _CompactAction({
-    required this.icon,
-    required this.label,
-    this.color,
-    this.count,
-    this.onTap,
-    this.textColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color? color;
-  final String? count;
-  final VoidCallback? onTap;
-  final Color? textColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final actionColor = color ?? textColor ?? tokens.colors.textSecondary;
-    final finalTextColor = textColor ?? tokens.colors.textSecondary;
-
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 64,
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 26,
-              child: Icon(icon, color: actionColor, size: 25),
-            ),
-            const SizedBox(height: 5),
-            SizedBox(
-              height: 16,
-              child: Text(
-                label,
-                style: tokens.typo.label.copyWith(
-                  fontSize: 13,
-                  color: finalTextColor,
-                  height: 1,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            SizedBox(
-              height: 14,
-              child: count != null
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Text(
-                        count!,
-                        style: tokens.typo.label.copyWith(
-                          fontSize: 10,
-                          color: finalTextColor.withValues(alpha: 0.48),
-                          height: 1,
-                        ),
-                        maxLines: 1,
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

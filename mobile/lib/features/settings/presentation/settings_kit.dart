@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
@@ -23,7 +24,7 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 /// 默认以 ListView 承载内容,padding 为 fromLTRB(18, 8, 18, 190),
 /// 190 的底部留白用于避开悬浮导航条/迷你播放器。
 /// 传 [slivers] 则改用 CustomScrollView(顶栏自动作为首个 sliver),
-/// 供需要 Sliver 布局的页面使用;需要完全自定义滚动的页面(如 AI 助手)
+/// 供需要 Sliver 布局的页面使用；需要完全自定义滚动的页面可直接组合基础组件。
 /// 可直接使用 [SubPageTop]。
 class SubPageScaffold extends StatelessWidget {
   const SubPageScaffold({
@@ -141,11 +142,13 @@ class _SubPageTopState extends State<SubPageTop> {
                     width: 36,
                     height: 36,
                     transform: Matrix4.identity()
-                      ..translateByVector3(Vector3(
-                        0.0,
-                        _isHovered ? NoraAnimations.hoverLiftSmall : 0.0,
-                        0.0,
-                      )),
+                      ..translateByVector3(
+                        Vector3(
+                          0.0,
+                          _isHovered ? NoraAnimations.hoverLiftSmall : 0.0,
+                          0.0,
+                        ),
+                      ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: BackdropFilter(
@@ -165,24 +168,32 @@ class _SubPageTopState extends State<SubPageTop> {
                             boxShadow: _isHovered
                                 ? [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.06),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.06,
+                                      ),
                                       blurRadius: 6,
                                       offset: const Offset(0, 2),
                                     ),
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.04,
+                                      ),
                                       blurRadius: 20,
                                       offset: const Offset(0, 8),
                                     ),
                                   ]
                                 : [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.04,
+                                      ),
                                       blurRadius: 3,
                                       offset: const Offset(0, 1),
                                     ),
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.02),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.02,
+                                      ),
                                       blurRadius: 12,
                                       offset: const Offset(0, 4),
                                     ),
@@ -271,52 +282,59 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     // 磨玻璃底色:使用 glass token 的透明度
     final baseColor = useFrosted
         ? (isDark
-            ? tokens.colors.surfaceSunken.withValues(alpha: glass.mediumOpacityDark)
-            : tokens.colors.surface.withValues(alpha: glass.mediumOpacityLight))
+              ? tokens.colors.surfaceSunken.withValues(
+                  alpha: glass.mediumOpacityDark,
+                )
+              : tokens.colors.surface.withValues(
+                  alpha: glass.mediumOpacityLight,
+                ))
         : tokens.colors.surface;
 
     // 边框:使用 glass token 的边框透明度
     final borderColor = useFrosted
         ? (isDark
-            ? Colors.white.withValues(alpha: glass.borderOpacityDark)
-            : Colors.white.withValues(alpha: glass.borderOpacityLight))
+              ? Colors.white.withValues(alpha: glass.borderOpacityDark)
+              : Colors.white.withValues(alpha: glass.borderOpacityLight))
         : tokens.colors.hairline;
 
     // 阴影:使用 glass token 的阴影参数。
     // 有插画背景的主题不画投影——阴影落在花哨背景上会读成一条脏灰边,
     // 此时只保留描边来维持卡片轮廓。
     final hasArtworkBackground = tokens.backgroundImage != null;
-    final shadowOpacity = isDark ? glass.shadowOpacityDark : glass.shadowOpacityLight;
+    final shadowOpacity = isDark
+        ? glass.shadowOpacityDark
+        : glass.shadowOpacityLight;
     final shadows = hasArtworkBackground
         ? const <BoxShadow>[]
         : _isHovered && widget.hoverable
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
-                  blurRadius: glass.shadowBlur * 0.33,
-                  offset: Offset(0, glass.shadowOffset.dy * 0.25),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: shadowOpacity * 2),
-                  blurRadius: glass.shadowBlur * 1.33,
-                  offset: Offset(0, glass.shadowOffset.dy * 1.5),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: shadowOpacity),
-                  blurRadius: glass.shadowBlur * 0.125,
-                  offset: Offset(0, glass.shadowOffset.dy * 0.125),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
-                  blurRadius: glass.shadowBlur,
-                  offset: glass.shadowOffset,
-                ),
-              ];
+        ? [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
+              blurRadius: glass.shadowBlur * 0.33,
+              offset: Offset(0, glass.shadowOffset.dy * 0.25),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: shadowOpacity * 2),
+              blurRadius: glass.shadowBlur * 1.33,
+              offset: Offset(0, glass.shadowOffset.dy * 1.5),
+            ),
+          ]
+        : [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: shadowOpacity),
+              blurRadius: glass.shadowBlur * 0.125,
+              offset: Offset(0, glass.shadowOffset.dy * 0.125),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
+              blurRadius: glass.shadowBlur,
+              offset: glass.shadowOffset,
+            ),
+          ];
 
     // 内边距:使用 token 或回退到默认值
-    final effectivePadding = widget.padding ?? EdgeInsets.all(cardTokens.padding);
+    final effectivePadding =
+        widget.padding ?? EdgeInsets.all(cardTokens.padding);
 
     // margin 与阴影必须在模糊层外侧:margin 若放在 BackdropFilter 内,
     // 底部间距条会被模糊采样原始背景图,在卡片下缘形成一条脏色带。
@@ -330,13 +348,19 @@ class _PanelCardState extends ConsumerState<PanelCard> {
         borderRadius: BorderRadius.circular(radius),
         child: useFrosted
             ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: glass.mediumBlur, sigmaY: glass.mediumBlur),
+                filter: ImageFilter.blur(
+                  sigmaX: glass.mediumBlur,
+                  sigmaY: glass.mediumBlur,
+                ),
                 child: Container(
                   padding: effectivePadding,
                   decoration: BoxDecoration(
                     color: baseColor,
                     borderRadius: BorderRadius.circular(radius),
-                    border: Border.all(color: borderColor, width: glass.borderWidth),
+                    border: Border.all(
+                      color: borderColor,
+                      width: glass.borderWidth,
+                    ),
                   ),
                   child: widget.child,
                 ),
@@ -346,7 +370,10 @@ class _PanelCardState extends ConsumerState<PanelCard> {
                 decoration: BoxDecoration(
                   color: baseColor,
                   borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(color: borderColor, width: glass.borderWidth),
+                  border: Border.all(
+                    color: borderColor,
+                    width: glass.borderWidth,
+                  ),
                 ),
                 child: widget.child,
               ),
@@ -362,11 +389,13 @@ class _PanelCardState extends ConsumerState<PanelCard> {
           duration: NoraAnimations.standard,
           curve: NoraAnimations.easeOut,
           transform: Matrix4.identity()
-            ..translateByVector3(Vector3(
-              0.0,
-              _isHovered ? NoraAnimations.hoverLiftMedium : 0.0,
-              0.0,
-            )),
+            ..translateByVector3(
+              Vector3(
+                0.0,
+                _isHovered ? NoraAnimations.hoverLiftMedium : 0.0,
+                0.0,
+              ),
+            ),
           child: card,
         ),
       );
@@ -490,14 +519,19 @@ class ToggleRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    color: enabled ? tokens.colors.textPrimary : tokens.colors.textSecondary,
+                    color: enabled
+                        ? tokens.colors.textPrimary
+                        : tokens.colors.textSecondary,
                   ),
                 ),
                 if (description != null) ...[
                   const SizedBox(height: 3),
                   Text(
                     description!,
-                    style: TextStyle(fontSize: 11.5, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ],
               ],
@@ -563,18 +597,22 @@ class _EntryRowState extends State<EntryRow> {
         duration: NoraAnimations.standard,
         curve: NoraAnimations.easeOut,
         transform: Matrix4.identity()
-          ..translateByVector3(Vector3(
-            _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
-            0.0,
-            0.0,
-          )),
+          ..translateByVector3(
+            Vector3(
+              _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
+              0.0,
+              0.0,
+            ),
+          ),
         child: PanelCard(
           margin: const EdgeInsets.only(bottom: 10),
           onTap: widget.onTap,
           child: Row(
             children: [
               GradientIcon(
-                colors: widget.colors ?? [tokens.colors.accent, tokens.colors.accent],
+                colors:
+                    widget.colors ??
+                    [tokens.colors.accent, tokens.colors.accent],
                 child: Icon(widget.icon, size: 20, color: Colors.white),
               ),
               const SizedBox(width: 12),
@@ -598,7 +636,7 @@ class _EntryRowState extends State<EntryRow> {
                         ),
                         if (widget.badge != null) ...[
                           const SizedBox(width: 6),
-                          widget.badge!
+                          widget.badge!,
                         ],
                       ],
                     ),
@@ -608,7 +646,10 @@ class _EntryRowState extends State<EntryRow> {
                         widget.subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.colors.textSecondary,
+                        ),
                       ),
                     ],
                   ],
@@ -617,7 +658,11 @@ class _EntryRowState extends State<EntryRow> {
               if (widget.trailing != null)
                 widget.trailing!
               else if (widget.showChevron)
-                Icon(Icons.chevron_right, size: 18, color: tokens.colors.textSecondary),
+                Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: tokens.colors.textSecondary,
+                ),
             ],
           ),
         ),
@@ -688,7 +733,9 @@ class _Chip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             gradient: active
-                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+                ? LinearGradient(
+                    colors: [tokens.colors.accent, tokens.colors.accent],
+                  )
                 : null,
             color: active ? null : tokens.colors.surfaceVariant,
             borderRadius: tokens.shape.rPill,
@@ -945,7 +992,11 @@ Future<bool?> showNoraConfirmDialog(
                           gradientColors: danger
                               ? [
                                   tokens.colors.danger,
-                                  Color.lerp(tokens.colors.danger, Colors.red, 0.3)!
+                                  Color.lerp(
+                                    tokens.colors.danger,
+                                    Colors.red,
+                                    0.3,
+                                  )!,
                                 ]
                               : null,
                         ),

@@ -12,7 +12,6 @@ import 'package:path_provider/path_provider.dart';
 abstract class ThemeStoreRepository {
   Future<List<ThemeStoreItem>> fetchThemes();
   Future<String> downloadTheme(String themeId);
-  Future<List<ThemeStoreItem>> searchThemes(String query);
 }
 
 class BackendThemeStoreRepository implements ThemeStoreRepository {
@@ -26,8 +25,9 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
     final call = ServiceCall();
     try {
       await call.wait(cloud.ready);
-      if (cloud.base == null)
+      if (cloud.base == null) {
         throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
+      }
       final generation = cloud.generation;
       final caps = object(
         await cloud.request(
@@ -43,8 +43,9 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
         throw const ServiceFailure('THEMES_UNSUPPORTED');
       }
       final policy = object(caps['themes']);
-      if (policy['enabled'] != true)
+      if (policy['enabled'] != true) {
         throw const ServiceFailure('THEMES_DISABLED');
+      }
       if (!(policy['schemaVersions'] is List &&
           (policy['schemaVersions'] as List).contains(2))) {
         throw const ServiceFailure('THEMES_UNSUPPORTED');
@@ -57,8 +58,9 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
           authenticated: policy['access'] != 'anonymous',
         ),
       );
-      if (data['items'] is! List)
+      if (data['items'] is! List) {
         throw const ServiceFailure('INVALID_RESPONSE');
+      }
       final items = <ThemeStoreItem>[];
       for (final raw in data['items'] as List) {
         final row = object(raw);
@@ -112,8 +114,9 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
   @override
   Future<String> downloadTheme(String themeId) async {
     final item = _items[themeId];
-    if (item == null || _generation == null)
+    if (item == null || _generation == null) {
       throw const ServiceFailure('THEME_LIST_CHANGED');
+    }
     final meta = item.remoteMetadata!;
     final call = ServiceCall(timeout: const Duration(seconds: 120));
     File? file;
@@ -151,19 +154,6 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
     } finally {
       call.finish();
     }
-  }
-
-  @override
-  Future<List<ThemeStoreItem>> searchThemes(String query) async {
-    final items = await fetchThemes();
-    final q = query.trim().toLowerCase();
-    return items
-        .where(
-          (x) => '${x.name} ${x.description} ${x.tags.join(' ')}'
-              .toLowerCase()
-              .contains(q),
-        )
-        .toList();
   }
 }
 

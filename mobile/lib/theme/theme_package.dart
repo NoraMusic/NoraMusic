@@ -258,8 +258,9 @@ class ThemePackageLoader {
 
   /// 获取特定主题的目录
   static Future<Directory> getThemeDirectory(String themeId) async {
-    if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(themeId))
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(themeId)) {
       throw const FormatException('Invalid theme ID');
+    }
     final themesDir = await getThemesDirectory();
     return Directory(path.join(themesDir.path, themeId));
   }
@@ -271,8 +272,9 @@ class ThemePackageLoader {
   ) async {
     final themeDir = await getThemeDirectory(themeId);
 
-    if (await packageFile.length() > maxPackageBytes)
+    if (await packageFile.length() > maxPackageBytes) {
       throw const FormatException('Theme too large');
+    }
     final bytes = await packageFile.readAsBytes();
     final archive = validateStaticArchive(bytes);
     final parent = themeDir.parent;
@@ -285,8 +287,9 @@ class ThemePackageLoader {
         await file.writeAsBytes(entry.content as List<int>);
       }
       final config = await readThemeConfig(staging);
-      if (config['colors'] is! Map || (config['colors'] as Map).isEmpty)
+      if (config['colors'] is! Map || (config['colors'] as Map).isEmpty) {
         throw const FormatException('Theme colors required');
+      }
       NoraThemeTokens.fromJson(config);
       await _replaceDirectory(staging, themeDir);
       return themeDir;
@@ -343,27 +346,32 @@ class ThemePackageLoader {
       !name.startsWith('../');
 
   static Archive validateStaticArchive(List<int> bytes) {
-    if (bytes.length > maxPackageBytes)
+    if (bytes.length > maxPackageBytes) {
       throw const FormatException('Theme too large');
+    }
     final directory = ZipDirectory.read(InputStream(bytes));
-    if (directory.fileHeaders.length > 512)
+    if (directory.fileHeaders.length > 512) {
       throw const FormatException('Too many theme files');
+    }
     // Inspect compressed and declared expanded sizes before touching content.
     var expanded = 0;
     for (final header in directory.fileHeaders) {
       final mode = (header.externalFileAttributes ?? 0) >> 16;
       final type = mode & 0xF000;
-      if (type != 0 && type != 0x8000 && type != 0x4000)
+      if (type != 0 && type != 0x8000 && type != 0x4000) {
         throw const FormatException('Unsafe theme entry');
+      }
       final file = header.file!;
       final size = file.uncompressedSize ?? 0;
       final compressed = file.compressedSize ?? 0;
       if (size > 32 * 1024 * 1024 ||
-          size > 200 * (compressed < 1 ? 1 : compressed))
+          size > 200 * (compressed < 1 ? 1 : compressed)) {
         throw const FormatException('Theme expansion limit');
+      }
       expanded += size;
-      if (expanded > maxPackageBytes)
+      if (expanded > maxPackageBytes) {
         throw const FormatException('Theme expansion limit');
+      }
     }
     final archive = ZipDecoder().decodeBytes(bytes);
     final names = <String>{};
@@ -371,8 +379,9 @@ class ThemePackageLoader {
       final name = entry.name.replaceFirst(RegExp(r'/$'), '');
       if (!safeRelativePath(name) ||
           !names.add(name.toLowerCase()) ||
-          entry.isSymbolicLink)
+          entry.isSymbolicLink) {
         throw const FormatException('Unsafe theme path');
+      }
       if (entry.isFile &&
           !const {
             '.json',
@@ -382,13 +391,15 @@ class ThemePackageLoader {
             '.webp',
             '.ttf',
             '.otf',
-          }.contains(path.extension(name).toLowerCase()))
+          }.contains(path.extension(name).toLowerCase())) {
         throw const FormatException('Unsupported theme file');
+      }
     }
     Map<String, dynamic> jsonFile(String name, int limit) {
       final entry = archive.findFile(name);
-      if (entry == null || entry.size > limit)
+      if (entry == null || entry.size > limit) {
         throw const FormatException('Theme metadata missing');
+      }
       return Map<String, dynamic>.from(
         jsonDecode(utf8.decode(entry.content as List<int>)) as Map,
       );
@@ -398,8 +409,9 @@ class ThemePackageLoader {
     if (manifest['schemaVersion'] != 2 ||
         manifest['id'] is! String ||
         !RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$')
-            .hasMatch(manifest['id'] as String))
+            .hasMatch(manifest['id'] as String)) {
       throw const FormatException('Invalid theme manifest');
+    }
     final config = jsonFile('theme.json', 1024 * 1024);
     void walk(Object? value, String key) {
       if (value is Map) {
@@ -407,8 +419,9 @@ class ThemePackageLoader {
           final k = entry.key.toString();
           if (k.toLowerCase().startsWith('script') ||
               k.toLowerCase().endsWith('script') ||
-              k.toLowerCase().startsWith('lua'))
+              k.toLowerCase().startsWith('lua')) {
             throw const FormatException('Theme scripts disabled');
+          }
           walk(entry.value, k);
         }
       } else if (value is List) {
@@ -418,16 +431,18 @@ class ThemePackageLoader {
       } else if (value is String) {
         if (value.contains('://') ||
             value.startsWith('file:') ||
-            value.startsWith('data:'))
+            value.startsWith('data:')) {
           throw const FormatException('External theme resource');
+        }
         if (const {
               'path',
               'background',
               'backgroundImage',
               'preview',
             }.contains(key) &&
-            (!safeRelativePath(value) || archive.findFile(value) == null))
+            (!safeRelativePath(value) || archive.findFile(value) == null)) {
           throw const FormatException('Missing theme resource');
+        }
       }
     }
 
@@ -522,8 +537,9 @@ class ThemePackageLoader {
 
   /// 获取资源文件路径
   static String resolveAssetPath(Directory themeDir, String relativePath) {
-    if (!safeRelativePath(relativePath))
+    if (!safeRelativePath(relativePath)) {
       throw const FormatException('Unsafe theme resource path');
+    }
     return path.join(themeDir.path, relativePath);
   }
 

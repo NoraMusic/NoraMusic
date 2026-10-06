@@ -128,13 +128,6 @@ class _PermissionOnboardingDialogState
         status?.storage,
       ),
       (
-        '麦克风',
-        '使用听歌识曲时才需要',
-        Icons.mic_none_rounded,
-        'microphone',
-        status?.microphone,
-      ),
-      (
         '悬浮歌词',
         '需要系统悬浮窗授权',
         Icons.picture_in_picture_alt_outlined,

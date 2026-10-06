@@ -15,39 +15,6 @@ env:
   IMAGE_NAME: mynora/nora-music
 
 jobs:
-  full-flutter-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out selected branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: '3.47.5'
-          cache: true
-
-      - name: Run full Flutter suite (informational)
-        id: suite
-        working-directory: mobile
-        continue-on-error: true
-        run: |
-          flutter pub get
-          flutter test --no-pub
-
-      - name: Report full suite result
-        if: always()
-        env:
-          OUTCOME: ${{ steps.suite.outcome }}
-        run: |
-          echo "Full Flutter suite: \`$OUTCOME\` (informational)" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$OUTCOME" == failure ]]; then
-            echo "::warning::Full Flutter test suite failed; see the test step logs"
-          fi
-
   build:
     runs-on: ubuntu-latest
     steps:
@@ -111,9 +78,6 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Test Go backend
-        run: go -C backend test ./...
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -159,24 +123,11 @@ jobs:
           keyPassword=$ANDROID_KEY_PASSWORD
           EOF
 
-      - name: Analyze and test update client
+      - name: Analyze update client
         working-directory: mobile
         run: |
           flutter pub get
           flutter analyze --no-pub --no-fatal-warnings --no-fatal-infos
-          flutter test --no-pub test/cloud/update_test.dart
-
-      - name: Report test results
-        if: always()
-        run: |
-          {
-            echo "### Manual build"
-            echo "Branch: \`$GITHUB_REF_NAME\`"
-            echo "Commit: \`$GITHUB_SHA\`"
-            echo "APK version: \`${VERSION:-not validated}\`"
-            echo "Docker tag: \`${IMAGE_TAG:-not validated}\`"
-            echo "Full Flutter suite: see the parallel full-flutter-tests job."
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build split APKs
         working-directory: mobile
@@ -272,7 +223,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push test image
+      - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: .

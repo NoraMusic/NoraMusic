@@ -76,11 +76,7 @@ class PermissionRow extends StatelessWidget {
                 color: tokens.colors.accent.withValues(alpha: 0.1),
                 borderRadius: tokens.shape.rSm,
               ),
-              child: Icon(
-                icon,
-                size: 20,
-                color: tokens.colors.accent,
-              ),
+              child: Icon(icon, size: 20, color: tokens.colors.accent),
             ),
 
             const SizedBox(width: 12),
@@ -114,7 +110,7 @@ class PermissionRow extends StatelessWidget {
             Switch(
               value: value,
               onChanged: onChanged,
-              activeColor: tokens.colors.accent,
+              activeThumbColor: tokens.colors.accent,
             ),
           ],
         ),
@@ -125,10 +121,7 @@ class PermissionRow extends StatelessWidget {
 
 /// 权限选项卡片
 class PermissionCard extends StatelessWidget {
-  const PermissionCard({
-    super.key,
-    required this.children,
-  });
+  const PermissionCard({super.key, required this.children});
 
   final List<Widget> children;
 
@@ -158,11 +151,7 @@ class PermissionCard extends StatelessWidget {
 
 /// 邀请码卡片
 class InvitationCodeCard extends StatelessWidget {
-  const InvitationCodeCard({
-    super.key,
-    required this.code,
-    this.expiry,
-  });
+  const InvitationCodeCard({super.key, required this.code, this.expiry});
 
   final String code;
   final DateTime? expiry;
@@ -201,11 +190,7 @@ class InvitationCodeCard extends StatelessWidget {
                 colors: [tokens.colors.accent, tokens.colors.accent],
               ),
             ),
-            child: const Icon(
-              Icons.link,
-              size: 28,
-              color: Colors.white,
-            ),
+            child: const Icon(Icons.link, size: 28, color: Colors.white),
           ),
 
           const SizedBox(height: 16),
@@ -244,10 +229,7 @@ class InvitationCodeCard extends StatelessWidget {
 
 /// 设置组标题
 class SettingsSectionHeader extends StatelessWidget {
-  const SettingsSectionHeader({
-    super.key,
-    required this.title,
-  });
+  const SettingsSectionHeader({super.key, required this.title});
 
   final String title;
 
@@ -291,9 +273,7 @@ class SettingRow extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: tokens.colors.hairline),
-        ),
+        border: Border(bottom: BorderSide(color: tokens.colors.hairline)),
       ),
       child: ListTile(
         title: Text(title),
@@ -347,10 +327,7 @@ class DangerActionCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             description,
-            style: TextStyle(
-              fontSize: 12,
-              color: tokens.colors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
@@ -413,7 +390,10 @@ class QueueTrackCard extends StatelessWidget {
                   width: 44,
                   height: 44,
                   color: tokens.colors.surfaceVariant,
-                  child: Icon(Icons.music_note, color: tokens.colors.textSecondary),
+                  child: Icon(
+                    Icons.music_note,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ),
             ),
@@ -451,10 +431,7 @@ class QueueTrackCard extends StatelessWidget {
         ),
         trailing: isPlaying
             ? Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: tokens.colors.success.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
@@ -539,7 +516,10 @@ class ApprovalRequestCard extends StatelessWidget {
                 width: 44,
                 height: 44,
                 color: tokens.colors.surfaceVariant,
-                child: Icon(Icons.music_note, color: tokens.colors.textSecondary),
+                child: Icon(
+                  Icons.music_note,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ),
           ),
@@ -564,7 +544,10 @@ class ApprovalRequestCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '${track.artist} · $requestedBy 点歌',
-                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.colors.textSecondary,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

@@ -33,23 +33,22 @@ PlayerArtwork playerArtwork(
   final embeddedArtwork = tags?.artwork;
   final usableEmbeddedArtwork =
       embeddedArtwork != null &&
-      hasCoverMinimumDimension(embeddedArtwork, minimum: 800);
-  final rejectedEmbeddedArtwork =
-      embeddedArtwork != null && !usableEmbeddedArtwork;
+      hasCoverMinimumDimension(
+        embeddedArtwork,
+        minimum: minimumEmbeddedCoverDimension,
+      );
   final waitingForLocalTags = localTags?.isLoading == true;
-  // A catalog track can still be backed by a completed local download. Once
-  // its tags have been read, artwork must come from that file only.
+  // A catalog track can still be backed by a completed local download. Only
+  // a valid embedded image is authoritative; an empty or rejected tag must
+  // continue to use the same resolved catalog cover as direct playback.
   final localOnly =
-      original?.key.sourceCode == SourceCode.local || tags != null;
+      original?.key.sourceCode == SourceCode.local || usableEmbeddedArtwork;
   final resolved = localOnly
       ? null
       : catalogTrackCover(ref, coverTrack, preferResolved: true);
   final fallbackTrack = original?.coverUrl != null ? original : coverTrack;
   ImageProvider? fallback;
-  if (!localOnly &&
-      !rejectedEmbeddedArtwork &&
-      fallbackTrack?.coverUrl != null &&
-      !waitingForLocalTags) {
+  if (!localOnly && fallbackTrack?.coverUrl != null && !waitingForLocalTags) {
     fallback = catalogCover(
       ref,
       fallbackTrack!.coverUrl!,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +9,6 @@ import { createProofBundle } from "../lib/proof.mjs";
 import { detectCrashes } from "../lib/logcat.mjs";
 import { parseDisplayIds, sanitizePngOutput } from "../lib/screenshot.mjs";
 import { findElement, parseUiAutomatorXml } from "../lib/accessibility.mjs";
-import { buildPreviewAction, loadPreviewRegistry } from "../lib/preview-registry.mjs";
 
 const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const pngEnd = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
@@ -50,88 +49,22 @@ test("parseUiAutomatorXml normalizes elements and findElement matches textContai
   assert.equal(findElement(snapshot, { contentDescriptionContains: "tab" }).text, "기록");
 });
 
-test("detectProject recognizes Expo React Native and preview registry", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "android-browser-project-"));
+test("detectProject recognizes a Flutter Android package", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "android-browser-flutter-"));
   try {
-    await writeFile(
-      path.join(dir, "package.json"),
-      JSON.stringify({
-        dependencies: { expo: "~56.0.0", "react-native": "0.85.0" },
-        scripts: { "android:sandbox": "APP_VARIANT=sandbox expo run:android" },
-      }),
-    );
-    await writeFile(path.join(dir, "app.config.ts"), "export default { expo: { scheme: 'demo' } };\n");
-    await writeFile(path.join(dir, "android-preview.json"), JSON.stringify({ targets: [] }));
+    await writeFile(path.join(dir, "pubspec.yaml"), "name: demo\n");
+    await mkdir(path.join(dir, "android/app"), { recursive: true });
+    await writeFile(path.join(dir, "android/app/build.gradle.kts"), 'applicationId = "top.example.demo"\n');
 
     const profile = await detectProject(dir);
 
-    assert.equal(profile.buildSystem, "npm-expo");
-    assert.deepEqual(profile.frameworks, ["react-native-expo"]);
-    assert.equal(profile.launchCommands.debug, "APP_VARIANT=sandbox expo run:android");
-    assert.equal(profile.previewRegistries.length, 1);
+    assert.equal(profile.buildSystem, "flutter");
+    assert.deepEqual(profile.frameworks, ["flutter"]);
+    assert.equal(profile.launchCommands.debug, "flutter build apk --debug");
+    assert.deepEqual(profile.packageCandidates, ["top.example.demo"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
-
-test("loadPreviewRegistry normalizes React Native and XML preview targets", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "android-browser-preview-"));
-  try {
-    const registryPath = path.join(dir, "android-preview.json");
-    await writeFile(
-      registryPath,
-      JSON.stringify({
-        framework: "react-native-expo",
-        package: "team.example",
-        targets: [
-          { id: "home", name: "Home", url: "demo://preview/home" },
-          { id: "login-row", framework: "android-view-xml", layout: "row_login" },
-        ],
-      }),
-    );
-
-    const registry = await loadPreviewRegistry(registryPath);
-
-    assert.equal(registry.package, "team.example");
-    assert.deepEqual(registry.targets.map((target) => target.entry), [
-      { type: "deep-link", url: "demo://preview/home" },
-      { type: "xml-layout", layout: "row_login" },
-    ]);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("buildPreviewAction maps deep link and host activity targets to executable actions", () => {
-  assert.deepEqual(
-    buildPreviewAction(
-      { package: "team.example" },
-      { entry: { type: "deep-link", url: "demo://preview/home" } },
-    ),
-    {
-      args: ["shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "demo://preview/home"],
-      type: "adb",
-    },
-  );
-
-  assert.deepEqual(
-    buildPreviewAction(
-      { package: "team.example", previewActivity: "team.example.PreviewActivity" },
-      { entry: { extras: { previewId: "settings-row" }, type: "activity-extra" } },
-    ),
-    {
-      args: ["shell", "am", "start", "-W", "-n", "team.example/team.example.PreviewActivity", "--es", "previewId", "settings-row"],
-      type: "adb",
-    },
-  );
-
-  assert.deepEqual(
-    buildPreviewAction(
-      {},
-      { entry: { task: "recordPaparazziDebug", type: "snapshot-task" } },
-    ),
-    { command: "./gradlew", args: ["recordPaparazziDebug"], type: "command" },
-  );
 });
 
 test("createProofBundle writes structured session artifacts", async () => {
@@ -140,17 +73,17 @@ test("createProofBundle writes structured session artifacts", async () => {
     const bundle = await createProofBundle({
       baseDir: dir,
       device: { serial: "emulator-5554", model: "Pixel" },
-      project: { projectRoot: "/tmp/app", frameworks: ["compose"] },
+      project: { projectRoot: "/tmp/app", frameworks: ["flutter"] },
       session: { packageName: "team.example" },
     });
 
     await bundle.writeStep({ type: "tap-selector", selector: { text: "Save" }, result: "ok" });
     await bundle.writeTextArtifact("logs/logcat.txt", "AndroidRuntime: clear\n");
-    await bundle.writeReport({ summary: "Preview rendered", caveats: ["none"] });
+    await bundle.writeReport({ summary: "Flutter screen rendered", caveats: ["none"] });
 
     assert.match(await readFile(path.join(bundle.path, "device.json"), "utf8"), /emulator-5554/);
     assert.match(await readFile(path.join(bundle.path, "steps.jsonl"), "utf8"), /tap-selector/);
-    assert.match(await readFile(path.join(bundle.path, "report.md"), "utf8"), /Preview rendered/);
+    assert.match(await readFile(path.join(bundle.path, "report.md"), "utf8"), /Flutter screen rendered/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

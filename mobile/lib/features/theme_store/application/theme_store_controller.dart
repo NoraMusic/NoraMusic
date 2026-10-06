@@ -83,13 +83,19 @@ class ThemeStoreState {
 /// 职责：**加载商店列表**、**下载主题包**、**安装到本地**。
 /// 与 [ThemeController] 分工明确：商店负责获取和下载，控制器负责安装和激活。
 class ThemeStoreController extends Notifier<ThemeStoreState> {
+  static const _cacheDuration = Duration(seconds: 20);
   int _revision = 0;
   bool _disposed = false;
+  Future<void>? _loading;
+  DateTime? _loadedAt;
+  List<ThemeStoreItem> _allThemes = const [];
+  String _query = '';
+
   @override
   ThemeStoreState build() {
     final cloud = ref.read(cloudRepositoryProvider);
     void changed() {
-      Future.microtask(_loadThemes);
+      Future.microtask(() => _loadThemes(force: true));
     }
 
     cloud.addListener(changed);
@@ -110,12 +116,29 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     return const ThemeStoreState(isLoading: true);
   }
 
-  Future<void> _loadThemes() async {
-    if (_disposed) return;
+  Future<void> _loadThemes({bool force = false}) {
+    if (_disposed) return Future.value();
+    final active = _loading;
+    if (active != null) return active;
+    if (!force &&
+        _loadedAt != null &&
+        DateTime.now().difference(_loadedAt!) < _cacheDuration) {
+      return Future.value();
+    }
+    final future = _loadThemesInternal();
+    _loading = future;
+    return future.whenComplete(() {
+      if (identical(_loading, future)) _loading = null;
+    });
+  }
+
+  Future<void> _loadThemesInternal() async {
     final cloud = ref.read(cloudRepositoryProvider);
     await cloud.ready.catchError((Object _) {});
     if (cloud.base == null) {
       if (!_disposed) {
+        _allThemes = const [];
+        _loadedAt = null;
         state = state.copyWith(
           isLoading: false,
           isCheckingUpdates: false,
@@ -137,8 +160,10 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
       final repository = ref.read(themeStoreRepositoryProvider);
       final themes = await repository.fetchThemes();
       if (_disposed || revision != _revision) return;
+      _allThemes = themes;
+      _loadedAt = DateTime.now();
       state = state.copyWith(
-        themes: themes,
+        themes: _filterThemes(),
         isLoading: false,
         isCheckingUpdates: false,
         availableUpdates: _findUpdates(themes),
@@ -147,7 +172,7 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
       if (_disposed || revision != _revision) return;
       state = state.copyWith(
         isLoading: false,
-        themes: const [],
+        themes: _filterThemes(),
         error: themeStoreFailureText(e),
         isCheckingUpdates: false,
         availableUpdates: const {},
@@ -159,22 +184,27 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
   }
 
   /// 重新加载主题列表。
-  Future<void> refresh() => _loadThemes();
+  Future<void> refresh() => _loadThemes(force: true);
 
   /// 搜索主题。
   Future<void> search(String query) async {
     if (_disposed) return;
-    final revision = ++_revision;
-    state = state.copyWith(isLoading: true, error: null);
-    try {
-      final repository = ref.read(themeStoreRepositoryProvider);
-      final themes = await repository.searchThemes(query);
-      if (_disposed || revision != _revision) return;
-      state = state.copyWith(themes: themes, isLoading: false);
-    } on Object catch (e) {
-      if (_disposed || revision != _revision) return;
-      state = state.copyWith(isLoading: false, error: '搜索失败: $e');
-    }
+    _query = query.trim().toLowerCase();
+    if (_allThemes.isEmpty && _loadedAt == null) await _loadThemes();
+    if (_disposed) return;
+    state = state.copyWith(themes: _filterThemes(), isLoading: false);
+  }
+
+  List<ThemeStoreItem> _filterThemes() {
+    if (_query.isEmpty) return List.unmodifiable(_allThemes);
+    return _allThemes
+        .where(
+          (theme) =>
+              '${theme.name} ${theme.description} ${theme.tags.join(' ')}'
+                  .toLowerCase()
+                  .contains(_query),
+        )
+        .toList(growable: false);
   }
 
   /// 下载并安装主题。
@@ -302,24 +332,6 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     if (state.error != null) {
       state = state.copyWith(error: null);
     }
-  }
-
-  /// 商店版本由服务端决定，不再从 APK assets 自动安装。
-  Future<void> checkAndUpdateInstalledThemes() async {
-    final cloud = ref.read(cloudRepositoryProvider);
-    await cloud.ready.catchError((Object _) {});
-    if (cloud.base == null) {
-      if (!_disposed) {
-        state = state.copyWith(
-          isLoading: false,
-          isCheckingUpdates: false,
-          availableUpdates: const {},
-          updateCheckError: null,
-        );
-      }
-      return;
-    }
-    await refresh();
   }
 }
 

@@ -412,7 +412,7 @@ final class LocalMusicRepository {
     try {
       final entry = await _find(key, cancellation);
       if (entry == null) return null;
-      return await readTags(entry) ?? const LocalAudioTags();
+      return await readTags(entry);
     } catch (_) {
       return null;
     } finally {
@@ -601,11 +601,24 @@ final class LocalMusicRepository {
       try {
         embedded = (await readTags(file))?.lyrics;
       } catch (_) {
-        // Embedded lyrics are optional; local playback does not fetch them.
+        // Embedded lyrics are optional; continue to the sidecar fallback.
       }
     }
     _check(cancellation);
-    return embedded == null ? null : parseLocalLyrics(key, embedded);
+    if (embedded != null && embedded.trim().isNotEmpty) {
+      final parsed = parseLocalLyrics(key, embedded);
+      if (parsed != null) return parsed;
+    }
+    final sidecar = File(p.setExtension(file.path, '.lrc'));
+    if (!await sidecar.exists() || await sidecar.length() > 2 * 1024 * 1024) {
+      return null;
+    }
+    await _managedPath(sidecar.path);
+    final bytes = await sidecar.readAsBytes().timeout(
+      const Duration(seconds: 5),
+    );
+    _check(cancellation);
+    return parseLocalLyrics(key, utf8.decode(bytes, allowMalformed: true));
   }
 
   Future<Uri> resolve(SongKey key) async {

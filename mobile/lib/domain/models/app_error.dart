@@ -85,7 +85,6 @@ enum AvailabilityDependency {
   local,
   catalogPlatform,
   sourceScript,
-  thirdParty,
   cloud,
 }
 

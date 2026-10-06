@@ -183,8 +183,9 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
       final selected = ref.read(playerProvider).catalogTrack;
       if (selected != null && selected.key != track.key) {
         scheduleMicrotask(() {
-          if (ref.mounted && _attached)
+          if (ref.mounted && _attached) {
             unawaited(player.playCatalogTrack(selected));
+          }
         });
       }
       return '正在 ${device.name} 播放，手机仅控制';

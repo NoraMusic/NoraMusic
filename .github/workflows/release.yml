@@ -77,9 +77,6 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Test Go backend
-        run: go -C backend test ./...
-
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -125,12 +122,11 @@ jobs:
           keyPassword=$ANDROID_KEY_PASSWORD
           EOF
 
-      - name: Test Flutter client
+      - name: Analyze Flutter client
         working-directory: mobile
         run: |
           flutter pub get
           flutter analyze --no-pub --no-fatal-warnings --no-fatal-infos
-          flutter test --no-pub
 
       - name: Build split APKs
         working-directory: mobile

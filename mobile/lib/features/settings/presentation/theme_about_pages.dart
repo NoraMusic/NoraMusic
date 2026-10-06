@@ -46,18 +46,6 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
   String? _importError;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref
-            .read(themeStoreControllerProvider.notifier)
-            .checkAndUpdateInstalledThemes();
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final t = NoraTokens.of(context);
     final c = t.colors;
@@ -180,9 +168,8 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                 kind: NoticeBarKind.warn,
                 text: '主题版本检查失败，当前主题仍可正常使用。',
                 trailing: TextButton(
-                  onPressed: () => ref
-                      .read(themeStoreControllerProvider.notifier)
-                      .checkAndUpdateInstalledThemes(),
+                  onPressed: () =>
+                      ref.read(themeStoreControllerProvider.notifier).refresh(),
                   child: const Text('重试'),
                 ),
               ),
@@ -522,10 +509,11 @@ class _InstalledThemeRowState extends State<_InstalledThemeRow> {
           duration: NoraAnimations.standard,
           curve: NoraAnimations.easeOut,
           transform: Matrix4.identity()
-            ..translate(
+            ..translateByDouble(
               _isHovered ? NoraAnimations.hoverSlideRight : 0.0,
               0.0,
               0.0,
+              1.0,
             ),
           child: PanelCard(
             padding: EdgeInsets.symmetric(
@@ -551,8 +539,8 @@ class _InstalledThemeRowState extends State<_InstalledThemeRow> {
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: widget.theme.tokens.colors.accent.withOpacity(
-                          0.3,
+                        color: widget.theme.tokens.colors.accent.withValues(
+                          alpha: 0.3,
                         ),
                         blurRadius: 8,
                         offset: const Offset(0, 2),

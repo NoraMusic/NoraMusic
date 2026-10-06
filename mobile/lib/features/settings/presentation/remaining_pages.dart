@@ -15,7 +15,6 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/song_metadata.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
-import 'package:noramusic/features/account/presentation/account_state.dart';
 import 'package:noramusic/features/settings/application/cache_storage.dart';
 
 class StoragePage extends ConsumerWidget {
@@ -93,8 +92,7 @@ class StoragePage extends ConsumerWidget {
                             final confirmed = await showNoraConfirmDialog(
                               context,
                               title: '清理音频缓存？',
-                              message:
-                                  '将删除已缓存的音频文件，正在播放的文件会在停止后清理。下载文件不会受影响。',
+                              message: '将删除已缓存的音频文件，正在播放的文件会在停止后清理。下载文件不会受影响。',
                               okText: '清理',
                               danger: true,
                             );
@@ -176,232 +174,6 @@ class StoragePage extends ConsumerWidget {
   }
 }
 
-class ShareCreatePage extends ConsumerWidget {
-  const ShareCreatePage({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => SubPageScaffold(
-    title: '创建分享',
-    backFallback: '/discover',
-    trailing: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionTitle('分享内容'),
-        PanelCard(
-          child: Row(
-            children: [
-              Expanded(
-                child: _ShareChoice(
-                  title: '单曲',
-                  subtitle: '从播放记录选择',
-                  icon: Icons.music_note,
-                ),
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: _ShareChoice(
-                  title: '歌单',
-                  subtitle: '从我的歌单选择',
-                  icon: Icons.queue_music,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        const SectionTitle('有效期'),
-        PanelCard(
-          child: ChipSelector(
-            options: const [(1, '1 天'), (3, '3 天'), (7, '7 天')],
-            selected: 3,
-            onChanged: (_) {},
-          ),
-        ),
-        const SizedBox(height: 18),
-        const SectionTitle('分享链接'),
-        const PanelCard(child: Text('提交后生成分享链接')),
-        const SizedBox(height: 12),
-        NoraPrimaryButton(
-          label: '创建分享',
-          fullWidth: true,
-          onPressed: () {
-            if (!ref.read(cloudAvailableProvider)) {
-              showNoraConfirmDialog(
-                context,
-                title: '需要云服务器',
-                message: '分享通过你配置的自建云服务器创建。请先连接云服务器。',
-              ).then((ok) {
-                if (ok == true && context.mounted) {
-                  context.push('/account/server');
-                }
-              });
-            }
-          },
-        ),
-        const SizedBox(height: 8),
-        NoraSecondaryButton(
-          label: '生成分享海报',
-          fullWidth: true,
-          onPressed: () => context.push('/share/demo-poster'),
-        ),
-        const SizedBox(height: 18),
-        const SectionTitle('进行中的分享'),
-        const PanelCard(child: Text('暂无进行中的分享')),
-      ],
-    ),
-  );
-}
-
-class _ShareChoice extends StatelessWidget {
-  const _ShareChoice({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-  final String title, subtitle;
-  final IconData icon;
-  @override
-  Widget build(BuildContext context) => PanelCard(
-    child: Column(
-      children: [
-        Icon(icon, size: 28),
-        const SizedBox(height: 6),
-        Text(title),
-        Text(
-          subtitle,
-          style: TextStyle(
-            color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
-            fontSize: 12,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class SharePosterPage extends StatefulWidget {
-  const SharePosterPage({super.key, required this.shareId});
-  final String shareId;
-  @override
-  State<SharePosterPage> createState() => _SharePosterPageState();
-}
-
-class _SharePosterPageState extends State<SharePosterPage> {
-  int selected = 0;
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final colors = [
-      [tokens.colors.accent, tokens.colors.accent],
-      [tokens.colors.success, tokens.colors.accent],
-      [tokens.colors.warning, tokens.colors.danger],
-    ][selected];
-    return SubPageScaffold(
-      title: '分享海报',
-      backFallback: '/discover',
-      child: Column(
-        children: [
-          Container(
-            width: 230,
-            height: 300,
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
-              borderRadius: tokens.shape.rLg,
-              boxShadow: tokens.elevation.raised,
-            ),
-            child: Column(
-              children: [
-                Container(
-                  height: 150,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: colors),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(22),
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    widget.shareId.characters.first.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 52,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  '分享海报',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  widget.shareId,
-                  style: TextStyle(color: tokens.colors.textSecondary, fontSize: 11),
-                ),
-                const Spacer(),
-                const Text('NoraMusic · 扫码一起听'),
-                const SizedBox(height: 14),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          const SectionTitle('海报模板'),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < 3; i++)
-                Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: GestureDetector(
-                    onTap: () => setState(() => selected = i),
-                    child: Container(
-                      width: 64,
-                      height: 88,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            [tokens.colors.accent, tokens.colors.accent],
-                            [tokens.colors.success, tokens.colors.accent],
-                            [tokens.colors.warning, tokens.colors.danger],
-                          ][i],
-                        ),
-                        borderRadius: BorderRadius.circular(tokens.shape.sm),
-                        border: Border.all(
-                          color: selected == i
-                              ? tokens.colors.accent
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          NoraPrimaryButton(
-            label: '保存图片到相册',
-            fullWidth: true,
-            onPressed: () => ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('海报导出 P2 接入'))),
-          ),
-          const SizedBox(height: 12),
-          PanelCard(
-            child: Column(
-              children: [
-                Icon(Icons.qr_code_2, size: 70, color: tokens.colors.textSecondary),
-                const Text('海报二维码'),
-                const NoraBadge('二维码生成暂不可用', kind: NoraBadgeKind.blocked),
-                const Text('等待本地二维码生成组件接入'),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class DriveModePage extends ConsumerWidget {
   const DriveModePage({super.key});
   @override
@@ -430,19 +202,32 @@ class DriveModePage extends ConsumerWidget {
                 children: [
                   IconButton(
                     onPressed: () => context.pop(),
-                    icon: Icon(Icons.close, color: tokens.colors.textPrimary, size: 28),
+                    icon: Icon(
+                      Icons.close,
+                      color: tokens.colors.textPrimary,
+                      size: 28,
+                    ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: tokens.colors.accent.withValues(alpha: 0.15),
                       borderRadius: tokens.shape.rPill,
-                      border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.3)),
+                      border: Border.all(
+                        color: tokens.colors.accent.withValues(alpha: 0.3),
+                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.time_to_leave, size: 18, color: tokens.colors.accent),
+                        Icon(
+                          Icons.time_to_leave,
+                          size: 18,
+                          color: tokens.colors.accent,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           '驾驶模式',
@@ -518,11 +303,7 @@ class DriveModePage extends ConsumerWidget {
                   ),
                 ),
               ] else
-                const Expanded(
-                  child: Center(
-                    child: Text('暂无播放'),
-                  ),
-                ),
+                const Expanded(child: Center(child: Text('暂无播放'))),
 
               const Spacer(),
 
@@ -540,7 +321,8 @@ class DriveModePage extends ConsumerWidget {
                   // 播放/暂停
                   _DrivingButton(
                     icon: playing ? Icons.pause : Icons.play_arrow,
-                    onPressed: () => ref.read(playerProvider.notifier).togglePlay(),
+                    onPressed: () =>
+                        ref.read(playerProvider.notifier).togglePlay(),
                     size: 96,
                     gradient: true,
                   ),
@@ -562,11 +344,17 @@ class DriveModePage extends ConsumerWidget {
                 decoration: BoxDecoration(
                   color: tokens.colors.warning.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(tokens.shape.md),
-                  border: Border.all(color: tokens.colors.warning.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: tokens.colors.warning.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.warning_amber_rounded, size: 20, color: tokens.colors.warning),
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: tokens.colors.warning,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -612,11 +400,15 @@ class _DrivingButton extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           gradient: gradient
-              ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+              ? LinearGradient(
+                  colors: [tokens.colors.accent, tokens.colors.accent],
+                )
               : null,
           color: gradient ? null : tokens.colors.surface,
           shape: BoxShape.circle,
-          border: gradient ? null : Border.all(color: tokens.colors.hairline, width: 2),
+          border: gradient
+              ? null
+              : Border.all(color: tokens.colors.hairline, width: 2),
           boxShadow: gradient
               ? [
                   BoxShadow(
@@ -691,7 +483,10 @@ class _MetadataError extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               '可能已不在当前队列中',
-              style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
+              style: TextStyle(
+                fontSize: 14,
+                color: tokens.colors.textSecondary,
+              ),
             ),
           ],
         ),
@@ -701,7 +496,11 @@ class _MetadataError extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.error_outline, size: 64, color: tokens.colors.textSecondary),
+          Icon(
+            Icons.error_outline,
+            size: 64,
+            color: tokens.colors.textSecondary,
+          ),
           const SizedBox(height: 16),
           Text(
             '元数据读取失败',
@@ -712,10 +511,7 @@ class _MetadataError extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          NoraPrimaryButton(
-            label: '重试',
-            onPressed: onRetry,
-          ),
+          NoraPrimaryButton(label: '重试', onPressed: onRetry),
         ],
       ),
     );
@@ -812,7 +608,10 @@ class _SongMetadataBody extends ConsumerWidget {
                     track.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -960,9 +759,9 @@ const _qualityLabels = {
 
 String? _qualityText(Track? catalog, LocalAudioHeader? header) {
   if (catalog != null && catalog.qualityHints.isNotEmpty) {
-    return catalog.qualityHints.map((quality) => _qualityLabels[quality]!).join(
-      ' / ',
-    );
+    return catalog.qualityHints
+        .map((quality) => _qualityLabels[quality]!)
+        .join(' / ');
   }
   if (header?.lossless == true) return '无损';
   return null;

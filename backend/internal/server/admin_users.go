@@ -334,13 +334,7 @@ func (s *Server) adminData(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
 	}
-	return s.adminRows(w, r, `SELECT id,'backup' AS type,owner_id,status,size_bytes,created_at FROM backups UNION ALL SELECT id,'share',creator_id,status,0,created_at FROM shares ORDER BY created_at DESC LIMIT 200`)
-}
-func (s *Server) adminRevokeShare(w http.ResponseWriter, r *http.Request) error {
-	if e := requireAdmin(r, "owner", "admin"); e != nil {
-		return e
-	}
-	return s.adminMutation(w, r, "share.revoke", `UPDATE shares SET status='revoked' WHERE id=?`)
+	return s.adminRows(w, r, `SELECT id,'backup' AS type,owner_id,status,size_bytes,created_at FROM backups ORDER BY created_at DESC LIMIT 200`)
 }
 func (s *Server) adminListUpdates(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT m.id,m.platform,m.version,m.abi,m.published_at,a.sha256,a.size_bytes,CASE WHEN w.manifest_id IS NULL THEN 'published' ELSE 'withdrawn' END AS status FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id LEFT JOIN withdrawn_updates w ON w.manifest_id=m.id ORDER BY m.published_at DESC LIMIT 200`)

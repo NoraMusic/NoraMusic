@@ -486,9 +486,7 @@ class _ChartTrackRow extends ConsumerWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final cover = catalogTrackCover(ref, track);
     ref.watch(libraryProvider);
-    final isDownloaded = ref
-        .read(libraryProvider.notifier)
-        .isDownloaded(track);
+    final isDownloaded = ref.read(libraryProvider.notifier).isDownloaded(track);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -730,7 +728,10 @@ class _PlaylistHero extends ConsumerWidget {
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [tokens.colors.accent, tokens.colors.accent],
+                                colors: [
+                                  tokens.colors.accent,
+                                  tokens.colors.accent,
+                                ],
                               ),
                               shape: BoxShape.circle,
                             ),
@@ -845,7 +846,9 @@ class _PlaylistHero extends ConsumerWidget {
                       : faved
                       ? Icons.favorite
                       : Icons.favorite_border,
-                  color: faved ? tokens.colors.favorite : tokens.colors.textPrimary,
+                  color: faved
+                      ? tokens.colors.favorite
+                      : tokens.colors.textPrimary,
                   tooltip: saving
                       ? '正在保存'
                       : busy
@@ -880,7 +883,10 @@ class _PlaylistHero extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(error, style: TextStyle(color: tokens.colors.danger)),
+                    child: Text(
+                      error,
+                      style: TextStyle(color: tokens.colors.danger),
+                    ),
                   ),
                   TextButton(
                     onPressed: () => library.collectPlaylist(
@@ -995,10 +1001,14 @@ class _HeroActionButton extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: isDark ? tokens.colors.surface.withValues(alpha: 0.8) : tokens.colors.surface,
+          color: isDark
+              ? tokens.colors.surface.withValues(alpha: 0.8)
+              : tokens.colors.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark ? tokens.colors.hairline.withValues(alpha: 0.3) : tokens.colors.hairline,
+            color: isDark
+                ? tokens.colors.hairline.withValues(alpha: 0.3)
+                : tokens.colors.hairline,
             width: isDark ? 1.5 : 1,
           ),
         ),
@@ -1061,7 +1071,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
     super.dispose();
   }
 
-  /// 歌单卡片溢出菜单：播放全部 / 收藏 / 分享占位。
+  /// 歌单卡片溢出菜单：播放全部 / 收藏。
   Future<void> _showActions() async {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final source = widget.playlist.sourceCode!.value;
@@ -1081,7 +1091,10 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
             children: [
               ListTile(
                 leading: Icon(Icons.play_arrow, color: tokens.colors.accent),
-                title: Text('播放全部', style: TextStyle(color: tokens.colors.textPrimary)),
+                title: Text(
+                  '播放全部',
+                  style: TextStyle(color: tokens.colors.textPrimary),
+                ),
                 onTap: () async {
                   Navigator.pop(context);
                   final preview = await ref.read(
@@ -1101,7 +1114,9 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
               ListTile(
                 leading: Icon(
                   faved ? Icons.bookmark : Icons.bookmark_border,
-                  color: faved ? tokens.colors.accent : tokens.colors.textPrimary,
+                  color: faved
+                      ? tokens.colors.accent
+                      : tokens.colors.textPrimary,
                 ),
                 title: Text(
                   saving ? '正在收藏…' : (faved ? '取消收藏' : '收藏歌单'),
@@ -1117,11 +1132,6 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                           library.collectPlaylist(widget.playlist, source);
                         }
                       },
-              ),
-              ListTile(
-                leading: Icon(Icons.share_outlined, color: tokens.colors.textPrimary),
-                title: Text('分享', style: TextStyle(color: tokens.colors.textPrimary)),
-                onTap: () => Navigator.pop(context),
               ),
               SizedBox(height: tokens.space.sm),
             ],
@@ -1240,7 +1250,11 @@ class _TileCover extends ConsumerWidget {
     final placeholder = ColoredBox(
       color: tokens.colors.surfaceVariant,
       child: Center(
-        child: Icon(Icons.music_note, color: tokens.colors.textSecondary, size: 32),
+        child: Icon(
+          Icons.music_note,
+          color: tokens.colors.textSecondary,
+          size: 32,
+        ),
       ),
     );
     return Semantics(

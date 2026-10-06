@@ -27,25 +27,15 @@ Wait until `sys.boot_completed` returns `1` before launching the app or mirror.
 
 ## Common Build And Launch Commands
 
-React Native:
+Flutter:
 
 ```bash
-npm run android
-npx react-native run-android --deviceId <serial>
-```
-
-Expo:
-
-```bash
-npx expo run:android --device <serial>
-```
-
-Gradle:
-
-```bash
-./gradlew installDebug
+flutter build apk --debug
+adb -s <serial> install -r build/app/outputs/flutter-apk/app-debug.apk
 adb -s <serial> shell monkey -p <package.name> 1
 ```
+
+Run these commands from the Flutter package directory (`mobile/` in NoraMusic). Prefer the repository's build/install scripts when they provide equivalent steps.
 
 If the package name is unknown, inspect `android/app/build.gradle`, `AndroidManifest.xml`, or installed packages:
 
