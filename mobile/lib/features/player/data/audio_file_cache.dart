@@ -201,6 +201,61 @@ class AudioFileCache {
     return null;
   });
 
+  /// Returns the complete, verified cache inventory for the offline library.
+  ///
+  /// Cache records are the source of truth for the song identity and title;
+  /// the payload itself is still checked before it is surfaced so an orphaned
+  /// record never becomes an offline queue item.
+  Future<List<Track>> cachedTracks() => _serial(() async {
+    final tracks = <Track>[];
+    final now = DateTime.now().toUtc();
+    for (final (record, data) in await _entries()) {
+      final file = File(p.join(record.parent.path, data['file'] as String));
+      try {
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file ||
+            stat.size != data['length']) {
+          continue;
+        }
+        final key = SongKey.parse(data['song'] as String);
+        final title = data['title'] as String?;
+        final rawArtists = data['artists'];
+        final artists = rawArtists is List
+            ? rawArtists
+                  .whereType<String>()
+                  .where((name) => name.trim().isNotEmpty)
+                  .map((name) => ArtistRef(name: name))
+                  .toList()
+            : <ArtistRef>[];
+        final completedAt = DateTime.tryParse(
+          data['completedAt'] as String? ?? '',
+        )?.toUtc();
+        tracks.add(
+          Track(
+            key: key,
+            title: title == null || title.trim().isEmpty
+                ? key.remoteSongId
+                : title,
+            artists: artists.isEmpty ? const [ArtistRef.unknown] : artists,
+            sourceLabel: key.sourceCode.value,
+            providerPayload: _restoreProviderPayload(
+              key,
+              data['providerPayload'],
+            ),
+            createdAt: completedAt ?? now,
+            updatedAt: completedAt ?? now,
+          ),
+        );
+      } on Object {
+        // One stale or malformed cache entry must not hide the rest.
+      }
+    }
+    tracks.sort(
+      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    );
+    return tracks;
+  });
+
   Future<CachedDownloadTransfer?> transferToDownload(
     Track track,
     AudioQuality maximum,

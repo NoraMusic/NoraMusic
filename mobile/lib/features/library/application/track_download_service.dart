@@ -20,7 +20,6 @@ import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
-import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:path/path.dart' as p;
 
@@ -62,7 +61,6 @@ final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
     directory: ref.watch(localAudioDirectoriesProvider).downloads,
     coordinator: ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
-    maximumQuality: () => ref.read(audioEffectsProvider).settings.quality,
     audioCache: ref.watch(audioFileCacheProvider),
   );
   ref.onDispose(service.dispose);
@@ -79,7 +77,6 @@ class FileTrackDownloadService implements TrackDownloadService {
     required this.directory,
     this.coordinator,
     this.allowSwitch,
-    this.maximumQuality,
     this.audioCache,
     Dio? http,
   }) : http =
@@ -99,7 +96,6 @@ class FileTrackDownloadService implements TrackDownloadService {
   final Dio http;
   final SourceSwitchCoordinator? coordinator;
   final bool Function()? allowSwitch;
-  final AudioQuality Function()? maximumQuality;
   final AudioFileCache? audioCache;
   static const maxBytes = 512 * 1024 * 1024;
 
@@ -114,11 +110,11 @@ class FileTrackDownloadService implements TrackDownloadService {
     AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   }) async {
-    final ceiling = maximumQuality?.call() ?? AudioQuality.hires;
-    final capped = quality == null || quality.index > ceiling.index
-        ? ceiling
-        : quality;
-    final cached = await _fromCache(track, call, rules, createdAt, capped);
+    // Playback quality is deliberately independent from explicit downloads.
+    // A download starts at the requested quality, or at the source's highest
+    // advertised quality when the caller chooses automatic mode.
+    final ceiling = quality ?? AudioQuality.hires;
+    final cached = await _fromCache(track, call, rules, createdAt, ceiling);
     if (cached != null) return cached;
     final coordinator = this.coordinator;
     if (coordinator == null) {
@@ -127,7 +123,7 @@ class FileTrackDownloadService implements TrackDownloadService {
         call,
         rules: rules,
         createdAt: createdAt,
-        quality: capped,
+        quality: ceiling,
         onProgress: onProgress,
       );
     }
@@ -138,7 +134,7 @@ class FileTrackDownloadService implements TrackDownloadService {
       track,
       allowSwitch: allowSwitch?.call() ?? false,
       cancellation: cancellation,
-      preferred: capped,
+      preferred: ceiling,
     );
     try {
       return await session.run<TrackDownloadResult>(

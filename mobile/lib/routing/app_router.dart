@@ -222,6 +222,13 @@ class AppRouter {
                       builder: (_, _) => const LocalMusicPage(),
                     ),
                     _page(
+                      'offline',
+                      'offlineListening',
+                      '离线随身听',
+                      AppRoutePaths.library,
+                      builder: (_, _) => const OfflinePage(),
+                    ),
+                    _page(
                       'recent',
                       'recent',
                       '最近播放',

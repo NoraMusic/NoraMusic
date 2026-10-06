@@ -185,6 +185,7 @@ final class PlayerState {
 
 class PlayerNotifier extends Notifier<PlayerState> {
   String? _roomId;
+  bool _offlineOnly = false;
   Future<void> Function(String, Duration?)? _roomControl;
   RemotePlaybackOutput? _remoteOutput;
   bool get canCast => _roomId == null;
@@ -475,7 +476,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (!ref.mounted ||
         _roomId != null ||
         _remoteOutput != null ||
-        !state.isPlaying) {
+        !state.isPlaying ||
+        _offlineOnly) {
       return;
     }
     final current = state.catalogTrack;
@@ -519,6 +521,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
             track,
             continuingFailureChain: true,
             prepared: preparation,
+            offlineOnly: _offlineOnly,
           ),
         );
         return;
@@ -527,7 +530,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     switch (state.mode) {
       case PlaybackMode.singleLoop:
         if (state.catalogTrack case final track?) {
-          unawaited(playCatalogTrack(track));
+          unawaited(playCatalogTrack(track, offlineOnly: _offlineOnly));
         } else {
           state = state.copyWith(progress: 0, playbackPosition: Duration.zero);
         }
@@ -568,6 +571,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void playTrack(PlaybackQueueItem track, {List<PlaybackQueueItem>? queue}) {
     if (_roomId != null) return;
+    _offlineOnly = false;
     _leaveCatalogPlayback();
     _queueChanged();
     state = state.copyWith(
@@ -589,6 +593,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     String? roomId,
     bool continuingFailureChain = false,
     PlaybackPreparation? prepared,
+    bool offlineOnly = false,
   }) async {
     if (_roomId != null && _roomId != roomId) return;
     if (_pendingCatalogGeneration != null &&
@@ -596,6 +601,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     _stopListening();
+    _offlineOnly = offlineOnly;
     if (!continuingFailureChain) {
       _failedQueueKeys.clear();
       if (!_ensurePrefetch().hasPlanFor(
@@ -630,12 +636,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (!track.requiresSourceMatching) {
       unawaited(_loadLyrics(track, generation));
     }
-    if (track.key.sourceCode != SourceCode.local &&
+    if (!_offlineOnly &&
+        track.key.sourceCode != SourceCode.local &&
         !track.requiresSourceMatching) {
       unawaited(_loadComments(track, generation, sort: CommentSort.hot));
     }
     final remote = _remoteOutput;
-    if (remote != null) {
+    if (remote != null && !offlineOnly) {
       prepared?.release();
       try {
         await remote.playTrack(track);
@@ -698,14 +705,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
             .prepareRoomTrack(track)
             .timeout(const Duration(seconds: 32));
       } else {
-        if (prepared != null && playback is PrefetchPlaybackService) {
+        if (!offlineOnly &&
+            prepared != null &&
+            playback is PrefetchPlaybackService) {
           await (playback as PrefetchPlaybackService)
               .playPrepared(track, prepared)
               .timeout(const Duration(seconds: 35));
         } else {
           prepared?.release();
           await playback
-              .play(track)
+              .play(track, offlineOnly: offlineOnly)
               .timeout(
                 SourceSwitchCoordinator.maxResolutionBudget +
                     const Duration(seconds: 35),
@@ -820,13 +829,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final current = state.currentTrack;
     if (current == null) return;
     _failedQueueKeys.add(current.id);
-    final preparedNext = _ensurePrefetch().claimNext(skipFailed: true);
+    final preparedNext = _offlineOnly
+        ? null
+        : _ensurePrefetch().claimNext(skipFailed: true);
     if (preparedNext != null) {
       final (track, preparation) = preparedNext;
       await playCatalogTrack(
         track,
         continuingFailureChain: true,
         prepared: preparation,
+        offlineOnly: _offlineOnly,
       );
       return;
     }
@@ -840,7 +852,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
       if (_failedQueueKeys.contains(item.id)) continue;
       final track = state.catalogTracks[item.id];
       if (track == null) continue;
-      await playCatalogTrack(track, continuingFailureChain: true);
+      await playCatalogTrack(
+        track,
+        continuingFailureChain: true,
+        offlineOnly: _offlineOnly,
+      );
       return;
     }
     state = state.copyWith(
@@ -1029,6 +1045,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (local != null || track.key.sourceCode == SourceCode.local) {
           return local;
         }
+        if (_offlineOnly) return null;
         if (cancellation.isCancelled) return null;
         // A completed download may have been created before metadata finished
         // or may be missing its embedded lyrics. Keep the catalog loader as a
@@ -1681,7 +1698,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (track == null) return;
     final catalog = state.catalogTracks[id];
     if (catalog != null) {
-      unawaited(playCatalogTrack(catalog));
+      unawaited(playCatalogTrack(catalog, offlineOnly: _offlineOnly));
       return;
     }
     _leaveCatalogPlayback();
@@ -1694,7 +1711,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   /// 用 [tracks] 整体替换当前播放队列,并从第一首开始播放。
-  Future<void> playCatalogQueue(List<Track> tracks, {Track? startTrack}) async {
+  Future<void> playCatalogQueue(
+    List<Track> tracks, {
+    Track? startTrack,
+    bool offlineOnly = false,
+  }) async {
     if (_roomId != null) return;
     if (tracks.isEmpty) return;
     _queueChanged();
@@ -1710,14 +1731,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
         startTrack != null && tracks.any((t) => t.key == startTrack.key)
         ? startTrack
         : tracks.first;
-    _ensurePrefetch().sync(
-      queue: tracks,
-      current: start,
-      mode: _prefetchMode(state.mode),
-      queueRevision: _queueRevision,
-    );
-    unawaited(_ensurePrefetch().warm());
-    await playCatalogTrack(start);
+    if (!offlineOnly) {
+      _ensurePrefetch().sync(
+        queue: tracks,
+        current: start,
+        mode: _prefetchMode(state.mode),
+        queueRevision: _queueRevision,
+      );
+      unawaited(_ensurePrefetch().warm());
+    }
+    await playCatalogTrack(start, offlineOnly: offlineOnly);
   }
 
   void playNext(PlaybackQueueItem track) {
@@ -1770,6 +1793,7 @@ final class PlaybackEngineFailure implements Exception {
 }
 
 String playbackFailureMessage(Object error) => switch (error) {
+  OfflinePlaybackException() => '离线模式下没有可用的音频文件',
   PlaybackEngineFailure(:final message) => message,
   FileSystemException() => '本地音频已移动、被清理或不可读取，请刷新本地音乐',
   SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
@@ -1782,6 +1806,7 @@ String playbackFailureMessage(Object error) => switch (error) {
 };
 
 String playbackFailurePhase(Object error) => switch (error) {
+  OfflinePlaybackException() => 'playback.offline',
   PlaybackEngineFailure() => 'playback.audio',
   SourceException(error: AppError(code: ErrorCodes.noActiveSource)) =>
     'playback.noActiveSource',

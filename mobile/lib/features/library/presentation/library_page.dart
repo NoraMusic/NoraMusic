@@ -34,10 +34,12 @@ import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/library/presentation/download_rules_panel.dart';
+import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/application/playlist_import.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -124,6 +126,8 @@ final class DownloadTask {
     String? metadataMessage,
     Track? resourceTrack,
     String? resolvedQuality,
+    AudioQuality? quality,
+    bool clearQuality = false,
   }) => DownloadTask(
     id: id,
     track: track,
@@ -132,7 +136,7 @@ final class DownloadTask {
     path: path ?? this.path,
     rules: rules,
     createdAt: createdAt,
-    quality: quality,
+    quality: clearQuality ? quality : (quality ?? this.quality),
     resourceTrack: resourceTrack ?? this.resourceTrack,
     resolvedQuality: resolvedQuality ?? this.resolvedQuality,
     metadataStatus: metadataStatus ?? this.metadataStatus,
@@ -240,6 +244,92 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       _collectionErrors[id] = error is CatalogException
           ? error.error.message
           : '收藏失败，请重试';
+    } finally {
+      cancellation.cancel();
+      if (ref.mounted && _collections[id] == cancellation) {
+        _collections.remove(id);
+        _collectionProgress.remove(id);
+        _savingCollections.remove(id);
+        state = PageContent<void>(null);
+      }
+    }
+  }
+
+  /// Re-reads a platform-backed local playlist and replaces its track list.
+  /// Local playlists deliberately have no sync target and are left untouched.
+  Future<int?> syncPlaylist(String id) async {
+    final index = _playlists.indexWhere((item) => item.id == id);
+    if (index < 0 || _collections.containsKey(id)) return null;
+    final playlist = _playlists[index];
+    final source = playlist.platform ?? legacyPlaylistPlatform(id);
+    final remoteId = _playlistRemoteId(id);
+    if (source == null || remoteId == null) {
+      _collectionErrors[id] = '本地歌单不支持同步';
+      state = PageContent<void>(null);
+      return null;
+    }
+    final cancellation = CancellationSignal();
+    _collections[id] = cancellation;
+    _collectionErrors.remove(id);
+    _collectionProgress[id] = 0;
+    state = PageContent<void>(null);
+    final scope = RequestScope(
+      requestId: 'sync-$id-${DateTime.now().microsecondsSinceEpoch}',
+      generation: 0,
+      cancellation: cancellation,
+      deadline: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+    );
+    bool current() =>
+        ref.mounted &&
+        _collections[id] == cancellation &&
+        !cancellation.isCancelled;
+    final previous = playlist.tracks;
+    try {
+      final tracks = source == 'qs'
+          ? (await ref
+                    .read(playlistImportServiceProvider)
+                    .preview(
+                      'https://music.douyin.com/qishui/share/playlist?playlist_id=$remoteId',
+                      source,
+                      scope,
+                      onProgress: (count) {
+                        if (!current()) return;
+                        _collectionProgress[id] = count;
+                        state = PageContent<void>(null);
+                      },
+                    ))
+                .tracks
+          : await collectPlaylistTracks(
+              ref.read(musicCatalogRepositoryProvider),
+              CatalogEntityKey(
+                source: SourceCode(source),
+                remoteId: remoteId,
+                kind: CatalogEntityKind.playlist,
+              ),
+              scope,
+              onProgress: (count) {
+                if (!current()) return;
+                _collectionProgress[id] = count;
+                state = PageContent<void>(null);
+              },
+            );
+      if (!current()) return null;
+      _savingCollections.add(id);
+      _playlists[index] = playlist.copyWith(tracks: tracks);
+      state = PageContent<void>(null);
+      await _persistence.write(LibraryPersistence.id, _document().toJson());
+      return tracks.length;
+    } catch (error) {
+      if (!current()) return null;
+      _playlists[index] = playlist.copyWith(tracks: previous);
+      _persist();
+      _collectionErrors[id] = error is CatalogException
+          ? error.error.message
+          : error is FormatException
+          ? error.message
+          : '同步歌单失败，请重试';
+      state = PageContent<void>(null);
+      return null;
     } finally {
       cancellation.cancel();
       if (ref.mounted && _collections[id] == cancellation) {
@@ -485,7 +575,16 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     if (existing != null) {
       if (existing.status == DownloadTaskStatus.failed ||
           existing.status == DownloadTaskStatus.cancelled) {
-        retryDownload(existing.id);
+        _updateDownload(
+          existing.id,
+          existing.copyWith(
+            quality: quality,
+            clearQuality: quality == null,
+            status: DownloadTaskStatus.queued,
+            message: '等待下载',
+          ),
+        );
+        _pumpDownloads();
         return true;
       }
       return false;
@@ -506,7 +605,10 @@ class LibraryNotifier extends Notifier<PageState<void>> {
 
   /// 批量创建下载任务。返回去重后的新建数与跳过数（已在下载中/已完成/重复）。
   /// 无法下载的演示曲目应由调用方在传入前过滤。失败/已取消的既有任务会被重试。
-  ({int created, int skipped}) createDownloadTasks(List<Track> tracks) {
+  ({int created, int skipped}) createDownloadTasks(
+    List<Track> tracks, {
+    AudioQuality? quality,
+  }) {
     var created = 0;
     var skipped = 0;
     var changed = false;
@@ -525,7 +627,15 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       if (existing != null) {
         if (existing.status == DownloadTaskStatus.failed ||
             existing.status == DownloadTaskStatus.cancelled) {
-          retryDownload(existing.id);
+          _updateDownload(
+            existing.id,
+            existing.copyWith(
+              quality: quality,
+              clearQuality: quality == null,
+              status: DownloadTaskStatus.queued,
+              message: '等待下载',
+            ),
+          );
           created++;
           changed = true;
         } else {
@@ -539,6 +649,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           track: track,
           rules: ref.read(downloadRulesProvider).rules,
           createdAt: DateTime.now(),
+          quality: quality,
         ),
       );
       created++;
@@ -808,7 +919,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         _downloads[index].status != next.status ||
         _downloads[index].metadataStatus != next.metadataStatus ||
         _downloads[index].metadataMessage != next.metadataMessage ||
-        _downloads[index].path != next.path;
+        _downloads[index].path != next.path ||
+        _downloads[index].quality != next.quality;
     _downloads[index] = next;
     if (statusChanged && next.status == DownloadTaskStatus.completed) {
       ref.read(localMusicRepositoryProvider).invalidate();
@@ -819,11 +931,50 @@ class LibraryNotifier extends Notifier<PageState<void>> {
 
   LibraryPlaylist? byId(String id) =>
       _playlists.where((item) => item.id == id).firstOrNull;
+
+  String? _playlistRemoteId(String id) {
+    const prefix = 'catalog-playlist:';
+    if (!id.startsWith(prefix)) return null;
+    final separator = id.indexOf(':', prefix.length);
+    if (separator < 0 || separator == id.length - 1) return null;
+    return id.substring(separator + 1);
+  }
 }
 
 final libraryProvider = NotifierProvider<LibraryNotifier, PageState<void>>(
   LibraryNotifier.new,
 );
+
+/// Combines durable downloads and the verified playback cache into the list
+/// used by the offline listening surface. The cache is intentionally read
+/// through its public inventory API so the page never reaches the filesystem.
+final offlineTracksProvider = FutureProvider.autoDispose<List<Track>>((
+  ref,
+) async {
+  ref.watch(libraryProvider);
+  final local = ref.watch(localMusicProvider);
+  ref.watch(audioCacheUsageProvider);
+  if (!local.scanned && !local.scanning) {
+    await ref.read(localMusicProvider.notifier).ensureLoaded();
+  }
+  final downloads = {
+    for (final task in ref.read(libraryProvider.notifier).downloads)
+      if (task.status == DownloadTaskStatus.completed && task.path != null)
+        task.path!: task.track,
+  };
+  final localTracks = [
+    for (final file in ref.read(localMusicProvider).files)
+      file.withDownloadMetadata(downloads[file.path]),
+  ];
+  final cached = await ref.read(audioFileCacheProvider).cachedTracks();
+  final tracks = <String, Track>{
+    for (final track in cached) track.key.toString(): track,
+    for (final track in localTracks) track.key.toString(): track,
+  };
+  final result = tracks.values.toList()
+    ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+  return result;
+});
 
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key});
@@ -835,7 +986,7 @@ class LibraryPage extends ConsumerWidget {
     final player = ref.watch(playerProvider);
     final favorites = player.favorites.length;
     final playlists = ref.watch(libraryProvider.notifier).playlists;
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
 
     return LibraryScaffold(
       key: const ValueKey('route-library'),
@@ -939,6 +1090,18 @@ class LibraryPage extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          AnimatedListItem(
+            index: 4,
+            child: _GlassEntry(
+              icon: Icons.offline_bolt_rounded,
+              colors: [tokens.colors.success, tokens.colors.accent],
+              title: '离线随身听',
+              subtitle: '只播放已下载和缓存的歌曲',
+              watermark: Icons.offline_bolt_rounded,
+              onTap: () => context.push('/library/offline'),
+            ),
           ),
           const SizedBox(height: 24),
           SectionTitle(
@@ -1096,13 +1259,15 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     }
   });
 
-  void _downloadSelected(List<Track> tracks) {
+  Future<void> _downloadSelected(List<Track> tracks) async {
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
         .toList();
+    final choice = await chooseDownloadQuality(context, chosen);
+    if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
-        .createDownloadTasks(chosen);
+        .createDownloadTasks(chosen, quality: choice.quality);
     _cancelSelect();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1147,7 +1312,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               selectedCount: _selected.length,
               allSelected: _selected.length == tracks.length,
               onToggleAll: () => _toggleAll(tracks),
-              onDownload: () => _downloadSelected(tracks),
+              onDownload: () => unawaited(_downloadSelected(tracks)),
               onCancel: _cancelSelect,
             ),
           if (tracks.isEmpty)
@@ -1838,6 +2003,122 @@ class PlaylistRefreshPage extends ConsumerWidget {
   }
 }
 
+class OfflinePage extends ConsumerStatefulWidget {
+  const OfflinePage({super.key});
+
+  @override
+  ConsumerState<OfflinePage> createState() => _OfflinePageState();
+}
+
+class _OfflinePageState extends ConsumerState<OfflinePage> {
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        unawaited(ref.read(localMusicProvider.notifier).ensureLoaded());
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final offline = ref.watch(offlineTracksProvider);
+    final tracks = offline.asData?.value ?? const <Track>[];
+    final query = _query.toLowerCase();
+    final filtered = tracks.where((track) {
+      return track.title.toLowerCase().contains(query) ||
+          track.artists.any(
+            (artist) => artist.name.toLowerCase().contains(query),
+          );
+    }).toList();
+    final playingKey = ref.watch(
+      playerProvider.select((state) => state.catalogTrack?.key),
+    );
+    final loading = offline.isLoading;
+    return LibraryScaffold(
+      title: '离线随身听',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          GlassCard(
+            intensity: GlassIntensity.light,
+            child: Row(
+              children: [
+                Icon(Icons.offline_bolt_rounded, color: tokens.colors.success),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '离线模式只使用已下载和播放缓存，播放时不会请求网络。',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            onChanged: (value) => setState(() => _query = value.trim()),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: '搜索离线歌曲',
+            ),
+          ),
+          const SizedBox(height: 14),
+          NoraPrimaryButton(
+            label: '播放全部',
+            icon: Icons.play_arrow,
+            fullWidth: true,
+            onPressed: filtered.isEmpty
+                ? null
+                : () => ref
+                      .read(playerProvider.notifier)
+                      .playCatalogQueue(filtered, offlineOnly: true),
+          ),
+          if (offline.hasError) ...[
+            const SizedBox(height: 12),
+            const _Notice(text: '离线曲目读取失败，请稍后重试。'),
+          ],
+          const SizedBox(height: 16),
+          if (loading && tracks.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (filtered.isEmpty)
+            InlineEmpty(
+              icon: Icons.offline_bolt_outlined,
+              title: _query.isEmpty ? '暂无离线歌曲' : '没有匹配的歌曲',
+              description: _query.isEmpty ? '先下载歌曲，或播放歌曲让它进入缓存。' : '试试其他关键词。',
+            )
+          else ...[
+            for (var index = 0; index < filtered.length; index++)
+              TrackRow(
+                key: ValueKey('offline-${filtered[index].key}'),
+                title: filtered[index].title,
+                artist: filtered[index].artists
+                    .map((artist) => artist.name)
+                    .join(' / '),
+                source: filtered[index].key.sourceCode == SourceCode.local
+                    ? '下载'
+                    : '缓存',
+                rank: index + 1,
+                isDownloaded: true,
+                isPlaying: playingKey == filtered[index].key,
+                onTap: () => ref
+                    .read(playerProvider.notifier)
+                    .playCatalogTrack(filtered[index], offlineOnly: true),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class LocalMusicPage extends ConsumerStatefulWidget {
   const LocalMusicPage({super.key});
 
@@ -2128,13 +2409,15 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     }
   });
 
-  void _downloadSelected(List<Track> tracks) {
+  Future<void> _downloadSelected(List<Track> tracks) async {
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
         .toList();
+    final choice = await chooseDownloadQuality(context, chosen);
+    if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
-        .createDownloadTasks(chosen);
+        .createDownloadTasks(chosen, quality: choice.quality);
     _cancelSelect();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -2210,7 +2493,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
               selectedCount: _selected.length,
               allSelected: _selected.length == tracks.length,
               onToggleAll: () => _toggleAll(tracks),
-              onDownload: () => _downloadSelected(tracks),
+              onDownload: () => unawaited(_downloadSelected(tracks)),
               onCancel: _cancelSelect,
             ),
           if (tracks.isEmpty)
@@ -2663,7 +2946,7 @@ class _LibraryPlaylistDetailPageState
     }
   });
 
-  void _downloadSelected(List<Track> tracks) {
+  Future<void> _downloadSelected(List<Track> tracks) async {
     // 汽水元数据可按需匹配，只有其他明确不可用的导入条目被排除。
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
@@ -2674,9 +2957,11 @@ class _LibraryPlaylistDetailPageState
           .showSnackBar(const SnackBar(content: Text('未匹配歌曲暂不可下载')));
       return;
     }
+    final choice = await chooseDownloadQuality(context, chosen);
+    if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
-        .createDownloadTasks(chosen);
+        .createDownloadTasks(chosen, quality: choice.quality);
     _cancelSelect();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -2721,8 +3006,8 @@ class _LibraryPlaylistDetailPageState
   @override
   Widget build(BuildContext context) {
     ref.watch(libraryProvider);
-    final playlist = ref.read(libraryProvider.notifier).byId(widget.playlistId);
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final controller = ref.read(libraryProvider.notifier);
+    final playlist = controller.byId(widget.playlistId);
     final tracks = playlist?.tracks ?? const <Track>[];
     if (!_urlPrefetchScheduled && tracks.isNotEmpty) {
       _urlPrefetchScheduled = true;
@@ -2739,16 +3024,10 @@ class _LibraryPlaylistDetailPageState
       title: playlist?.title ?? '我的歌单',
       trailing: playlist == null
           ? null
-          : TextButton(
+          : IconButton(
+              tooltip: '更多操作',
               onPressed: () => _showMore(playlist),
-              child: Text(
-                '更多',
-                style: TextStyle(
-                  color: tokens.colors.accent,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              icon: const Icon(Icons.more_vert),
             ),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
@@ -2791,6 +3070,11 @@ class _LibraryPlaylistDetailPageState
                 padding: EdgeInsets.only(top: 12),
                 child: Text('未匹配歌曲保留原始信息，暂不可播放。'),
               ),
+            if (controller.collectionError(playlist.id) case final error?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _Notice(text: error),
+              ),
             const SizedBox(height: 18),
             NoraPrimaryButton(
               label: '播放全部',
@@ -2811,7 +3095,7 @@ class _LibraryPlaylistDetailPageState
                 selectedCount: _selected.length,
                 allSelected: _selected.length == tracks.length,
                 onToggleAll: () => _toggleAll(tracks),
-                onDownload: () => _downloadSelected(tracks),
+                onDownload: () => unawaited(_downloadSelected(tracks)),
                 onDelete: () => _removeSelected(playlist),
                 onCancel: _cancelSelect,
               ),
@@ -2870,8 +3154,25 @@ class _LibraryPlaylistDetailPageState
     );
   }
 
+  Future<void> _syncPlaylist(LibraryPlaylist playlist) async {
+    final count = await ref
+        .read(libraryProvider.notifier)
+        .syncPlaylist(playlist.id);
+    if (!mounted) return;
+    final controller = ref.read(libraryProvider.notifier);
+    final message = count == null
+        ? controller.collectionError(playlist.id) ?? '同步歌单失败，请重试'
+        : '已同步 $count 首歌曲';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void _showMore(LibraryPlaylist playlist) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final canSync =
+        playlist.platform != null ||
+        legacyPlaylistPlatform(playlist.id) != null;
+    final syncing = ref.read(libraryProvider.notifier).collecting(playlist.id);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: tokens.colors.surface,
@@ -2879,6 +3180,19 @@ class _LibraryPlaylistDetailPageState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (canSync)
+              ListTile(
+                leading: Icon(Icons.sync_rounded, color: tokens.colors.accent),
+                title: const Text('手动同步'),
+                subtitle: syncing ? const Text('正在同步歌单…') : null,
+                enabled: !syncing,
+                onTap: syncing
+                    ? null
+                    : () {
+                        Navigator.pop(sheetContext);
+                        unawaited(_syncPlaylist(playlist));
+                      },
+              ),
             if (playlist.tracks.isNotEmpty)
               ListTile(
                 leading: Icon(
@@ -3872,7 +4186,7 @@ class _DownloadToolbar extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        '音质：自动',
+                        '音质：每首最高可用',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,

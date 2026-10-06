@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -5,6 +7,7 @@ import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 Future<void> showCatalogTrackActions(BuildContext context, Track track) {
@@ -105,17 +108,26 @@ class CatalogTrackActions extends ConsumerWidget {
           icon: Icons.download_outlined,
           title: '下载',
           reason: '创建用户下载任务',
-          onTap: () {
-            final created = ref
-                .read(libraryProvider.notifier)
-                .createDownloadTask(track);
-            Navigator.of(context).pop();
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
-            );
-          },
+          onTap: () => unawaited(_downloadTrack(context, ref, track)),
         ),
       ],
+    );
+  }
+
+  static Future<void> _downloadTrack(
+    BuildContext context,
+    WidgetRef ref,
+    Track track,
+  ) async {
+    final choice = await chooseDownloadQuality(context, [track]);
+    if (!context.mounted || choice == null) return;
+    final created = ref
+        .read(libraryProvider.notifier)
+        .createDownloadTask(track, quality: choice.quality);
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
     );
   }
 
