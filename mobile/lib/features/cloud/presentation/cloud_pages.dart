@@ -228,7 +228,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     ListTile(
       title: const Text('云备份'),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => context.push('/backup'),
+      onTap: () => context.push('/account/backup'),
     ),
   ];
 

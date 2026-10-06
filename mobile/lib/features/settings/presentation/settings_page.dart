@@ -110,16 +110,6 @@ class SettingsPage extends ConsumerWidget {
             onTap: () => context.push('/settings/storage'),
           ),
           const SizedBox(height: 8),
-          const SectionTitle('同步'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.cloud_sync_outlined,
-            colors: const [Color(0xFF34D399), Color(0xFF059669)],
-            title: '云同步',
-            subtitle: '喜欢 · 歌单 · 队列 · 设置',
-            onTap: () => context.push('/account/sync'),
-          ),
-          const SizedBox(height: 8),
           const SectionTitle('导航与交互'),
           const SizedBox(height: 10),
           EntryRow(

@@ -118,13 +118,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.download_for_offline_outlined,
   ),
   SettingsSearchItem(
-    title: '云同步',
-    group: '同步',
-    route: '/account/sync',
-    keywords: '云同步 立即同步 听歌习惯',
-    icon: Icons.cloud_sync_outlined,
-  ),
-  SettingsSearchItem(
     title: '全局字号',
     group: '导航与交互',
     route: '/settings/navigation',

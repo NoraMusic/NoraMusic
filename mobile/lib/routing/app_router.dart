@@ -278,6 +278,14 @@ class AppRouter {
                       builder: (_, _) =>
                           const CloudPage(section: CloudSection.playlists),
                     ),
+                    _page(
+                      'backup',
+                      'accountBackup',
+                      '云备份',
+                      '/account',
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.backup),
+                    ),
                   ],
                 ),
                 _page(

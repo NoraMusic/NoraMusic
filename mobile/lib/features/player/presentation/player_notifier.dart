@@ -542,8 +542,28 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   void _playRandom() {
     if (state.queue.isEmpty) return;
-    final nextIndex = Random().nextInt(state.queue.length);
-    playQueuedTrack(state.queue[nextIndex].id);
+    final currentId = state.currentTrack?.id;
+    final candidates = state.queue.length > 1
+        ? state.queue.where((item) => item.id != currentId).toList()
+        : state.queue;
+    if (candidates.isEmpty) return;
+    final nextIndex = Random().nextInt(candidates.length);
+    playQueuedTrack(candidates[nextIndex].id);
+  }
+
+  void _replayCurrent() {
+    final current = state.catalogTrack;
+    if (current != null) {
+      unawaited(playCatalogTrack(current));
+      return;
+    }
+    if (state.currentTrack != null) {
+      state = state.copyWith(
+        isPlaying: true,
+        progress: 0,
+        playbackPosition: Duration.zero,
+      );
+    }
   }
 
   void playTrack(PlaybackQueueItem track, {List<PlaybackQueueItem>? queue}) {
@@ -1330,6 +1350,25 @@ class PlayerNotifier extends Notifier<PlayerState> {
       playQueuedTrack(queue.first.id);
       return;
     }
+
+    // Keep manual and automatic advancement consistent with the selected
+    // playback mode. The loop flag is retained for the automatic list-loop
+    // path, while the mode handles the user-facing next action.
+    if (!loop) {
+      switch (state.mode) {
+        case PlaybackMode.singleLoop:
+          _replayCurrent();
+          return;
+        case PlaybackMode.listLoop:
+          loop = true;
+        case PlaybackMode.shuffle:
+          _playRandom();
+          return;
+        case PlaybackMode.sequence:
+          break;
+      }
+    }
+
     final nextIndex = index + 1;
     if (nextIndex < queue.length) {
       final nextItem = queue[nextIndex];
