@@ -21,7 +21,11 @@ import 'package:noramusic/infrastructure/network/catalog_network_providers.dart'
 import 'package:path/path.dart' as p;
 
 export 'cover_artwork.dart'
-    show hasCoverMinimumDimension, minimumEmbeddedCoverDimension;
+    show
+        coverMimeType,
+        hasCoverMinimumDimension,
+        isWebpCoverBytes,
+        minimumEmbeddedCoverDimension;
 
 final class MetadataOutcome {
   const MetadataOutcome({this.pendingReason, this.checksum});
@@ -232,12 +236,20 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     Uint8List? cover;
     if (rules.cover) {
       try {
+        final coverScope = scope('cover');
         cover = await call.wait(
-          loadCover(
-            details,
-            scope('cover'),
-          ).timeout(const Duration(seconds: 25)),
+          loadCover(details, coverScope).timeout(const Duration(seconds: 25)),
         );
+        // Details may replace a task's original high-resolution URL with a
+        // provider thumbnail.  Retry with the persisted task snapshot so a
+        // low-resolution details cover cannot hide a valid download cover.
+        if (cover == null &&
+            details.coverUrl != track.coverUrl &&
+            track.coverUrl != null) {
+          cover = await call.wait(
+            loadCover(track, coverScope).timeout(const Duration(seconds: 25)),
+          );
+        }
         if (cover == null || cover.isEmpty || cover.length > 5 * 1024 * 1024) {
           cover = null;
           missing.add('封面');
@@ -309,13 +321,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
                   album: album,
                   lyrics: rules.lyrics ? lrc : null,
                   cover: cover,
-                  coverMime: cover == null
-                      ? null
-                      : (cover.length > 3 &&
-                                cover[0] == 0x89 &&
-                                cover[1] == 0x50
-                            ? 'image/png'
-                            : 'image/jpeg'),
+                  coverMime: cover == null ? null : coverMimeType(cover),
                 )
                 .timeout(const Duration(seconds: 65)),
           );
@@ -464,5 +470,6 @@ bool isDownloadCoverBytes(Uint8List bytes) {
       bytes[1] == 0x50 &&
       bytes[2] == 0x4e &&
       bytes[3] == 0x47;
-  return bytes.length <= 5 * 1024 * 1024 && (jpeg || png);
+  return bytes.length <= 5 * 1024 * 1024 &&
+      (jpeg || png || isWebpCoverBytes(bytes));
 }

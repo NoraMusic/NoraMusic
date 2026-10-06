@@ -234,6 +234,15 @@ class AppRouter {
                       '下载管理',
                       AppRoutePaths.library,
                       builder: (_, _) => const DownloadsPage(),
+                      routes: [
+                        _page(
+                          'manage',
+                          'downloadsManage',
+                          '全部下载任务',
+                          '/library/downloads',
+                          builder: (_, _) => const DownloadsManagePage(),
+                        ),
+                      ],
                     ),
                   ],
                 ),

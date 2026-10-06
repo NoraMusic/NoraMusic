@@ -109,6 +109,40 @@ void main() {
     expect(writer.cover, orderedEquals(<int>[7, 8, 9]));
   });
 
+  test('falls back to the task cover when refreshed details only expose a thumbnail', () async {
+    final file = await audioFixture();
+    final writer = RecordingWriter();
+    final original = track();
+    final refreshed = Track(
+      key: original.key,
+      title: original.title,
+      artists: original.artists,
+      album: original.album,
+      coverUrl: Uri.parse('https://example.com/thumbnail.jpg'),
+      sourceLabel: original.sourceLabel,
+      createdAt: original.createdAt,
+      updatedAt: original.updatedAt,
+    );
+    final service = FileDownloadMetadataService(
+      loadDetails: (_, _) async => refreshed,
+      loadLyrics: (_, _) async => lyrics,
+      loadCover: (value, _) async => value.coverUrl == refreshed.coverUrl
+          ? null
+          : Uint8List.fromList(<int>[8, 9, 10]),
+      writer: writer,
+    );
+
+    final outcome = await service.process(
+      original,
+      file.path,
+      const DownloadRules(),
+      ServiceCall(),
+    );
+
+    expect(outcome.pendingReason, isNull);
+    expect(writer.cover, orderedEquals(<int>[8, 9, 10]));
+  });
+
   test('accepts the 700px cover used by the direct playback route', () {
     final png = Uint8List(24)
       ..setAll(0, <int>[
@@ -139,6 +173,45 @@ void main() {
       ]);
 
     expect(decodeDownloadCover(base64Encode(png)), orderedEquals(png));
+  });
+
+  test('accepts Migu WebP covers and preserves their MIME type', () {
+    final webp = Uint8List(30)
+      ..setAll(0, <int>[
+        0x52,
+        0x49,
+        0x46,
+        0x46,
+        0,
+        0,
+        0,
+        0,
+        0x57,
+        0x45,
+        0x42,
+        0x50,
+        0x56,
+        0x50,
+        0x38,
+        0x58,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0xbb,
+        0x02,
+        0,
+        0xbb,
+        0x02,
+        0,
+      ]);
+
+    expect(decodeDownloadCover(base64Encode(webp)), orderedEquals(webp));
+    expect(coverMimeType(webp), 'image/webp');
   });
 }
 

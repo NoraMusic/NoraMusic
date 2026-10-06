@@ -2236,8 +2236,102 @@ class _RecentPageState extends ConsumerState<RecentPage> {
   }
 }
 
+List<DownloadTask> _recentDownloads(Iterable<DownloadTask> tasks) {
+  final result = tasks.toList();
+  result.sort((a, b) {
+    final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final byTime = bTime.compareTo(aTime);
+    return byTime == 0 ? b.id.compareTo(a.id) : byTime;
+  });
+  return result;
+}
+
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(libraryProvider);
+    final tasks = ref.read(libraryProvider.notifier).downloads;
+    final running = _recentDownloads(
+      tasks.where(
+        (task) => {
+          DownloadTaskStatus.queued,
+          DownloadTaskStatus.resolving,
+          DownloadTaskStatus.downloading,
+        }.contains(task.status),
+      ),
+    );
+    final failed = _recentDownloads(
+      tasks.where((task) => task.status == DownloadTaskStatus.failed),
+    );
+    final completed = _recentDownloads(
+      tasks.where((task) => task.status == DownloadTaskStatus.completed),
+    );
+
+    return LibraryScaffold(
+      title: '下载管理',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          _DownloadOverviewHeader(
+            total: tasks.length,
+            onManage: () => context.push('/library/downloads/manage'),
+          ),
+          const SizedBox(height: 16),
+          _DownloadPreviewSection(
+            title: '下载中',
+            count: running.length,
+            icon: Icons.downloading,
+            color: Theme.of(context).colorScheme.primary,
+            tasks: running,
+            emptyText: '暂无进行中的任务',
+            actionLabel: '管理下载中任务',
+            onTaskAction: (task) =>
+                ref.read(libraryProvider.notifier).cancelDownload(task.id),
+            actionIcon: Icons.close,
+            onMore: () => context.push('/library/downloads/manage'),
+          ),
+          const SizedBox(height: 16),
+          _DownloadPreviewSection(
+            title: '失败',
+            count: failed.length,
+            icon: Icons.error_outline,
+            color: Theme.of(context).colorScheme.error,
+            tasks: failed,
+            emptyText: '暂无失败任务',
+            actionLabel: '管理失败任务',
+            onTaskAction: (task) =>
+                ref.read(libraryProvider.notifier).retryDownload(task.id),
+            actionIcon: Icons.refresh,
+            onMore: () => context.push('/library/downloads/manage'),
+          ),
+          const SizedBox(height: 16),
+          _DownloadPreviewSection(
+            title: '已完成',
+            count: completed.length,
+            icon: Icons.download_done,
+            color: Theme.of(context).colorScheme.tertiary,
+            tasks: completed,
+            emptyText: '暂无已完成下载',
+            actionLabel: '管理已完成任务',
+            onTaskAction: (task) => task.metadataStatus == 'pending'
+                ? ref.read(libraryProvider.notifier).retryMetadata(task.id)
+                : null,
+            actionIcon: Icons.refresh,
+            onMore: () => context.push('/library/downloads/manage'),
+          ),
+          const SizedBox(height: 16),
+          const _Notice(text: '首屏仅展示最近任务，点击“管理下载”查看完整列表。'),
+        ],
+      ),
+    );
+  }
+}
+
+class DownloadsManagePage extends ConsumerWidget {
+  const DownloadsManagePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2246,27 +2340,27 @@ class DownloadsPage extends ConsumerWidget {
     final tasks = controller.downloads;
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
-    final running = tasks
-        .where(
-          (task) => {
-            DownloadTaskStatus.queued,
-            DownloadTaskStatus.resolving,
-            DownloadTaskStatus.downloading,
-          }.contains(task.status),
-        )
-        .toList();
-    final failed = tasks
-        .where((task) => task.status == DownloadTaskStatus.failed)
-        .toList();
-    final cancelled = tasks
-        .where((task) => task.status == DownloadTaskStatus.cancelled)
-        .toList();
-    final completed = tasks
-        .where((task) => task.status == DownloadTaskStatus.completed)
-        .toList();
+    final running = _recentDownloads(
+      tasks.where(
+        (task) => {
+          DownloadTaskStatus.queued,
+          DownloadTaskStatus.resolving,
+          DownloadTaskStatus.downloading,
+        }.contains(task.status),
+      ),
+    );
+    final failed = _recentDownloads(
+      tasks.where((task) => task.status == DownloadTaskStatus.failed),
+    );
+    final cancelled = _recentDownloads(
+      tasks.where((task) => task.status == DownloadTaskStatus.cancelled),
+    );
+    final completed = _recentDownloads(
+      tasks.where((task) => task.status == DownloadTaskStatus.completed),
+    );
 
     return LibraryScaffold(
-      title: '下载管理',
+      title: '全部下载任务',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
@@ -3521,6 +3615,169 @@ class _ScanPanel extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _DownloadOverviewHeader extends StatelessWidget {
+  const _DownloadOverviewHeader({required this.total, required this.onManage});
+
+  final int total;
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: tokens.colors.accent.withValues(alpha: 0.14),
+              borderRadius: tokens.shape.rSm,
+            ),
+            child: Icon(Icons.download_rounded, color: tokens.colors.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '下载任务',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '$total 个任务 · 最近任务优先',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: onManage,
+            icon: const Icon(Icons.tune, size: 18),
+            label: const Text('管理'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DownloadPreviewSection extends StatelessWidget {
+  const _DownloadPreviewSection({
+    required this.title,
+    required this.count,
+    required this.icon,
+    required this.color,
+    required this.tasks,
+    required this.emptyText,
+    required this.actionLabel,
+    required this.onTaskAction,
+    required this.actionIcon,
+    required this.onMore,
+  });
+
+  final String title;
+  final int count;
+  final IconData icon;
+  final Color color;
+  final List<DownloadTask> tasks;
+  final String emptyText;
+  final String actionLabel;
+  final ValueChanged<DownloadTask>? onTaskAction;
+  final IconData actionIcon;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final preview = tasks.take(2);
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.13),
+                  borderRadius: tokens.shape.rSm,
+                ),
+                child: Icon(icon, size: 16, color: color),
+              ),
+              const SizedBox(width: 9),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.colors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.colors.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              TextButton(onPressed: onMore, child: const Text('查看更多')),
+            ],
+          ),
+          if (tasks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 22),
+              child: Center(
+                child: Text(
+                  emptyText,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            ...preview.map(
+              (task) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _DownloadTaskCard(
+                  track: task.track,
+                  message:
+                      task.status == DownloadTaskStatus.completed &&
+                          task.metadataStatus != 'idle' &&
+                          task.metadataMessage.isNotEmpty
+                      ? '${task.message} · ${task.metadataMessage}'
+                      : task.message,
+                  status: task.status,
+                  onAction: onTaskAction == null
+                      ? null
+                      : () => onTaskAction!(task),
+                  actionIcon: actionIcon,
+                  actionLabel: actionLabel,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DownloadToolbar extends StatelessWidget {
