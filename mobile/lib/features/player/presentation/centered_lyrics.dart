@@ -186,39 +186,61 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                       widget.onSwipeBack!();
                     }
                   },
-            child: SingleChildScrollView(
-              key: const ValueKey('lyrics-viewport'),
-              controller: _scroll,
-              padding: EdgeInsets.symmetric(
-                vertical: constraints.maxHeight / 2,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < widget.lines.length; i++)
-                    _LyricLineWidget(
-                      key: ValueKey('lyric-line-$i'),
-                      lineKey: i == index ? _active : null,
-                      line: widget.lines[i],
-                      translation: widget.style.showTranslation
-                          ? translated[i]
-                          : null,
-                      isActive: i == index,
-                      distance: (i - index).abs(),
-                      fontSize: widget.fontSize,
-                      style: widget.style,
-                      animate: animate,
-                      tokens: tokens,
-                      onTap: widget.onSeek != null
-                          ? () {
-                              HapticFeedback.lightImpact();
-                              widget.onSeek!(
-                                widget.lines[i].start + widget.offset,
-                              );
-                            }
-                          : widget.onTap,
-                    ),
-                ],
+            child: ShaderMask(
+              shaderCallback: (Rect bounds) {
+                final fadeEdge = widget.style.fadeEdge;
+                return LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: const [
+                    Colors.transparent,
+                    Colors.white,
+                    Colors.white,
+                    Colors.transparent,
+                  ],
+                  stops: [
+                    0.0,
+                    fadeEdge,
+                    1.0 - fadeEdge,
+                    1.0,
+                  ],
+                ).createShader(bounds);
+              },
+              blendMode: BlendMode.dstIn,
+              child: SingleChildScrollView(
+                key: const ValueKey('lyrics-viewport'),
+                controller: _scroll,
+                padding: EdgeInsets.symmetric(
+                  vertical: constraints.maxHeight / 2,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < widget.lines.length; i++)
+                      _LyricLineWidget(
+                        key: ValueKey('lyric-line-$i'),
+                        lineKey: i == index ? _active : null,
+                        line: widget.lines[i],
+                        translation: widget.style.showTranslation
+                            ? translated[i]
+                            : null,
+                        isActive: i == index,
+                        distance: (i - index).abs(),
+                        fontSize: widget.fontSize,
+                        style: widget.style,
+                        animate: animate,
+                        tokens: tokens,
+                        onTap: widget.onSeek != null
+                            ? () {
+                                HapticFeedback.lightImpact();
+                                widget.onSeek!(
+                                  widget.lines[i].start + widget.offset,
+                                );
+                              }
+                            : widget.onTap,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
