@@ -19,6 +19,7 @@ services:
       REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
       NORA_UPDATE_MANIFEST: ${NORA_UPDATE_MANIFEST:-/opt/noramusic/releases/manifest.json}
       NORA_UPDATE_AUTO_PUBLISH: ${NORA_UPDATE_AUTO_PUBLISH:-false}
+      NORA_OSS_ENCRYPTION_KEY: ${NORA_OSS_ENCRYPTION_KEY:-}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8090/api/v1/health"]

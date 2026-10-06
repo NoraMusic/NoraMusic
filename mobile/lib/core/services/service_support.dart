@@ -23,7 +23,9 @@ class ServiceFailure implements Exception {
       'INSTALL_PERMISSION_REQUIRED' => AppErrorKind.permission,
       'INVALID_RESPONSE' ||
       'INVALID_BACKUP' ||
-      'INVALID_SERVER_URL' => AppErrorKind.validation,
+      'INVALID_SERVER_URL' ||
+      'INVALID_NAS_CONFIG' ||
+      'INVALID_NAS_PATH' => AppErrorKind.validation,
       _ => AppErrorKind.unknown,
     },
     retryable: {
@@ -232,6 +234,13 @@ String failureText(Object error) {
     'TLS_ERROR' => '服务器证书校验失败',
     'UNTRUSTED_UPDATE' => '更新签名不可信，已停止下载或安装',
     'INVALID_BACKUP' => '备份格式或校验和不正确',
+    'INVALID_NAS_CONFIG' => '请填写有效的 NAS 地址、共享名和远端目录',
+    'INVALID_NAS_PATH' => '远端目录包含不允许的路径片段',
+    'ACCESS_DENIED' => 'NAS 拒绝访问，请检查账号权限',
+    'DISK_FULL' => 'NAS 空间不足，备份已暂停',
+    'UPLOAD_INCOMPLETE' => 'NAS 上传未完成，完整文件不会写入清单',
+    'LOCAL_FILE_CHANGED' => '文件在备份期间发生变化，已跳过此文件',
+    'SMB_UNSUPPORTED' => 'NAS 未提供符合要求的 SMB 3.x 加密连接',
     'SYNC_CURSOR_EXPIRED' => '同步游标已过期，请重新拉取云端快照',
     'PENDING_SYNC' => '此歌单有待同步修改，请先同步或处理冲突',
     'INSTALL_PERMISSION_REQUIRED' => '请允许安装应用后重试',

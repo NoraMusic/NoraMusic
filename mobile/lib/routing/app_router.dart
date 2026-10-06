@@ -17,6 +17,7 @@ import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/nas_backup/presentation/nas_backup_page.dart';
 import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
 import 'package:noramusic/features/settings/presentation/appearance_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
@@ -384,6 +385,13 @@ class AppRouter {
                       '存储',
                       '/settings',
                       builder: (_, _) => const StoragePage(),
+                    ),
+                    _page(
+                      'nas-backup',
+                      'nasBackup',
+                      'NAS 备份',
+                      '/settings',
+                      builder: (_, _) => const NasBackupPage(),
                     ),
                     _page(
                       'directories',

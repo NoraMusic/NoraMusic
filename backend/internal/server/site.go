@@ -136,6 +136,13 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 			return fail(404, "NO_RELEASE")
 		}
 		filename := fmt.Sprintf("nora-music-%s-%s.apk", selected.Version, selected.ABI)
+		if store, _ := s.currentObjectStorage(); store != nil {
+			remoteKey := fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI)
+			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
+				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+				return nil
+			}
+		}
 		return serveUpdateAsset(w, r, selected.path, filename)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -151,6 +158,14 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
+	}
+	filename := fmt.Sprintf("nora-music-%s-%s.apk", version, selectedABI)
+	if store, _ := s.currentObjectStorage(); store != nil {
+		remoteKey := fmt.Sprintf("apk/%s/%s.apk", version, selectedABI)
+		if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
+			http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			return nil
+		}
 	}
 	root := filepath.Join(s.Config.DataDir, "updates")
 	clean := filepath.Clean(path)
@@ -169,7 +184,6 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	filename := fmt.Sprintf("nora-music-%s-%s.apk", version, selectedABI)
 	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
 	http.ServeContent(w, r, filename, info.ModTime(), file)

@@ -126,6 +126,7 @@ func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	respond(w, r, 201, map[string]any{"id": fontID, "name": name, "family": family, "format": format, "sha256": hash, "sizeBytes": len(raw)})
+	s.queueResourceSync("font", "fonts/"+hash+"."+format, final, "font/"+format, hash, int64(len(raw)))
 	return nil
 }
 
@@ -138,9 +139,9 @@ func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	idValue := chi.URLParam(r, "id")
-	var key string
+	var key, format string
 	e := txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
-		if scanErr := tx.QueryRowContext(r.Context(), `SELECT storage_key FROM font_catalog WHERE id=?`, idValue).Scan(&key); scanErr == sql.ErrNoRows {
+		if scanErr := tx.QueryRowContext(r.Context(), `SELECT storage_key,format FROM font_catalog WHERE id=?`, idValue).Scan(&key, &format); scanErr == sql.ErrNoRows {
 			return fail(404, "FONT_NOT_FOUND")
 		} else if scanErr != nil {
 			return scanErr
@@ -153,7 +154,17 @@ func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
+	s.syncRunMu.Lock()
+	defer s.syncRunMu.Unlock()
 	_ = os.Remove(filepath.Join(s.Config.DataDir, "font-blobs", key))
+	if store, _ := s.currentObjectStorage(); store != nil {
+		remoteKey := "fonts/" + key + "." + format
+		if deleteErr := store.Delete(r.Context(), remoteKey); deleteErr == nil {
+			_, _ = s.DB.ExecContext(r.Context(), `DELETE FROM object_storage_sync WHERE object_key=?`, remoteKey)
+		} else {
+			_, _ = s.DB.ExecContext(r.Context(), `UPDATE object_storage_sync SET status='error',last_error=?,updated_at=? WHERE object_key=?`, deleteErr.Error(), now(), remoteKey)
+		}
+	}
 	respond(w, r, 200, map[string]bool{"deleted": true})
 	return nil
 }
@@ -173,6 +184,9 @@ func (s *Server) publicFonts(w http.ResponseWriter, r *http.Request) error {
 				return e
 			}
 			items = append(items, map[string]any{"id": idValue, "name": name, "family": family, "format": format, "sha256": hash, "sizeBytes": size})
+			if remote := s.availableObjectURL(r.Context(), "fonts/"+hash+"."+format); remote != "" {
+				items[len(items)-1]["downloadUrl"] = remote
+			}
 		}
 		if e = rows.Err(); e != nil {
 			return e
@@ -190,6 +204,13 @@ func (s *Server) publicFontDownload(w http.ResponseWriter, r *http.Request) erro
 			return fail(404, "FONT_NOT_FOUND")
 		} else if e != nil {
 			return e
+		}
+		if store, _ := s.currentObjectStorage(); store != nil {
+			remoteKey := "fonts/" + key + "." + format
+			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
+				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+				return nil
+			}
 		}
 		file, e := os.Open(filepath.Join(s.Config.DataDir, "font-blobs", key))
 		if e != nil {

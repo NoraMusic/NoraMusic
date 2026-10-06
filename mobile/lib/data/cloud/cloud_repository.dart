@@ -132,6 +132,7 @@ class CloudRepository extends ChangeNotifier {
     dynamic body,
     bool authenticated = true,
     Uri? target,
+    Uri? rawTarget,
     Map<String, String>? query,
     Map<String, String>? headers,
     String apiVersion = 'v1',
@@ -140,11 +141,23 @@ class CloudRepository extends ChangeNotifier {
     String? expectedPartition,
     int maxBytes = 2 * 1024 * 1024,
     Duration? receiveTimeout,
+    bool followRedirects = false,
   }) async {
     await call.wait(ready);
     call.check();
     final uri = target ?? base;
-    if (uri == null) throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
+    if (rawTarget != null && authenticated) {
+      throw const ServiceFailure('UNTRUSTED_ORIGIN');
+    }
+    if (rawTarget != null &&
+        (rawTarget.scheme != 'https' ||
+            rawTarget.host.isEmpty ||
+            rawTarget.userInfo.isNotEmpty)) {
+      throw const ServiceFailure('UNTRUSTED_ORIGIN');
+    }
+    if (uri == null && rawTarget == null) {
+      throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
+    }
     if (authenticated && target != null && target != base) {
       throw const ServiceFailure('UNTRUSTED_ORIGIN');
     }
@@ -166,13 +179,14 @@ class CloudRepository extends ChangeNotifier {
         if (generation != _generation) throw const ServiceFailure('CANCELLED');
         final usedAccess = authenticated ? session!['accessToken'] : null;
         final response = await http.requestUri<dynamic>(
-          endpoint(uri, ['api', apiVersion, ...path], query: query),
+          rawTarget ?? endpoint(uri!, ['api', apiVersion, ...path], query: query),
           data: body is FormData ? body.clone() : body,
           cancelToken: call.token,
           options: Options(
             method: method,
             responseType: ResponseType.stream,
             receiveTimeout: receiveTimeout,
+            followRedirects: followRedirects,
             headers: {
               if (usedAccess != null) 'Authorization': 'Bearer $usedAccess',
               ...?headers,

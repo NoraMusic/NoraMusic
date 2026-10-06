@@ -28,6 +28,7 @@ type Config struct {
 	AllowLANHTTP       bool
 	AdminCIDRs         []netip.Prefix
 	TrustedProxyCIDRs  []netip.Prefix
+	OSSEncryptionKey   []byte
 }
 
 func Load() (Config, error) {
@@ -66,6 +67,13 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	var ossKey []byte
+	if raw := os.Getenv("NORA_OSS_ENCRYPTION_KEY"); raw != "" {
+		ossKey = []byte(raw)
+		if len(ossKey) != 32 {
+			return Config{}, errors.New("NORA_OSS_ENCRYPTION_KEY must be exactly 32 bytes")
+		}
+	}
 	return Config{
 		DeployMode: mode, AllowLANHTTP: allowHTTP, AdminCIDRs: adminCIDRs, TrustedProxyCIDRs: proxies,
 		ListenAddr:         value("LISTEN_ADDR", "127.0.0.1:8090"),
@@ -79,6 +87,7 @@ func Load() (Config, error) {
 		RefreshTTL:         30 * 24 * time.Hour,
 		MaxBackupBytes:     limit,
 		InstanceID:         value("SERVER_INSTANCE_ID", "noramusic-local"),
+		OSSEncryptionKey:   ossKey,
 	}, nil
 }
 

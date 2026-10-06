@@ -39,6 +39,8 @@ dependencies:
   vector_math: ^2.4.3
   xml: ^6.6.1
   dlna_dart: ^0.1.1
+  dart_smb2: 0.1.3
+  workmanager: 0.10.10
 dev_dependencies:
   flutter_test:
     sdk: flutter

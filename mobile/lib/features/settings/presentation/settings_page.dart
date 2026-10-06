@@ -30,6 +30,13 @@ class SettingsPage extends ConsumerWidget {
         children: [
           const _FakeSearchBox(),
           const SizedBox(height: 18),
+          EntryRow(
+            icon: Icons.cloud_upload_outlined,
+            title: 'NAS 备份',
+            subtitle: '局域网音乐备份与自动备份',
+            onTap: () => context.push('/settings/nas-backup'),
+          ),
+          const SizedBox(height: 18),
           const SectionTitle('外观与主题'),
           const SizedBox(height: 10),
           EntryRow(

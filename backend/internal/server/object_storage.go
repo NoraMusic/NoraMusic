@@ -1,0 +1,363 @@
+package server
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/mynora/noramusic/backend/internal/objectstorage"
+)
+
+type objectStorageSettings struct {
+	Provider   string `json:"provider"`
+	Endpoint   string `json:"endpoint"`
+	Region     string `json:"region"`
+	Bucket     string `json:"bucket"`
+	AppID      string `json:"appId"`
+	AccessKey  string `json:"accessKey"`
+	SecretKey  string `json:"secretKey"`
+	PublicBase string `json:"publicBase"`
+	Prefix     string `json:"prefix"`
+	Revision   int    `json:"revision"`
+	UpdatedAt  int64  `json:"-"`
+	FullSyncAt *int64 `json:"-"`
+	LastSyncAt *int64 `json:"-"`
+	LastStatus string `json:"-"`
+	LastError  string `json:"-"`
+}
+
+type objectStorageSecrets struct {
+	AccessKey string `json:"accessKey"`
+	SecretKey string `json:"secretKey"`
+}
+
+func (s *Server) objectStorageKey() ([]byte, error) {
+	if len(s.Config.OSSEncryptionKey) != 32 {
+		return nil, errors.New("NORA_OSS_ENCRYPTION_KEY is required to enable object storage")
+	}
+	return s.Config.OSSEncryptionKey, nil
+}
+func sealObjectSecret(key []byte, value objectStorageSecrets) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err = io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, raw, nil), nil
+}
+func openObjectSecret(key, raw []byte) (objectStorageSecrets, error) {
+	var out objectStorageSecrets
+	if len(raw) == 0 {
+		return out, nil
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return out, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return out, err
+	}
+	if len(raw) < gcm.NonceSize() {
+		return out, errors.New("invalid object storage secret")
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
+	if err != nil {
+		return out, errors.New("invalid object storage secret")
+	}
+	err = json.Unmarshal(plain, &out)
+	return out, err
+}
+
+func (s *Server) readObjectStorage(ctx context.Context) (objectStorageSettings, error) {
+	var out objectStorageSettings
+	var cipherText []byte
+	err := s.DB.QueryRowContext(ctx, `SELECT provider,endpoint,region,bucket,app_id,secret_ciphertext,public_base,prefix,revision,updated_at,full_sync_at,last_sync_at,last_sync_status,last_sync_error FROM object_storage_config WHERE id=1`).Scan(&out.Provider, &out.Endpoint, &out.Region, &out.Bucket, &out.AppID, &cipherText, &out.PublicBase, &out.Prefix, &out.Revision, &out.UpdatedAt, &out.FullSyncAt, &out.LastSyncAt, &out.LastStatus, &out.LastError)
+	if err != nil {
+		return out, err
+	}
+	if out.Provider != "none" {
+		key, err := s.objectStorageKey()
+		if err != nil {
+			return out, err
+		}
+		secrets, e := openObjectSecret(key, cipherText)
+		if e != nil {
+			return out, e
+		}
+		out.AccessKey = secrets.AccessKey
+		out.SecretKey = secrets.SecretKey
+	}
+	return out, nil
+}
+func (s *Server) buildObjectStorage(ctx context.Context, value objectStorageSettings) (objectstorage.Store, error) {
+	var store objectstorage.Store
+	var err error
+	if value.Provider != "none" {
+		if _, err = s.objectStorageKey(); err != nil {
+			return nil, err
+		}
+		store, err = objectstorage.New(objectstorage.Config{Provider: value.Provider, Endpoint: value.Endpoint, Region: value.Region, Bucket: value.Bucket, AppID: value.AppID, AccessKey: value.AccessKey, SecretKey: value.SecretKey, PublicBase: value.PublicBase, Prefix: value.Prefix}, http.DefaultClient)
+		if err != nil {
+			return nil, err
+		}
+		testCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err = store.Test(testCtx); err != nil {
+			return nil, fmt.Errorf("object storage connection test failed: %w", err)
+		}
+	}
+	return store, nil
+}
+func (s *Server) applyObjectStorage(ctx context.Context, value objectStorageSettings) error {
+	store, err := s.buildObjectStorage(ctx, value)
+	if err != nil {
+		return err
+	}
+	s.objectMu.Lock()
+	s.objectStore = store
+	s.objectConfig = value
+	s.objectMu.Unlock()
+	return nil
+}
+func (s *Server) InitializeObjectStorage(ctx context.Context) error {
+	cfg, err := s.readObjectStorage(ctx)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if cfg.Provider == "none" {
+		s.objectMu.Lock()
+		s.objectConfig = cfg
+		s.objectStore = nil
+		s.objectMu.Unlock()
+		return nil
+	}
+	if err := s.applyObjectStorage(ctx, cfg); err != nil {
+		_, _ = s.DB.ExecContext(context.Background(), `UPDATE object_storage_config SET last_sync_status='error',last_sync_error=? WHERE id=1`, err.Error())
+		return err
+	}
+	return nil
+}
+func (s *Server) currentObjectStorage() (objectstorage.Store, objectStorageSettings) {
+	s.objectMu.RLock()
+	defer s.objectMu.RUnlock()
+	return s.objectStore, s.objectConfig
+}
+func (s *Server) objectKey(key string) string {
+	_, cfg := s.currentObjectStorage()
+	return objectstorage.Key(objectstorage.Config{Prefix: cfg.Prefix}, key)
+}
+func (s *Server) objectURL(key string) string {
+	store, _ := s.currentObjectStorage()
+	if store == nil {
+		return ""
+	}
+	return store.PublicURL(key)
+}
+
+func (s *Server) availableObjectURL(ctx context.Context, key string) string {
+	store, _ := s.currentObjectStorage()
+	if store == nil {
+		return ""
+	}
+	var status string
+	if err := s.DB.QueryRowContext(ctx, `SELECT status FROM object_storage_sync WHERE object_key=?`, key).Scan(&status); err != nil || status != "ok" {
+		return ""
+	}
+	return store.PublicURL(key)
+}
+
+func (s *Server) adminObjectStorage(w http.ResponseWriter, r *http.Request) error {
+	cfg, e := s.readObjectStorage(r.Context())
+	if e != nil {
+		return e
+	}
+	respond(w, r, 200, s.objectStorageResponse(cfg))
+	return nil
+}
+func (s *Server) objectStorageResponse(cfg objectStorageSettings) map[string]any {
+	return map[string]any{"provider": cfg.Provider, "endpoint": cfg.Endpoint, "region": cfg.Region, "bucket": cfg.Bucket, "appId": cfg.AppID, "accessKeyConfigured": cfg.AccessKey != "", "secretKeyConfigured": cfg.SecretKey != "", "publicBase": cfg.PublicBase, "prefix": cfg.Prefix, "revision": cfg.Revision, "updatedAt": cfg.UpdatedAt, "fullSyncAt": cfg.FullSyncAt, "lastSyncAt": cfg.LastSyncAt, "lastSyncStatus": cfg.LastStatus, "lastSyncError": cfg.LastError, "enabled": cfg.Provider != "none"}
+}
+func (s *Server) adminTestObjectStorage(w http.ResponseWriter, r *http.Request) error {
+	if e := requireAdmin(r, "owner", "admin"); e != nil {
+		return e
+	}
+	var in objectStorageSettings
+	if e := decode(r, &in); e != nil {
+		return e
+	}
+	if in.Provider == "none" {
+		respond(w, r, 200, map[string]bool{"ok": true})
+		return nil
+	}
+	if e := s.validateObjectSettings(in); e != nil {
+		return e
+	}
+	store, e := objectstorage.New(objectstorage.Config{Provider: in.Provider, Endpoint: in.Endpoint, Region: in.Region, Bucket: in.Bucket, AppID: in.AppID, AccessKey: in.AccessKey, SecretKey: in.SecretKey, PublicBase: in.PublicBase, Prefix: in.Prefix}, http.DefaultClient)
+	if e != nil {
+		return e
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if e = store.Test(ctx); e != nil {
+		return e
+	}
+	respond(w, r, 200, map[string]bool{"ok": true})
+	return nil
+}
+func (s *Server) validateObjectSettings(in objectStorageSettings) error {
+	if in.Provider != "none" && in.Provider != "aliyun" && in.Provider != "tencent" && in.Provider != "qiniu" {
+		return fail(400, "INVALID_OBJECT_STORAGE_PROVIDER")
+	}
+	if in.Provider == "none" {
+		return nil
+	}
+	if in.Bucket == "" || in.AccessKey == "" || in.SecretKey == "" {
+		return fail(400, "OBJECT_STORAGE_CREDENTIALS_REQUIRED")
+	}
+	if in.Provider == "qiniu" && in.PublicBase == "" {
+		return fail(400, "QINIU_PUBLIC_DOMAIN_REQUIRED")
+	}
+	if in.PublicBase != "" && objectstorage.PublicURL(in.PublicBase, "probe") == "" {
+		return fail(400, "INVALID_OBJECT_STORAGE_PUBLIC_BASE")
+	}
+	if in.Provider == "aliyun" && in.Endpoint == "" {
+		return fail(400, "ALIYUN_ENDPOINT_REQUIRED")
+	}
+	if in.Provider == "tencent" && in.Region == "" {
+		return fail(400, "TENCENT_REGION_REQUIRED")
+	}
+	if in.Provider == "tencent" && in.AppID == "" {
+		return fail(400, "TENCENT_APP_ID_REQUIRED")
+	}
+	if in.Provider == "qiniu" && in.Region == "" {
+		return fail(400, "QINIU_REGION_REQUIRED")
+	}
+	cleanPrefix := path.Clean(strings.Trim(in.Prefix, "/"))
+	if len(in.Prefix) > 128 || strings.ContainsAny(in.Prefix, "\\\x00") || cleanPrefix == "." || cleanPrefix == ".." || strings.HasPrefix(cleanPrefix, "../") {
+		return fail(400, "INVALID_OBJECT_STORAGE_PREFIX")
+	}
+	return nil
+}
+func (s *Server) adminUpdateObjectStorage(w http.ResponseWriter, r *http.Request) error {
+	if e := requireAdmin(r, "owner"); e != nil {
+		return e
+	}
+	var in struct {
+		Config   objectStorageSettings `json:"config"`
+		Password string                `json:"password"`
+	}
+	if e := decode(r, &in); e != nil {
+		return e
+	}
+	if e := s.adminReauthenticate(r, in.Password); e != nil {
+		return e
+	}
+	old, e := s.readObjectStorage(r.Context())
+	if e != nil {
+		return e
+	}
+	if in.Config.Revision != 0 && in.Config.Revision != old.Revision {
+		return fail(409, "OBJECT_STORAGE_CONFLICT")
+	}
+	if in.Config.Provider == old.Provider && in.Config.AccessKey == "" {
+		in.Config.AccessKey = old.AccessKey
+	}
+	if in.Config.Provider == old.Provider && in.Config.SecretKey == "" {
+		in.Config.SecretKey = old.SecretKey
+	}
+	if in.Config.Provider == "none" {
+		in.Config.AccessKey = ""
+		in.Config.SecretKey = ""
+	}
+	if e = s.validateObjectSettings(in.Config); e != nil {
+		return e
+	}
+	store, e := s.buildObjectStorage(r.Context(), in.Config)
+	if e != nil {
+		return e
+	}
+	key, e := s.objectStorageKey()
+	if in.Config.Provider == "none" {
+		key = nil
+	}
+	var cipherText []byte
+	if key != nil {
+		cipherText, e = sealObjectSecret(key, objectStorageSecrets{AccessKey: in.Config.AccessKey, SecretKey: in.Config.SecretKey})
+		if e != nil {
+			return e
+		}
+	}
+	in.Config.Revision = old.Revision + 1
+	in.Config.UpdatedAt = now()
+	syncStatus := "pending"
+	if in.Config.Provider == "none" {
+		syncStatus = "disabled"
+	}
+	e = txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(r.Context(), `UPDATE object_storage_config SET provider=?,endpoint=?,region=?,bucket=?,app_id=?,secret_ciphertext=?,public_base=?,prefix=?,revision=?,updated_at=?,full_sync_at=NULL,last_sync_status=?,last_sync_error='' WHERE id=1`, in.Config.Provider, in.Config.Endpoint, in.Config.Region, in.Config.Bucket, in.Config.AppID, cipherText, in.Config.PublicBase, in.Config.Prefix, in.Config.Revision, in.Config.UpdatedAt, syncStatus)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(r.Context(), `UPDATE object_storage_sync SET status='pending',last_error='',updated_at=?`, in.Config.UpdatedAt); err != nil {
+			return err
+		}
+		return auditTx(tx, r, "object-storage.update", "instance")
+	})
+	if e != nil {
+		return e
+	}
+	s.objectMu.Lock()
+	s.objectStore = store
+	in.Config.FullSyncAt = nil
+	s.objectConfig = in.Config
+	s.objectMu.Unlock()
+	s.queueObjectStorageSync()
+	respond(w, r, 200, s.objectStorageResponse(in.Config))
+	return nil
+}
+func (s *Server) adminSyncObjectStorage(w http.ResponseWriter, r *http.Request) error {
+	if e := requireAdmin(r, "owner"); e != nil {
+		return e
+	}
+	if e := txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
+		return auditTx(tx, r, "object-storage.sync", "instance")
+	}); e != nil {
+		return e
+	}
+	s.queueObjectStorageSync()
+	respond(w, r, 202, map[string]bool{"accepted": true})
+	return nil
+}
+
+func (s *Server) RegisterObjectStorageRoutes(r chi.Router) {
+	r.Get("/object-storage", wrap(s.adminObjectStorage))
+	r.Put("/object-storage", wrap(s.adminUpdateObjectStorage))
+	r.Post("/object-storage/test", wrap(s.adminTestObjectStorage))
+	r.Post("/object-storage/sync", wrap(s.adminSyncObjectStorage))
+}

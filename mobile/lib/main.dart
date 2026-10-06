@@ -15,6 +15,8 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
+import 'package:noramusic/features/nas_backup/application/nas_backup_background.dart';
+import 'package:noramusic/features/nas_backup/application/nas_backup.dart';
 
 Future<void> main() {
   final logger = AppLogger();
@@ -24,6 +26,7 @@ Future<void> main() {
 Future<void> _runApp(AppLogger logger) async {
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    await initializeNasBackupScheduler();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     // 边到边绘制 + 透明系统导航栏，让页面背景延伸到手势条区域，
     // 避免底部出现与页面背景不一致的系统白条。
@@ -72,6 +75,9 @@ Future<void> _runApp(AppLogger logger) async {
             builder: (context, ref, _) {
               ref.read(sourceManagerProvider);
               ref.watch(audioEffectsProvider);
+              ref.listen(nasBackupProvider, (_, next) {
+                unawaited(syncNasBackupSchedule(next.config));
+              }, fireImmediately: true);
               return NoraMusicApp(
                 createContainer: () => AppContainer.create(logger: logger),
                 onStartupError: (error, _) => logger.record('startup', error),

@@ -35,6 +35,7 @@ func (s *Server) RegisterAdminRoutes(r chi.Router) {
 			r.Get("/dashboard", wrap(s.adminDashboard))
 			r.Get("/settings", wrap(s.adminGetSettings))
 			r.Put("/settings", wrap(s.adminUpdateSettings))
+			s.RegisterObjectStorageRoutes(r)
 			r.Get("/themes", wrap(s.adminListThemes))
 			r.Post("/themes/uploads", wrap(s.uploadTheme))
 			r.Post("/themes/{id}/publish", wrap(s.adminPublishTheme))
