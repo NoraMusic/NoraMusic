@@ -134,6 +134,7 @@ class CloudRepository extends ChangeNotifier {
     Uri? target,
     Map<String, String>? query,
     Map<String, String>? headers,
+    String apiVersion = 'v1',
     FutureOr<void> Function(List<int> chunk)? onChunk,
     ResponseType? responseType,
     String? expectedPartition,
@@ -165,7 +166,7 @@ class CloudRepository extends ChangeNotifier {
         if (generation != _generation) throw const ServiceFailure('CANCELLED');
         final usedAccess = authenticated ? session!['accessToken'] : null;
         final response = await http.requestUri<dynamic>(
-          endpoint(uri, ['api', 'v1', ...path], query: query),
+          endpoint(uri, ['api', apiVersion, ...path], query: query),
           data: body is FormData ? body.clone() : body,
           cancelToken: call.token,
           options: Options(
@@ -454,6 +455,15 @@ class CloudRepository extends ChangeNotifier {
               },
       };
       await store.put('outbox:$p', op['operationId'] as String, op);
+      await store.enqueueOperation(
+        operationId: op['operationId'] as String,
+        entityType: 'playlist',
+        entityId: entity,
+        operation: delete ? 'delete' : 'upsert',
+        payload: delete
+            ? <String, dynamic>{}
+            : value,
+      );
       if (delete) {
         await store.remove('playlists:$p', entity);
       } else {
@@ -651,6 +661,34 @@ class CloudRepository extends ChangeNotifier {
       }
     });
     notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> syncSummary(ServiceCall call) async =>
+      object(await request('GET', ['sync', 'summary'], call, apiVersion: 'v2'));
+
+  Future<Map<String, dynamic>> syncBatch(
+    ServiceCall call,
+    Map<String, dynamic> body,
+  ) async => object(await request(
+        'POST',
+        ['sync', 'batch'],
+        call,
+        apiVersion: 'v2',
+        body: body,
+        maxBytes: 16 * 1024 * 1024,
+      ));
+
+  Future<Map<String, dynamic>> syncSnapshotV2(ServiceCall call) async =>
+      object(await request(
+        'GET',
+        ['sync', 'snapshot'],
+        call,
+        apiVersion: 'v2',
+        maxBytes: 16 * 1024 * 1024,
+      ));
+
+  Future<void> clearRemoteHabits(ServiceCall call) async {
+    await request('DELETE', ['sync', 'habits'], call, apiVersion: 'v2');
   }
 
   @override

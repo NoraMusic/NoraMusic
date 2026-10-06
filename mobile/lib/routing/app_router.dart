@@ -504,13 +504,6 @@ class AppRouter {
           builder: (_, state) =>
               SongInfoPage(trackKey: state.pathParameters['trackKey']!),
         ),
-        _page(
-          '/backup',
-          'backup',
-          '云备份',
-          AppRoutePaths.profile,
-          builder: (_, _) => const CloudPage(section: CloudSection.backup),
-        ),
       ],
     );
   }

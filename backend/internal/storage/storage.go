@@ -134,3 +134,41 @@ func PruneSyncChanges(ctx context.Context, db *sql.DB, cutoff time.Time) error {
 		return err
 	})
 }
+
+// PruneSyncEvents keeps recent event details while retaining daily aggregates.
+func PruneSyncEvents(ctx context.Context, db *sql.DB, cutoff time.Time) error {
+	return WithTx(ctx, db, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT user_id,event_type,track_key,occurred_at,duration_ms,completion_ratio,COALESCE(source_platform,'') FROM sync_events WHERE occurred_at<?`, cutoff.UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var user, eventType, track, occurred, platform string
+			var duration int64
+			var ratio float64
+			if err := rows.Scan(&user, &eventType, &track, &occurred, &duration, &ratio, &platform); err != nil {
+				return err
+			}
+			day := occurred
+			if len(day) >= 10 {
+				day = day[:10]
+			}
+			completed, skipped := 0, 0
+			if eventType == "completed" {
+				completed = 1
+			}
+			if eventType == "skipped" || eventType == "failed_skip" {
+				skipped = 1
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO sync_daily_aggregates(user_id,day,track_key,artist_key,source_platform,play_count,listened_ms,completed_count,skipped_count) VALUES(?,?,?,?,?,1,?,?,?) ON CONFLICT(user_id,day,track_key,artist_key,source_platform) DO UPDATE SET play_count=play_count+1,listened_ms=listened_ms+excluded.listened_ms,completed_count=completed_count+excluded.completed_count,skipped_count=skipped_count+excluded.skipped_count`, user, day, track, "", platform, duration, completed, skipped); err != nil {
+				return err
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM sync_events WHERE occurred_at<?`, cutoff.UTC().Format(time.RFC3339))
+		return err
+	})
+}

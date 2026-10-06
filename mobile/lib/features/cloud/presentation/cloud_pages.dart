@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
+import 'package:noramusic/data/cloud/sync_service.dart';
 import 'package:noramusic/data/cloud/backup_repository.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/data/services/system_repository.dart';
@@ -316,67 +317,40 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   }
 
   List<Widget> playlistWidgets() => [
-    if (!cloud.loggedIn) const Text('登录后可管理云歌单；本地备份无需账号。'),
-    if (cloud.loggedIn) ...[
-      if (message == failureText(const ServiceFailure('SYNC_CURSOR_EXPIRED')))
-        button('重新拉取云端快照', (call) async {
-          await cloud.rebuildMirror(call);
-          await cloud.synchronize(call);
-          await reload(call);
-          message = '云端快照已重建，本地修改保留';
-        }, icon: Icons.restore),
-      button('同步', (call) async {
-        await cloud.synchronize(call);
-        await reload(call);
-        message = conflicts.isEmpty ? '同步完成' : '同步完成，存在冲突';
-      }, icon: Icons.sync),
-      button('新建歌单', (call) => editPlaylist(call), icon: Icons.add),
-      if (playlists.isEmpty) const Text('暂无云歌单'),
-      for (final p in playlists)
-        ListTile(
-          title: Text(p['title'] as String),
-          subtitle: Text(
-            '${(p['entries'] as List).length} 首 · v${p['version']}',
-          ),
-          onTap: busy ? null : () => run((call) => editPlaylist(call, item: p)),
-          trailing: IconButton(
-            tooltip: '删除歌单',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: busy
-                ? null
-                : () => run((call) async {
-                    if (!await confirm('删除歌单？', p['title'] as String)) return;
-                    call.check();
-                    await cloud.savePlaylist(p, delete: true);
-                    await reload(call);
-                  }),
+    Consumer(builder: (context, ref, _) {
+      final sync = ref.watch(syncNotifierProvider);
+      final state = sync.settings;
+      final status = switch (state.status) {
+        SyncStatus.disconnected => '未配置服务器',
+        SyncStatus.waitingLogin => '未登录',
+        SyncStatus.waitingNetwork => '等待网络',
+        SyncStatus.syncing => '同步中',
+        SyncStatus.synced => '已同步',
+        SyncStatus.failed => '同步失败${state.lastErrorCode == null ? '' : '：${state.lastErrorCode}'}',
+      };
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          label: '开启同步',
+          value: state.enabled ? '已开启' : '已关闭',
+          toggled: state.enabled,
+          child: SwitchListTile(
+            title: const Text('开启同步'),
+            subtitle: const Text('关闭后仍保留本地数据，重新开启会补传期间产生的内容。'),
+            value: state.enabled,
+            onChanged: (value) => sync.setEnabled(value),
           ),
         ),
-      for (final c in conflicts)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('冲突：${c['entityId']} · 云版本 ${c['serverVersion']}'),
-            Wrap(
-              spacing: 8,
-              children: [
-                button('保留本地', (call) async {
-                  await cloud.resolveConflict(c, keepLocal: true);
-                  await reload(call);
-                }),
-                button('使用云端', (call) async {
-                  await cloud.resolveConflict(c, keepLocal: false);
-                  await reload(call);
-                }),
-              ],
-            ),
-          ],
-        ),
-    ],
-    TextButton(
-      onPressed: () => context.push('/backup'),
-      child: const Text('本地歌单与备份'),
-    ),
+        Text('状态：$status'),
+        Text('待同步内容：${state.pendingOperations} · 待上传听歌事件：${state.pendingEvents}'),
+        if (state.lastSyncedAt != null) Text('最近同步：${state.lastSyncedAt!.toLocal()}'),
+        if (state.lastErrorCode != null) Text('错误：${state.lastErrorCode}'),
+        button('立即同步', (_) => sync.synchronize(), icon: Icons.sync),
+        button('清除云端听歌习惯', (_) => sync.clearRemoteHabits(), icon: Icons.delete_sweep),
+        button('退出同步并保留本地数据', (_) => sync.stopAndKeepLocal(), icon: Icons.pause_circle_outline),
+        const SizedBox(height: 12),
+        const Text('同步收藏、关注、歌单、最近播放、用户设置和听歌行为。搜索原文、密码、令牌、本地文件和播放地址不会上传。'),
+      ]);
+    }),
   ];
 
   List<Widget> backupWidgets() => [

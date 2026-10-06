@@ -119,9 +119,9 @@ const settingsSearchIndex = <SettingsSearchItem>[
   ),
   SettingsSearchItem(
     title: '云同步',
-    group: '备份与同步',
+    group: '同步',
     route: '/account/sync',
-    keywords: '云同步 备份 恢复 导出 导入',
+    keywords: '云同步 立即同步 听歌习惯',
     icon: Icons.cloud_sync_outlined,
   ),
   SettingsSearchItem(
