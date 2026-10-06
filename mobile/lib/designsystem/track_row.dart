@@ -197,12 +197,17 @@ class TrackRow extends StatelessWidget {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: onMore,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Icon(
-                      Icons.more_vert,
-                      size: 18,
-                      color: tokens.colors.textSecondary,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.more_vert,
+                        size: 18,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
