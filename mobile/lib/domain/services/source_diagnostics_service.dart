@@ -206,6 +206,34 @@ final class SourceDiagnosticsService {
     _changed();
   }
 
+  /// Records an exception with its type, message and stack trace so failures
+  /// from platform channels remain available in Release diagnostics.
+  void recordException(
+    String stage,
+    String message,
+    Object error, {
+    StackTrace? stackTrace,
+    String details = '',
+    String? scriptId,
+    int? generation,
+    int? elapsedMs,
+  }) {
+    record(
+      stage,
+      message,
+      level: SourceLogLevel.error,
+      details: [
+        if (details.isNotEmpty) details,
+        '异常类型：${error.runtimeType}',
+        '异常信息：$error',
+        if (stackTrace != null) 'Dart 堆栈：$stackTrace',
+      ].join('\n'),
+      scriptId: scriptId,
+      generation: generation,
+      elapsedMs: elapsedMs,
+    );
+  }
+
   static String errorDetails(AppError error) => SourceLogRedactor.clean(
     [
       '错误代码：${error.code}',

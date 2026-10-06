@@ -32,6 +32,7 @@ import 'package:noramusic/features/library/application/track_download_service.da
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
+import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/library/presentation/download_rules_panel.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -703,6 +704,19 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       debugPrint(
         'NoraMusic metadata failed for ${task.track.key}: $error\n$stackTrace',
       );
+      final diagnostics = ref.read(sourceDiagnosticsProvider);
+      final platformDetails =
+          error is PlatformException && error.details != null
+          ? '\n平台详情：${error.details}'
+          : '';
+      diagnostics.recordException(
+        '下载标签',
+        '歌曲标签写入失败',
+        error,
+        stackTrace: stackTrace,
+        details: '歌曲：${task.track.key}\n任务：${task.id}$platformDetails',
+      );
+      unawaited(diagnostics.flush());
       if (active()) {
         _updateDownload(
           task.id,

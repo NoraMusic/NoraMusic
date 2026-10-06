@@ -317,40 +317,57 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   }
 
   List<Widget> playlistWidgets() => [
-    Consumer(builder: (context, ref, _) {
-      final sync = ref.watch(syncNotifierProvider);
-      final state = sync.settings;
-      final status = switch (state.status) {
-        SyncStatus.disconnected => '未配置服务器',
-        SyncStatus.waitingLogin => '未登录',
-        SyncStatus.waitingNetwork => '等待网络',
-        SyncStatus.syncing => '同步中',
-        SyncStatus.synced => '已同步',
-        SyncStatus.failed => '同步失败${state.lastErrorCode == null ? '' : '：${state.lastErrorCode}'}',
-      };
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Semantics(
-          label: '开启同步',
-          value: state.enabled ? '已开启' : '已关闭',
-          toggled: state.enabled,
-          child: SwitchListTile(
-            title: const Text('开启同步'),
-            subtitle: const Text('关闭后仍保留本地数据，重新开启会补传期间产生的内容。'),
-            value: state.enabled,
-            onChanged: (value) => sync.setEnabled(value),
-          ),
-        ),
-        Text('状态：$status'),
-        Text('待同步内容：${state.pendingOperations} · 待上传听歌事件：${state.pendingEvents}'),
-        if (state.lastSyncedAt != null) Text('最近同步：${state.lastSyncedAt!.toLocal()}'),
-        if (state.lastErrorCode != null) Text('错误：${state.lastErrorCode}'),
-        button('立即同步', (_) => sync.synchronize(), icon: Icons.sync),
-        button('清除云端听歌习惯', (_) => sync.clearRemoteHabits(), icon: Icons.delete_sweep),
-        button('退出同步并保留本地数据', (_) => sync.stopAndKeepLocal(), icon: Icons.pause_circle_outline),
-        const SizedBox(height: 12),
-        const Text('同步收藏、关注、歌单、最近播放、用户设置和听歌行为。搜索原文、密码、令牌、本地文件和播放地址不会上传。'),
-      ]);
-    }),
+    Consumer(
+      builder: (context, ref, _) {
+        final state = ref.watch(syncNotifierProvider);
+        final sync = ref.read(syncNotifierProvider.notifier);
+        final status = switch (state.status) {
+          SyncStatus.disconnected => '未配置服务器',
+          SyncStatus.waitingLogin => '未登录',
+          SyncStatus.waitingNetwork => '等待网络',
+          SyncStatus.syncing => '同步中',
+          SyncStatus.synced => '已同步',
+          SyncStatus.failed =>
+            '同步失败${state.lastErrorCode == null ? '' : '：${state.lastErrorCode}'}',
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              label: '开启同步',
+              value: state.enabled ? '已开启' : '已关闭',
+              toggled: state.enabled,
+              child: SwitchListTile(
+                title: const Text('开启同步'),
+                subtitle: const Text('关闭后仍保留本地数据，重新开启会补传期间产生的内容。'),
+                value: state.enabled,
+                onChanged: (value) => sync.setEnabled(value),
+              ),
+            ),
+            Text('状态：$status'),
+            Text(
+              '待同步内容：${state.pendingOperations} · 待上传听歌事件：${state.pendingEvents}',
+            ),
+            if (state.lastSyncedAt != null)
+              Text('最近同步：${state.lastSyncedAt!.toLocal()}'),
+            if (state.lastErrorCode != null) Text('错误：${state.lastErrorCode}'),
+            button('立即同步', (_) => sync.synchronize(), icon: Icons.sync),
+            button(
+              '清除云端听歌习惯',
+              (_) => sync.clearRemoteHabits(),
+              icon: Icons.delete_sweep,
+            ),
+            button(
+              '退出同步并保留本地数据',
+              (_) => sync.stopAndKeepLocal(),
+              icon: Icons.pause_circle_outline,
+            ),
+            const SizedBox(height: 12),
+            const Text('同步收藏、关注、歌单、最近播放、用户设置和听歌行为。搜索原文、密码、令牌、本地文件和播放地址不会上传。'),
+          ],
+        );
+      },
+    ),
   ];
 
   List<Widget> backupWidgets() => [
@@ -575,7 +592,10 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     button('刷新本地诊断', (call) async {
       final value = await UpdateRepository(cloud).diagnostics(call);
       call.check();
-      final sourceEntries = ref.read(sourceDiagnosticsProvider).entries;
+      final diagnostics = ref.read(sourceDiagnosticsProvider);
+      await diagnostics.initialize();
+      call.check();
+      final sourceEntries = diagnostics.entries;
       final appLogs = ref.read(appLoggerProvider).debugEntries.value;
       setState(() {
         _sourceDiagnosticEntries = sourceEntries;
@@ -585,6 +605,10 @@ class _CloudPageState extends ActionPageState<CloudPage> {
           'applicationLogCount': appLogs.length,
           'target': defaultTargetPlatform.name,
           'debugMode': kDebugMode,
+          'sourceDiagnostics': sourceEntries
+              .map((entry) => entry.toJson())
+              .toList(growable: false),
+          'applicationErrors': appLogs,
         };
       });
     }, icon: Icons.health_and_safety_outlined),
@@ -651,11 +675,19 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         ],
       ),
     if (report != null)
-      button(
-        '导出诊断报告',
-        (call) => const SystemRepository().exportDiagnostic(report!, call),
-        icon: Icons.ios_share,
-      ),
+      button('导出诊断报告', (call) {
+        final diagnostics = ref.read(sourceDiagnosticsProvider);
+        final appLogs = ref.read(appLoggerProvider).debugEntries.value;
+        final export = <String, dynamic>{
+          ...report!,
+          'sourceDiagnostics': diagnostics
+              .select()
+              .map((entry) => entry.toJson())
+              .toList(growable: false),
+          'applicationErrors': appLogs,
+        };
+        return const SystemRepository().exportDiagnostic(export, call);
+      }, icon: Icons.ios_share),
   ];
 
   Widget _diagnosticRow(
