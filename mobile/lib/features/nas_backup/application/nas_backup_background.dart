@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -14,6 +16,12 @@ import 'package:workmanager/workmanager.dart';
 
 const nasBackupTaskName = 'noramusic.nas-backup.periodic';
 const _nasBackupUniqueName = 'noramusic-nas-backup';
+
+final nasBackupScheduleProvider = Provider<void>((ref) {
+  ref.listen(nasBackupProvider.select((state) => state.config), (_, config) {
+    unawaited(syncNasBackupSchedule(config));
+  }, fireImmediately: true);
+});
 
 @pragma('vm:entry-point')
 void nasBackupCallback() {
@@ -74,7 +82,14 @@ Future<void> syncNasBackupSchedule(NasBackupConfig config) async {
   await workmanager.registerPeriodicTask(
     _nasBackupUniqueName,
     nasBackupTaskName,
-    frequency: const Duration(hours: 6),
+    frequency: config.backupInterval.duration,
+    initialDelay: config.backupInterval == NasBackupInterval.daily
+        ? dailyBackupInitialDelay(
+            DateTime.now(),
+            hour: config.dailyBackupHour,
+            minute: config.dailyBackupMinute,
+          )
+        : null,
     constraints: Constraints(
       networkType: config.requireUnmetered
           ? NetworkType.unmetered

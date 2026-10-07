@@ -244,11 +244,11 @@ class AppRouter {
                       builder: (_, _) => const DownloadsPage(),
                       routes: [
                         _page(
-                          'manage',
-                          'downloadsManage',
-                          '全部下载任务',
+                          'completed',
+                          'downloadsCompleted',
+                          '已完成下载',
                           '/library/downloads',
-                          builder: (_, _) => const DownloadsManagePage(),
+                          builder: (_, _) => const DownloadsCompletedPage(),
                         ),
                       ],
                     ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -5,7 +7,9 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/player/application/cover_palette.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
 typedef PlayerArtwork = ({ImageProvider? image, ImageProvider? fallback});
 
@@ -43,9 +47,12 @@ PlayerArtwork playerArtwork(
   // continue to use the same resolved catalog cover as direct playback.
   final localOnly =
       original?.key.sourceCode == SourceCode.local || usableEmbeddedArtwork;
-  final resolved = localOnly
+  final resolvedUri = localOnly || coverTrack == null
       ? null
-      : catalogTrackCover(ref, coverTrack, preferResolved: true);
+      : catalogTrackCoverUriFromProvider(ref, coverTrack, preferResolved: true);
+  final resolved = resolvedUri == null
+      ? null
+      : catalogCover(ref, resolvedUri, coverTrack!.key.sourceCode);
   final fallbackTrack = original?.coverUrl != null ? original : coverTrack;
   ImageProvider? fallback;
   if (!localOnly && fallbackTrack?.coverUrl != null && !waitingForLocalTags) {
@@ -53,6 +60,19 @@ PlayerArtwork playerArtwork(
       ref,
       fallbackTrack!.coverUrl!,
       fallbackTrack.key.sourceCode,
+    );
+  }
+  final cacheTrack = original ?? coverTrack;
+  final cacheCoverUrl = resolvedUri ?? fallbackTrack?.coverUrl;
+  if (cacheTrack != null &&
+      cacheTrack.key.sourceCode != SourceCode.local &&
+      cacheCoverUrl != null &&
+      ref.read(settingsProvider).autoCache) {
+    unawaited(
+      ref
+          .read(audioFileCacheProvider)
+          .updateMetadata(cacheTrack, coverUrl: cacheCoverUrl)
+          .catchError((Object _) {}),
     );
   }
   return (

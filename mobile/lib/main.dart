@@ -16,7 +16,6 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/features/nas_backup/application/nas_backup_background.dart';
-import 'package:noramusic/features/nas_backup/application/nas_backup.dart';
 
 Future<void> main() {
   final logger = AppLogger();
@@ -58,7 +57,8 @@ Future<void> _runApp(AppLogger logger) async {
               (ref) => audioHandler.audioSessionIds,
             ),
             audioEffectTrackProvider.overrideWith(
-              (ref) => audioHandler.mediaItem.map((item) => item?.id).distinct(),
+              (ref) =>
+                  audioHandler.mediaItem.map((item) => item?.id).distinct(),
             ),
             appLoggerProvider.overrideWithValue(logger),
             playerLyricsLoaderProvider.overrideWith((ref) {
@@ -75,9 +75,7 @@ Future<void> _runApp(AppLogger logger) async {
             builder: (context, ref, _) {
               ref.read(sourceManagerProvider);
               ref.watch(audioEffectsProvider);
-              ref.listen(nasBackupProvider, (_, next) {
-                unawaited(syncNasBackupSchedule(next.config));
-              }, fireImmediately: true);
+              ref.watch(nasBackupScheduleProvider);
               return NoraMusicApp(
                 createContainer: () => AppContainer.create(logger: logger),
                 onStartupError: (error, _) => logger.record('startup', error),

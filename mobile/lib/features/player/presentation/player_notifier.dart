@@ -21,6 +21,7 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/player/application/remote_playback_output.dart';
 import 'package:noramusic/features/player/application/playback_prefetch_coordinator.dart';
 import 'package:just_audio/just_audio.dart';
@@ -1056,6 +1057,22 @@ class PlayerNotifier extends Notifier<PlayerState> {
           scope,
         );
       })().timeout(const Duration(seconds: 12));
+      if (track.key.sourceCode != SourceCode.local &&
+          ref.read(settingsProvider).autoCache) {
+        final resourceCover = state.catalogTrack?.key == track.key
+            ? state.resourceTrack?.coverUrl
+            : null;
+        unawaited(
+          ref
+              .read(audioFileCacheProvider)
+              .updateMetadata(
+                track,
+                lyrics: lyrics,
+                coverUrl: resourceCover ?? track.coverUrl,
+              )
+              .catchError((Object _) {}),
+        );
+      }
       if (!ref.mounted ||
           generation != _playGeneration ||
           state.catalogTrack?.key != track.key ||
@@ -1094,15 +1111,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Track track,
     CancellationSignal cancellation,
   ) async {
+    LyricsDocument? local;
     try {
-      return await ref
+      local = await ref
           .read(localMusicRepositoryProvider)
           .lyrics(track.key, const [], cancellation);
     } on FileSystemException {
       // Catalog songs without a completed download use the catalog loader.
       if (track.key.sourceCode == SourceCode.local) rethrow;
-      return null;
     }
+    if (local != null) return local;
+    return ref.read(audioFileCacheProvider).cachedLyrics(track.key);
   }
 
   void _setLyricsError(

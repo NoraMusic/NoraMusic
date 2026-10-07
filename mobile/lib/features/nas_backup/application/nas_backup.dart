@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dart_smb2/dart_smb2.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -22,6 +23,39 @@ enum NasBackupStatus {
   failed,
 }
 
+enum NasConnectionStatus {
+  unknown,
+  checking,
+  connected,
+  permissionDenied,
+  disconnected,
+}
+
+/// 周期性任务只能表达“最早多久后再次运行”，实际时间仍由系统调度。
+/// 这些选项覆盖常见 NAS/文件同步客户端的使用场景，同时避免让用户选择
+/// 一个 Android WorkManager 无法可靠保证的精确时刻。
+enum NasBackupInterval {
+  hourly(Duration(hours: 1), '每 1 小时'),
+  everySixHours(Duration(hours: 6), '每 6 小时'),
+  everyTwelveHours(Duration(hours: 12), '每 12 小时'),
+  daily(Duration(days: 1), '每天'),
+  weekly(Duration(days: 7), '每周');
+
+  const NasBackupInterval(this.duration, this.label);
+
+  final Duration duration;
+  final String label;
+
+  static NasBackupInterval fromJson(Object? value) {
+    if (value is String) {
+      for (final interval in values) {
+        if (interval.name == value || interval.label == value) return interval;
+      }
+    }
+    return everySixHours;
+  }
+}
+
 final class NasBackupConfig {
   const NasBackupConfig({
     this.host = '',
@@ -33,6 +67,9 @@ final class NasBackupConfig {
     this.autoBackup = false,
     this.requireCharging = true,
     this.requireUnmetered = true,
+    this.backupInterval = NasBackupInterval.everySixHours,
+    this.dailyBackupHour = 2,
+    this.dailyBackupMinute = 0,
   });
 
   final String host;
@@ -44,6 +81,9 @@ final class NasBackupConfig {
   final bool autoBackup;
   final bool requireCharging;
   final bool requireUnmetered;
+  final NasBackupInterval backupInterval;
+  final int dailyBackupHour;
+  final int dailyBackupMinute;
 
   bool get configured => host.trim().isNotEmpty && share.trim().isNotEmpty;
 
@@ -57,6 +97,9 @@ final class NasBackupConfig {
     bool? autoBackup,
     bool? requireCharging,
     bool? requireUnmetered,
+    NasBackupInterval? backupInterval,
+    int? dailyBackupHour,
+    int? dailyBackupMinute,
   }) => NasBackupConfig(
     host: host ?? this.host,
     port: port ?? this.port,
@@ -67,6 +110,9 @@ final class NasBackupConfig {
     autoBackup: autoBackup ?? this.autoBackup,
     requireCharging: requireCharging ?? this.requireCharging,
     requireUnmetered: requireUnmetered ?? this.requireUnmetered,
+    backupInterval: backupInterval ?? this.backupInterval,
+    dailyBackupHour: dailyBackupHour ?? this.dailyBackupHour,
+    dailyBackupMinute: dailyBackupMinute ?? this.dailyBackupMinute,
   );
 
   Map<String, dynamic> toJson() => {
@@ -79,6 +125,9 @@ final class NasBackupConfig {
     'autoBackup': autoBackup,
     'requireCharging': requireCharging,
     'requireUnmetered': requireUnmetered,
+    'backupInterval': backupInterval.name,
+    'dailyBackupHour': dailyBackupHour,
+    'dailyBackupMinute': dailyBackupMinute,
   };
 
   factory NasBackupConfig.fromJson(Map<String, dynamic> json) =>
@@ -92,7 +141,27 @@ final class NasBackupConfig {
         autoBackup: json['autoBackup'] as bool? ?? false,
         requireCharging: json['requireCharging'] as bool? ?? true,
         requireUnmetered: json['requireUnmetered'] as bool? ?? true,
+        backupInterval: NasBackupInterval.fromJson(json['backupInterval']),
+        dailyBackupHour: _readTimePart(json['dailyBackupHour'], 2, 23),
+        dailyBackupMinute: _readTimePart(json['dailyBackupMinute'], 0, 59),
       );
+}
+
+int _readTimePart(Object? value, int fallback, int max) {
+  final parsed = value is num ? value.toInt() : fallback;
+  return parsed.clamp(0, max).toInt();
+}
+
+Duration dailyBackupInitialDelay(
+  DateTime now, {
+  required int hour,
+  required int minute,
+}) {
+  final today = DateTime(now.year, now.month, now.day, hour, minute);
+  final next = today.isAfter(now)
+      ? today
+      : DateTime(now.year, now.month, now.day + 1, hour, minute);
+  return next.difference(now);
 }
 
 final class NasBackupState {
@@ -103,9 +172,14 @@ final class NasBackupState {
     this.filesDone = 0,
     this.bytesTotal = 0,
     this.bytesDone = 0,
+    this.filesSkipped = 0,
+    this.filesVersioned = 0,
     this.currentFile,
     this.lastSuccessAt,
     this.lastError,
+    this.connectionStatus = NasConnectionStatus.unknown,
+    this.lastConnectionCheckAt,
+    this.connectionError,
   });
 
   final NasBackupConfig config;
@@ -114,9 +188,14 @@ final class NasBackupState {
   final int filesDone;
   final int bytesTotal;
   final int bytesDone;
+  final int filesSkipped;
+  final int filesVersioned;
   final String? currentFile;
   final DateTime? lastSuccessAt;
   final String? lastError;
+  final NasConnectionStatus connectionStatus;
+  final DateTime? lastConnectionCheckAt;
+  final String? connectionError;
 
   double? get progress => bytesTotal <= 0 ? null : bytesDone / bytesTotal;
 
@@ -127,11 +206,17 @@ final class NasBackupState {
     int? filesDone,
     int? bytesTotal,
     int? bytesDone,
+    int? filesSkipped,
+    int? filesVersioned,
     String? currentFile,
     DateTime? lastSuccessAt,
     String? lastError,
+    NasConnectionStatus? connectionStatus,
+    DateTime? lastConnectionCheckAt,
+    String? connectionError,
     bool clearCurrentFile = false,
     bool clearError = false,
+    bool clearConnectionError = false,
   }) => NasBackupState(
     config: config ?? this.config,
     status: status ?? this.status,
@@ -139,14 +224,23 @@ final class NasBackupState {
     filesDone: filesDone ?? this.filesDone,
     bytesTotal: bytesTotal ?? this.bytesTotal,
     bytesDone: bytesDone ?? this.bytesDone,
+    filesSkipped: filesSkipped ?? this.filesSkipped,
+    filesVersioned: filesVersioned ?? this.filesVersioned,
     currentFile: clearCurrentFile ? null : (currentFile ?? this.currentFile),
     lastSuccessAt: lastSuccessAt ?? this.lastSuccessAt,
     lastError: clearError ? null : (lastError ?? this.lastError),
+    connectionStatus: connectionStatus ?? this.connectionStatus,
+    lastConnectionCheckAt: lastConnectionCheckAt ?? this.lastConnectionCheckAt,
+    connectionError: clearConnectionError
+        ? null
+        : (connectionError ?? this.connectionError),
   );
 }
 
 abstract interface class NasStorageClient {
-  Future<void> testConnection();
+  Future<void> testConnection({String? remoteRoot});
+  Future<bool> exists(String remotePath);
+  Future<void> delete(String remotePath);
   Future<List<int>?> readBytes(String remotePath);
   Future<void> ensureDirectory(String path);
   Future<void> upload(
@@ -181,9 +275,42 @@ final class SmbNasStorageClient implements NasStorageClient {
   );
 
   @override
-  Future<void> testConnection() async {
+  Future<void> testConnection({String? remoteRoot}) async {
     final value = await pool;
     await value.listDirectory('');
+    if (remoteRoot == null) return;
+
+    final target = joinRemotePath(remoteRoot, 'files');
+    await ensureDirectory(target);
+    final probe = joinRemotePath(
+      target,
+      '.noramusic-write-test-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    var wrote = false;
+    try {
+      await value.writeFile(probe, Uint8List.fromList(const [78, 77]));
+      wrote = true;
+    } finally {
+      if (wrote) {
+        try {
+          await value.deleteFile(probe);
+        } catch (_) {
+          // If the write succeeded but deletion is denied, the caller still
+          // gets a clear permission error.
+          rethrow;
+        }
+      }
+    }
+  }
+
+  @override
+  Future<bool> exists(String remotePath) async =>
+      (await pool).exists(remotePath);
+
+  @override
+  Future<void> delete(String remotePath) async {
+    final value = await pool;
+    if (await value.exists(remotePath)) await value.deleteFile(remotePath);
   }
 
   @override
@@ -343,22 +470,42 @@ final class NasBackupRunner {
     required void Function() check,
   }) async {
     final root = await directories.downloads();
-    await client.testConnection();
+    await client.testConnection(remoteRoot: remoteRoot);
     final remoteManifest = await _readManifest();
     final scanned = await _scan(root, check);
-    final files = scanned.where((file) {
-      final item = remoteManifest[file.relativePath(root)];
-      return !manifestEntryMatches(
-        item,
+    final files = <_LocalBackupFile>[];
+    var skippedExisting = 0;
+    var versionedExisting = 0;
+    final replaceRemote = <String>{};
+    final configRoot = splitRemotePath(remoteRoot).join('/');
+    final base = joinRemotePath(configRoot, 'files');
+    for (final file in scanned) {
+      check();
+      final relative = file.relativePath(root);
+      final remote = joinRemotePath(base, relative);
+      final item = remoteManifest[relative];
+      final remoteExists = await client.exists(remote);
+      final action = planRemoteFileAction(
+        remoteExists: remoteExists,
+        manifestEntry: item,
         sizeBytes: file.size,
         modifiedAt: file.modified,
         sha256: file.sha256,
       );
-    }).toList();
+      if (action == NasRemoteFileAction.skip) {
+        skippedExisting++;
+        continue;
+      }
+      if (action == NasRemoteFileAction.version) {
+        // The destination has a different version. Keep it before uploading
+        // the local source version instead of silently overwriting it.
+        replaceRemote.add(remote);
+        versionedExisting++;
+      }
+      files.add(file);
+    }
     final bytes = files.fold<int>(0, (sum, file) => sum + file.size);
     onProgress(NasBackupProgress(files.length, 0, bytes, 0, null));
-    final configRoot = splitRemotePath(remoteRoot).join('/');
-    final base = joinRemotePath(configRoot, 'files');
     await client.ensureDirectory(base);
     var doneFiles = 0;
     var doneBytes = 0;
@@ -367,31 +514,43 @@ final class NasBackupRunner {
       final relative = file.relativePath(root);
       final remote = joinRemotePath(base, relative.replaceAll('\\', '/'));
       await client.ensureDirectory(parentRemotePath(remote));
-      final temp = '$remote.part';
+      if (replaceRemote.contains(remote)) {
+        await _preserveRemoteFile(remote);
+      }
+      final temp = '$remote.part-${DateTime.now().microsecondsSinceEpoch}';
       onProgress(
         NasBackupProgress(files.length, doneFiles, bytes, doneBytes, relative),
       );
-      await client.upload(
-        temp,
-        file.openRead(),
-        length: file.size,
-        onProgress: (sent) => onProgress(
-          NasBackupProgress(
-            files.length,
-            doneFiles,
-            bytes,
-            doneBytes + sent,
-            relative,
+      try {
+        await client.upload(
+          temp,
+          file.file.openRead(),
+          length: file.size,
+          onProgress: (sent) => onProgress(
+            NasBackupProgress(
+              files.length,
+              doneFiles,
+              bytes,
+              doneBytes + sent,
+              relative,
+            ),
           ),
-        ),
-      );
-      check();
-      final afterUpload = await file.file.stat();
-      if (afterUpload.size != file.size ||
-          afterUpload.modified != file.modified) {
-        throw const ServiceFailure('LOCAL_FILE_CHANGED');
+        );
+        check();
+        final afterUpload = await file.file.stat();
+        if (afterUpload.size != file.size ||
+            afterUpload.modified != file.modified) {
+          throw const ServiceFailure('LOCAL_FILE_CHANGED');
+        }
+        await client.rename(temp, remote);
+      } catch (_) {
+        try {
+          await client.delete(temp);
+        } catch (_) {
+          // Cleanup is best effort; the next task uses a unique temp path.
+        }
+        rethrow;
       }
-      await client.rename(temp, remote);
       doneFiles++;
       doneBytes += file.size;
       onProgress(
@@ -414,10 +573,31 @@ final class NasBackupRunner {
       'files': manifestFiles.values.toList(),
     };
     final manifestPath = joinRemotePath(configRoot, '.noramusic-manifest.json');
-    final tempManifest = '$manifestPath.part';
-    await client.writeBytes(tempManifest, utf8.encode(jsonEncode(manifest)));
-    await client.rename(tempManifest, manifestPath);
-    return NasBackupResult(files.length, bytes);
+    // writeBytes truncates/replaces the manifest in place. Renaming over an
+    // existing SMB file is not supported by every NAS implementation and can
+    // make an otherwise completed backup report LOCAL_OPERATION_FAILED.
+    await client.writeBytes(manifestPath, utf8.encode(jsonEncode(manifest)));
+    return NasBackupResult(
+      files.length,
+      bytes,
+      skippedExisting,
+      versionedExisting,
+    );
+  }
+
+  Future<void> _preserveRemoteFile(String remote) async {
+    final stamp = _backupStamp(DateTime.now().toUtc());
+    final extension = p.extension(remote);
+    final withoutExtension = extension.isEmpty
+        ? remote
+        : remote.substring(0, remote.length - extension.length);
+    var candidate = '$withoutExtension.backup-$stamp$extension';
+    var attempt = 1;
+    while (await client.exists(candidate)) {
+      candidate = '$withoutExtension.backup-$stamp-$attempt$extension';
+      attempt++;
+    }
+    await client.rename(remote, candidate);
   }
 
   Future<Map<String, dynamic>> _readManifest() async {
@@ -456,8 +636,9 @@ final class NasBackupRunner {
         '.m4a',
         '.aac',
         '.lrc',
-      }.contains(extension))
+      }.contains(extension)) {
         continue;
+      }
       final name = p.basename(entity.path);
       if (name.contains('.part') || name.contains('.tag-')) continue;
       final stat = await entity.stat();
@@ -510,10 +691,25 @@ final class NasBackupProgress {
 }
 
 final class NasBackupResult {
-  const NasBackupResult(this.files, this.bytes);
+  const NasBackupResult(
+    this.files,
+    this.bytes, [
+    this.skippedExisting = 0,
+    this.versionedExisting = 0,
+  ]);
   final int files;
   final int bytes;
+  final int skippedExisting;
+  final int versionedExisting;
 }
+
+String _backupStamp(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}'
+    '${value.month.toString().padLeft(2, '0')}'
+    '${value.day.toString().padLeft(2, '0')}-'
+    '${value.hour.toString().padLeft(2, '0')}'
+    '${value.minute.toString().padLeft(2, '0')}'
+    '${value.second.toString().padLeft(2, '0')}';
 
 bool manifestEntryMatches(
   Map<String, dynamic>? entry, {
@@ -524,6 +720,29 @@ bool manifestEntryMatches(
     entry?['sizeBytes'] == sizeBytes &&
     entry?['modifiedAt'] == modifiedAt.toUtc().toIso8601String() &&
     entry?['sha256'] == sha256;
+
+enum NasRemoteFileAction { upload, skip, version }
+
+NasRemoteFileAction planRemoteFileAction({
+  required bool remoteExists,
+  required Map<String, dynamic>? manifestEntry,
+  required int sizeBytes,
+  required DateTime modifiedAt,
+  required String sha256,
+}) {
+  if (!remoteExists) return NasRemoteFileAction.upload;
+  // A file without an index entry may have been created by an older client.
+  // Keep it and avoid duplicating it during the first indexed run.
+  if (manifestEntry == null) return NasRemoteFileAction.skip;
+  return manifestEntryMatches(
+        manifestEntry,
+        sizeBytes: sizeBytes,
+        modifiedAt: modifiedAt,
+        sha256: sha256,
+      )
+      ? NasRemoteFileAction.skip
+      : NasRemoteFileAction.version;
+}
 
 String joinRemotePath(String first, String second) =>
     [...splitRemotePath(first), ...splitRemotePath(second)].join('/');
@@ -591,18 +810,36 @@ class NasBackupController extends Notifier<NasBackupState> {
 
   Future<void> testDraft(NasBackupConfig config, String password) async {
     NasBackupRepository.validateConfig(config);
-    state = state.copyWith(status: NasBackupStatus.testing, clearError: true);
+    state = state.copyWith(
+      connectionStatus: NasConnectionStatus.checking,
+      clearConnectionError: true,
+    );
     final client = SmbNasStorageClient(config, password);
     try {
-      await client.testConnection();
-      state = state.copyWith(status: NasBackupStatus.completed);
+      await client.testConnection(remoteRoot: config.remoteRoot);
+      state = state.copyWith(
+        connectionStatus: NasConnectionStatus.connected,
+        lastConnectionCheckAt: DateTime.now().toUtc(),
+        clearConnectionError: true,
+      );
     } catch (error) {
       final text = nasFailureText(error);
-      await repository.saveFailure(text);
-      state = state.copyWith(status: NasBackupStatus.failed, lastError: text);
+      state = state.copyWith(
+        connectionStatus:
+            error is Smb2Exception && error.type == Smb2ErrorType.accessDenied
+            ? NasConnectionStatus.permissionDenied
+            : NasConnectionStatus.disconnected,
+        lastConnectionCheckAt: DateTime.now().toUtc(),
+        connectionError: text,
+      );
       rethrow;
     } finally {
-      await client.disconnect();
+      try {
+        await client.disconnect();
+      } catch (_) {
+        // A successful connection check must not be turned into an error by
+        // cleanup of the SMB session.
+      }
     }
   }
 
@@ -638,25 +875,43 @@ class NasBackupController extends Notifier<NasBackupState> {
               );
             },
           );
-      await repository.saveSuccess(DateTime.now());
+      try {
+        await repository.saveSuccess(DateTime.now());
+      } catch (error, stack) {
+        // The NAS operation has completed. A failure to persist the local
+        // history must not turn a successful remote backup into an error.
+        debugPrint('NAS backup history write failed: $error\n$stack');
+      }
       state = state.copyWith(
         status: NasBackupStatus.completed,
         filesTotal: result.files,
         filesDone: result.files,
         bytesTotal: result.bytes,
         bytesDone: result.bytes,
+        filesSkipped: result.skippedExisting,
+        filesVersioned: result.versionedExisting,
         lastSuccessAt: DateTime.now().toUtc(),
         clearCurrentFile: true,
       );
     } catch (error) {
       final text = nasFailureText(error);
-      await repository.saveFailure(text);
+      try {
+        await repository.saveFailure(text);
+      } catch (saveError, saveStack) {
+        debugPrint(
+          'NAS backup failure history write failed: $saveError\n$saveStack',
+        );
+      }
       state = state.copyWith(status: NasBackupStatus.failed, lastError: text);
       rethrow;
     } finally {
       call.finish();
       _call = null;
-      await client?.disconnect();
+      try {
+        await client?.disconnect();
+      } catch (_) {
+        // Disconnect is best-effort; the backup result is already settled.
+      }
     }
   }
 
