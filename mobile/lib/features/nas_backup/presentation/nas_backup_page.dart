@@ -25,6 +25,8 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   late final TextEditingController _password;
   bool _initialized = false;
   bool _editing = false;
+  String _remoteShare = '';
+  bool _browsing = false;
 
   @override
   void initState() {
@@ -73,6 +75,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     _port.text = config.port.toString();
     _share.text = config.share;
     _root.text = config.remoteRoot;
+    _remoteShare = config.effectiveShare;
     _user.text = config.username;
     _domain.text = config.domain;
     ref.read(nasBackupRepositoryProvider).password().then((value) {
@@ -84,12 +87,17 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     host: _host.text,
     port: int.tryParse(_port.text) ?? 445,
     share: _share.text,
+    remoteShare: _remoteShare,
     remoteRoot: _root.text,
     username: _user.text,
     domain: _domain.text,
   );
 
   Future<void> _save() async {
+    if (_remoteShare.trim().isEmpty) {
+      _message('请先选择 NAS 中的远端目录', error: true);
+      return;
+    }
     final current = ref.read(nasBackupProvider);
     final config = _draft(current.config);
     try {
@@ -110,6 +118,10 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   }
 
   Future<void> _test() async {
+    if (_remoteShare.trim().isEmpty) {
+      _message('请先选择 NAS 中的远端目录', error: true);
+      return;
+    }
     final config = _draft(ref.read(nasBackupProvider).config);
     try {
       await ref
@@ -118,6 +130,49 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
       if (mounted) _message('连接成功，可以保存此配置');
     } catch (error) {
       if (mounted) _message(nasFailureText(error), error: true);
+    }
+  }
+
+  Future<void> _pickRemoteDirectory() async {
+    final draft = _draft(ref.read(nasBackupProvider).config);
+    if (draft.host.trim().isEmpty ||
+        draft.username.trim().isEmpty ||
+        _password.text.isEmpty) {
+      _message('请先填写 NAS 地址、用户名和密码', error: true);
+      return;
+    }
+    setState(() => _browsing = true);
+    try {
+      final controller = ref.read(nasBackupProvider.notifier);
+      final shares = await controller.browseShares(draft, _password.text);
+      if (!mounted) return;
+      if (shares.isEmpty) {
+        _message('账号没有可浏览的 NAS 共享目录', error: true);
+        return;
+      }
+      final selection = await showDialog<_NasDirectorySelection>(
+        context: context,
+        builder: (_) => _NasDirectoryPickerDialog(
+          shares: shares,
+          initialShare: _remoteShare,
+          initialPath: _root.text,
+          listDirectories: (share, path) => controller.browseDirectories(
+            draft,
+            _password.text,
+            share: share,
+            path: path,
+          ),
+        ),
+      );
+      if (!mounted || selection == null) return;
+      setState(() {
+        _remoteShare = selection.share;
+        _root.text = selection.path;
+      });
+    } catch (error) {
+      if (mounted) _message(nasFailureText(error), error: true);
+    } finally {
+      if (mounted) setState(() => _browsing = false);
     }
   }
 
@@ -182,7 +237,8 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     _hydrate(state.config);
     final busy =
         state.connectionStatus == NasConnectionStatus.checking ||
-        state.status == NasBackupStatus.running;
+        state.status == NasBackupStatus.running ||
+        _browsing;
     final configured = state.config.configured;
     final tokens = NoraTokens.of(context);
     return SubPageScaffold(
@@ -432,24 +488,57 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Expanded(child: _field(_share, '共享名', 'Music')),
+                Expanded(child: _field(_user, '用户名', 'NAS 用户名')),
               ],
             ),
-            const SizedBox(height: 10),
-            _field(_root, '远端目录', 'NoraMusic'),
-            const SizedBox(height: 10),
-            _field(_user, '用户名', 'NAS 用户名'),
             const SizedBox(height: 10),
             _field(_domain, '域（可选）', 'WORKGROUP'),
             const SizedBox(height: 10),
             TextField(
               controller: _password,
               obscureText: true,
+              autocorrect: false,
               decoration: const InputDecoration(
                 labelText: '密码',
                 hintText: '密码只保存在本机安全存储',
               ),
             ),
+            const SizedBox(height: 10),
+            _field(_share, '共享名称（仅标题）', '例如：家庭音乐 NAS'),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _root,
+              readOnly: true,
+              decoration: InputDecoration(
+                labelText: '远端目录',
+                hintText: '连接后选择 NAS 中的目录',
+                prefixIcon: const Icon(Icons.folder_outlined),
+                suffixIcon: IconButton(
+                  tooltip: '选择 NAS 目录',
+                  onPressed: busy ? null : _pickRemoteDirectory,
+                  icon: _browsing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.folder_open_outlined),
+                ),
+              ),
+            ),
+            if (_remoteShare.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '已选择 SMB 共享：$_remoteShare · 备份文件直接写入此目录',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: NoraTokens.of(context).colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [
@@ -526,7 +615,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          config.share,
+                          config.share.trim().isEmpty ? 'NAS 备份' : config.share,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -537,7 +626,9 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${config.host}:${config.port} · ${config.remoteRoot}',
+                          '${config.host}:${config.port} · '
+                          '${config.effectiveShare} / '
+                          '${config.remoteRoot.isEmpty ? '共享根目录' : config.remoteRoot}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: tokens.colors.textSecondary),
@@ -615,5 +706,203 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   String _size(int value) {
     if (value < 1024 * 1024) return '${(value / 1024).toStringAsFixed(1)} KB';
     return '${(value / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+}
+
+final class _NasDirectorySelection {
+  const _NasDirectorySelection(this.share, this.path);
+
+  final String share;
+  final String path;
+}
+
+class _NasDirectoryPickerDialog extends StatefulWidget {
+  const _NasDirectoryPickerDialog({
+    required this.shares,
+    required this.listDirectories,
+    this.initialShare,
+    this.initialPath = '',
+  });
+
+  final List<String> shares;
+  final String? initialShare;
+  final String initialPath;
+  final Future<List<String>> Function(String share, String path)
+  listDirectories;
+
+  @override
+  State<_NasDirectoryPickerDialog> createState() =>
+      _NasDirectoryPickerDialogState();
+}
+
+class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
+  String? _share;
+  String _path = '';
+  List<String> _folders = const [];
+  String? _error;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialShare;
+    if (initial != null && widget.shares.contains(initial)) {
+      _share = initial;
+      _path = _normalize(widget.initialPath);
+      _load(_path);
+    }
+  }
+
+  String _normalize(String value) => value
+      .trim()
+      .replaceAll('\\', '/')
+      .split('/')
+      .where((part) => part.isNotEmpty)
+      .join('/');
+
+  Future<void> _load(String path) async {
+    final share = _share;
+    if (share == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final folders = await widget.listDirectories(share, path);
+      if (!mounted) return;
+      setState(() {
+        _path = path;
+        _folders = folders;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = nasFailureText(error);
+      });
+    }
+  }
+
+  void _selectShare(String share) {
+    setState(() {
+      _share = share;
+      _path = '';
+      _folders = const [];
+      _error = null;
+    });
+    _load('');
+  }
+
+  String _join(String first, String second) =>
+      [first, second].where((part) => part.isNotEmpty).join('/');
+
+  String _parent(String path) {
+    final parts = path.split('/').where((part) => part.isNotEmpty).toList();
+    return parts.length <= 1
+        ? ''
+        : parts.sublist(0, parts.length - 1).join('/');
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(_share == null ? '选择 NAS 目录' : '选择远端目录'),
+    content: SizedBox(
+      width: 420,
+      child: _share == null ? _shareList() : _directoryList(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('取消'),
+      ),
+      if (_share != null)
+        FilledButton(
+          onPressed: _loading
+              ? null
+              : () =>
+                    Navigator.of(context)
+                        .pop(_NasDirectorySelection(_share!, _path)),
+          child: const Text('选择此目录'),
+        ),
+    ],
+  );
+
+  Widget _shareList() => ListView.separated(
+    shrinkWrap: true,
+    itemCount: widget.shares.length,
+    separatorBuilder: (_, _) => const Divider(height: 1),
+    itemBuilder: (context, index) {
+      final share = widget.shares[index];
+      return ListTile(
+        minTileHeight: 52,
+        leading: const Icon(Icons.storage_outlined),
+        title: Text(share),
+        subtitle: const Text('SMB 共享'),
+        onTap: () => _selectShare(share),
+      );
+    },
+  );
+
+  Widget _directoryList() {
+    final share = _share!;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '$share${_path.isEmpty ? '' : '/$_path'}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        if (_path.isNotEmpty)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            minTileHeight: 48,
+            leading: const Icon(Icons.arrow_upward_outlined),
+            title: const Text('返回上一级'),
+            onTap: _loading ? null : () => _load(_parent(_path)),
+          ),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          )
+        else if (_folders.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Text('此目录下没有子目录，可以直接选择当前目录。'),
+          )
+        else
+          SizedBox(
+            height: 260,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _folders.length,
+              itemBuilder: (_, index) {
+                final folder = _folders[index];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 48,
+                  leading: const Icon(Icons.folder_outlined),
+                  title: Text(folder),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _load(_join(_path, folder)),
+                );
+              },
+            ),
+          ),
+      ],
+    );
   }
 }

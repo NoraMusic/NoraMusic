@@ -40,6 +40,14 @@ type Store interface {
 }
 
 func New(cfg Config, client *http.Client) (Store, error) {
+	cfg.Provider = strings.TrimSpace(cfg.Provider)
+	cfg.Endpoint = strings.TrimSpace(cfg.Endpoint)
+	cfg.Region = strings.TrimSpace(cfg.Region)
+	cfg.Bucket = strings.TrimSpace(cfg.Bucket)
+	cfg.AppID = strings.TrimSpace(cfg.AppID)
+	cfg.AccessKey = strings.TrimSpace(cfg.AccessKey)
+	cfg.SecretKey = strings.TrimSpace(cfg.SecretKey)
+	cfg.PublicBase = strings.TrimSpace(cfg.PublicBase)
 	cfg.Prefix = strings.Trim(cfg.Prefix, "/")
 	if cfg.Provider == "none" || cfg.Provider == "" {
 		return nil, nil

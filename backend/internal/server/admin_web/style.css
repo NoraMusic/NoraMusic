@@ -582,6 +582,15 @@ td button { font-size: 12px; padding: 6px 12px; margin: 2px 4px 2px 0; }
   box-shadow: var(--shadow-sm);
 }
 
+.oss-test-result {
+  min-height: 1.6em;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.oss-test-result.pending { color: var(--muted); }
+.oss-test-result.success { color: #86EFAC; }
+.oss-test-result.error { color: var(--danger-soft-text); }
+
 .secret {
   background: var(--sidebar);
   border: 1px solid var(--border);

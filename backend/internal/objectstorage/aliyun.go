@@ -3,15 +3,14 @@ package objectstorage
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/sha1"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -38,6 +37,15 @@ func newAliyun(cfg Config, client *http.Client) (Store, error) {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("invalid aliyun endpoint")
 	}
+	if cfg.Region == "" {
+		host := u.Hostname()
+		if strings.HasPrefix(host, "oss-") && strings.HasSuffix(host, ".aliyuncs.com") {
+			cfg.Region = strings.TrimSuffix(strings.TrimPrefix(host, "oss-"), ".aliyuncs.com")
+		}
+	}
+	if cfg.Region == "" {
+		return nil, errors.New("aliyun region is required for signature v4")
+	}
 	pathStyle := u.Hostname() == "localhost" || strings.Contains(u.Hostname(), ".local") || strings.Contains(u.Hostname(), ":") || strings.HasPrefix(u.Hostname(), "127.")
 	base := strings.TrimRight(u.String(), "/")
 	if !pathStyle {
@@ -62,15 +70,53 @@ func (s *aliyunStore) PublicURL(key string) string {
 }
 
 func (s *aliyunStore) sign(req *http.Request, key string, contentMD5, contentType string) {
-	date := req.Header.Get("Date")
-	meta := ""
-	if value := req.Header.Get("X-Oss-Meta-Sha256"); value != "" {
-		meta = "x-oss-meta-sha256:" + value + "\n"
+	_ = contentMD5
+	_ = contentType
+	now := time.Now().UTC()
+	date := now.Format("20060102")
+	dateTime := now.Format("20060102T150405Z")
+	req.Header.Set("x-oss-date", dateTime)
+	req.Header.Set("x-oss-content-sha256", "UNSIGNED-PAYLOAD")
+	canonicalObject := url.QueryEscape(strings.TrimLeft(key, "/"))
+	canonicalObject = strings.ReplaceAll(canonicalObject, "+", "%20")
+	canonicalObject = strings.ReplaceAll(canonicalObject, "%2F", "/")
+	canonicalURI := "/" + s.cfg.Bucket + "/" + canonicalObject
+	canonicalHeaders := map[string]string{"x-oss-content-sha256": "UNSIGNED-PAYLOAD", "x-oss-date": dateTime}
+	for name, values := range req.Header {
+		lower := strings.ToLower(name)
+		if lower == "content-type" || lower == "content-md5" || strings.HasPrefix(lower, "x-oss-") {
+			canonicalHeaders[lower] = strings.TrimSpace(values[0])
+		}
 	}
-	canonical := req.Method + "\n" + contentMD5 + "\n" + contentType + "\n" + date + "\n" + meta + "/" + s.cfg.Bucket + "/" + strings.TrimLeft(key, "/")
-	h := hmac.New(sha1.New, []byte(s.cfg.SecretKey))
-	_, _ = h.Write([]byte(canonical))
-	req.Header.Set("Authorization", "OSS "+s.cfg.AccessKey+":"+base64.StdEncoding.EncodeToString(h.Sum(nil)))
+	keys := make([]string, 0, len(canonicalHeaders))
+	for name := range canonicalHeaders {
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	var headers strings.Builder
+	for _, name := range keys {
+		headers.WriteString(name + ":" + canonicalHeaders[name] + "\n")
+	}
+	scope := date + "/" + s.cfg.Region + "/oss/aliyun_v4_request"
+	canonicalRequest := req.Method + "\n" + canonicalURI + "\n\n" + headers.String() + "\n\nUNSIGNED-PAYLOAD"
+	stringToSign := "OSS4-HMAC-SHA256\n" + dateTime + "\n" + scope + "\n" + sha256Hex(canonicalRequest)
+	signatureKey := hmac256([]byte("aliyun_v4"+s.cfg.SecretKey), date)
+	signatureKey = hmac256(signatureKey, s.cfg.Region)
+	signatureKey = hmac256(signatureKey, "oss")
+	signatureKey = hmac256(signatureKey, "aliyun_v4_request")
+	signature := hex.EncodeToString(hmac256(signatureKey, stringToSign))
+	req.Header.Set("Authorization", "OSS4-HMAC-SHA256 Credential="+s.cfg.AccessKey+"/"+scope+",Signature="+signature)
+}
+
+func hmac256(key []byte, value string) []byte {
+	h := hmac.New(sha256.New, key)
+	_, _ = h.Write([]byte(value))
+	return h.Sum(nil)
+}
+
+func sha256Hex(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *aliyunStore) Put(ctx context.Context, key string, r io.Reader, size int64, contentType, hash string) error {
@@ -96,7 +142,7 @@ func (s *aliyunStore) Put(ctx context.Context, key string, r io.Reader, size int
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("aliyun upload failed: %s", resp.Status)
+		return responseError("aliyun", "upload", resp)
 	}
 	return nil
 }
@@ -130,7 +176,7 @@ func (s *aliyunStore) Delete(ctx context.Context, key string) error {
 		return nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("aliyun delete failed: %s", resp.Status)
+		return responseError("aliyun", "delete", resp)
 	}
 	return nil
 }

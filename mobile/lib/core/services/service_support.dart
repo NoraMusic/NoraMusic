@@ -234,7 +234,7 @@ String failureText(Object error) {
     'TLS_ERROR' => '服务器证书校验失败',
     'UNTRUSTED_UPDATE' => '更新签名不可信，已停止下载或安装',
     'INVALID_BACKUP' => '备份格式或校验和不正确',
-    'INVALID_NAS_CONFIG' => '请填写有效的 NAS 地址、共享名和远端目录',
+    'INVALID_NAS_CONFIG' => '请填写有效的 NAS 地址、账号和 NAS 共享目录',
     'INVALID_NAS_PATH' => '远端目录包含不允许的路径片段',
     'ACCESS_DENIED' => 'NAS 拒绝访问，请检查账号权限',
     'DISK_FULL' => 'NAS 空间不足，备份已暂停',
