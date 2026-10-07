@@ -16,10 +16,11 @@ import (
 )
 
 type aliyunStore struct {
-	cfg       Config
-	client    *http.Client
-	endpoint  string
-	pathStyle bool
+	cfg          Config
+	client       *http.Client
+	endpoint     string
+	pathStyle    bool
+	customDomain bool
 }
 
 func newAliyun(cfg Config, client *http.Client) (Store, error) {
@@ -46,13 +47,19 @@ func newAliyun(cfg Config, client *http.Client) (Store, error) {
 	if cfg.Region == "" {
 		return nil, errors.New("aliyun region is required for signature v4")
 	}
-	pathStyle := u.Hostname() == "localhost" || strings.Contains(u.Hostname(), ".local") || strings.Contains(u.Hostname(), ":") || strings.HasPrefix(u.Hostname(), "127.")
+	hostname := strings.ToLower(u.Hostname())
+	pathStyle := hostname == "localhost" || strings.Contains(hostname, ".local") || strings.Contains(hostname, ":") || strings.HasPrefix(hostname, "127.")
+	nativeEndpoint := strings.HasPrefix(hostname, "oss-") && strings.HasSuffix(hostname, ".aliyuncs.com")
+	bucketEndpoint := strings.HasPrefix(hostname, strings.ToLower(cfg.Bucket)+".")
+	customDomain := !pathStyle && !nativeEndpoint && !bucketEndpoint
 	base := strings.TrimRight(u.String(), "/")
-	if !pathStyle {
+	// A custom CNAME is already bound to the bucket. Do not prepend the
+	// bucket name (that would produce bucket.custom-domain and break DNS).
+	if !pathStyle && nativeEndpoint && !bucketEndpoint {
 		u.Host = cfg.Bucket + "." + u.Host
 		base = strings.TrimRight(u.String(), "/")
 	}
-	return &aliyunStore{cfg: cfg, client: client, endpoint: base, pathStyle: pathStyle}, nil
+	return &aliyunStore{cfg: cfg, client: client, endpoint: base, pathStyle: pathStyle, customDomain: customDomain}, nil
 }
 
 func (s *aliyunStore) objectURL(key string) string {

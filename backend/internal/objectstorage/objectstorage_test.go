@@ -66,6 +66,31 @@ func TestAliyunTemporaryURL(t *testing.T) {
 	}
 }
 
+func TestAliyunCustomEndpointUsesCNAMEWithoutBucketPrefix(t *testing.T) {
+	store, err := newAliyun(Config{
+		Endpoint:  "https://oss.example.com",
+		Region:    "cn-hangzhou",
+		Bucket:    "nora-music",
+		AccessKey: "ak",
+		SecretKey: "sk",
+	}, http.DefaultClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := store.(*aliyunStore)
+	if !got.customDomain || got.objectURL("apk/1.0.0/arm64-v8a.apk") != "https://oss.example.com/apk/1.0.0/arm64-v8a.apk" {
+		t.Fatalf("unexpected custom endpoint configuration: %#v URL=%s", got, got.objectURL("apk/1.0.0/arm64-v8a.apk"))
+	}
+	downloadURL, err := got.TemporaryURL("apk/1.0.0/arm64-v8a.apk", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(downloadURL)
+	if err != nil || parsed.Host != "oss.example.com" {
+		t.Fatalf("temporary URL did not keep CNAME host: %s", downloadURL)
+	}
+}
+
 func TestAliyunStorePutHeadDelete(t *testing.T) {
 	var seen []string
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
