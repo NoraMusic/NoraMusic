@@ -208,17 +208,28 @@ func (s *Server) syncDBAPKs(ctx context.Context, store objectstorage.Store) erro
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	type dbAPK struct {
 		version, abi, path, hash string
 		size                     int64
 	}
-	latest := map[string]dbAPK{}
+	var records []dbAPK
 	for rows.Next() {
 		var item dbAPK
 		if err = rows.Scan(&item.version, &item.abi, &item.path, &item.size, &item.hash); err != nil {
+			rows.Close()
 			return err
 		}
+		records = append(records, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	latest := map[string]dbAPK{}
+	for _, item := range records {
 		old, exists := latest[item.abi]
 		if !exists {
 			latest[item.abi] = item
@@ -232,9 +243,6 @@ func (s *Server) syncDBAPKs(ctx context.Context, store objectstorage.Store) erro
 			latest[item.abi] = item
 		}
 	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
 	keep := map[string]bool{}
 	var first error
 	for _, item := range latest {
@@ -247,33 +255,44 @@ func (s *Server) syncDBAPKs(ctx context.Context, store objectstorage.Store) erro
 			first = e
 		}
 	}
-	if e := s.pruneAPKObjects(ctx, store, keep); first == nil {
+	if e := s.pruneAPKObjects(ctx, store, keep); e != nil && first == nil {
 		first = e
 	}
 	return first
 }
+
 func (s *Server) pruneAPKObjects(ctx context.Context, store objectstorage.Store, keep map[string]bool) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT object_key FROM object_storage_sync WHERE kind='apk'`)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	var keys []string
 	for rows.Next() {
 		var key string
 		if err = rows.Scan(&key); err != nil {
+			rows.Close()
 			return err
 		}
-		if keep[key] {
-			continue
-		}
-		if e := store.Delete(ctx, key); e != nil {
-			return e
-		}
-		if _, e := s.DB.ExecContext(ctx, `DELETE FROM object_storage_sync WHERE object_key=?`, key); e != nil {
-			return e
+		if !keep[key] {
+			keys = append(keys, key)
 		}
 	}
-	return rows.Err()
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := store.Delete(ctx, key); err != nil {
+			return err
+		}
+		if _, err := s.DB.ExecContext(ctx, `DELETE FROM object_storage_sync WHERE object_key=?`, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) syncThemes(ctx context.Context, store objectstorage.Store) error {
@@ -281,44 +300,67 @@ func (s *Server) syncThemes(ctx context.Context, store objectstorage.Store) erro
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	var first error
+	type themeRecord struct {
+		hash, key string
+		size      int64
+	}
+	var records []themeRecord
 	for rows.Next() {
-		var hash, key string
-		var size int64
-		if err = rows.Scan(&hash, &key, &size); err != nil {
+		var item themeRecord
+		if err = rows.Scan(&item.hash, &item.key, &item.size); err != nil {
+			rows.Close()
 			return err
 		}
-		path := filepath.Join(s.Config.DataDir, "theme-blobs", key)
-		if e := s.syncObject(ctx, store, "theme", "themes/"+hash+".noratheme", path, "application/octet-stream", hash, size); e != nil && first == nil {
+		records = append(records, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	var first error
+	for _, item := range records {
+		path := filepath.Join(s.Config.DataDir, "theme-blobs", item.key)
+		if e := s.syncObject(ctx, store, "theme", "themes/"+item.hash+".noratheme", path, "application/octet-stream", item.hash, item.size); e != nil && first == nil {
 			first = e
 		}
 	}
-	if e := rows.Err(); first == nil {
-		first = e
-	}
 	return first
 }
+
 func (s *Server) syncFonts(ctx context.Context, store objectstorage.Store) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT sha256,storage_key,size_bytes,format FROM font_catalog`)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	var first error
+	type fontRecord struct {
+		hash, key, format string
+		size              int64
+	}
+	var records []fontRecord
 	for rows.Next() {
-		var hash, key, format string
-		var size int64
-		if err = rows.Scan(&hash, &key, &size, &format); err != nil {
+		var item fontRecord
+		if err = rows.Scan(&item.hash, &item.key, &item.size, &item.format); err != nil {
+			rows.Close()
 			return err
 		}
-		path := filepath.Join(s.Config.DataDir, "font-blobs", key)
-		if e := s.syncObject(ctx, store, "font", "fonts/"+hash+"."+format, path, "font/"+format, hash, size); e != nil && first == nil {
+		records = append(records, item)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	var first error
+	for _, item := range records {
+		path := filepath.Join(s.Config.DataDir, "font-blobs", item.key)
+		if e := s.syncObject(ctx, store, "font", "fonts/"+item.hash+"."+item.format, path, "font/"+item.format, item.hash, item.size); e != nil && first == nil {
 			first = e
 		}
-	}
-	if e := rows.Err(); first == nil {
-		first = e
 	}
 	return first
 }
