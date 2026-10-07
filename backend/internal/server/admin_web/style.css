@@ -463,6 +463,21 @@ td button { font-size: 12px; padding: 6px 12px; margin: 2px 4px 2px 0; }
   font-weight: 550;
 }
 
+.oss-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--surface-elevated);
+  color: var(--muted);
+}
+.oss-status.ok { background: var(--success-soft); color: #86EFAC; }
+.oss-status.running, .oss-status.pending { background: var(--primary-soft); color: var(--primary-soft-text); }
+.oss-status.error { background: var(--danger-soft); color: var(--danger-soft-text); }
+
 /* --------------------------------------------------------------------------
    空状态 / 表单 / 其他组件
    -------------------------------------------------------------------------- */

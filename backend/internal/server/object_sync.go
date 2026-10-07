@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,8 +126,14 @@ func (s *Server) setObjectSyncStatus(ctx context.Context, status, detail string)
 }
 func (s *Server) syncObject(ctx context.Context, store objectstorage.Store, kind, key, path, contentType, hash string, size int64) error {
 	obj, err := store.Head(ctx, key)
-	if err == nil && obj.Size == size && (obj.SHA256 == "" || obj.SHA256 == hash) {
-		return s.recordObjectSync(ctx, kind, key, hash, size, "ok", "")
+	if err == nil {
+		matches, matchErr := localObjectMatches(obj, path, hash, size)
+		if matchErr != nil {
+			return matchErr
+		}
+		if matches {
+			return s.recordObjectSync(ctx, kind, key, hash, size, "ok", "")
+		}
 	}
 	if err != nil && !errors.Is(err, objectstorage.ErrNotFound) { /* upload may still repair an unavailable HEAD */
 	}
@@ -142,7 +151,11 @@ func (s *Server) syncObject(ctx context.Context, store objectstorage.Store, kind
 func (s *Server) syncAPKObject(ctx context.Context, store objectstorage.Store, key, localPath, hash string, size int64) error {
 	obj, err := store.Head(ctx, key)
 	if err == nil {
-		if obj.Size == size && (obj.SHA256 == "" || obj.SHA256 == hash) {
+		matches, matchErr := localObjectMatches(obj, localPath, hash, size)
+		if matchErr != nil {
+			return matchErr
+		}
+		if matches {
 			return s.recordObjectSync(ctx, "apk", key, hash, size, "ok", "")
 		}
 		detail := fmt.Sprintf("remote APK conflict for %s", key)
@@ -163,6 +176,35 @@ func (s *Server) syncAPKObject(ctx context.Context, store objectstorage.Store, k
 	}
 	return s.recordObjectSync(ctx, "apk", key, hash, size, "ok", "")
 }
+
+// localObjectMatches verifies an existing remote object before uploading. New
+// uploads carry SHA-256 metadata, while older/simple OSS uploads commonly only
+// expose an ETag (the MD5 for a single-part upload). A size-only match is not
+// sufficient because different files can have the same length. ETag is also a
+// safe fallback when a provider returned stale or missing custom metadata.
+func localObjectMatches(obj objectstorage.Object, path, hash string, size int64) (bool, error) {
+	if obj.Size != size {
+		return false, nil
+	}
+	if obj.SHA256 != "" && strings.EqualFold(strings.TrimSpace(obj.SHA256), strings.TrimSpace(hash)) {
+		return true, nil
+	}
+	if obj.ETag == "" {
+		return false, nil
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer file.Close()
+	digest := md5.New()
+	if _, err := io.Copy(digest, file); err != nil {
+		return false, err
+	}
+	actual := hex.EncodeToString(digest.Sum(nil))
+	return strings.EqualFold(strings.Trim(strings.TrimSpace(obj.ETag), `"`), actual), nil
+}
+
 func (s *Server) recordObjectSync(ctx context.Context, kind, key, hash string, size int64, status, detail string) error {
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO object_storage_sync(object_key,kind,sha256,size_bytes,status,last_error,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(object_key) DO UPDATE SET kind=excluded.kind,sha256=excluded.sha256,size_bytes=excluded.size_bytes,status=excluded.status,last_error=excluded.last_error,updated_at=excluded.updated_at`, key, kind, hash, size, status, detail, now())
 	return err

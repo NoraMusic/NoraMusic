@@ -272,6 +272,7 @@ func (s *Server) adminListThemes(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT c.id,c.package_id,c.name,c.author,c.description,c.published_version,
 		(SELECT v.version FROM theme_versions v WHERE v.theme_id=c.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS latest_version,
 		(SELECT v.status FROM theme_versions v WHERE v.theme_id=c.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS latest_status,
+		(SELECT os.status FROM theme_versions sv LEFT JOIN object_storage_sync os ON os.object_key='themes/'||sv.sha256||'.noratheme' WHERE sv.theme_id=c.id ORDER BY sv.created_at DESC,sv.id DESC LIMIT 1) AS oss_status,
 		COUNT(v.id) AS version_count,MAX(v.created_at) AS updated_at
 		FROM theme_catalog c LEFT JOIN theme_versions v ON v.theme_id=c.id
 		GROUP BY c.id,c.package_id,c.name,c.author,c.description,c.published_version
