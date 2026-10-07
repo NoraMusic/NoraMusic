@@ -377,7 +377,8 @@ func (s *Server) adminDiagnostics(w http.ResponseWriter, r *http.Request) error 
 	if e := s.DB.PingContext(r.Context()); e != nil {
 		return e
 	}
-	respond(w, r, 200, map[string]any{"database": "ok", "goVersion": runtime.Version(), "goroutines": runtime.NumGoroutine(), "requestFailures": s.failures.Load(), "instanceId": s.Config.InstanceID})
+	_, cfg := s.currentObjectStorage()
+	respond(w, r, 200, map[string]any{"database": "ok", "goVersion": runtime.Version(), "goroutines": runtime.NumGoroutine(), "requestFailures": s.failures.Load(), "instanceId": s.Config.InstanceID, "objectStorage": map[string]any{"enabled": cfg.Provider != "none", "provider": cfg.Provider, "status": cfg.LastStatus, "fullSyncAt": cfg.FullSyncAt, "lastError": cfg.LastError, "lastSyncAt": cfg.LastSyncAt}})
 	return nil
 }
 func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) error {

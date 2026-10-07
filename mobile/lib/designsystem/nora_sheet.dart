@@ -5,7 +5,8 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,主题感知背景。
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
 /// 为空时按内容自适应高度。
-Future<void> showNoraSheet(
+/// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
+Future<T?> showNoraSheet<T>(
   BuildContext context, {
   String? title,
   double? heightFactor,
@@ -13,7 +14,7 @@ Future<void> showNoraSheet(
 }) {
   final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
   final isDark = tokens.brightness == Brightness.dark;
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,

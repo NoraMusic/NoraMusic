@@ -60,7 +60,11 @@ abstract interface class PlaybackService {
   Stream<PlaybackState> get playbackStates;
   MediaItem? get currentMediaItem;
   Stream<MediaItem?> get mediaItems;
-  Future<void> play(Track track, {AudioQuality? preferred});
+  Future<void> play(
+    Track track, {
+    AudioQuality? preferred,
+    bool offlineOnly = false,
+  });
   Future<void> pause();
   Future<void> resume();
   Future<void> seek(Duration position);
@@ -273,8 +277,12 @@ final class AudioPlaybackService
   Stream<MediaItem?> get mediaItems => handler.mediaItem;
 
   @override
-  Future<void> play(Track track, {AudioQuality? preferred}) async {
-    await _load(track, preferred: preferred);
+  Future<void> play(
+    Track track, {
+    AudioQuality? preferred,
+    bool offlineOnly = false,
+  }) async {
+    await _load(track, preferred: preferred, offlineOnly: offlineOnly);
   }
 
   @override
@@ -426,6 +434,7 @@ final class AudioPlaybackService
     AudioQuality? preferred,
     bool startPlaying = true,
     PlaybackPreparation? prepared,
+    bool offlineOnly = false,
   }) async {
     _pending?.cancel();
     final generation = ++_generation;
@@ -491,7 +500,9 @@ final class AudioPlaybackService
         }
       }
       final session = _session =
-          track.key.sourceCode != SourceCode.local && coordinator != null
+          !offlineOnly &&
+              track.key.sourceCode != SourceCode.local &&
+              coordinator != null
           ? coordinator!.session(
               track,
               allowSwitch: allowSwitch?.call() ?? false,
@@ -518,6 +529,10 @@ final class AudioPlaybackService
           if (cancellation.isCancelled || generation != _generation) return;
           // A damaged cached file must not disable online resolution.
         }
+      }
+      if (offlineOnly && track.key.sourceCode != SourceCode.local) {
+        cached?.release();
+        throw const OfflinePlaybackException();
       }
       if (session != null) {
         // A successful match may already have verified offline audio.
@@ -738,6 +753,10 @@ final class AudioPlaybackService
     handler.localControl = null;
     unawaited(_resources.close());
   }
+}
+
+final class OfflinePlaybackException implements Exception {
+  const OfflinePlaybackException();
 }
 
 /// just_audio adapter used by both the Flutter UI and Android media controls.

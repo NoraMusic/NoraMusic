@@ -24,11 +24,25 @@ ImageProvider? catalogTrackCover(
   bool preferResolved = false,
 }) {
   if (track == null) return null;
-  final uri = ref.watch(
-    catalogArtworkProvider((track: track, preferResolved: preferResolved)),
+  final uri = catalogTrackCoverUriFromProvider(
+    ref,
+    track,
+    preferResolved: preferResolved,
   );
   return uri == null ? null : catalogCover(ref, uri, track.key.sourceCode);
 }
+
+/// Returns the same capability-aware URI used by [catalogTrackCover].
+///
+/// Playback uses this URI to associate a resolved public cover with an audio
+/// cache entry, so later offline surfaces can reuse the persistent image cache.
+Uri? catalogTrackCoverUriFromProvider(
+  WidgetRef ref,
+  Track track, {
+  bool preferResolved = false,
+}) => ref.watch(
+  catalogArtworkProvider((track: track, preferResolved: preferResolved)),
+);
 
 Uri? catalogTrackCoverUri(Track track, CoverResource? supplemental) =>
     CatalogCoverParser.first([

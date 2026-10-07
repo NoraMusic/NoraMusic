@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -24,11 +25,11 @@ var themeIDPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 var themeVersionPattern = regexp.MustCompile(`^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$`)
 
 type themeManifest struct {
-	SchemaVersion     int    `json:"schemaVersion"`
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	Version           string `json:"version"`
-	Author            struct {
+	SchemaVersion int    `json:"schemaVersion"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Author        struct {
 		Name string `json:"name"`
 	} `json:"author"`
 	Description       string   `json:"description"`
@@ -262,6 +263,7 @@ func (s *Server) uploadTheme(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	respond(w, r, 201, map[string]any{"id": tid, "versionId": vid, "version": m.Version, "sha256": hash, "status": "draft"})
+	s.queueResourceSync("theme", "themes/"+hash+".noratheme", final, "application/octet-stream", hash, int64(len(raw)))
 	return nil
 }
 func (s *Server) adminListThemes(w http.ResponseWriter, r *http.Request) error {
@@ -386,6 +388,8 @@ func (s *Server) adminDeleteTheme(w http.ResponseWriter, r *http.Request) error 
 	if e != nil {
 		return e
 	}
+	s.syncRunMu.Lock()
+	defer s.syncRunMu.Unlock()
 	// Blobs are content-addressed and can be shared by duplicate uploads. Only
 	// remove a file once no remaining version references it.
 	for _, key := range keys {
@@ -397,6 +401,14 @@ func (s *Server) adminDeleteTheme(w http.ResponseWriter, r *http.Request) error 
 			continue
 		}
 		_ = os.Remove(filepath.Join(s.Config.DataDir, "theme-blobs", key))
+		if store, _ := s.currentObjectStorage(); store != nil {
+			remoteKey := "themes/" + strings.TrimSuffix(key, ".noratheme") + ".noratheme"
+			if deleteErr := store.Delete(r.Context(), remoteKey); deleteErr == nil {
+				_, _ = s.DB.ExecContext(r.Context(), `DELETE FROM object_storage_sync WHERE object_key=?`, remoteKey)
+			} else {
+				_, _ = s.DB.ExecContext(r.Context(), `UPDATE object_storage_sync SET status='error',last_error=?,updated_at=? WHERE object_key=?`, deleteErr.Error(), now(), remoteKey)
+			}
+		}
 	}
 	respond(w, r, 200, map[string]bool{"deleted": true})
 	return nil
@@ -457,6 +469,9 @@ func (s *Server) themeItems(r *http.Request, tid string) ([]map[string]any, erro
 			"packageSize":       fmtSize(size),
 			"downloadUrl":       "api/v1/themes/" + id + "/versions/" + version + "/download",
 		})
+		if remote := s.availableObjectURL(r.Context(), "themes/"+hash+".noratheme"); remote != "" {
+			items[len(items)-1]["downloadUrl"] = remote
+		}
 	}
 	return items, rows.Err()
 }
@@ -496,6 +511,16 @@ func (s *Server) themeDownload(w http.ResponseWriter, r *http.Request) error {
 		}
 		if key != hash+".noratheme" || len(hash) != 64 {
 			return fail(500, "INVALID_THEME_STORAGE")
+		}
+		if store, _ := s.currentObjectStorage(); store != nil {
+			remoteKey := "themes/" + hash + ".noratheme"
+			checkCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			_, headErr := store.Head(checkCtx, remoteKey)
+			cancel()
+			if headErr == nil {
+				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+				return nil
+			}
 		}
 		file, e := os.Open(filepath.Join(s.Config.DataDir, "theme-blobs", key))
 		if e != nil {

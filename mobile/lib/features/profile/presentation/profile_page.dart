@@ -338,6 +338,13 @@ class _ProfileContent extends ConsumerWidget {
         subtitle: '$recentCount 首歌曲',
         route: '/library/recent',
       ),
+      (
+        icon: Icons.offline_bolt_rounded,
+        color: tokens.colors.success,
+        title: '离线随身听',
+        subtitle: '已下载与播放缓存',
+        route: '/library/offline',
+      ),
     ];
 
     return GlassCard(

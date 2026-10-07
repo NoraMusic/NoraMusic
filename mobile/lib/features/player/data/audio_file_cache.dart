@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -43,6 +44,8 @@ class AudioFileCache {
   // every tap. Records are still read and validated before a lease is issued;
   // the index only narrows the candidate files.
   final _recordIndex = <String, Set<String>>{};
+  final _pendingMetadata = <String, _PendingCacheMetadata>{};
+  final _metadataHints = <String, Uri>{};
   bool _recordIndexReady = false;
   final changes = StreamController<void>.broadcast();
   Future<void> _queue = Future.value();
@@ -199,6 +202,123 @@ class AudioFileCache {
       }
     }
     return null;
+  });
+
+  /// Returns the complete, verified cache inventory for the offline library.
+  ///
+  /// Cache records are the source of truth for the song identity and title;
+  /// the payload itself is still checked before it is surfaced so an orphaned
+  /// record never becomes an offline queue item.
+  Future<List<Track>> cachedTracks() => _serial(() async {
+    final tracks = <Track>[];
+    final now = DateTime.now().toUtc();
+    for (final (record, data) in await _entries()) {
+      final file = File(p.join(record.parent.path, data['file'] as String));
+      try {
+        final stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file ||
+            stat.size != data['length']) {
+          continue;
+        }
+        final key = SongKey.parse(data['song'] as String);
+        final title = data['title'] as String?;
+        final rawArtists = data['artists'];
+        final artists = rawArtists is List
+            ? rawArtists
+                  .whereType<String>()
+                  .where((name) => name.trim().isNotEmpty)
+                  .map((name) => ArtistRef(name: name))
+                  .toList()
+            : <ArtistRef>[];
+        final completedAt = DateTime.tryParse(
+          data['completedAt'] as String? ?? '',
+        )?.toUtc();
+        tracks.add(
+          Track(
+            key: key,
+            title: title == null || title.trim().isEmpty
+                ? key.remoteSongId
+                : title,
+            artists: artists.isEmpty ? const [ArtistRef.unknown] : artists,
+            coverUrl: _coverUrl(data['coverUrl']),
+            sourceLabel: key.sourceCode.value,
+            providerPayload: _restoreProviderPayload(
+              key,
+              data['providerPayload'],
+            ),
+            createdAt: completedAt ?? now,
+            updatedAt: completedAt ?? now,
+          ),
+        );
+      } on Object {
+        // One stale or malformed cache entry must not hide the rest.
+      }
+    }
+    tracks.sort(
+      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    );
+    return tracks;
+  });
+
+  /// Returns lyrics saved alongside a verified playback-cache entry.
+  ///
+  /// The lookup accepts both the requested song key and a resource key so
+  /// source switching can still use lyrics that were saved for the original
+  /// catalog track.
+  Future<LyricsDocument?> cachedLyrics(SongKey key) => _serial(() async {
+    final candidates = <(int, Map<String, dynamic>)>[];
+    for (final (_, data) in await _entries()) {
+      if (!_recordMatches(data, key)) continue;
+      final lyrics = data['lyrics'];
+      if (lyrics is! Map) continue;
+      candidates.add(((data['accessed'] as int?) ?? 0, data));
+    }
+    candidates.sort((a, b) => b.$1.compareTo(a.$1));
+    for (final (_, data) in candidates) {
+      final result = _decodeLyrics(data['lyrics'], key);
+      if (result != null) return result;
+    }
+    return null;
+  });
+
+  /// Updates metadata for all cache qualities belonging to a song.
+  ///
+  /// Metadata can finish loading before the audio transfer publishes its
+  /// record. In that case it is held briefly and merged by [publish].
+  Future<void> updateMetadata(
+    Track track, {
+    LyricsDocument? lyrics,
+    Uri? coverUrl,
+  }) => _serial(() async {
+    if (lyrics == null &&
+        coverUrl != null &&
+        _metadataHints[track.key.toString()] == coverUrl) {
+      return;
+    }
+    final encodedLyrics = lyrics == null ? null : _safeEncodeLyrics(lyrics);
+    var updated = false;
+    for (final (record, data) in await _entries()) {
+      if (!_recordMatches(data, track.key)) continue;
+      final next = <String, dynamic>{...data};
+      if (coverUrl != null) next['coverUrl'] = coverUrl.toString();
+      if (encodedLyrics != null) next['lyrics'] = encodedLyrics;
+      if (next.length == data.length) continue;
+      await _writeRecord(record, next);
+      _indexRecord(record, next);
+      updated = true;
+    }
+    if (!updated && (coverUrl != null || encodedLyrics != null)) {
+      final previous = _pendingMetadata[track.key.toString()];
+      _pendingMetadata[track.key.toString()] = _PendingCacheMetadata(
+        coverUrl: coverUrl ?? previous?.coverUrl,
+        lyrics: encodedLyrics ?? previous?.lyrics,
+      );
+      while (_pendingMetadata.length > 128) {
+        _pendingMetadata.remove(_pendingMetadata.keys.first);
+      }
+    }
+    if (coverUrl != null) _metadataHints[track.key.toString()] = coverUrl;
+    if (updated) changes.add(null);
   });
 
   Future<CachedDownloadTransfer?> transferToDownload(
@@ -494,6 +614,15 @@ class AudioFileCache {
       return;
     }
     final providerPayload = _storeProviderPayload(source.track.providerPayload);
+    final pending = _takePendingMetadata(
+      source.track.key,
+      source.originalTrack?.key,
+    );
+    final coverUrl =
+        pending?.coverUrl ??
+        source.track.coverUrl ??
+        source.originalTrack?.coverUrl;
+    final lyrics = pending?.lyrics;
     await _writeRecord(File(p.join(file.parent.path, '$id.json')), {
       'validator': 1,
       'song': source.track.key.toString(),
@@ -510,6 +639,8 @@ class AudioFileCache {
       ],
       'title': source.track.title,
       'artists': source.track.artists.map((a) => a.name).toList(),
+      ...?coverUrl == null ? null : {'coverUrl': coverUrl.toString()},
+      ...?lyrics == null ? null : {'lyrics': lyrics},
       ...?providerPayload == null ? null : {'providerPayload': providerPayload},
       'completedAt': DateTime.now().toUtc().toIso8601String(),
       'verifiedAt': DateTime.now().toUtc().toIso8601String(),
@@ -535,6 +666,22 @@ class AudioFileCache {
     final temp = File('${record.path}.tmp');
     await temp.writeAsString(jsonEncode(data), flush: true);
     await temp.rename(record.path);
+  }
+
+  _PendingCacheMetadata? _takePendingMetadata(
+    SongKey resourceKey,
+    SongKey? originalKey,
+  ) {
+    final resource = _pendingMetadata.remove(resourceKey.toString());
+    final original = originalKey == null
+        ? null
+        : _pendingMetadata.remove(originalKey.toString());
+    if (resource == null) return original;
+    if (original == null) return resource;
+    return _PendingCacheMetadata(
+      coverUrl: resource.coverUrl ?? original.coverUrl,
+      lyrics: resource.lyrics ?? original.lyrics,
+    );
   }
 
   Future<int> usedBytes() async {
@@ -586,6 +733,8 @@ class AudioFileCache {
       if (await file.exists()) await file.delete();
     }
     _resetRecordIndex();
+    _pendingMetadata.clear();
+    _metadataHints.clear();
     changes.add(null);
   });
 
@@ -611,6 +760,90 @@ class AudioFileCache {
       }
     }
   });
+}
+
+final class _PendingCacheMetadata {
+  const _PendingCacheMetadata({this.coverUrl, this.lyrics});
+
+  final Uri? coverUrl;
+  final Map<String, dynamic>? lyrics;
+}
+
+Uri? _coverUrl(Object? value) {
+  if (value is! String || value.trim().isEmpty) return null;
+  try {
+    final uri = Uri.parse(value);
+    return validatePublicCatalogUri(uri, 'cache.coverUrl');
+  } catch (_) {
+    return null;
+  }
+}
+
+bool _recordMatches(Map<String, dynamic> data, SongKey key) {
+  final value = key.toString();
+  return data['song'] == value || data['originalSong'] == value;
+}
+
+Map<String, dynamic> _encodeLyrics(LyricsDocument lyrics) => {
+  'fetchedAt': lyrics.fetchedAt.toIso8601String(),
+  'sourceCode': lyrics.sourceCode?.value,
+  'lines': _encodeLyricLines(lyrics.lines),
+  'translatedLines': _encodeLyricLines(lyrics.translatedLines),
+  'romanizedLines': _encodeLyricLines(lyrics.romanizedLines),
+};
+
+Map<String, dynamic>? _safeEncodeLyrics(LyricsDocument lyrics) {
+  final encoded = _encodeLyrics(lyrics);
+  // Keep the cache record below _readRecord's 256 KiB safety limit. A very
+  // large translation must never make the audio entry disappear entirely.
+  return utf8.encode(jsonEncode(encoded)).length <= 200 * 1024 ? encoded : null;
+}
+
+List<Map<String, dynamic>> _encodeLyricLines(List<LyricLine> lines) => [
+  for (final line in lines)
+    {
+      'startMs': line.start.inMilliseconds,
+      if (line.end != null) 'endMs': line.end!.inMilliseconds,
+      'text': line.text,
+    },
+];
+
+LyricsDocument? _decodeLyrics(Object? raw, SongKey key) {
+  if (raw is! Map) return null;
+  try {
+    final value = Map<String, dynamic>.from(raw);
+    final fetchedAt = DateTime.tryParse(value['fetchedAt'] as String? ?? '')
+        ?.toUtc();
+    if (fetchedAt == null) return null;
+    List<LyricLine> decodeLines(Object? rawLines) {
+      if (rawLines is! List) return const [];
+      return [
+        for (final rawLine in rawLines)
+          if (rawLine is Map)
+            LyricLine(
+              start: Duration(milliseconds: rawLine['startMs'] as int),
+              end: rawLine['endMs'] == null
+                  ? null
+                  : Duration(milliseconds: rawLine['endMs'] as int),
+              text: rawLine['text'] as String,
+            ),
+      ];
+    }
+
+    final lines = decodeLines(value['lines']);
+    if (lines.isEmpty) return null;
+    final source = value['sourceCode'] as String?;
+    return LyricsDocument(
+      trackKey: key,
+      lines: lines,
+      translatedLines: decodeLines(value['translatedLines']),
+      romanizedLines: decodeLines(value['romanizedLines']),
+      sourceCode: source == null ? null : SourceCode(source),
+      fetchedAt: fetchedAt,
+    );
+  } catch (_) {
+    return null;
+  }
 }
 
 class CachedDownloadTransfer {

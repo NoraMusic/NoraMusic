@@ -17,6 +17,7 @@ import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/nas_backup/presentation/nas_backup_page.dart';
 import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
 import 'package:noramusic/features/settings/presentation/appearance_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
@@ -222,6 +223,13 @@ class AppRouter {
                       builder: (_, _) => const LocalMusicPage(),
                     ),
                     _page(
+                      'offline',
+                      'offlineListening',
+                      '离线随身听',
+                      AppRoutePaths.library,
+                      builder: (_, _) => const OfflinePage(),
+                    ),
+                    _page(
                       'recent',
                       'recent',
                       '最近播放',
@@ -236,11 +244,11 @@ class AppRouter {
                       builder: (_, _) => const DownloadsPage(),
                       routes: [
                         _page(
-                          'manage',
-                          'downloadsManage',
-                          '全部下载任务',
+                          'completed',
+                          'downloadsCompleted',
+                          '已完成下载',
                           '/library/downloads',
-                          builder: (_, _) => const DownloadsManagePage(),
+                          builder: (_, _) => const DownloadsCompletedPage(),
                         ),
                       ],
                     ),
@@ -277,6 +285,14 @@ class AppRouter {
                       '/account',
                       builder: (_, _) =>
                           const CloudPage(section: CloudSection.playlists),
+                    ),
+                    _page(
+                      'backup',
+                      'accountBackup',
+                      '云备份',
+                      '/account',
+                      builder: (_, _) =>
+                          const CloudPage(section: CloudSection.backup),
                     ),
                   ],
                 ),
@@ -369,6 +385,13 @@ class AppRouter {
                       '存储',
                       '/settings',
                       builder: (_, _) => const StoragePage(),
+                    ),
+                    _page(
+                      'nas-backup',
+                      'nasBackup',
+                      'NAS 备份',
+                      '/settings',
+                      builder: (_, _) => const NasBackupPage(),
                     ),
                     _page(
                       'directories',

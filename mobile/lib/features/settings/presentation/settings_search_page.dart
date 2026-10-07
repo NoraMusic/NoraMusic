@@ -118,11 +118,11 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.download_for_offline_outlined,
   ),
   SettingsSearchItem(
-    title: '云同步',
-    group: '同步',
-    route: '/account/sync',
-    keywords: '云同步 立即同步 听歌习惯',
-    icon: Icons.cloud_sync_outlined,
+    title: 'NAS 备份',
+    group: '设置',
+    route: '/settings/nas-backup',
+    keywords: 'NAS SMB 局域网 备份 同步 共享目录 自动备份',
+    icon: Icons.cloud_upload_outlined,
   ),
   SettingsSearchItem(
     title: '全局字号',

@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mynora/noramusic/backend/internal/config"
+	"github.com/mynora/noramusic/backend/internal/objectstorage"
 )
 
 type Server struct {
@@ -29,11 +30,19 @@ type Server struct {
 	authMu       sync.Mutex
 	authAttempts map[string]authWindow
 	policyMu     sync.Mutex
+	objectMu     sync.RWMutex
+	objectStore  objectstorage.Store
+	objectConfig objectStorageSettings
+	syncCtx      context.Context
+	syncCancel   context.CancelFunc
+	syncWG       sync.WaitGroup
+	syncRunMu    sync.Mutex
 	failures     atomic.Int64
 }
 
 func New(db *sql.DB, cfg config.Config) *Server {
-	return &Server{DB: db, Config: cfg, rooms: newRoomHub(), authAttempts: make(map[string]authWindow)}
+	syncCtx, syncCancel := context.WithCancel(context.Background())
+	return &Server{DB: db, Config: cfg, rooms: newRoomHub(), authAttempts: make(map[string]authWindow), syncCtx: syncCtx, syncCancel: syncCancel}
 }
 
 type authWindow struct {

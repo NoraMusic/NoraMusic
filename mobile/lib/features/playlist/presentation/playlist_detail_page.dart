@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
 class PlaylistDetailPage extends ConsumerStatefulWidget {
@@ -71,15 +74,17 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     }
   });
 
-  void _downloadSelected(CatalogFeedQuery query) {
+  Future<void> _downloadSelected(CatalogFeedQuery query) async {
     final chosen = ref
         .read(catalogFeedProvider(query))
         .tracks
         .where((track) => _selected.contains(track.key.toString()))
         .toList();
+    final choice = await chooseDownloadQuality(context, chosen);
+    if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
-        .createDownloadTasks(chosen);
+        .createDownloadTasks(chosen, quality: choice.quality);
     _cancelSelect();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -244,7 +249,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                   selectedCount: _selected.length,
                   allSelected: _selected.length == tracks.length,
                   onToggleAll: () => _toggleAll(query),
-                  onDownload: () => _downloadSelected(query),
+                  onDownload: () => unawaited(_downloadSelected(query)),
                   onCancel: _cancelSelect,
                 )
               : null,

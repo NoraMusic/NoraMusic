@@ -194,7 +194,7 @@ func (h *roomHub) closeAll() {
 	}
 }
 
-func (s *Server) CloseRooms() { s.rooms.closeAll() }
+func (s *Server) CloseRooms() { s.rooms.closeAll(); s.waitForObjectStorageSync() }
 func (c *roomClient) send(ctx context.Context, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {

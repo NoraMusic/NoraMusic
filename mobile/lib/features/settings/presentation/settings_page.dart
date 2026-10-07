@@ -30,6 +30,13 @@ class SettingsPage extends ConsumerWidget {
         children: [
           const _FakeSearchBox(),
           const SizedBox(height: 18),
+          EntryRow(
+            icon: Icons.cloud_upload_outlined,
+            title: 'NAS 备份',
+            subtitle: '局域网音乐备份与自动备份',
+            onTap: () => context.push('/settings/nas-backup'),
+          ),
+          const SizedBox(height: 18),
           const SectionTitle('外观与主题'),
           const SizedBox(height: 10),
           EntryRow(
@@ -108,16 +115,6 @@ class SettingsPage extends ConsumerWidget {
             title: '存储与缓存',
             subtitle: '查看缓存占用与清理',
             onTap: () => context.push('/settings/storage'),
-          ),
-          const SizedBox(height: 8),
-          const SectionTitle('同步'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.cloud_sync_outlined,
-            colors: const [Color(0xFF34D399), Color(0xFF059669)],
-            title: '云同步',
-            subtitle: '喜欢 · 歌单 · 队列 · 设置',
-            onTap: () => context.push('/account/sync'),
           ),
           const SizedBox(height: 8),
           const SectionTitle('导航与交互'),

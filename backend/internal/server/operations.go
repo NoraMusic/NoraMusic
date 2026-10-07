@@ -84,6 +84,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 			"signature":           selected.Signature,
 			"sizeBytes":           selected.SizeBytes,
 			"sha256":              selected.SHA256,
+			"downloadUrl":         s.availableObjectURL(r.Context(), fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI)),
 		})
 		return nil
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -110,7 +111,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	respond(w, r, 200, map[string]any{"upToDate": comparison >= 0, "version": version, "abi": selectedABI, "minSupportedVersion": min, "assetId": aid, "releaseNotes": notes, "signature": signature, "sizeBytes": size, "sha256": sha})
+	respond(w, r, 200, map[string]any{"upToDate": comparison >= 0, "version": version, "abi": selectedABI, "minSupportedVersion": min, "assetId": aid, "releaseNotes": notes, "signature": signature, "sizeBytes": size, "sha256": sha, "downloadUrl": s.availableObjectURL(r.Context(), fmt.Sprintf("apk/%s/%s.apk", version, selectedABI))})
 	return nil
 }
 
@@ -127,17 +128,31 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		if store, _ := s.currentObjectStorage(); store != nil {
+			remoteKey := fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI)
+			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
+				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+				return nil
+			}
+		}
 		return serveUpdateAsset(w, r, selected.path, aid)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	var path string
-	err = s.DB.QueryRowContext(r.Context(), `SELECT storage_path FROM update_assets WHERE id=? AND EXISTS(SELECT 1 FROM update_manifests m WHERE m.asset_id=update_assets.id AND NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id))`, aid).Scan(&path)
+	var path, version, selectedABI string
+	err = s.DB.QueryRowContext(r.Context(), `SELECT a.storage_path,m.version,m.abi FROM update_assets a JOIN update_manifests m ON m.asset_id=a.id WHERE a.id=? AND NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id) ORDER BY m.published_at DESC LIMIT 1`, aid).Scan(&path, &version, &selectedABI)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fail(404, "NOT_FOUND")
 	}
 	if err != nil {
 		return err
+	}
+	if store, _ := s.currentObjectStorage(); store != nil {
+		remoteKey := fmt.Sprintf("apk/%s/%s.apk", version, selectedABI)
+		if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
+			http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			return nil
+		}
 	}
 	root := filepath.Join(s.Config.DataDir, "updates")
 	clean := filepath.Clean(path)
@@ -190,6 +205,10 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) error {
 		"migrationVersion": version, "databaseHealthy": true, "journalMode": mode,
 		"assetStorageHealthy": diskHealthy, "activeRooms": s.rooms.count(),
 		"activeConnections": s.rooms.connections(), "serverFailures": s.failures.Load(),
+		"objectStorage": func() map[string]any {
+			_, cfg := s.currentObjectStorage()
+			return map[string]any{"enabled": cfg.Provider != "none", "provider": cfg.Provider, "status": cfg.LastStatus, "fullSyncAt": cfg.FullSyncAt, "lastError": cfg.LastError}
+		}(),
 	})
 	return nil
 }

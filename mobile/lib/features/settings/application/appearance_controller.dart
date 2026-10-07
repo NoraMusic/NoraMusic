@@ -193,6 +193,7 @@ class ServerFontItem {
     required this.format,
     required this.sha256,
     required this.sizeBytes,
+    this.downloadUrl,
     this.downloaded = false,
   });
 
@@ -202,6 +203,7 @@ class ServerFontItem {
   final String format;
   final String sha256;
   final int sizeBytes;
+  final String? downloadUrl;
   final bool downloaded;
 
   factory ServerFontItem.fromJson(Map<String, dynamic> json) {
@@ -211,13 +213,22 @@ class ServerFontItem {
     final format = json['format'];
     final hash = json['sha256'];
     final size = json['sizeBytes'];
+    final rawDownloadUrl = json['downloadUrl'];
+    final parsedDownloadUrl = rawDownloadUrl is String
+        ? Uri.tryParse(rawDownloadUrl)
+        : null;
     if ([id, name, family, format, hash].any((value) => value is! String) ||
         size is! int ||
         !RegExp(r'^font_[a-zA-Z0-9_-]+$').hasMatch(id as String) ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash as String) ||
         !{'ttf', 'otf'}.contains((format as String).toLowerCase()) ||
         size < 1 ||
-        size > 32 * 1024 * 1024) {
+        size > 32 * 1024 * 1024 ||
+        (rawDownloadUrl != null &&
+            (parsedDownloadUrl == null ||
+                parsedDownloadUrl.scheme != 'https' ||
+                parsedDownloadUrl.host.isEmpty ||
+                parsedDownloadUrl.userInfo.isNotEmpty))) {
       throw const ServiceFailure('INVALID_RESPONSE');
     }
     return ServerFontItem(
@@ -227,6 +238,7 @@ class ServerFontItem {
       format: format,
       sha256: hash,
       sizeBytes: size,
+      downloadUrl: rawDownloadUrl is String ? rawDownloadUrl : null,
     );
   }
 
@@ -237,6 +249,7 @@ class ServerFontItem {
     format: format,
     sha256: sha256,
     sizeBytes: sizeBytes,
+    downloadUrl: downloadUrl,
     downloaded: downloaded ?? this.downloaded,
   );
 }
@@ -561,16 +574,43 @@ class AppearanceController extends Notifier<AppearanceSettings> {
     final cloud = ref.read(cloudRepositoryProvider);
     if (cloud.base == null) throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
     final access = await _fontAccess(cloud, call);
-    final bytes = List<int>.from(
-      await cloud.request(
+    dynamic raw;
+    final direct = item.downloadUrl;
+    if (direct != null) {
+      try {
+        raw = await cloud.request(
+          'GET',
+          const [],
+          call,
+          authenticated: false,
+          responseType: ResponseType.bytes,
+          maxBytes: item.sizeBytes,
+          rawTarget: Uri.parse(direct),
+          followRedirects: true,
+        );
+      } catch (_) {
+        raw = await cloud.request(
+          'GET',
+          ['fonts', item.id, 'download'],
+          call,
+          authenticated: access != 'anonymous',
+          responseType: ResponseType.bytes,
+          maxBytes: item.sizeBytes,
+          followRedirects: true,
+        );
+      }
+    } else {
+      raw = await cloud.request(
         'GET',
         ['fonts', item.id, 'download'],
         call,
         authenticated: access != 'anonymous',
         responseType: ResponseType.bytes,
         maxBytes: item.sizeBytes,
-      ) as List,
-    );
+        followRedirects: true,
+      );
+    }
+    final bytes = List<int>.from(raw as List);
     if (bytes.length != item.sizeBytes ||
         sha256.convert(bytes).toString() != item.sha256) {
       throw const ServiceFailure('FONT_CHECKSUM_MISMATCH');

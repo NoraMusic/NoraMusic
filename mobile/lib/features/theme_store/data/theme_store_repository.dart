@@ -90,6 +90,7 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
           'sizeBytes': size,
           'offlinePolicy': policy['offlinePolicy'],
           'access': policy['access'],
+          'downloadUrl': row['downloadUrl'],
           'generation': generation,
         };
         items.add(
@@ -122,20 +123,57 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
     File? file;
     try {
       cloud.checkGeneration(_generation!);
-      final raw = await cloud.request(
-        'GET',
-        [
-          'themes',
-          meta['serverThemeId'] as String,
-          'versions',
-          item.version,
-          'download',
-        ],
-        call,
-        authenticated: meta['access'] != 'anonymous',
-        responseType: ResponseType.bytes,
-        maxBytes: meta['sizeBytes'] as int,
-      );
+      final direct = meta['downloadUrl'] is String &&
+              (meta['downloadUrl'] as String).startsWith('https://')
+          ? Uri.tryParse(meta['downloadUrl'] as String)
+          : null;
+      dynamic raw;
+      if (direct != null) {
+        try {
+          raw = await cloud.request(
+            'GET',
+            const [],
+            call,
+            authenticated: false,
+            responseType: ResponseType.bytes,
+            maxBytes: meta['sizeBytes'] as int,
+            rawTarget: direct,
+            followRedirects: true,
+          );
+        } catch (_) {
+          raw = await cloud.request(
+            'GET',
+            [
+              'themes',
+              meta['serverThemeId'] as String,
+              'versions',
+              item.version,
+              'download',
+            ],
+            call,
+            authenticated: meta['access'] != 'anonymous',
+            responseType: ResponseType.bytes,
+            maxBytes: meta['sizeBytes'] as int,
+            followRedirects: true,
+          );
+        }
+      } else {
+        raw = await cloud.request(
+          'GET',
+          [
+            'themes',
+            meta['serverThemeId'] as String,
+            'versions',
+            item.version,
+            'download',
+          ],
+          call,
+          authenticated: meta['access'] != 'anonymous',
+          responseType: ResponseType.bytes,
+          maxBytes: meta['sizeBytes'] as int,
+          followRedirects: true,
+        );
+      }
       final bytes = List<int>.from(raw as List);
       if (bytes.length != meta['sizeBytes'] ||
           sha256.convert(bytes).toString() != meta['sha256']) {

@@ -26,6 +26,10 @@ func main() {
 	}
 	defer db.Close()
 	api := server.New(db, cfg)
+	if err = api.InitializeObjectStorage(context.Background()); err != nil {
+		log.Printf("object storage initialization failed: %v", err)
+	}
+	go api.SyncObjectStorageOnStart()
 	if err = api.Cleanup(); err != nil {
 		log.Fatal(err)
 	}

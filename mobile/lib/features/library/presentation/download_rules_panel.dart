@@ -109,30 +109,39 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                     ),
                 ],
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _pattern,
                 onChanged: _edit,
                 decoration: InputDecoration(
-                  labelText: '文件名格式',
+                  hintText: '例如：%t - %s',
                   errorText: _error,
+                  isDense: true,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                preview == null ? '预览不可用' : '预览：$preview（扩展名以实际音频为准）',
-                style: TextStyle(
-                  color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  onPressed:
-                      _error != null || _pattern.text == rules.namePattern
-                      ? null
-                      : () => save(rules.copyWith(namePattern: _pattern.text)),
-                  child: const Text('保存格式'),
-                ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      preview == null
+                          ? '预览不可用'
+                          : '预览：$preview（扩展名以实际音频为准）',
+                      style: TextStyle(
+                        color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    onPressed:
+                        _error != null || _pattern.text == rules.namePattern
+                        ? null
+                        : () => save(rules.copyWith(namePattern: _pattern.text)),
+                    child: const Text('保存格式'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -166,13 +175,49 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                 value: rules.separateLrc,
                 onChanged: (value) => save(rules.copyWith(separateLrc: value)),
               ),
-              ChipSelector(
-                options: const [('标准LRC歌词', '标准LRC歌词'), ('逐字歌词', '逐字歌词')],
-                selected: rules.lyricFormat,
-                onChanged: (value) => save(rules.copyWith(lyricFormat: value)),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '歌词格式',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(
+                      context,
+                    ).extension<NoraThemeTokens>()!.colors.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ChipSelector(
+                  options: const [
+                    ('标准LRC歌词', '标准LRC歌词'),
+                    ('逐字歌词', '逐字歌词'),
+                  ],
+                  selected: rules.lyricFormat,
+                  onChanged: (value) =>
+                      save(rules.copyWith(lyricFormat: value)),
+                ),
               ),
               if (rules.lyricFormat == '逐字歌词')
-                const Text('来源没有逐字歌词时，保存标准 LRC 歌词'),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '来源没有逐字歌词时，保存标准 LRC 歌词',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(
+                          context,
+                        ).extension<NoraThemeTokens>()!.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

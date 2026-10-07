@@ -24,7 +24,7 @@ import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
-import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
+import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
@@ -1696,11 +1696,7 @@ class PlayerMoreSheet extends ConsumerWidget {
     WidgetRef ref,
     Track track,
   ) async {
-    final maximum = ref.read(audioEffectsProvider).settings.quality;
-    final choice = await showDialog<_DownloadChoice>(
-      context: context,
-      builder: (_) => _DownloadQualityDialog(track: track, maximum: maximum),
-    );
+    final choice = await chooseDownloadQuality(context, [track]);
     if (!context.mounted || choice == null) return;
     final created = ref
         .read(libraryProvider.notifier)
@@ -1710,61 +1706,6 @@ class PlayerMoreSheet extends ConsumerWidget {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')));
-  }
-}
-
-class _DownloadChoice {
-  const _DownloadChoice(this.quality);
-  final AudioQuality? quality;
-}
-
-const _qualityLabels = {
-  AudioQuality.standard: '标准 128k',
-  AudioQuality.high: '高品 320k',
-  AudioQuality.lossless: '无损 FLAC',
-  AudioQuality.hires: 'Hi-Res 24bit',
-};
-
-class _DownloadQualityDialog extends StatelessWidget {
-  const _DownloadQualityDialog({required this.track, required this.maximum});
-
-  final Track track;
-  final AudioQuality maximum;
-
-  @override
-  Widget build(BuildContext context) {
-    final hints = [
-      for (final quality in AudioQuality.values)
-        if (track.qualityHints.contains(quality) &&
-            quality.index <= maximum.index)
-          quality,
-    ];
-    return AlertDialog(
-      title: const Text('选择音质'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(
-              title: const Text('自动（不超过设置的最高音质）'),
-              onTap: () => Navigator.pop(context, const _DownloadChoice(null)),
-            ),
-            for (final quality in hints)
-              ListTile(
-                title: Text(_qualityLabels[quality]!),
-                onTap: () => Navigator.pop(context, _DownloadChoice(quality)),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-      ],
-    );
   }
 }
 

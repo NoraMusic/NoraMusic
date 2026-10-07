@@ -108,6 +108,7 @@ class UpdateRepository {
     final dir = await getTemporaryDirectory();
     final size = release['sizeBytes'] as int;
     final assetId = release['assetId'] as String;
+    final remoteUrl = release['downloadUrl'];
     final partial = File('${dir.path}/noramusic-update.apk.part');
     final file = File('${dir.path}/noramusic-update.apk');
     var offset = await partial.exists() ? await partial.length() : 0;
@@ -116,6 +117,9 @@ class UpdateRepository {
       offset = 0;
     }
     var attempts = 0;
+    var directUrl = remoteUrl is String && remoteUrl.startsWith('https://')
+        ? Uri.tryParse(remoteUrl)
+        : null;
     while (offset < size) {
       call.check();
       try {
@@ -133,6 +137,8 @@ class UpdateRepository {
             responseType: ResponseType.bytes,
             maxBytes: size - offset,
             receiveTimeout: const Duration(minutes: 2),
+            rawTarget: directUrl,
+            followRedirects: true,
           );
         } finally {
           await file.close();
@@ -144,6 +150,11 @@ class UpdateRepository {
         offset = nextOffset;
         attempts = 0;
       } on ServiceFailure catch (error) {
+        if (directUrl != null) {
+          directUrl = null;
+          offset = await partial.length();
+          continue;
+        }
         offset = await partial.length();
         if (call.timedOut ||
             attempts >= 2 ||

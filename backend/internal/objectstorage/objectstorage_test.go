@@ -1,0 +1,61 @@
+package objectstorage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestKeyAndPublicURL(t *testing.T) {
+	cfg := Config{Prefix: "nora/music"}
+	if got := Key(cfg, "/themes/a b.noratheme"); got != "nora/music/themes/a b.noratheme" {
+		t.Fatalf("unexpected key %q", got)
+	}
+	if got := PublicURL("https://cdn.example.com/assets/", "nora/music/a b.apk"); got != "https://cdn.example.com/assets/nora/music/a%20b.apk" {
+		t.Fatalf("unexpected URL %q", got)
+	}
+}
+
+func TestAliyunStorePutHeadDelete(t *testing.T) {
+	var seen []string
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		switch r.Method {
+		case http.MethodHead:
+			w.Header().Set("Content-Length", "9")
+			w.Header().Set("X-Oss-Meta-Sha256", "hash")
+		case http.MethodPut:
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusOK)
+		case http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer ts.Close()
+	store, err := newAliyun(Config{Endpoint: ts.URL, Bucket: "bucket", AccessKey: "ak", SecretKey: "sk"}, ts.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("noramusic"))
+	hash := hex.EncodeToString(sum[:])
+	if err := store.Put(context.Background(), "a.apk", strings.NewReader("noramusic"), 9, "application/octet-stream", hash); err != nil {
+		t.Fatal(err)
+	}
+	obj, err := store.Head(context.Background(), "a.apk")
+	if err != nil || obj.Size != 9 || obj.SHA256 == "" {
+		t.Fatalf("head: %#v %v", obj, err)
+	}
+	if err := store.Delete(context.Background(), "a.apk"); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 3 {
+		t.Fatalf("requests=%v", seen)
+	}
+}
