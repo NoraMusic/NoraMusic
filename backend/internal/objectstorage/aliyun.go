@@ -69,6 +69,59 @@ func (s *aliyunStore) PublicURL(key string) string {
 	return s.objectURL(Key(s.cfg, key))
 }
 
+// TemporaryURL returns an Alibaba Cloud OSS Signature V4 presigned GET URL.
+// It deliberately signs the origin endpoint rather than PublicBase, because
+// a custom CDN domain may not understand OSS authorization query parameters.
+func (s *aliyunStore) TemporaryURL(key string, expires time.Duration) (string, error) {
+	if expires <= 0 {
+		return "", errors.New("temporary URL expiry must be positive")
+	}
+	if expires > 7*24*time.Hour {
+		expires = 7 * 24 * time.Hour
+	}
+	key = Key(s.cfg, key)
+	u, err := url.Parse(s.objectURL(key))
+	if err != nil || u.Host == "" {
+		return "", errors.New("invalid aliyun object URL")
+	}
+
+	now := time.Now().UTC()
+	date := now.Format("20060102")
+	dateTime := now.Format("20060102T150405Z")
+	expiresSeconds := int64(expires / time.Second)
+	if expiresSeconds < 1 {
+		expiresSeconds = 1
+	}
+	scope := date + "/" + s.cfg.Region + "/oss/aliyun_v4_request"
+	query := url.Values{}
+	query.Set("x-oss-additional-headers", "host")
+	query.Set("x-oss-credential", s.cfg.AccessKey+"/"+scope)
+	query.Set("x-oss-date", dateTime)
+	query.Set("x-oss-expires", fmt.Sprint(expiresSeconds))
+	query.Set("x-oss-signature-version", "OSS4-HMAC-SHA256")
+
+	canonicalURI := "/" + uriEscapePath(s.cfg.Bucket) + "/" + uriEscapePath(key)
+	canonicalRequest := "GET\n" + canonicalURI + "\n" + query.Encode() + "\n" +
+		"host:" + strings.ToLower(u.Host) + "\n\n" + "host\nUNSIGNED-PAYLOAD"
+	stringToSign := "OSS4-HMAC-SHA256\n" + dateTime + "\n" + scope + "\n" + sha256Hex(canonicalRequest)
+	signingKey := hmac256([]byte("aliyun_v4"+s.cfg.SecretKey), date)
+	signingKey = hmac256(signingKey, s.cfg.Region)
+	signingKey = hmac256(signingKey, "oss")
+	signingKey = hmac256(signingKey, "aliyun_v4_request")
+	query.Set("x-oss-signature", hex.EncodeToString(hmac256(signingKey, stringToSign)))
+	u.RawQuery = query.Encode()
+	return u.String(), nil
+}
+
+func uriEscapePath(value string) string {
+	parts := strings.Split(strings.Trim(value, "/"), "/")
+	for i, part := range parts {
+		parts[i] = url.QueryEscape(part)
+		parts[i] = strings.ReplaceAll(parts[i], "+", "%20")
+	}
+	return strings.Join(parts, "/")
+}
+
 func (s *aliyunStore) sign(req *http.Request, key string, contentMD5, contentType string) {
 	_ = contentMD5
 	_ = contentType

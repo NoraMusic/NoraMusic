@@ -3,7 +3,6 @@ package server
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -469,8 +468,10 @@ func (s *Server) themeItems(r *http.Request, tid string) ([]map[string]any, erro
 			"packageSize":       fmtSize(size),
 			"downloadUrl":       "api/v1/themes/" + id + "/versions/" + version + "/download",
 		})
-		if remote := s.availableObjectURL(r.Context(), "themes/"+hash+".noratheme"); remote != "" {
-			items[len(items)-1]["downloadUrl"] = remote
+		if wantsObjectStorageDownload(r) {
+			if remote := s.temporaryObjectURL(r.Context(), "themes/"+hash+".noratheme"); remote != "" {
+				items[len(items)-1]["downloadUrl"] = remote
+			}
 		}
 	}
 	return items, rows.Err()
@@ -512,13 +513,10 @@ func (s *Server) themeDownload(w http.ResponseWriter, r *http.Request) error {
 		if key != hash+".noratheme" || len(hash) != 64 {
 			return fail(500, "INVALID_THEME_STORAGE")
 		}
-		if store, _ := s.currentObjectStorage(); store != nil {
+		if wantsObjectStorageDownload(r) {
 			remoteKey := "themes/" + hash + ".noratheme"
-			checkCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			_, headErr := store.Head(checkCtx, remoteKey)
-			cancel()
-			if headErr == nil {
-				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+				http.Redirect(w, r, remote, http.StatusFound)
 				return nil
 			}
 		}

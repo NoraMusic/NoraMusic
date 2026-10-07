@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 )
 
 var ErrNotFound = errors.New("object not found")
@@ -37,6 +38,13 @@ type Store interface {
 	Delete(context.Context, string) error
 	PublicURL(string) string
 	Test(context.Context) error
+}
+
+// TemporaryURLer creates a short-lived download URL without exposing the
+// server's object-storage credentials. Providers without a compatible
+// presigning API continue to use the server download endpoints.
+type TemporaryURLer interface {
+	TemporaryURL(string, time.Duration) (string, error)
 }
 
 func New(cfg Config, client *http.Client) (Store, error) {

@@ -184,8 +184,10 @@ func (s *Server) publicFonts(w http.ResponseWriter, r *http.Request) error {
 				return e
 			}
 			items = append(items, map[string]any{"id": idValue, "name": name, "family": family, "format": format, "sha256": hash, "sizeBytes": size})
-			if remote := s.availableObjectURL(r.Context(), "fonts/"+hash+"."+format); remote != "" {
-				items[len(items)-1]["downloadUrl"] = remote
+			if wantsObjectStorageDownload(r) {
+				if remote := s.temporaryObjectURL(r.Context(), "fonts/"+hash+"."+format); remote != "" {
+					items[len(items)-1]["downloadUrl"] = remote
+				}
 			}
 		}
 		if e = rows.Err(); e != nil {
@@ -205,10 +207,10 @@ func (s *Server) publicFontDownload(w http.ResponseWriter, r *http.Request) erro
 		} else if e != nil {
 			return e
 		}
-		if store, _ := s.currentObjectStorage(); store != nil {
+		if wantsObjectStorageDownload(r) {
 			remoteKey := "fonts/" + key + "." + format
-			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
-				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+				http.Redirect(w, r, remote, http.StatusFound)
 				return nil
 			}
 		}
