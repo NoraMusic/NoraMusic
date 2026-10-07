@@ -163,10 +163,21 @@ func (s *Server) InitializeObjectStorage(ctx context.Context) error {
 		s.objectMu.Unlock()
 		return nil
 	}
-	if err := s.applyObjectStorage(ctx, cfg); err != nil {
+	// Do not gate startup reconciliation on a separate temporary-object test.
+	// A transient test failure used to leave the store nil and silently skip all
+	// startup uploads. The sync task now records the actual HEAD/PUT failures.
+	store, err := objectstorage.New(objectstorage.Config{Provider: cfg.Provider, Endpoint: cfg.Endpoint, Region: cfg.Region, Bucket: cfg.Bucket, AppID: cfg.AppID, AccessKey: cfg.AccessKey, SecretKey: cfg.SecretKey, PublicBase: cfg.PublicBase, Prefix: cfg.Prefix}, http.DefaultClient)
+	if err != nil {
+		cfg.LastStatus, cfg.LastError = "error", err.Error()
+		s.objectMu.Lock()
+		s.objectConfig = cfg
+		s.objectMu.Unlock()
 		_, _ = s.DB.ExecContext(context.Background(), `UPDATE object_storage_config SET last_sync_status='error',last_sync_error=? WHERE id=1`, err.Error())
 		return err
 	}
+	s.objectMu.Lock()
+	s.objectStore, s.objectConfig = store, cfg
+	s.objectMu.Unlock()
 	return nil
 }
 func (s *Server) currentObjectStorage() (objectstorage.Store, objectStorageSettings) {
@@ -223,7 +234,13 @@ func (s *Server) adminObjectStorage(w http.ResponseWriter, r *http.Request) erro
 	if e != nil {
 		return e
 	}
-	respond(w, r, 200, s.objectStorageResponse(cfg))
+	response := s.objectStorageResponse(cfg)
+	task, e := s.latestObjectTask(r.Context())
+	if e != nil {
+		return e
+	}
+	response["syncTask"] = task
+	respond(w, r, 200, response)
 	return nil
 }
 func (s *Server) objectStorageResponse(cfg objectStorageSettings) map[string]any {
@@ -366,6 +383,10 @@ func (s *Server) adminUpdateObjectStorage(w http.ResponseWriter, r *http.Request
 	if in.Config.Provider == "none" {
 		syncStatus = "disabled"
 	}
+	if !s.syncRunMu.TryLock() {
+		return fail(409, "OBJECT_STORAGE_SYNC_BUSY")
+	}
+	defer s.syncRunMu.Unlock()
 	e = txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(r.Context(), `UPDATE object_storage_config SET provider=?,endpoint=?,region=?,bucket=?,app_id=?,secret_ciphertext=?,public_base=?,prefix=?,revision=?,updated_at=?,full_sync_at=NULL,last_sync_status=?,last_sync_error='' WHERE id=1`, in.Config.Provider, in.Config.Endpoint, in.Config.Region, in.Config.Bucket, in.Config.AppID, cipherText, in.Config.PublicBase, in.Config.Prefix, in.Config.Revision, in.Config.UpdatedAt, syncStatus)
 		if err != nil {
@@ -382,10 +403,18 @@ func (s *Server) adminUpdateObjectStorage(w http.ResponseWriter, r *http.Request
 	s.objectMu.Lock()
 	s.objectStore = store
 	in.Config.FullSyncAt = nil
+	in.Config.LastStatus, in.Config.LastError = syncStatus, ""
 	s.objectConfig = in.Config
 	s.objectMu.Unlock()
-	s.queueObjectStorageSync()
-	respond(w, r, 200, s.objectStorageResponse(in.Config))
+	response := s.objectStorageResponse(in.Config)
+	if store != nil {
+		task, err := s.enqueueObjectSync(r.Context(), "all", "", "config", nil)
+		if err != nil {
+			return err
+		}
+		response["syncTask"] = task
+	}
+	respond(w, r, 200, response)
 	return nil
 }
 func (s *Server) adminSyncObjectStorage(w http.ResponseWriter, r *http.Request) error {
@@ -397,8 +426,11 @@ func (s *Server) adminSyncObjectStorage(w http.ResponseWriter, r *http.Request) 
 	}); e != nil {
 		return e
 	}
-	s.queueObjectStorageSync()
-	respond(w, r, 202, map[string]bool{"accepted": true})
+	task, err := s.enqueueObjectSync(r.Context(), "all", "", "manual", nil)
+	if err != nil {
+		return err
+	}
+	respond(w, r, 202, task)
 	return nil
 }
 
@@ -407,4 +439,5 @@ func (s *Server) RegisterObjectStorageRoutes(r chi.Router) {
 	r.Put("/object-storage", wrap(s.adminUpdateObjectStorage))
 	r.Post("/object-storage/test", wrap(s.adminTestObjectStorage))
 	r.Post("/object-storage/sync", wrap(s.adminSyncObjectStorage))
+	r.Get("/object-storage/sync/{task}", wrap(s.adminObjectSyncTask))
 }

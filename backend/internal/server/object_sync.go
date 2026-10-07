@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,92 +16,68 @@ import (
 	"github.com/mynora/noramusic/backend/internal/objectstorage"
 )
 
+// Startup reconciles every resource, including previously failed uploads. The
+// remote checksum check avoids sending unchanged files again.
 func (s *Server) SyncObjectStorageOnStart() {
-	_, cfg := s.currentObjectStorage()
-	if cfg.FullSyncAt == nil {
-		s.queueObjectStorageSync()
-		return
+	if _, err := s.DB.Exec(`UPDATE object_storage_tasks SET status='error',last_error='服务重启中断了同步，请重新同步',updated_at=? WHERE status IN ('pending','running')`, now()); err != nil {
+		log.Printf("object storage task recovery failed: %v", err)
 	}
-	s.queueAPKSync()
-}
-func (s *Server) QueueObjectStorageSync() { s.queueObjectStorageSync() }
-func (s *Server) queueObjectStorageSync() {
-	s.syncWG.Add(1)
-	go func() { defer s.syncWG.Done(); s.syncAll(s.syncCtx, true) }()
+	_, _ = s.DB.Exec(`UPDATE object_storage_sync SET status='error',last_error='服务重启中断了同步',updated_at=? WHERE status='running'`, now())
+	store, _ := s.currentObjectStorage()
+	if store != nil {
+		if _, err := s.enqueueObjectSync(context.Background(), "all", "", "startup", nil); err != nil {
+			log.Printf("object storage startup sync failed: %v", err)
+		}
+	}
 }
 
-func (s *Server) queueAPKSync() {
-	s.syncWG.Add(1)
-	go func() { defer s.syncWG.Done(); s.syncAll(s.syncCtx, false) }()
+func (s *Server) QueueObjectStorageSync() { s.queueObjectStorageSync() }
+func (s *Server) queueObjectStorageSync() {
+	if _, err := s.enqueueObjectSync(context.Background(), "all", "", "config", nil); err != nil {
+		log.Printf("object storage sync queue failed: %v", err)
+	}
 }
 
 func (s *Server) queueResourceSync(kind, key, localPath, contentType, hash string, size int64) {
-	s.syncWG.Add(1)
-	go func() {
-		defer s.syncWG.Done()
-		s.syncRunMu.Lock()
-		defer s.syncRunMu.Unlock()
-		store, _ := s.currentObjectStorage()
-		if store == nil || s.syncCtx.Err() != nil {
-			return
-		}
-		var refs int
-		table := "theme_versions"
-		if kind == "font" {
-			table = "font_catalog"
-		}
-		if err := s.DB.QueryRowContext(s.syncCtx, `SELECT count(*) FROM `+table+` WHERE sha256=?`, hash).Scan(&refs); err != nil || refs == 0 {
-			return
-		}
-		_ = s.setObjectSyncStatus(s.syncCtx, "running", "")
-		if err := s.syncObject(s.syncCtx, store, kind, key, localPath, contentType, hash, size); err != nil {
-			_ = s.recordObjectSync(s.syncCtx, kind, key, hash, size, "error", err.Error())
-			_ = s.setObjectSyncStatus(s.syncCtx, "error", kind+": "+err.Error())
-			return
-		}
-		_ = s.setObjectSyncStatus(s.syncCtx, "ok", "")
-	}()
-}
-
-func (s *Server) syncAll(ctx context.Context, full bool) {
-	s.syncRunMu.Lock()
-	defer s.syncRunMu.Unlock()
-	store, cfg := s.currentObjectStorage()
+	store, _ := s.currentObjectStorage()
 	if store == nil {
 		return
 	}
-	_ = s.setObjectSyncStatus(ctx, "running", "")
+	item := &objectSyncItem{Kind: kind, Key: key, Path: localPath, ContentType: contentType, Hash: hash, Size: size}
+	if _, err := s.enqueueObjectSync(context.Background(), kind, key, "upload", item); err != nil {
+		_ = s.recordObjectSync(context.Background(), kind, key, hash, size, "error", err.Error())
+		log.Printf("object storage resource queue failed: %v", err)
+	}
+}
+
+// The caller holds syncRunMu so configuration changes and manual uploads cannot
+// race this reconciliation.
+func (s *Server) syncAll(ctx context.Context, store objectstorage.Store, cfg objectStorageSettings) error {
 	var errs []string
 	if err := s.syncAPKs(ctx, store); err != nil {
 		errs = append(errs, "apk: "+err.Error())
 	}
-	if full {
-		if err := s.syncThemes(ctx, store); err != nil {
-			errs = append(errs, "themes: "+err.Error())
-		}
-		if err := s.syncFonts(ctx, store); err != nil {
-			errs = append(errs, "fonts: "+err.Error())
-		}
+	if err := s.syncThemes(ctx, store); err != nil {
+		errs = append(errs, "themes: "+err.Error())
 	}
-	status, detail := "ok", ""
+	if err := s.syncFonts(ctx, store); err != nil {
+		errs = append(errs, "fonts: "+err.Error())
+	}
 	if len(errs) > 0 {
-		status = "error"
-		detail = strings.Join(errs, "; ")
+		return errors.New(strings.Join(errs, "; "))
 	}
-	_ = s.setObjectSyncStatus(ctx, status, detail)
-	if full && status == "ok" {
-		at := now()
-		result, err := s.DB.ExecContext(ctx, `UPDATE object_storage_config SET full_sync_at=? WHERE id=1 AND revision=?`, at, cfg.Revision)
-		if err == nil {
-			if changed, _ := result.RowsAffected(); changed == 1 {
-				s.objectMu.Lock()
-				if s.objectConfig.Revision == cfg.Revision {
-					s.objectConfig.FullSyncAt = &at
-				}
-				s.objectMu.Unlock()
+	at := now()
+	result, err := s.DB.ExecContext(ctx, `UPDATE object_storage_config SET full_sync_at=? WHERE id=1 AND revision=?`, at, cfg.Revision)
+	if err == nil {
+		if changed, _ := result.RowsAffected(); changed == 1 {
+			s.objectMu.Lock()
+			if s.objectConfig.Revision == cfg.Revision {
+				s.objectConfig.FullSyncAt = &at
 			}
+			s.objectMu.Unlock()
 		}
 	}
+	return err
 }
 
 func (s *Server) waitForObjectStorageSync() {
@@ -124,57 +101,59 @@ func (s *Server) setObjectSyncStatus(ctx context.Context, status, detail string)
 	}
 	return err
 }
+
+type objectSyncItem struct {
+	Kind, Key, Path, ContentType, Hash string
+	Size                               int64
+}
+
 func (s *Server) syncObject(ctx context.Context, store objectstorage.Store, kind, key, path, contentType, hash string, size int64) error {
-	obj, err := store.Head(ctx, key)
-	if err == nil {
-		matches, matchErr := localObjectMatches(obj, path, hash, size)
-		if matchErr != nil {
-			return matchErr
-		}
-		if matches {
-			return s.recordObjectSync(ctx, kind, key, hash, size, "ok", "")
-		}
-	}
-	if err != nil && !errors.Is(err, objectstorage.ErrNotFound) { /* upload may still repair an unavailable HEAD */
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	if err = store.Put(ctx, key, f, size, contentType, hash); err != nil {
-		return err
-	}
-	return s.recordObjectSync(ctx, kind, key, hash, size, "ok", "")
+	return s.syncItem(ctx, store, objectSyncItem{kind, key, path, contentType, hash, size})
 }
 
 func (s *Server) syncAPKObject(ctx context.Context, store objectstorage.Store, key, localPath, hash string, size int64) error {
-	obj, err := store.Head(ctx, key)
+	return s.syncObject(ctx, store, "apk", key, localPath, "application/vnd.android.package-archive", hash, size)
+}
+
+func (s *Server) syncItem(ctx context.Context, store objectstorage.Store, item objectSyncItem) (resultErr error) {
+	skipped := false
+	defer func() {
+		if resultErr != nil {
+			_ = s.recordObjectSync(context.WithoutCancel(ctx), item.Kind, item.Key, item.Hash, item.Size, "error", resultErr.Error())
+		}
+		s.recordTaskResult(ctx, item.Key, skipped, resultErr)
+	}()
+	if err := s.recordObjectSync(ctx, item.Kind, item.Key, item.Hash, item.Size, "running", ""); err != nil {
+		return err
+	}
+	s.setTaskCurrent(ctx, item.Key)
+	obj, err := store.Head(ctx, item.Key)
 	if err == nil {
-		matches, matchErr := localObjectMatches(obj, localPath, hash, size)
+		matches, matchErr := localObjectMatches(obj, item.Path, item.Hash, item.Size)
 		if matchErr != nil {
 			return matchErr
 		}
 		if matches {
-			return s.recordObjectSync(ctx, "apk", key, hash, size, "ok", "")
+			skipped = true
+			return s.recordObjectSync(ctx, item.Kind, item.Key, item.Hash, item.Size, "ok", "")
 		}
-		detail := fmt.Sprintf("remote APK conflict for %s", key)
-		_ = s.recordObjectSync(ctx, "apk", key, hash, size, "error", detail)
-		return errors.New(detail)
+		if item.Kind == "apk" {
+			return fmt.Errorf("remote APK conflict for %s: 远端文件校验不一致，未覆盖同版本 APK", item.Key)
+		}
+	} else if !errors.Is(err, objectstorage.ErrNotFound) {
+		// Do not upload again when HEAD failed: we cannot know whether the
+		// object already exists, and administrators need the actual failure.
+		return err
 	}
-	if !errors.Is(err, objectstorage.ErrNotFound) {
-		// A failed HEAD can be a transient provider error. Try the upload so a
-		// later request can recover without requiring a manual database change.
-	}
-	f, err := os.Open(localPath)
+	f, err := os.Open(item.Path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if err = store.Put(ctx, key, f, size, "application/vnd.android.package-archive", hash); err != nil {
+	if err = store.Put(ctx, item.Key, f, item.Size, item.ContentType, item.Hash); err != nil {
 		return err
 	}
-	return s.recordObjectSync(ctx, "apk", key, hash, size, "ok", "")
+	return s.recordObjectSync(ctx, item.Kind, item.Key, item.Hash, item.Size, "ok", "")
 }
 
 // localObjectMatches verifies an existing remote object before uploading. New

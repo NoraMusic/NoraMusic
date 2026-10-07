@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// The quality selected for a download. A null quality means that the source
@@ -25,6 +29,26 @@ String _downloadQualityDescription(AudioQuality quality) => switch (quality) {
   AudioQuality.hires => '录音室级音质，体积最大',
 };
 
+/// Returns the quality choices that can be requested for [tracks].
+///
+/// The source handshake is the only authority here. Song-level catalog hints
+/// describe one resource and must not hide qualities supported by the source.
+List<AudioQuality> downloadQualityOptions({
+  required Iterable<Track> tracks,
+  required Map<SourceCode, Set<String>> declaredQualities,
+}) {
+  final options = <AudioQuality>{};
+  for (final track in tracks) {
+    final declared = declaredQualities[track.key.sourceCode] ?? const {};
+    for (final quality in declared) {
+      for (final entry in TrackResolver.qualityStrings.entries) {
+        if (entry.value == quality) options.add(entry.key);
+      }
+    }
+  }
+  return options.toList()..sort((a, b) => a.index.compareTo(b.index));
+}
+
 Future<DownloadQualityChoice?> chooseDownloadQuality(
   BuildContext context,
   Iterable<Track> tracks,
@@ -36,18 +60,24 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
   );
 }
 
-final class _DownloadQualitySheet extends StatelessWidget {
+final class _DownloadQualitySheet extends ConsumerWidget {
   const _DownloadQualitySheet({required this.tracks});
 
   final List<Track> tracks;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final hinted = <AudioQuality>{
-      for (final track in tracks) ...track.qualityHints,
+    final active = ref.watch(sourceManagerProvider).active;
+    final declaredQualities = <SourceCode, Set<String>>{
+      if (active.isReady)
+        for (final entry in active.capabilities.entries)
+          entry.key: entry.value.qualities,
     };
-    final options = hinted.toList()..sort((a, b) => a.index.compareTo(b.index));
+    final options = downloadQualityOptions(
+      tracks: tracks,
+      declaredQualities: declaredQualities,
+    );
     final highest = options.isEmpty ? null : options.last;
 
     return Column(
@@ -68,10 +98,15 @@ final class _DownloadQualitySheet extends StatelessWidget {
         _QualityTile(
           icon: Icons.auto_awesome,
           color: tokens.colors.accent,
-          title: highest == null ? '自动' : '自动 · ${downloadQualityLabel(highest)}',
+          title: highest == null
+              ? '自动'
+              : '自动 · ${downloadQualityLabel(highest)}',
           subtitle: '从音源最高品质开始，不支持时逐级降级',
           trailing: _RecommendBadge(color: tokens.colors.accent),
-          onTap: () => Navigator.pop(context, DownloadQualityChoice(highest)),
+          onTap: () => Navigator.pop(
+            context,
+            const DownloadQualityChoice(null),
+          ),
         ),
         for (final quality in options)
           _QualityTile(
