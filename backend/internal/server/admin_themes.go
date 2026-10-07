@@ -3,7 +3,6 @@ package server
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -273,6 +272,8 @@ func (s *Server) adminListThemes(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT c.id,c.package_id,c.name,c.author,c.description,c.published_version,
 		(SELECT v.version FROM theme_versions v WHERE v.theme_id=c.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS latest_version,
 		(SELECT v.status FROM theme_versions v WHERE v.theme_id=c.id ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS latest_status,
+		(SELECT os.status FROM theme_versions sv LEFT JOIN object_storage_sync os ON os.object_key='themes/'||sv.sha256||'.noratheme' AND os.sha256=sv.sha256 AND os.size_bytes=sv.size_bytes WHERE sv.theme_id=c.id ORDER BY sv.created_at DESC,sv.id DESC LIMIT 1) AS oss_status,
+		(SELECT os.last_error FROM theme_versions sv LEFT JOIN object_storage_sync os ON os.object_key='themes/'||sv.sha256||'.noratheme' WHERE sv.theme_id=c.id ORDER BY sv.created_at DESC,sv.id DESC LIMIT 1) AS oss_error,
 		COUNT(v.id) AS version_count,MAX(v.created_at) AS updated_at
 		FROM theme_catalog c LEFT JOIN theme_versions v ON v.theme_id=c.id
 		GROUP BY c.id,c.package_id,c.name,c.author,c.description,c.published_version
@@ -469,8 +470,10 @@ func (s *Server) themeItems(r *http.Request, tid string) ([]map[string]any, erro
 			"packageSize":       fmtSize(size),
 			"downloadUrl":       "api/v1/themes/" + id + "/versions/" + version + "/download",
 		})
-		if remote := s.availableObjectURL(r.Context(), "themes/"+hash+".noratheme"); remote != "" {
-			items[len(items)-1]["downloadUrl"] = remote
+		if wantsObjectStorageDownload(r) {
+			if remote := s.temporaryObjectURL(r.Context(), "themes/"+hash+".noratheme"); remote != "" {
+				items[len(items)-1]["downloadUrl"] = remote
+			}
 		}
 	}
 	return items, rows.Err()
@@ -512,13 +515,10 @@ func (s *Server) themeDownload(w http.ResponseWriter, r *http.Request) error {
 		if key != hash+".noratheme" || len(hash) != 64 {
 			return fail(500, "INVALID_THEME_STORAGE")
 		}
-		if store, _ := s.currentObjectStorage(); store != nil {
+		if wantsObjectStorageDownload(r) {
 			remoteKey := "themes/" + hash + ".noratheme"
-			checkCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			_, headErr := store.Head(checkCtx, remoteKey)
-			cancel()
-			if headErr == nil {
-				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+				http.Redirect(w, r, remote, http.StatusFound)
 				return nil
 			}
 		}

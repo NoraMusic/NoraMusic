@@ -29,7 +29,7 @@ func main() {
 	if err = api.InitializeObjectStorage(context.Background()); err != nil {
 		log.Printf("object storage initialization failed: %v", err)
 	}
-	go api.SyncObjectStorageOnStart()
+	api.SyncObjectStorageOnStart()
 	if err = api.Cleanup(); err != nil {
 		log.Fatal(err)
 	}

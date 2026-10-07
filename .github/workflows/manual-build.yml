@@ -214,6 +214,15 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+      - name: Free disk space before Docker build
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android/sdk/ndk
+          rm -rf "$HOME/.gradle/caches" "$HOME/.pub-cache"
+          docker system prune -af --volumes || true
+          df -h
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

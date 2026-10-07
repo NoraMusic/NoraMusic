@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestKeyAndPublicURL(t *testing.T) {
@@ -18,6 +20,49 @@ func TestKeyAndPublicURL(t *testing.T) {
 	}
 	if got := PublicURL("https://cdn.example.com/assets/", "nora/music/a b.apk"); got != "https://cdn.example.com/assets/nora/music/a%20b.apk" {
 		t.Fatalf("unexpected URL %q", got)
+	}
+}
+
+func TestNewTrimsObjectStorageConfig(t *testing.T) {
+	store, err := New(Config{Provider: "aliyun", Endpoint: " https://oss-cn-hangzhou.aliyuncs.com ", Region: " cn-hangzhou ", Bucket: " nora-music ", AccessKey: " ak ", SecretKey: " sk "}, http.DefaultClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := store.(*aliyunStore)
+	if got.cfg.Bucket != "nora-music" || got.cfg.Region != "cn-hangzhou" || got.cfg.AccessKey != "ak" || got.cfg.SecretKey != "sk" {
+		t.Fatalf("config was not trimmed: %#v", got.cfg)
+	}
+}
+
+func TestAliyunTemporaryURL(t *testing.T) {
+	store, err := newAliyun(Config{
+		Endpoint:  "https://oss-cn-hangzhou.aliyuncs.com",
+		Region:    "cn-hangzhou",
+		Bucket:    "nora-music",
+		AccessKey: "ak",
+		SecretKey: "sk",
+	}, http.DefaultClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.(*aliyunStore).TemporaryURL("themes/a b.noratheme", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Host != "nora-music.oss-cn-hangzhou.aliyuncs.com" || u.Path != "/themes/a b.noratheme" {
+		t.Fatalf("unexpected object URL: %s", got)
+	}
+	query := u.Query()
+	if query.Get("x-oss-signature-version") != "OSS4-HMAC-SHA256" ||
+		query.Get("x-oss-additional-headers") != "host" ||
+		query.Get("x-oss-expires") != "3600" ||
+		query.Get("x-oss-credential") == "" ||
+		len(query.Get("x-oss-signature")) != 64 {
+		t.Fatalf("missing or invalid signature parameters: %s", got)
 	}
 }
 
@@ -39,7 +84,7 @@ func TestAliyunStorePutHeadDelete(t *testing.T) {
 		}
 	}))
 	defer ts.Close()
-	store, err := newAliyun(Config{Endpoint: ts.URL, Bucket: "bucket", AccessKey: "ak", SecretKey: "sk"}, ts.Client())
+	store, err := newAliyun(Config{Endpoint: ts.URL, Region: "local", Bucket: "bucket", AccessKey: "ak", SecretKey: "sk"}, ts.Client())
 	if err != nil {
 		t.Fatal(err)
 	}

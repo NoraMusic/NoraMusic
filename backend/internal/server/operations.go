@@ -74,6 +74,10 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		downloadURL := ""
+		if wantsObjectStorageDownload(r) {
+			downloadURL = s.temporaryObjectURL(r.Context(), fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI))
+		}
 		respond(w, r, 200, map[string]any{
 			"upToDate":            comparison >= 0,
 			"version":             selected.Version,
@@ -84,7 +88,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 			"signature":           selected.Signature,
 			"sizeBytes":           selected.SizeBytes,
 			"sha256":              selected.SHA256,
-			"downloadUrl":         s.availableObjectURL(r.Context(), fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI)),
+			"downloadUrl":         downloadURL,
 		})
 		return nil
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -111,7 +115,11 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	respond(w, r, 200, map[string]any{"upToDate": comparison >= 0, "version": version, "abi": selectedABI, "minSupportedVersion": min, "assetId": aid, "releaseNotes": notes, "signature": signature, "sizeBytes": size, "sha256": sha, "downloadUrl": s.availableObjectURL(r.Context(), fmt.Sprintf("apk/%s/%s.apk", version, selectedABI))})
+	downloadURL := ""
+	if wantsObjectStorageDownload(r) {
+		downloadURL = s.temporaryObjectURL(r.Context(), fmt.Sprintf("apk/%s/%s.apk", version, selectedABI))
+	}
+	respond(w, r, 200, map[string]any{"upToDate": comparison >= 0, "version": version, "abi": selectedABI, "minSupportedVersion": min, "assetId": aid, "releaseNotes": notes, "signature": signature, "sizeBytes": size, "sha256": sha, "downloadUrl": downloadURL})
 	return nil
 }
 
@@ -128,10 +136,10 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if store, _ := s.currentObjectStorage(); store != nil {
+		if wantsObjectStorageDownload(r) {
 			remoteKey := fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI)
-			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
-				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+				http.Redirect(w, r, remote, http.StatusFound)
 				return nil
 			}
 		}
@@ -147,10 +155,10 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if store, _ := s.currentObjectStorage(); store != nil {
+	if wantsObjectStorageDownload(r) {
 		remoteKey := fmt.Sprintf("apk/%s/%s.apk", version, selectedABI)
-		if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
-			http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+		if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+			http.Redirect(w, r, remote, http.StatusFound)
 			return nil
 		}
 	}

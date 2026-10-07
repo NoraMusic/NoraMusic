@@ -136,10 +136,10 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 			return fail(404, "NO_RELEASE")
 		}
 		filename := fmt.Sprintf("nora-music-%s-%s.apk", selected.Version, selected.ABI)
-		if store, _ := s.currentObjectStorage(); store != nil {
+		if wantsObjectStorageDownload(r) {
 			remoteKey := fmt.Sprintf("apk/%s/%s.apk", selected.Version, selected.ABI)
-			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
-				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+				http.Redirect(w, r, remote, http.StatusFound)
 				return nil
 			}
 		}
@@ -160,10 +160,10 @@ func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	filename := fmt.Sprintf("nora-music-%s-%s.apk", version, selectedABI)
-	if store, _ := s.currentObjectStorage(); store != nil {
+	if wantsObjectStorageDownload(r) {
 		remoteKey := fmt.Sprintf("apk/%s/%s.apk", version, selectedABI)
-		if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
-			http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+		if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+			http.Redirect(w, r, remote, http.StatusFound)
 			return nil
 		}
 	}

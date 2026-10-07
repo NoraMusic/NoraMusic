@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 )
 
 var ErrNotFound = errors.New("object not found")
@@ -39,7 +40,22 @@ type Store interface {
 	Test(context.Context) error
 }
 
+// TemporaryURLer creates a short-lived download URL without exposing the
+// server's object-storage credentials. Providers without a compatible
+// presigning API continue to use the server download endpoints.
+type TemporaryURLer interface {
+	TemporaryURL(string, time.Duration) (string, error)
+}
+
 func New(cfg Config, client *http.Client) (Store, error) {
+	cfg.Provider = strings.TrimSpace(cfg.Provider)
+	cfg.Endpoint = strings.TrimSpace(cfg.Endpoint)
+	cfg.Region = strings.TrimSpace(cfg.Region)
+	cfg.Bucket = strings.TrimSpace(cfg.Bucket)
+	cfg.AppID = strings.TrimSpace(cfg.AppID)
+	cfg.AccessKey = strings.TrimSpace(cfg.AccessKey)
+	cfg.SecretKey = strings.TrimSpace(cfg.SecretKey)
+	cfg.PublicBase = strings.TrimSpace(cfg.PublicBase)
 	cfg.Prefix = strings.Trim(cfg.Prefix, "/")
 	if cfg.Provider == "none" || cfg.Provider == "" {
 		return nil, nil

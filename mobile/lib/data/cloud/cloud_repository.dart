@@ -188,6 +188,7 @@ class CloudRepository extends ChangeNotifier {
             receiveTimeout: receiveTimeout,
             followRedirects: followRedirects,
             headers: {
+              if (rawTarget == null) 'X-Nora-Object-Storage': 'v1',
               if (usedAccess != null) 'Authorization': 'Bearer $usedAccess',
               ...?headers,
             },

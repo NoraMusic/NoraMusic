@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,18 +23,19 @@ func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", path)
+	// Apply connection-local pragmas through the DSN so every pooled SQLite
+	// connection has the same WAL, foreign-key, and busy-timeout settings.
+	// WAL permits concurrent readers while SQLite still serializes writers.
+	dsn := path + "?_pragma=" + url.QueryEscape("journal_mode=WAL") +
+		"&_pragma=" + url.QueryEscape("foreign_keys=ON") +
+		"&_pragma=" + url.QueryEscape("busy_timeout=5000")
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(4)
 	db.SetConnMaxLifetime(0)
-	for _, pragma := range []string{"PRAGMA journal_mode=WAL", "PRAGMA foreign_keys=ON", "PRAGMA busy_timeout=5000"} {
-		if _, err = db.Exec(pragma); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
 	if err = Migrate(db); err != nil {
 		db.Close()
 		return nil, err

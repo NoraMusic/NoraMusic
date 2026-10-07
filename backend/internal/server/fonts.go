@@ -131,7 +131,8 @@ func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) adminListFonts(w http.ResponseWriter, r *http.Request) error {
-	return s.adminRows(w, r, `SELECT id,name,family,format,sha256,size_bytes,created_at FROM font_catalog ORDER BY created_at DESC LIMIT 200`)
+	return s.adminRows(w, r, `SELECT f.id,f.name,f.family,f.format,f.sha256,f.size_bytes,f.created_at,os.status AS oss_status,os.last_error AS oss_error
+		FROM font_catalog f LEFT JOIN object_storage_sync os ON os.object_key='fonts/'||f.sha256||'.'||f.format AND os.sha256=f.sha256 AND os.size_bytes=f.size_bytes ORDER BY f.created_at DESC LIMIT 200`)
 }
 
 func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {
@@ -184,8 +185,10 @@ func (s *Server) publicFonts(w http.ResponseWriter, r *http.Request) error {
 				return e
 			}
 			items = append(items, map[string]any{"id": idValue, "name": name, "family": family, "format": format, "sha256": hash, "sizeBytes": size})
-			if remote := s.availableObjectURL(r.Context(), "fonts/"+hash+"."+format); remote != "" {
-				items[len(items)-1]["downloadUrl"] = remote
+			if wantsObjectStorageDownload(r) {
+				if remote := s.temporaryObjectURL(r.Context(), "fonts/"+hash+"."+format); remote != "" {
+					items[len(items)-1]["downloadUrl"] = remote
+				}
 			}
 		}
 		if e = rows.Err(); e != nil {
@@ -205,10 +208,10 @@ func (s *Server) publicFontDownload(w http.ResponseWriter, r *http.Request) erro
 		} else if e != nil {
 			return e
 		}
-		if store, _ := s.currentObjectStorage(); store != nil {
+		if wantsObjectStorageDownload(r) {
 			remoteKey := "fonts/" + key + "." + format
-			if _, headErr := store.Head(r.Context(), remoteKey); headErr == nil {
-				http.Redirect(w, r, store.PublicURL(remoteKey), http.StatusFound)
+			if remote := s.temporaryObjectURL(r.Context(), remoteKey); remote != "" {
+				http.Redirect(w, r, remote, http.StatusFound)
 				return nil
 			}
 		}
