@@ -131,7 +131,8 @@ func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) adminListFonts(w http.ResponseWriter, r *http.Request) error {
-	return s.adminRows(w, r, `SELECT id,name,family,format,sha256,size_bytes,created_at FROM font_catalog ORDER BY created_at DESC LIMIT 200`)
+	return s.adminRows(w, r, `SELECT f.id,f.name,f.family,f.format,f.sha256,f.size_bytes,f.created_at,os.status AS oss_status,os.last_error AS oss_error
+		FROM font_catalog f LEFT JOIN object_storage_sync os ON os.object_key='fonts/'||f.sha256||'.'||f.format AND os.sha256=f.sha256 AND os.size_bytes=f.size_bytes ORDER BY f.created_at DESC LIMIT 200`)
 }
 
 func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {

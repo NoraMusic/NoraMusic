@@ -37,6 +37,7 @@ type Server struct {
 	syncCancel   context.CancelFunc
 	syncWG       sync.WaitGroup
 	syncRunMu    sync.Mutex
+	syncQueueMu  sync.Mutex
 	failures     atomic.Int64
 }
 
