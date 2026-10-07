@@ -32,7 +32,8 @@ void main() {
   test('NAS config round trips without a password field', () {
     const config = NasBackupConfig(
       host: '192.168.1.20',
-      share: 'Music',
+      share: '家庭音乐',
+      remoteShare: 'Music',
       remoteRoot: 'NoraMusic',
       username: 'backup',
       domain: 'WORKGROUP',
@@ -41,6 +42,12 @@ void main() {
     final json = config.toJson();
     expect(json.containsKey('password'), isFalse);
     expect(NasBackupConfig.fromJson(json).toJson(), json);
+    expect(config.effectiveShare, 'Music');
+  });
+
+  test('legacy configs keep using the old share as the SMB share', () {
+    final config = NasBackupConfig.fromJson({'host': 'nas', 'share': 'Music'});
+    expect(config.effectiveShare, 'Music');
   });
 
   test('NAS config stores a selectable backup interval', () {

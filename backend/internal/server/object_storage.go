@@ -203,6 +203,22 @@ func (s *Server) adminObjectStorage(w http.ResponseWriter, r *http.Request) erro
 func (s *Server) objectStorageResponse(cfg objectStorageSettings) map[string]any {
 	return map[string]any{"provider": cfg.Provider, "endpoint": cfg.Endpoint, "region": cfg.Region, "bucket": cfg.Bucket, "appId": cfg.AppID, "accessKeyConfigured": cfg.AccessKey != "", "secretKeyConfigured": cfg.SecretKey != "", "publicBase": cfg.PublicBase, "prefix": cfg.Prefix, "revision": cfg.Revision, "updatedAt": cfg.UpdatedAt, "fullSyncAt": cfg.FullSyncAt, "lastSyncAt": cfg.LastSyncAt, "lastSyncStatus": cfg.LastStatus, "lastSyncError": cfg.LastError, "enabled": cfg.Provider != "none"}
 }
+
+// inheritObjectStorageCredentials lets callers use the saved credentials without
+// ever sending them back to the browser. Credentials are only inherited when the
+// provider is unchanged; switching providers must provide a fresh key pair.
+func inheritObjectStorageCredentials(in, old objectStorageSettings) objectStorageSettings {
+	if in.Provider == old.Provider {
+		if in.AccessKey == "" {
+			in.AccessKey = old.AccessKey
+		}
+		if in.SecretKey == "" {
+			in.SecretKey = old.SecretKey
+		}
+	}
+	return in
+}
+
 func (s *Server) adminTestObjectStorage(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
@@ -211,6 +227,11 @@ func (s *Server) adminTestObjectStorage(w http.ResponseWriter, r *http.Request) 
 	if e := decode(r, &in); e != nil {
 		return e
 	}
+	old, e := s.readObjectStorage(r.Context())
+	if e != nil && e != sql.ErrNoRows {
+		return e
+	}
+	in = inheritObjectStorageCredentials(in, old)
 	if in.Provider == "none" {
 		respond(w, r, 200, map[string]bool{"ok": true})
 		return nil
@@ -225,7 +246,7 @@ func (s *Server) adminTestObjectStorage(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if e = store.Test(ctx); e != nil {
-		return e
+		return failure{Status: http.StatusBadGateway, Code: "OBJECT_STORAGE_CONNECTION_FAILED", Detail: map[string]string{"reason": e.Error()}}
 	}
 	respond(w, r, 200, map[string]bool{"ok": true})
 	return nil
@@ -258,8 +279,13 @@ func (s *Server) validateObjectSettings(in objectStorageSettings) error {
 	if in.Provider == "qiniu" && in.Region == "" {
 		return fail(400, "QINIU_REGION_REQUIRED")
 	}
-	cleanPrefix := path.Clean(strings.Trim(in.Prefix, "/"))
-	if len(in.Prefix) > 128 || strings.ContainsAny(in.Prefix, "\\\x00") || cleanPrefix == "." || cleanPrefix == ".." || strings.HasPrefix(cleanPrefix, "../") {
+	trimmedPrefix := strings.Trim(in.Prefix, "/")
+	if trimmedPrefix != "" {
+		cleanPrefix := path.Clean(trimmedPrefix)
+		if len(in.Prefix) > 128 || strings.ContainsAny(in.Prefix, "\\\x00") || cleanPrefix == "." || cleanPrefix == ".." || strings.HasPrefix(cleanPrefix, "../") {
+			return fail(400, "INVALID_OBJECT_STORAGE_PREFIX")
+		}
+	} else if len(in.Prefix) > 128 || strings.ContainsAny(in.Prefix, "\\\x00") {
 		return fail(400, "INVALID_OBJECT_STORAGE_PREFIX")
 	}
 	return nil
@@ -285,12 +311,7 @@ func (s *Server) adminUpdateObjectStorage(w http.ResponseWriter, r *http.Request
 	if in.Config.Revision != 0 && in.Config.Revision != old.Revision {
 		return fail(409, "OBJECT_STORAGE_CONFLICT")
 	}
-	if in.Config.Provider == old.Provider && in.Config.AccessKey == "" {
-		in.Config.AccessKey = old.AccessKey
-	}
-	if in.Config.Provider == old.Provider && in.Config.SecretKey == "" {
-		in.Config.SecretKey = old.SecretKey
-	}
+	in.Config = inheritObjectStorageCredentials(in.Config, old)
 	if in.Config.Provider == "none" {
 		in.Config.AccessKey = ""
 		in.Config.SecretKey = ""

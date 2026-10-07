@@ -16,3 +16,35 @@ func TestObjectSecretRoundTrip(t *testing.T) {
 		t.Fatal("expected wrong key to fail")
 	}
 }
+
+func TestInheritObjectStorageCredentialsOnlyForSameProvider(t *testing.T) {
+	old := objectStorageSettings{Provider: "aliyun", AccessKey: "saved-ak", SecretKey: "saved-sk"}
+
+	got := inheritObjectStorageCredentials(objectStorageSettings{Provider: "aliyun"}, old)
+	if got.AccessKey != "saved-ak" || got.SecretKey != "saved-sk" {
+		t.Fatalf("same provider should inherit saved credentials: %#v", got)
+	}
+
+	got = inheritObjectStorageCredentials(objectStorageSettings{Provider: "aliyun", AccessKey: "new-ak"}, old)
+	if got.AccessKey != "new-ak" || got.SecretKey != "saved-sk" {
+		t.Fatalf("explicit and saved credentials should be combined: %#v", got)
+	}
+
+	got = inheritObjectStorageCredentials(objectStorageSettings{Provider: "tencent"}, old)
+	if got.AccessKey != "" || got.SecretKey != "" {
+		t.Fatalf("credentials must not cross providers: %#v", got)
+	}
+}
+
+func TestValidateObjectSettingsAllowsEmptyPrefix(t *testing.T) {
+	s := &Server{}
+	if err := s.validateObjectSettings(objectStorageSettings{
+		Provider:  "aliyun",
+		Endpoint:  "https://oss-cn-hangzhou.aliyuncs.com",
+		Bucket:    "nora-music",
+		AccessKey: "ak",
+		SecretKey: "sk",
+	}); err != nil {
+		t.Fatalf("empty optional prefix should be valid: %v", err)
+	}
+}

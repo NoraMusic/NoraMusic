@@ -61,6 +61,7 @@ final class NasBackupConfig {
     this.host = '',
     this.port = 445,
     this.share = '',
+    this.remoteShare = '',
     this.remoteRoot = 'NoraMusic',
     this.username = '',
     this.domain = '',
@@ -74,7 +75,12 @@ final class NasBackupConfig {
 
   final String host;
   final int port;
+
+  /// A user-facing title for this NAS connection.
   final String share;
+
+  /// The actual SMB share selected from the server.
+  final String remoteShare;
   final String remoteRoot;
   final String username;
   final String domain;
@@ -85,12 +91,16 @@ final class NasBackupConfig {
   final int dailyBackupHour;
   final int dailyBackupMinute;
 
-  bool get configured => host.trim().isNotEmpty && share.trim().isNotEmpty;
+  String get effectiveShare =>
+      remoteShare.trim().isNotEmpty ? remoteShare.trim() : share.trim();
+
+  bool get configured => host.trim().isNotEmpty && effectiveShare.isNotEmpty;
 
   NasBackupConfig copyWith({
     String? host,
     int? port,
     String? share,
+    String? remoteShare,
     String? remoteRoot,
     String? username,
     String? domain,
@@ -104,6 +114,7 @@ final class NasBackupConfig {
     host: host ?? this.host,
     port: port ?? this.port,
     share: share ?? this.share,
+    remoteShare: remoteShare ?? this.remoteShare,
     remoteRoot: remoteRoot ?? this.remoteRoot,
     username: username ?? this.username,
     domain: domain ?? this.domain,
@@ -119,6 +130,7 @@ final class NasBackupConfig {
     'host': host,
     'port': port,
     'share': share,
+    'remoteShare': remoteShare,
     'remoteRoot': remoteRoot,
     'username': username,
     'domain': domain,
@@ -135,6 +147,7 @@ final class NasBackupConfig {
         host: json['host'] as String? ?? '',
         port: (json['port'] as num?)?.toInt() ?? 445,
         share: json['share'] as String? ?? '',
+        remoteShare: json['remoteShare'] as String? ?? '',
         remoteRoot: json['remoteRoot'] as String? ?? 'NoraMusic',
         username: json['username'] as String? ?? '',
         domain: json['domain'] as String? ?? '',
@@ -263,7 +276,7 @@ final class SmbNasStorageClient implements NasStorageClient {
 
   Future<Smb2Pool> get pool async => _pool ??= await Smb2Pool.connect(
     host: _smbEndpoint(config.host.trim(), config.port),
-    share: config.share.trim(),
+    share: config.effectiveShare,
     user: config.username.trim(),
     password: password,
     domain: config.domain.trim(),
@@ -280,7 +293,7 @@ final class SmbNasStorageClient implements NasStorageClient {
     await value.listDirectory('');
     if (remoteRoot == null) return;
 
-    final target = joinRemotePath(remoteRoot, 'files');
+    final target = splitRemotePath(remoteRoot).join('/');
     await ensureDirectory(target);
     final probe = joinRemotePath(
       target,
@@ -374,6 +387,15 @@ final class SmbNasStorageClient implements NasStorageClient {
     _pool = null;
     await value?.disconnect();
   }
+
+  Future<List<String>> listDirectories(String path) async {
+    final entries = await (await pool).listDirectory(path);
+    return entries
+        .where((entry) => entry.isDirectory)
+        .map((entry) => entry.name)
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
 }
 
 String _smbEndpoint(String host, int port) {
@@ -431,8 +453,7 @@ final class NasBackupRepository {
         config.host.trim().isEmpty ||
         config.port < 1 ||
         config.port > 65535 ||
-        config.share.trim().isEmpty ||
-        splitRemotePath(config.remoteRoot).isEmpty) {
+        config.effectiveShare.isEmpty) {
       throw const ServiceFailure('INVALID_NAS_CONFIG');
     }
   }
@@ -478,7 +499,9 @@ final class NasBackupRunner {
     var versionedExisting = 0;
     final replaceRemote = <String>{};
     final configRoot = splitRemotePath(remoteRoot).join('/');
-    final base = joinRemotePath(configRoot, 'files');
+    // The selected directory is the backup root. Do not add another nested
+    // directory below the path the user chose.
+    final base = configRoot;
     for (final file in scanned) {
       check();
       final relative = file.relativePath(root);
@@ -806,6 +829,54 @@ class NasBackupController extends Notifier<NasBackupState> {
 
   Future<void> testConnection() async {
     await testDraft(state.config, await repository.password());
+  }
+
+  Future<List<String>> browseShares(
+    NasBackupConfig config,
+    String password,
+  ) async {
+    _validateServerDraft(config);
+    final shares = await Smb2Pool.listSharesOn(
+      host: _smbEndpoint(config.host.trim(), config.port),
+      user: config.username.trim(),
+      password: password,
+      domain: config.domain.trim(),
+    );
+    return shares
+        .where((share) => share.isDisk && !share.isHidden)
+        .map((share) => share.name)
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  Future<List<String>> browseDirectories(
+    NasBackupConfig config,
+    String password, {
+    required String share,
+    required String path,
+  }) async {
+    _validateServerDraft(config);
+    if (share.trim().isEmpty) {
+      throw const ServiceFailure('INVALID_NAS_CONFIG');
+    }
+    final client = SmbNasStorageClient(
+      config.copyWith(remoteShare: share.trim()),
+      password,
+    );
+    try {
+      return await client.listDirectories(splitRemotePath(path).join('/'));
+    } finally {
+      await client.disconnect();
+    }
+  }
+
+  void _validateServerDraft(NasBackupConfig config) {
+    if (config.host.contains(RegExp(r'[\s\\/]')) ||
+        config.host.trim().isEmpty ||
+        config.port < 1 ||
+        config.port > 65535) {
+      throw const ServiceFailure('INVALID_NAS_CONFIG');
+    }
   }
 
   Future<void> testDraft(NasBackupConfig config, String password) async {
