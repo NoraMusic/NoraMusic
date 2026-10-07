@@ -37,6 +37,12 @@ type objectStorageSettings struct {
 	LastError  string `json:"-"`
 }
 
+const objectStorageDownloadHeader = "X-Nora-Object-Storage"
+
+func wantsObjectStorageDownload(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get(objectStorageDownloadHeader)), "v1")
+}
+
 type objectStorageSecrets struct {
 	AccessKey string `json:"accessKey"`
 	SecretKey string `json:"secretKey"`
@@ -190,6 +196,26 @@ func (s *Server) availableObjectURL(ctx context.Context, key string) string {
 		return ""
 	}
 	return store.PublicURL(key)
+}
+
+func (s *Server) temporaryObjectURL(ctx context.Context, key string) string {
+	store, _ := s.currentObjectStorage()
+	if store == nil {
+		return ""
+	}
+	var status string
+	if err := s.DB.QueryRowContext(ctx, `SELECT status FROM object_storage_sync WHERE object_key=?`, key).Scan(&status); err != nil || status != "ok" {
+		return ""
+	}
+	presigner, ok := store.(objectstorage.TemporaryURLer)
+	if !ok {
+		return ""
+	}
+	url, err := presigner.TemporaryURL(key, time.Hour)
+	if err != nil {
+		return ""
+	}
+	return url
 }
 
 func (s *Server) adminObjectStorage(w http.ResponseWriter, r *http.Request) error {

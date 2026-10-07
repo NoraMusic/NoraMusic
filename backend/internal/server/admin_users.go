@@ -337,7 +337,9 @@ func (s *Server) adminData(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT id,'backup' AS type,owner_id,status,size_bytes,created_at FROM backups ORDER BY created_at DESC LIMIT 200`)
 }
 func (s *Server) adminListUpdates(w http.ResponseWriter, r *http.Request) error {
-	return s.adminRows(w, r, `SELECT m.id,m.platform,m.version,m.abi,m.published_at,a.sha256,a.size_bytes,CASE WHEN w.manifest_id IS NULL THEN 'published' ELSE 'withdrawn' END AS status FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id LEFT JOIN withdrawn_updates w ON w.manifest_id=m.id ORDER BY m.published_at DESC LIMIT 200`)
+	return s.adminRows(w, r, `SELECT m.id,m.platform,m.version,m.abi,m.published_at,a.sha256,a.size_bytes,CASE WHEN w.manifest_id IS NULL THEN 'published' ELSE 'withdrawn' END AS status,
+		(SELECT os.status FROM object_storage_sync os WHERE os.object_key='apk/'||m.version||'/'||m.abi||'.apk' LIMIT 1) AS oss_status
+		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id LEFT JOIN withdrawn_updates w ON w.manifest_id=m.id ORDER BY m.published_at DESC LIMIT 200`)
 }
 func (s *Server) adminWithdrawUpdate(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner"); e != nil {

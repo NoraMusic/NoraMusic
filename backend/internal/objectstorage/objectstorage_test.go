@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestKeyAndPublicURL(t *testing.T) {
@@ -29,6 +31,38 @@ func TestNewTrimsObjectStorageConfig(t *testing.T) {
 	got := store.(*aliyunStore)
 	if got.cfg.Bucket != "nora-music" || got.cfg.Region != "cn-hangzhou" || got.cfg.AccessKey != "ak" || got.cfg.SecretKey != "sk" {
 		t.Fatalf("config was not trimmed: %#v", got.cfg)
+	}
+}
+
+func TestAliyunTemporaryURL(t *testing.T) {
+	store, err := newAliyun(Config{
+		Endpoint:  "https://oss-cn-hangzhou.aliyuncs.com",
+		Region:    "cn-hangzhou",
+		Bucket:    "nora-music",
+		AccessKey: "ak",
+		SecretKey: "sk",
+	}, http.DefaultClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.(*aliyunStore).TemporaryURL("themes/a b.noratheme", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Host != "nora-music.oss-cn-hangzhou.aliyuncs.com" || u.Path != "/themes/a b.noratheme" {
+		t.Fatalf("unexpected object URL: %s", got)
+	}
+	query := u.Query()
+	if query.Get("x-oss-signature-version") != "OSS4-HMAC-SHA256" ||
+		query.Get("x-oss-additional-headers") != "host" ||
+		query.Get("x-oss-expires") != "3600" ||
+		query.Get("x-oss-credential") == "" ||
+		len(query.Get("x-oss-signature")) != 64 {
+		t.Fatalf("missing or invalid signature parameters: %s", got)
 	}
 }
 
