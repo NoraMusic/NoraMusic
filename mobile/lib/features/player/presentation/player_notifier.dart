@@ -1333,9 +1333,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
       case 'next':
         next();
       case 'favorite':
+      case 'favorite.add':
+      case 'favorite.remove':
         final current = state.catalogTrack;
         final key = current?.key.toString() ?? state.currentTrack?.id;
-        if (key != null) toggleFav(key, track: current);
+        if (key == null) return;
+        final selected = state.favorites.contains(key);
+        if (action == 'favorite.add' && selected ||
+            action == 'favorite.remove' && !selected) {
+          return;
+        }
+        toggleFav(key, track: current);
     }
   }
 

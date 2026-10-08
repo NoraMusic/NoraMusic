@@ -104,6 +104,29 @@ final class Track {
     createdAt: createdAt,
     updatedAt: updatedAt,
   );
+
+  /// Returns the same track with a public catalog cover attached.
+  ///
+  /// Some search/detail responses intentionally omit artwork and resolve it
+  /// through the catalog cover endpoint later. Keeping that enrichment on the
+  /// domain model lets playback and media-session metadata share the exact
+  /// same track identity without copying fields at call sites.
+  Track withCoverUrl(Uri? value) => Track(
+    key: key,
+    title: title,
+    artists: artists,
+    album: album,
+    duration: duration,
+    coverUrl: value,
+    explicit: explicit,
+    sourceLabel: sourceLabel,
+    qualityHints: qualityHints,
+    metadataVersion: metadataVersion,
+    providerPayload: providerPayload,
+    importSource: importSource,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
 }
 
 bool _isCredential(String key) => RegExp(
