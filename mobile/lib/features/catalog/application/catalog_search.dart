@@ -20,6 +20,15 @@ typedef CatalogSearchResult = ({
   Map<SourceCode, List<Track>> bufferedTracks,
 });
 
+typedef CatalogSearchProgress = void Function(CatalogSearchResult result);
+
+typedef _SourceSearchResult = ({
+  SourceCode source,
+  CatalogSearchPage? result,
+  Object? error,
+  List<Track> pending,
+});
+
 const _tracksPerSource = 5;
 
 /// Searches registered sources concurrently while retaining each source's
@@ -31,6 +40,7 @@ Future<CatalogSearchResult> searchCatalog({
   required Iterable<SourceCode> registeredSources,
   Map<SourceCode, int?>? nextPages,
   Map<SourceCode, List<Track>> bufferedTracks = const {},
+  CatalogSearchProgress? onProgress,
 }) async {
   if (request.source.value != 'all') {
     final page = await repository.search(
@@ -65,52 +75,101 @@ Future<CatalogSearchResult> searchCatalog({
       ),
     );
   }
-  final results = await Future.wait([
-    for (final entry in pages.entries)
-      () async {
-        final pending = bufferedTracks[entry.key] ?? const <Track>[];
-        if (request.type == SearchType.track &&
-            (pending.length >= _tracksPerSource || entry.value == null)) {
-          return (
-            source: entry.key,
-            result: null as CatalogSearchPage?,
-            error: null as Object?,
-            pending: pending,
-          );
-        }
-        try {
-          final result = await repository.search(
-            _providerRequest(
-              repository,
-              SearchRequest(
-                query: request.query,
-                source: entry.key,
-                page: entry.value!,
-                pageSize: request.pageSize,
-                type: request.type,
-              ),
+  final completed = <SourceCode, _SourceSearchResult>{};
+  final requests = <Future<void>>[];
+  for (final entry in pages.entries) {
+    final requestForSource = () async {
+      final pending = bufferedTracks[entry.key] ?? const <Track>[];
+      if (request.type == SearchType.track &&
+          (pending.length >= _tracksPerSource || entry.value == null)) {
+        return (
+          source: entry.key,
+          result: null as CatalogSearchPage?,
+          error: null as Object?,
+          pending: pending,
+        );
+      }
+      try {
+        final result = await repository.search(
+          _providerRequest(
+            repository,
+            SearchRequest(
+              query: request.query,
+              source: entry.key,
+              page: entry.value!,
+              pageSize: request.pageSize,
+              type: request.type,
             ),
-            scope: scope,
-          );
-          return (
-            source: entry.key,
-            result: result,
-            error: null as Object?,
-            pending: pending,
-          );
-        } catch (error) {
-          return (
-            source: entry.key,
-            result: null as CatalogSearchPage?,
-            error: error as Object?,
-            pending: pending,
+          ),
+          scope: scope,
+        );
+        return (
+          source: entry.key,
+          result: result,
+          error: null as Object?,
+          pending: pending,
+        );
+      } catch (error) {
+        return (
+          source: entry.key,
+          result: null as CatalogSearchPage?,
+          error: error as Object?,
+          pending: pending,
+        );
+      }
+    }();
+    requests.add(
+      requestForSource.then((item) {
+        completed[item.source] = item;
+        // Requests are launched together, but the first result should not be
+        // held back by a slower platform. The feed keeps showing loading state
+        // while later sources fill in and the final result still preserves the
+        // stable platform order from `pages`.
+        if (onProgress != null &&
+            completed.values.any((item) => item.error == null)) {
+          onProgress(
+            _assembleSearchResult(
+              request: request,
+              pages: pages,
+              bufferedTracks: bufferedTracks,
+              completed: completed,
+            ),
           );
         }
-      }(),
-  ]);
-  final successes = results.where((item) => item.error == null).toList();
+      }),
+    );
+  }
+  await Future.wait(requests);
+  return _assembleSearchResult(
+    request: request,
+    pages: pages,
+    bufferedTracks: bufferedTracks,
+    completed: completed,
+  );
+}
+
+CatalogSearchResult _assembleSearchResult({
+  required SearchRequest request,
+  required Map<SourceCode, int?> pages,
+  required Map<SourceCode, List<Track>> bufferedTracks,
+  required Map<SourceCode, _SourceSearchResult> completed,
+}) {
+  final results = <_SourceSearchResult>[
+    for (final entry in pages.entries)
+      completed[entry.key] ??
+          (
+            source: entry.key,
+            result: null,
+            error: null,
+            pending: bufferedTracks[entry.key] ?? const <Track>[],
+          ),
+  ];
+  final successes = [
+    for (final item in results)
+      if (completed.containsKey(item.source) && item.error == null) item,
+  ];
   if (successes.isEmpty) {
-    final error = results.first.error!;
+    final error = results.firstWhere((item) => item.error != null).error!;
     if (error is CatalogException) throw error;
     throw const CatalogException(
       AppError(
@@ -121,11 +180,19 @@ Future<CatalogSearchResult> searchCatalog({
       ),
     );
   }
+
   final remaining = <SourceCode, int?>{};
   final buffered = <SourceCode, List<Track>>{};
   final warnings = <AppError>[];
   final trackGroups = <List<Track>>[];
   for (final item in results) {
+    if (!completed.containsKey(item.source)) {
+      remaining[item.source] = pages[item.source];
+      if (request.type == SearchType.track) {
+        trackGroups.add(item.pending.take(_tracksPerSource).toList());
+      }
+      continue;
+    }
     if (item.error == null) {
       final result = item.result;
       if (request.type == SearchType.track) {
