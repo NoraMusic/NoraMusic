@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 
 class UpdateRepository {
@@ -102,9 +103,24 @@ class UpdateRepository {
 
   Future<String> download(
     Map<String, dynamic> release,
-    ServiceCall call,
-  ) async {
+    ServiceCall call, {
+    DownloadProgressCallback? onProgress,
+  }) async {
     await verify(release);
+    final tracker = DownloadProgressTracker(release['sizeBytes'] as int, onProgress);
+    tracker.restart();
+    try {
+      return await _download(release, call, tracker);
+    } finally {
+      tracker.dispose();
+    }
+  }
+
+  Future<String> _download(
+    Map<String, dynamic> release,
+    ServiceCall call,
+    DownloadProgressTracker tracker,
+  ) async {
     final dir = await getTemporaryDirectory();
     final size = release['sizeBytes'] as int;
     final assetId = release['assetId'] as String;
@@ -120,10 +136,12 @@ class UpdateRepository {
     var directUrl = remoteUrl is String && remoteUrl.startsWith('https://')
         ? Uri.tryParse(remoteUrl)
         : null;
+    tracker.restart(receivedBytes: offset);
     while (offset < size) {
       call.check();
       try {
         final file = await partial.open(mode: FileMode.append);
+        var received = offset;
         try {
           await cloud.request(
             'GET',
@@ -133,6 +151,8 @@ class UpdateRepository {
             headers: {if (offset > 0) 'Range': 'bytes=$offset-'},
             onChunk: (chunk) async {
               await file.writeFrom(chunk);
+              received += chunk.length;
+              tracker.update(received);
             },
             responseType: ResponseType.bytes,
             maxBytes: size - offset,
@@ -153,6 +173,7 @@ class UpdateRepository {
         if (directUrl != null) {
           directUrl = null;
           offset = await partial.length();
+          tracker.restart(receivedBytes: offset);
           continue;
         }
         offset = await partial.length();
@@ -167,9 +188,12 @@ class UpdateRepository {
         }
         attempts++;
         await call.wait(Future<void>.delayed(const Duration(seconds: 2)));
+        tracker.restart(receivedBytes: offset);
       }
     }
     call.check();
+    tracker.update(size);
+    tracker.setPhase(DownloadPhase.verifying);
     final digest = await _sha256File(partial);
     if (await partial.length() != size || digest != release['sha256']) {
       await partial.delete();

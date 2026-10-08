@@ -231,6 +231,55 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
                   : const [],
               nextPages: more ? _searchNextPages : null,
               bufferedTracks: more ? _searchBufferedTracks : const {},
+              onProgress: query.source == 'all'
+                  ? (partial) {
+                      if (!ref.mounted ||
+                          generation != _generation ||
+                          cancel.isCancelled) {
+                        return;
+                      }
+                      final partialPage = partial.page;
+                      final partialTracks = <SongKey, Track>{
+                        if (more)
+                          for (final item in previous.tracks) item.key: item,
+                        for (final item in partialPage.tracks) item.key: item,
+                      };
+                      final partialArtists = <String, ArtistRef>{
+                        if (more)
+                          for (final item in previous.artists)
+                            '${item.sourceCode?.value}:${item.remoteId ?? item.name.toLowerCase()}':
+                                item,
+                        for (final item in partialPage.artists)
+                          '${item.sourceCode?.value}:${item.remoteId ?? item.name.toLowerCase()}':
+                              item,
+                      };
+                      final partialPlaylists = <String, Playlist>{
+                        if (more)
+                          for (final item in previous.playlists)
+                            '${item.sourceCode?.value ?? query.source}:${item.id}':
+                                item,
+                        for (final item in partialPage.playlists)
+                          '${item.sourceCode?.value ?? query.source}:${item.id}':
+                              item,
+                      };
+                      state = CatalogFeedState(
+                        tracks: List.unmodifiable(partialTracks.values),
+                        artists: List.unmodifiable(partialArtists.values),
+                        playlists: List.unmodifiable(partialPlaylists.values),
+                        playlist: previous.playlist,
+                        pageInfo: partialPage.pageInfo,
+                        // Keep the content visible while slower platforms
+                        // finish; CatalogFeedBody renders its loading footer.
+                        loading: true,
+                        stale: previous.stale || partialPage.stale,
+                        fetchedAt: partialPage.fetchedAt,
+                        warnings: [
+                          if (more) ...previous.warnings,
+                          ...partialPage.warnings,
+                        ],
+                      );
+                    }
+                  : null,
             ),
           );
           final result = search.page;

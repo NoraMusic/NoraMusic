@@ -18,6 +18,8 @@ import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/theme/theme_repository.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/download_progress_panel.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 
 /// 主题设置 —— 形态是**主题商店**,不再是「配色选择器」。
 ///
@@ -184,6 +186,9 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                   active: theme.id == activeId,
                   update: storeState.updateFor(theme.id),
                   updating: storeState.upgradingThemeId == theme.id,
+                  progress: storeState.upgradingThemeId == theme.id
+                      ? storeState.downloadProgress
+                      : null,
                   onActivate: () => ref
                       .read(themeControllerProvider.notifier)
                       .activate(theme.id),
@@ -477,6 +482,7 @@ class _InstalledThemeRow extends StatefulWidget {
     required this.onUninstall,
     required this.update,
     required this.updating,
+    this.progress,
     required this.onUpgrade,
   });
 
@@ -486,6 +492,7 @@ class _InstalledThemeRow extends StatefulWidget {
   final VoidCallback onUninstall;
   final ThemeStoreItem? update;
   final bool updating;
+  final DownloadProgress? progress;
   final ValueChanged<ThemeStoreItem> onUpgrade;
 
   @override
@@ -573,6 +580,10 @@ class _InstalledThemeRowState extends State<_InstalledThemeRow> {
                               : FontWeight.w500,
                         ),
                       ),
+                      if (widget.progress != null) ...[
+                        const SizedBox(height: 6),
+                        DownloadProgressPanel(progress: widget.progress!),
+                      ],
                       const SizedBox(height: 2),
                       Text(
                         widget.active

@@ -11,6 +11,7 @@ import 'package:noramusic/features/theme_store/application/theme_store_controlle
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/download_progress_panel.dart';
 
 /// 在线主题商店页面。
 ///
@@ -345,6 +346,10 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
                   ),
                 ],
                 SizedBox(height: t.space.md),
+                if (isDownloading && storeState.downloadProgress != null) ...[
+                  DownloadProgressPanel(progress: storeState.downloadProgress!),
+                  SizedBox(height: t.space.md),
+                ],
                 // 操作按钮
                 Row(
                   children: [

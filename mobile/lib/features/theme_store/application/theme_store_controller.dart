@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/theme_store/data/theme_store_repository.dart';
@@ -11,6 +12,8 @@ import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_package_manager.dart';
 
+const Object _unset = Object();
+
 /// 主题商店控制器的状态。
 @immutable
 class ThemeStoreState {
@@ -19,6 +22,7 @@ class ThemeStoreState {
     this.isLoading = false,
     this.error,
     this.downloadingThemeId,
+    this.downloadProgress,
     this.installingThemeId,
     this.upgradingThemeId,
     this.availableUpdates = const {},
@@ -37,6 +41,7 @@ class ThemeStoreState {
 
   /// 正在下载的主题 ID。
   final String? downloadingThemeId;
+  final DownloadProgress? downloadProgress;
 
   /// 正在安装的主题 ID。
   final String? installingThemeId;
@@ -57,6 +62,7 @@ class ThemeStoreState {
     bool? isLoading,
     String? error,
     String? downloadingThemeId,
+    Object? downloadProgress = _unset,
     String? installingThemeId,
     String? upgradingThemeId,
     Map<String, ThemeStoreItem>? availableUpdates,
@@ -67,6 +73,7 @@ class ThemeStoreState {
     isLoading: isLoading ?? this.isLoading,
     error: error,
     downloadingThemeId: downloadingThemeId,
+    downloadProgress: identical(downloadProgress, _unset) ? this.downloadProgress : downloadProgress as DownloadProgress?,
     installingThemeId: installingThemeId,
     upgradingThemeId: upgradingThemeId,
     availableUpdates: availableUpdates ?? this.availableUpdates,
@@ -215,16 +222,18 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     if (state.isBusy(item.id)) return Future.error('操作进行中');
 
     // 标记下载中
-    state = state.copyWith(downloadingThemeId: item.id, error: null);
+    state = state.copyWith(downloadingThemeId: item.id, downloadProgress: null, error: null);
 
     try {
       // 1. 下载主题包
       final repository = ref.read(themeStoreRepositoryProvider);
-      final bundle = await repository.downloadTheme(item.id);
+      final bundle = await repository.downloadTheme(item.id,
+          onProgress: (progress) => state = state.copyWith(downloadProgress: progress));
 
       // 标记安装中
       state = state.copyWith(
         downloadingThemeId: null,
+        downloadProgress: null,
         installingThemeId: item.id,
       );
 
@@ -253,6 +262,7 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
       state = state.copyWith(
         downloadingThemeId: null,
         installingThemeId: null,
+        downloadProgress: null,
         error: '安装失败: $e',
       );
       rethrow;
@@ -284,7 +294,11 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     var newPackageInstalled = false;
     try {
       final repository = ref.read(themeStoreRepositoryProvider);
-      final bundle = await repository.downloadTheme(latest.id);
+      final bundle = await repository.downloadTheme(
+        latest.id,
+        onProgress: (progress) =>
+            state = state.copyWith(downloadProgress: progress),
+      );
       if (!bundle.startsWith('file://') || latest.remoteMetadata == null) {
         throw StateError('服务端主题包无效');
       }
@@ -310,6 +324,7 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
           ..remove(installed.id);
         state = state.copyWith(
           upgradingThemeId: null,
+          downloadProgress: null,
           availableUpdates: updates,
         );
         return result;
@@ -322,7 +337,11 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
             .read(themePackageManagerProvider.notifier)
             .removeTheme(latest.id);
       }
-      state = state.copyWith(upgradingThemeId: null, error: '升级失败：$e');
+      state = state.copyWith(
+        upgradingThemeId: null,
+        downloadProgress: null,
+        error: '升级失败：$e',
+      );
       rethrow;
     }
   }

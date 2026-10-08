@@ -24,6 +24,12 @@ import 'package:noramusic/features/sources/application/source_diagnostics_provid
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
+const _mediaArtworkHeaders = <String, String>{
+  'user-agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+};
+
 /// The process-wide audio handler. It is created by [main] so Android can
 /// reconnect to the same handler when the app is backgrounded.
 final audioHandlerProvider = Provider<NoraAudioHandler>(
@@ -445,12 +451,22 @@ final class AudioPlaybackService
     _session = null;
     currentResourceTrack = null;
     try {
+      // Search results and persisted history may omit artwork even though the
+      // catalog can resolve it by SongKey. Start that lookup alongside the
+      // player handoff so the media session receives a real cover URI instead
+      // of falling back to the application icon.
+      final mediaTrackFuture = _trackWithArtwork(
+        track,
+        cancellation: cancellation,
+        generation: generation,
+      );
       await handler.localStop();
       if (cancellation.isCancelled || generation != _generation) {
         prepared?.release();
         return;
       }
-      var playable = track;
+      final mediaTrack = await mediaTrackFuture;
+      var playable = mediaTrack;
       final ceiling = preferredQuality?.call();
       final quality =
           preferred == null ||
@@ -469,7 +485,7 @@ final class AudioPlaybackService
             cacheLease: lease,
             cancellation: cancellation,
             startPlaying: startPlaying,
-            originalTrack: track,
+            originalTrack: mediaTrack,
             generation: generation,
           );
           handedOff = true;
@@ -488,7 +504,7 @@ final class AudioPlaybackService
         }
         if (assets.downloaded != null) {
           await handler.playTrack(
-            track,
+            mediaTrack,
             preferred: quality,
             localUri: assets.downloaded,
             cancellation: cancellation,
@@ -504,7 +520,7 @@ final class AudioPlaybackService
               track.key.sourceCode != SourceCode.local &&
               coordinator != null
           ? coordinator!.session(
-              track,
+              mediaTrack,
               allowSwitch: allowSwitch?.call() ?? false,
               cancellation: cancellation,
               preferred: quality,
@@ -515,7 +531,7 @@ final class AudioPlaybackService
       if (cached != null) {
         try {
           await handler.playTrack(
-            track,
+            mediaTrack,
             preferred: quality,
             localUri: cached.file.uri,
             cancellation: cancellation,
@@ -536,8 +552,8 @@ final class AudioPlaybackService
       }
       if (session != null) {
         // A successful match may already have verified offline audio.
-        final mapped = session.allowSwitch && track.requiresSourceMatching
-            ? coordinator!.matches.get(track)
+        final mapped = session.allowSwitch && mediaTrack.requiresSourceMatching
+            ? coordinator!.matches.get(mediaTrack)
             : null;
         if (mapped != null) {
           final lease = await handler.acquireCached(mapped, quality);
@@ -549,7 +565,7 @@ final class AudioPlaybackService
             try {
               await handler.playTrack(
                 mapped,
-                originalTrack: track,
+                originalTrack: mediaTrack,
                 localUri: lease.file.uri,
                 cacheLease: lease,
                 cancellation: cancellation,
@@ -576,9 +592,12 @@ final class AudioPlaybackService
         );
         playable = await playbackTrackMetadata(
           catalog,
-          track,
+          mediaTrack,
           scope: scope,
         ).timeout(const Duration(seconds: 12));
+      }
+      if (playable.coverUrl == null && mediaTrack.coverUrl != null) {
+        playable = playable.withCoverUrl(mediaTrack.coverUrl);
       }
       if (cancellation.isCancelled || generation != _generation) return;
       final localUri = track.key.sourceCode == SourceCode.local
@@ -595,13 +614,42 @@ final class AudioPlaybackService
         localUri: localUri,
         cancellation: cancellation,
         startPlaying: startPlaying,
-        originalTrack: track,
+        originalTrack: mediaTrack,
         generation: generation,
       );
       _publishResource(track, playable, generation);
     } finally {
       if (generation == _generation) _loading = false;
     }
+  }
+
+  Future<Track> _trackWithArtwork(
+    Track track, {
+    required CancellationSignal cancellation,
+    required int generation,
+  }) async {
+    if (track.coverUrl != null || track.key.sourceCode == SourceCode.local) {
+      return track;
+    }
+    final scope = RequestScope(
+      requestId: 'playback-cover-$generation',
+      generation: generation,
+      deadline: DateTime.now().toUtc().add(const Duration(seconds: 6)),
+      cancellation: cancellation,
+      priority: RequestPriority.metadata,
+    );
+    try {
+      final cover = await catalog
+          .cover(track, scope: scope)
+          .timeout(const Duration(seconds: 6));
+      if (cover != null && !cancellation.isCancelled) {
+        return track.withCoverUrl(cover.uri);
+      }
+    } catch (_) {
+      // Artwork is optional; playback should continue when a provider has no
+      // cover or its cover endpoint is temporarily unavailable.
+    }
+    return track;
   }
 
   Future<void> _playSession(
@@ -764,6 +812,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Future<void> Function(String, Duration?)? roomControl;
   Future<void> Function(String, Duration?)? localControl;
   NoraAudioHandler({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
+    ratingStyle.add(RatingStyle.heart);
     _subscriptions.addAll([
       _player.positionStream.listen((position) {
         _position = position;
@@ -892,6 +941,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   void setFavorite(bool favorite) {
     if (_favorite == favorite) return;
     _favorite = favorite;
+    final item = mediaItem.value;
+    if (item != null) {
+      mediaItem.add(item.copyWith(rating: Rating.newHeartRating(favorite)));
+    }
     _publishState();
   }
 
@@ -991,6 +1044,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       album: original.album?.title,
       duration: track.duration,
       artUri: track.coverUrl ?? original.coverUrl,
+      artHeaders: track.coverUrl == null && original.coverUrl == null
+          ? null
+          : _mediaArtworkHeaders,
+      rating: Rating.newHeartRating(_favorite),
       extras: {
         'resourceKey': track.key.toString(),
         'playbackGeneration': ?generation,
@@ -1176,20 +1233,50 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   @override
+  Future<void> fastForward() async {
+    // audio_service renders a fast-forward control as a native notification
+    // action on Android 12 and below, and as a media-session custom slot on
+    // Android 13+. NoraMusic does not expose fast-forward, so this compatible
+    // action is used for the favorite button on every Android generation.
+    await _requestFavorite('favorite', null);
+  }
+
+  @override
   Future<dynamic> customAction(
     String name, [
     Map<String, dynamic>? extras,
   ]) async {
     if (name == 'favorite') {
-      final control = localControl;
-      if (control != null) {
-        _favorite = !_favorite;
-        await control('favorite', null);
-        _publishState();
-      }
+      await _requestFavorite('favorite', extras);
       return null;
     }
     return super.customAction(name, extras);
+  }
+
+  @override
+  Future<void> setRating(Rating rating, [Map<String, dynamic>? extras]) async {
+    if (!rating.isRated() || rating.getRatingStyle() != RatingStyle.heart) {
+      return;
+    }
+    await _requestFavorite(
+      rating.hasHeart() ? 'favorite.add' : 'favorite.remove',
+      extras,
+    );
+  }
+
+  Future<void> _requestFavorite(
+    String action,
+    Map<String, dynamic>? extras,
+  ) async {
+    final item = mediaItem.value;
+    final control = localControl;
+    if (item == null || control == null) return;
+    // A notification created for the previous song must not favorite the new one.
+    final requestedId = extras?['mediaId'];
+    if (requestedId != null && requestedId != item.id) return;
+    // The library is authoritative; it publishes the resulting state via
+    // setFavorite. Do not flip a second, optimistic copy in the audio handler.
+    await control(action, null);
   }
 
   Future<void> localStop() async {
@@ -1237,6 +1324,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _emitState(
       PlaybackState(
         controls: [
+          MediaControl(
+            androidIcon: _favorite
+                ? 'drawable/ic_favorite'
+                : 'drawable/ic_favorite_border',
+            label: _favorite ? '取消收藏' : '收藏歌曲',
+            action: MediaAction.fastForward,
+          ),
           MediaControl.skipToPrevious,
           // audio_service maps a play action to KEYCODE_MUTE on Android.
           // Some devices discard it before it reaches the media session.
@@ -1245,11 +1339,6 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             action: MediaAction.playPause,
           ),
           MediaControl.skipToNext,
-          MediaControl.custom(
-            androidIcon: 'drawable/ic_favorite',
-            label: 'Favorite',
-            name: 'favorite',
-          ),
         ],
         systemActions: const {
           MediaAction.skipToPrevious,
