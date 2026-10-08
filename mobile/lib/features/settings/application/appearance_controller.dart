@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/theme/app_theme.dart';
@@ -95,6 +96,7 @@ class AppearanceSettings {
     this.backgroundMode = AppearanceBackgroundMode.theme,
     this.backgroundPath,
     this.loading = false,
+    this.downloadProgress,
     this.error,
   });
 
@@ -108,6 +110,7 @@ class AppearanceSettings {
   final AppearanceBackgroundMode backgroundMode;
   final String? backgroundPath;
   final bool loading;
+  final DownloadProgress? downloadProgress;
   final String? error;
 
   AppearanceSettings copyWith({
@@ -118,6 +121,7 @@ class AppearanceSettings {
     AppearanceBackgroundMode? backgroundMode,
     Object? backgroundPath = _unset,
     bool? loading,
+    Object? downloadProgress = _unset,
     Object? error = _unset,
   }) => AppearanceSettings(
     fontMode: fontMode ?? this.fontMode,
@@ -131,6 +135,9 @@ class AppearanceSettings {
         ? this.backgroundPath
         : backgroundPath as String?,
     loading: loading ?? this.loading,
+    downloadProgress: identical(downloadProgress, _unset)
+        ? this.downloadProgress
+        : downloadProgress as DownloadProgress?,
     error: identical(error, _unset) ? this.error : error as String?,
   );
 
@@ -516,7 +523,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
 
   Future<void> selectServerFont(ServerFontItem item) async {
     final op = ++_operation;
-    state = state.copyWith(loading: true, error: null);
+    state = state.copyWith(loading: true, error: null, downloadProgress: null);
     final call = ServiceCall(timeout: const Duration(seconds: 120));
     try {
       final directory = await _assetDirectory('fonts');
@@ -548,7 +555,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
       );
     } catch (error) {
       if (op == _operation) {
-        state = state.copyWith(loading: false, error: _message(error));
+        state = state.copyWith(loading: false, downloadProgress: null, error: _message(error));
       }
     } finally {
       call.finish();
@@ -571,8 +578,15 @@ class AppearanceController extends Notifier<AppearanceSettings> {
     ServerFontItem item,
     ServiceCall call,
   ) async {
+    final tracker = DownloadProgressTracker(
+      item.sizeBytes,
+      (progress) => state = state.copyWith(downloadProgress: progress),
+    )..restart();
     final cloud = ref.read(cloudRepositoryProvider);
-    if (cloud.base == null) throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
+    if (cloud.base == null) {
+      tracker.dispose();
+      throw const ServiceFailure('CLOUD_NOT_CONFIGURED');
+    }
     final access = await _fontAccess(cloud, call);
     dynamic raw;
     final direct = item.downloadUrl;
@@ -586,9 +600,11 @@ class AppearanceController extends Notifier<AppearanceSettings> {
           responseType: ResponseType.bytes,
           maxBytes: item.sizeBytes,
           rawTarget: Uri.parse(direct),
-          followRedirects: true,
+            followRedirects: true,
+            onReceiveProgress: (received, _) => tracker.update(received),
         );
       } catch (_) {
+        tracker.restart();
         raw = await cloud.request(
           'GET',
           ['fonts', item.id, 'download'],
@@ -597,6 +613,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
           responseType: ResponseType.bytes,
           maxBytes: item.sizeBytes,
           followRedirects: true,
+          onReceiveProgress: (received, _) => tracker.update(received),
         );
       }
     } else {
@@ -608,13 +625,17 @@ class AppearanceController extends Notifier<AppearanceSettings> {
         responseType: ResponseType.bytes,
         maxBytes: item.sizeBytes,
         followRedirects: true,
+        onReceiveProgress: (received, _) => tracker.update(received),
       );
     }
     final bytes = List<int>.from(raw as List);
+    tracker.setPhase(DownloadPhase.verifying);
     if (bytes.length != item.sizeBytes ||
         sha256.convert(bytes).toString() != item.sha256) {
+      tracker.dispose();
       throw const ServiceFailure('FONT_CHECKSUM_MISMATCH');
     }
+    tracker.dispose();
     return bytes;
   }
 
@@ -731,7 +752,7 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   }
 
   Future<void> _loadAndCommitFont(AppearanceFontSelection selection) async {
-    state = state.copyWith(loading: true, error: null);
+    state = state.copyWith(loading: true, downloadProgress: null, error: null);
     try {
       await _loadFont(
         selection.family,
@@ -742,11 +763,16 @@ class AppearanceController extends Notifier<AppearanceSettings> {
           fontMode: AppearanceFontMode.custom,
           font: selection,
           loading: false,
+          downloadProgress: null,
           error: null,
         ),
       );
     } catch (error) {
-      state = state.copyWith(loading: false, error: _message(error));
+      state = state.copyWith(
+        loading: false,
+        downloadProgress: null,
+        error: _message(error),
+      );
     }
   }
 
