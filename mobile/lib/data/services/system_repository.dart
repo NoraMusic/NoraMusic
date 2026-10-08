@@ -11,6 +11,7 @@ class SystemPermissionStatus {
     required this.overlay,
     required this.background,
     required this.storage,
+    required this.microphone,
   });
 
   final bool notifications;
@@ -21,6 +22,7 @@ class SystemPermissionStatus {
   final bool overlay;
   final bool background;
   final bool storage;
+  final bool microphone;
 
   factory SystemPermissionStatus.fromMap(Map<String, dynamic>? map) {
     bool value(String key) => map?[key] == true;
@@ -31,6 +33,7 @@ class SystemPermissionStatus {
       overlay: value('overlay'),
       background: value('background'),
       storage: value('storage'),
+      microphone: value('microphone'),
     );
   }
 }
@@ -69,6 +72,21 @@ class SystemRepository {
     } catch (_) {
       // Notification permission is an enhancement; playback remains usable
       // when the platform channel is unavailable or the request is rejected.
+    }
+  }
+
+  Future<void> ensureMicrophonePermission() async {
+    try {
+      final status = await permissionStatus().timeout(
+        const Duration(seconds: 2),
+      );
+      if (!status.microphone) {
+        await requestPermission('microphone').timeout(
+          const Duration(seconds: 15),
+        );
+      }
+    } catch (_) {
+      rethrow;
     }
   }
 

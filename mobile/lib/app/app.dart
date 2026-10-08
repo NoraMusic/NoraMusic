@@ -23,6 +23,7 @@ import 'package:noramusic/features/update/application/update_prompt_controller.d
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
+import 'package:noramusic/features/agent/presentation/agent_overlay.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -161,9 +162,10 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
           navigatorKey: widget.navigatorKey,
           child: child ?? const SizedBox.shrink(),
         );
+        final hosted = AgentOverlayHost(child: content);
         return kDebugMode && widget.enableDebugConsole
-            ? _LogarteHost(child: content)
-            : content;
+            ? _LogarteHost(child: hosted)
+            : hosted;
       },
     );
   }

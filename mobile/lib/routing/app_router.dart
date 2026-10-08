@@ -17,6 +17,7 @@ import 'package:noramusic/features/search/presentation/search_page.dart';
 import 'package:noramusic/features/settings/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/sources/presentation/sources_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/agent/presentation/agent_settings_page.dart';
 import 'package:noramusic/features/nas_backup/presentation/nas_backup_page.dart';
 import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
 import 'package:noramusic/features/settings/presentation/appearance_pages.dart';
@@ -346,6 +347,13 @@ class AppRouter {
                       '关于',
                       '/settings',
                       builder: (_, _) => const AboutPage(),
+                    ),
+                    _page(
+                      'agent',
+                      'agentSettings',
+                      'Agent 配置',
+                      '/settings',
+                      builder: (_, _) => const AgentSettingsPage(),
                     ),
                     _page(
                       'notifications',

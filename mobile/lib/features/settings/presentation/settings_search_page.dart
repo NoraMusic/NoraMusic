@@ -97,6 +97,13 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.skip_next,
   ),
   SettingsSearchItem(
+    title: 'Agent 配置',
+    group: '智能助手',
+    route: '/settings/agent',
+    keywords: 'Agent 助手 AI 模型 API Key 语音 搜歌 播放 歌单',
+    icon: Icons.auto_awesome_outlined,
+  ),
+  SettingsSearchItem(
     title: '音源管理',
     group: '播放',
     route: '/settings/sources',

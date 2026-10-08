@@ -13,10 +13,14 @@ import android.database.Cursor
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.MimeTypeMap
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +33,7 @@ import top.mynora.noramusic.network.RequestBudgetApi
 import top.mynora.noramusic.network.RequestBudgetHost
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 class MainActivity : AudioServiceActivity() {
     private companion object {
@@ -44,6 +49,7 @@ class MainActivity : AudioServiceActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var pendingInstallFile: File? = null
+    private var speechRecognizer: SpeechRecognizer? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -116,12 +122,16 @@ class MainActivity : AudioServiceActivity() {
                                     PackageManager.PERMISSION_GRANTED
                             else -> true
                         }
+                        val microphone = Build.VERSION.SDK_INT < 23 ||
+                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED
                         result.success(mapOf(
                             "notifications" to notifications,
                             "mediaNotification" to mediaNotification,
                             "overlay" to overlay,
                             "background" to background,
                             "storage" to storage,
+                            "microphone" to microphone,
                         ))
                     }
                     "requestPermission" -> {
@@ -169,6 +179,15 @@ class MainActivity : AudioServiceActivity() {
                             "mediaNotification" -> {
                                 openMediaNotificationSettings(result)
                                 return@setMethodCallHandler
+                            }
+                            "microphone" -> {
+                                if (Build.VERSION.SDK_INT >= 23) {
+                                    requestRuntimePermission(
+                                        arrayOf(Manifest.permission.RECORD_AUDIO),
+                                        result,
+                                    )
+                                    return@setMethodCallHandler
+                                }
                             }
                             else -> throw IllegalArgumentException("Unsupported permission")
                         }
@@ -230,6 +249,38 @@ class MainActivity : AudioServiceActivity() {
                 }
             } catch (_: Exception) {
                 result.error("SYSTEM_OPERATION_FAILED", "System operation failed", null)
+            }
+        }
+
+        MethodChannel(messenger, "noramusic/speech").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "start" -> {
+                        if (Build.VERSION.SDK_INT >= 23 &&
+                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                                PackageManager.PERMISSION_GRANTED) {
+                            result.error("MIC_PERMISSION_REQUIRED", "Microphone permission is required", null)
+                            return@setMethodCallHandler
+                        }
+                        startSpeechRecognizer(
+                            messenger,
+                            call.argument<String>("locale"),
+                        )
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        speechRecognizer?.stopListening()
+                        result.success(null)
+                    }
+                    "dispose" -> {
+                        speechRecognizer?.destroy()
+                        speechRecognizer = null
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (_: Exception) {
+                result.error("SPEECH_OPERATION_FAILED", "Speech recognition is unavailable", null)
             }
         }
 
@@ -465,6 +516,72 @@ class MainActivity : AudioServiceActivity() {
         requestPermissions(permissions, PERMISSION_REQUEST_CODE)
     }
 
+    private fun startSpeechRecognizer(messenger: io.flutter.plugin.common.BinaryMessenger, locale: String?) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            MethodChannel(messenger, "noramusic/speech").invokeMethod(
+                "error",
+                mapOf("message" to "当前设备没有可用的语音识别服务"),
+            )
+            return
+        }
+        speechRecognizer?.destroy()
+        val channel = MethodChannel(messenger, "noramusic/speech")
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() {
+                channel.invokeMethod("end", null)
+            }
+            override fun onError(error: Int) {
+                channel.invokeMethod(
+                    "error",
+                    mapOf("message" to speechErrorMessage(error)),
+                )
+            }
+            override fun onResults(results: Bundle?) {
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                channel.invokeMethod("finalResult", mapOf("text" to text))
+            }
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                channel.invokeMethod("partialResult", mapOf("text" to text))
+            }
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+        })
+        speechRecognizer = recognizer
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                locale?.takeIf { it.isNotBlank() } ?: Locale.getDefault().toLanguageTag(),
+            )
+        }
+        recognizer.startListening(intent)
+    }
+
+    private fun speechErrorMessage(code: Int): String = when (code) {
+        SpeechRecognizer.ERROR_NETWORK,
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络不可用"
+        SpeechRecognizer.ERROR_AUDIO -> "麦克风不可用"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没有麦克风权限"
+        SpeechRecognizer.ERROR_NO_MATCH -> "没有听清，请再试一次"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没有检测到语音"
+        else -> "语音识别失败，请重试"
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -484,6 +601,8 @@ class MainActivity : AudioServiceActivity() {
         pendingImagePickResult = null
         gateway?.dispose()
         gateway = null
+        speechRecognizer?.destroy()
+        speechRecognizer = null
         multicast?.let { if (it.isHeld) it.release() }
         multicast = null
         super.onDestroy()
