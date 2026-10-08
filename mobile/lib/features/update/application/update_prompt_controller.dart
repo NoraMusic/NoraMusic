@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/data/services/update_repository.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
 /// Coordinates the launch-time update check and remembers the version the user
@@ -75,8 +76,14 @@ final class UpdatePromptController {
   Future<void> downloadAndInstall(
     Map<String, dynamic> release,
     ServiceCall call,
+    {DownloadProgressCallback? onProgress}
   ) async {
-    final path = await repository.download(release, call);
+    final path = await repository.download(release, call, onProgress: onProgress);
+    onProgress?.call(DownloadProgress(
+      receivedBytes: release['sizeBytes'] as int,
+      totalBytes: release['sizeBytes'] as int,
+      phase: DownloadPhase.installing,
+    ));
     await repository.install(path, call);
   }
 }

@@ -137,6 +137,7 @@ class CloudRepository extends ChangeNotifier {
     Map<String, String>? headers,
     String apiVersion = 'v1',
     FutureOr<void> Function(List<int> chunk)? onChunk,
+    void Function(int received, int total)? onReceiveProgress,
     ResponseType? responseType,
     String? expectedPartition,
     int maxBytes = 2 * 1024 * 1024,
@@ -209,6 +210,10 @@ class CloudRepository extends ChangeNotifier {
         }
         final bytes = <int>[];
         var receivedBytes = 0;
+        final totalBytes = int.tryParse(
+              response.headers.value(Headers.contentLengthHeader) ?? '',
+            ) ?? -1;
+        if (response.statusCode! < 300) onReceiveProgress?.call(0, totalBytes);
         await for (final chunk in (response.data as ResponseBody).stream) {
           call.check();
           receivedBytes += chunk.length;
@@ -220,6 +225,9 @@ class CloudRepository extends ChangeNotifier {
             await onChunk(chunk);
           } else {
             bytes.addAll(chunk);
+          }
+          if (response.statusCode! < 300) {
+            onReceiveProgress?.call(receivedBytes, totalBytes);
           }
         }
         call.check();

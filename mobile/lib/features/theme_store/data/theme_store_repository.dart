@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/theme/theme_package.dart';
@@ -11,7 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 abstract class ThemeStoreRepository {
   Future<List<ThemeStoreItem>> fetchThemes();
-  Future<String> downloadTheme(String themeId);
+  Future<String> downloadTheme(String themeId, {DownloadProgressCallback? onProgress});
 }
 
 class BackendThemeStoreRepository implements ThemeStoreRepository {
@@ -113,13 +114,15 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
   }
 
   @override
-  Future<String> downloadTheme(String themeId) async {
+  Future<String> downloadTheme(String themeId, {DownloadProgressCallback? onProgress}) async {
     final item = _items[themeId];
     if (item == null || _generation == null) {
       throw const ServiceFailure('THEME_LIST_CHANGED');
     }
     final meta = item.remoteMetadata!;
     final call = ServiceCall(timeout: const Duration(seconds: 120));
+    final tracker = DownloadProgressTracker(meta['sizeBytes'] as int, onProgress);
+    tracker.restart();
     File? file;
     try {
       cloud.checkGeneration(_generation!);
@@ -139,8 +142,10 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
             maxBytes: meta['sizeBytes'] as int,
             rawTarget: direct,
             followRedirects: true,
+            onReceiveProgress: (received, _) => tracker.update(received),
           );
         } catch (_) {
+          tracker.restart();
           raw = await cloud.request(
             'GET',
             [
@@ -155,6 +160,7 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
             responseType: ResponseType.bytes,
             maxBytes: meta['sizeBytes'] as int,
             followRedirects: true,
+            onReceiveProgress: (received, _) => tracker.update(received),
           );
         }
       } else {
@@ -172,9 +178,11 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
           responseType: ResponseType.bytes,
           maxBytes: meta['sizeBytes'] as int,
           followRedirects: true,
+          onReceiveProgress: (received, _) => tracker.update(received),
         );
       }
       final bytes = List<int>.from(raw as List);
+      tracker.setPhase(DownloadPhase.verifying);
       if (bytes.length != meta['sizeBytes'] ||
           sha256.convert(bytes).toString() != meta['sha256']) {
         throw const ServiceFailure('THEME_CHECKSUM_MISMATCH');
@@ -190,6 +198,7 @@ class BackendThemeStoreRepository implements ThemeStoreRepository {
       if (file != null && await file.exists()) await file.delete();
       rethrow;
     } finally {
+      tracker.dispose();
       call.finish();
     }
   }

@@ -7,12 +7,14 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/data/cloud/sync_service.dart';
 import 'package:noramusic/data/cloud/backup_repository.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/download_progress_panel.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
@@ -50,6 +52,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   String? localVersion;
   String? localAbi;
   String? _partition;
+  DownloadProgress? _downloadProgress;
   List<SourceDiagnosticEntry> _sourceDiagnosticEntries = const [];
 
   @override
@@ -142,6 +145,18 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       icon: Icon(icon ?? Icons.check),
       label: Text(label),
     ),
+  );
+
+  @override
+  Widget actionStatus() => Column(
+    children: [
+      super.actionStatus(),
+      if (_downloadProgress != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: DownloadProgressPanel(progress: _downloadProgress!),
+        ),
+    ],
   );
 
   @override
@@ -517,8 +532,15 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         button(
           '下载并校验',
           (call) async {
-            packagePath = await UpdateRepository(cloud).download(update!, call);
+            packagePath = await UpdateRepository(cloud).download(
+              update!,
+              call,
+              onProgress: (progress) {
+                if (mounted) setState(() => _downloadProgress = progress);
+              },
+            );
             call.check();
+            _downloadProgress = null;
             message = '下载和校验完成';
           },
           icon: Icons.download,

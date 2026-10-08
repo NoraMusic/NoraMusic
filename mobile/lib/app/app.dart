@@ -16,6 +16,8 @@ import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/services/download_progress.dart';
+import 'package:noramusic/designsystem/download_progress_panel.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -390,31 +392,39 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
     final call = ServiceCall(
       timeout: UpdateRepository.downloadTimeoutFor(release['sizeBytes']),
     );
+    final progress = ValueNotifier<DownloadProgress?>(null);
     final navigatorContext = widget.navigatorKey.currentState?.context;
     if (navigatorContext == null || !navigatorContext.mounted) {
       call.finish();
+      progress.dispose();
       return;
     }
     unawaited(
       showDialog<void>(
         context: navigatorContext,
         barrierDismissible: false,
-        builder: (dialogContext) => const PopScope(
+        builder: (dialogContext) => PopScope(
           canPop: false,
           child: AlertDialog(
-            content: Row(
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(width: 20),
-                Expanded(child: Text('正在下载更新，请稍候…')),
-              ],
+            content: ValueListenableBuilder<DownloadProgress?>(
+              valueListenable: progress,
+              builder: (_, value, __) => Row(
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(width: 20),
+                  Expanded(child: value == null
+                      ? const Text('正在准备下载…')
+                      : DownloadProgressPanel(progress: value)),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
     try {
-      await controller.downloadAndInstall(release, call);
+      await controller.downloadAndInstall(release, call,
+          onProgress: (value) => progress.value = value);
       if (mounted) widget.navigatorKey.currentState?.pop();
     } catch (error) {
       if (mounted) {
@@ -426,6 +436,7 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
       }
     } finally {
       call.finish();
+      progress.dispose();
     }
   }
 

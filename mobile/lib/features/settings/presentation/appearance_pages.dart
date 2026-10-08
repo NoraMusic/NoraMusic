@@ -7,6 +7,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/download_progress_panel.dart';
 
 class FontAppearancePage extends ConsumerStatefulWidget {
   const FontAppearancePage({super.key});
@@ -312,7 +313,8 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
                       context,
                       title: serverFonts[i].name,
                       subtitle:
-                          '${serverFonts[i].family} · ${serverFonts[i].format.toUpperCase()}',
+                          '${serverFonts[i].family} · ${serverFonts[i].format.toUpperCase()} · '
+                          '${formatDownloadBytes(serverFonts[i].sizeBytes)}',
                       selected: settings.font?.id == serverFonts[i].id,
                       status: serverFonts[i].downloaded ? '已下载' : '未下载',
                       statusColor: serverFonts[i].downloaded
@@ -341,6 +343,10 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
           if (settings.loading) ...[
             const SizedBox(height: 10),
             const ProgressLine(),
+            if (settings.downloadProgress != null) ...[
+              const SizedBox(height: 8),
+              DownloadProgressPanel(progress: settings.downloadProgress!),
+            ],
           ],
           if (settings.error != null) ...[
             const SizedBox(height: 10),
