@@ -76,6 +76,7 @@ abstract interface class PlaybackService {
   Future<void> seek(Duration position);
   Future<void> stop();
   Future<void> setSpeed(double speed);
+  Future<void> setVolume(double volume);
 }
 
 /// A resource prepared without touching the singleton audio engine. The
@@ -786,6 +787,8 @@ final class AudioPlaybackService
   @override
   Future<void> setSpeed(double speed) => handler.setSpeed(speed);
   @override
+  Future<void> setVolume(double volume) => handler.setVolume(volume);
+  @override
   Future<void> stop() {
     ++_generation;
     _pending?.cancel();
@@ -1294,6 +1297,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   @override
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+
+  Future<void> setVolume(double volume) =>
+      _player.setVolume(volume.clamp(0.0, 1.0).toDouble());
 
   void _updateMediaDuration(Duration? duration) {
     final item = mediaItem.value;

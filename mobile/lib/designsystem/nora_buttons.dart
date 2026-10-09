@@ -129,13 +129,17 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
             ),
             SizedBox(width: buttonTokens.iconGap),
           ],
-          Text(
-            widget.label,
-            style: tokens.typo.body.copyWith(
-              fontWeight: FontWeight.w600,
-              color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
-              letterSpacing: 0.3,
-              decoration: TextDecoration.none,
+          Flexible(
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typo.body.copyWith(
+                fontWeight: FontWeight.w600,
+                color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
+                letterSpacing: 0.3,
+                decoration: TextDecoration.none,
+              ),
             ),
           ),
         ],
@@ -177,6 +181,7 @@ class NoraSecondaryButton extends StatefulWidget {
     this.icon,
     this.danger = false,
     this.fullWidth = false,
+    this.loading = false,
   });
 
   final String label;
@@ -184,6 +189,9 @@ class NoraSecondaryButton extends StatefulWidget {
   final IconData? icon;
   final bool danger;
   final bool fullWidth;
+
+  /// 加载中：显示进度指示器并禁用点击。
+  final bool loading;
 
   @override
   State<NoraSecondaryButton> createState() => _NoraSecondaryButtonState();
@@ -195,7 +203,7 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final enabled = widget.onPressed != null;
+    final enabled = widget.onPressed != null && !widget.loading;
     final color = widget.danger ? tokens.colors.danger : tokens.colors.accent;
     final buttonTokens = tokens.components.button;
 
@@ -203,7 +211,7 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
       onEnter: enabled ? (_) => setState(() => _isHovered = true) : null,
       onExit: enabled ? (_) => setState(() => _isHovered = false) : null,
       child: GestureDetector(
-        onTap: widget.onPressed,
+        onTap: enabled ? widget.onPressed : null,
         child: AnimatedContainer(
           duration: Duration(milliseconds: tokens.motion.normal.inMilliseconds),
           curve: tokens.motion.enter,
@@ -237,7 +245,17 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
             mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (widget.icon != null) ...[
+              if (widget.loading) ...[
+                SizedBox(
+                  width: buttonTokens.iconSize - 2,
+                  height: buttonTokens.iconSize - 2,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: color,
+                  ),
+                ),
+                SizedBox(width: buttonTokens.iconGap),
+              ] else if (widget.icon != null) ...[
                 Icon(
                   widget.icon,
                   size: buttonTokens.iconSize - 2,
@@ -245,12 +263,16 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
                 ),
                 SizedBox(width: buttonTokens.iconGap),
               ],
-              Text(
-                widget.label,
-                style: tokens.typo.body.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: enabled ? color : tokens.colors.textSecondary,
-                  decoration: TextDecoration.none,
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.typo.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: enabled ? color : tokens.colors.textSecondary,
+                    decoration: TextDecoration.none,
+                  ),
                 ),
               ),
             ],

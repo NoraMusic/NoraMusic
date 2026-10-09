@@ -23,6 +23,7 @@ import 'package:noramusic/features/update/application/update_prompt_controller.d
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
+import 'package:noramusic/features/agent/presentation/agent_overlay.dart';
 
 typedef AppContainerFactory = AppContainer Function();
 
@@ -161,9 +162,10 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
           navigatorKey: widget.navigatorKey,
           child: child ?? const SizedBox.shrink(),
         );
+        final hosted = AgentOverlayHost(router: widget.router, child: content);
         return kDebugMode && widget.enableDebugConsole
-            ? _LogarteHost(child: content)
-            : content;
+            ? _LogarteHost(child: hosted)
+            : hosted;
       },
     );
   }
@@ -412,9 +414,11 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
                 children: [
                   const CircularProgressIndicator(),
                   const SizedBox(width: 20),
-                  Expanded(child: value == null
-                      ? const Text('正在准备下载…')
-                      : DownloadProgressPanel(progress: value)),
+                  Expanded(
+                    child: value == null
+                        ? const Text('正在准备下载…')
+                        : DownloadProgressPanel(progress: value),
+                  ),
                 ],
               ),
             ),
@@ -423,8 +427,11 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
       ),
     );
     try {
-      await controller.downloadAndInstall(release, call,
-          onProgress: (value) => progress.value = value);
+      await controller.downloadAndInstall(
+        release,
+        call,
+        onProgress: (value) => progress.value = value,
+      );
       if (mounted) widget.navigatorKey.currentState?.pop();
     } catch (error) {
       if (mounted) {
