@@ -16,6 +16,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/features/nas_backup/application/nas_backup_background.dart';
+import 'package:noramusic/features/agent/application/agent_speech_service.dart';
 
 Future<void> main() {
   final logger = AppLogger();
@@ -76,6 +77,7 @@ Future<void> _runApp(AppLogger logger) async {
               ref.read(sourceManagerProvider);
               ref.watch(audioEffectsProvider);
               ref.watch(nasBackupScheduleProvider);
+              unawaited(ref.read(agentSpeechServiceProvider).warmUp());
               return NoraMusicApp(
                 createContainer: () => AppContainer.create(logger: logger),
                 onStartupError: (error, _) => logger.record('startup', error),

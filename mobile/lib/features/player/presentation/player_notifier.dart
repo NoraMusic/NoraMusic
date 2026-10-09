@@ -50,6 +50,7 @@ final class PlayerState {
     this.playbackDuration,
     this.mode = PlaybackMode.sequence,
     this.rate = 1.0,
+    this.volume = 1.0,
     this.favorites = const {},
     this.favoriteCatalogTracks = const {},
     this.followedArtists = const {},
@@ -97,6 +98,7 @@ final class PlayerState {
 
   final PlaybackMode mode;
   final double rate;
+  final double volume;
   final Set<String> favorites;
   final Map<String, Track> favoriteCatalogTracks;
   final Set<String> followedArtists;
@@ -132,6 +134,7 @@ final class PlayerState {
     bool clearPlaybackDuration = false,
     PlaybackMode? mode,
     double? rate,
+    double? volume,
     Set<String>? favorites,
     Map<String, Track>? favoriteCatalogTracks,
     Set<String>? followedArtists,
@@ -167,6 +170,7 @@ final class PlayerState {
         : playbackDuration ?? this.playbackDuration,
     mode: mode ?? this.mode,
     rate: rate ?? this.rate,
+    volume: volume ?? this.volume,
     favorites: favorites ?? this.favorites,
     favoriteCatalogTracks: favoriteCatalogTracks ?? this.favoriteCatalogTracks,
     followedArtists: followedArtists ?? this.followedArtists,
@@ -1537,9 +1541,62 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_roomId != null) return;
     const modes = PlaybackMode.values;
     final nextIndex = (modes.indexOf(state.mode) + 1) % modes.length;
+    setMode(modes[nextIndex]);
+  }
+
+  void setMode(PlaybackMode mode) {
+    if (_roomId != null) throw StateError('一起听期间暂不支持修改播放模式');
+    if (state.mode == mode) return;
     _queueRevision++;
     _ensurePrefetch().invalidate();
-    state = state.copyWith(mode: modes[nextIndex]);
+    state = state.copyWith(mode: mode);
+  }
+
+  Future<void> setVolume(double volume) async {
+    if (_remoteOutput != null) throw StateError('投屏期间暂不支持修改远程音量');
+    if (!volume.isFinite || volume < 0 || volume > 1) {
+      throw ArgumentError.value(volume, 'volume');
+    }
+    final bounded = volume.clamp(0.0, 1.0).toDouble();
+    await ref
+        .read(audioPlaybackServiceProvider)
+        .setVolume(bounded)
+        .timeout(const Duration(seconds: 5));
+    if (ref.mounted) state = state.copyWith(volume: bounded);
+  }
+
+  /// Awaited transport command for callers that must report success or failure.
+  Future<void> seekPosition(Duration position) async {
+    if (state.currentTrack == null) throw StateError('当前没有正在播放的歌曲');
+    if (_pendingCatalogGeneration != null) throw StateError('歌曲正在加载，请稍后再调整进度');
+    final duration = state.duration;
+    final bounded = position < Duration.zero
+        ? Duration.zero
+        : duration != null && position > duration
+        ? duration
+        : position;
+    if (_roomId != null) {
+      final control = _roomControl;
+      if (control == null) throw StateError('一起听暂不支持调整进度');
+      await control('room.seek', bounded).timeout(const Duration(seconds: 5));
+      return;
+    }
+    final trackId = state.currentTrack!.id;
+    final generation = _playGeneration;
+    if (state.catalogTrack != null) {
+      await (_remoteOutput?.seekRemote(bounded) ??
+              ref.read(audioPlaybackServiceProvider).seek(bounded))
+          .timeout(const Duration(seconds: 5));
+    }
+    if (ref.mounted &&
+        generation == _playGeneration &&
+        state.currentTrack?.id == trackId) {
+      _lastAudiblePosition = null;
+      state = state.copyWith(
+        progress: bounded.inSeconds,
+        playbackPosition: bounded,
+      );
+    }
   }
 
   bool _ratePending = false;
