@@ -345,6 +345,13 @@ class _ProfileContent extends ConsumerWidget {
         subtitle: '已下载与播放缓存',
         route: '/library/offline',
       ),
+      (
+        icon: Icons.group_rounded,
+        color: const Color(0xFF8B5CF6),
+        title: '一起听',
+        subtitle: '和朋友实时同步听歌',
+        route: '/together',
+      ),
     ];
 
     return GlassCard(

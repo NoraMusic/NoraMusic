@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/features/agent/application/agent_settings.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent Overlay Host - 全局悬浮按钮
 ///
+/// 仅当设置中的「Agent 助手」开关打开时显示。
 /// 悬浮按钮默认在左下角、迷你播放器上方 16dp，可自由拖动，
 /// 松手后自动吸附到最近的左右边缘。
 /// 点击后跳转到 /agent 路由（全屏页面）
@@ -101,6 +103,9 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
       padding,
     );
 
+    // 「Agent 助手」开关关闭或处于 Agent 全屏页时隐藏悬浮球
+    final ballVisible = settings.settings.enabled && !_agentPageVisible;
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -108,89 +113,163 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
         // Positioned 必须是 Stack 的直接子节点，否则命中区域与视觉位置错位
         AnimatedPositioned(
           // 拖动时零时长动画等价直接跟手，松手后 250ms 动画吸附到边缘
-          duration:
-              _dragging ? Duration.zero : const Duration(milliseconds: 250),
+          duration: _dragging
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
           curve: Curves.easeOutCubic,
           left: offset.dx,
           top: offset.dy,
-          // Agent 全屏页内隐藏，避免遮挡吸底输入栏
-          child: _agentPageVisible
-              ? const SizedBox.shrink()
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (!settings.ready) {
-                      widget.router.push('/settings/agent');
-                    } else {
-                      widget.router.push('/agent');
-                    }
-                  },
-                  onPanStart: (_) {
-                    setState(() => _dragging = true);
-                  },
-                  onPanUpdate: (details) {
-                    // 必须以状态字段 _offset 为基准累加：连续手势事件到达时
-                    // build 可能尚未执行，闭包里的 offset 是过期值
-                    final base = _offset ?? offset;
-                    setState(() {
-                      _offset = _clamp(base + details.delta, size, padding);
-                    });
-                  },
-                  onPanEnd: (_) {
-                    // 吸附到最近的左右边缘
-                    final current = _offset ?? offset;
-                    final snapLeft =
-                        current.dx + _ballSize / 2 < size.width / 2;
-                    setState(() {
-                      _dragging = false;
-                      _offset = Offset(
-                        snapLeft
-                            ? _edgeMargin
-                            : size.width - _ballSize - _edgeMargin,
-                        current.dy,
-                      );
-                    });
-                  },
-                  onPanCancel: () => setState(() => _dragging = false),
-                  child: _AgentBall(configured: settings.ready),
+          // 开关切换时淡入缩放，而不是硬切
+          child: ExcludeSemantics(
+            excluding: !ballVisible,
+            child: IgnorePointer(
+              ignoring: !ballVisible,
+              child: AnimatedOpacity(
+                opacity: ballVisible ? 1.0 : 0.0,
+                duration: NoraAnimations.standard,
+                child: AnimatedScale(
+                  scale: ballVisible ? 1.0 : 0.5,
+                  duration: NoraAnimations.standard,
+                  curve: NoraAnimations.easeOut,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (!settings.ready) {
+                        widget.router.push('/settings/agent');
+                      } else {
+                        widget.router.push('/agent');
+                      }
+                    },
+                    onPanStart: (_) {
+                      setState(() => _dragging = true);
+                    },
+                    onPanUpdate: (details) {
+                      // 必须以状态字段 _offset 为基准累加：连续手势事件到达时
+                      // build 可能尚未执行，闭包里的 offset 是过期值
+                      final base = _offset ?? offset;
+                      setState(() {
+                        _offset = _clamp(base + details.delta, size, padding);
+                      });
+                    },
+                    onPanEnd: (_) {
+                      // 吸附到最近的左右边缘
+                      final current = _offset ?? offset;
+                      final snapLeft =
+                          current.dx + _ballSize / 2 < size.width / 2;
+                      setState(() {
+                        _dragging = false;
+                        _offset = Offset(
+                          snapLeft
+                              ? _edgeMargin
+                              : size.width - _ballSize - _edgeMargin,
+                          current.dy,
+                        );
+                      });
+                    },
+                    onPanCancel: () => setState(() => _dragging = false),
+                    child: _AgentBall(
+                      configured: settings.ready,
+                      dragging: _dragging,
+                    ),
+                  ),
                 ),
+              ),
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
-/// Agent 悬浮球 - 纯视觉组件，圆形 + sparkle 图标
+/// Agent 悬浮球 - 渐变球体 + 玻璃高光 + 环境辉光。
+///
+/// 未配置时右上角显示待配置提示点，点击仍进入配置页；
+/// [dragging] 时球体放大、辉光增强，给拖动明确的视觉反馈。
 class _AgentBall extends StatelessWidget {
-  const _AgentBall({required this.configured});
+  const _AgentBall({required this.configured, required this.dragging});
 
   final bool configured;
+  final bool dragging;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
+    final accent = tokens.colors.accent;
 
     return Semantics(
       button: true,
       label: configured ? '打开 Nora Agent' : '配置 Nora Agent',
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tokens.colors.accent,
-          boxShadow: [
-            BoxShadow(
-              color: tokens.colors.shadow.withValues(alpha: 0.2),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
+      child: AnimatedScale(
+        scale: dragging ? 1.12 : 1.0,
+        duration: NoraAnimations.fast,
+        curve: NoraAnimations.easeOut,
+        child: AnimatedContainer(
+          duration: NoraAnimations.standard,
+          curve: NoraAnimations.easeOut,
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.lerp(accent, Colors.white, 0.15)!,
+                Color.lerp(accent, Colors.black, 0.12)!,
+              ],
             ),
-          ],
-        ),
-        child: Icon(
-          configured ? Icons.auto_awesome : Icons.settings_outlined,
-          color: Colors.white,
-          size: 24,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: dragging ? 0.55 : 0.35),
+                blurRadius: dragging ? 26 : 16,
+                offset: const Offset(0, 6),
+              ),
+              BoxShadow(
+                color: tokens.colors.shadow.withValues(alpha: 0.18),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Stack(
+            children: [
+              // 顶部玻璃高光，营造球面立体感
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.center,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.35),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Center(
+                child: Icon(Icons.auto_awesome, color: Colors.white, size: 24),
+              ),
+              if (!configured)
+                Positioned(
+                  right: 1,
+                  top: 1,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: tokens.colors.warning,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
