@@ -149,6 +149,7 @@ class SettingsPage extends ConsumerWidget {
           const SectionTitle('智能助手'),
           const SizedBox(height: 10),
           PanelCard(
+            margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
             child: ToggleRow(
               title: 'Agent 助手',

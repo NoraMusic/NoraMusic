@@ -26,6 +26,7 @@ final class AndroidSpeechRecognizer implements SpeechRecognizer {
 
   static const _channel = MethodChannel('noramusic/speech');
   final _events = StreamController<SpeechEvent>.broadcast();
+  Timer? _endOfSpeechTimer;
 
   @override
   Stream<SpeechEvent> get events => _events.stream;
@@ -38,14 +39,33 @@ final class AndroidSpeechRecognizer implements SpeechRecognizer {
       case 'partialResult':
         _events.add(SpeechEvent(text: args['text']?.toString() ?? ''));
       case 'finalResult':
+        _endOfSpeechTimer?.cancel();
+        final text = args['text']?.toString().trim() ?? '';
         _events.add(
-          SpeechEvent(text: args['text']?.toString() ?? '', isFinal: true),
+          text.isEmpty
+              ? const SpeechEvent(
+                  isFinal: true,
+                  error: '没有识别到语音内容，请确认麦克风未被录屏或其他应用占用',
+                )
+              : SpeechEvent(text: text, isFinal: true),
         );
       case 'error':
-        _events.add(SpeechEvent(error: args['message']?.toString() ?? '语音识别失败'));
+        _endOfSpeechTimer?.cancel();
+        _events.add(
+          SpeechEvent(error: args['message']?.toString() ?? '语音识别失败'),
+        );
       case 'end':
-        // Android may deliver the final recognition text shortly after this
-        // event, so the composer remains active until finalResult/error.
+        // Android normally delivers finalResult shortly after end. Keep the
+        // composer active briefly, but surface a failure if the service never
+        // sends the final callback.
+        _endOfSpeechTimer?.cancel();
+        _endOfSpeechTimer = Timer(const Duration(seconds: 2), () {
+          if (!_events.isClosed) {
+            _events.add(
+              const SpeechEvent(isFinal: true, error: '语音识别没有返回文字，请再试一次'),
+            );
+          }
+        });
         break;
     }
     return null;
@@ -58,7 +78,7 @@ final class AndroidSpeechRecognizer implements SpeechRecognizer {
     if (!status.microphone) await system.ensureMicrophonePermission();
     final afterRequest = await system.permissionStatus();
     if (!afterRequest.microphone) {
-      throw const PlatformException(code: 'MIC_PERMISSION_REQUIRED');
+      throw PlatformException(code: 'MIC_PERMISSION_REQUIRED');
     }
     await _channel.invokeMethod<void>('start', {'locale': locale});
   }
@@ -68,6 +88,8 @@ final class AndroidSpeechRecognizer implements SpeechRecognizer {
 
   @override
   Future<void> dispose() async {
+    _endOfSpeechTimer?.cancel();
+    _endOfSpeechTimer = null;
     await _events.close();
     await _channel.invokeMethod<void>('dispose');
   }
