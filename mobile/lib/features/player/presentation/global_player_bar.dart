@@ -7,13 +7,16 @@ import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 悬浮迷你播放器：右下角的圆形封面。
+/// 迷你播放器：底部导航中央的圆形封面按钮。
 ///
-/// 仅在存在播放会话（播放中或暂停中的歌曲）时显示，随会话出现/消失
-/// 做缩放渐显动画。单击打开全屏播放器，长按切换播放/暂停；外圈细环
-/// 承载当前播放进度，暂停时封面压暗并叠加播放图标提示状态。
+/// 有播放会话时显示旋转封面与进度环，随会话出现/消失做缩放渐显动画；
+/// 无会话时显示音符占位。单击打开全屏播放器，长按切换播放/暂停；
+/// 暂停时封面压暗并叠加播放图标提示状态。
 class GlobalPlayerBar extends ConsumerStatefulWidget {
-  const GlobalPlayerBar({super.key});
+  const GlobalPlayerBar({super.key, this.dimension = 46});
+
+  /// 圆形封面直径；导航槽位用比原悬浮球更小的尺寸。
+  final double dimension;
 
   @override
   ConsumerState<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
@@ -49,11 +52,9 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(playerProvider);
-    final track = state.currentTrack;
-    final catalogTrack = state.catalogTrack;
-    final visible = track != null || catalogTrack != null;
+    final hasTrack = state.currentTrack != null || state.catalogTrack != null;
 
-    _syncRotation(state.isPlaying);
+    _syncRotation(state.isPlaying && hasTrack);
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
@@ -63,12 +64,48 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
         opacity: animation,
         child: ScaleTransition(scale: animation, child: child),
       ),
-      child: visible
+      child: hasTrack
           ? KeyedSubtree(
               key: const ValueKey('orb'),
               child: _buildOrb(context, state),
             )
-          : const SizedBox.shrink(key: ValueKey('orb-empty')),
+          : KeyedSubtree(
+              key: const ValueKey('orb-empty'),
+              child: _buildPlaceholder(context),
+            ),
+    );
+  }
+
+  Widget _buildPlaceholder(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final size = widget.dimension;
+    return Semantics(
+      container: true,
+      button: true,
+      label: '打开播放器',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => context.push('/player'),
+        child: SizedBox.square(
+          dimension: size + 10,
+          child: Center(
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
+                border: Border.all(color: tokens.colors.hairline),
+              ),
+              child: Icon(
+                Icons.music_note_rounded,
+                size: size * 0.44,
+                color: tokens.colors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -83,7 +120,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     );
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final mini = tokens.components.miniPlayer;
-    final size = mini.orbSize;
+    final size = widget.dimension;
     final duration = state.duration;
     final progress = duration == null || duration.inSeconds <= 0
         ? 0.0

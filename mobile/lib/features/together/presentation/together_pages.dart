@@ -82,7 +82,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
         body: NoraPageBackdrop(
           child: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
               children: [
                 // Header
                 FadeTransition(
@@ -92,7 +92,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                       begin: const Offset(0, 0.2),
                       end: Offset.zero,
                     ).animate(_headerAnimation),
-                    child: _buildHeader(tokens),
+                    child: _buildHeader(context, tokens),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -127,12 +127,36 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
-  Widget _buildHeader(NoraThemeTokens tokens) {
+  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
+            // 一起听已从底部导航改为推入式页面，头部提供返回入口
+            Semantics(
+              button: true,
+              label: '返回',
+              child: GestureDetector(
+                onTap: () =>
+                    context.canPop() ? context.pop() : context.go('/profile'),
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: tokens.colors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: tokens.colors.hairline),
+                  ),
+                  child: Icon(
+                    Icons.arrow_back_ios_new,
+                    size: 16,
+                    color: tokens.colors.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 '一起听',

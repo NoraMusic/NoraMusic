@@ -34,7 +34,6 @@ import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
-import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -57,7 +56,6 @@ class AppRouter {
     final rootKey =
         navigatorKey ?? GlobalKey<NavigatorState>(debugLabel: 'root');
     final discoverKey = GlobalKey<NavigatorState>(debugLabel: 'discover');
-    final togetherKey = GlobalKey<NavigatorState>(debugLabel: 'together');
     final profileKey = GlobalKey<NavigatorState>(debugLabel: 'profile');
 
     return GoRouter(
@@ -74,6 +72,30 @@ class AppRouter {
           ),
         ),
         GoRoute(path: '/agent', builder: (_, _) => const AgentAssistantPage()),
+        // 一起听已移出底部导航，作为根级推入页面，入口在「我的 → 离线随身听」下方
+        GoRoute(
+          path: AppRoutePaths.together,
+          name: 'together',
+          builder: (_, _) => const TogetherPage(),
+          routes: [
+            GoRoute(
+              path: 'create',
+              name: 'roomCreate',
+              builder: (_, _) => const RoomEntryPage(create: true),
+            ),
+            GoRoute(
+              path: 'join',
+              name: 'roomJoin',
+              builder: (_, _) => const RoomEntryPage(create: false),
+            ),
+            GoRoute(
+              path: 'recent',
+              name: 'recentRooms',
+              builder: (_, _) => const RecentRoomsPage(),
+            ),
+            _roomRoute(),
+          ],
+        ),
         StatefulShellRoute.indexedStack(
           builder: (_, _, navigationShell) => _TabShell(shell: navigationShell),
           branches: [
@@ -127,35 +149,6 @@ class AppRouter {
                   builder: (_, state) => PlaylistDetailPage(
                     playlistId: state.pathParameters['playlistId']!,
                   ),
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              navigatorKey: togetherKey,
-              initialLocation: AppRoutePaths.together,
-              routes: [
-                GoRoute(
-                  path: AppRoutePaths.together,
-                  name: 'together',
-                  builder: (_, _) => const TogetherPage(),
-                  routes: [
-                    GoRoute(
-                      path: 'create',
-                      name: 'roomCreate',
-                      builder: (_, _) => const RoomEntryPage(create: true),
-                    ),
-                    GoRoute(
-                      path: 'join',
-                      name: 'roomJoin',
-                      builder: (_, _) => const RoomEntryPage(create: false),
-                    ),
-                    GoRoute(
-                      path: 'recent',
-                      name: 'recentRooms',
-                      builder: (_, _) => const RecentRoomsPage(),
-                    ),
-                    _roomRoute(),
-                  ],
                 ),
               ],
             ),
@@ -658,40 +651,12 @@ class _TabShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final router = GoRouter.of(context);
-    return ListenableBuilder(
-      listenable: router.routeInformationProvider,
-      builder: (context, _) {
-        // 进入一起听房间（含房间设置）时隐藏迷你播放器与底部导航，
-        // 退出房间后恢复显示。
-        final inRoom = router.routeInformationProvider.value.uri.path
-            .startsWith('/together/room/');
-        final media = MediaQuery.of(context);
-        final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-        final orbBottom =
-            media.padding.bottom +
-            tokens.heights.navBar +
-            tokens.components.miniPlayer.orbBottomGap +
-            28;
-
-        return Scaffold(
-          extendBody: true,
-          body: Stack(
-            children: [
-              shell,
-              if (!inRoom)
-                Positioned(
-                  right: 12,
-                  bottom: orbBottom,
-                  child: const GlobalPlayerBar(),
-                ),
-            ],
-          ),
-          bottomNavigationBar: inRoom
-              ? null
-              : SafeArea(top: false, child: _BottomNav(shell: shell)),
-        );
-      },
+    // 迷你播放器已融合进底部导航中央，根级推入的页面（如一起听房间）
+    // 会自然盖住整个导航，无需再按路径特殊隐藏。
+    return Scaffold(
+      extendBody: true,
+      body: shell,
+      bottomNavigationBar: SafeArea(top: false, child: _BottomNav(shell: shell)),
     );
   }
 }
@@ -701,30 +666,37 @@ class _BottomNav extends StatelessWidget {
 
   final StatefulNavigationShell shell;
 
-  static const _items = [
-    (icon: Icons.explore_outlined, filledIcon: Icons.explore, label: '发现'),
-    (icon: Icons.group_outlined, filledIcon: Icons.group, label: '一起听'),
-    (icon: Icons.person_outline, filledIcon: Icons.person, label: '我的'),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return GlassBottomBar(
       child: Row(
         children: [
-          for (var i = 0; i < _items.length; i++)
-            Expanded(
-              child: GlassBottomBarItem(
-                icon: _items[i].icon,
-                filledIcon: _items[i].filledIcon,
-                label: _items[i].label,
-                active: i == shell.currentIndex,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  shell.goBranch(i);
-                },
-              ),
+          Expanded(
+            child: GlassBottomBarItem(
+              icon: Icons.explore_outlined,
+              filledIcon: Icons.explore,
+              label: '发现',
+              active: shell.currentIndex == 0,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                shell.goBranch(0);
+              },
             ),
+          ),
+          // 原「一起听」槽位：迷你播放器，单击进全屏播放器，长按播放/暂停
+          const GlobalPlayerBar(),
+          Expanded(
+            child: GlassBottomBarItem(
+              icon: Icons.person_outline,
+              filledIcon: Icons.person,
+              label: '我的',
+              active: shell.currentIndex == 1,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                shell.goBranch(1);
+              },
+            ),
+          ),
         ],
       ),
     );
