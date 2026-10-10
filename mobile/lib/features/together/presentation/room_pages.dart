@@ -970,6 +970,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   String? source;
   String? busyKey;
   String? error;
+  String? feedback;
 
   @override
   void initState() {
@@ -990,6 +991,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     setState(() {
       busyKey = track.key.toString();
       error = null;
+      feedback = null;
     });
     try {
       final hub = ref.read(roomHubProvider);
@@ -1003,9 +1005,11 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
         {'track': RoomTrack.fromTrack(track).toJson()},
       );
       if (mounted) {
+        final message = needApproval ? '已提交点歌申请，等待房主审批' : '已加入队列';
+        setState(() => feedback = message);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(needApproval ? '已提交点歌申请，等待房主审批' : '已加入共享队列'),
+            content: Text(message),
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 1),
           ),
@@ -1255,6 +1259,29 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                       style: TextStyle(
                         fontSize: 12,
                         color: tokens.colors.danger,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          if (feedback != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 16,
+                    color: tokens.colors.accent,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      feedback!,
+                      style: tokens.typo.caption.copyWith(
+                        color: tokens.colors.accent,
                       ),
                     ),
                   ),
