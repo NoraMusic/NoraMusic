@@ -3,7 +3,9 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 
+/// 跨平台歌词构建工具：把各适配器取到的 LRC 原文统一解析为 LyricsDocument。
 final class CatalogLyrics {
+  /// 用主歌词（可选译文/音译）构建歌词文档；主歌词解析为空时返回 null 表示无词。
   static LyricsDocument? document({
     required Track track,
     required SourceCode source,
@@ -24,6 +26,8 @@ final class CatalogLyrics {
     );
   }
 
+  /// 解析 LRC 文本：处理 [offset:] 偏移、一行多个时间标签、卡拉OK 内联时间戳的剔除，
+  /// 并按开始时间排序；无时间标签的行被丢弃，空文本行不产生条目。
   static List<LyricLine> parse(String raw) {
     if (raw.trim().isEmpty) return const [];
     final lines = <LyricLine>[];
@@ -73,7 +77,9 @@ final class CatalogLyrics {
   }
 }
 
+/// 跨平台评论构建工具：把各适配器映射好的评论条目组装为 CommentsDocument。
 final class CatalogComments {
+  /// 组装评论文档；负数总数归零，抓取时间统一转 UTC。
   static CommentsDocument document({
     required Track track,
     required SourceCode source,

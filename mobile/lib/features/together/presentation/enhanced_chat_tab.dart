@@ -9,6 +9,7 @@ import 'package:noramusic/features/together/application/room_hub.dart';
 /// 消息以服务端快照（LiveRoom.messages）为准：发送成功后由房间回执
 /// 合并进快照并广播，所有成员可见。当前服务端仅支持文字消息。
 class EnhancedChatTab extends ConsumerStatefulWidget {
+  /// 创建房间聊天标签页。
   const EnhancedChatTab({
     super.key,
     required this.roomId,
@@ -16,20 +17,25 @@ class EnhancedChatTab extends ConsumerStatefulWidget {
     required this.onSendMessage,
   });
 
+  /// 房间 ID，用于从房间状态源订阅该房间的消息快照。
   final String roomId;
+  /// 房间连接不可用时禁用输入与发送，界面整体降透明度提示。
   final bool enabled;
+  /// 发送聊天指令的回调：type 为房间指令名，payload 为指令参数。
   final Function(String type, Map<String, dynamic> payload) onSendMessage;
 
   @override
   ConsumerState<EnhancedChatTab> createState() => _EnhancedChatTabState();
 }
 
+/// 聊天标签页的交互状态：管理输入框、表情面板开关与消息列表的滚动跟随。
 class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   final FocusNode _focus = FocusNode();
   bool _emojiOpen = false;
   bool _sending = false;
+  // 已渲染的消息条数（-1 表示首帧），用于只在消息数变化时触发滚动跟随。
   int _seenCount = -1;
 
   @override
@@ -46,6 +52,8 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     super.dispose();
   }
 
+  /// 发送文本消息。清空输入只在指令成功返回后进行；消息气泡统一由
+  /// 服务端回执合并进快照后渲染，不做本地乐观插入，避免状态分叉。
   Future<void> _send() async {
     final text = _input.text.trim();
     if (text.isEmpty || _sending || !widget.enabled) return;
@@ -65,6 +73,8 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     }
   }
 
+  /// 滚动消息列表到底部；animate 为 true 时用动画跟随新消息，
+  /// 首帧加载历史消息时用 jumpTo，避免进入房间时列表滑动闪跳。
   void _scrollBottom({required bool animate}) {
     if (!_scroll.hasClients) return;
     if (animate) {
@@ -84,6 +94,8 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     final room = ref.watch(roomHubProvider).room(widget.roomId);
     final messages = room?.messages ?? const <RoomMessage>[];
 
+    // 消息数变化时在帧后滚到底部：此时新气泡已完成布局，maxScrollExtent
+    // 才是准确值；首帧 jumpTo、后续新消息动画跟随。
     if (messages.length != _seenCount) {
       final animate = _seenCount >= 0;
       _seenCount = messages.length;
@@ -111,6 +123,8 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     );
   }
 
+  /// 底部输入条：表情开关、多行输入框与发送按钮。发送按钮仅在
+  /// 有文本、房间可用且未处于发送中时高亮可点。
   Widget _buildComposer(NoraThemeTokens tokens) {
     final hasText = _input.text.trim().isNotEmpty;
     final canSend = hasText && widget.enabled && !_sending;
@@ -232,6 +246,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     );
   }
 
+  /// 表情面板：固定高度的网格，点选表情插入输入框光标处。
   Widget _buildEmojiPanel(NoraThemeTokens tokens) {
     return Container(
       height: 264,
@@ -258,6 +273,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     );
   }
 
+  /// 在光标处插入表情（有选区则替换选区），并把光标移到表情之后。
   void _insertEmoji(String emoji) {
     final text = _input.text;
     final selection = _input.selection;
@@ -270,6 +286,7 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
 
 /// 圆形按钮：默认浅色描边底，可切换为渐变底。
 class _CircleButton extends StatelessWidget {
+  /// 创建圆形按钮；onTap 为 null 时呈禁用态。
   const _CircleButton({
     required this.child,
     required this.tooltip,
@@ -281,7 +298,9 @@ class _CircleButton extends StatelessWidget {
   final Widget child;
   final String tooltip;
   final VoidCallback? onTap;
+  /// 浅色底色；提供 gradient 时被忽略。
   final Color? color;
+  /// 渐变底；非空时去掉描边，用于发送等主操作。
   final Gradient? gradient;
 
   @override
@@ -471,6 +490,7 @@ class _ChatEmptyState extends StatelessWidget {
   }
 }
 
+/// 表情面板内置的常用表情清单。
 const _emojis = [
   '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
   '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩',

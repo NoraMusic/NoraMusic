@@ -27,6 +27,8 @@ import 'package:noramusic/features/sources/application/source_manager_state.dart
 ///   再次崩溃进入 `failed` 等用户显式重试，避免崩溃循环；
 /// - 数据库 `ready` 只是投影，进程重启由 [SourceRecordStore.demoteStaleReady] 降级。
 final class SourceManagerNotifier implements ActiveSourceRuntime {
+  /// 依赖注入构造：未注入诊断服务或时钟时自建默认实现；
+  /// `_ownsDiagnostics` 标记自建实例，dispose 时只释放自有的诊断服务。
   SourceManagerNotifier({
     required this.recordStore,
     required this.gateway,
@@ -70,6 +72,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   int _sourceIntent = 0;
   int? _recoveryIntent;
 
+  /// 当前可见状态快照。
   SourceManagerState get state => _state;
 
   /// [ActiveSourceRuntime] 暴露的当前激活态。
@@ -79,6 +82,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   /// 由 Riverpod Notifier 转发的状态写入钩子。
   void Function(SourceManagerState)? onState;
 
+  /// 更新内部状态并转发给 [onState]；释放后不再外发，避免销毁后写树。
   void _emit(SourceManagerState next) {
     _state = next;
     if (!_disposed) onState?.call(next);
@@ -87,6 +91,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   /// 订阅原生事件并开始首次加载。幂等：重复调用不会重复订阅。
   Future<void> start() => _starting ??= _start();
 
+  /// 确保运行时已启动；若正处于激活 / 切换 / 恢复的过渡态，
+  /// 等待在途的握手或恢复完成后再返回，供解析前调用。
   Future<void> ensureReady() async {
     await start();
     if (_state.active.isTransitioning) {
@@ -94,6 +100,9 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 首次加载：订阅原生事件、迁移历史选择、把上一代次的 `ready`
+  /// 投影降级，然后自动激活上次成功选择的音源。每步 I/O 后都检查
+  /// 是否已释放，防止销毁后继续写状态。
   Future<void> _start() async {
     if (_disposed) return;
     _events ??= gateway.events.listen(_onRuntimeEvent);
@@ -107,7 +116,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         const Duration(seconds: 10),
       );
       if (_disposed) return;
-      // Migrate only a previously successful selection, never the first import.
+      // 只迁移此前成功激活过的选择，首次导入不自动选中。
       final previous = oldRecords.where((r) => r.activatedAt != null).toList()
         ..sort((a, b) => b.activatedAt!.compareTo(a.activatedAt!));
       final selectedId = saved == null
@@ -147,6 +156,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 释放：取消订阅与在线下载、撤销全部在途请求代次；
+  /// 调用后状态不再外发，重复调用无副作用。
   void dispose() {
     _disposed = true;
     _sourceIntent++;
@@ -209,6 +220,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 从 HTTPS 链接导入脚本：下载 -> 校验 -> 入库，全程分阶段写入诊断
+  /// 日志并统计耗时；释放或取消后立即中止，不改变状态。
   Future<SourceImportResult?> importFromUrl(Uri uri) async {
     if (_state.busy || _disposed) return null;
     _emit(_state.copyWith(busy: true, clearImportError: true));
@@ -284,6 +297,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 把导入结果的四种状态统一转写为一条诊断日志。
   void _recordImport(SourceImportResult result) {
     diagnostics.record(
       '脚本校验与导入',
@@ -462,6 +476,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 启动握手并登记到 [_handshake]，供 [ensureReady] 等待；
+  /// 完成后仅在仍指向本次握手时才清空引用，避免误清新握手。
   Future<void> _runTrackedHandshake(
     ActiveSourceState pending,
     SourceRecord record, {
@@ -477,6 +493,9 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     return handshake;
   }
 
+  /// 完整握手流程：加载脚本 -> 等待原生返回来源 -> 解析能力 ->
+  /// 置 ready 并写回投影。每个跨进程步骤之后都校验代次，
+  /// 迟到的旧代次结果一律丢弃，绝不覆盖新状态。
   Future<void> _runHandshake(
     ActiveSourceState pending,
     SourceRecord record, {
@@ -586,6 +605,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 激活失败收尾：记录诊断、状态置 failed，并把失败投影写回数据库。
   Future<void> _failActivation(
     ActiveSourceState pending,
     AppError error,
@@ -617,6 +637,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     await _reloadRecords();
   }
 
+  /// 握手成功后把 `ready` 状态、能力与激活时间投影回数据库。
   Future<void> _persistReady(
     SourceRecord record,
     ActiveSourceState ready,
@@ -634,6 +655,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     await _reloadRecords();
   }
 
+  /// 尽力写入记录投影；失败不打断主流程（投影只是缓存视图）。
   Future<void> _safeUpsert(SourceRecord record) async {
     try {
       await recordStore.upsert(record);
@@ -642,6 +664,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 重新加载记录列表并同步到状态；已释放或读取失败时静默跳过。
   Future<void> _reloadRecords() async {
     try {
       final records = await recordStore.loadAll();
@@ -649,6 +672,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     } catch (_) {}
   }
 
+  /// 通知原生释放运行时；释放失败由原生 watchdog 兜底，不阻断状态推进。
   Future<void> _disposeRuntime(DisposeReason reason, {int? generation}) async {
     try {
       await gateway.disposeRuntime(
@@ -662,6 +686,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 判定给定快照是否仍是当前有效意图（脚本、哈希、代次三者一致），
+  /// 用于丢弃切源或崩溃后迟到的旧结果。
   bool _acceptsGeneration(ActiveSourceState pending) =>
       !_disposed &&
       _state.active.scriptId == pending.scriptId &&
@@ -677,11 +703,15 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     ),
   );
 
+  /// 判定错误是否值得触发一次自动恢复：运行时不可用，或真正崩溃
+  /// （冲突类的 sourceCrashed 说明只是结果过期，不恢复）。
   bool _isRecoverableRuntimeError(AppError error) =>
       error.code == ErrorCodes.sourceRuntimeUnavailable ||
       (error.code == ErrorCodes.sourceCrashed &&
           error.kind != AppErrorKind.conflict);
 
+  /// 为指定代次触发一次自动恢复；同一意图内并发失败共享同一个
+  /// 恢复 Future，用户切换音源（意图变化）后不再复用旧恢复。
   Future<void>? _recoverRuntimeOnce(ActiveSourceState expected, int intent) {
     if (_disposed || intent != _sourceIntent) return null;
     if (_recoveryIntent == intent &&
@@ -712,7 +742,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     int? diagnosticGeneration;
     try {
       operation.check();
-      // Startup can activate the persisted selection, so capture intent after it.
+      // 启动过程可能顺带激活上次选择，因此要等 start 完成后再捕获意图快照。
       await operation.wait(start());
       diagnosticScriptId = _state.active.scriptId?.value;
       diagnosticGeneration = _state.active.runtimeGeneration;
@@ -779,6 +809,9 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 单次跨进程解析：先做本地校验（激活态、平台与音质支持），
+  /// 不支持时立即失败、不发起请求；随后登记请求令牌、等待原生
+  /// 结果并按 `scriptId + hash + 代次` 结算，代次已变则丢弃。
   Future<ResolvedUrlEnvelope> _resolveMusicUrlOnce({
     required SourceCode platform,
     required String quality,
@@ -876,6 +909,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 尽力通知原生取消请求；超过 1 秒未确认即放弃。
   Future<void> _cancelNative(String requestId, int generation) async {
     try {
       await gateway
@@ -887,12 +921,14 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
           )
           .timeout(const Duration(seconds: 1));
     } catch (_) {
-      // Native deadline/watchdog still owns termination if cancellation fails.
+      // 取消失败时由原生侧的截止时间 / watchdog 负责兜底终止。
     }
   }
 
   // ---- 原生事件 ----
 
+  /// 处理原生事件：崩溃事件触发恢复流程；脚本日志按前缀分级后
+  /// 写入诊断，且只接收当前脚本与代次的日志，避免串台。
   void _onRuntimeEvent(RuntimeEvent event) {
     if (_disposed) return;
     switch (event) {
@@ -932,6 +968,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 崩溃处理：拒绝本代次全部在途请求，尝试进入自动恢复；
+  /// 恢复额度用尽时停在 failed，等待用户显式重试，避免崩溃循环。
   void _handleCrash(int crashedGeneration, String reason) {
     final active = _state.active;
     if (active.phase == ActiveSourcePhase.idle) return;
@@ -955,7 +993,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       unawaited(_persistCrashProjection(crashed));
       return;
     }
-    // Publish the transition before any I/O; event and RPC failures share it.
+    // 先发布过渡态再做任何 I/O；事件与 RPC 失败共享同一次恢复。
     _recoveryFrom = active;
     _recoveryIntent = _sourceIntent;
     diagnostics.record(
@@ -969,6 +1007,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     _runtimeRecovery = _autoRecover(recovery);
   }
 
+  /// 崩溃后自动恢复：重新读取记录并握手；记录已变化时失败并提示
+  /// 用户重新选择音源。
   Future<void> _autoRecover(ActiveSourceState recovery) async {
     final call = RuntimeCall(clock: clock);
     try {
@@ -1003,6 +1043,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 把崩溃后的 failed 状态写回记录投影，供重启后的列表展示。
   Future<void> _persistCrashProjection(ActiveSourceState crashed) async {
     final scriptId = crashed.scriptId;
     if (scriptId == null) return;
@@ -1022,6 +1063,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     await _reloadRecords();
   }
 
+  /// 把任意异常归一化为可展示的 [AppError]：超时与未知错误分别
+  /// 映射到对应错误码，未知错误保留原始信息作为 cause。
   AppError _toAppError(Object e, String fallbackMessage) {
     if (e is SourceException) return e.error;
     if (e is AppError) return e;

@@ -12,7 +12,9 @@ import 'package:noramusic/domain/services/playback_track_metadata.dart';
 import 'package:noramusic/domain/services/track_matching_service.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 
+/// 一次跨平台解析产物：原始曲目、实际用于取源的曲目及其解析出的可播放 URL。
 final class ResolvedTrackResource {
+  /// 创建跨平台解析资源。
   const ResolvedTrackResource({
     required this.originalTrack,
     required this.resourceTrack,
@@ -23,18 +25,26 @@ final class ResolvedTrackResource {
   final ResolvedTrackUrl resolvedUrl;
 }
 
+/// 跨平台匹配结果缓存抽象：记住原曲目 -> 资源曲目的映射，
+/// 避免同一曲目在后续播放失败时反复搜索。
 abstract interface class TrackMatchCache {
+  /// 查询原曲目已有的匹配曲目，未缓存返回 null。
   Track? get(Track original);
+  /// 记住原曲目到资源曲目的匹配。
   void remember(Track original, Track resource);
+  /// 丢弃原曲目的匹配（匹配资源解析失败或平台故障时调用）。
   void forget(Track original);
 }
 
+/// 判断错误是否为"解析被取消"；取消是用户意图，不触发兜底切源。
 bool isResolutionCancelled(Object error) => switch (error) {
   SourceException(:final error) ||
   CatalogException(:final error) => error.code == 'Cancelled',
   _ => false,
 };
 
+/// 判断错误是否属于音源整体故障（无激活源 / 初始化失败 / 运行时不可用 / 崩溃）；
+/// 此类错误换平台重试也无意义，直接上抛。
 bool isSourceWideFailure(Object error) => switch (error) {
   SourceException(:final error) => {
     ErrorCodes.noActiveSource,
@@ -45,6 +55,7 @@ bool isSourceWideFailure(Object error) => switch (error) {
   _ => false,
 };
 
+/// 所有平台均未命中可播放资源时的最终失败。
 const _unavailable = SourceException(
   AppError(
     code: ErrorCodes.resourceUnavailable,
@@ -54,20 +65,26 @@ const _unavailable = SourceException(
   ),
 );
 
+/// 播放资源跨平台兜底协调器：原平台解析失败时，按固定平台顺序
+/// 做「匹配 -> 解析」，直到某平台成功产出可播放 URL。
 final class SourceSwitchCoordinator {
+  /// 创建协调器；[attemptBudget] 限制单个平台尝试的最长耗时。
   const SourceSwitchCoordinator({
     required this.catalog,
     required this.resolver,
     required this.matches,
     this.attemptBudget = const Duration(seconds: 32),
   });
+  /// 兜底平台尝试顺序；实际队列与激活音源声明的能力取交集。
   static const platformOrder = ['kw', 'kg', 'tx', 'wy', 'mg'];
+  /// 一次播放操作允许的总解析预算上限，防止链式兜底无限占用运行时。
   static const maxResolutionBudget = Duration(seconds: 192);
   final MusicCatalogRepository catalog;
   final TrackResolver resolver;
   final TrackMatchCache matches;
   final Duration attemptBudget;
 
+  /// 开启一次切源会话。local 曲目永不兜底；forceOriginal 时只允许原平台。
   SourceSwitchSession session(
     Track original, {
     required bool allowSwitch,
@@ -89,9 +106,10 @@ final class SourceSwitchCoordinator {
   );
 }
 
-/// A session spans both initial loading and later media failures. Failed
-/// platforms remain excluded until the user starts a new playback operation.
+/// 一次切源会话同时覆盖首次加载与后续媒体失败；已失败的平台在用户
+/// 发起新的播放操作之前持续被排除。
 final class SourceSwitchSession {
+  /// 私有构造，由 [SourceSwitchCoordinator.session] 建立会话。
   SourceSwitchSession._(
     this.owner,
     this.original, {
@@ -113,10 +131,12 @@ final class SourceSwitchSession {
   Object? _lastError;
   List<SourceCode>? _platforms;
 
+  /// 检查取消信号；已取消则抛结构化取消失败。
   void check() {
     if (cancellation.isCancelled) throw requestFailure('Cancelled');
   }
 
+  /// 否决当前资源：失效其缓存 URL 与匹配记录，保留错误供最终抛出。
   void rejectCurrent(Object error) {
     _lastError = error;
     final resource = current;
@@ -129,6 +149,10 @@ final class SourceSwitchSession {
     current = null;
   }
 
+  /// 驱动会话主流程：先初始化运行时并构建平台候选队列（原平台直连优先、
+  /// 命中过的匹配平台其次、其余按固定顺序），再逐平台「匹配 -> 解析 -> 消费」。
+  /// 每次尝试受 [SourceSwitchCoordinator.attemptBudget] 约束，失败平台记入
+  /// 排除集后切换下一个，最多尝试 5 个平台；全部失败抛出最后一个错误。
   Future<T> run<T>(
     Future<T> Function(ResolvedTrackResource, RequestScope) consume, {
     bool consumeWithinBudget = true,
@@ -234,6 +258,7 @@ final class SourceSwitchSession {
     throw _lastError ?? _unavailable;
   }
 
+  /// 为单个平台尝试派生请求作用域：独立取消信号 + 预算截止时间。
   RequestScope _scope(
     CancellationSignal signal,
     Duration budget,
@@ -246,6 +271,9 @@ final class SourceSwitchSession {
     priority: priority,
   );
 
+  /// 准备某平台的资源曲目：原平台可直用已有元数据（缺失时限时补查），
+  /// 其他平台优先用缓存匹配、否则走跨平台匹配服务；随后解析出可播放 URL。
+  /// 元数据补查单独限 12 秒，避免挤占解析预算。
   Future<ResolvedTrackResource> _prepare(
     SourceCode platform,
     RequestScope scope,

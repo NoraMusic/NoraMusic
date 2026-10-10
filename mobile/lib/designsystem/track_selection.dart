@@ -4,6 +4,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 多选模式下置于歌曲列表上方的选择栏（in-flow，不悬浮）。
 /// 提供全选、已选计数、批量操作与退出多选。
 class TrackSelectionBar extends StatelessWidget {
+  /// 创建多选选择栏。
   const TrackSelectionBar({
     super.key,
     required this.selectedCount,
@@ -17,16 +18,26 @@ class TrackSelectionBar extends StatelessWidget {
     this.onDelete,
   });
 
+  /// 已选中的歌曲数量。
   final int selectedCount;
+  /// 可选：列表总数，供调用方展示。
   final int? totalCount;
+  /// 是否已全选。
   final bool allSelected;
+  /// 切换全选回调。
   final VoidCallback onToggleAll;
+  /// 批量下载回调。
   final VoidCallback onDownload;
+  /// 可选：批量加入歌单回调。
   final VoidCallback? onAddToPlaylist;
+  /// 可选：批量移除回调。
   final VoidCallback? onDelete;
+  /// 退出多选模式回调。
   final VoidCallback onCancel;
+  /// 下载按钮文案。
   final String downloadLabel;
 
+  /// 渲染全选控件、已选数量徽章与批量操作按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -142,6 +153,7 @@ class TrackSelectionBar extends StatelessWidget {
 
 /// 操作栏内的横排操作按钮（图标 + 文字）。
 class _BarAction extends StatelessWidget {
+  /// 创建操作按钮。
   const _BarAction({
     required this.icon,
     required this.label,
@@ -150,12 +162,18 @@ class _BarAction extends StatelessWidget {
     required this.onTap,
   });
 
+  /// 图标。
   final IconData icon;
+  /// 文案。
   final String label;
+  /// 前景色。
   final Color color;
+  /// 背景色。
   final Color background;
+  /// 点击回调。
   final VoidCallback onTap;
 
+  /// 渲染图标 + 文字的胶囊按钮。
   @override
   Widget build(BuildContext context) {
     return InkWell(

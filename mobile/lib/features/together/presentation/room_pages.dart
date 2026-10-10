@@ -28,13 +28,18 @@ import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart'
 import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 import 'package:noramusic/features/together/presentation/room_entry_components.dart';
 
+/// 一起听房间入口页：根据 [create] 分支为「创建房间」或「加入房间」两种表单模式。
 class RoomEntryPage extends ConsumerStatefulWidget {
+  /// 创建入口页；[create] 为 true 表示创建房间模式，false 表示加入房间模式。
   const RoomEntryPage({super.key, required this.create});
+  /// 是否以创建房间模式展示表单。
   final bool create;
   @override
   ConsumerState<RoomEntryPage> createState() => _RoomEntryPageState();
 }
 
+/// 入口页状态：管理房间名/口令输入、双人房间开关、播放权限与点歌策略选择，
+/// 以及提交与剪贴板粘贴期间的忙碌态和错误提示。
 class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   final name = TextEditingController();
   final code = TextEditingController();
@@ -46,6 +51,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   String? error;
   String? entryError;
   ServiceCall? clipboardCall;
+  /// 页面销毁时若仍处于提交中，取消进行中的进入房间请求，并释放剪贴板调用与控制器。
   @override
   void dispose() {
     if (busy) ref.read(roomHubProvider.notifier).cancelEntry();
@@ -55,6 +61,9 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
     super.dispose();
   }
 
+  /// 提交表单：加入模式下先尝试把输入解析为邀请内容（提取房间 ID 与口令），
+  /// 失败则提示邀请错误；随后经 roomHub 创建或加入房间，成功后以当前房间 ID
+  /// 替换路由进入房间主页。
   Future<void> submit() async {
     if (busy || clipboardCall != null) return;
     if (!widget.create) {
@@ -96,6 +105,8 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
     }
   }
 
+  /// 从剪贴板读取并解析邀请内容：用带超时的 ServiceCall 防止剪贴板阻塞；
+  /// 等待期间若用户已改动房间名/口令输入，则丢弃解析结果以免覆盖手动输入。
   Future<void> pasteInvitation() async {
     if (busy || clipboardCall != null) return;
     final call = ServiceCall(timeout: const Duration(seconds: 5));
@@ -337,7 +348,9 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
 
 }
 
+/// 最近房间页：展示 roomHub 持久化的历史房间记录，支持重新进入与移除记录。
 class RecentRoomsPage extends ConsumerWidget {
+  /// 创建最近房间列表页。
   const RecentRoomsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -353,7 +366,7 @@ class RecentRoomsPage extends ConsumerWidget {
                   try {
                     await ref.read(roomHubProvider.notifier).retryRecentSave();
                   } catch (_) {
-                    /* Keep the failure visible for another attempt. */
+                    /* 保留失败提示，便于用户再次点击重试。 */
                   }
                 },
                 icon: const Icon(Icons.refresh),
@@ -384,14 +397,21 @@ class RecentRoomsPage extends ConsumerWidget {
   }
 }
 
+/// 房间主页：展示共享队列、播放状态、成员与聊天，并提供点歌、切歌等房间操作入口。
 class RoomPage extends ConsumerStatefulWidget {
+  /// 创建房间主页；[roomId] 指定要展示的房间，[onBack] 自定义返回行为。
   const RoomPage({super.key, required this.roomId, required this.onBack});
+  /// 本页面对应的房间 ID。
   final String roomId;
+  /// 点击返回按钮时执行的动作（由路由方决定退出方式）。
   final VoidCallback onBack;
   @override
   ConsumerState<RoomPage> createState() => _RoomPageState();
 }
 
+/// 房间主页状态。页面分区：顶部连接状态提示条、可折叠的正在播放大卡与成员横条、
+/// 操作栏与错误横幅、三页签内容区（队列 / 点歌审批 / 聊天）；所有房间操作经 [run]
+/// 串行化提交并统一展示错误。
 class _RoomPageState extends ConsumerState<RoomPage> {
   final chat = TextEditingController();
   String? error;
@@ -400,6 +420,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   String? messageId;
   String? messageText;
   bool expandedPlayer = true;
+  /// 启动每秒心跳：仅在播放中定时重建，让进度条等时间派生 UI 随服务器时间推进。
   @override
   void initState() {
     super.initState();
@@ -417,8 +438,11 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     super.dispose();
   }
 
+  /// 本页面房间的当前会话实例；用 read 而非 watch，调用处各自负责监听所需状态。
   RoomSession? get session => ref.read(roomHubProvider).session(widget.roomId);
 
+  /// 统一的房间操作执行器：串行化提交（busy 时直接忽略），捕获房间异常码并转为
+  /// 页面级错误提示。
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
     setState(() {
@@ -436,6 +460,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     }
   }
 
+  /// 向当前会话提交一条房间命令（如 room.play / room.seek）；会话已关闭时抛出
+  /// SESSION_CLOSED 交由 [run] 展示。
   Future<void> command(String type, Map<String, dynamic> payload) async {
     final current = session;
     if (current == null) throw const RoomOpException('SESSION_CLOSED');
@@ -861,6 +887,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     );
   }
 
+  /// 按 delta 在队列中前后跳曲（对队列长度取模实现首尾循环），通过 room.play
+  /// 定位到目标条目开头播放。
   void _skip(LiveRoom room, int delta) {
     final index = room.queue.indexWhere(
       (item) => item.id == room.currentItemId,
@@ -874,6 +902,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     );
   }
 
+  /// 队列条目的操作弹层：按权限与位置提供上移（room.queue.move 以“前两条之后”
+  /// 为插入锚点，i<2 时置空表示移到队首）与移除歌曲。
   void _showQueueItemMenu(LiveRoom room, int i) {
     showModalBottomSheet<void>(
       context: context,
@@ -917,13 +947,17 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   }
 }
 
+/// 点歌弹层页：搜索本地曲库/平台音源并把选中的歌曲加入指定房间的共享队列。
 class RoomSongPicker extends ConsumerStatefulWidget {
+  /// 创建点歌弹层；[roomId] 为要加入歌曲的房间。
   const RoomSongPicker({super.key, required this.roomId});
+  /// 目标房间 ID。
   final String roomId;
   @override
   ConsumerState<RoomSongPicker> createState() => _RoomSongPickerState();
 }
 
+/// 点歌弹层状态：搜索输入、音源切换、逐条添加的忙碌标记与错误提示。
 class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   final query = TextEditingController();
   String? source;
@@ -942,6 +976,8 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     super.dispose();
   }
 
+  /// 把歌曲提交到房间：按房间点歌策略分流——需审批时发 room.request-song 走
+  /// 审批流程，否则直接 room.queue.add 入队；期间用 busyKey 锁定该条避免重复提交。
   Future<void> _addTrack(Track track) async {
     if (busyKey != null) return;
     setState(() {
@@ -1211,6 +1247,8 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
+  /// 搜索结果区：首屏加载转圈、空结果引导（区分搜索出错/无结果/未输入），
+  /// 列表尾部提供分页“加载更多”或加载失败重试入口。
   Widget _buildResults(NoraThemeTokens tokens, RoomSearchState result) {
     if (result.loading && result.tracks.isEmpty) {
       return const Center(
@@ -1296,6 +1334,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
+  /// 单条搜索结果行：整行与右侧加号均可点歌，busyKey 命中该曲时显示加载圈。
   Widget _buildTrackRow(NoraThemeTokens tokens, Track track) {
     final key = track.key.toString();
     final adding = busyKey == key;
@@ -1371,17 +1410,23 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   }
 }
 
+/// 房间设置页：查看房间信息，支持转让房主与退出房间。
 class RoomSettingsPage extends ConsumerStatefulWidget {
+  /// 创建房间设置页；[roomId] 为要设置的房间。
   const RoomSettingsPage({super.key, required this.roomId});
+  /// 目标房间 ID。
   final String roomId;
   @override
   ConsumerState<RoomSettingsPage> createState() => _RoomSettingsPageState();
 }
 
+/// 房间设置页状态：转让/退出操作的忙碌标记与错误提示。
 class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
   bool busy = false;
   String? error;
 
+  /// 转让房主：候选人取“有 userId 且当前不是房主”的成员，先选人、再二次确认，
+  /// 两步任一取消即中止；确认后经 roomHub 提交移交，自己降为普通成员。
   Future<void> _transferOwner(LiveRoom room) async {
     final candidates = room.members
         .where(

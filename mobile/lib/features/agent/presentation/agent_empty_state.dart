@@ -3,11 +3,17 @@ import 'package:noramusic/features/agent/presentation/agent_quick_action_chips.d
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 空状态 - 品牌引导区 + 示例指令网格
+///
+/// 助手对话流程的起点：会话还没有任何消息时展示，
+/// 通过示例快捷指令引导用户发起第一轮对话。
 class AgentEmptyState extends StatelessWidget {
+  /// 创建空状态组件；[onQuickAction] 在点击快捷指令时直接发送该指令。
   const AgentEmptyState({super.key, required this.onQuickAction});
 
+  /// 选中快捷指令后直接发送指令文本的回调。
   final void Function(String) onQuickAction;
 
+  /// 内置的示例快捷指令，与 [AgentQuickActionChips] 的图标顺序对应。
   static const _quickActions = [
     '播放收藏的歌曲',
     '推荐热门音乐',
@@ -17,6 +23,7 @@ class AgentEmptyState extends StatelessWidget {
     '收藏当前歌曲',
   ];
 
+  /// 渲染品牌光环、引导文案与快捷指令网格。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);

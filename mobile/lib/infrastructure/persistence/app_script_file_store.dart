@@ -21,12 +21,15 @@ final class AppScriptFileStore implements ScriptFileStore {
   final Directory? _injectedBase;
   Directory? _resolvedBase;
 
+  /// 优先用注入的 baseDir（单测），否则解析应用支持目录并缓存结果，
+  /// 避免每次文件操作都重复调用 path_provider。
   Future<Directory> _base() async {
     final injected = _injectedBase;
     if (injected != null) return injected;
     return _resolvedBase ??= await getApplicationSupportDirectory();
   }
 
+  /// 写入脚本字节并返回私有目录下相对名；哈希复核失败即删除临时文件并拒绝。
   @override
   Future<String> write(Uint8List bytes, String expectedSha256) async {
     final base = await _base();
@@ -55,12 +58,14 @@ final class AppScriptFileStore implements ScriptFileStore {
     return relative;
   }
 
+  /// 按相对名删除脚本文件，失败静默忽略。
   @override
   Future<void> delete(String relativeName) async {
     final base = await _base();
     await _deleteQuietly(File(p.join(base.path, relativeName)));
   }
 
+  /// 相对名转宿主私有目录绝对路径，供运行时桥接直接打开。
   @override
   Future<String> absolutePath(String relativeName) async {
     final base = await _base();

@@ -12,6 +12,8 @@ import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/theme/theme_package_manager.dart';
 
+/// copyWith 的哨兵值：区分「参数未传（保留原值）」与「显式传 null（清空）」，
+/// 目前仅用于 downloadProgress 这类需要在进度回调中保留、在状态切换时清空的字段。
 const Object _unset = Object();
 
 /// 主题商店控制器的状态。
@@ -41,22 +43,33 @@ class ThemeStoreState {
 
   /// 正在下载的主题 ID。
   final String? downloadingThemeId;
+  /// 当前下载进度（含阶段与百分比），仅在下载期间有值。
   final DownloadProgress? downloadProgress;
 
   /// 正在安装的主题 ID。
   final String? installingThemeId;
+  /// 正在升级的主题 ID（以已安装主题的 id 标记）。
   final String? upgradingThemeId;
+  /// 可用更新映射：已安装远程主题的 id → 商店中对应的最新条目。
   final Map<String, ThemeStoreItem> availableUpdates;
+  /// 是否正在随主题列表拉取检查更新。
   final bool isCheckingUpdates;
+  /// 更新检查失败的提示文案，null 表示无错误。
   final String? updateCheckError;
 
+  /// 指定主题是否处于下载中。
   bool isDownloading(String themeId) => downloadingThemeId == themeId;
+  /// 指定主题是否处于安装中。
   bool isInstalling(String themeId) => installingThemeId == themeId;
+  /// 指定主题是否正在进行下载/安装/升级任一操作，用于互斥、防止重复触发。
   bool isBusy(String themeId) =>
       isDownloading(themeId) ||
       isInstalling(themeId) ||
       upgradingThemeId == themeId;
 
+  /// 复制状态并覆盖字段：error 与各「进行中 ID」字段未传即置空，
+  /// 体现一次性提示/瞬时操作状态在每次状态变更时自然复位的语义；
+  /// downloadProgress 通过 _unset 哨兵区分「未传保留」与「显式清空」。
   ThemeStoreState copyWith({
     List<ThemeStoreItem>? themes,
     bool? isLoading,
@@ -81,6 +94,7 @@ class ThemeStoreState {
     updateCheckError: updateCheckError,
   );
 
+  /// 按已安装主题 id 查询商店中的最新可升级条目，无可用更新时返回 null。
   ThemeStoreItem? updateFor(String installedId) =>
       availableUpdates[installedId];
 }
@@ -98,6 +112,8 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
   List<ThemeStoreItem> _allThemes = const [];
   String _query = '';
 
+  /// 构建初始状态并挂接云连接监听：后端地址/登录态变化时强制刷新主题列表，
+  /// 并在 dispose 时移除监听、用 _disposed 标记拦截回调后的状态写入。
   @override
   ThemeStoreState build() {
     final cloud = ref.read(cloudRepositoryProvider);
@@ -111,7 +127,7 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
       _disposed = true;
       cloud.removeListener(changed);
     });
-    // 自动加载主题列表 once the persisted connection has been restored.
+    // 待持久化的后端连接恢复后，自动加载一次主题列表。
     Future.microtask(() async {
       await cloud.ready.catchError((Object _) {});
       if (cloud.base != null) {
@@ -123,6 +139,8 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     return const ThemeStoreState(isLoading: true);
   }
 
+  /// 带短缓存与 single-flight 的加载入口：缓存有效期内非强制刷新直接跳过，
+  /// 已有进行中的加载时复用同一个 Future，防止云连接回调触发并发重复请求。
   Future<void> _loadThemes({bool force = false}) {
     if (_disposed) return Future.value();
     final active = _loading;
@@ -139,6 +157,8 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     });
   }
 
+  /// 实际发起列表请求并落地状态：用 _revision 序号丢弃已被后续刷新取代的旧结果；
+  /// 后端未连接时静默清空列表与更新状态而不是报错，失败时统一转成用户可读文案。
   Future<void> _loadThemesInternal() async {
     final cloud = ref.read(cloudRepositoryProvider);
     await cloud.ready.catchError((Object _) {});
@@ -202,6 +222,7 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     state = state.copyWith(themes: _filterThemes(), isLoading: false);
   }
 
+  /// 在已拉取的完整列表上按查询词做本地过滤（名称/描述/标签），搜索因此不再请求后端。
   List<ThemeStoreItem> _filterThemes() {
     if (_query.isEmpty) return List.unmodifiable(_allThemes);
     return _allThemes
@@ -269,6 +290,8 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     }
   }
 
+  /// 比对已安装远程主题与商店列表：经 isThemeUpgrade 校验身份字段一致且版本更新，
+  /// 为每个已安装主题找出最新可升级条目，得到「已安装 id → 商店条目」的可用更新映射。
   Map<String, ThemeStoreItem> _findUpdates(List<ThemeStoreItem> themes) {
     final installed = ref.read(themeControllerProvider).installed;
     final updates = <String, ThemeStoreItem>{};
@@ -285,6 +308,11 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
     return updates;
   }
 
+  /// 升级已安装的远程主题：下载新版主题包 → 安装新包 → 经 replaceRemote 替换旧主题
+  /// 身份元数据，并把该主题从可用更新中移除。
+  ///
+  /// 新包安装成功后设置 newPackageInstalled 标记；此后任何一步失败都会回滚删除新包，
+  /// 保证不留下半安装状态，旧主题仍可正常使用。临时文件在 finally 中统一清理。
   Future<AppTheme> upgradeInstalledTheme(
     AppTheme installed,
     ThemeStoreItem latest,
@@ -354,6 +382,7 @@ class ThemeStoreController extends Notifier<ThemeStoreState> {
   }
 }
 
+/// 全局主题商店控制器 provider，页面统一经它访问商店状态与操作。
 final themeStoreControllerProvider =
     NotifierProvider<ThemeStoreController, ThemeStoreState>(
       ThemeStoreController.new,
@@ -365,6 +394,7 @@ final isThemeInstalledProvider = Provider.family<bool, String>((ref, themeId) {
   return installed.any((t) => t.id == themeId);
 });
 
+/// 把主题商店的 ServiceFailure 等错误翻译为用户可读的中文提示，未知错误给出兜底文案。
 String themeStoreFailureText(Object error) => switch (error) {
   ServiceFailure(code: 'CLOUD_NOT_CONFIGURED') => '连接后端后才能浏览和下载主题。',
   ServiceFailure(code: 'NEEDS_LOGIN' || 'AUTH_EXPIRED' || 'UNAUTHORIZED') =>

@@ -8,6 +8,7 @@ enum RuntimeRequestChannel { host, http }
 
 /// 一次在途请求的身份凭证。结算时必须四项全部匹配。
 final class RuntimeRequestToken {
+  /// 创建请求身份凭证，绑定通道、脚本与运行时代次。
   const RuntimeRequestToken({
     required this.requestId,
     required this.channel,
@@ -23,6 +24,7 @@ final class RuntimeRequestToken {
   final int runtimeGeneration;
 }
 
+/// 一次回包结算的判定结论。
 enum RuntimeSettlementOutcome {
   /// 四项匹配且仍在对应通道 pending，可以结算。
   accepted,
@@ -40,12 +42,15 @@ enum RuntimeSettlementOutcome {
   mismatchedScript,
 }
 
+/// 结算判定结果：结论 + 命中的原登记凭证（未命中时为 null）。
 final class RuntimeSettlement {
+  /// 以结算结论与命中的凭证创建结果。
   const RuntimeSettlement(this.outcome, this.token);
 
   final RuntimeSettlementOutcome outcome;
   final RuntimeRequestToken? token;
 
+  /// 是否允许把该结果写入状态。
   bool get isAccepted => outcome == RuntimeSettlementOutcome.accepted;
 
   /// 晚到、错通道、旧代次和错脚本都必须丢弃，不能写进状态。
@@ -60,14 +65,19 @@ final class RuntimeRequestRegistry {
   final Map<String, RuntimeRequestToken> _host = {};
   final Map<String, RuntimeRequestToken> _http = {};
 
+  /// 宿主通道在途请求数。
   int get pendingHostCount => _host.length;
+  /// 脚本 HTTP 子通道在途请求数。
   int get pendingHttpCount => _http.length;
+  /// 两张表是否都没有在途请求。
   bool get isEmpty => _host.isEmpty && _http.isEmpty;
 
+  /// 把新发出的请求登记到所属通道表。
   void register(RuntimeRequestToken token) {
     _tableFor(token.channel)[token.requestId] = token;
   }
 
+  /// 判断请求是否仍在指定通道等待返回。
   bool isPending(String requestId, RuntimeRequestChannel channel) =>
       _tableFor(channel).containsKey(requestId);
 

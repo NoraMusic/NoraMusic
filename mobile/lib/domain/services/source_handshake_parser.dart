@@ -8,6 +8,7 @@ import 'package:noramusic/domain/models/song_key.dart';
 /// [capabilities] 只包含过滤后仍然有效的平台；[diagnostics] 记录被过滤掉
 /// 的平台、action 和 quality，供兼容报告使用，不作为失败原因。
 final class SourceHandshake {
+  /// 创建握手结果；能力集与诊断列表应为不可变视图。
   const SourceHandshake({
     required this.capabilities,
     this.diagnostics = const [],
@@ -16,6 +17,7 @@ final class SourceHandshake {
   final Map<SourceCode, SourceCapability> capabilities;
   final List<String> diagnostics;
 
+  /// 握手过滤后仍然有效的平台集合。
   Set<SourceCode> get platforms => capabilities.keys.toSet();
 
   /// 请求音质必须先与脚本声明求交集，不能直接采信目录侧的质量提示。
@@ -32,6 +34,7 @@ final class SourceHandshake {
     return catalogQualityHints.where(declared.contains).toSet();
   }
 
+  /// 判断某平台是否声明了指定 action；未声明即视为不支持。
   bool supports(SourceCode platform, String action) =>
       capabilities[platform]?.actions.contains(action) ?? false;
 }
@@ -43,6 +46,7 @@ final class SourceHandshake {
 /// 可搜索或可取歌词。过滤未知平台/action/quality 后必须至少剩一个有效的
 /// musicUrl 平台，否则激活失败。
 final class SourceHandshakeParser {
+  /// 创建握手解析器（无状态，可复用）。
   const SourceHandshakeParser();
 
   /// `lx.version`，与 App 版本无关。
@@ -62,6 +66,9 @@ final class SourceHandshakeParser {
     'flac24bit',
   };
 
+  /// 解析并过滤 `inited` 载荷：逐平台校验名称、actions 与 qualitys，
+  /// 未知或畸形项记入诊断而不是拒绝整个脚本；过滤后一个有效 musicUrl
+  /// 平台都不剩才抛初始化失败。
   SourceHandshake parse(Object? payload) {
     if (payload is! Map) {
       throw _initFailed('inited 载荷不是对象', {'payload': _typeName(payload)});
@@ -143,6 +150,8 @@ final class SourceHandshakeParser {
     );
   }
 
+  /// 过滤字符串声明：缺失、非数组、非字符串项与未知取值都记入诊断，
+  /// 只保留白名单内的值，绝不因单条脏数据炸掉整个握手。
   static Set<String> _filterStrings(
     Object? raw,
     Set<String> allowed,
@@ -172,6 +181,7 @@ final class SourceHandshakeParser {
 
   static String _typeName(Object? value) => value.runtimeType.toString();
 
+  /// 构造握手失败异常；fieldErrors 保留原始类型线索供兼容报告。
   static SourceException _initFailed(
     String message,
     Map<String, String> fieldErrors,

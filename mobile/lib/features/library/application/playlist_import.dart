@@ -13,6 +13,7 @@ export 'package:noramusic/features/library/application/qishui_import.dart'
 export 'package:noramusic/features/library/application/playlist_reference.dart'
     show parsePlaylistReference, detectPlaylistSource;
 
+/// 歌单导入服务的全局 provider，聚合目录仓库、引用解析器与汽水导入服务。
 final playlistImportServiceProvider = Provider(
   (ref) => PlaylistImportService(
     ref.watch(musicCatalogRepositoryProvider),
@@ -21,20 +22,29 @@ final playlistImportServiceProvider = Provider(
   ),
 );
 
+/// 一次歌单导入的完整结果：目录键、歌单信息和全部曲目。
 class ImportedPlaylist {
+  /// 用平台歌单键、歌单元信息和曲目列表构造导入结果。
   const ImportedPlaylist(this.key, this.playlist, this.tracks);
   final CatalogEntityKey key;
   final Playlist playlist;
   final List<Track> tracks;
+  /// 与收藏流程一致的本地歌单 ID，保证导入与收藏复用同一份本地副本。
   String get localId => collectedPlaylistId(key.source.value, key.remoteId);
 }
 
+/// 把用户粘贴的分享链接或 ID 解析为可导入的歌单快照。
 class PlaylistImportService {
+  /// [resolver] 负责短链/分享码解析，[qishui] 仅在处理汽水来源时使用。
   PlaylistImportService(this.repository, {this.resolver, this.qishui});
   final QishuiImportService? qishui;
   final PlaylistReferenceResolver? resolver;
   final MusicCatalogRepository repository;
 
+  /// 预览导入内容：解析引用、读取歌单元信息并完整收集曲目。
+  ///
+  /// 汽水来源没有标准目录接口，必须走专用的 [QishuiImportService] 通道；
+  /// 其他来源先解析出歌单键，再逐页校验式拉取曲目，空歌单视为无效输入。
   Future<ImportedPlaylist> preview(
     String input,
     String source,

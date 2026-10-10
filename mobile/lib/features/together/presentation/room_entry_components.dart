@@ -4,6 +4,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 
 /// 房间入口页背景装饰
 class RoomEntryDecoration extends StatelessWidget {
+  /// 创建入口页背景装饰；child 叠放在顶部渐变之上。
   const RoomEntryDecoration({super.key, required this.child});
 
   final Widget child;
@@ -42,6 +43,7 @@ class RoomEntryDecoration extends StatelessWidget {
 
 /// 权限选项行
 class PermissionRow extends StatelessWidget {
+  /// 创建权限选项行；onChanged 为 null 时整行不可交互（如非房主只读）。
   const PermissionRow({
     super.key,
     required this.icon,
@@ -121,6 +123,7 @@ class PermissionRow extends StatelessWidget {
 
 /// 权限选项卡片
 class PermissionCard extends StatelessWidget {
+  /// 创建权限卡片；传入的各行选项之间自动插入分隔线。
   const PermissionCard({super.key, required this.children});
 
   final List<Widget> children;
@@ -151,9 +154,11 @@ class PermissionCard extends StatelessWidget {
 
 /// 邀请码卡片
 class InvitationCodeCard extends StatelessWidget {
+  /// 创建邀请码卡片；expiry 为 null 时不显示有效期行。
   const InvitationCodeCard({super.key, required this.code, this.expiry});
 
   final String code;
+  /// 邀请码过期时间，仅在服务端返回时展示。
   final DateTime? expiry;
 
   @override
@@ -222,6 +227,7 @@ class InvitationCodeCard extends StatelessWidget {
     );
   }
 
+  /// 把过期时间格式化为 M/d HH:mm，紧凑展示在邀请码下方。
   String _formatExpiry(DateTime expiry) {
     return '${expiry.month}/${expiry.day} ${expiry.hour.toString().padLeft(2, '0')}:${expiry.minute.toString().padLeft(2, '0')}';
   }
@@ -229,6 +235,7 @@ class InvitationCodeCard extends StatelessWidget {
 
 /// 设置组标题
 class SettingsSectionHeader extends StatelessWidget {
+  /// 创建设置组标题。
   const SettingsSectionHeader({super.key, required this.title});
 
   final String title;
@@ -254,6 +261,7 @@ class SettingsSectionHeader extends StatelessWidget {
 
 /// 设置项
 class SettingRow extends StatelessWidget {
+  /// 创建设置项行；onTap 为 null 时仅作展示。
   const SettingRow({
     super.key,
     required this.title,
@@ -287,6 +295,7 @@ class SettingRow extends StatelessWidget {
 
 /// 危险操作卡片
 class DangerActionCard extends StatelessWidget {
+  /// 创建危险操作卡片（如退出房间），红色警示底 + 全宽操作按钮。
   const DangerActionCard({
     super.key,
     required this.title,
@@ -348,6 +357,7 @@ class DangerActionCard extends StatelessWidget {
 /// 扁平行式布局，参照原型：仅当前播放项有浅色高亮底，
 /// 其余行无卡片边框，减少视觉噪音。
 class QueueTrackCard extends StatelessWidget {
+  /// 创建队列歌曲行；onMenu/onTap 为 null 时对应交互不启用。
   const QueueTrackCard({
     super.key,
     required this.track,
@@ -358,9 +368,12 @@ class QueueTrackCard extends StatelessWidget {
   });
 
   final QueueTrack track;
+  /// 是否为房间当前播放曲目，决定高亮底、音量角标与"播放中"标签。
   final bool isPlaying;
   final VoidCallback? onTap;
+  /// 歌曲操作菜单回调（切为当前播放、移除等）。
   final VoidCallback? onMenu;
+  /// 当前用户是否有权操作该歌曲（点歌人或房主），无权时隐藏菜单按钮。
   final bool canOperate;
 
   @override
@@ -465,6 +478,7 @@ class QueueTrack {
   final String requestedBy;
   final String? coverUrl;
 
+  /// 创建队列曲目展示数据；requestedBy 为点歌成员昵称。
   const QueueTrack({
     required this.title,
     required this.artist,
@@ -475,6 +489,7 @@ class QueueTrack {
 
 /// 审批请求卡片
 class ApprovalRequestCard extends StatelessWidget {
+  /// 创建审批请求卡片；非房主（isOwner 为 false）只展示信息、不出审批按钮。
   const ApprovalRequestCard({
     super.key,
     required this.track,
@@ -578,6 +593,7 @@ class ApprovalRequestCard extends StatelessWidget {
   }
 }
 
+/// 审批卡片内的同意/拒绝小圆钮，仅在房主视角渲染。
 class _ApprovalButton extends StatelessWidget {
   const _ApprovalButton({
     required this.icon,

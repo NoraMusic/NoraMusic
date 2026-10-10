@@ -38,13 +38,16 @@ String roomErrorText(String? code) => switch (code) {
   _ => code == null ? '操作失败' : '操作失败($code)',
 };
 
+/// 一起听入口页：提供创建/加入房间入口，并展示最近房间列表。
 class TogetherPage extends ConsumerStatefulWidget {
+  /// 创建一起听入口页。
   const TogetherPage({super.key});
 
   @override
   ConsumerState<TogetherPage> createState() => _TogetherPageState();
 }
 
+/// 入口页状态：持有页头入场动画并组装各区块。
 class _TogetherPageState extends ConsumerState<TogetherPage>
     with SingleTickerProviderStateMixin {
   late AnimationController _headerController;
@@ -84,7 +87,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
               children: [
-                // Header
+                // 页头
                 FadeTransition(
                   opacity: _headerAnimation,
                   child: SlideTransition(
@@ -97,13 +100,13 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
                 ),
                 const SizedBox(height: 20),
 
-                // Hero Panel
+                // 主操作面板
                 AnimatedListItem(
                   index: 0,
                   child: _buildHeroPanel(context, tokens),
                 ),
 
-                // Login Notice
+                // 未登录提示
                 if (!loggedIn) ...[
                   const SizedBox(height: 16),
                   AnimatedListItem(
@@ -114,7 +117,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
 
                 const SizedBox(height: 28),
 
-                // Recent Rooms
+                // 最近房间
                 AnimatedListItem(
                   index: 2,
                   child: _buildRecentRooms(context, tokens, hub),
@@ -127,6 +130,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
+  /// 页头：返回入口、标题与 Beta 标识。
   Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,6 +199,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
+  /// 主操作面板：创建房间与加入房间的入口按钮。
   Widget _buildHeroPanel(BuildContext context, NoraThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -261,6 +266,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
+  /// 未登录时展示的登录引导卡片。
   Widget _buildLoginNotice(BuildContext context, NoraThemeTokens tokens) {
     return GlassCard(
       intensity: GlassIntensity.light,
@@ -299,6 +305,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
+  /// 最近房间区块：最多展示 3 个房间卡片，空列表时显示占位。
   Widget _buildRecentRooms(
     BuildContext context,
     NoraThemeTokens tokens,
@@ -384,11 +391,13 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
     );
   }
 
+  /// 推入指定房间的详情页。
   void _enterRoom(BuildContext context, String roomId) {
     context.push('/together/room/$roomId');
   }
 }
 
+/// 带按压缩放动画的图标文字按钮，用于创建/加入房间入口。
 class _ActionButton extends StatefulWidget {
   const _ActionButton({
     required this.icon,
@@ -406,6 +415,7 @@ class _ActionButton extends StatefulWidget {
   State<_ActionButton> createState() => _ActionButtonState();
 }
 
+/// _ActionButton 的状态：驱动按下缩小、松开回弹的动画。
 class _ActionButtonState extends State<_ActionButton>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
@@ -492,6 +502,7 @@ class _ActionButtonState extends State<_ActionButton>
   }
 }
 
+/// 最近房间列表项卡片：展示房间名与 ID，点击进入房间。
 class _RoomCard extends StatelessWidget {
   const _RoomCard({
     super.key,

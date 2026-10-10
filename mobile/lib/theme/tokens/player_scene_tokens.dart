@@ -10,10 +10,15 @@ import 'package:flutter/foundation.dart';
 /// (即 [standard])。
 
 enum PlayerBackgroundMode {
+  /// 封面整体模糊铺满背景。
   coverBlur,
+  /// 封面提取色做渐变背景。
   coverGradient,
+  /// 主题自带的渐变色背景。
   themeGradient,
+  /// 主题提供的图片背景。
   image,
+  /// 纯色背景。
   solid,
 
   /// 封面中心清晰、向边缘渐隐模糊(类似 Apple Music 全屏播放页):
@@ -24,14 +29,19 @@ enum PlayerBackgroundMode {
   coverOnly,
 }
 
+/// 播放页封面形态。
 enum PlayerCoverShape { rounded, square, circle, vinyl }
 
+/// 封面光晕样式。
 enum PlayerHaloStyle { sweep, glow, none }
 
+/// 歌词对齐方式。
 enum PlayerLyricsAlign { center, left }
 
+/// 当前歌词行的高亮方式。
 enum PlayerLyricsHighlight { gradient, solid, glow }
 
+/// 场景预设:一组背景/封面/歌词/布局的默认组合,主题显式字段可逐项覆盖。
 enum PlayerPreset {
   standard,
   immersive,
@@ -50,6 +60,7 @@ enum PlayerPageLayout { standard, immersive }
 /// (用于深色遮罩上的白字),`dark` 强制深色前景。
 enum PlayerForeground { auto, light, dark }
 
+/// 按枚举 name 宽松查找;非字符串或未知名称返回 null,由调用方回退。
 T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
   if (raw is! String) return null;
   for (final value in values) {
@@ -72,11 +83,14 @@ int? _parseColor(Object? raw) {
   };
 }
 
+/// 把数值夹到 [min, max] 区间;非数值输入返回 [fallback]。
 double _clamp(Object? raw, double fallback, double min, double max) =>
     raw is num ? raw.toDouble().clamp(min, max) : fallback;
 
+/// 播放页/歌词页背景规格:模式、渐变漂移与颜色/图片资源。
 @immutable
 class PlayerBackgroundSpec {
+  /// 构造背景规格;默认封面模糊。
   const PlayerBackgroundSpec({
     this.mode = PlayerBackgroundMode.coverBlur,
     this.flow = false,
@@ -86,6 +100,7 @@ class PlayerBackgroundSpec {
     this.imageBlur = 0,
   });
 
+  /// 背景渲染模式。
   final PlayerBackgroundMode mode;
 
   /// 渐变类背景是否缓慢漂移。
@@ -103,6 +118,7 @@ class PlayerBackgroundSpec {
   /// `image` 模式的模糊强度。封面模糊用的是 `backgroundBlurIntensity`。
   final double imageBlur;
 
+  /// 用 JSON 中的显式字段覆盖当前规格;未写出的字段保持原值。
   PlayerBackgroundSpec merge(Map<String, dynamic> json) {
     final rawColors = json['colors'];
     final parsedColors = rawColors is List
@@ -124,6 +140,7 @@ class PlayerBackgroundSpec {
     );
   }
 
+  /// 序列化为主题包 JSON 的 `background` 段。
   Map<String, dynamic> toJson() => {
     'mode': mode.name,
     'flow': flow,
@@ -133,6 +150,7 @@ class PlayerBackgroundSpec {
     'imageBlur': imageBlur,
   };
 
+  /// 逐字段比较相等。
   @override
   bool operator ==(Object other) =>
       other is PlayerBackgroundSpec &&
@@ -143,6 +161,7 @@ class PlayerBackgroundSpec {
       other.backgroundImage == backgroundImage &&
       other.imageBlur == imageBlur;
 
+  /// 与 == 一致的全字段哈希。
   @override
   int get hashCode => Object.hash(
     mode,
@@ -154,8 +173,10 @@ class PlayerBackgroundSpec {
   );
 }
 
+/// 播放页封面形态规格:形状、光晕与旋转。
 @immutable
 class PlayerCoverSpec {
+  /// 构造封面规格;默认圆角矩形 + 扫光光晕。
   const PlayerCoverSpec({
     this.shape = PlayerCoverShape.rounded,
     this.halo = PlayerHaloStyle.sweep,
@@ -163,16 +184,21 @@ class PlayerCoverSpec {
     this.spinDuration = 24000,
   });
 
+  /// 封面形状。
   final PlayerCoverShape shape;
+  /// 光晕样式。
   final PlayerHaloStyle halo;
 
   /// 播放时匀速旋转,暂停时停在当前角度。
   final bool spin;
+  /// 旋转一周的毫秒数。
   final int spinDuration;
 
+  /// 封面是否为圆形/黑胶形态(影响旋转与遮罩逻辑)。
   bool get isRound =>
       shape == PlayerCoverShape.circle || shape == PlayerCoverShape.vinyl;
 
+  /// 用 JSON 中的显式字段覆盖当前规格;未写出的字段保持原值。
   PlayerCoverSpec merge(Map<String, dynamic> json) => PlayerCoverSpec(
     shape: _enumByName(PlayerCoverShape.values, json['shape']) ?? shape,
     halo: _enumByName(PlayerHaloStyle.values, json['halo']) ?? halo,
@@ -182,6 +208,7 @@ class PlayerCoverSpec {
         : spinDuration,
   );
 
+  /// 序列化为主题包 JSON 的 `cover` 段。
   Map<String, dynamic> toJson() => {
     'shape': shape.name,
     'halo': halo.name,
@@ -189,6 +216,7 @@ class PlayerCoverSpec {
     'spinDuration': spinDuration,
   };
 
+  /// 逐字段比较相等。
   @override
   bool operator ==(Object other) =>
       other is PlayerCoverSpec &&
@@ -197,12 +225,15 @@ class PlayerCoverSpec {
       other.spin == spin &&
       other.spinDuration == spinDuration;
 
+  /// 与 == 一致的全字段哈希。
   @override
   int get hashCode => Object.hash(shape, halo, spin, spinDuration);
 }
 
+/// 歌词渲染规格:对齐、高亮、层级明暗/模糊与翻译行呈现。
 @immutable
 class PlayerLyricsSpec {
+  /// 构造歌词规格;默认居中渐变高亮。
   const PlayerLyricsSpec({
     this.align = PlayerLyricsAlign.center,
     this.highlight = PlayerLyricsHighlight.gradient,
@@ -215,7 +246,9 @@ class PlayerLyricsSpec {
     this.translationScale = 0.75,
   });
 
+  /// 歌词对齐方式。
   final PlayerLyricsAlign align;
+  /// 当前行高亮方式。
   final PlayerLyricsHighlight highlight;
 
   /// 当前行比其他行大多少字号。
@@ -226,6 +259,7 @@ class PlayerLyricsSpec {
 
   /// 非当前行的模糊强度,每远一行乘以距离,上限 3 行。
   final double blurInactive;
+  /// 行高倍数。
   final double lineHeight;
 
   /// 顶部与底部的渐隐比例(0–0.4)。
@@ -233,14 +267,17 @@ class PlayerLyricsSpec {
 
   /// 有翻译歌词时显示在原文下方。
   final bool showTranslation;
+  /// 翻译行相对原文的字号比例。
   final double translationScale;
 
+  /// 按距当前行的行数取该行的不透明度。
   double opacityAt(int distance) {
     if (distance <= 0) return 1;
     if (inactiveOpacity.isEmpty) return 1;
     return inactiveOpacity[(distance - 1).clamp(0, inactiveOpacity.length - 1)];
   }
 
+  /// 用 JSON 中的显式字段覆盖当前规格;数值一律夹到合法区间。
   PlayerLyricsSpec merge(Map<String, dynamic> json) {
     final rawOpacity = json['inactiveOpacity'];
     final opacity = rawOpacity is List
@@ -273,6 +310,7 @@ class PlayerLyricsSpec {
     );
   }
 
+  /// 序列化为主题包 JSON 的 `lyrics` 段。
   Map<String, dynamic> toJson() => {
     'align': align.name,
     'highlight': highlight.name,
@@ -285,6 +323,7 @@ class PlayerLyricsSpec {
     'translationScale': translationScale,
   };
 
+  /// 逐字段比较相等(含明暗列表)。
   @override
   bool operator ==(Object other) =>
       other is PlayerLyricsSpec &&
@@ -298,6 +337,7 @@ class PlayerLyricsSpec {
       other.showTranslation == showTranslation &&
       other.translationScale == translationScale;
 
+  /// 与 == 一致的全字段哈希。
   @override
   int get hashCode => Object.hash(
     align,
@@ -312,8 +352,10 @@ class PlayerLyricsSpec {
   );
 }
 
+/// 播放页场景 token 聚合:预设 + 背景 / 封面 / 歌词 / 布局 / 前景明暗。
 @immutable
 class NoraPlayerSceneTokens {
+  /// 构造场景;不传即 [standard](与改造前播放页一致)。
   const NoraPlayerSceneTokens({
     this.preset = PlayerPreset.standard,
     this.background = const PlayerBackgroundSpec(),
@@ -324,9 +366,13 @@ class NoraPlayerSceneTokens {
     this.lyricsBackground,
   });
 
+  /// 场景预设,决定各子规格的默认组合。
   final PlayerPreset preset;
+  /// 播放页背景规格。
   final PlayerBackgroundSpec background;
+  /// 播放页封面规格。
   final PlayerCoverSpec cover;
+  /// 歌词渲染规格。
   final PlayerLyricsSpec lyrics;
 
   /// 播放页布局,见 [PlayerPageLayout]。
@@ -448,6 +494,7 @@ class NoraPlayerSceneTokens {
     );
   }
 
+  /// 序列化为主题包 JSON 的场景段,嵌套各子规格。
   Map<String, dynamic> toJson() => {
     'preset': preset.name,
     'background': background.toJson(),
@@ -459,6 +506,7 @@ class NoraPlayerSceneTokens {
       'lyricsBackground': lyricsBackground!.toJson(),
   };
 
+  /// 逐子规格比较相等。
   @override
   bool operator ==(Object other) =>
       other is NoraPlayerSceneTokens &&
@@ -470,6 +518,7 @@ class NoraPlayerSceneTokens {
       other.foreground == foreground &&
       other.lyricsBackground == lyricsBackground;
 
+  /// 与 == 一致的全字段哈希。
   @override
   int get hashCode => Object.hash(
     preset,

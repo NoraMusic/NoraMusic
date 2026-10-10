@@ -9,6 +9,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 主题包元数据
 class ThemePackageManifest {
+  /// 构造主题包元数据;schema 版本、id、名称、版本必填。
   const ThemePackageManifest({
     required this.schemaVersion,
     required this.id,
@@ -21,6 +22,8 @@ class ThemePackageManifest {
     this.tags = const [],
   });
 
+  /// 元数据字段:schema 版本、id、展示名、版本号、作者、描述、
+  /// 许可证、预览图路径与标签。
   final int schemaVersion;
   final String id;
   final String name;
@@ -31,6 +34,7 @@ class ThemePackageManifest {
   final String previewPath;
   final List<String> tags;
 
+  /// 从 manifest.json 的映射解析。
   factory ThemePackageManifest.fromJson(Map<String, dynamic> json) {
     return ThemePackageManifest(
       schemaVersion: json['schemaVersion'] as int? ?? 2,
@@ -49,6 +53,7 @@ class ThemePackageManifest {
     );
   }
 
+  /// 序列化回 manifest 映射。
   Map<String, dynamic> toJson() {
     return {
       'schemaVersion': schemaVersion,
@@ -66,12 +71,15 @@ class ThemePackageManifest {
 
 /// 主题作者信息
 class ThemeAuthor {
+  /// 构造作者信息;邮箱与主页可选。
   const ThemeAuthor({required this.name, this.email, this.url});
 
+  /// 作者姓名、邮箱与主页链接。
   final String name;
   final String? email;
   final String? url;
 
+  /// 从映射解析。
   factory ThemeAuthor.fromJson(Map<String, dynamic> json) {
     return ThemeAuthor(
       name: json['name'] as String,
@@ -80,6 +88,7 @@ class ThemeAuthor {
     );
   }
 
+  /// 序列化回映射,省略空字段。
   Map<String, dynamic> toJson() {
     return {
       'name': name,
@@ -91,6 +100,7 @@ class ThemeAuthor {
 
 /// 主题资源配置
 class ThemeAssets {
+  /// 构造资源配置;全部可省略,省略即无该类资源。
   const ThemeAssets({
     this.background,
     this.backgroundLayers = const [],
@@ -99,12 +109,14 @@ class ThemeAssets {
     this.particles,
   });
 
+  /// 背景图、视差图层、纹理、字体与粒子配置。
   final String? background;
   final List<BackgroundLayer> backgroundLayers;
   final Map<String, String> textures;
   final Map<String, FontAsset> fonts;
   final ParticleConfig? particles;
 
+  /// 从 theme.json 的 `assets` 段解析。
   factory ThemeAssets.fromJson(Map<String, dynamic> json) {
     return ThemeAssets(
       background: json['background'] as String?,
@@ -132,6 +144,7 @@ class ThemeAssets {
     );
   }
 
+  /// 序列化回映射,省略空字段。
   Map<String, dynamic> toJson() {
     return {
       if (background != null) 'background': background,
@@ -147,6 +160,7 @@ class ThemeAssets {
 
 /// 背景图层配置
 class BackgroundLayer {
+  /// 构造背景图层;除图片路径外均可省略。
   const BackgroundLayer({
     required this.path,
     this.parallaxSpeed = 1.0,
@@ -154,11 +168,13 @@ class BackgroundLayer {
     this.blur = 0.0,
   });
 
+  /// 图层图片路径与视差速度、不透明度、模糊。
   final String path;
   final double parallaxSpeed;
   final double opacity;
   final double blur;
 
+  /// 从映射解析。
   factory BackgroundLayer.fromJson(Map<String, dynamic> json) {
     return BackgroundLayer(
       path: json['path'] as String,
@@ -168,6 +184,7 @@ class BackgroundLayer {
     );
   }
 
+  /// 序列化回映射。
   Map<String, dynamic> toJson() {
     return {
       'path': path,
@@ -180,16 +197,19 @@ class BackgroundLayer {
 
 /// 字体资源配置
 class FontAsset {
+  /// 构造字体资源;家族名与字重列表可省略。
   const FontAsset({
     required this.path,
     this.family,
     this.weights = const [400],
   });
 
+  /// 字体文件路径、字体家族名(缺省用资源键)与包含的字重。
   final String path;
   final String? family;
   final List<int> weights;
 
+  /// 从映射解析;支持简写(值直接为路径字符串)由调用方处理。
   factory FontAsset.fromJson(Map<String, dynamic> json) {
     return FontAsset(
       path: json['path'] as String,
@@ -200,6 +220,7 @@ class FontAsset {
     );
   }
 
+  /// 序列化回映射。
   Map<String, dynamic> toJson() {
     return {
       'path': path,
@@ -211,6 +232,7 @@ class FontAsset {
 
 /// 粒子配置
 class ParticleConfig {
+  /// 构造粒子配置;默认关闭。
   const ParticleConfig({
     this.enabled = false,
     this.texture,
@@ -218,11 +240,13 @@ class ParticleConfig {
     this.speed = 1.0,
   });
 
+  /// 粒子开关、贴图、数量与运动速度。
   final bool enabled;
   final String? texture;
   final int count;
   final double speed;
 
+  /// 从映射解析。
   factory ParticleConfig.fromJson(Map<String, dynamic> json) {
     return ParticleConfig(
       enabled: json['enabled'] as bool? ?? false,
@@ -232,6 +256,7 @@ class ParticleConfig {
     );
   }
 
+  /// 序列化回映射。
   Map<String, dynamic> toJson() {
     return {
       'enabled': enabled,
@@ -244,6 +269,7 @@ class ParticleConfig {
 
 /// 主题包加载器
 class ThemePackageLoader {
+  /// 主题包(含解压后总量)的大小上限 128 MB,防解压炸弹。
   static const int maxPackageBytes = 128 * 1024 * 1024;
 
   /// 获取主题存储目录
@@ -311,6 +337,8 @@ class ThemePackageLoader {
     return ThemePackageManifest.fromJson(Map<String, dynamic>.from(json));
   }
 
+  /// 原子替换目标目录:先把旧目录改名备份,替换失败则回滚,
+  /// 保证任一时点主题目录要么是旧的要么是新的。
   static Future<void> _replaceDirectory(
     Directory staging,
     Directory target,
@@ -336,6 +364,8 @@ class ThemePackageLoader {
     }
   }
 
+  /// 校验包内条目名是安全的 POSIX 相对路径:禁绝对路径、`..` 前缀、
+  /// 反斜杠/冒号/空字节与非规范化路径,防目录穿越。
   static bool safeRelativePath(String name) =>
       name.isNotEmpty &&
       name.length <= 240 &&
@@ -345,6 +375,9 @@ class ThemePackageLoader {
       name != '..' &&
       !name.startsWith('../');
 
+  /// 在不落盘的前提下对 ZIP 做全量安全校验:大小与条目数限制、
+  /// 拒绝非常规文件类型与解压比异常、路径安全、manifest/theme.json
+  /// 必需、禁止脚本字段名与外部 URL 资源。校验失败抛出 FormatException。
   static Archive validateStaticArchive(List<int> bytes) {
     if (bytes.length > maxPackageBytes) {
       throw const FormatException('Theme too large');
@@ -353,7 +386,7 @@ class ThemePackageLoader {
     if (directory.fileHeaders.length > 512) {
       throw const FormatException('Too many theme files');
     }
-    // Inspect compressed and declared expanded sizes before touching content.
+    // 在读取任何内容前,先按压缩与声明的解压大小做限额检查。
     var expanded = 0;
     for (final header in directory.fileHeaders) {
       final mode = (header.externalFileAttributes ?? 0) >> 16;
@@ -395,6 +428,7 @@ class ThemePackageLoader {
         throw const FormatException('Unsupported theme file');
       }
     }
+    // 读取指定 JSON 文件并限制大小,缺失或超限即报错。
     Map<String, dynamic> jsonFile(String name, int limit) {
       final entry = archive.findFile(name);
       if (entry == null || entry.size > limit) {
@@ -413,6 +447,8 @@ class ThemePackageLoader {
       throw const FormatException('Invalid theme manifest');
     }
     final config = jsonFile('theme.json', 1024 * 1024);
+    // 递归扫描配置值:禁止 script/lua 类键名与外部 URL,
+    // 路径类字段的值必须是相对路径且真实存在于压缩包内。
     void walk(Object? value, String key) {
       if (value is Map) {
         for (final entry in value.entries) {

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 /// 需要先下载才能安装，下载后的主题包会被缓存。
 @immutable
 class ThemeStoreItem {
+  /// 构造主题商店条目；必填字段与服务端主题列表响应的核心元数据一一对应。
   const ThemeStoreItem({
     required this.id,
     required this.name,
@@ -70,8 +71,13 @@ class ThemeStoreItem {
 
   /// 包大小（如 "4.2MB"），仅压缩包主题有效
   final String? packageSize;
+  /// 远程主题元数据：后端 base、实例标识、服务端主题 ID、版本、sha256、大小等
+  /// 身份与校验信息，用于主题更新比对和下载校验；非远程主题为 null。
   final Map<String, dynamic>? remoteMetadata;
 
+  /// 复制条目并覆盖指定字段。
+  /// remoteMetadata 不在覆盖参数中、原样保留，防止调用方绕过更新检查的
+  /// 身份校验把条目伪装成另一个后端的主题。
   ThemeStoreItem copyWith({
     String? id,
     String? name,
@@ -107,6 +113,7 @@ class ThemeStoreItem {
     remoteMetadata: remoteMetadata,
   );
 
+  /// 从 JSON（服务端主题列表行或本地缓存）构造条目，可空字段缺失时回退为安全默认值。
   factory ThemeStoreItem.fromJson(Map<String, dynamic> json) {
     return ThemeStoreItem(
       id: json['id'] as String,
@@ -134,6 +141,7 @@ class ThemeStoreItem {
     );
   }
 
+  /// 序列化条目为 JSON；category 为空时省略该键。
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,

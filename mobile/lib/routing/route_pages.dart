@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 
+/// 通用路由错误页：展示错误标题，并提供返回兜底位置的入口。
 class RouteErrorPage extends StatelessWidget {
+  /// 创建一个带兜底路径的路由错误页。
   const RouteErrorPage({
     super.key,
     required this.title,
@@ -16,6 +18,7 @@ class RouteErrorPage extends StatelessWidget {
   final String title;
   final String fallback;
 
+  /// 渲染错误提示与返回按钮。
   @override
   Widget build(BuildContext context) => RouteFallbackScope(
     fallback: fallback,
@@ -40,8 +43,9 @@ class RouteErrorPage extends StatelessWidget {
   );
 }
 
-/// Wraps a real feature page with a stable system-back fallback contract.
+/// 包裹真实业务页面，为系统返回手势提供稳定的兜底位置约定。
 class RouteFallbackScope extends StatelessWidget {
+  /// 指定兜底路径 [fallback] 与被包裹的页面 [child]。
   const RouteFallbackScope({
     super.key,
     required this.fallback,
@@ -51,6 +55,7 @@ class RouteFallbackScope extends StatelessWidget {
   final String fallback;
   final Widget child;
 
+  /// 用 PopScope 拦截系统返回：无可弹栈时跳转兜底位置。
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: context.canPop(),
@@ -61,6 +66,7 @@ class RouteFallbackScope extends StatelessWidget {
   );
 }
 
+/// 可返回则出栈，否则直接跳转到兜底位置。
 void routeBack(BuildContext context, String fallback) {
   if (context.canPop()) {
     context.pop();
@@ -69,22 +75,26 @@ void routeBack(BuildContext context, String fallback) {
   }
 }
 
-/// Intercepts actual back attempts without treating a tab switch as leaving.
+/// 拦截真实的返回动作，避免把切换 tab 误判为离开房间。
 /// 返回会退出房间并断开本地 WebSocket，可从最近房间重新加入。
 class RoomRoutePage extends ConsumerStatefulWidget {
+  /// [stableId] 为房间的稳定 ID，null 时页面退化为普通返回行为。
   const RoomRoutePage({super.key, required this.stableId});
 
   final String? stableId;
 
+  /// 创建房间路由页 State。
   @override
   ConsumerState<RoomRoutePage> createState() => _RoomRoutePageState();
 }
 
+/// 负责深链进入房间时的会话重连、退出确认与不可用状态展示。
 class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
   bool _allowPop = false;
   bool _confirming = false;
   String? _unknownError;
 
+  /// 首帧后按深链携带的房间 ID 尝试恢复会话。
   @override
   void initState() {
     super.initState();
@@ -93,6 +103,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     }
   }
 
+  /// 校验房间是否在最近房间列表中：已有会话直接复用，已知房间走重连，否则提示不可用。
   Future<void> _openSession(String id) async {
     final hub = ref.read(roomHubProvider.notifier);
     // 等待最近房间本地记录加载完成，避免冷启动深链误判 NOT_MEMBER。
@@ -110,6 +121,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     if (error != null) setState(() => _unknownError = error);
   }
 
+  /// 弹窗确认后退出房间会话并返回「一起听」页；防止重复触发。
   Future<void> _confirmLeave() async {
     if (_confirming) return;
     _confirming = true;
@@ -145,6 +157,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     });
   }
 
+  /// 无会话时展示加载/不可用状态，有会话时挂接房间页并拦截返回。
   @override
   Widget build(BuildContext context) {
     final hub = ref.watch(roomHubProvider);

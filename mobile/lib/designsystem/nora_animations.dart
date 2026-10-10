@@ -15,11 +15,14 @@ abstract final class NoraAnimations {
 
   /// 反向动画通常稍快
   static const Duration reverseStandard = Duration(milliseconds: 180);
+  /// 标准动画的反向时长。
   static const Duration reverseSlow = Duration(milliseconds: 250);
 
   /// 标准缓动曲线
   static const Curve easeOut = Curves.easeOut;
+  /// 三次缓出曲线。
   static const Curve easeOutCubic = Curves.easeOutCubic;
+  /// 带回弹的缓出曲线。
   static const Curve easeOutBack = Curves.easeOutBack;
 
   /// 悬浮上浮偏移量

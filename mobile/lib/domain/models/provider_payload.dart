@@ -2,9 +2,13 @@ import 'dart:convert';
 
 import 'package:noramusic/domain/models/song_key.dart';
 
+/// 平台原始元数据的完整度：字段齐全或仅有部分可用信息。
 enum PayloadCompleteness { complete, partial }
 
+/// 平台返回的原始曲目信息载荷（musicInfo）：保留来源平台字段供后续解析与匹配，
+/// 但强制通过白名单/黑名单校验，禁止携带 Token、播放 URL 等敏感或危险键。
 final class ProviderPayload {
+  /// 创建平台载荷；[fetchedAt] 须为 UTC，载荷内容须经结构校验且总大小不超过限制。
   ProviderPayload({
     required this.key,
     required this.fetchedAt,
@@ -22,8 +26,11 @@ final class ProviderPayload {
     });
   }
 
+  /// 载荷结构版本号。
   static const schemaVersion = 1;
+  /// 序列化后的最大字节数（64 KiB）。
   static const maxBytes = 64 * 1024;
+  /// 允许的最大嵌套深度。
   static const maxDepth = 12;
 
   final SongKey key;
@@ -31,12 +38,15 @@ final class ProviderPayload {
   final PayloadCompleteness completeness;
   final Map<String, dynamic> musicInfo;
 
+  /// 校验 [value] 的 JSON 序列化字节数不超过 [maxBytes]。
   static void validateSize(Object value) {
     if (utf8.encode(jsonEncode(value)).length > maxBytes) {
       throw FormatException('Provider payload exceeds 64 KiB');
     }
   }
 
+  /// 按平台字段白名单校验 [info] 结构，递归拒绝危险键（Token、播放 URL、原型链等）、
+  /// 非 JSON 值与超深嵌套，确认 songmid 与 [key] 匹配，最后返回深拷贝。
   static Map<String, dynamic> _validatedInfo(
     SongKey key,
     Map<String, dynamic> info,
@@ -100,6 +110,7 @@ final class ProviderPayload {
     if (meta.keys.any((item) => !metaKeys.contains(item))) {
       throw FormatException('MetadataIncompatible');
     }
+    /// 递归校验每个键名与取值：拒绝超深、非字符串键、禁用键与非 JSON 值。
     void check(Object? value, int depth) {
       if (depth > maxDepth) throw FormatException('Payload nesting too deep');
       if (value is Map) {
@@ -132,6 +143,7 @@ final class ProviderPayload {
     return _deepCopy(info) as Map<String, dynamic>;
   }
 
+  /// 递归构造 [value] 的不可变深拷贝，隔离外部对载荷的修改。
   static Object? _deepCopy(Object? value) {
     if (value is Map<String, dynamic>) {
       return Map<String, dynamic>.unmodifiable(

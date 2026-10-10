@@ -17,12 +17,12 @@ final class FilePickerThemeFileSource implements ThemeFileSource {
   /// 当前导入链路只接受带资源的 `.noratheme` ZIP 主题包。
   static const List<String> allowedExtensions = ['noratheme'];
 
+  /// 读取所选主题文件；扩展名不合规直接报错而不是静默过滤。
   @override
   Future<PickedThemeFile?> pick() async {
-    // macOS cannot build an UTType for the app-specific `.noratheme`
-    // extension, so passing it as a native custom filter makes file_picker
-    // throw before the picker opens. Let the platform picker show files and
-    // enforce the extension after selection instead.
+    // macOS 无法为 `.noratheme` 这类应用私有扩展名构造 UTType，把它作为
+    // 原生自定义过滤器传入会让 file_picker 在选择器打开前就抛异常。
+    // 因此让平台选择器展示全部文件，改在选择完成后校验扩展名。
     final result = await FilePicker.platform.pickFiles(
       type: FileType.any,
       withReadStream: true,
@@ -35,6 +35,8 @@ final class FilePickerThemeFileSource implements ThemeFileSource {
     return PickedThemeFile(fileName: file.name, bytes: await _readCapped(file));
   }
 
+  /// 优先流式读取并边读边卡上限；个别平台拿不到流时回退到内存字节，
+  /// 同样先判大小再返回。
   Future<Uint8List> _readCapped(PlatformFile file) async {
     final stream = file.readStream;
     if (stream != null) {

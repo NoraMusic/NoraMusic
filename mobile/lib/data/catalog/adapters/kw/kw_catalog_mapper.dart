@@ -9,11 +9,16 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 
+/// 酷我（kw）目录 JSON 映射器：把各接口原始响应转成领域模型，
+/// 字段缺失或结构不符即抛 schema 变化。
 final class KwCatalogJsonMapper implements KwCatalogMapper {
+  /// 构造映射器；clock 可注入便于测试固定 fetchedAt。
   KwCatalogJsonMapper({DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
+  /// 时间源，用于歌单/歌曲条目的创建与更新时间。
   final DateTime Function() _clock;
 
+  /// 构造"酷我数据结构已变化"的不可重试异常。
   static CatalogException schema() => const CatalogException(
     AppError(
       code: ErrorCodes.catalogSchemaChanged,
@@ -23,6 +28,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     ),
   );
 
+  /// 取响应根节点：非 200 或非 Map 视为 schema 变化；success=false 视为酷我风控拒绝。
   Map<String, dynamic> _root(KwCatalogResponse response) {
     if (response.statusCode != 200) throw schema();
     final body = response.body;
@@ -40,17 +46,21 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return body;
   }
 
+  /// 解析计数字段，非非负整数即 schema 变化。
   int _count(Object? value) {
     final n = int.tryParse('$value');
     if (n == null || n < 0) throw schema();
     return n;
   }
 
+  /// 取列表节点，非 List 即 schema 变化。
   List<dynamic> _list(Object? value) {
     if (value is! List) throw schema();
     return value;
   }
 
+  /// 批量映射：逐条转换并按 Track key / 歌单 id 去重，单条失败降为警告；
+  /// 全部失败才视为 schema 变化。
   KwPageMapping<T> _map<T>(
     List<dynamic> raw,
     T Function(Map<String, dynamic>) convert, {
@@ -84,6 +94,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     );
   }
 
+  /// 酷我曲目搜索：读 TOTAL/SHOW 校验命中数，abslist 为结果列表；TOTAL=0 时容忍缺列表。
   @override
   KwPageMapping<Track> mapSearch(KwCatalogResponse response) {
     final root = _root(response);
@@ -93,6 +104,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return _map(_list(list), _track, total: total);
   }
 
+  /// 酷我歌单搜索：与曲目搜索共用 abslist 结构，歌单 id 统一编码为 digest-8 前缀。
   @override
   KwPageMapping<Playlist> mapPlaylistSearch(KwCatalogResponse response) {
     final root = _root(response);
@@ -106,6 +118,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     );
   }
 
+  /// 酷我推荐歌单：code=200 且 data.data 为列表；只接受白名单 digest（5/8/13）再拼出稳定 id。
   @override
   KwPageMapping<Playlist> mapRecommendedPlaylists(KwCatalogResponse response) {
     final root = _root(response);
@@ -120,6 +133,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     }, total: _count(data['total']));
   }
 
+  /// 校验歌单详情/曲目接口的公共结构（result=ok、total、musiclist）并返回根节点。
   Map<String, dynamic> _playlistRoot(KwCatalogResponse response) {
     final root = _root(response);
     if (root['result'] != 'ok') throw schema();
@@ -128,18 +142,21 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return root;
   }
 
+  /// 酷我歌单详情：以根节点字段建歌单，id 固定编码为 digest-8（普通歌单）。
   @override
   Playlist mapPlaylist(KwCatalogResponse response) {
     final root = _playlistRoot(response);
     return _playlist(root, id: 'digest-8__${_id(root['id'])}');
   }
 
+  /// 酷我歌单曲目页：musiclist 逐条映射为 Track，total 提供平台总数。
   @override
   KwPageMapping<Track> mapPlaylistTracks(KwCatalogResponse response) {
     final root = _playlistRoot(response);
     return _map(_list(root['musiclist']), _track, total: _count(root['total']));
   }
 
+  /// 酷我歌曲详情：code=200 后 data 即单曲对象，复用搜索行的映射逻辑。
   @override
   Track mapTrack(KwCatalogResponse response) {
     final root = _root(response);
@@ -149,6 +166,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return _track(root['data'] as Map<String, dynamic>);
   }
 
+  /// 歌单行公共映射：名称兼容 name/title，简介把 `<br>` 还原为换行，封面按 `img>pic` 优先级取。
   Playlist _playlist(Map<String, dynamic> row, {required String id}) {
     final title = kwText(row['name'] ?? row['title']);
     if (title.isEmpty) throw schema();
@@ -170,12 +188,16 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     );
   }
 
+  /// 归一化歌曲 rid：去掉 `MUSIC_` 前缀，必须是正整数数字串，否则 schema 变化。
   String _id(Object? value) {
     final id = kwText(value).replaceFirst(RegExp(r'^MUSIC_'), '');
     if (!RegExp(r'^\d+$').hasMatch(id) || int.tryParse(id) == 0) throw schema();
     return id;
   }
 
+  /// 酷我歌曲行 → Track：字段名大小写混用需多路兼容；N_MINFO/MINFO 是
+  /// "bitrate:…,format:…,size:…;" 拼接的音质串，逐段解析出可用品质与大小；
+  /// 封面缺失完整 URL 时用 web_albumpic_short 拼酷我图床地址。
   Track _track(Map<String, dynamic> row) {
     final id = _id(
       row['MUSICRID'] ?? row['id'] ?? row['rid'] ?? row['musicrid'],
@@ -281,6 +303,8 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     );
   }
 
+  /// 酷我歌词：lrc 为整段 LRC 文本时走本地解析，否则用 data.lrclist 结构化行
+  /// （time 为秒、lineLyric 为文本）；两种来源都按开始时间排序。
   @override
   List<LyricLine> mapLyrics(KwCatalogResponse response) {
     final root = _root(response);
@@ -313,6 +337,8 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return lines;
   }
 
+  /// 酷我评论：按排序取 hot_comments 或 comments；时间戳为秒级并转本地分钟精度，
+  /// 子评论挂到 child_comments；总数优先用平台计数字段。
   @override
   KwCommentsMapping mapComments(
     KwCatalogResponse response, {
@@ -320,7 +346,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
   }) {
     final root = _root(response);
     if ('${root['code']}' != '200') throw schema();
-    // Both arrays can be present, with the unrequested sort left empty.
+    // 两个评论数组可能同时存在，未请求的排序一侧留空，因此必须按 sort 选择字段。
     final raw = root[sort == CommentSort.hot ? 'hot_comments' : 'comments'];
     if (raw is! List) throw schema();
     final items = <CommentItem>[];
@@ -353,6 +379,9 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return KwCommentsMapping(items: items, total: total);
   }
 
+  /// 解析酷我 lrcx 风格 LRC：支持 [offset:] 全局偏移、一行多时间标签与
+  /// <-x,y> 逐字时间戳剔除；时间戳必须位于行首，秒数合法（<60），
+  /// 非空文本却解析不出任何行时视为 schema 变化。
   List<LyricLine> _lrcLines(String text) {
     final timestamp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
     final wordTiming = RegExp(r'<-?\d+,-?\d+(?:,-?\d+)?>');
@@ -386,6 +415,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return lines;
   }
 
+  /// 映射子评论列表：缺文本或用户名的条目直接跳过（回复不提供时间字段）。
   List<CommentReply> _replies(Object? raw) {
     if (raw is! List) return const [];
     return [

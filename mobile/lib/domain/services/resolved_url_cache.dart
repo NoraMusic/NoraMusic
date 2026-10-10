@@ -7,6 +7,7 @@ import 'package:noramusic/domain/services/runtime_budget.dart';
 /// 侧按不超过 [ResolvedUrlCache.maxTtl] 的本地期限缓存，过期即丢弃重新解析。
 /// 读取和命中都不续期，避免把临时直链当成长期资产。
 final class ResolvedUrlCacheEntry {
+  /// 创建缓存项，记录直链、音质、平台、解析时刻与运行时代次。
   const ResolvedUrlCacheEntry({
     required this.url,
     required this.quality,
@@ -31,6 +32,7 @@ final class ResolvedUrlCacheEntry {
 /// 播放缓存与用户下载资产分开：这里只缓存"解析结果直链"，不是音频字节，
 /// 也不会在用户未点击下载时提升为下载。键是 `曲目 + 音质`。
 final class ResolvedUrlCache {
+  /// 创建解析 URL 缓存；[maxTtl] 必须为正。
   ResolvedUrlCache({
     required this.clock,
     this.maxTtl = defaultMaxTtl,
@@ -47,8 +49,10 @@ final class ResolvedUrlCache {
   final Duration maxTtl;
   final Map<String, ResolvedUrlCacheEntry> _entries = {};
 
+  /// 当前缓存条目数量。
   int get length => _entries.length;
 
+  /// 由曲目主键与音质拼出缓存键 `key#quality`。
   static String keyFor(SongKey key, String quality) => '$key#$quality';
 
   /// 命中且未过期才返回；过期项顺手清除。命中不续期。
@@ -63,6 +67,7 @@ final class ResolvedUrlCache {
     return entry;
   }
 
+  /// 写入或覆盖某曲目某音质的解析结果；直接替换同键旧条目，不做合并。
   void put(SongKey key, ResolvedUrlCacheEntry entry) {
     _entries[keyFor(key, entry.quality)] = entry;
   }
@@ -77,5 +82,6 @@ final class ResolvedUrlCache {
     _entries.removeWhere((k, _) => k.startsWith(prefix));
   }
 
+  /// 清空全部缓存条目（如停用音源或用户清理播放缓存时调用）。
   void clear() => _entries.clear();
 }

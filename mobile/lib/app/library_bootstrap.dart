@@ -4,25 +4,30 @@ import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/theme/legacy/theme_config_migration.dart';
 
-/// Hydrate before exposing mutable controllers, so an empty first frame cannot
-/// overwrite the previous process's library.
+/// 先把音乐库数据水合完成，再暴露给可变控制器，
+/// 避免首个空帧用空库覆盖上一次进程留下的曲库数据。
 class LibraryBootstrap extends StatefulWidget {
+  /// 水合完成后通过 [builder] 把持久化实例交给下层应用。
   const LibraryBootstrap({super.key, required this.builder});
   final Widget Function(LibraryPersistence) builder;
+  /// 创建负责加载与重试的音乐库引导 State。
   @override
   State<LibraryBootstrap> createState() => _LibraryBootstrapState();
 }
 
+/// 初始化曲库数据库并执行主题迁移；失败时保留原数据并提供重试入口。
 class _LibraryBootstrapState extends State<LibraryBootstrap> {
   LibraryPersistence? _store;
   bool _failed = false;
 
+  /// 首帧前开始加载曲库。
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// 打开并初始化曲库数据库，随后迁移旧主题 key；任一步失败都释放实例并进入失败态。
   Future<void> _load() async {
     final store = LibraryPersistence(
       CloudStore(driftDatabase(name: 'nora_library')),
@@ -44,12 +49,14 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
     }
   }
 
+  /// 卸载时释放数据库实例。
   @override
   void dispose() {
     _store?.dispose();
     super.dispose();
   }
 
+  /// 加载成功渲染业务应用，否则展示进度或失败重试界面。
   @override
   Widget build(BuildContext context) {
     final store = _store;

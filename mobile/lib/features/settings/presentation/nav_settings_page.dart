@@ -8,8 +8,10 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 /// 导航与交互设置页,与原型 NavSettingsScreen 一致。
 /// 开关与字号写 [settingsProvider](会话内持久)。
 class NavSettingsPage extends ConsumerWidget {
+  /// 创建导航与交互设置页。
   const NavSettingsPage({super.key, this.backFallback = '/settings'});
 
+  /// 返回栈为空时的兜底路由。
   final String backFallback;
 
   @override
@@ -99,9 +101,11 @@ class NavSettingsPage extends ConsumerWidget {
     );
   }
 
+  /// 读取当前主题的 Nora token 扩展。
   static NoraThemeTokens tokens(BuildContext context) =>
       Theme.of(context).extension<NoraThemeTokens>()!;
 
+  /// 把任意字号缩放值归到最近的预设档位(小 / 标准 / 大)。
   static double _fontScaleOption(double fontScale) {
     if (fontScale < 1.0) return 0.92;
     if (fontScale > 1.0) return 1.08;

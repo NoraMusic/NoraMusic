@@ -11,9 +11,12 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 艺术家详情页：展示艺术家简介、热门歌曲，支持关注、播放全部与分页加载更多。
 class ArtistPage extends ConsumerWidget {
+  /// 构造艺术家页；artistId 为艺术家的 SongKey 唯一标识。
   const ArtistPage({super.key, required this.artistId});
 
+  /// 艺术家唯一标识，由路由参数传入，需可解析为 SongKey。
   final String artistId;
 
   @override
@@ -94,6 +97,7 @@ class ArtistPage extends ConsumerWidget {
     );
   }
 
+  /// 把艺术家 SongKey 解析为指定类型的目录实体键；解析失败返回 null，由页面展示错误态。
   static CatalogEntityKey? _key(String value, CatalogEntityKind kind) {
     try {
       final parsed = SongKey.parse(value);
@@ -107,6 +111,7 @@ class ArtistPage extends ConsumerWidget {
     }
   }
 
+  /// 艺术家简介卡片：首字母头像、名称、简介、关注按钮与播放全部入口。
   Widget _profile(
     BuildContext context,
     WidgetRef ref,
@@ -187,6 +192,7 @@ class ArtistPage extends ConsumerWidget {
     );
   }
 
+  /// 顶部导航栏：带返回发现页的按钮和可定制标题。
   Widget _header(BuildContext context, NoraThemeTokens tokens, String title) =>
       Padding(
         padding: const EdgeInsets.all(16),
@@ -213,6 +219,7 @@ class ArtistPage extends ConsumerWidget {
         ),
       );
 
+  /// 区块标题（如「热门歌曲」）。
   Widget _sectionTitle(NoraThemeTokens tokens, String title) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
     child: Text(
@@ -225,6 +232,7 @@ class ArtistPage extends ConsumerWidget {
     ),
   );
 
+  /// 标识无效等致命错误时的整页错误视图（含导航栏）。
   Widget _error(BuildContext context, NoraThemeTokens tokens, String message) =>
       Scaffold(
         body: NoraPageBackdrop(
@@ -238,8 +246,10 @@ class ArtistPage extends ConsumerWidget {
           ),
         ),
       );
+  /// 页内错误占位体（错误图标 + 文案）。
   Widget _errorBody(NoraThemeTokens tokens, String message) =>
       _emptyBody(tokens, message, icon: Icons.error_outline);
+  /// 居中空态占位体，可自定义提示图标。
   Widget _emptyBody(
     NoraThemeTokens tokens,
     String message, {
@@ -256,6 +266,7 @@ class ArtistPage extends ConsumerWidget {
   );
 }
 
+/// 热门歌曲列表行：展示序号、标题、艺术家与时长，点击从该曲开始播放队列。
 class _TrackTile extends StatelessWidget {
   const _TrackTile({
     required this.track,

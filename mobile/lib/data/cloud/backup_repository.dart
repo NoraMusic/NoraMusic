@@ -8,7 +8,10 @@ import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 
+/// 把 JSON 结构编码为键排序后的规范文本，保证同一内容始终得到
+/// 相同字节，从而让备份校验和可复现。
 String canonicalJson(Object? value) {
+  // 递归重建 Map/List，Map 键按字典序排序。
   Object? ordered(Object? v) {
     if (v is Map) {
       final keys = v.keys.cast<String>().toList()..sort();
@@ -21,11 +24,15 @@ String canonicalJson(Object? value) {
   return jsonEncode(ordered(value));
 }
 
+/// 一份本地歌单备份文档（未加密，schema v1），含编解码与校验。
 class BackupDocument {
+  /// 以歌单列表与生成时间（ISO-8601）构造备份文档。
   BackupDocument(this.playlists, this.generatedAt);
   final List<Map<String, dynamic>> playlists;
   final String generatedAt;
+  /// 备份文件大小上限，超出即视为非法。
   static const maxBytes = 16 * 1024 * 1024;
+  /// 序列化为规范 JSON 字节流，并附加内容 sha256 校验和。
   Uint8List encode() {
     final body = <String, dynamic>{
       'schemaVersion': 1,
@@ -38,6 +45,8 @@ class BackupDocument {
     return Uint8List.fromList(utf8.encode(canonicalJson(body)));
   }
 
+  /// 从字节流解析备份：限长、字段白名单、schema 版本、校验和与
+  /// 歌单结构逐一验证，任一不符统一抛 INVALID_BACKUP。
   static BackupDocument decode(List<int> bytes) {
     try {
       if (bytes.length > maxBytes) throw const FormatException();
@@ -74,14 +83,18 @@ class BackupDocument {
   }
 }
 
+/// 备份的导入导出与云端上传下载入口，基于云仓库与本地文档表。
 class BackupRepository {
+  /// 注入负责云通信的 [CloudRepository]。
   BackupRepository(this.cloud);
   final CloudRepository cloud;
+  /// 把本地全部歌单快照打包成一份带时间戳的备份文档。
   Future<BackupDocument> exportLocal() async => BackupDocument(
     await cloud.store.list('local-playlists'),
     DateTime.now().toUtc().toIso8601String(),
   );
 
+  /// 通过系统保存对话框把备份写为 JSON 文件。
   Future<void> saveFile(BackupDocument document, ServiceCall call) async {
     call.check();
     await FilePicker.platform.saveFile(
@@ -94,6 +107,7 @@ class BackupRepository {
     call.check();
   }
 
+  /// 让用户挑选备份文件并流式读入；边读边检查取消与大小上限。
   Future<BackupDocument?> pickFile(ServiceCall call) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -118,6 +132,7 @@ class BackupRepository {
     return BackupDocument.decode(bytes);
   }
 
+  /// 对比备份与本地歌单，统计将新增和将冲突（内容不同）的条目数。
   Future<Map<String, int>> preview(BackupDocument document) async {
     var added = 0;
     var changed = 0;
@@ -132,6 +147,7 @@ class BackupRepository {
     return {'added': added, 'conflicts': changed};
   }
 
+  /// 在单个事务内写回本地歌单；replace=false 时跳过已存在的同名条目。
   Future<void> restore(
     BackupDocument document,
     ServiceCall call, {
@@ -148,13 +164,14 @@ class BackupRepository {
     call.check();
   });
 
+  /// 上传备份到云端；multipart 表单携带校验和与幂等操作 ID。
   Future<String> upload(BackupDocument document, ServiceCall call) async {
     final bytes = document.encode();
     BackupDocument.decode(bytes);
     call.check();
     final checksum = 'sha256:${sha256.convert(bytes)}';
     final p = cloud.requirePartition();
-    // Persist the receipt key across restart, retry and double click.
+    // 用「分区:校验和」作收据键，重启、重试或双击导入都复用同一 operationId。
     final key = '$p:$checksum';
     final operation = await cloud.store.transaction(() async {
       final saved = await cloud.store.get('backup-uploads', key);
@@ -181,6 +198,7 @@ class BackupRepository {
     return data['backupId'] as String;
   }
 
+  /// 从云端下载指定备份，核对字节数与校验和后才解析。
   Future<BackupDocument> download(
     Map<String, dynamic> item,
     ServiceCall call,

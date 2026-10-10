@@ -9,18 +9,22 @@ import 'package:noramusic/domain/models/request_scope.dart';
 /// 运行预算必须用单调计时：`RequestScope` 的 `DateTime` deadline 只用于
 /// 显示和日志，系统校时不能延长或缩短脚本的运行预算。
 abstract interface class MonotonicClock {
+  /// 返回单调流逝的时间，只增不减。
   Duration now();
 }
 
 /// 测试与受控验证用的可调单调时钟。
 final class ManualMonotonicClock implements MonotonicClock {
+  /// 以可选的初始流逝时间创建可调时钟。
   ManualMonotonicClock([this.elapsed = Duration.zero]);
 
   Duration elapsed;
 
+  /// 返回当前设置的流逝时间。
   @override
   Duration now() => elapsed;
 
+  /// 把时钟向前推进 [duration]；禁止倒退，保证单调语义。
   void advance(Duration duration) {
     if (duration.isNegative) {
       throw FormatException('A monotonic clock must not go backwards');
@@ -31,10 +35,12 @@ final class ManualMonotonicClock implements MonotonicClock {
 
 /// 生产用单调时钟，基于 [Stopwatch]，不受系统校时影响。
 final class StopwatchMonotonicClock implements MonotonicClock {
+  /// 创建并立即启动内部秒表。
   StopwatchMonotonicClock() : _stopwatch = Stopwatch()..start();
 
   final Stopwatch _stopwatch;
 
+  /// 返回秒表累计流逝时间。
   @override
   Duration now() => _stopwatch.elapsed;
 }
@@ -44,6 +50,7 @@ final class StopwatchMonotonicClock implements MonotonicClock {
 /// 跨进程桥只传 [remainingBudgetMs]，原生侧收到后建立自己的单调截止点，
 /// 不回传绝对时间戳。
 final class RuntimeDeadline {
+  /// 以单调时钟与预算建立截止点；[startedAt] 缺省取当前时刻，预算为负直接拒绝。
   RuntimeDeadline({
     required MonotonicClock clock,
     required Duration budget,
@@ -60,13 +67,16 @@ final class RuntimeDeadline {
   final Duration _budget;
   final Duration _startedAt;
 
+  /// 初始预算总额。
   Duration get budget => _budget;
 
+  /// 已消耗时间；时钟读数异常回拨时钳到零。
   Duration get elapsed {
     final delta = _clock.now() - _startedAt;
     return delta.isNegative ? Duration.zero : delta;
   }
 
+  /// 剩余预算，最小为 0，永不为负。
   Duration get remaining {
     final left = _budget - elapsed;
     return left.isNegative ? Duration.zero : left;
@@ -75,11 +85,14 @@ final class RuntimeDeadline {
   /// 桥承载的剩余预算，最小为 0，永不为负。
   int get remainingBudgetMs => remaining.inMilliseconds;
 
+  /// 预算是否已耗尽。
   bool get isExpired => remaining == Duration.zero;
 }
 
-/// One caller's budget spans startup, recovery and both resolution attempts.
+/// 一次调用方的完整预算周期：横跨启动、恢复与两次解析尝试，
+/// 期间取消信号与截止时间共享。
 final class RuntimeCall {
+  /// 以 musicUrl 宿主预算建立调用周期；未注入取消信号时自建一个。
   RuntimeCall({required MonotonicClock clock, CancellationSignal? cancellation})
     : deadline = RuntimeBudget.startMusicUrl(clock),
       cancellation = cancellation ?? CancellationSignal();
@@ -104,13 +117,16 @@ final class RuntimeCall {
     ),
   );
 
+  /// 检查取消或超时，任一命中即抛出对应的 [SourceException]。
   void check() {
     if (cancellation.isCancelled) throw _cancelled;
     if (deadline.isExpired) throw _expired;
   }
 
+  /// 在取消信号与剩余预算约束下等待 [work]；返回后再次校验，
+  /// 防止预算耗尽后继续推进后续步骤。
   Future<T> wait<T>(Future<T> work) async {
-    // Attach handlers even if cancellation raced with starting the work.
+    // 即便取消信号早于任务启动到达，取消处理器也已挂上。
     final pending = Future.any<T>([
       work,
       cancellation.whenCancelled.then<T>((_) => throw _cancelled),
@@ -176,9 +192,13 @@ abstract final class RuntimeBudget {
 /// 运行时资源限额。绑定库不支持某项限制时必须验证替代方案并记录，
 /// 不能写了配置就认为已生效。
 abstract final class RuntimeLimits {
+  /// JS 堆上限 64 MB。
   static const int jsHeapBytes = 64 * 1024 * 1024;
+  /// JS 栈上限 1 MB。
   static const int jsStackBytes = 1 * 1024 * 1024;
+  /// 子 HTTP 响应体上限 8 MB。
   static const int maxResponseBodyBytes = 8 * 1024 * 1024;
+  /// 脚本活跃 timer 数量上限。
   static const int maxActiveTimers = 64;
 
   /// 事件帧上限；大脚本走只读文件描述符或分块传输，不塞进单次 Binder 消息。
@@ -190,6 +210,7 @@ abstract final class RuntimeLimits {
 
 /// HTTP 与宿主解析只登记所有权，不限制并发；脚本 timer 保留安全上限。
 final class RuntimeConcurrencyGate {
+  /// 创建并发门闸；timer 上限必须为正。
   RuntimeConcurrencyGate({
     this.maxActiveTimers = RuntimeLimits.maxActiveTimers,
   }) {
@@ -204,32 +225,42 @@ final class RuntimeConcurrencyGate {
   final Set<String> _resolutions = {};
   int _timers = 0;
 
+  /// 在途 HTTP 子请求数。
   int get inFlightHttp => _http.length;
+  /// 在途宿主解析请求数。
   int get activeResolutions => _resolutions.length;
+  /// 活跃脚本 timer 数。
   int get activeTimers => _timers;
 
+  /// 登记一次 HTTP 子请求：只登记所有权、不限制并发，重复登记幂等。
   bool tryAcquireHttp(String requestId) {
     if (_http.contains(requestId)) return true;
     _http.add(requestId);
     return true;
   }
 
+  /// 注销一次 HTTP 子请求登记。
   void releaseHttp(String requestId) => _http.remove(requestId);
 
+  /// 登记一次宿主解析请求：同样只追踪归属，不阻塞。
   bool tryAcquireResolution(String requestId) {
     if (_resolutions.contains(requestId)) return true;
     _resolutions.add(requestId);
     return true;
   }
 
+  /// 注销一次宿主解析登记。
   void releaseResolution(String requestId) => _resolutions.remove(requestId);
 
+  /// 尝试占用一个 timer 名额；超过 [maxActiveTimers] 返回 false，
+  /// 防止脚本失控创建海量 timer。
   bool tryAcquireTimer() {
     if (_timers >= maxActiveTimers) return false;
     _timers++;
     return true;
   }
 
+  /// 释放一个 timer 名额，下限钳到 0。
   void releaseTimer() => _timers = math.max(0, _timers - 1);
 
   /// 代次失效或进程回收时清空全部在途计数。

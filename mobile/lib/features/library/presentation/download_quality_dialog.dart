@@ -7,14 +7,15 @@ import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// The quality selected for a download. A null quality means that the source
-/// should be queried from its highest advertised quality.
+/// 下载时选择的音质结果。quality 为 null 表示按音源声明的最高音质自动查询。
 final class DownloadQualityChoice {
+  /// null 对应面板中的"自动"选项。
   const DownloadQualityChoice(this.quality);
 
   final AudioQuality? quality;
 }
 
+/// 返回音质对应的中文展示名称（码率或格式）。
 String downloadQualityLabel(AudioQuality quality) => switch (quality) {
   AudioQuality.standard => '标准 128k',
   AudioQuality.high => '高品 320k',
@@ -29,10 +30,10 @@ String _downloadQualityDescription(AudioQuality quality) => switch (quality) {
   AudioQuality.hires => '录音室级音质，体积最大',
 };
 
-/// Returns the quality choices that can be requested for [tracks].
+/// 返回 [tracks] 可以请求的音质选项列表。
 ///
-/// The source handshake is the only authority here. Song-level catalog hints
-/// describe one resource and must not hide qualities supported by the source.
+/// 音源握手信息是唯一依据；歌曲级目录提示只描述单个资源，
+/// 不得用它掩盖音源实际支持的音质。
 List<AudioQuality> downloadQualityOptions({
   required Iterable<Track> tracks,
   required Map<SourceCode, Set<String>> declaredQualities,
@@ -49,6 +50,7 @@ List<AudioQuality> downloadQualityOptions({
   return options.toList()..sort((a, b) => a.index.compareTo(b.index));
 }
 
+/// 弹出下载音质选择底部面板；返回所选音质，null 表示用户取消。
 Future<DownloadQualityChoice?> chooseDownloadQuality(
   BuildContext context,
   Iterable<Track> tracks,
@@ -60,6 +62,7 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
   );
 }
 
+/// 音质选择面板内容：列出"自动"（默认推荐）与音源声明支持的各音质选项。
 final class _DownloadQualitySheet extends ConsumerWidget {
   const _DownloadQualitySheet({required this.tracks});
 
@@ -122,6 +125,7 @@ final class _DownloadQualitySheet extends ConsumerWidget {
   }
 }
 
+/// 单个音质选项条目：图标、标题、副标题说明与可选尾部徽标的可点击卡片。
 class _QualityTile extends StatelessWidget {
   const _QualityTile({
     required this.icon,
@@ -189,6 +193,7 @@ class _QualityTile extends StatelessWidget {
   }
 }
 
+/// "推荐"小徽标，用于标记默认的自动音质选项。
 class _RecommendBadge extends StatelessWidget {
   const _RecommendBadge({required this.color});
 

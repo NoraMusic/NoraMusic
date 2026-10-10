@@ -8,13 +8,17 @@ import 'package:noramusic/features/agent/presentation/agent_capabilities_page.da
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// Agent 设置页：配置大模型连接、ASR/TTS 语音服务商，并提供启用开关、能力说明入口与连接测试。
 class AgentSettingsPage extends ConsumerStatefulWidget {
+  /// 创建智能助手设置页。
   const AgentSettingsPage({super.key});
 
+  /// 创建设置页状态。
   @override
   ConsumerState<AgentSettingsPage> createState() => _AgentSettingsPageState();
 }
 
+/// 设置页状态：持有各输入框控制器与 ASR/TTS 服务商选择，负责保存配置和触发连接测试。
 class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   late final TextEditingController _baseUrl;
   late final TextEditingController _model;
@@ -34,6 +38,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   bool _testingAsr = false;
   bool _testingTts = false;
 
+  /// 用当前已保存的配置初始化各输入框；API Key 不回显，仅按需填写新值。
   @override
   void initState() {
     super.initState();
@@ -52,6 +57,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     _ttsProvider = settings.ttsProvider;
   }
 
+  /// 释放全部文本输入控制器。
   @override
   void dispose() {
     _baseUrl.dispose();
@@ -67,6 +73,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     super.dispose();
   }
 
+  /// 保存模型连接与语音服务的全部配置；API Key 仅在填写新值或点击清除时更新。
+  /// [test] 为 true 时保存后立即测试模型连接而非弹出保存成功提示。
   Future<void> _save({bool test = false}) async {
     final notifier = ref.read(agentSettingsProvider.notifier);
     await notifier.setBaseUrl(_baseUrl.text);
@@ -101,6 +109,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
   }
 
+  /// 仅保存 ASR 语音识别配置；[test] 为 true 时保存后立即用内置测试音频验证识别效果。
   Future<void> _saveAsr({bool test = false}) async {
     final notifier = ref.read(agentSettingsProvider.notifier);
     await notifier.setAsrBaseUrl(_asrBaseUrl.text);
@@ -151,6 +160,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
   }
 
+  /// 仅保存 TTS 语音合成配置；[test] 为 true 时保存后立即合成并播放一段测试语音。
   Future<void> _saveTts({bool test = false}) async {
     final notifier = ref.read(agentSettingsProvider.notifier);
     await notifier.setTtsBaseUrl(_ttsBaseUrl.text);
@@ -193,6 +203,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
   }
 
+  /// 渲染设置页：就绪状态卡、启用开关、能力入口，以及模型连接 / ASR / TTS 三段配置。
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(agentSettingsProvider);
@@ -289,6 +300,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
             },
           ),
           const SizedBox(height: 28),
+          // 模型连接区块：配置对话大模型的 Base URL、模型名与 API Key，支持保存与连接测试
           _SectionHeader(title: '模型连接', icon: Icons.psychology_outlined),
           const SizedBox(height: 12),
           _ServiceConfigCard(
@@ -334,6 +346,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
             },
           ),
           const SizedBox(height: 28),
+          // 语音识别（ASR）区块：选择服务商（OpenAI 兼容 / 阿里云百炼 / MiniMax）并配置识别端点、模型与密钥
           _SectionHeader(title: '语音识别（ASR）', icon: Icons.mic_outlined),
           const SizedBox(height: 12),
           _ServiceConfigCard(
@@ -376,6 +389,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
             onTest: () => _saveAsr(test: true),
           ),
           const SizedBox(height: 28),
+          // 语音合成（TTS）区块：选择服务商（OpenAI 兼容 / 阿里云百炼 / MiniMax）并配置合成端点、模型、音色与密钥
           _SectionHeader(title: '语音合成（TTS）', icon: Icons.volume_up_outlined),
           const SizedBox(height: 12),
           _ServiceConfigCard(
@@ -428,6 +442,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   }
 }
 
+/// 按 ASR 服务商返回推荐端点示例：OpenAI 兼容走 /audio/transcriptions，百炼走 multimodal-generation，MiniMax 走 speech_to_text。
 String _asrBaseHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible =>
     'https://api.siliconflow.cn/v1/audio/transcriptions',
@@ -435,12 +450,14 @@ String _asrBaseHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.minimax => 'https://api.minimax.cn/v1/speech_to_text',
 };
 
+/// 按 ASR 服务商返回默认模型名示例（SenseVoiceSmall / Qwen-Audio ASR / MiniMax asr-1.0）。
 String _asrModelHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible => 'FunAudioLLM/SenseVoiceSmall',
   AgentSpeechProvider.bailian => 'qwen-audio-3.1-asr-flash',
   AgentSpeechProvider.minimax => 'asr-1.0',
 };
 
+/// 说明所选 ASR 服务商的录音编码与请求方式，提示 Base URL 的填写要求。
 String _asrNote(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible =>
     '录音先在本机生成 WAV 格式，再以 OpenAI 兼容 multipart 请求发送。SiliconFlow 和局域网网关可以直接使用。',
@@ -449,6 +466,7 @@ String _asrNote(AgentSpeechProvider provider) => switch (provider) {
     '录音以 multipart 文件发送到 MiniMax speech_to_text 接口，模型通常填写 asr-1.0。',
 };
 
+/// 按 TTS 服务商返回推荐端点示例：OpenAI 兼容走 /audio/speech，百炼走 SpeechSynthesizer，MiniMax 走 t2a_v2。
 String _ttsBaseHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible =>
     'https://api.siliconflow.cn/v1/audio/speech',
@@ -456,18 +474,21 @@ String _ttsBaseHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.minimax => 'https://api.minimax.cn/v1/t2a_v2',
 };
 
+/// 按 TTS 服务商返回默认合成模型名示例。
 String _ttsModelHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible => 'fnlp/MOSS-TTSD-v0.5',
   AgentSpeechProvider.bailian => 'qwen-audio-3.0-tts-flash',
   AgentSpeechProvider.minimax => 'speech-2.8-hd',
 };
 
+/// 按 TTS 服务商返回默认音色取值示例。
 String _ttsVoiceHint(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible => 'fnlp/MOSS-TTSD-v0.5:alex',
   AgentSpeechProvider.bailian => 'longanhuan_v3.6',
   AgentSpeechProvider.minimax => 'male-qn-qingse',
 };
 
+/// 说明所选 TTS 服务商的音频返回形式与应用侧的下载/解码播放流程。
 String _ttsNote(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.openAiCompatible =>
     '朗读文本会发送到 OpenAI 兼容的 /audio/speech 接口并接收音频字节。',
@@ -475,12 +496,17 @@ String _ttsNote(AgentSpeechProvider provider) => switch (provider) {
   AgentSpeechProvider.minimax => 'MiniMax 返回十六进制音频数据，应用会自动解码为 MP3 后播放。',
 };
 
+/// 设置区块标题：图标 + 标题文字，用于模型连接 / ASR / TTS 各段之上。
 class _SectionHeader extends StatelessWidget {
+  /// 创建区块标题，[title] 为标题文字，[icon] 为左侧图标。
   const _SectionHeader({required this.title, required this.icon});
 
+  /// 标题文字。
   final String title;
+  /// 标题左侧的图标。
   final IconData icon;
 
+  /// 渲染图标块与标题文本。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -512,6 +538,7 @@ class _SectionHeader extends StatelessWidget {
 
 /// 单个配置项的描述：标签、提示、控制器与可选的清除操作。
 class _FieldSpec {
+  /// 声明一个输入框的配置，供 _ServiceConfigCard 批量渲染。
   const _FieldSpec({
     required this.label,
     required this.hint,
@@ -535,6 +562,8 @@ class _FieldSpec {
 
 /// 服务配置卡片：一组输入框 + 说明条 + 保存/测试按钮，模型/ASR/TTS 三段共用。
 class _ServiceConfigCard extends StatelessWidget {
+  /// 创建配置卡片；[fields] 为输入项列表，[note] 为说明条文字，
+  /// [onSave]/[onTest] 分别对应保存与连接测试，[saving]/[testing] 控制按钮 loading 与禁用。
   const _ServiceConfigCard({
     required this.fields,
     required this.note,
@@ -561,6 +590,7 @@ class _ServiceConfigCard extends StatelessWidget {
   /// 卡片底部附加内容（如连接测试结果）。
   final Widget? footer;
 
+  /// 依次渲染可选的服务商选择行、输入框列表、说明条、保存/测试按钮与底部附加内容。
   @override
   Widget build(BuildContext context) {
     final busy = saving || testing;
@@ -600,17 +630,23 @@ class _ServiceConfigCard extends StatelessWidget {
   }
 }
 
+/// 语音服务商选择行：下拉切换 ASR/TTS 使用的服务商，联动更新端点、模型等提示。
 class _ProviderField extends StatelessWidget {
+  /// 创建服务商选择行，[value] 为当前服务商，[onChanged] 在用户切换时回调。
   const _ProviderField({
     required this.label,
     required this.value,
     required this.onChanged,
   });
 
+  /// 选择行上方的标签文字。
   final String label;
+  /// 当前选中的语音服务商。
   final AgentSpeechProvider value;
+  /// 服务商变更回调。
   final ValueChanged<AgentSpeechProvider?> onChanged;
 
+  /// 渲染标签与服务商下拉框。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -661,10 +697,13 @@ class _ProviderField extends StatelessWidget {
 
 /// 带固定标签的输入框：标签在输入框上方，避免浮动标签在大字号下挤压内容。
 class _LabeledField extends StatelessWidget {
+  /// 按 [spec] 描述的标签、提示与控制器渲染单个配置输入框。
   const _LabeledField({required this.spec});
 
+  /// 该输入框的配置描述。
   final _FieldSpec spec;
 
+  /// 渲染标签文本与输入框，按需附加清除按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);

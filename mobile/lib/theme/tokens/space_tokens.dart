@@ -9,6 +9,7 @@ import 'package:flutter/painting.dart';
 /// 主题只需换数值,不必换 Widget 结构。
 @immutable
 class NoraSpace {
+  /// 按档位构造间距;默认即标准 4 的倍数刻度。
   const NoraSpace({
     this.xxs = 2,
     this.xs = 4,
@@ -48,6 +49,7 @@ class NoraSpace {
   /// 页面水平内边距。整个应用统一,不逐页调整。
   final double pageH;
 
+  /// 标准间距刻度。
   static const NoraSpace standard = NoraSpace();
 
   /// 页面水平内边距的 `EdgeInsets`。
@@ -60,6 +62,7 @@ class NoraSpace {
   /// 列表行水平内边距。与 [pageH] 一致,保证列表与标题对齐。
   EdgeInsets get rowInsets => EdgeInsets.symmetric(horizontal: pageH);
 
+  /// 复制并覆写部分间距值。
   NoraSpace copyWith({
     double? xxs,
     double? xs,
@@ -82,6 +85,7 @@ class NoraSpace {
     pageH: pageH ?? this.pageH,
   );
 
+  /// 在两套间距之间逐值插值,用于主题切换过渡。
   static NoraSpace lerp(NoraSpace a, NoraSpace b, double t) => NoraSpace(
     xxs: _lerpD(a.xxs, b.xxs, t),
     xs: _lerpD(a.xs, b.xs, t),
@@ -94,6 +98,7 @@ class NoraSpace {
     pageH: _lerpD(a.pageH, b.pageH, t),
   );
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
     'xxs': xxs,
     'xs': xs,
@@ -106,6 +111,7 @@ class NoraSpace {
     'pageH': pageH,
   };
 
+  /// 从映射构造,缺失字段回退到 [fallback]。
   factory NoraSpace.fromJson(
     Map<String, dynamic> json, {
     required NoraSpace fallback,
@@ -121,6 +127,7 @@ class NoraSpace {
     pageH: _d(json['pageH']) ?? fallback.pageH,
   );
 
+  /// 宽松解析数值字段;非数值输入返回 null。供其他 token 类复用。
   static double? _d(Object? raw) => raw is num ? raw.toDouble() : null;
 }
 
@@ -128,6 +135,7 @@ class NoraSpace {
 /// 封面圆角独立在 [NoraComponentTokens.cover] 里,因为主题可能需要单独控制。
 @immutable
 class NoraShape {
+  /// 按档位构造圆角;默认即标准圆角刻度。
   const NoraShape({
     this.xs = 6,
     this.sm = 10,
@@ -151,14 +159,17 @@ class NoraShape {
   /// 999 —— 胶囊(主按钮、导航指示器)。
   final double pill;
 
+  /// 标准圆角刻度。
   static const NoraShape standard = NoraShape();
 
+  /// 圆角数值到 `BorderRadius` 的便捷换算,按档位命名。
   BorderRadius get rXs => BorderRadius.circular(xs);
   BorderRadius get rSm => BorderRadius.circular(sm);
   BorderRadius get rMd => BorderRadius.circular(md);
   BorderRadius get rLg => BorderRadius.circular(lg);
   BorderRadius get rPill => BorderRadius.circular(pill);
 
+  /// 复制并覆写部分圆角值。
   NoraShape copyWith({
     double? xs,
     double? sm,
@@ -173,6 +184,7 @@ class NoraShape {
     pill: pill ?? this.pill,
   );
 
+  /// 在两套圆角之间逐值插值。
   static NoraShape lerp(NoraShape a, NoraShape b, double t) => NoraShape(
     xs: _lerpD(a.xs, b.xs, t),
     sm: _lerpD(a.sm, b.sm, t),
@@ -181,6 +193,7 @@ class NoraShape {
     pill: _lerpD(a.pill, b.pill, t),
   );
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
     'xs': xs,
     'sm': sm,
@@ -189,6 +202,7 @@ class NoraShape {
     'pill': pill,
   };
 
+  /// 从映射构造,缺失字段回退到 [fallback]。
   factory NoraShape.fromJson(
     Map<String, dynamic> json, {
     required NoraShape fallback,
@@ -205,6 +219,7 @@ class NoraShape {
 /// 这类字面量散落。
 @immutable
 class NoraHeights {
+  /// 按语义构造关键高度;默认即标准高度体系。
   const NoraHeights({
     this.navBar = 56,
     this.miniPlayer = 60,
@@ -239,16 +254,19 @@ class NoraHeights {
   /// 大封面占视口宽度的比例。
   final double coverLarge;
 
+  /// 图标尺寸的三档大小。
   final double iconSm;
   final double iconMd;
   final double iconLg;
 
+  /// 标准高度体系。
   static const NoraHeights standard = NoraHeights();
 
   /// Tab 根页底部需要预留的滚动留白:导航栏 + 迷你播放器 + 间距。
   double bottomInset({required bool hasMiniPlayer}) =>
       navBar + (hasMiniPlayer ? miniPlayer : 0) + 24;
 
+  /// 复制并覆写部分高度值。
   NoraHeights copyWith({
     double? navBar,
     double? miniPlayer,
@@ -273,6 +291,7 @@ class NoraHeights {
     iconLg: iconLg ?? this.iconLg,
   );
 
+  /// 在两套高度之间逐值插值。
   static NoraHeights lerp(NoraHeights a, NoraHeights b, double t) => NoraHeights(
     navBar: _lerpD(a.navBar, b.navBar, t),
     miniPlayer: _lerpD(a.miniPlayer, b.miniPlayer, t),
@@ -286,6 +305,7 @@ class NoraHeights {
     iconLg: _lerpD(a.iconLg, b.iconLg, t),
   );
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
     'navBar': navBar,
     'miniPlayer': miniPlayer,
@@ -299,6 +319,7 @@ class NoraHeights {
     'iconLg': iconLg,
   };
 
+  /// 从映射构造,缺失字段回退到 [fallback]。
   factory NoraHeights.fromJson(
     Map<String, dynamic> json, {
     required NoraHeights fallback,
@@ -321,14 +342,16 @@ class NoraHeights {
 /// 需要靠阴影制造纵深的地方一律先问「能不能改用间距与底色」。
 @immutable
 class NoraElevation {
+  /// 以两级阴影列表构造阴影层级。
   const NoraElevation({required this.none, required this.raised});
 
+  /// 无阴影层级(空列表)。
   final List<BoxShadow> none;
 
   /// 弹层 / 悬浮导航用。`offset(0,4) blur 16 @ 6%`。
   final List<BoxShadow> raised;
 
-  /// Default Light Theme:只有 raised 有实际内容,且极轻。
+  /// 默认浅色主题:只有 raised 有实际内容,且极轻。
   static NoraElevation standard(Color shadow) => NoraElevation(
     none: const [],
     raised: [
@@ -340,6 +363,7 @@ class NoraElevation {
     ],
   );
 
+  /// 复制并替换阴影列表。
   NoraElevation copyWith({
     List<BoxShadow>? none,
     List<BoxShadow>? raised,
@@ -349,6 +373,7 @@ class NoraElevation {
 /// 动效 token。保留原 `NoraCurves` / `NoraDurations` 的位置,值重设。
 @immutable
 class NoraMotion {
+  /// 构造动效参数;默认即 [standard]。
   const NoraMotion({
     this.fast = const Duration(milliseconds: 150),
     this.normal = const Duration(milliseconds: 200),
@@ -362,6 +387,7 @@ class NoraMotion {
     this.enterOffset = 4,
   });
 
+  /// 时长的四档:快速 / 常规 / 慢速 / 页面转场。
   final Duration fast;
   final Duration normal;
   final Duration slow;
@@ -370,6 +396,7 @@ class NoraMotion {
   /// 列表错峰间隔。
   final Duration stagger;
 
+  /// 缓动曲线的三个角色:进入 / 退出 / 强调。
   final Curve enter;
   final Curve exit;
   final Curve emphasis;
@@ -380,8 +407,10 @@ class NoraMotion {
   /// 进入动画的上浮距离(逻辑像素)。
   final double enterOffset;
 
+  /// 默认动效配置。
   static const NoraMotion standard = NoraMotion();
 
+  /// 复制并覆写部分动效参数。
   NoraMotion copyWith({
     Duration? fast,
     Duration? normal,
@@ -406,6 +435,7 @@ class NoraMotion {
     enterOffset: enterOffset ?? this.enterOffset,
   );
 
+  /// 序列化为主题包用的映射(时长为毫秒数,曲线为名称)。
   Map<String, dynamic> toJson() => {
     'fast': fast.inMilliseconds,
     'normal': normal.inMilliseconds,
@@ -419,6 +449,7 @@ class NoraMotion {
     'enterOffset': enterOffset,
   };
 
+  /// 从映射构造,缺失或无法识别的字段回退到 [fallback]。
   factory NoraMotion.fromJson(
     Map<String, dynamic> json, {
     required NoraMotion fallback,
@@ -436,12 +467,14 @@ class NoraMotion {
   );
 }
 
+/// double 值的线性插值工具。
 double _lerpD(double a, double b, double t) => a + (b - a) * t;
 
 /// Curve 序列化/反序列化工具。
 ///
 /// 只支持 Flutter 内置的常用 Curve，自定义 Curve 会回退到 fallback。
 class _CurveCodec {
+  /// 把曲线编码为名称;无法识别的曲线回退为 'easeOut'。
   static String encode(Curve curve) {
     if (curve == Curves.linear) return 'linear';
     if (curve == Curves.easeIn) return 'easeIn';
@@ -468,6 +501,7 @@ class _CurveCodec {
     return 'easeOut';
   }
 
+  /// 按名称解码曲线;未知名称返回 null,由调用方回退。
   static Curve? decode(String? name) {
     if (name == null) return null;
     switch (name) {

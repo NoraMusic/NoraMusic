@@ -9,17 +9,21 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/domain/models/shared_track_snapshot.dart';
 
+/// 云仓库全局单例；账号、云歌单、云同步与备份共用同一实例。
 final cloudRepositoryProvider = Provider<CloudRepository>((ref) {
   final repository = CloudRepository(CloudStore(), const DeviceSecretStore());
   ref.onDispose(repository.dispose);
   return repository;
 });
 
+/// 云服务核心仓库：安全存储会话凭据、统一请求通道（防跨源、
+/// 限体积、401 自动刷新重试一次）以及云歌单 outbox 同步编排。
 class CloudRepository extends ChangeNotifier {
+  /// 绑定本地云存储 [store] 与密钥存储 [secrets]，可注入独立 [http]。
   CloudRepository(this.store, this.secrets, {Dio? http})
     : http = http ?? isolatedDio() {
     ready = _load();
-    // Consumers still receive initialization failures through ready.
+    // 初始化失败仍会通过 ready future 抛给消费者，这里只是防未处理异常。
     unawaited(ready.catchError((Object _) {}));
   }
   final CloudStore store;
@@ -35,24 +39,31 @@ class CloudRepository extends ChangeNotifier {
   bool _disposed = false;
   Future<void> _secureWrites = Future.value();
   bool _syncing = false;
+  /// 服务器实例的稳定 ID（由 base URL 派生），未配置时为 null。
   String? get serverId => base == null ? null : stableId(base.toString());
+  /// 数据分区键：服务器 ID + 账号 ID，切换任一者即隔离全部云数据。
   String? get partition => account == null || serverId == null
       ? null
       : '$serverId:${account!['id']}';
+  /// 是否已登录（会话与账号齐备）。
   bool get loggedIn => session != null && account != null;
+  /// 当前配置代数；重新配置/登出会递增以作废在途操作。
   int get generation => _generation;
 
+  /// 销毁后静默忽略通知，避免已卸载页面收到回调。
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
   }
 
+  /// 代数不符或已销毁时抛 CANCELLED，作废旧配置下的在途写入。
   void checkGeneration(int expected) {
     if (_disposed || expected != _generation) {
       throw const ServiceFailure('CANCELLED');
     }
   }
 
+  /// 启动时从安全存储恢复服务器配置与按服务器分区的会话。
   Future<void> _load() async {
     final raw = await secrets.read('cloud-config');
     if (raw != null) base = serviceBase(raw, allowHttp: true);
@@ -67,12 +78,14 @@ class CloudRepository extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// 串行化全部密钥写入，防止并发写交叉导致安全存储状态错乱。
   Future<void> _writeSecret(String key, String? value) {
     final next = _secureWrites.then((_) => secrets.write(key, value));
     _secureWrites = next.catchError((Object _) {});
     return next;
   }
 
+  /// 作废当前配置：递增代数、取消在途请求并丢弃排队中的刷新。
   void _invalidate() {
     _generation++;
     for (final call in _calls.toList()) {
@@ -82,6 +95,8 @@ class CloudRepository extends ChangeNotifier {
     _refreshing = null;
   }
 
+  /// 修改云服务器地址（空串清除）：拒绝误填 /api/v1 前缀，
+  /// 先作废旧会话再异步回读新服务器下已保存的登录态。
   Future<void> configure(String value) async {
     await ready;
     final next = value.trim().isEmpty
@@ -114,6 +129,7 @@ class CloudRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 应用地址前探测 /health，确认是 NoraMusic 服务且 API 版本匹配。
   Future<Map<String, dynamic>> probe(String value, ServiceCall call) async {
     final uri = serviceBase(value, allowHttp: true);
     final data = object(
@@ -125,6 +141,10 @@ class CloudRepository extends ChangeNotifier {
     return data;
   }
 
+  /// 统一请求通道：流式收body并限 [maxBytes]；鉴权请求令牌临期自动
+  /// 刷新，401 时刷新后仅重试一次。安全约束：Bearer 绝不发往非配置
+  /// 源（rawTarget 只许匿名 https）、分区不符即作废、代数变化转
+  /// CANCELLED；[onChunk] 供下载直接旁路落盘，不进内存。
   Future<dynamic> request(
     String method,
     List<String> path,
@@ -262,8 +282,10 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  /// 对外暴露的会话刷新入口（一起听房间等复用同一单飞刷新）。
   Future<void> refreshSession() => _refresh();
 
+  /// 单飞刷新：并发调用共享同一次 Future，完成后按身份清理槽位。
   Future<void> _refresh() {
     if (_refreshing != null) return _refreshing!;
     final future = _doRefresh();
@@ -281,6 +303,8 @@ class CloudRepository extends ChangeNotifier {
     return future;
   }
 
+  /// 执行一次令牌刷新：请求新会话并按服务器分区写回安全存储；
+  /// AUTH_EXPIRED 时清空本地登录态。
   Future<void> _doRefresh() async {
     final generation = _generation;
     final key = 'session:$serverId';
@@ -315,6 +339,8 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  /// 登录或注册（invite 非空时走注册）：作废旧配置、请求认证端点，
+  /// 成功后按分区持久化会话；调用被取消时回滚已写入的密钥。
   Future<void> authenticate(
     String email,
     String password,
@@ -353,6 +379,8 @@ class CloudRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 登出：先本地作废并清除会话密钥，再尽力通知服务端；
+  /// 返回服务端是否确认（204）。
   Future<bool> logout() async {
     await ready;
     final uri = base;
@@ -379,26 +407,32 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  /// 返回当前数据分区键；未登录时抛 NEEDS_LOGIN。
   String requirePartition() {
     final value = partition;
     if (value == null) throw const ServiceFailure('NEEDS_LOGIN');
     return value;
   }
 
+  /// 列出当前分区下的云歌单镜像。
   Future<List<Map<String, dynamic>>> playlists() async {
     await ready;
     return store.list('playlists:${requirePartition()}');
   }
 
+  /// 列出全部本地歌单（与云分区无关，纯本地桶）。
   Future<List<Map<String, dynamic>>> localPlaylists() =>
       store.list('local-playlists');
 
+  /// 校验并保存一条本地歌单（不入 outbox，不同步云端）。
   Future<void> saveLocalPlaylist(Map<String, dynamic> value) async {
     validatePlaylist(value);
     await store.put('local-playlists', value['id'] as String, value);
     notifyListeners();
   }
 
+  /// 歌单结构校验：字段白名单、标题/描述长度、条目数量与 ID、
+  /// 快照键一致性逐一检查，任一不符抛 INVALID_PLAYLIST。
   static void validatePlaylist(Map<String, dynamic> value) {
     if (value.keys.any(
           (k) => !{
@@ -446,6 +480,8 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  /// 保存/删除云歌单：事务内生成不可变 outbox 操作（create/update/
+  /// delete），同步更新本地镜像；已有在途操作的实体拒绝写入。
   Future<void> savePlaylist(
     Map<String, dynamic> value, {
     bool delete = false,
@@ -454,7 +490,7 @@ class CloudRepository extends ChangeNotifier {
     final p = requirePartition();
     final entity = value['id'] as String;
     await store.transaction(() async {
-      // Keep one immutable in-flight operation per entity; retry it before editing again.
+      // 每个实体只保留一条在途操作；需先重试或解决它才能再次编辑。
       final pending = await store.list('outbox:$p');
       if (pending.any((op) => op['entityId'] == entity)) {
         throw const ServiceFailure('PENDING_SYNC');
@@ -496,9 +532,12 @@ class CloudRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 列出当前分区下待处理的同步冲突记录。
   Future<List<Map<String, dynamic>>> conflicts() =>
       store.list('conflicts:${requirePartition()}');
 
+  /// 全量重建本地镜像：拉取服务端快照，校验远端歌单后在事务内清理
+  /// 旧镜像、写入远端实体，并为被服务端删除的在途操作记录冲突。
   Future<void> rebuildMirror(ServiceCall call) async {
     if (_syncing) throw const ServiceFailure('SYNC_BUSY');
     final p = requirePartition();
@@ -564,6 +603,9 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  /// 增量同步循环：每批最多 50 条 outbox 操作（跳过冲突阻塞项）
+  /// 连同游标提交服务端，按回执清理 outbox/冲突、回写远端变更并
+  /// 推进游标，直到两侧均无满页积压。
   Future<void> synchronize(ServiceCall call) async {
     if (_syncing) throw const ServiceFailure('SYNC_BUSY');
     final p = requirePartition();
@@ -644,6 +686,9 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
+  /// 解决一条冲突：keepLocal=true 时以服务端版本为基线重排新操作
+  /// （服务端已删除则转为「另存为新歌单」的 create）；否则丢弃本地、
+  /// 采用远端快照或删除本地镜像。
   Future<void> resolveConflict(
     Map<String, dynamic> conflict, {
     required bool keepLocal,
@@ -686,9 +731,11 @@ class CloudRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 读取服务端 v2 同步摘要（习惯、事件等统计）。
   Future<Map<String, dynamic>> syncSummary(ServiceCall call) async =>
       object(await request('GET', ['sync', 'summary'], call, apiVersion: 'v2'));
 
+  /// 提交 v2 同步批次（SyncNotifier 的 outbox/事件上传通道）。
   Future<Map<String, dynamic>> syncBatch(
     ServiceCall call,
     Map<String, dynamic> body,
@@ -701,6 +748,7 @@ class CloudRepository extends ChangeNotifier {
         maxBytes: 16 * 1024 * 1024,
       ));
 
+  /// 拉取 v2 全量快照（含习惯等扩展实体）。
   Future<Map<String, dynamic>> syncSnapshotV2(ServiceCall call) async =>
       object(await request(
         'GET',
@@ -710,10 +758,12 @@ class CloudRepository extends ChangeNotifier {
         maxBytes: 16 * 1024 * 1024,
       ));
 
+  /// 请求服务端删除全部云端播放习惯数据。
   Future<void> clearRemoteHabits(ServiceCall call) async {
     await request('DELETE', ['sync', 'habits'], call, apiVersion: 'v2');
   }
 
+  /// 释放资源：作废旧在途请求、强制关闭 HTTP 客户端并关闭云存储。
   @override
   void dispose() {
     _disposed = true;

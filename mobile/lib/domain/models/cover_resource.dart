@@ -5,6 +5,8 @@ import 'package:noramusic/domain/models/song_key.dart';
 /// `PlayableResource` 当作音频地址。时间/ETag 是对应 `PlatformCacheEntry`
 /// 的只读投影，不在这里维护第二套 TTL。
 final class CoverResource {
+  /// 创建封面资源；校验 URI 可公开访问、远程 ID 与缓存键非空、尺寸为正、
+  /// 过期时间晚于抓取时间，且时间为 UTC。
   CoverResource({
     required this.sourceCode,
     required this.remoteId,
@@ -42,8 +44,10 @@ final class CoverResource {
   final String? etag;
   final String cacheKey;
 
+  /// 判断在 [now] 时刻封面缓存是否仍未过期。
   bool isFreshAt(DateTime now) => now.toUtc().isBefore(expiresAt);
 
+  /// 校验时间为 UTC，否则按 [field] 抛出格式异常。
   static DateTime _requireUtc(DateTime value, String field) {
     if (!value.isUtc) throw FormatException('$field must be UTC');
     return value;

@@ -9,12 +9,19 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 
+/// 酷狗（kg）歌单域子目录：按数字 specialid / collection_xxx / gcid_xxx
+/// 三种 id 形态取歌单详情与曲目，供 KugouCatalogAdapter 委托。
 final class KugouPlaylistCatalog {
+  /// 绑定歌单专用传输与曲目映射回调（由主适配器注入以保持映射一致）。
   KugouPlaylistCatalog(this.transport, this.mapTrack);
 
+  /// 歌单域传输通道，需携带酷狗歌单请求头。
   final CatalogTransport transport;
+  /// 主适配器的 mapTrack（playlist=true 分支）。
   final Track Function(Map<String, dynamic>) mapTrack;
+  /// 公开遗留协议使用的固定客户端时间戳常量。
   static const _clientTime = '1586163263991';
+  /// 歌单接口要求的请求头：模拟移动端分享页来源。
   static const headers = {
     'Referer': 'https://m3ws.kugou.com/share/index.php',
     'User-Agent':
@@ -25,7 +32,9 @@ final class KugouPlaylistCatalog {
     'dfid': '-',
   };
 
-  // Public legacy protocol signing constants, not account credentials.
+  // 公开遗留协议的签名常量，不是账号凭据。
+  /// 生成带签名的请求 URL：GET 与 POST 使用不同的公开 salt，
+  /// 参数按 key 排序拼接（POST 再附加 JSON body）前后包 salt 做 MD5。
   Uri _signedUri(
     String host,
     String path,
@@ -47,6 +56,7 @@ final class KugouPlaylistCatalog {
     return Uri.https(host, path, {...parameters, 'signature': signature});
   }
 
+  /// 统一解包：status=1 且错误码为 0 才算成功，否则按目录不可用抛出重试提示。
   Map<String, dynamic> _data(Object? value) {
     final root = object(value);
     if (text(root['status']) != '1' ||
@@ -56,12 +66,14 @@ final class KugouPlaylistCatalog {
     return object(root['data']);
   }
 
+  /// 校验集合 id 必须是 `collection_` 前缀的合法形态。
   String _collectionId(Object? value) {
     final id = requiredText(value);
     if (!RegExp(r'^collection_[A-Za-z0-9_]{1,100}$').hasMatch(id)) schema();
     return id;
   }
 
+  /// 歌单接口的公共匿名客户端参数集（appid/版本号/固定时间戳等）。
   Map<String, String> _parameters(String id) => {
     'appid': '1058',
     'specialid': '0',
@@ -74,6 +86,9 @@ final class KugouPlaylistCatalog {
     'dfid': '-',
   };
 
+  /// 按 id 形态路由取歌单信息：纯数字走 v5 旧接口；`gcid_` 先 batch_decode
+  /// 换成 collection id；`collection_` 走签名版 info_v2，并把解析出的
+  /// global_specialid 回填进 data 供曲目页使用。
   Future<CatalogDocument> _info(String id, RequestScope scope) async {
     if (RegExp(r'^\d{1,100}$').hasMatch(id)) {
       return transport.get(
@@ -99,6 +114,7 @@ final class KugouPlaylistCatalog {
           {'id': id, 'id_type': 2},
         ],
       };
+      // 单个 gcid 解码结果必须恰好一行，否则视为 id 失效。
       String parse(Object? value) {
         final rows = array(_data(value)['list']);
         if (rows.length != 1) schema();
@@ -155,6 +171,7 @@ final class KugouPlaylistCatalog {
         );
   }
 
+  /// 歌单详情 → Playlist，标题/封面/简介取自 info 响应。
   Future<Playlist> playlist(String id, RequestScope scope) async {
     final data = _data((await _info(id, scope)).value);
     return makePlaylist(
@@ -166,6 +183,8 @@ final class KugouPlaylistCatalog {
     );
   }
 
+  /// 歌单曲目页：先取 info 得 collection id 与总数兜底，再请求 song_v2；
+  /// 本页行数与按总数推算的期望值不符即判定翻页停滞（酷狗会静默返回短页）。
   Future<CatalogPage<Track>> tracks(
     String id,
     PageRequest page,

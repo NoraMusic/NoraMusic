@@ -412,36 +412,44 @@ TextTheme _textTheme(NoraThemeTokens t) {
 
 /// 由 token 直接构造一个 [AppTheme]。内置主题用它,避免为每套主题写一个类。
 class TokenAppTheme implements AppTheme {
+  /// 直接以 token 数据构成一套主题;可选覆盖描述与来源。
   const TokenAppTheme({
     required this.tokens,
     this.source = AppThemeSource.builtin,
     this.customDescription,
   });
 
+  /// 该主题的完整 token,构造时给定。
   @override
   final NoraThemeTokens tokens;
 
+  /// 主题来源,默认内置。
   @override
   final AppThemeSource source;
 
   /// 覆盖默认描述。为空时 [description] 返回空串。
   final String? customDescription;
 
+  /// 稳定 id,透传自 token。
   @override
   String get id => tokens.id;
 
+  /// 展示名,透传自 token。
   @override
   String get name => tokens.name;
 
+  /// 一句话描述,未提供自定义描述时为空串。
   @override
   String get description => customDescription ?? '';
 
+  /// 由 token 构建 `ThemeData`。
   @override
   ThemeData build({VoidCallback? onChanged}) => buildThemeData(tokens);
 }
 
 /// 供调试与测试使用:一行摘要,便于确认当前生效的是哪一套主题。
 extension AppThemeSummary on AppTheme {
+  /// 一行摘要文本,包含名称、id 与 canvas/accent 的 hex。
   String get summary =>
       '$name($id) canvas=${tokens.colors.canvas.toARGB32().toRadixString(16)} '
       'accent=${tokens.colors.accent.toARGB32().toRadixString(16)}';

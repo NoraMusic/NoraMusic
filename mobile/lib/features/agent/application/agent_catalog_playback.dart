@@ -6,7 +6,7 @@ import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/agent/application/agent_track_matching.dart';
 
-/// Resolves a real provider playlist before any player mutation occurs.
+/// 在对播放器做任何变更之前，从平台目录解析出真实歌单；支持榜单与分类推荐，最多翻 10 页收集候选，按精确/包含匹配取第 resultIndex 项。
 Future<Playlist> resolveAgentCatalogPlaylist({
   required MusicCatalogRepository repository,
   required Iterable<SourceCode> sources,

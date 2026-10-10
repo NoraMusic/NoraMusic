@@ -3,11 +3,15 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 平台圆形 logo(与原型 srcLogo 一致):聚合为渐变方块格,其余为品牌色+首字。
 class SourceLogo extends StatelessWidget {
+  /// 创建平台圆形 Logo。
   const SourceLogo({super.key, required this.code, this.size = 26});
 
+  /// 平台代码（如 kw/kg/all）。
   final String code;
+  /// Logo 直径。
   final double size;
 
+  /// 聚合源渲染渐变圆，其余渲染品牌色底 + 名称首字。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -46,15 +50,19 @@ class SourceLogo extends StatelessWidget {
 /// 搜索框内联的源选择器:无独立底色与边框,Logo + 名称 + 下拉箭头
 /// 直接裸排在搜索框内,右侧由调用方接 1px 分隔线,与搜索框融为一体。
 class InlineSourceSelector extends StatelessWidget {
+  /// 创建内联源选择器。
   const InlineSourceSelector({
     super.key,
     required this.value,
     required this.onTap,
   });
 
+  /// 当前选中的平台代码。
   final String value;
+  /// 点击选择回调。
   final VoidCallback onTap;
 
+  /// 渲染 Logo + 名称 + 下拉箭头的可点击行。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -91,8 +99,10 @@ class InlineSourceSelector extends StatelessWidget {
 
 /// 搜索框内、源选择器与输入区之间的细分隔线。
 class SourceSelectorDivider extends StatelessWidget {
+  /// 创建源选择器分隔线。
   const SourceSelectorDivider({super.key});
 
+  /// 渲染 1px 宽的发丝线。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -100,12 +110,17 @@ class SourceSelectorDivider extends StatelessWidget {
   }
 }
 
+/// 胶囊样式的音源选择入口：Logo + 平台名 + 下拉箭头。
 class SourceChip extends StatelessWidget {
+  /// 创建音源胶囊。
   const SourceChip({super.key, required this.value, required this.onTap});
 
+  /// 当前选中的平台代码。
   final String value;
+  /// 点击选择回调。
   final VoidCallback onTap;
 
+  /// 各平台的品牌底色。
   static const _brandColors = {
     'kw': Color(0xFFFFD100),
     'kg': Color(0xFF2E6BE6),
@@ -114,6 +129,7 @@ class SourceChip extends StatelessWidget {
     'mg': Color(0xFFE60026),
   };
 
+  /// 平台代码转中文显示名，未知代码原样返回。
   static String nameOf(String code) {
     return switch (code) {
       'all' || 'agg' => '聚合',
@@ -127,6 +143,7 @@ class SourceChip extends StatelessWidget {
     };
   }
 
+  /// 渲染带底色与描边的胶囊选择入口。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

@@ -32,9 +32,12 @@ final themeLinkSourceProvider = Provider<ThemeLinkSource>(
   (ref) => const HttpsThemeLinkSource(),
 );
 
+/// 主题与主题包的读写入口,底层复用 [LibraryPersistence] 文档存储。
 class ThemeRepository {
+  /// 注入共享的文档存储实例。
   ThemeRepository(this._persistence);
 
+  /// 底层文档存储,负责串行写与错误可视。
   final LibraryPersistence _persistence;
 
   /// 当前激活主题的持久化 key。
@@ -61,6 +64,7 @@ class ThemeRepository {
     );
   }
 
+  /// 写入当前激活主题的 id 与 bundle(bundle 可为 null)。
   Future<void> writeActive({
     required String id,
     Map<String, dynamic>? bundle,
@@ -106,6 +110,8 @@ class ThemeRepository {
         ],
       });
 
+  /// 原子地替换已安装列表(及可选的激活主题);写入前逐次执行
+  /// [check] 以确认外部状态未变化。
   Future<void> replaceRemote({
     required List<InstalledThemeRecord> installed,
     required void Function() check,
@@ -132,6 +138,7 @@ class ThemeRepository {
     await _persistence.write(installedKey, const {'items': []});
   }
 
+  /// 把持久化里的来源字符串解析为枚举;未知值按 local 处理。
   static AppThemeSource _sourceOf(Object? raw) => switch (raw) {
     'local' => AppThemeSource.local,
     'remote' => AppThemeSource.remote,
@@ -142,8 +149,10 @@ class ThemeRepository {
 
 /// 激活主题的持久化记录。
 class ActiveThemeRecord {
+  /// 构造激活主题记录。
   const ActiveThemeRecord({required this.id, this.bundle});
 
+  /// 主题 id。
   final String id;
 
   /// 非内置主题必须带上 bundle,否则重启后找不到主题文件。
@@ -152,6 +161,7 @@ class ActiveThemeRecord {
 
 /// 已安装主题的持久化记录。
 class InstalledThemeRecord {
+  /// 构造已安装主题记录。
   const InstalledThemeRecord({
     required this.id,
     required this.source,
@@ -159,6 +169,7 @@ class InstalledThemeRecord {
     this.remoteMetadata,
   });
 
+  /// 主题 id、来源、完整 bundle,以及远程主题的服务端授权元数据。
   final String id;
   final AppThemeSource source;
   final Map<String, dynamic> bundle;

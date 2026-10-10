@@ -37,12 +37,14 @@ import 'package:noramusic/core/services/download_progress.dart';
 /// - 在线主题商店     —— 当前后端提供的主题库
 /// - 恢复默认外观     —— 回到内置 Nora Light
 class ThemeSettingsPage extends ConsumerStatefulWidget {
+  /// 创建主题设置页。
   const ThemeSettingsPage({super.key});
 
   @override
   ConsumerState<ThemeSettingsPage> createState() => _ThemeSettingsPageState();
 }
 
+/// 主题设置页的状态：维护导入忙碌/错误标记，并编排安装、卸载、升级、恢复默认操作。
 class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
   bool _importing = false;
   String? _importError;
@@ -245,11 +247,14 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     );
   }
 
+  /// 从本地文件挑选并导入 `.noratheme` 主题包;导入进行中时忽略重复触发。
   Future<void> _installFromFile() async {
     if (_importing) return;
     await _runImport(() => ref.read(themeFileSourceProvider).pick());
   }
 
+  /// 弹窗索取 HTTPS 主题链接并导入。
+  /// 先在前端校验链接可解析,避免把明显非法的输入交给网络层。
   Future<void> _installFromLink() async {
     if (_importing) return;
     var input = '';
@@ -291,6 +296,9 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     );
   }
 
+  /// 导入的公共流程:置忙碌态 → 拉取主题包字节 → 交给主题控制器安装。
+  /// 分类捕获包结构 / 链接下载 / 未知异常,统一转成页面内可见的错误文案;
+  /// 异步回调前都检查 mounted,防止页面销毁后 setState。
   Future<void> _runImport(
     Future<PickedThemeFile?> Function() fetch, {
     AppThemeSource source = AppThemeSource.local,
@@ -320,6 +328,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     }
   }
 
+  /// 卸载前先弹确认框;若卸载的是当前生效主题,提示会说明卸载后回到默认外观。
   Future<void> _uninstall(AppTheme theme) async {
     final confirmed = await showNoraConfirmDialog(
       context,
@@ -332,6 +341,8 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     await ref.read(themeControllerProvider.notifier).uninstall(theme.id);
   }
 
+  /// 走主题商店控制器把已安装主题升级到商店最新版本;
+  /// 升级失败不抛出到 UI 层,只提示原主题仍然保留,避免用户以为主题丢了。
   Future<void> _upgrade(AppTheme theme, ThemeStoreItem latest) async {
     try {
       await ref
@@ -348,6 +359,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     }
   }
 
+  /// 确认后将当前主题切回内置 Nora Light;只切回默认,不删除已安装主题。
   Future<void> _restoreDefaults() async {
     final confirmed = await showNoraConfirmDialog(
       context,
@@ -474,6 +486,7 @@ class _ThemeImportCard extends StatelessWidget {
   }
 }
 
+/// 已安装主题的列表行：预览色块 + 激活/卸载/升级入口，升级中展示下载进度。
 class _InstalledThemeRow extends StatefulWidget {
   const _InstalledThemeRow({
     required this.theme,
@@ -499,6 +512,7 @@ class _InstalledThemeRow extends StatefulWidget {
   State<_InstalledThemeRow> createState() => _InstalledThemeRowState();
 }
 
+/// 已安装主题行的状态：仅持有悬停标记，用于右移微动效和卸载按钮显隐。
 class _InstalledThemeRowState extends State<_InstalledThemeRow> {
   bool _isHovered = false;
 
@@ -657,6 +671,7 @@ class _EmptyInstalled extends StatelessWidget {
   }
 }
 
+/// 主题来源的中文标签，供当前主题卡片与已安装列表共用，保证措辞一致。
 String _sourceLabel(AppThemeSource source) => switch (source) {
   AppThemeSource.builtin => '内置',
   AppThemeSource.local => '本地安装',
@@ -724,7 +739,10 @@ class _ThemeModeSelector extends ConsumerWidget {
   }
 }
 
+/// 关于页 —— 展示应用名与版本信息,并提供检查更新入口。
+/// 版本读取失败时给出可重试按钮,而不是整页报错。
 class AboutPage extends ConsumerWidget {
+  /// 创建关于页。
   const AboutPage({super.key});
 
   @override

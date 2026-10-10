@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 空状态占位：图标 + 标题 + 描述 + 可选主/次操作。
 class EmptyState extends StatelessWidget {
+  /// 创建空状态。
   const EmptyState({
     super.key,
     required this.title,
@@ -13,13 +15,20 @@ class EmptyState extends StatelessWidget {
   }) : assert((actionLabel == null) == (onAction == null)),
        assert((secondaryActionLabel == null) == (onSecondaryAction == null));
 
+  /// 标题文案。
   final String title;
+  /// 说明文案。
   final String description;
+  /// 主操作按钮文案，与 onAction 成对出现。
   final String? actionLabel;
+  /// 主操作回调。
   final VoidCallback? onAction;
+  /// 次操作按钮文案，与 onSecondaryAction 成对出现。
   final String? secondaryActionLabel;
+  /// 次操作回调。
   final VoidCallback? onSecondaryAction;
 
+  /// 复用统一状态内容布局，图标为音乐库。
   @override
   Widget build(BuildContext context) => _StateContent(
     icon: Icons.library_music_outlined,
@@ -32,7 +41,9 @@ class EmptyState extends StatelessWidget {
   );
 }
 
+/// 错误状态占位：图标 + 标题 + 描述 + 可选重试/次操作。
 class ErrorState extends StatelessWidget {
+  /// 创建错误状态。
   const ErrorState({
     super.key,
     required this.title,
@@ -44,13 +55,20 @@ class ErrorState extends StatelessWidget {
   }) : assert((actionLabel == null) == (onAction == null)),
        assert((secondaryActionLabel == null) == (onSecondaryAction == null));
 
+  /// 标题文案。
   final String title;
+  /// 错误说明文案。
   final String description;
+  /// 主操作按钮文案，与 onAction 成对出现。
   final String? actionLabel;
+  /// 主操作回调（如重试）。
   final VoidCallback? onAction;
+  /// 次操作按钮文案，与 onSecondaryAction 成对出现。
   final String? secondaryActionLabel;
+  /// 次操作回调。
   final VoidCallback? onSecondaryAction;
 
+  /// 复用统一状态内容布局，图标为错误提示。
   @override
   Widget build(BuildContext context) => _StateContent(
     icon: Icons.error_outline,
@@ -63,12 +81,17 @@ class ErrorState extends StatelessWidget {
   );
 }
 
+/// 加载中占位：转圈指示器 + 文案。
 class LoadingState extends StatelessWidget {
+  /// 创建加载占位。
   const LoadingState({super.key, this.label = '加载中', this.height = 160});
 
+  /// 提示文案。
   final String label;
+  /// 占位区域高度。
   final double height;
 
+  /// 在固定高度内居中渲染进度指示与文案。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -93,7 +116,9 @@ class LoadingState extends StatelessWidget {
   }
 }
 
+/// 空/错误状态共用的图标 + 文案 + 操作布局。
 class _StateContent extends StatelessWidget {
+  /// 创建状态内容。
   const _StateContent({
     required this.icon,
     required this.title,
@@ -112,6 +137,7 @@ class _StateContent extends StatelessWidget {
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
 
+  /// 渲染居中的图标、标题、描述与可选主/次操作按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

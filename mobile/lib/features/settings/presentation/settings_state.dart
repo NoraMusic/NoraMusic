@@ -6,6 +6,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 
 /// 应用设置；需要跨会话保留的选项由对应的设置写入本地存储。
 class AppSettings {
+  /// 创建设置快照;默认值即首次启动的推荐配置。
   const AppSettings({
     this.frostedGlass = true,
     this.fontScale = 1.0,
@@ -42,16 +43,21 @@ class AppSettings {
   /// 切歌交叉淡入淡出。
   final bool crossfade;
 
-  /// Playback, downloads and casting share the persisted source policy.
+  /// 播放、下载与投屏共用持久化的换源策略。
   final bool autoSourceSwitchEnabled;
+  /// 播放失败时自动跳到下一首。
   final bool skipOnPlaybackFailure;
+  /// 播放设置保存失败提示,下次保存时重置。
   final String? playbackSettingsError;
+  /// 播放设置是否正在保存,保存期间禁用相关开关。
   final bool savingPlaybackSettings;
 
   /// 一起听房间通知：聊天默认关闭，审批默认开启。
   final bool togetherChatNotifications;
   final bool togetherApprovalNotifications;
+  /// 通知设置保存失败提示,下次保存时重置。
   final String? notificationSettingsError;
+  /// 通知设置是否正在保存,保存期间禁用相关开关。
   final bool savingNotificationSettings;
 
   /// 默认搜索平台,'agg' 表示聚合。
@@ -62,9 +68,12 @@ class AppSettings {
 
   /// 自动缓存播放过的歌曲。
   final bool autoCache;
+  /// 缓存设置保存失败提示,下次保存时重置。
   final String? cacheSettingsError;
+  /// 缓存设置是否正在保存,保存期间禁用开关。
   final bool savingCacheSettings;
 
+  /// 复制当前快照并覆盖指定字段;错误提示字段不显式传入即重置为 null。
   AppSettings copyWith({
     bool? frostedGlass,
     double? fontScale,
@@ -111,6 +120,7 @@ class AppSettings {
   );
 }
 
+/// 应用设置状态:内存偏好直接更新,需跨会话保留的分组异步写入本地存储。
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() => AppSettings(
@@ -149,6 +159,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
         true,
   );
 
+  /// 开关磨玻璃效果并持久化到主题效果设置。
   void setFrostedGlass(bool v) {
     state = state.copyWith(frostedGlass: v);
     unawaited(
@@ -159,23 +170,32 @@ class SettingsNotifier extends Notifier<AppSettings> {
     );
   }
 
+  /// 设置全局字号缩放,限制在 0.85 ~ 1.2;当前仅会话内记录偏好。
   void setFontScale(double v) =>
       state = state.copyWith(fontScale: v.clamp(0.85, 1.2));
+  /// 开关首页左右滑动切 Tab;仅会话内记录偏好。
   void setHomeSwipe(bool v) => state = state.copyWith(homeSwipe: v);
+  /// 开关相邻页面预加载;仅会话内记录偏好。
   void setPreloadPages(bool v) => state = state.copyWith(preloadPages: v);
+  /// 开关切歌交叉淡入淡出;仅会话内记录偏好。
   void setCrossfade(bool v) => state = state.copyWith(crossfade: v);
 
+  /// 开关自动换源,异步持久化后方可确认生效。
   Future<void> setAutoSourceSwitchEnabled(bool v) =>
       _savePlaybackSettings(autoSourceSwitchEnabled: v);
+  /// 开关播放失败自动跳下一首,异步持久化。
   Future<void> setSkipOnPlaybackFailure(bool v) =>
       _savePlaybackSettings(skipOnPlaybackFailure: v);
 
+  /// 开关一起听聊天消息提醒,异步持久化。
   Future<void> setTogetherChatNotifications(bool v) =>
       _saveNotificationSettings(togetherChatNotifications: v);
 
+  /// 开关一起听点歌审批提醒,异步持久化。
   Future<void> setTogetherApprovalNotifications(bool v) =>
       _saveNotificationSettings(togetherApprovalNotifications: v);
 
+  /// 保存播放设置分组:防重入,写入确认后才落状态,失败时提示错误。
   Future<void> _savePlaybackSettings({
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
@@ -211,6 +231,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
   }
 
+  /// 保存一起听通知设置:开关从关到开时先补申请系统通知权限,
+  /// 再持久化;防重入,失败时提示错误。
   Future<void> _saveNotificationSettings({
     bool? togetherChatNotifications,
     bool? togetherApprovalNotifications,
@@ -257,10 +279,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
   }
 
+  /// 设置默认搜索平台('agg' 为聚合);仅会话内记录偏好。
   void setDefaultPlatform(String v) =>
       state = state.copyWith(defaultPlatform: v);
+  /// 设置缓存上限展示文案;仅会话内记录偏好。
   void setCacheLimitLabel(String v) =>
       state = state.copyWith(cacheLimitLabel: v);
+  /// 开关自动缓存播放歌曲,异步持久化,保存期间防重入。
   Future<void> setAutoCache(bool v) async {
     if (state.savingCacheSettings) return;
     state = state.copyWith(savingCacheSettings: true);
@@ -282,6 +307,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
   }
 }
 
+/// 应用设置的全局 provider。
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(
   SettingsNotifier.new,
 );

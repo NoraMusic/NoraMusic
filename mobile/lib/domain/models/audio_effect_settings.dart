@@ -1,5 +1,6 @@
 import 'package:noramusic/domain/models/track.dart';
 
+/// 均衡器十段频段标签（从 31Hz 到 16kHz），供 UI 与曲线一一对应。
 const equalizerFrequencies = [
   '31',
   '62',
@@ -13,6 +14,7 @@ const equalizerFrequencies = [
   '16k',
 ];
 
+/// 音效档位标识：平直及若干设备预设曲线，外加用户自定义。
 enum AudioProfileId {
   flat,
   phoneSpeaker,
@@ -22,7 +24,9 @@ enum AudioProfileId {
   custom,
 }
 
+/// 为音效档位提供中文显示名。
 extension AudioProfileIdLabel on AudioProfileId {
+  /// 返回该档位的中文标签。
   String get label => switch (this) {
     AudioProfileId.flat => '平直',
     AudioProfileId.phoneSpeaker => '手机外放·耐听',
@@ -33,6 +37,7 @@ extension AudioProfileIdLabel on AudioProfileId {
   };
 }
 
+/// 各设备档位的十段均衡曲线（单位 dB），custom 不在此表内、由用户设置提供。
 const deviceEqualizerPresets = <AudioProfileId, List<int>>{
   AudioProfileId.flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   AudioProfileId.phoneSpeaker: [-6, -4, 1, 2, 1, 0, -1, -2, -1, -1],
@@ -41,6 +46,7 @@ const deviceEqualizerPresets = <AudioProfileId, List<int>>{
   AudioProfileId.sagitarCar: [-1, 1, 2, -1, -2, 0, 2, 2, 1, -1],
 };
 
+/// UI 中设备档位的展示顺序。
 const deviceProfileOrder = [
   AudioProfileId.flat,
   AudioProfileId.phoneSpeaker,
@@ -50,7 +56,7 @@ const deviceProfileOrder = [
   AudioProfileId.custom,
 ];
 
-// Kept for v1 settings and existing imports. New UI uses deviceEqualizerPresets.
+// 为兼容 v1 设置与既有引用而保留；新界面改用 deviceEqualizerPresets。
 const equalizerPresets = <String, List<int>>{
   '流行': [2, 4, 6, 4, 0, -2, 0, 2, 4, 5],
   '摇滚': [5, 4, 2, -2, -4, -2, 2, 5, 6, 6],
@@ -58,7 +64,11 @@ const equalizerPresets = <String, List<int>>{
   '人声': [-2, -4, -2, 2, 5, 6, 5, 3, 1, 0],
 };
 
+/// 单个均衡/音效设置快照：音质、预设名、十段增益、低频/混响/压缩开关、
+/// 声道平衡与前置增益。
 class AudioEffectSettings {
+  /// 创建设效设置；校验十段增益各自落在 ±12 dB、平衡在 [-1,1]、前置增益在
+  /// [-12,0] dB 且预设名为"自定义"或已登记预设之一。
   AudioEffectSettings({
     this.quality = AudioQuality.high,
     this.preset = '自定义',
@@ -97,6 +107,7 @@ class AudioEffectSettings {
   final bool compressor;
   final double preampDb;
 
+  /// 返回应用给定字段的可变副本。
   AudioEffectSettings copyWith({
     AudioQuality? quality,
     String? preset,
@@ -121,6 +132,7 @@ class AudioEffectSettings {
     preampDb: preampDb ?? this.preampDb,
   );
 
+  /// 序列化为 v1 JSON（含版本标记），用于持久化与旧读取方兼容。
   Map<String, dynamic> toJson() => {
     'version': 1,
     'quality': quality.name,
@@ -135,6 +147,7 @@ class AudioEffectSettings {
     'preampDb': preampDb,
   };
 
+  /// 从 v1 JSON 反序列化；版本不为 1 时抛出格式异常。
   factory AudioEffectSettings.fromJson(Map<String, dynamic> json) {
     if (json['version'] != 1) {
       throw const FormatException('Unsupported audio settings version');
@@ -154,7 +167,10 @@ class AudioEffectSettings {
   }
 }
 
+/// 用户的整体音效偏好（v2）：是否按输出设备自动路由、回退与手动档位、
+/// 具体设备的档位绑定以及自定义曲线快照。
 class AudioEffectPreferences {
+  /// 创建音效偏好；默认开启自动路由，缺省绑定为空、自定义设置取默认快照。
   AudioEffectPreferences({
     this.autoRoute = true,
     this.fallbackProfile = AudioProfileId.flat,
@@ -170,6 +186,7 @@ class AudioEffectPreferences {
   final Map<String, AudioProfileId> bindings;
   final AudioEffectSettings customSettings;
 
+  /// 返回应用给定字段的可变副本。
   AudioEffectPreferences copyWith({
     bool? autoRoute,
     AudioProfileId? fallbackProfile,
@@ -184,6 +201,8 @@ class AudioEffectPreferences {
     customSettings: customSettings ?? this.customSettings,
   );
 
+  /// 解析档位对应的实际设置：custom 返回自定义快照，其余用设备预设曲线并沿用
+  /// 自定义快照的音质与自定义频段。
   AudioEffectSettings resolve(AudioProfileId profile) {
     if (profile == AudioProfileId.custom) return customSettings;
     return AudioEffectSettings(
@@ -194,6 +213,8 @@ class AudioEffectPreferences {
     );
   }
 
+  /// 序列化为 v2 JSON；嵌套的 custom 快照是权威表示，同时把 v1 字段保留在根节点
+  /// 供诊断与旧读取方使用。
   Map<String, dynamic> toJson() {
     final legacy = customSettings.toJson()..remove('version');
     return {
@@ -204,19 +225,18 @@ class AudioEffectPreferences {
       'bindings': {
         for (final entry in bindings.entries) entry.key: entry.value.name,
       },
-      // Keep the v1 fields at the root for diagnostics and old readers while
-      // the nested snapshot is the canonical v2 representation.
+      // 根节点保留 v1 字段以便诊断和旧版读取，嵌套快照才是 v2 的权威表示。
       ...legacy,
       'custom': customSettings.toJson(),
     };
   }
 
+  /// 从 JSON 反序列化，兼容 v1 与 v2；其他版本抛出格式异常。
   factory AudioEffectPreferences.fromJson(Map<String, dynamic> json) {
     final version = json['version'];
     if (version == 1) {
-      // v1 was a single global curve. Preserve it exactly and opt out of
-      // automatic routing so an upgrade never changes an existing listener's
-      // sound without an explicit choice.
+      // v1 是一条全局曲线。原样保留并关闭自动路由，确保升级不会在用户未明确
+      // 选择的情况下改变老用户的听感。
       final legacy = AudioEffectSettings.fromJson(json);
       return AudioEffectPreferences(
         autoRoute: false,

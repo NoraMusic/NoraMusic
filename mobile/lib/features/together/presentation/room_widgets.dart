@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 
-/// Local theme keeps room controls consistent with Nora's prototype tokens.
+/// 房间局部主题：让房间控件沿用 Nora 设计 token，保持风格一致。
 class RoomAppearance extends StatelessWidget {
+  /// 用房间主题样式包裹 [child]。
   const RoomAppearance({super.key, required this.child});
+  /// 被包裹的子内容。
   final Widget child;
 
   @override
@@ -71,9 +73,13 @@ class RoomAppearance extends StatelessWidget {
   }
 }
 
+/// 房间封面缩略图：加载失败或无 URL 时显示专辑占位图标。
 class RoomArtwork extends StatelessWidget {
+  /// 创建边长为 [size] 的封面，[url] 为封面图片地址。
   const RoomArtwork({super.key, this.url, this.size = 72});
+  /// 封面图片 URL，可为空。
   final String? url;
+  /// 封面边长（逻辑像素）。
   final double size;
   @override
   Widget build(BuildContext context) {
@@ -103,13 +109,17 @@ class RoomArtwork extends StatelessWidget {
   }
 }
 
+/// 房间类型选择器：在双人亲密房与多人房之间切换，窄容器时纵向排列。
 class RoomTypeSelector extends StatelessWidget {
+  /// 创建房型选择器，[duo] 为当前是否选中双人房，[onChanged] 为空时不可交互。
   const RoomTypeSelector({
     super.key,
     required this.duo,
     required this.onChanged,
   });
+  /// 当前选中的是否为双人房。
   final bool duo;
+  /// 选择房型时的回调，参数为是否双人房。
   final ValueChanged<bool>? onChanged;
 
   @override
@@ -138,6 +148,7 @@ class RoomTypeSelector extends StatelessWidget {
     },
   );
 
+  /// 构建单个房型选项卡片，含选中态描边、渐变图标与无障碍语义。
   Widget _type(
     BuildContext context,
     bool value,
@@ -218,9 +229,13 @@ class RoomTypeSelector extends StatelessWidget {
   }
 }
 
+/// 房间表单区域标题行，右侧可挂操作控件。
 class RoomFieldHeading extends StatelessWidget {
+  /// 创建标题为 [title] 的区域标题，[trailing] 为可选的尾部控件。
   const RoomFieldHeading(this.title, {super.key, this.trailing});
+  /// 标题文字。
   final String title;
+  /// 标题行右侧的可选控件。
   final Widget? trailing;
   @override
   Widget build(BuildContext context) => Padding(
@@ -239,7 +254,9 @@ class RoomFieldHeading extends StatelessWidget {
   );
 }
 
+/// 房间当前播放卡片：展示曲目信息、进度条，并提供播放控制与收藏入口。
 class RoomNowPlaying extends StatelessWidget {
+  /// 创建当前播放卡片；回调为空时对应操作按钮不可用。
   const RoomNowPlaying({
     super.key,
     required this.title,
@@ -270,6 +287,7 @@ class RoomNowPlaying extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback? onToggleFavorite;
 
+  /// 把毫秒格式化为 mm:ss。
   String _time(int ms) {
     final seconds = ms ~/ 1000;
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -393,8 +411,11 @@ class RoomNowPlaying extends StatelessWidget {
   }
 }
 
+/// 房间成员横向头像条：显示成员首字母头像与角色，房主带星标。
 class RoomMemberStrip extends StatelessWidget {
+  /// 创建成员条，[members] 为房间成员视图列表。
   const RoomMemberStrip({super.key, required this.members});
+  /// 房间成员列表。
   final List<RoomMemberView> members;
   @override
   Widget build(BuildContext context) {
@@ -483,15 +504,20 @@ class RoomMemberStrip extends StatelessWidget {
   }
 }
 
+/// 房间各功能区块的空状态占位：图标 + 说明文字 + 可选操作。
 class RoomEmptyState extends StatelessWidget {
+  /// 创建空状态，[icon]/[title] 为占位图标与文案，[action] 为可选操作按钮。
   const RoomEmptyState({
     super.key,
     required this.icon,
     required this.title,
     this.action,
   });
+  /// 占位图标。
   final IconData icon;
+  /// 说明文案。
   final String title;
+  /// 可选的引导操作控件。
   final Widget? action;
   @override
   Widget build(BuildContext context) {
@@ -511,8 +537,11 @@ class RoomEmptyState extends StatelessWidget {
   }
 }
 
+/// 房间聊天消息气泡：自己发的消息右对齐高亮，系统消息居中纯文本展示。
 class RoomChatBubble extends StatelessWidget {
+  /// 创建气泡，[message] 为要展示的房间聊天消息。
   const RoomChatBubble({super.key, required this.message});
+  /// 要展示的消息。
   final RoomMessage message;
   @override
   Widget build(BuildContext context) {

@@ -6,13 +6,17 @@ import 'package:noramusic/domain/models/shared_track_snapshot.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 
+/// 歌单编辑对话框。playlist 为空表示新建歌单，否则以传入歌单为草稿编辑。
 class PlaylistEditor extends StatefulWidget {
+  /// playlist 是本地或云端歌单的 Map 快照；不传则进入新建模式。
   const PlaylistEditor({super.key, this.playlist});
   final Map<String, dynamic>? playlist;
   @override
   State<PlaylistEditor> createState() => _PlaylistEditorState();
 }
 
+/// 歌单编辑的脏状态载体：标题、描述与曲目列表只在内存中修改，
+/// 保存校验通过后通过 Navigator.pop 交给调用方，编辑器本身不写仓库。
 class _PlaylistEditorState extends State<PlaylistEditor> {
   late final title = TextEditingController(
     text: widget.playlist?['title'] as String?,
@@ -32,6 +36,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
     super.dispose();
   }
 
+  /// 弹出单曲录入对话框；按 trackKey 去重，重复时保留草稿并提示错误。
   Future<void> addTrack() async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -48,6 +53,8 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
     });
   }
 
+  /// 保存前按当前顺序重算 position，并复用 CloudRepository 的校验规则；
+  /// 校验失败留在草稿中行内报错，成功才把结果 pop 给调用方。
   void save() {
     final result = {
       'id': widget.playlist?['id'] ?? const Uuid().v4(),
@@ -125,12 +132,14 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
   );
 }
 
+/// 手动录入单曲信息的对话框，产出与歌单 entry 兼容的 Map 结构。
 class _TrackEditor extends StatefulWidget {
   const _TrackEditor();
   @override
   State<_TrackEditor> createState() => _TrackEditorState();
 }
 
+/// 单曲录入表单状态；构造 SharedTrackSnapshot 失败（平台码或歌曲 ID 非法）时行内报错。
 class _TrackEditorState extends State<_TrackEditor> {
   final source = TextEditingController();
   final id = TextEditingController();

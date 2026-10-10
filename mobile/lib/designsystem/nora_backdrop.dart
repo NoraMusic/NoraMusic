@@ -8,10 +8,13 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 页面统一背景:径向渐变底 + 可选背景图片 + 柔和氛围光斑(默认开启,低不透明度)。
 /// 替代各页散写的 Container + LinearGradient(backgroundGradient)。
 class NoraPageBackdrop extends StatelessWidget {
+  /// 创建页面统一背景。
   const NoraPageBackdrop({super.key, required this.child});
 
+  /// 页面内容。
   final Widget child;
 
+  /// 叠放径向渐变底色、可选背景图与氛围光斑。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -64,16 +67,21 @@ class NoraPageBackdrop extends StatelessWidget {
 
 /// 背景图片组件，支持网络图片、本地资源和模糊效果。
 class _BackgroundImage extends StatelessWidget {
+  /// 创建背景图层。
   const _BackgroundImage({
     required this.imageUrl,
     required this.opacity,
     required this.blur,
   });
 
+  /// 图片地址（网络 URL、file:// 路径或资源名）。
   final String imageUrl;
+  /// 图层不透明度。
   final double opacity;
+  /// 模糊半径。
   final double blur;
 
+  /// 按 URL 类型选择加载方式，并套用模糊与透明度。
   @override
   Widget build(BuildContext context) {
     Widget imageWidget;

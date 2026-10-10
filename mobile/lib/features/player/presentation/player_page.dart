@@ -31,8 +31,10 @@ import 'package:noramusic/features/settings/application/appearance_controller.da
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
 
+/// 可选播放倍速列表(顶栏倍速循环与播放选项表共用)。
 const _rateOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
+/// 播放模式的中文展示名。
 String _playbackModeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.sequence => '顺序播放',
   PlaybackMode.listLoop => '列表循环',
@@ -40,27 +42,41 @@ String _playbackModeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.singleLoop => '单曲循环',
 };
 
+/// 播放主页面:展示当前曲目的封面/歌词、进度与播控,支持沉浸与标准两种布局。
 class PlayerPage extends ConsumerStatefulWidget {
+  /// 创建播放主页面。
   const PlayerPage({super.key});
 
+  /// 创建 [_PlayerPageState]。
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
 }
 
+/// 播放页状态。页面结构由后至内分层:背景氛围层(PlayerBackdrop)→ 顶栏 →
+/// 内容区(封面舞台/歌词视图 + 歌曲信息)→ 播控区(进度条 + 传输按钮)→ 播放模式浮层。
 class _PlayerPageState extends ConsumerState<PlayerPage> {
+  /// 内容区是否显示歌词(点击封面/唱片切换)。
   bool _showLyric = false;
+  /// 歌词字号档位索引(小/中/大)。
   int _lyricFontIndex = 1;
+  /// 是否展开歌词时间校正工具条。
   bool _calibrating = false;
+  /// 歌词全局校正偏移(秒)。
   double _lyricOffsetSeconds = 0;
+  /// 播放模式浮层的自动隐藏定时器。
   Timer? _modeNoticeTimer;
+  /// 浮层当前展示的播放模式;为 null 表示隐藏。
   PlaybackMode? _modeNotice;
 
+  /// 页面销毁时取消模式浮层定时器。
   @override
   void dispose() {
     _modeNoticeTimer?.cancel();
     super.dispose();
   }
 
+  /// 构建播放页:读取播放状态与主题 token,按场景布局(沉浸/标准)渲染
+  /// 背景、顶栏、封面/歌词、歌曲信息与播控区。
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(playerProvider);
@@ -72,6 +88,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final playerTokens = tokens.player;
     final animate = !MediaQuery.disableAnimationsOf(context);
 
+    // 队列为空时退化用目录曲目构造队列项;两者都为空才展示空态页。
     final track =
         state.currentTrack ??
         (state.catalogTrack == null
@@ -129,6 +146,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     return Scaffold(
       body: Stack(
         children: [
+          // 背景层:封面模糊 + 遮罩渐变。
           Positioned.fill(
             child: PlayerBackdrop(
               spec: backgroundSpec,
@@ -141,6 +159,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               animate: playing && animate,
             ),
           ),
+          // 前景内容列:顶栏、封面/歌词区与播控区。
           SafeArea(
             child: Column(
               children: [
@@ -712,6 +731,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     ),
                   ),
                 ),
+                // 播控区:进度条 + 传输按钮(模式/上一首/播放/下一首/队列)。
                 PlayerControlsSection(
                   progress: IgnorePointer(
                     ignoring: dur <= 0,
@@ -745,6 +765,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
               ],
             ),
           ),
+          // 播放模式浮层层:不拦截手势,居中淡入缩放提示当前模式。
           Positioned.fill(
             child: IgnorePointer(
               child: Center(
@@ -777,6 +798,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
+  /// 无播放队列项时展示的空态播放页。
   Widget _emptyPlayer(BuildContext context, NoraThemeTokens tokens) {
     return Scaffold(
       body: Center(
@@ -804,6 +826,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     );
   }
 
+  /// 按 [_rateOptions] 循环切换到下一档播放倍速并写入播放选项控制器。
   void _cycleRate() {
     final currentRate = ref.read(playerProvider).rate;
     final i = _rateOptions.indexOf(currentRate);
@@ -811,6 +834,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     ref.read(playbackOptionsProvider.notifier).setSpeed(next);
   }
 
+  /// 展示播放模式浮层,1.2 秒后自动隐藏;连续切换时重置计时。
   void _showModeNotice(PlaybackMode mode) {
     _modeNoticeTimer?.cancel();
     setState(() => _modeNotice = mode);
@@ -819,6 +843,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     });
   }
 
+  /// 跳转首个歌手艺人页;无远端歌手 ID 时不做导航。
   void _goArtist(BuildContext context, PlaybackQueueItem track) {
     final artist = track.track.artists.firstOrNull;
     final source = artist?.sourceCode ?? track.track.key.sourceCode;
@@ -827,16 +852,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     context.push('/artist/${Uri.encodeComponent('$source:$remoteId')}');
   }
 
+  /// 打开「更多」播放选项底部弹层。
   void _showMoreSheet(BuildContext context) {
     showNoraSheet(context, child: const PlayerMoreSheet());
   }
 }
 
+/// 展示刚切换的播放模式的玻璃拟态浮层提示。
 class _PlaybackModeNotice extends StatelessWidget {
+  /// 以指定 [mode] 创建模式浮层。
   const _PlaybackModeNotice({super.key, required this.mode});
 
+  /// 要展示的播放模式。
   final PlaybackMode mode;
 
+  /// 构建浮层内容:圆形模式图标 + 模式名称。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -897,19 +927,24 @@ class _PlaybackModeNotice extends StatelessWidget {
   }
 }
 
+/// 顶栏的圆形图标按钮(收起/返回等)。
 class _TopButton extends StatelessWidget {
+  /// 创建顶栏按钮。
   const _TopButton({
     required this.icon,
     required this.onTap,
     this.darkBackdrop = false,
   });
 
+  /// 按钮图标。
   final IconData icon;
+  /// 点击回调。
   final VoidCallback onTap;
 
   /// 背景是否偏暗(由 scene.foreground 或主题亮度决定),决定按钮配色。
   final bool darkBackdrop;
 
+  /// 构建圆形底色与图标;深浅底分别切换半透明黑/白底与图标颜色。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1064,6 +1099,7 @@ String? _activeLyricText(List<LyricLine> lines, Duration position) {
 
 /// 沉浸布局里浮动的当前歌词行,点击进全屏歌词页。
 class _ImmersiveLyricLine extends StatelessWidget {
+  /// 创建浮动当前歌词行。
   const _ImmersiveLyricLine({
     required this.text,
     required this.color,
@@ -1071,11 +1107,14 @@ class _ImmersiveLyricLine extends StatelessWidget {
     required this.onTap,
   });
 
+  /// 当前歌词文本;为 null 时折叠为不可见。
   final String? text;
   final Color color;
   final TextStyle style;
+  /// 点击回调(进入全屏歌词页)。
   final VoidCallback onTap;
 
+  /// 歌词切换时通过 AnimatedSwitcher 对新旧行做交叉淡入淡出。
   @override
   Widget build(BuildContext context) {
     final value = text;
@@ -1097,7 +1136,9 @@ class _ImmersiveLyricLine extends StatelessWidget {
   }
 }
 
+/// 歌词视图:居中滚动高亮歌词并带上下边缘渐隐,提供字号切换与时间校正工具。
 class _LyricView extends StatelessWidget {
+  /// 创建歌词视图。
   const _LyricView({
     required this.track,
     required this.progress,
@@ -1116,11 +1157,16 @@ class _LyricView extends StatelessWidget {
     this.lyricsError,
   });
 
+  /// 当前队列项(点歌词 seek 时按全曲时长换算比例)。
   final PlaybackQueueItem track;
+  /// 当前播放进度(秒)。
   final int progress;
+  /// 当前歌词字号。
   final double fontSize;
   final PlayerLyricsSpec style;
+  /// 歌词全局校正偏移(由校准工具条调整)。
   final Duration offset;
+  /// 是否处于校正模式(显示偏移微调工具条)。
   final bool calibrating;
   final VoidCallback onTapCover;
   final VoidCallback onFontSize;
@@ -1132,6 +1178,7 @@ class _LyricView extends StatelessWidget {
   final bool lyricsLoading;
   final String? lyricsError;
 
+  /// 构建歌词主区(加载/错误/空态按状态切换)与底部字号、校正工具条。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1140,6 +1187,7 @@ class _LyricView extends StatelessWidget {
     final fade = style.fadeEdge;
     return Column(
       children: [
+        // 歌词滚动区:ShaderMask 做上下边缘渐隐;点击回退到封面。
         Expanded(
           child: ShaderMask(
             shaderCallback: (rect) => LinearGradient(
@@ -1181,6 +1229,7 @@ class _LyricView extends StatelessWidget {
                   ),
           ),
         ),
+        // 校正工具条:±0.5s 微调偏移、查看当前偏移并支持重置。
         if (calibrating)
           Padding(
             padding: EdgeInsets.only(top: tokens.space.xs + 2),
@@ -1209,6 +1258,7 @@ class _LyricView extends StatelessWidget {
               ],
             ),
           ),
+        // 底部工具行:循环切换字号、开关校正模式。
         Padding(
           padding: EdgeInsets.only(top: tokens.space.sm + 2, bottom: 2),
           child: Row(
@@ -1223,8 +1273,10 @@ class _LyricView extends StatelessWidget {
     );
   }
 
+  /// 保留一位小数,避免浮点误差在校正中累积。
   static double _round1(double value) => (value * 10).round() / 10;
 
+  /// 将校正偏移格式化为「歌词 +0.5s」形式的提示文本。
   static String _offsetLabel(Duration offset) {
     final seconds = offset.inMilliseconds / 1000;
     final sign = seconds > 0 ? '+' : (seconds < 0 ? '-' : '');
@@ -1232,12 +1284,17 @@ class _LyricView extends StatelessWidget {
   }
 }
 
+/// 歌词工具条中的文本小按钮(字号/校正/±0.5s/重置)。
 class _LyrTool extends StatelessWidget {
+  /// 创建歌词工具条文本按钮。
   const _LyrTool({required this.label, required this.onTap});
 
+  /// 按钮文案。
   final String label;
+  /// 点击回调。
   final VoidCallback onTap;
 
+  /// 构建纯文本按钮,统一次要文字色与水平间距。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1254,7 +1311,9 @@ class _LyrTool extends StatelessWidget {
   }
 }
 
+/// 可拖动 seek 的进度条:两侧显示已播/总时长,拖动时加粗轨道与滑块并弹出时间气泡。
 class _ProgressBar extends StatefulWidget {
+  /// 创建进度条。
   const _ProgressBar({
     super.key,
     required this.current,
@@ -1263,27 +1322,36 @@ class _ProgressBar extends StatefulWidget {
     this.darkBackdrop = false,
   });
 
+  /// 当前播放进度(秒)。
   final int current;
+  /// 全曲时长(秒)。
   final int duration;
+  /// 松手后的 seek 回调,参数为目标进度比例(0–1)。
   final ValueChanged<double> onSeek;
 
   /// 背景是否偏暗,决定轨道与时间文字的配色。
   final bool darkBackdrop;
 
+  /// 创建 [_ProgressBarState]。
   @override
   State<_ProgressBar> createState() => _ProgressBarState();
 }
 
+/// 进度条状态:拖动期间以拖动位置优先展示,松手 seek 后恢复跟随播放进度。
 class _ProgressBarState extends State<_ProgressBar> {
+  /// 是否处于点按/拖动 seek 状态。
   bool _isDragging = false;
+  /// 拖动期间的进度比例;非拖动时为 null。
   double? _dragProgress;
 
+  /// 将秒数格式为 m:ss。
   String _fmt(int sec) {
     final m = sec ~/ 60;
     final s = sec % 60;
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
+  /// 构建时间气泡与「已播时间 + 轨道 + 总时长」行。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1337,6 +1405,7 @@ class _ProgressBarState extends State<_ProgressBar> {
                 )
               : const SizedBox.shrink(),
         ),
+        // 时间行:已播时间 + 可拖动轨道 + 总时长。
         Row(
           children: [
             Text(
@@ -1357,6 +1426,8 @@ class _ProgressBarState extends State<_ProgressBar> {
                   height: _isDragging ? 20 : 16,
                   child: LayoutBuilder(
                     builder: (context, cons) {
+                      // 点按/横拖 seek:横向位置换算为进度比例;
+                      // 按下轻震动,松手中等震动并提交 seek。
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
                       onTapDown: (d) {
@@ -1497,9 +1568,12 @@ class _ProgressBarState extends State<_ProgressBar> {
   }
 }
 
+/// 「更多」播放选项弹层:睡眠定时、倍速播放与各项歌曲操作。
 class PlayerMoreSheet extends ConsumerWidget {
+  /// 创建播放选项弹层。
   const PlayerMoreSheet({super.key});
 
+  /// 构建睡眠定时与倍速选项区,以及评论/音效/投屏/歌单/下载等操作列表。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1691,6 +1765,7 @@ class PlayerMoreSheet extends ConsumerWidget {
     );
   }
 
+  /// 选择下载音质后创建下载任务并 toast 提示,成功后关闭弹层。
   static Future<void> _chooseDownloadQuality(
     BuildContext context,
     WidgetRef ref,
@@ -1709,17 +1784,23 @@ class PlayerMoreSheet extends ConsumerWidget {
   }
 }
 
+/// 播放选项表中的胶囊选项按钮(睡眠定时/倍速共用)。
 class _RateChip extends StatelessWidget {
+  /// 创建胶囊选项按钮;[onTap] 为 null 表示禁用。
   const _RateChip({
     required this.label,
     required this.active,
     required this.onTap,
   });
 
+  /// 按钮文案。
   final String label;
+  /// 是否为选中项(高亮填充)。
   final bool active;
+  /// 点击回调。
   final VoidCallback? onTap;
 
+  /// 构建胶囊底色与文本;选中态用主题色填充并发光。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1766,21 +1847,29 @@ class _RateChip extends StatelessWidget {
   }
 }
 
+/// 自定义睡眠定时对话框:输入 1–1440 分钟。
 class _CustomSleepDialog extends StatefulWidget {
+  /// 创建自定义睡眠定时对话框。
   const _CustomSleepDialog();
+  /// 创建 [_CustomSleepDialogState]。
   @override
   State<_CustomSleepDialog> createState() => _CustomSleepDialogState();
 }
 
+/// 睡眠定时对话框状态:持有分钟输入与校验错误。
 class _CustomSleepDialogState extends State<_CustomSleepDialog> {
+  /// 分钟输入控制器。
   final _text = TextEditingController();
+  /// 校验错误提示;为 null 表示无错误。
   String? _error;
+  /// 对话框销毁时释放输入控制器。
   @override
   void dispose() {
     _text.dispose();
     super.dispose();
   }
 
+  /// 构建输入框与操作按钮;确定时校验 1–1440 整数,通过后带结果 pop。
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('自定义睡眠定时'),

@@ -16,12 +16,16 @@ import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/features/discover/presentation/playlist_categories.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
+/// 发现页：搜索入口、歌单分类、推荐歌单信息流与排行榜的纵向聚合页。
 class DiscoverPage extends ConsumerStatefulWidget {
   const DiscoverPage({super.key});
   @override
   ConsumerState<DiscoverPage> createState() => _DiscoverPageState();
 }
 
+/// 发现页的局部 UI 状态。_category 与 _categorySource 成对保存：
+/// 源切换后旧分类对新源无意义，靠 source 比对自动失效，避免用旧分类查询新源；
+/// 数据源变化时在监听里一并收起展开区并清空选择。
 class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   String _category = '';
   String? _categorySource;
@@ -57,7 +61,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: () async {
-              // Only existing previews rebuild; unseen charts stay unrequested.
+              // 下拉刷新只重建已展示过的榜单预览；未请求过的榜单不会因此发起新请求。
               ref.invalidate(chartPreviewProvider);
               await Future.wait([
                 ref

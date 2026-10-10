@@ -95,6 +95,7 @@ class NoraPageTransition {
     );
   }
 
+  /// 按滑动方向返回位移补间。
   static Tween<Offset> _getOffsetTween(SlideDirection direction) {
     switch (direction) {
       case SlideDirection.fromRight:
@@ -131,8 +132,10 @@ enum SlideDirection {
 
 /// 用于 go_router 的页面转场构建器
 class NoraPageTransitionsBuilder extends PageTransitionsBuilder {
+  /// 创建统一页面转场构建器。
   const NoraPageTransitionsBuilder();
 
+  /// 模态页用缩放转场，普通页面用滑入 + 淡入。
   @override
   Widget buildTransitions<T>(
     PageRoute<T> route,
@@ -159,14 +162,18 @@ class NoraPageTransitionsBuilder extends PageTransitionsBuilder {
 
 /// Stagger 动画控制器
 class StaggerAnimationController {
+  /// 创建交错动画控制器。
   StaggerAnimationController({
     required this.itemCount,
     required this.staggerDelay,
     this.initialDelay = Duration.zero,
   });
 
+  /// 参与交错的元素总数。
   final int itemCount;
+  /// 相邻元素之间的延迟。
   final Duration staggerDelay;
+  /// 整体起始延迟。
   final Duration initialDelay;
 
   /// 获取指定索引的延迟时间

@@ -12,6 +12,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// ThemePackageManager 现在是**纯资源加载器**，只维护已加载的主题包映射。
 /// 不再维护 currentThemeId —— 当前激活主题由 ThemeController 单一管理。
 class ThemePackageState {
+  /// 构造主题包状态;默认无已加载包、无错误。
   const ThemePackageState({
     this.loadedThemes = const {},
     this.isLoading = false,
@@ -20,9 +21,12 @@ class ThemePackageState {
 
   /// 已加载的主题包映射。键为主题 ID，值为解析后的包内容。
   final Map<String, LoadedThemePackage> loadedThemes;
+  /// 是否有加载/安装操作正在进行。
   final bool isLoading;
+  /// 最近一次操作的错误信息;成功时清空。
   final String? error;
 
+  /// 复制并覆写字段。注意 [error] 传 null 会直接清空而非保留旧值。
   ThemePackageState copyWith({
     Map<String, LoadedThemePackage>? loadedThemes,
     bool? isLoading,
@@ -38,6 +42,7 @@ class ThemePackageState {
 
 /// 主题包管理器
 class ThemePackageManager extends Notifier<ThemePackageState> {
+  /// 初始为空状态;主题包按需异步加载。
   @override
   ThemePackageState build() {
     return const ThemePackageState();
@@ -80,7 +85,7 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
         isLoading: false,
       );
 
-      return null; // Success
+      return null; // null 表示无错误
     } catch (e) {
       final error = 'Failed to install theme: $e';
       state = state.copyWith(isLoading: false, error: error);
@@ -136,7 +141,7 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
         isLoading: false,
       );
 
-      return null; // Success
+      return null; // null 表示无错误
     } catch (e) {
       final error = 'Failed to load builtin package: $e';
       state = state.copyWith(isLoading: false, error: error);
@@ -177,7 +182,7 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
         isLoading: false,
       );
 
-      return null; // Success
+      return null; // null 表示无错误
     } catch (e) {
       final error = 'Failed to load theme: $e';
       state = state.copyWith(isLoading: false, error: error);
@@ -200,7 +205,7 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
     try {
       await ThemePackageLoader.removeTheme(themeId);
       await unloadTheme(themeId);
-      return null; // Success
+      return null; // null 表示无错误
     } catch (e) {
       return 'Failed to remove theme: $e';
     }
@@ -224,7 +229,7 @@ class ThemePackageManager extends Notifier<ThemePackageState> {
   }
 }
 
-/// Provider
+/// 主题包管理器的全局 provider。
 final themePackageManagerProvider =
     NotifierProvider<ThemePackageManager, ThemePackageState>(() {
   return ThemePackageManager();

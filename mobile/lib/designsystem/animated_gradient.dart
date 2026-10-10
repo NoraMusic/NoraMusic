@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 /// 提供缓慢流动的渐变效果,适用于页面背景或装饰层。
 /// 渐变方向在四个角之间循环移动,营造柔和的动态视觉效果。
 class AnimatedGradientBackground extends StatefulWidget {
+  /// 创建动态渐变背景组件。
   const AnimatedGradientBackground({
     super.key,
     required this.colors,
@@ -21,11 +22,13 @@ class AnimatedGradientBackground extends StatefulWidget {
   /// 可选的子组件,会覆盖在渐变背景之上
   final Widget? child;
 
+  /// 创建渐变方向动画状态。
   @override
   State<AnimatedGradientBackground> createState() =>
       _AnimatedGradientBackgroundState();
 }
 
+/// 驱动渐变两端对齐点沿矩形轨迹循环移动。
 class _AnimatedGradientBackgroundState
     extends State<AnimatedGradientBackground>
     with SingleTickerProviderStateMixin {
@@ -33,6 +36,7 @@ class _AnimatedGradientBackgroundState
   late Animation<AlignmentGeometry> _topAlignment;
   late Animation<AlignmentGeometry> _bottomAlignment;
 
+  /// 构建顶/底对齐点的轨迹补间并循环播放。
   @override
   void initState() {
     super.initState();
@@ -108,12 +112,14 @@ class _AnimatedGradientBackgroundState
     _controller.repeat();
   }
 
+  /// 释放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 按当前动画位置渲染线性渐变背景。
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(

@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+/// 已登录云账号的基础资料（ID、邮箱、角色）。
 class CloudAccountInfo {
+  /// 以账号 ID、邮箱与角色构造不可变资料。
   const CloudAccountInfo({
     required this.id,
     required this.email,
@@ -14,6 +16,7 @@ class CloudAccountInfo {
   final String email;
   final String role;
 
+  /// 从云接口返回的 JSON 构造账号资料。
   factory CloudAccountInfo.fromJson(Map<String, dynamic> json) =>
       CloudAccountInfo(
         id: json['id'] as String,
@@ -21,10 +24,13 @@ class CloudAccountInfo {
         role: json['role'] as String,
       );
 
+  /// 序列化为本地存储用的 JSON。
   Map<String, dynamic> toJson() => {'id': id, 'email': email, 'role': role};
 }
 
+/// 云服务会话：服务器地址、账号与访问/刷新令牌及过期时间。
 class CloudSessionData {
+  /// 各字段均可空，表示尚未完成对应阶段的登录。
   const CloudSessionData({
     this.serverUrl,
     this.account,
@@ -40,8 +46,10 @@ class CloudSessionData {
   final String? refreshToken;
   final DateTime? expiresAt;
 
+  /// 是否已具备「账号 + 访问令牌」的完整登录态。
   bool get loggedIn => account != null && accessToken != null;
 
+  /// 复制并覆盖字段；[clearAuth]=true 时清空账号与全部令牌（登出）。
   CloudSessionData copyWith({
     String? serverUrl,
     CloudAccountInfo? account,
@@ -57,6 +65,7 @@ class CloudSessionData {
     expiresAt: clearAuth ? null : (expiresAt ?? this.expiresAt),
   );
 
+  /// 从本地存储的 JSON 还原会话；缺字段或类型不符按 null 处理。
   factory CloudSessionData.fromJson(Map<String, dynamic> json) {
     final account = json['account'];
     final expiresAt = json['expiresAt'];
@@ -71,6 +80,7 @@ class CloudSessionData {
     );
   }
 
+  /// 序列化会话；null 字段直接省略，避免落盘多余键。
   Map<String, dynamic> toJson() => {
     if (serverUrl != null) 'serverUrl': serverUrl,
     if (account != null) 'account': account!.toJson(),
@@ -83,20 +93,25 @@ class CloudSessionData {
 /// 会话持久化抽象。真机用文件存储；令牌明文落盘的风险记录在交接文档，
 /// P2-06 交付安全存储时迁移。
 abstract interface class CloudSessionStore {
+  /// 同步读取当前会话；无缓存或未登录时返回 null。
   CloudSessionData? load();
+  /// 持久化会话数据（含登出时的清空写入）。
   Future<void> save(CloudSessionData data);
 
   /// 异步预热同步缓存（文件实现在启动路径调用）。
   Future<void> warmUp() async {}
 }
 
+/// 把会话以 JSON 明文存放在应用文档目录的独立文件中。
 class FileCloudSessionStore implements CloudSessionStore {
+  /// 指定会话文件名（账号与一起听各自一份，隔离凭据）。
   FileCloudSessionStore(this.fileName);
 
   final String fileName;
   CloudSessionData? _cached;
   bool _loaded = false;
 
+  /// 解析会话文件在应用文档目录下的完整路径。
   Future<File> _file() async {
     final dir = await getApplicationDocumentsDirectory();
     return File('${dir.path}/$fileName');
@@ -124,6 +139,7 @@ class FileCloudSessionStore implements CloudSessionStore {
     _loaded = true;
   }
 
+  /// 先更新内存缓存再 flush 写盘，保证后续 [load] 立即可见最新会话。
   @override
   Future<void> save(CloudSessionData data) async {
     _cached = data;

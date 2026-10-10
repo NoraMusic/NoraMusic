@@ -10,6 +10,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
+/// 弹出曲目操作底部弹层：加入歌单、下一首播放、加入队列、下载。
 Future<void> showCatalogTrackActions(BuildContext context, Track track) {
   return showNoraSheet(
     context,
@@ -17,11 +18,14 @@ Future<void> showCatalogTrackActions(BuildContext context, Track track) {
   );
 }
 
+/// 曲目操作弹层内容：顶部曲目信息卡片，下方列出可执行的操作项。
 class CatalogTrackActions extends ConsumerWidget {
+  /// 传入待操作的曲目。
   const CatalogTrackActions({super.key, required this.track});
 
   final Track track;
 
+  /// 组装曲目信息卡与操作列表；各操作在成功后关闭弹层。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -114,6 +118,7 @@ class CatalogTrackActions extends ConsumerWidget {
     );
   }
 
+  /// 先让用户选择下载音质，再创建下载任务并关闭弹层给出提示；上下文失效时安全跳过。
   static Future<void> _downloadTrack(
     BuildContext context,
     WidgetRef ref,
@@ -131,6 +136,7 @@ class CatalogTrackActions extends ConsumerWidget {
     );
   }
 
+  /// 弹出本地歌单选择框，加入后 flush 持久化；超时或持久化报错时提示但不崩溃。
   static Future<void> choosePlaylist(
     BuildContext context,
     WidgetRef ref,
@@ -192,7 +198,9 @@ class CatalogTrackActions extends ConsumerWidget {
   }
 }
 
+/// 单个操作行：图标 + 标题，附带说明原因的可访问性与 tooltip 文案。
 class _Action extends StatelessWidget {
+  /// 传入图标、标题、原因说明与点击回调。
   const _Action({
     required this.icon,
     required this.title,
@@ -205,6 +213,7 @@ class _Action extends StatelessWidget {
   final String reason;
   final VoidCallback onTap;
 
+  /// 用 Semantics 让读屏播报「标题，原因」，视觉上用 Tooltip 补充说明。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

@@ -14,6 +14,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+/// 提供本地音频目录（下载目录与缓存目录）的定位器，便于测试时注入替身。
 final localAudioDirectoriesProvider = Provider<LocalAudioDirectories>((ref) {
   return LocalAudioDirectories(
     downloads: () async {
@@ -27,15 +28,20 @@ final localAudioDirectoriesProvider = Provider<LocalAudioDirectories>((ref) {
   );
 });
 
+/// 汇总本地音频各类目录的解析回调，按需返回下载目录与缓存目录。
 final class LocalAudioDirectories {
+  /// 目录通过回调惰性获取，避免 provider 创建时就执行磁盘 IO。
   const LocalAudioDirectories({required this.downloads, required this.cache});
   final Future<Directory> Function() downloads;
   final Future<Directory> Function() cache;
 }
 
+/// 本地音频文件的来源类型，目前仅包含下载。
 enum LocalAudioOrigin { download }
 
+/// 从音频文件头解析出的技术参数（格式、编码、码率、采样率等），字段均可为空。
 final class LocalAudioHeader {
+  /// 解析失败或不支持的字段以 null 表示，由调用方自行回退。
   const LocalAudioHeader({
     this.format,
     this.encoding,
@@ -56,7 +62,9 @@ final class LocalAudioHeader {
   final bool? lossless;
 }
 
+/// 从本地音频读取的标签集合：标题、艺人、专辑、歌词、封面与文件头信息。
 final class LocalAudioTags {
+  /// 各字段均可为空，缺失时由调用方回退到其他元数据来源。
   const LocalAudioTags({
     this.title,
     this.artist,
@@ -73,14 +81,21 @@ final class LocalAudioTags {
   final LocalAudioHeader? header;
 }
 
+/// 本地音频标签读取的抽象接口，隔离平台原生实现与测试替身。
 abstract interface class LocalTagReader {
+  /// 读取指定文件的标签；[includeArtwork] 为 false 时跳过封面字节以加快清单扫描，
+  /// 返回 null 表示无法读取。
   Future<LocalAudioTags?> read(File file, {bool includeArtwork = true});
 }
 
+/// 通过原生 MethodChannel 读取音频标签的 Android 实现。
 final class AndroidLocalTagReader implements LocalTagReader {
+  /// 无状态实现，可直接复用 const 实例。
   const AndroidLocalTagReader();
   static const _channel = MethodChannel('noramusic/download_tags');
 
+  /// 仅处理扩展名白名单内的格式；向原生侧传入 5 秒截止时间（deadline），
+  /// 防止单个文件卡住整个扫描。
   @override
   Future<LocalAudioTags?> read(File file, {bool includeArtwork = true}) async {
     if (!{
@@ -116,7 +131,9 @@ final class AndroidLocalTagReader implements LocalTagReader {
   }
 }
 
+/// 一条本地音频清单记录：轨道元数据、文件路径、来源以及可选标签与原始曲目。
 final class LocalAudioFile {
+  /// [sourceTrack] 保留下载前的目录曲目身份，供离线回放时回补元数据。
   const LocalAudioFile({
     required this.track,
     required this.path,
@@ -130,6 +147,8 @@ final class LocalAudioFile {
   final LocalAudioTags? tags;
   final Track? sourceTrack;
 
+  /// 用下载记录中的目录元数据补全本地轨道信息（标题、艺人、专辑、封面等），
+  /// 无可用记录时原样返回本地轨道。
   Track withDownloadMetadata(Track? downloaded) {
     downloaded ??= sourceTrack;
     if (downloaded == null) return track;
@@ -147,6 +166,7 @@ final class LocalAudioFile {
   }
 }
 
+/// 本地音乐仓库的全局 provider，注入目录与持久化依赖。
 final localMusicRepositoryProvider = Provider<LocalMusicRepository>((ref) {
   return LocalMusicRepository(
     ref.watch(localAudioDirectoriesProvider),
@@ -154,14 +174,14 @@ final localMusicRepositoryProvider = Provider<LocalMusicRepository>((ref) {
   );
 });
 
+/// 按单条本地文件读取完整标签（含封面）的一次性 provider，供播放与详情调用。
 final localAudioTagsProvider = FutureProvider.autoDispose
     .family<LocalAudioTags?, LocalAudioFile>(
       (ref, file) => ref.watch(localMusicRepositoryProvider).readTags(file),
     );
 
-/// Reads tags from the managed audio file for playback. The repository keeps
-/// the full read cached by the file fingerprint, while the inventory summary
-/// remains lightweight and omits artwork.
+/// 按歌曲 key 读取用于播放的本地文件标签。仓库以文件指纹缓存整次读取结果，
+/// 而清单摘要保持轻量并省略封面。
 final localEmbeddedTagsProvider = FutureProvider.autoDispose
     .family<LocalAudioTags?, SongKey>((ref, key) {
       ref.watch(
@@ -178,7 +198,11 @@ final localEmbeddedTagsProvider = FutureProvider.autoDispose
       return ref.watch(localMusicRepositoryProvider).readEmbeddedTags(key);
     });
 
+/// 本地音乐仓库：扫描下载目录维护媒体库清单，以文件指纹做增量缓存，
+/// 并提供标签、歌词读取与播放文件解析。
 final class LocalMusicRepository {
+  /// 构造时尽力从持久化文档恢复上次扫描的索引，使冷启动能立即展示缓存清单；
+  /// 恢复失败不影响后续全新扫描重建。
   LocalMusicRepository(
     this.directories, {
     this.tags = const AndroidLocalTagReader(),
@@ -198,11 +222,11 @@ final class LocalMusicRepository {
           );
           _index[entry.file.path] = entry;
         } catch (_) {
-          // The index is disposable; one malformed entry must not hide others.
+          // 索引是可丢弃的缓存；单条损坏的记录不应掩盖其他条目。
         }
       }
     } catch (_) {
-      // A fresh inventory repairs an unreadable index.
+      // 无法读取的索引会由一次全新的扫描修复。
     }
   }
   final LocalAudioDirectories directories;
@@ -217,12 +241,15 @@ final class LocalMusicRepository {
 
   static const _extensions = {'.mp3', '.flac', '.ogg', '.wav', '.m4a', '.aac'};
 
+  /// 返回按标题排序的已缓存清单，供 UI 冷启动时立即展示。
   List<LocalAudioFile> get cachedFiles => _sorted(_index.values);
 
+  /// 距上次扫描超过 30 秒才视为需要刷新，避免频繁进出页面时重复扫描磁盘。
   bool get needsRefresh =>
       _lastScan == null ||
       DateTime.now().difference(_lastScan!) >= const Duration(seconds: 30);
 
+  /// 作废当前扫描时间与标签缓存，并提升清单版本号，使进行中的扫描结果不再被采纳。
   void invalidate() {
     _inventoryRevision++;
     _lastScan = null;
@@ -233,12 +260,16 @@ final class LocalMusicRepository {
       entries.map((entry) => entry.file).toList()
         ..sort((a, b) => a.track.title.compareTo(b.track.title));
 
+  // 收集已完成的下载记录，按规范化路径建立“路径→原曲”映射，供扫描时回填元数据。
   Map<String, Track> _downloadSources() => {
     for (final item in persistence?.load().downloads ?? <StoredDownload>[])
       if (item.status == 'completed' && item.path != null)
         p.normalize(item.path!): item.track,
   };
 
+  /// 增量扫描本地目录：以文件大小与修改/变更时间指纹判断变化，
+  /// 仅对新增或变更的文件读头、读标签；扫描期间分批发布进度；
+  /// 结束后用新结果整体替换索引并持久化，期间若有 invalidate 则不记录扫描时间以便尽快重扫。
   Future<List<LocalAudioFile>> scan(
     CancellationSignal cancellation, {
     void Function(List<LocalAudioFile>)? onProgress,
@@ -250,6 +281,7 @@ final class LocalMusicRepository {
     final progressClock = Stopwatch()..start();
     final downloads = _downloadSources();
     final seen = <String>{};
+    // 代次变化说明已启动新扫描，旧任务立即中止，避免两次扫描互相覆盖结果。
     void publish() {
       _check(cancellation);
       if (generation != _scanGeneration) throw const LocalScanCancelled();
@@ -313,13 +345,13 @@ final class LocalMusicRepository {
           );
           if (results.length == 1 || results.length % 32 == 0) publish();
         } on FileSystemException {
-          // Files can disappear while a cache is being cleared or downloaded.
+          // 缓存被清理或正在下载时，文件可能随时消失。
         } on FormatException {
-          // A matching extension alone does not make a file playable.
+          // 扩展名匹配并不代表文件可播放。
         }
       }
     }
-    // Publish the entire lightweight inventory before any native tag reads.
+    // 在任何原生标签读取之前，先发布完整的轻量清单。
     publish();
     for (final path in summaries) {
       _check(cancellation);
@@ -334,7 +366,7 @@ final class LocalMusicRepository {
       } on LocalScanCancelled {
         rethrow;
       } catch (_) {
-        // Optional tags must not hide an otherwise readable file.
+        // 可选的标签读取失败，不应掩盖本来可读的文件。
       }
     }
     publish();
@@ -349,11 +381,13 @@ final class LocalMusicRepository {
         'files': results.values.map((entry) => entry.toJson()).toList(),
       });
     } catch (_) {
-      // Index persistence is best effort; the audio files remain authoritative.
+      // 索引持久化尽力而为；音频文件本身才是权威数据。
     }
     return _sorted(results.values);
   }
 
+  /// 读取完整标签（含封面），以“路径+文件指纹”为缓存键；命中时把该读取重新插入
+  /// 尾部，超过 24 项时淘汰最旧的读取以限制内存占用。
   Future<LocalAudioTags?> readTags(LocalAudioFile file) {
     final key = _index[file.path]?.tagKey ?? (file.path, 0, 0, 0);
     final existing = _tagReads.remove(key);
@@ -369,7 +403,7 @@ final class LocalMusicRepository {
     return reading;
   }
 
-  /// Deletes a managed local audio file and removes its disposable index entry.
+  /// 删除托管的本地音频文件及其同名 LRC 边车文件，并移除可丢弃的索引条目。
   Future<void> delete(LocalAudioFile file) async {
     final managed = await _managedFile(file);
     if (await managed.exists()) {
@@ -388,10 +422,11 @@ final class LocalMusicRepository {
         'files': _index.values.map((entry) => entry.toJson()).toList(),
       });
     } catch (_) {
-      // The audio file is authoritative; a later scan repairs a stale index.
+      // 音频文件是权威数据；后续扫描会修复过期的索引。
     }
   }
 
+  // 清单里已带封面时无需重复读取原生标签；读取失败则回退到已有的摘要标签。
   Future<LocalAudioTags?> _readTags(LocalAudioFile file) async {
     if (file.tags?.artwork != null) return file.tags;
     try {
@@ -404,9 +439,8 @@ final class LocalMusicRepository {
     }
   }
 
-  /// Reads the embedded metadata for playback through the same fingerprinted
-  /// cache used by [readTags]. This shares artwork and lyrics reads across
-  /// inventory, player, and lyrics callers while invalidating on file change.
+  /// 通过 [readTags] 的同一套文件指纹缓存读取用于播放的内嵌元数据，
+  /// 让清单、播放器和歌词调用方共享封面与歌词的读取结果，并在文件变化时失效。
   Future<LocalAudioTags?> readEmbeddedTags(SongKey key) async {
     final cancellation = CancellationSignal();
     try {
@@ -424,6 +458,7 @@ final class LocalMusicRepository {
     return _managedPath(entry.path);
   }
 
+  // 校验路径确实位于下载目录内（并解析符号链接），拒绝越界访问目录外的文件。
   Future<File> _managedPath(String path) async {
     final root = await directories.downloads();
     final file = File(path);
@@ -437,12 +472,11 @@ final class LocalMusicRepository {
     return file;
   }
 
-  /// Resolves an explicit download by its original catalog track.
+  /// 按原始目录曲目解析其已下载文件。
   ///
-  /// Recent-playback entries intentionally keep the catalog track rather than
-  /// replacing it with the generated `SourceCode.local` key. Looking up the
-  /// persisted download here keeps that playback path offline and avoids
-  /// invoking a remote resolver again.
+  /// 最近播放记录有意保留目录曲目，而不是替换成生成的 `SourceCode.local` key。
+  /// 在这里查回持久化的下载记录，可以让该播放路径保持离线，
+  /// 避免再次调用远程解析器。
   Future<Uri?> resolveDownloaded(Track track) async {
     for (final item in _completedDownloads(track.key)) {
       try {
@@ -451,19 +485,19 @@ final class LocalMusicRepository {
         if (stat.type != FileSystemEntityType.file || stat.size == 0) {
           continue;
         }
-        // The download service verifies the complete payload before it is
-        // persisted. A lightweight container check keeps replay fast while
-        // still rejecting stale or unrelated files.
+        // 下载服务在持久化前已校验过完整内容。这里只做轻量的容器头检查，
+        // 既能保持重播快速，又能拒绝过期或无关的文件。
         await _readHeader(file);
         return file.uri;
       } on Object {
-        // A missing or moved download should fall through to another
-        // completed candidate (or the normal remote playback path).
+        // 缺失或被移动的下载应继续尝试其他已完成的候选项
+        // （或走正常的远程播放路径）。
       }
     }
     return null;
   }
 
+  // 返回该曲目所有已完成的下载记录，按创建时间从新到旧排序。
   List<StoredDownload> _completedDownloads(SongKey key) {
     final downloads = persistence?.load().downloads ?? const <StoredDownload>[];
     return downloads
@@ -480,14 +514,16 @@ final class LocalMusicRepository {
       );
   }
 
+  // 按歌曲 key 查找清单条目：非 local key 走已完成下载记录的回填路径；
+  // local key 先查索引，未命中再遍历目录按路径哈希定位（不读取元数据）。
   Future<LocalAudioFile?> _find(
     SongKey key,
     CancellationSignal cancellation,
   ) async {
     _check(cancellation);
     if (key.sourceCode != SourceCode.local) {
-      // Recent playback retains the catalog identity. Its completed download
-      // still owns the offline metadata, just as it owns the audio payload.
+      // 最近播放保留的是目录身份信息；其已完成的下载文件仍然拥有离线元数据，
+      // 正如它拥有音频内容一样。
       for (final download in _completedDownloads(key)) {
         try {
           _check(cancellation);
@@ -522,9 +558,9 @@ final class LocalMusicRepository {
           );
           return entry;
         } on FileSystemException {
-          // A removed download must not hide another completed candidate.
+          // 已被删除的下载不应掩盖其他已完成的候选项。
         } on FormatException {
-          // Reject an unrelated or incomplete asset before reading its tags.
+          // 在读取标签之前，先拒绝无关或不完整的文件。
         }
       }
       return null;
@@ -534,8 +570,8 @@ final class LocalMusicRepository {
         .firstOrNull
         ?.file;
     if (known != null) return known;
-    // A restored playback queue may reference a song before the first scan.
-    // Locate its path without reading metadata or disturbing a running scan.
+    // 恢复的播放队列可能在首次扫描之前就引用某首歌。
+    // 这里只定位路径，不读取元数据，也不干扰正在进行的扫描。
     for (final (origin, getDirectory) in [
       (LocalAudioOrigin.download, directories.downloads),
     ]) {
@@ -576,6 +612,8 @@ final class LocalMusicRepository {
     return null;
   }
 
+  // 读取文件头 16 字节做魔数识别；扩展名相符但内容损坏或无关的文件会抛
+  // FormatException，从而在进入标签读取前被拒绝。
   Future<void> _readHeader(File file) async {
     final handle = await file.open();
     try {
@@ -585,6 +623,8 @@ final class LocalMusicRepository {
     }
   }
 
+  /// 读取本地歌词：优先使用清单已有的内嵌歌词，缺失时通过指纹缓存补读标签，
+  /// 仍无结果再回退到同名 .lrc 边车文件（限制 2 MB，防止异常大文件拖垮读取）。
   Future<LyricsDocument?> lyrics(
     SongKey key,
     List<LocalAudioFile> files,
@@ -601,7 +641,7 @@ final class LocalMusicRepository {
       try {
         embedded = (await readTags(file))?.lyrics;
       } catch (_) {
-        // Embedded lyrics are optional; continue to the sidecar fallback.
+        // 内嵌歌词是可选的；继续走同名 .lrc 边车文件的回退路径。
       }
     }
     _check(cancellation);
@@ -621,6 +661,7 @@ final class LocalMusicRepository {
     return parseLocalLyrics(key, utf8.decode(bytes, allowMalformed: true));
   }
 
+  /// 解析本地歌曲的可播放文件 URI；仅接受 local key，并对整个解析过程限时 20 秒。
   Future<Uri> resolve(SongKey key) async {
     if (key.sourceCode != SourceCode.local) {
       throw ArgumentError.value(key, 'key', 'Not a local song');
@@ -652,11 +693,15 @@ final class LocalMusicRepository {
   }
 }
 
+// 本地歌曲没有远程 id，用文件路径的 SHA-256 作为稳定的 remoteSongId 构造 key，
+// 使同一文件在重启后仍保持同一身份。
 SongKey _localKey(String path) => SongKey(
   sourceCode: SourceCode.local,
   remoteSongId: sha256.convert(utf8.encode(path)).toString(),
 );
 
+// 由路径与可选标签构造清单项：文件名解析按"标签标题 → 去扩展名文件名 → 完整文件名"
+// 逐级回退，艺人缺失时记为未知、专辑缺失时置空，避免无标签文件在清单中显示为空白条目。
 LocalAudioFile _localFile(
   String path,
   LocalAudioOrigin origin,
@@ -691,6 +736,8 @@ LocalAudioFile _localFile(
   );
 }
 
+/// 媒体库索引条目：保存文件记录及其大小/修改/变更时间指纹，
+/// 用于增量扫描比对、标签缓存键与持久化。
 final class _LocalIndexEntry {
   const _LocalIndexEntry({
     required this.file,
@@ -705,13 +752,16 @@ final class _LocalIndexEntry {
   final int changed;
   final bool summaryLoaded;
 
+  // 标签缓存键：路径加指纹，文件被改写后键自然变化，旧缓存自动失效。
   (String, int, int, int) get tagKey => (file.path, size, modified, changed);
 
+  // 判断磁盘 stat 与索引指纹是否一致，一致即可跳过重新读头与读标签。
   bool matches(FileStat stat) =>
       size == stat.size &&
       modified == stat.modified.microsecondsSinceEpoch &&
       changed == stat.changed.microsecondsSinceEpoch;
 
+  // 用摘要标签（不含封面）重建条目，并标记该文件的清单摘要已加载。
   _LocalIndexEntry withMetadata(LocalAudioTags? tags) => _LocalIndexEntry(
     file: _localFile(
       file.path,
@@ -744,6 +794,7 @@ final class _LocalIndexEntry {
     'summaryLoaded': summaryLoaded,
   };
 
+  /// 从持久化 JSON 恢复条目；路径会重新规范化，并关联同路径的已完成下载记录。
   factory _LocalIndexEntry.fromJson(
     Map<String, dynamic> data, {
     Track? sourceTrack,
@@ -769,6 +820,8 @@ final class _LocalIndexEntry {
   }
 }
 
+/// 解析 LRC 文本：支持一行多个时间戳与毫秒小数（不足三位按右侧补零）；
+/// 无时间轴的纯文本合并为一整行兜底；结果按开始时间排序后输出歌词文档。
 LyricsDocument? parseLocalLyrics(SongKey key, String text) {
   final stamps = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
   final lines = <LyricLine>[];
@@ -810,10 +863,12 @@ LyricsDocument? parseLocalLyrics(SongKey key, String text) {
   );
 }
 
+/// 本地扫描被取消或已被更新一代的扫描取代时抛出的异常。
 final class LocalScanCancelled implements Exception {
   const LocalScanCancelled();
 }
 
+/// 本地音乐状态：清单文件列表、是否扫描中、是否已成功扫描过以及错误提示。
 final class LocalMusicState {
   const LocalMusicState({
     this.files = const [],
@@ -827,11 +882,13 @@ final class LocalMusicState {
   final String? error;
 }
 
+/// 本地媒体库清单状态的全局 provider。
 final localMusicProvider =
     NotifierProvider<LocalMusicNotifier, LocalMusicState>(
       LocalMusicNotifier.new,
     );
 
+/// 管理本地媒体库扫描生命周期与状态发布的 Notifier。
 class LocalMusicNotifier extends Notifier<LocalMusicState> {
   CancellationSignal? _pending;
   int _generation = 0;
@@ -844,6 +901,7 @@ class LocalMusicNotifier extends Notifier<LocalMusicState> {
     );
   }
 
+  /// 取消进行中的扫描：递增代次使旧回调失效，并把状态从"扫描中"恢复。
   void cancel() {
     _generation++;
     _pending?.cancel();
@@ -853,8 +911,7 @@ class LocalMusicNotifier extends Notifier<LocalMusicState> {
     }
   }
 
-  /// Removes a file from the visible inventory immediately after its managed
-  /// audio has been deleted. A subsequent scan still repairs the full index.
+  /// 托管音频删除后立即从可见清单移除该文件；随后的扫描仍会修复完整索引。
   void remove(String path) {
     if (!ref.mounted) return;
     final files = state.files.where((file) => file.path != path).toList();
@@ -867,6 +924,7 @@ class LocalMusicNotifier extends Notifier<LocalMusicState> {
     );
   }
 
+  /// 进入页面时的懒加载：正在扫描直接返回；缓存清单仍在 30 秒有效期内也不重扫。
   Future<void> ensureLoaded() async {
     if (state.scanning) return;
     if (state.scanned && !ref.read(localMusicRepositoryProvider).needsRefresh) {
@@ -875,6 +933,8 @@ class LocalMusicNotifier extends Notifier<LocalMusicState> {
     await refresh();
   }
 
+  /// 发起一次扫描并分批发布进度：进度回调按路径把新结果与现有清单合并展示；
+  /// 完成后以最终清单整体替换。代次变化或取消时丢弃过期结果，避免并发扫描互相覆盖。
   Future<void> refresh() async {
     cancel();
     final generation = _generation;

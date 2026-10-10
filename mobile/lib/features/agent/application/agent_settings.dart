@@ -6,7 +6,9 @@ import 'package:noramusic/features/agent/application/agent_responses_client.dart
 import 'package:noramusic/features/agent/domain/agent_models.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
+/// AI 助手设置页状态：包含设置本体、各类 API Key 的配置/加载标志以及保存、测试与提示信息。
 final class AgentSettingsState {
+  /// 以指定设置创建状态，默认各项 API Key 均处于加载中的初始态。
   const AgentSettingsState({
     required this.settings,
     this.apiKeyConfigured = false,
@@ -33,8 +35,10 @@ final class AgentSettingsState {
   final String? message;
   final bool connectionOk;
 
+  /// 设置是否已配置完整，AI 助手可直接使用。
   bool get ready => settings.isConfigured;
 
+  /// 复制状态并覆盖指定字段；clearMessage 为 true 时清空提示消息。
   AgentSettingsState copyWith({
     AgentSettings? settings,
     bool? apiKeyConfigured,
@@ -63,6 +67,7 @@ final class AgentSettingsState {
   );
 }
 
+/// AI 助手设置的 Notifier：把设置文档持久化到本地曲库存储，并通过设备安全存储读写大模型/ASR/TTS 的 API Key。
 final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
   static const _documentKey = 'agent-settings';
   static const _apiKeyKey = 'noramusic.agent.apiKey';
@@ -70,6 +75,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
   static const _asrApiKeyKey = 'noramusic.agent.asrApiKey';
   static const _ttsApiKeyKey = 'noramusic.agent.ttsApiKey';
 
+  /// 从本地库读取设置构建初始状态，并异步恢复各 API Key 的配置标志。
   @override
   AgentSettingsState build() {
     final settings = AgentSettings.fromJson(
@@ -79,6 +85,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     return AgentSettingsState(settings: settings);
   }
 
+  /// 并行读取安全存储中的各 API Key 是否存在（ASR/TTS 兼容旧版语音 Key），完成后刷新配置标志。
   Future<void> _restoreApiKeys() async {
     try {
       final store = const DeviceSecretStore();
@@ -113,10 +120,12 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     }
   }
 
+  /// 保存「启用 AI 助手」开关。
   Future<void> setEnabled(bool enabled) async {
     await _save(state.settings.copyWith(enabled: enabled));
   }
 
+  /// 保存大模型服务 Base URL。
   Future<void> setBaseUrl(String value) async {
     await _save(
       state.settings.copyWith(baseUrl: value.trim()),
@@ -124,6 +133,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存大模型名称。
   Future<void> setModel(String value) async {
     await _save(
       state.settings.copyWith(model: value.trim()),
@@ -131,6 +141,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音识别服务 Base URL。
   Future<void> setAsrBaseUrl(String value) async {
     await _save(
       state.settings.copyWith(asrBaseUrl: value.trim()),
@@ -138,6 +149,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音识别服务商。
   Future<void> setAsrProvider(AgentSpeechProvider value) async {
     await _save(
       state.settings.copyWith(asrProvider: value),
@@ -145,6 +157,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音合成服务 Base URL。
   Future<void> setTtsBaseUrl(String value) async {
     await _save(
       state.settings.copyWith(ttsBaseUrl: value.trim()),
@@ -152,6 +165,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音合成服务商。
   Future<void> setTtsProvider(AgentSpeechProvider value) async {
     await _save(
       state.settings.copyWith(ttsProvider: value),
@@ -159,6 +173,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音识别模型名称。
   Future<void> setAsrModel(String value) async {
     await _save(
       state.settings.copyWith(asrModel: value.trim()),
@@ -166,6 +181,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音合成模型名称。
   Future<void> setTtsModel(String value) async {
     await _save(
       state.settings.copyWith(ttsModel: value.trim()),
@@ -173,6 +189,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存语音合成音色。
   Future<void> setTtsVoice(String value) async {
     await _save(
       state.settings.copyWith(ttsVoice: value.trim()),
@@ -180,6 +197,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 保存助手面板悬浮锚点位置；采用乐观更新，不参与保存中互斥。
   Future<void> setPanelAnchor(double x, double y) async {
     await _save(
       state.settings.copyWith(anchorX: x, anchorY: y),
@@ -188,6 +206,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  /// 写入或清除大模型 API Key，并同步更新配置标志。
   Future<void> saveApiKey(String value) async {
     state = state.copyWith(saving: true, clearMessage: true);
     try {
@@ -208,8 +227,10 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     }
   }
 
+  /// 读取本机保存的大模型 API Key。
   Future<String?> readApiKey() => const DeviceSecretStore().read(_apiKeyKey);
 
+  /// 写入或清除语音识别（ASR）API Key，并同步更新配置标志。
   Future<void> saveAsrApiKey(String value) async {
     state = state.copyWith(saving: true, clearMessage: true);
     try {
@@ -230,12 +251,14 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     }
   }
 
+  /// 读取 ASR API Key，未单独配置时回退到旧版通用语音 Key。
   Future<String?> readAsrApiKey() async {
     final store = const DeviceSecretStore();
     return await store.read(_asrApiKeyKey) ??
         await store.read(_legacySpeechApiKeyKey);
   }
 
+  /// 写入或清除语音合成（TTS）API Key，并同步更新配置标志。
   Future<void> saveTtsApiKey(String value) async {
     state = state.copyWith(saving: true, clearMessage: true);
     try {
@@ -256,12 +279,14 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     }
   }
 
+  /// 读取 TTS API Key，未单独配置时回退到旧版通用语音 Key。
   Future<String?> readTtsApiKey() async {
     final store = const DeviceSecretStore();
     return await store.read(_ttsApiKeyKey) ??
         await store.read(_legacySpeechApiKeyKey);
   }
 
+  /// 用当前设置与本机 API Key 发起连通性测试，并把结果写入状态。
   Future<void> testConnection() async {
     if (!state.settings.isConfigured) {
       state = state.copyWith(message: '请先填写 Base URL 和模型名称');
@@ -311,6 +336,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     }
   }
 
+  /// 将设置写入本地库并等待确认；optimistic 时先更新内存态，正在保存时普通写入会被跳过。
   Future<void> _save(
     AgentSettings next, {
     bool clearMessage = false,
@@ -338,6 +364,7 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
   }
 }
 
+/// AI 助手设置的全局 provider。
 final agentSettingsProvider =
     NotifierProvider<AgentSettingsNotifier, AgentSettingsState>(
       AgentSettingsNotifier.new,

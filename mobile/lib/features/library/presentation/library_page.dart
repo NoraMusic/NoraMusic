@@ -43,7 +43,9 @@ import 'package:noramusic/features/player/application/audio_cache_providers.dart
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
+/// 曲库中的歌单条目，聚合本地创建、发现收藏、平台导入等来源的曲目列表。
 final class LibraryPlaylist {
+  /// 创建一个曲库歌单；[origins] 标记该歌单的来源渠道，[platform] 为平台来源编码。
   const LibraryPlaylist({
     required this.id,
     required this.title,
@@ -59,6 +61,7 @@ final class LibraryPlaylist {
   final Set<PlaylistOrigin> origins;
   final String? platform;
 
+  /// 歌单来源的展示文案，把平台名与各来源标签拼接为「平台 · 来源」形式。
   String get originLabel => [
     if (platform != null) SourceChip.nameOf(platform!),
     if (origins.contains(PlaylistOrigin.collected)) '发现收藏',
@@ -67,6 +70,7 @@ final class LibraryPlaylist {
     if (origins.contains(PlaylistOrigin.legacyPlatform)) '收藏/导入（旧记录）',
   ].join(' · ');
 
+  /// 复制歌单并替换曲目列表或来源集合，其余字段保持不变。
   LibraryPlaylist copyWith({
     List<Track>? tracks,
     Set<PlaylistOrigin>? origins,
@@ -80,6 +84,7 @@ final class LibraryPlaylist {
   );
 }
 
+/// 下载任务的生命周期状态：排队、解析链接、下载中、完成、失败、已取消。
 enum DownloadTaskStatus {
   queued,
   resolving,
@@ -89,7 +94,9 @@ enum DownloadTaskStatus {
   cancelled,
 }
 
+/// 单个曲库下载任务，记录目标曲目、下载状态、落地路径与元数据写入进度。
 final class DownloadTask {
+  /// 创建一个下载任务；[quality] 为用户指定的目标音质，[resourceTrack] 为实际解析用的曲目。
   const DownloadTask({
     required this.id,
     required this.track,
@@ -118,6 +125,7 @@ final class DownloadTask {
   final String metadataStatus;
   final String metadataMessage;
 
+  /// 复制任务并更新状态相关字段；[clearQuality] 为 true 时强制采用传入的 [quality]（含传 null 清除）。
   DownloadTask copyWith({
     DownloadTaskStatus? status,
     String? message,
@@ -144,7 +152,10 @@ final class DownloadTask {
   );
 }
 
+/// 曲库页业务状态容器：管理歌单集合、下载任务队列与收藏/同步进度，
+/// 并通过 LibraryPersistence 将歌单和下载记录持久化到本地。
 class LibraryNotifier extends Notifier<PageState<void>> {
+  /// 构建初始状态：注册销毁时的任务取消逻辑，并从本地文档恢复歌单与下载记录。
   @override
   PageState<void> build() {
     ref.onDispose(() {
@@ -165,19 +176,32 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return const PageContent(null);
   }
 
+  // 曲库歌单列表
   final _playlists = <LibraryPlaylist>[];
+  // 下载任务队列
   final _downloads = <DownloadTask>[];
+  // 进行中的下载服务调用，按任务 id 索引
   final _downloadCalls = <String, ServiceCall>{};
+  // 进行中的元数据写入调用，按任务 id 索引
   final _metadataCalls = <String, ServiceCall>{};
+  // 进行中的收藏/同步请求的取消信号，按歌单 id 索引
   final _collections = <String, CancellationSignal>{};
+  // 各歌单收藏/同步已拉取的曲目数
   final _collectionProgress = <String, int>{};
+  // 各歌单收藏/同步的最近一次错误信息
   final _collectionErrors = <String, String>{};
+  // 正在写入持久化的歌单 id，防止取消时误删半成品
   final _savingCollections = <String>{};
+  /// 指定歌单是否正在收藏或同步中。
   bool collecting(String id) => _collections.containsKey(id);
+  /// 指定歌单是否正在写入持久化结果。
   bool savingCollection(String id) => _savingCollections.contains(id);
+  /// 指定歌单收藏/同步已拉取的曲目数。
   int collectionProgress(String id) => _collectionProgress[id] ?? 0;
+  /// 指定歌单收藏/同步的最近一次错误信息。
   String? collectionError(String id) => _collectionErrors[id];
 
+  /// 取消指定歌单的收藏/同步请求；正在落盘时不允许取消，避免写入中断留下脏数据。
   void cancelCollection(String id) {
     if (_savingCollections.contains(id)) return;
     _collections.remove(id)?.cancel();
@@ -185,6 +209,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     state = PageContent<void>(null);
   }
 
+  /// 把平台歌单整体收藏为本地曲库歌单：拉取全部曲目、带进度回调，
+  /// 完成后写入持久化；取消或超时则回滚并记录错误。
   Future<void> collectPlaylist(Playlist playlist, String source) async {
     final id = collectedPlaylistId(source, playlist.id);
     if (collecting(id) || byId(id) != null) return;
@@ -238,7 +264,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       if (!current()) return;
       if (inserted) {
         _playlists.removeWhere((item) => item.id == id);
-        // Queue rollback after any timed-out write; preserve concurrent edits.
+        // 写入超时后回滚排队，同时保留并发场景下的其他修改。
         _persist();
       }
       _collectionErrors[id] = error is CatalogException
@@ -255,8 +281,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     }
   }
 
-  /// Re-reads a platform-backed local playlist and replaces its track list.
-  /// Local playlists deliberately have no sync target and are left untouched.
+  /// 重新拉取平台来源的本地歌单并替换其曲目列表；
+  /// 纯本地创建的歌单没有同步目标，不做处理。
   Future<int?> syncPlaylist(String id) async {
     final index = _playlists.indexWhere((item) => item.id == id);
     if (index < 0 || _collections.containsKey(id)) return null;
@@ -341,13 +367,18 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     }
   }
 
+  // 曲库文档的本地持久化入口
   late final LibraryPersistence _persistence = ref.read(
     libraryPersistenceProvider,
   );
+  /// 下载并发数上限，可在下载规则面板中调整。
   int downloadParallel = 2;
+  /// 曲库歌单列表的只读快照。
   List<LibraryPlaylist> get playlists => List.unmodifiable(_playlists);
+  /// 下载任务队列的只读快照。
   List<DownloadTask> get downloads => List.unmodifiable(_downloads);
 
+  /// 判断曲目是否已完成下载且本地文件存在。
   bool isDownloaded(Track track) => _downloads.any(
     (item) =>
         item.status == DownloadTaskStatus.completed &&
@@ -355,6 +386,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         item.track.key == track.key,
   );
 
+  /// 从持久化文档恢复歌单与下载记录；中断的下载任务标记为失败以便重试。
   void _restore() {
     final document = _persistence.load();
     _playlists
@@ -372,12 +404,11 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         ),
       );
     final storedDownloads = document.downloads.where((item) {
-      // Local files are already managed by the local music index. A local
-      // source entry in the download queue is a stale task and must not be
-      // shown as a downloadable item after restart.
+      // 本地文件已由本地音乐索引管理；下载队列里的 local 来源条目是残留任务，
+      // 重启后不应再作为可下载项展示。
       if (item.track.key.sourceCode == SourceCode.local) return false;
-      // A file can be removed from Android's file manager while its download
-      // record remains persisted. Do not resurrect that orphan in Downloads.
+      // 文件可能在系统文件管理器中被删除而下载记录仍在。不要让用户已失去的
+      // 孤儿记录重新出现在下载列表中。
       if (item.status == 'completed' &&
           item.path != null &&
           item.path!.startsWith('/')) {
@@ -421,10 +452,12 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     }
   }
 
+  /// 将当前歌单与下载记录异步写入本地存储。
   void _persist() {
     _persistence.save(_document());
   }
 
+  /// 把内存状态序列化为可持久化的曲库文档。
   LibraryDocument _document() => LibraryDocument(
     playlists: [
       for (final item in _playlists)
@@ -456,8 +489,11 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     ],
   );
 
+  // 进行中的歌单导入写入，按本地歌单 id 索引，用于去重并发导入
   final _importWrites = <String, Future<void>>{};
 
+  /// 导入平台歌单预览为曲库歌单：不存在则新增，已存在则合并来源；
+  /// 同一歌单的并发导入共享同一次写入。
   Future<void> importPlaylist(ImportedPlaylist preview) {
     if (collecting(preview.localId)) {
       return Future.error(
@@ -492,7 +528,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
             }),
           );
         }
-        // Playlists live on the notifier; each mutation needs a fresh state.
+        // 歌单数据存放在 notifier 上，每次变更后都需要发布新状态触发重建。
         state = PageContent<void>(null);
         await _persistence.write(LibraryPersistence.id, _document().toJson());
       } finally {
@@ -501,6 +537,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     });
   }
 
+  /// 新建本地空白歌单；标题为空或与现有歌单重名时返回 false。
   bool createPlaylist(String title) {
     final value = title.trim();
     if (value.isEmpty || _playlists.any((item) => item.title == value)) {
@@ -517,6 +554,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return true;
   }
 
+  /// 删除曲库歌单；导入写入中或收藏落盘中的歌单不可删除。
   void removePlaylist(String id) {
     if (_importWrites.containsKey(id)) return;
     if (savingCollection(id)) return;
@@ -527,6 +565,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _persist();
   }
 
+  /// 向指定歌单添加曲目；歌单不存在或已含同 key 曲目时返回 false。
   bool addTrack(String playlistId, Track track) {
     final index = _playlists.indexWhere((item) => item.id == playlistId);
     if (index < 0 ||
@@ -564,10 +603,12 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return removed;
   }
 
+  /// 查询包含指定曲目的所有歌单，用于「添加到歌单」等操作入口。
   List<LibraryPlaylist> playlistsForTrack(Track track) => _playlists
       .where((playlist) => playlist.tracks.any((item) => item.key == track.key))
       .toList(growable: false);
 
+  /// 为单曲创建下载任务；已有失败/已取消任务时转为重试，进行中或已完成则忽略。
   bool createDownloadTask(Track track, {AudioQuality? quality}) {
     final existing = _downloads
         .where((item) => item.track.key == track.key)
@@ -663,6 +704,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return (created: created, skipped: skipped);
   }
 
+  /// 执行单个下载任务：解析音源、下载文件、更新进度；完成后再触发标签写入。
+  /// 任务被取消或替换时丢弃结果并删除已下载的文件。
   Future<void> _runDownload(DownloadTask task) async {
     if (_downloadCalls.containsKey(task.id)) return;
     final call = ServiceCall(
@@ -744,6 +787,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     }
   }
 
+  /// 重试指定的下载任务；正在下载或已完成的任务不受影响。
   void retryDownload(String id) {
     final task = _downloads.where((item) => item.id == id).firstOrNull;
     if (task == null ||
@@ -758,6 +802,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _pumpDownloads();
   }
 
+  /// 重试已完成下载但标签仍处于待处理状态的任务。
   void retryMetadata(String id) {
     final task = _downloads.where((item) => item.id == id).firstOrNull;
     if (task == null ||
@@ -770,6 +815,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     unawaited(_runMetadata(task));
   }
 
+  /// 为已下载文件写入音频标签与封面；结果按是否遗留待处理原因更新任务状态。
   Future<void> _runMetadata(DownloadTask task) async {
     if (_metadataCalls.containsKey(task.id) || task.path == null) return;
     final call = ServiceCall(timeout: const Duration(minutes: 2));
@@ -802,10 +848,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               : '标签待处理：${outcome.pendingReason}',
         ),
       );
-      // Metadata is written after the audio is published. If the local music
-      // page scanned during that window, its tag/artwork provider may still
-      // hold the pre-tag file. Refresh an already-loaded inventory so local
-      // playback picks up the embedded high-resolution artwork immediately.
+      // 标签是在音频发布之后才写入的。若本地音乐页正好在那个时间窗完成扫描，
+      // 其标签/封面 provider 可能仍持有未写标签的旧文件。此处主动刷新已加载的
+      // 库存，让本地播放立即用上内嵌的高清封面。
       ref.invalidate(localEmbeddedTagsProvider);
       final localState = ref.read(localMusicProvider);
       if (localState.scanned) {
@@ -843,6 +888,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     }
   }
 
+  /// 把标签写入失败的异常转换为可展示的错误码。
   String metadataFailureCode(Object error) => switch (error) {
     PlatformException(:final code) => code,
     ServiceFailure(:final code) => code,
@@ -851,6 +897,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _ => error.runtimeType.toString(),
   };
 
+  /// 取消指定下载任务并释放并发额度，供后续任务补位。
   void cancelDownload(String id) {
     final call = _downloadCalls.remove(id);
     final task = _downloads.where((item) => item.id == id).firstOrNull;
@@ -866,8 +913,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _pumpDownloads();
   }
 
-  /// Removes the download record associated with a local file.
-  /// The file itself is deleted by [LocalMusicRepository].
+  /// 移除与某个本地文件关联的下载记录。
+  /// 文件本身由 [LocalMusicRepository] 负责删除。
   int removeDownloadForPath(String path) {
     final normalized = File(path).absolute.path;
     final before = _downloads.length;
@@ -882,8 +929,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return removed;
   }
 
-  /// Removes any persisted download record belonging to a local song that was
-  /// deleted. This also clears failed records that never received a path.
+  /// 移除已删除本地歌曲对应的所有下载记录，
+  /// 包括从未获得落地路径的失败记录。
   int removeDownloadForTrack(SongKey key) {
     final before = _downloads.length;
     _downloads.removeWhere((item) => item.track.key == key);
@@ -905,12 +952,14 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return removed;
   }
 
+  /// 设置下载并发数（限制在 1-5）并立即调度排队任务。
   void setDownloadParallel(int value) {
     downloadParallel = value.clamp(1, 5);
     state = PageContent<void>(null);
     _pumpDownloads();
   }
 
+  /// 调度下载队列：在并发上限内启动所有排队任务。
   void _pumpDownloads() {
     if (!ref.mounted) return;
     for (final task in List<DownloadTask>.of(_downloads)) {
@@ -922,6 +971,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     }
   }
 
+  /// 更新指定下载任务；关键字段变化时发布新状态并持久化，
+  /// 下载完成后让本地音乐库存失效以便重新扫描。
   void _updateDownload(String id, DownloadTask next) {
     if (!ref.mounted) return;
     final index = _downloads.indexWhere((item) => item.id == id);
@@ -940,9 +991,11 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     if (statusChanged) _persist();
   }
 
+  /// 按 id 查找曲库歌单，不存在时返回 null。
   LibraryPlaylist? byId(String id) =>
       _playlists.where((item) => item.id == id).firstOrNull;
 
+  /// 从「catalog-playlist:来源:远端id」形式的本地歌单 id 中解析远端歌单 id。
   String? _playlistRemoteId(String id) {
     const prefix = 'catalog-playlist:';
     if (!id.startsWith(prefix)) return null;
@@ -952,13 +1005,13 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   }
 }
 
+/// 曲库状态的全局 provider，供曲库页及各歌单/下载视图监听。
 final libraryProvider = NotifierProvider<LibraryNotifier, PageState<void>>(
   LibraryNotifier.new,
 );
 
-/// Combines durable downloads and the verified playback cache into the list
-/// used by the offline listening surface. The cache is intentionally read
-/// through its public inventory API so the page never reaches the filesystem.
+/// 把持久化下载与已验证的播放缓存合并为离线随身听使用的曲目列表。
+/// 缓存刻意通过其公开库存 API 读取，页面不会直接访问文件系统。
 final offlineTracksProvider = FutureProvider.autoDispose<List<Track>>((
   ref,
 ) async {
@@ -987,9 +1040,12 @@ final offlineTracksProvider = FutureProvider.autoDispose<List<Track>>((
   return result;
 });
 
+/// 曲库主页：入口卡片（收藏/本地/最近播放/下载/导入/离线）加「我的歌单」列表。
 class LibraryPage extends ConsumerWidget {
+  /// 创建曲库主页。
   const LibraryPage({super.key});
 
+  /// 组装曲库主页：入口区为收藏高亮卡 + 2x2 功能网格 + 离线入口，下方为歌单列表。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryProvider);
@@ -1076,6 +1132,7 @@ class LibraryPage extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
+          // 功能网格第二行：下载管理与导入歌单
           Row(
             children: [
               Expanded(
@@ -1103,6 +1160,7 @@ class LibraryPage extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
+          // 离线随身听入口
           AnimatedListItem(
             index: 4,
             child: _GlassEntry(
@@ -1115,6 +1173,7 @@ class LibraryPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 24),
+          // 我的歌单区块：新建/管理入口 + 歌单列表
           SectionTitle(
             '我的歌单',
             trailing: Row(
@@ -1261,31 +1320,40 @@ class LibraryPage extends ConsumerWidget {
   }
 }
 
+/// 收藏页：展示收藏曲目列表，支持播放全部与多选批量下载。
 class FavoritesPage extends ConsumerStatefulWidget {
+  /// 创建收藏页。
   const FavoritesPage({super.key});
 
   @override
   ConsumerState<FavoritesPage> createState() => _FavoritesPageState();
 }
 
+/// 收藏页状态：维护多选模式与选中集合，并提供批量加入下载队列的操作。
 class _FavoritesPageState extends ConsumerState<FavoritesPage> {
+  // 是否处于多选模式
   bool _selectMode = false;
+  // 已选中曲目的 key 集合
   final Set<String> _selected = {};
 
+  /// 长按进入多选模式并选中该曲目。
   void _enterSelect(String key) => setState(() {
     _selectMode = true;
     _selected.add(key);
   });
 
+  /// 切换单个曲目的选中状态。
   void _toggleSelect(String key) => setState(() {
     if (!_selected.remove(key)) _selected.add(key);
   });
 
+  /// 退出多选模式并清空选择。
   void _cancelSelect() => setState(() {
     _selectMode = false;
     _selected.clear();
   });
 
+  /// 全选/全不选当前列表中的曲目。
   void _toggleAll(List<Track> tracks) => setState(() {
     final keys = tracks.map((track) => track.key.toString()).toSet();
     if (_selected.length == keys.length) {
@@ -1297,6 +1365,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     }
   });
 
+  /// 下载选中曲目：先弹音质选择，再批量创建下载任务并反馈结果。
   Future<void> _downloadSelected(List<Track> tracks) async {
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
@@ -1316,6 +1385,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     );
   }
 
+  /// 组装收藏页：统计卡、播放全部按钮、多选操作栏与收藏曲目列表。
   @override
   Widget build(BuildContext context) {
     final player = ref.watch(playerProvider);
@@ -1383,9 +1453,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   }
 }
 
+/// 歌单管理页：列出全部曲库歌单，支持新建与删除。
 class UserPlaylistsPage extends ConsumerWidget {
+  /// 创建歌单管理页。
   const UserPlaylistsPage({super.key});
 
+  /// 组装歌单列表；顶部提供新建入口，每行支持删除。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryProvider);
@@ -1420,6 +1493,7 @@ class UserPlaylistsPage extends ConsumerWidget {
     );
   }
 
+  /// 删除歌单前弹出确认对话框，确认后从曲库移除。
   Future<void> _delete(
     BuildContext context,
     WidgetRef ref,
@@ -1448,27 +1522,43 @@ class UserPlaylistsPage extends ConsumerWidget {
   }
 }
 
+/// 导入歌单页：粘贴平台分享链接或 ID，预览后保存为曲库歌单。
 class PlaylistImportPage extends ConsumerStatefulWidget {
+  /// 创建导入歌单页。
   const PlaylistImportPage({super.key});
 
   @override
   ConsumerState<PlaylistImportPage> createState() => _PlaylistImportPageState();
 }
 
+/// 导入歌单页状态：管理来源选择、链接校验（可取消）与保存流程。
 class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
+  // 链接/ID 输入框控制器
   final _controller = TextEditingController();
+  // 当前选择的来源平台编码
   String _source = 'kw';
+  // 酷狗来源是否按「酷狗码」数字解析
   bool _kugouCode = false;
+  // 是否正在校验/拉取预览
   bool _checking = false;
+  // 校验或保存的提示信息
   String? _message;
+  // 当前预览请求的取消信号
   CancellationSignal? _cancellation;
+  // 校验成功后得到的歌单预览
   ImportedPlaylist? _preview;
+  // 是否正在保存到曲库
   bool _saving = false;
+  // 是否已保存成功
   bool _saved = false;
+  // 预览拉取到的曲目数（进度展示）
   int _count = 0;
+  // 预览拉取的当前阶段文案
   String? _stage;
+  // 输入修订号：粘贴等操作自增，用于丢弃过期的异步回调
   int _inputRevision = 0;
 
+  /// 重置校验/预览状态并取消进行中的请求。
   void _reset() {
     _inputRevision++;
     _stage = null;
@@ -1480,6 +1570,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     _message = null;
   }
 
+  /// 页面销毁时取消进行中的预览请求并释放输入控制器。
   @override
   void dispose() {
     _cancellation?.cancel();
@@ -1487,6 +1578,8 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     super.dispose();
   }
 
+  /// 读取剪贴板并填入输入框，同时自动识别来源平台；
+  /// 用修订号丢弃粘贴期间发生的更新输入产生的过期结果。
   Future<void> _paste() async {
     final revision = ++_inputRevision;
     try {
@@ -1511,6 +1604,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     }
   }
 
+  /// 校验输入并拉取歌单预览：带阶段与进度回调，可被取消或重新触发。
   Future<void> _check() async {
     if (_checking) return;
     if (_controller.text.trim().isEmpty) {
@@ -1565,6 +1659,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     }
   }
 
+  /// 把预览结果保存为曲库歌单，防止重复保存。
   Future<void> _save() async {
     if (_saving || _preview == null || _saved) return;
     setState(() {
@@ -1581,6 +1676,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     }
   }
 
+  /// 组装导入页：说明、平台选择、输入框、解析/取消按钮、预览卡片与错误提示。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1995,9 +2091,12 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   }
 }
 
+/// 「检查更新」页占位：展示与平台比对的歌单差异概览，功能尚未接入。
 class PlaylistRefreshPage extends ConsumerWidget {
+  /// 创建检查更新页。
   const PlaylistRefreshPage({super.key});
 
+  /// 组装检查更新页：差异指标、未接入提示与本地歌单列表。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -2041,16 +2140,21 @@ class PlaylistRefreshPage extends ConsumerWidget {
   }
 }
 
+/// 离线随身听页：仅展示已下载与已缓存、可离线播放的曲目。
 class OfflinePage extends ConsumerStatefulWidget {
+  /// 创建离线随身听页。
   const OfflinePage({super.key});
 
   @override
   ConsumerState<OfflinePage> createState() => _OfflinePageState();
 }
 
+/// 离线页状态：维护本地搜索关键词，进入时确保本地音乐索引已加载。
 class _OfflinePageState extends ConsumerState<OfflinePage> {
+  // 当前搜索关键词
   String _query = '';
 
+  /// 初始化时后台确保本地音乐库存已加载。
   @override
   void initState() {
     super.initState();
@@ -2061,6 +2165,7 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
     });
   }
 
+  /// 组装离线页：说明卡、搜索框、播放全部与离线曲目列表。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -2150,13 +2255,13 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
   }
 }
 
-/// Renders an offline track with local artwork when available.
+/// 展示一条离线曲目，可用时优先使用本地内嵌封面。
 ///
-/// Downloaded files own their embedded artwork. Playback-cache entries keep
-/// the public cover URL in the cache record and reuse the app's persistent
-/// catalog-image cache. Older records can still resolve their cover through
-/// the normal catalog artwork provider when that metadata is already cached.
+/// 下载文件的封面以内嵌图为准。播放缓存条目在缓存记录中保留公开封面 URL，
+/// 并复用应用持久的目录图片缓存。较旧的记录若已缓存该元数据，
+/// 仍可通过常规目录封面 provider 解析封面。
 class _OfflineTrackRow extends ConsumerWidget {
+  /// 创建离线曲目行；[rank] 为序号，[isPlaying] 标记当前播放曲目。
   const _OfflineTrackRow({
     super.key,
     required this.track,
@@ -2170,6 +2275,7 @@ class _OfflineTrackRow extends ConsumerWidget {
   final bool isPlaying;
   final VoidCallback onTap;
 
+  /// 组装离线曲目行：优先内嵌高清封面，本地来源无封面时不回退到网络封面。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tags = ref.watch(localEmbeddedTagsProvider(track.key)).asData?.value;
@@ -2201,16 +2307,21 @@ class _OfflineTrackRow extends ConsumerWidget {
   }
 }
 
+/// 本地音乐页：展示下载目录扫描出的本地歌曲，支持扫描、搜索与播放。
 class LocalMusicPage extends ConsumerStatefulWidget {
+  /// 创建本地音乐页。
   const LocalMusicPage({super.key});
 
   @override
   ConsumerState<LocalMusicPage> createState() => _LocalMusicPageState();
 }
 
+/// 本地音乐页状态：维护搜索关键词，进入时确保本地索引已加载。
 class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
+  // 当前搜索关键词
   String _query = '';
 
+  /// 初始化时后台确保本地音乐库存已加载。
   @override
   void initState() {
     super.initState();
@@ -2221,6 +2332,7 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
     });
   }
 
+  /// 组装本地音乐页：扫描面板、搜索框、播放全部与本地曲目列表。
   @override
   Widget build(BuildContext context) {
     final local = ref.watch(localMusicProvider);
@@ -2317,7 +2429,9 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
   }
 }
 
+/// 本地歌曲行：优先展示文件内嵌标签与高清封面。
 class _LocalTrackRow extends ConsumerWidget {
+  /// 创建本地歌曲行；[file] 为扫描到的音频文件，[track] 为附带下载元数据的曲目。
   const _LocalTrackRow({
     super.key,
     required this.track,
@@ -2335,6 +2449,7 @@ class _LocalTrackRow extends ConsumerWidget {
   final ValueChanged<Track>? onTap;
   final VoidCallback onMore;
 
+  /// 组装本地歌曲行：读取内嵌标签，达到尺寸门槛时使用内嵌封面。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tags =
@@ -2364,6 +2479,7 @@ class _LocalTrackRow extends ConsumerWidget {
   }
 }
 
+/// 本地歌曲操作面板：当前提供删除流程——确认后删文件、清下载记录并刷新扫描结果。
 Future<void> _showLocalTrackActions(
   BuildContext context,
   WidgetRef ref,
@@ -2439,19 +2555,27 @@ Future<void> _showLocalTrackActions(
   );
 }
 
+/// 最近播放页：按时间或听歌频次展示最近收听的曲目，支持多选批量下载。
 class RecentPage extends ConsumerStatefulWidget {
+  /// 创建最近播放页。
   const RecentPage({super.key});
 
   @override
   ConsumerState<RecentPage> createState() => _RecentPageState();
 }
 
+/// 最近播放页状态：维护「最近/最常听」切换、多选集合与跨天刷新定时器。
 class _RecentPageState extends ConsumerState<RecentPage> {
+  // 是否按听歌频次（最常听）排序展示
   bool _frequent = false;
+  // 每分钟检查一次的定时器，用于跨天后「今天/昨天」文案刷新
   Timer? _dayRefresh;
+  // 是否处于多选模式
   bool _selectMode = false;
+  // 已选中曲目的 key 集合
   final Set<String> _selected = {};
 
+  /// 启动低频定时器，保证相对时间文案在跨天后自动更新。
   @override
   void initState() {
     super.initState();
@@ -2460,26 +2584,31 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     });
   }
 
+  /// 销毁时停止跨天刷新定时器。
   @override
   void dispose() {
     _dayRefresh?.cancel();
     super.dispose();
   }
 
+  /// 长按进入多选模式并选中该曲目。
   void _enterSelect(String key) => setState(() {
     _selectMode = true;
     _selected.add(key);
   });
 
+  /// 切换单个曲目的选中状态。
   void _toggleSelect(String key) => setState(() {
     if (!_selected.remove(key)) _selected.add(key);
   });
 
+  /// 退出多选模式并清空选择。
   void _cancelSelect() => setState(() {
     _selectMode = false;
     _selected.clear();
   });
 
+  /// 全选/全不选当前列表中的曲目。
   void _toggleAll(List<Track> tracks) => setState(() {
     final keys = tracks.map((track) => track.key.toString()).toSet();
     if (_selected.length == keys.length) {
@@ -2491,6 +2620,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     }
   });
 
+  /// 下载选中曲目：先弹音质选择，再批量创建下载任务并反馈新建/跳过数量。
   Future<void> _downloadSelected(List<Track> tracks) async {
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
@@ -2512,6 +2642,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     );
   }
 
+  /// 组装最近播放页：听歌统计、最近/最常听切换、播放全部、多选栏与曲目列表。
   @override
   Widget build(BuildContext context) {
     final recent = ref.watch(playerProvider).recentTracks;
@@ -2525,6 +2656,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
+          // 听歌统计指标行
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2615,6 +2747,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
   }
 }
 
+/// 按创建时间倒序排列下载任务；无时间的任务以 id 倒序兜底。
 List<DownloadTask> _recentDownloads(Iterable<DownloadTask> tasks) {
   final result = tasks.toList();
   result.sort((a, b) {
@@ -2626,11 +2759,15 @@ List<DownloadTask> _recentDownloads(Iterable<DownloadTask> tasks) {
   return result;
 }
 
+/// 下载管理页：按进行中/失败/已取消/已完成分区展示任务，并提供并发数与规则设置。
 class DownloadsPage extends ConsumerWidget {
+  /// 创建下载管理页。
   const DownloadsPage({super.key});
 
+  // 「已完成」分区在主页面最多预览的条数
   static const int _completedPreviewCount = 5;
 
+  /// 组装下载管理页：各状态分区、清空入口与下载设置面板。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryProvider);
@@ -2777,8 +2914,10 @@ class DownloadsPage extends ConsumerWidget {
 
 /// 已完成下载的完整列表页，从下载管理「已完成」分区的「查看更多」进入。
 class DownloadsCompletedPage extends ConsumerWidget {
+  /// 创建已完成下载列表页。
   const DownloadsCompletedPage({super.key});
 
+  /// 组装已完成下载页：全量已完成任务列表与右上角清空入口。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryProvider);
@@ -2831,6 +2970,7 @@ class DownloadsCompletedPage extends ConsumerWidget {
   }
 }
 
+/// 清空指定状态下载记录前的确认对话框，确认后批量移除记录。
 Future<void> _confirmClearDownloads(
   BuildContext context,
   LibraryNotifier controller, {
@@ -2860,6 +3000,7 @@ Future<void> _confirmClearDownloads(
   }
 }
 
+/// 下载分区标题行：图标、名称、数量与可选的右侧操作（如清空/查看更多）。
 Widget _downloadSectionHeader(
   NoraThemeTokens tokens, {
   required String title,
@@ -2907,6 +3048,7 @@ Widget _downloadSectionHeader(
   );
 }
 
+/// 渲染一组下载任务卡片。
 Widget _downloadTaskList(List<DownloadTask> tasks, LibraryNotifier controller) {
   return SliverPadding(
     padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -2920,6 +3062,8 @@ Widget _downloadTaskList(List<DownloadTask> tasks, LibraryNotifier controller) {
   );
 }
 
+/// 已完成下载任务按状态的展示顺序与操作映射：进行中可取消，失败/取消可重试，
+/// 完成则附带标签状态文案并可重试标签写入。
 Widget _downloadTaskCard(LibraryNotifier controller, DownloadTask task) {
   return switch (task.status) {
     DownloadTaskStatus.queued ||
@@ -2956,7 +3100,9 @@ Widget _downloadTaskCard(LibraryNotifier controller, DownloadTask task) {
   };
 }
 
+/// 曲库歌单详情页：展示歌单曲目，支持播放、多选管理与平台同步。
 class LibraryPlaylistDetailPage extends ConsumerStatefulWidget {
+  /// 创建歌单详情页，[playlistId] 为曲库歌单 id。
   const LibraryPlaylistDetailPage({super.key, required this.playlistId});
   final String playlistId;
 
@@ -2965,26 +3111,34 @@ class LibraryPlaylistDetailPage extends ConsumerStatefulWidget {
       _LibraryPlaylistDetailPageState();
 }
 
+/// 歌单详情页状态：维护多选集合，并在首次有曲目时预取播放链接。
 class _LibraryPlaylistDetailPageState
     extends ConsumerState<LibraryPlaylistDetailPage> {
+  // 是否处于多选模式
   bool _selectMode = false;
+  // 是否已安排过一次播放链接预取，避免每次重建重复调度
   bool _urlPrefetchScheduled = false;
+  // 已选中曲目的 key 集合
   final Set<String> _selected = {};
 
+  /// 进入多选模式并选中该曲目。
   void _enterSelect(String key) => setState(() {
     _selectMode = true;
     _selected.add(key);
   });
 
+  /// 切换单个曲目的选中状态。
   void _toggleSelect(String key) => setState(() {
     if (!_selected.remove(key)) _selected.add(key);
   });
 
+  /// 退出多选模式并清空选择。
   void _cancelSelect() => setState(() {
     _selectMode = false;
     _selected.clear();
   });
 
+  /// 全选/全不选歌单内全部曲目。
   void _toggleAll(List<Track> tracks) => setState(() {
     final keys = tracks.map((track) => track.key.toString()).toSet();
     if (keys.isNotEmpty && _selected.length == keys.length) {
@@ -2996,6 +3150,7 @@ class _LibraryPlaylistDetailPageState
     }
   });
 
+  /// 下载选中曲目：排除未匹配的导入条目，选择音质后批量创建下载任务。
   Future<void> _downloadSelected(List<Track> tracks) async {
     // 汽水元数据可按需匹配，只有其他明确不可用的导入条目被排除。
     final chosen = tracks
@@ -3024,6 +3179,7 @@ class _LibraryPlaylistDetailPageState
     );
   }
 
+  /// 批量移除选中歌曲：确认后从当前歌单剔除，不影响收藏与本地文件。
   Future<void> _removeSelected(LibraryPlaylist playlist) async {
     final count = _selected.length;
     if (count == 0) return;
@@ -3053,6 +3209,8 @@ class _LibraryPlaylistDetailPageState
         .showSnackBar(SnackBar(content: Text('已移除 $removed 首歌曲')));
   }
 
+  /// 组装歌单详情：歌单头信息、播放全部、多选操作栏与曲目列表。
+  /// 首次拿到非空曲目时，后台预取前几首可播放曲目的链接以加速起播。
   @override
   Widget build(BuildContext context) {
     ref.watch(libraryProvider);
@@ -3204,6 +3362,7 @@ class _LibraryPlaylistDetailPageState
     );
   }
 
+  /// 触发平台同步并用 SnackBar 反馈同步结果或错误。
   Future<void> _syncPlaylist(LibraryPlaylist playlist) async {
     final count = await ref
         .read(libraryProvider.notifier)
@@ -3217,6 +3376,7 @@ class _LibraryPlaylistDetailPageState
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// 详情页「更多操作」底部弹层：手动同步、批量选择、删除歌单。
   void _showMore(LibraryPlaylist playlist) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final canSync =
@@ -3275,6 +3435,7 @@ class _LibraryPlaylistDetailPageState
     );
   }
 
+  /// 确认后删除当前歌单并返回曲库主页。
   Future<void> _confirmDelete(LibraryPlaylist playlist) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -3300,7 +3461,9 @@ class _LibraryPlaylistDetailPageState
   }
 }
 
+/// 曲库系列页面共用的脚手架：背景、返回/标题栏与曲库持久化错误提示条。
 class LibraryScaffold extends StatelessWidget {
+  /// 创建曲库脚手架；[title] 为空时仅显示返回按钮，[trailing] 为右上角操作位。
   const LibraryScaffold({
     super.key,
     required this.child,
@@ -3311,6 +3474,7 @@ class LibraryScaffold extends StatelessWidget {
   final String? title;
   final Widget? trailing;
 
+  /// 组装页面框架；底部监听持久化错误，提供手动重试入口。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -3384,8 +3548,9 @@ Color _entryTint(BuildContext context, Color color, double strength) {
   return Color.alphaBlend(color.withValues(alpha: strength), base);
 }
 
-// 入口卡片 - 大卡片(我的收藏)
+/// 入口卡片 - 大卡片（我的收藏）：玻璃拟态横幅，带按压缩放动效与右下角水印。
 class _GlassEntry extends StatefulWidget {
+  /// 创建入口大卡片；[colors] 为图标渐变与卡面着色，[watermark] 可选装饰图形。
   const _GlassEntry({
     required this.icon,
     required this.colors,
@@ -3408,11 +3573,14 @@ class _GlassEntry extends StatefulWidget {
   State<_GlassEntry> createState() => _GlassEntryState();
 }
 
+/// 入口大卡片状态：按下时轻微缩放的动画控制器。
 class _GlassEntryState extends State<_GlassEntry>
     with SingleTickerProviderStateMixin {
+  // 按压缩放动画控制器
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
+  /// 初始化 150ms 的按下缩放动画。
   @override
   void initState() {
     super.initState();
@@ -3426,12 +3594,14 @@ class _GlassEntryState extends State<_GlassEntry>
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
+  /// 销毁时释放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 组装大卡片：水印、渐变图标、标题副标题与右箭头。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -3541,8 +3711,9 @@ class _GlassEntryState extends State<_GlassEntry>
   }
 }
 
-// 玻璃形态功能瓦片 - 小卡片(图标在左、文字在右)
+/// 玻璃形态功能瓦片 - 小卡片（图标在左、文字在右），用于曲库功能网格。
 class _GlassTile extends StatefulWidget {
+  /// 创建功能瓦片；[colors] 为图标渐变色，[onTap] 为点击回调。
   const _GlassTile(
     this.title,
     this.subtitle,
@@ -3561,11 +3732,14 @@ class _GlassTile extends StatefulWidget {
   State<_GlassTile> createState() => _GlassTileState();
 }
 
+/// 功能瓦片状态：按下时轻微缩放的动画控制器。
 class _GlassTileState extends State<_GlassTile>
     with SingleTickerProviderStateMixin {
+  // 按压缩放动画控制器
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
+  /// 初始化 150ms 的按下缩放动画。
   @override
   void initState() {
     super.initState();
@@ -3579,12 +3753,14 @@ class _GlassTileState extends State<_GlassTile>
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
+  /// 销毁时释放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 组装功能瓦片：渐变图标与标题副标题。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -3685,10 +3861,12 @@ class _GlassTileState extends State<_GlassTile>
 
 /// 歌单分组容器:白底大圆角卡片,内部子项之间以细分隔线相连。
 class PlaylistGroupCard extends StatelessWidget {
+  /// 创建分组卡片，[children] 为依次排列并自动加分隔线的子项。
   const PlaylistGroupCard({super.key, required this.children});
 
   final List<Widget> children;
 
+  /// 组装分组卡片：子项之间插入细线分隔。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -3726,7 +3904,9 @@ class PlaylistGroupCard extends StatelessWidget {
   }
 }
 
+/// 曲库歌单行：封面、标题、曲目数与来源标签，可选删除或「⋮」更多操作。
 class PlaylistRow extends ConsumerStatefulWidget {
+  /// 创建歌单行；[grouped] 为 true 时卡面背景交给 [PlaylistGroupCard]。
   const PlaylistRow({
     super.key,
     required this.playlist,
@@ -3749,9 +3929,12 @@ class PlaylistRow extends ConsumerStatefulWidget {
   ConsumerState<PlaylistRow> createState() => PlaylistRowState();
 }
 
+/// 歌单行状态：维护按压缩放反馈。
 class PlaylistRowState extends ConsumerState<PlaylistRow> {
+  // 是否处于按下状态
   bool _pressed = false;
 
+  /// 组装歌单行：整行可点，按压缩放并展示封面、信息与操作按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -3879,10 +4062,12 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
 
 /// 歌单来源小标签(平台名 / 发现收藏 / 本地等)。
 class _OriginChip extends StatelessWidget {
+  /// 创建来源标签；[label] 为空时不渲染任何内容。
   const _OriginChip({required this.label});
 
   final String label;
 
+  /// 组装来源胶囊标签。
   @override
   Widget build(BuildContext context) {
     if (label.isEmpty) return const SizedBox.shrink();
@@ -3909,11 +4094,14 @@ class _OriginChip extends StatelessWidget {
   }
 }
 
+/// 统计摘要卡：渐变大数字加说明文案，用于收藏页顶部。
 class _SummaryCard extends StatelessWidget {
+  /// 创建统计卡；[value] 为数字文本，[label] 为说明。
   const _SummaryCard({required this.value, required this.label});
   final String value;
   final String label;
 
+  /// 组装统计卡。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -3944,7 +4132,9 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
+/// 本地扫描面板：展示扫描结果数量与说明，提供刷新/停止扫描按钮。
 class _ScanPanel extends StatelessWidget {
+  /// 创建扫描面板；[local] 为本地音乐状态，[onScan]/[onCancel] 触发或停止扫描。
   const _ScanPanel({
     required this.local,
     required this.onScan,
@@ -3954,6 +4144,7 @@ class _ScanPanel extends StatelessWidget {
   final VoidCallback onScan;
   final VoidCallback onCancel;
 
+  /// 组装扫描面板：扫描中显示「停止扫描」，否则显示刷新或重试扫描。
   @override
   Widget build(BuildContext context) => _Surface(
     child: Column(
@@ -3997,7 +4188,9 @@ class _ScanPanel extends StatelessWidget {
   );
 }
 
+/// 下载并发数设置工具条：显示当前并行任务数并可调整。
 class _DownloadToolbar extends StatelessWidget {
+  /// 创建下载工具条；[parallel] 为当前并发数，[onParallelChanged] 回调新值。
   const _DownloadToolbar({
     required this.parallel,
     required this.onParallelChanged,
@@ -4005,6 +4198,7 @@ class _DownloadToolbar extends StatelessWidget {
   final int parallel;
   final ValueChanged<int> onParallelChanged;
 
+  /// 组装工具条：设置图标、标题与并发数步进器。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -4046,11 +4240,14 @@ class _DownloadToolbar extends StatelessWidget {
   }
 }
 
+/// 数值步进器：减号/当前值/加号，边界值时禁用对应按钮。
 class _Stepper extends StatelessWidget {
+  /// 创建步进器；取值范围由调用方按钮禁用逻辑约束（当前 1-5）。
   const _Stepper({required this.value, required this.onChanged});
   final int value;
   final ValueChanged<int> onChanged;
 
+  /// 组装步进器。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -4080,11 +4277,14 @@ class _Stepper extends StatelessWidget {
   }
 }
 
+/// 步进器按钮：[onTap] 为 null 时呈禁用态（半透明）。
 class _StepperButton extends StatelessWidget {
+  /// 创建步进器按钮。
   const _StepperButton({required this.icon, required this.onTap});
   final IconData icon;
   final VoidCallback? onTap;
 
+  /// 组装按钮图标。
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
@@ -4109,11 +4309,14 @@ class _StepperButton extends StatelessWidget {
   );
 }
 
+/// 导入页的平台选择网格：每行三个来源芯片。
 class _SourceGrid extends StatelessWidget {
+  /// 创建来源网格；[value] 为当前选中的来源编码。
   const _SourceGrid({required this.value, required this.onChanged});
   final String value;
   final ValueChanged<String> onChanged;
 
+  // 支持导入的平台（编码, 显示名）
   static const _sources = [
     ('kw', '酷我'),
     ('kg', '酷狗'),
@@ -4123,6 +4326,7 @@ class _SourceGrid extends StatelessWidget {
     ('qs', '汽水'),
   ];
 
+  /// 按每行三个换行排列来源芯片。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -4150,7 +4354,9 @@ class _SourceGrid extends StatelessWidget {
   }
 }
 
+/// 平台来源芯片：品牌圆标 + 名称，选中时高亮描角标。
 class _SourceChip extends StatelessWidget {
+  /// 创建来源芯片；[selected] 标记是否为当前来源。
   const _SourceChip({
     required this.source,
     required this.label,
@@ -4162,6 +4368,7 @@ class _SourceChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  // 各平台品牌样式：（底色, 圆标文字, 文字颜色）
   static const _brands = {
     'kw': (Color(0xFFFFD100), 'K', Color(0xFFE60012)),
     'kg': (Color(0xFF2E6BE6), 'K', Colors.white),
@@ -4171,6 +4378,7 @@ class _SourceChip extends StatelessWidget {
     'qs': (Color(0xFF121216), '汽', Colors.white),
   };
 
+  /// 组装来源芯片：品牌圆标、名称与选中标记角标。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -4252,10 +4460,13 @@ class _SourceChip extends StatelessWidget {
   }
 }
 
+/// 导入格式说明面板：按当前平台列出可接受的链接/ID 输入示例。
 class _FormatPanel extends StatelessWidget {
+  /// 创建格式说明面板，[source] 为来源平台编码。
   const _FormatPanel({required this.source});
   final String source;
 
+  /// 组装说明面板：平台名与对应示例列表。
   @override
   Widget build(BuildContext context) {
     const names = {
@@ -4292,12 +4503,15 @@ class _FormatPanel extends StatelessWidget {
   }
 }
 
+/// 单指标统计卡：等宽伸展的数值 + 标签，用于最近播放页指标行。
 class _Metric extends StatelessWidget {
+  /// 创建指标卡；[color] 为数值颜色。
   const _Metric(this.value, this.label, this.color);
   final String value;
   final String label;
   final Color color;
 
+  /// 组装指标卡，数值过长时自动缩放。
   @override
   Widget build(BuildContext context) => Expanded(
     child: _Surface(
@@ -4336,7 +4550,9 @@ class _Metric extends StatelessWidget {
   );
 }
 
+/// 页内空状态占位：图标 + 标题 + 说明文案。
 class InlineEmpty extends StatelessWidget {
+  /// 创建空状态占位。
   const InlineEmpty({
     super.key,
     required this.icon,
@@ -4347,6 +4563,7 @@ class InlineEmpty extends StatelessWidget {
   final String title;
   final String description;
 
+  /// 组装空状态占位。
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
@@ -4383,10 +4600,13 @@ class InlineEmpty extends StatelessWidget {
   );
 }
 
+/// 「功能未接入」提示卡：图标 + 标题 + 说明，用于占位功能页。
 class _Unavailable extends StatelessWidget {
+  /// 创建未接入提示卡。
   const _Unavailable({required this.title, required this.description});
   final String title;
   final String description;
+  /// 组装未接入提示卡。
   @override
   Widget build(BuildContext context) => _Surface(
     child: Column(
@@ -4418,9 +4638,12 @@ class _Unavailable extends StatelessWidget {
   );
 }
 
+/// 黄色警告提示条：展示单行或多行提示文本。
 class _Notice extends StatelessWidget {
+  /// 创建提示条。
   const _Notice({required this.text});
   final String text;
+  /// 组装提示条。
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 14),
@@ -4465,7 +4688,9 @@ class _Notice extends StatelessWidget {
   );
 }
 
+/// 通用表面容器：圆角、描边卡片底，[color] 缺省用主题表面色。
 class _Surface extends StatelessWidget {
+  /// 创建表面容器，[padding] 默认四周 14。
   const _Surface({
     required this.child,
     this.padding = const EdgeInsets.all(14),
@@ -4474,6 +4699,7 @@ class _Surface extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
+  /// 组装表面容器。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -4489,7 +4715,9 @@ class _Surface extends StatelessWidget {
   }
 }
 
+/// 方形图标按钮：带 tooltip 的小型可点击图标容器。
 class _IconBox extends StatelessWidget {
+  /// 创建图标按钮。
   const _IconBox({
     required this.icon,
     required this.tooltip,
@@ -4498,6 +4726,7 @@ class _IconBox extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  /// 组装图标按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -4522,6 +4751,7 @@ class _IconBox extends StatelessWidget {
   }
 }
 
+/// 按歌单标题哈希从固定调色板中挑选稳定的封面渐变，保证同名歌单配色一致。
 List<Color> libraryPlaylistGradient(String title) {
   const values = [
     [Color(0xFF3B82F6), Color(0xFF22D3EE)],
@@ -4532,6 +4762,8 @@ List<Color> libraryPlaylistGradient(String title) {
   return values[title.runes.fold<int>(0, (sum, code) => sum + code) % 4];
 }
 
+/// 弹出新建歌单对话框：输入名称后创建本地歌单，重名或为空时提示。
+/// 延迟释放控制器，等待对话框退出动画结束。
 Future<void> showCreatePlaylistDialog(
   BuildContext context,
   WidgetRef ref,
@@ -4568,7 +4800,9 @@ Future<void> showCreatePlaylistDialog(
   }
 }
 
+/// 下载任务卡片：按任务状态展示图标、颜色、说明文案与可选操作按钮。
 class _DownloadTaskCard extends StatelessWidget {
+  /// 创建下载任务卡；[onAction]/[actionIcon]/[actionLabel] 组成右侧操作按钮。
   const _DownloadTaskCard({
     required this.track,
     required this.message,
@@ -4585,6 +4819,7 @@ class _DownloadTaskCard extends StatelessWidget {
   final IconData? actionIcon;
   final String? actionLabel;
 
+  /// 任务状态对应的强调色：进行中用主色、失败用危险色、完成用成功色。
   Color _getStatusColor(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     switch (status) {
@@ -4601,6 +4836,7 @@ class _DownloadTaskCard extends StatelessWidget {
     }
   }
 
+  /// 任务状态对应的图标。
   IconData _getStatusIcon() {
     switch (status) {
       case DownloadTaskStatus.queued:
@@ -4616,6 +4852,7 @@ class _DownloadTaskCard extends StatelessWidget {
     }
   }
 
+  /// 组装任务卡片：状态图标、曲目信息与操作按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

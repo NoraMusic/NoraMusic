@@ -9,6 +9,7 @@ abstract interface class SourceRecordStore {
   /// 读取全部记录，按导入时间倒序。
   Future<List<SourceRecord>> loadAll();
 
+  /// 按脚本 ID 读取单条记录，不存在返回 null。
   Future<SourceRecord?> byId(SourceScriptId id);
 
   /// 同哈希幂等查询：导入前先查，命中则不占额度、不重复落盘。
@@ -17,8 +18,10 @@ abstract interface class SourceRecordStore {
   /// 插入或按 [SourceRecord.id] 覆盖。
   Future<void> upsert(SourceRecord record);
 
+  /// 按脚本 ID 删除记录。
   Future<void> delete(SourceScriptId id);
 
+  /// 返回已导入记录总数，供额度校验使用。
   Future<int> count();
 
   /// 启动恢复：把 `ready` 降级为 `imported`、清空能力与激活时间；

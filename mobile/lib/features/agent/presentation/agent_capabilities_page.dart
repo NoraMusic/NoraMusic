@@ -4,13 +4,15 @@ import 'package:noramusic/features/agent/application/agent_tools.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// Shows the tools that are actually sent to the configured Agent model.
+/// Agent 能力介绍页 - 展示实际下发给已配置助手模型的工具体系
 ///
-/// The list is generated from [AgentToolRegistry.definitions] so this page
-/// cannot drift away from the capabilities available to the model.
+/// 列表直接由 [AgentToolRegistry.definitions] 生成，保证页面与
+/// 模型可用能力不会脱节；从设置入口进入，帮助用户了解助手能做什么。
 class AgentCapabilitiesPage extends ConsumerWidget {
+  /// 创建能力介绍页。
   const AgentCapabilitiesPage({super.key});
 
+  /// 读取工具注册表，按分类分组渲染能力清单。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final definitions = ref.read(agentToolRegistryProvider).definitions;
@@ -54,7 +56,9 @@ class AgentCapabilitiesPage extends ConsumerWidget {
   }
 }
 
+/// 单条能力介绍的数据：工具名、展示标题、描述与所属分类。
 class _AgentCapability {
+  /// 创建一条能力介绍数据。
   const _AgentCapability({
     required this.name,
     required this.title,
@@ -68,12 +72,17 @@ class _AgentCapability {
   final String category;
 }
 
+/// 能力介绍的一个分类分组：分组标题 + 能力卡片列表。
 class _CapabilitySection extends StatelessWidget {
+  /// 创建一个分类分组。
   const _CapabilitySection({required this.title, required this.capabilities});
 
+  /// 分组标题（如"播放与队列"）。
   final String title;
+  /// 该分组下的能力条目。
   final List<_AgentCapability> capabilities;
 
+  /// 渲染分组标题与用分隔线区隔的能力条目列表。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -111,11 +120,15 @@ class _CapabilitySection extends StatelessWidget {
   }
 }
 
+/// 单个工具能力条目：图标 + 中文标题 + 描述。
 class _CapabilityTile extends StatelessWidget {
+  /// 创建一条能力条目。
   const _CapabilityTile({required this.capability});
 
+  /// 要展示的能力数据。
   final _AgentCapability capability;
 
+  /// 渲染能力条目的列表项布局。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -160,6 +173,7 @@ class _CapabilityTile extends StatelessWidget {
   }
 }
 
+/// 把工具名映射到能力介绍页的分类分组；未收录的归入"歌曲搜索"。
 String _categoryFor(String name) => switch (name) {
   'play_song' ||
   'play_artist' ||
@@ -194,6 +208,7 @@ String _categoryFor(String name) => switch (name) {
   _ => '歌曲搜索',
 };
 
+/// 把工具名映射为中文展示标题；未收录时回退原始工具名。
 String _titleFor(String name) => switch (name) {
   'play_song' => '播放歌曲',
   'play_artist' => '播放歌手歌曲',
@@ -230,6 +245,7 @@ String _titleFor(String name) => switch (name) {
   _ => name,
 };
 
+/// 为工具挑选语义接近的展示图标；未收录时使用默认 sparkle 图标。
 IconData _iconFor(String name) => switch (name) {
   'favorite_song' || 'favorite_playlist' => Icons.favorite_border_rounded,
   'list_library' || 'list_playlists' => Icons.library_music_outlined,

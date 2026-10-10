@@ -9,6 +9,7 @@ import 'package:flutter/painting.dart';
 /// 命名遵循「角色」而非「外观」:`accent` 而不是 `blue`,`danger` 而不是 `red`。
 /// 第三方主题可以给出完全不同的色相而不影响语义。
 class NoraColorTokens {
+  /// 构造完整语义色板;除 [favorite] 外全部字段必填。
   const NoraColorTokens({
     required this.canvas,
     required this.canvasElevated,
@@ -81,6 +82,7 @@ class NoraColorTokens {
   /// 强调色的低饱和底(选中行底、chip 选中底)。
   final Color accentSubtle;
 
+  /// 状态色及其低饱和底:成功 / 警告 / 危险,用于反馈类着色。
   final Color success;
   final Color successSubtle;
   final Color warning;
@@ -97,6 +99,7 @@ class NoraColorTokens {
   /// 当前播放态的强调(可与 [accent] 不同,便于主题单独控制)。
   final Color currentPlaying;
 
+  /// 排行榜前三名的名次色。
   final Color rankFirst;
   final Color rankSecond;
   final Color rankThird;
@@ -104,6 +107,7 @@ class NoraColorTokens {
   /// 收藏 / 喜欢态(红心)。未覆写时用 [defaultFavorite]。
   final Color favorite;
 
+  /// 主题未覆写 [favorite] 时使用的默认红心色。
   static const Color defaultFavorite = Color(0xFFFF4081);
 
   /// 成员色板。房间成员按索引取色,取代原先写死在 application 层的
@@ -126,6 +130,7 @@ class NoraColorTokens {
   static Color tint(Color base, double alpha) =>
       base.withValues(alpha: alpha.clamp(0.0, 1.0));
 
+  /// 复制并覆写部分颜色字段,未传字段保持原值。
   NoraColorTokens copyWith({
     Color? canvas,
     Color? canvasElevated,
@@ -184,6 +189,7 @@ class NoraColorTokens {
     favorite: favorite ?? this.favorite,
   );
 
+  /// 在两套色板之间逐字段插值,用于主题切换过渡。
   static NoraColorTokens lerp(NoraColorTokens a, NoraColorTokens b, double t) =>
       NoraColorTokens(
         canvas: Color.lerp(a.canvas, b.canvas, t)!,
@@ -215,6 +221,7 @@ class NoraColorTokens {
         favorite: Color.lerp(a.favorite, b.favorite, t)!,
       );
 
+  /// 序列化为主题包用的映射(颜色为 hex 字符串)。
   Map<String, dynamic> toJson() => {
     'canvas': _hex(canvas),
     'canvasElevated': _hex(canvasElevated),
@@ -280,6 +287,7 @@ class NoraColorTokens {
     favorite: _color(json['favorite']) ?? fallback.favorite,
   );
 
+  /// 按全部颜色字段逐一比较相等。
   @override
   bool operator ==(Object other) =>
       other is NoraColorTokens &&
@@ -310,6 +318,7 @@ class NoraColorTokens {
       other.rankThird == rankThird &&
       other.favorite == favorite;
 
+  /// 与 == 保持一致的全字段哈希。
   @override
   int get hashCode => Object.hashAll([
     canvas,

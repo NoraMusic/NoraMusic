@@ -20,6 +20,7 @@ IconData playbackModeIcon(PlaybackMode mode) => switch (mode) {
 /// (内置主题表、JSON 主题包)覆盖这些参数时两页同时生效。
 /// 颜色由调用方按各自背景明暗传入。
 class PlayerTransportControls extends StatelessWidget {
+  /// 创建播放控制栏;回调为空或 [enabled] 为 false 时对应按钮禁用。
   const PlayerTransportControls({
     super.key,
     required this.mode,
@@ -35,8 +36,11 @@ class PlayerTransportControls extends StatelessWidget {
     this.onShowQueue,
   });
 
+  /// 当前播放模式,决定播放模式按钮的图标。
   final PlaybackMode mode;
+  /// 是否正在播放,决定中央按钮显示暂停还是播放图标。
   final bool isPlaying;
+  /// 音频是否加载中;为 true 时中央按钮转为转圈指示并禁止切换。
   final bool isLoading;
 
   /// 是否有可操作的播放内容;为 false 时所有按钮禁用。
@@ -48,10 +52,15 @@ class PlayerTransportControls extends StatelessWidget {
   /// 次控件颜色(播放模式/播放队列)。
   final Color secondaryColor;
 
+  /// 播放模式切换回调。
   final VoidCallback? onCycleMode;
+  /// 上一首回调。
   final VoidCallback? onPrevious;
+  /// 播放/暂停切换回调。
   final VoidCallback? onTogglePlay;
+  /// 下一首回调。
   final VoidCallback? onNext;
+  /// 打开播放队列回调。
   final VoidCallback? onShowQueue;
 
   @override
@@ -160,6 +169,7 @@ class PlayerTransportControls extends StatelessWidget {
 /// 封面页与全屏歌词页共用同一份布局,左右边距、进度条与按钮的间距、
 /// 底部留白完全一致;控件应钉在页面底部(上方内容用 Expanded 撑开)。
 class PlayerControlsSection extends StatelessWidget {
+  /// 创建底部控制区;[progress] 与 [controls] 由调用方按页面主题提供。
   const PlayerControlsSection({
     super.key,
     required this.progress,
@@ -195,7 +205,9 @@ class PlayerControlsSection extends StatelessWidget {
   }
 }
 
+/// 控制栏两侧的图标按钮:统一处理尺寸、颜色、禁用态与无障碍标签。
 class _TransportButton extends StatelessWidget {
+  /// 创建侧按钮;[onTap] 为空即表示禁用(图标降透明度)。
   const _TransportButton({
     required this.tooltip,
     required this.icon,

@@ -2,6 +2,7 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 
+/// 激活音源生命周期阶段：空闲、初始化中、切换中、就绪、失败。
 enum ActiveSourcePhase { idle, initializing, switching, ready, failed }
 
 /// 当前激活音源的运行时状态。
@@ -10,6 +11,7 @@ enum ActiveSourcePhase { idle, initializing, switching, ready, failed }
 /// 握手成功，进程重启或回收后必须重新握手才能再次对外声明能力。
 /// 除 [ActiveSourcePhase.ready] 外，[capabilities] 恒为空。
 final class ActiveSourceState {
+  /// 内部全字段构造，状态迁移方法据此生成下一个不可变实例。
   const ActiveSourceState._({
     required this.phase,
     required this.runtimeGeneration,
@@ -45,6 +47,7 @@ final class ActiveSourceState {
   /// 本代次已用掉的自动恢复次数。
   final int automaticRecoveryAttempts;
 
+  /// 当前音源是否已就绪可对外解析。
   bool get isReady => phase == ActiveSourcePhase.ready;
 
   /// 切换中对外暴露 initializing/switching，不暴露旧进程的能力。
@@ -52,11 +55,14 @@ final class ActiveSourceState {
       phase == ActiveSourcePhase.initializing ||
       phase == ActiveSourcePhase.switching;
 
+  /// 当前声明支持的平台集合（就绪时非空，其余阶段为空）。
   Set<SourceCode> get platforms => capabilities.keys.toSet();
 
+  /// 就绪且该平台声明支持指定动作时返回 true。
   bool supports(SourceCode platform, String action) =>
       isReady && (capabilities[platform]?.actions.contains(action) ?? false);
 
+  /// 就绪且该平台声明支持指定音质时返回 true。
   bool supportsQuality(SourceCode platform, String quality) =>
       isReady && (capabilities[platform]?.qualities.contains(quality) ?? false);
 
@@ -68,6 +74,8 @@ final class ActiveSourceState {
     retryable: false,
   );
 
+  /// 首次激活候选脚本：进入 initializing、递增代次并清空旧能力；
+  /// 已在初始化/切换中时抛出状态异常，避免并发激活。
   ActiveSourceState beginActivation({
     required SourceScriptId scriptId,
     required String scriptSha256,
@@ -252,6 +260,7 @@ final class ActiveSourceState {
       scriptSha256 == resultScriptSha256 &&
       runtimeGeneration == resultGeneration;
 
+  /// 断言当前处于迁移阶段（initializing/switching），否则按 [operation] 抛出状态异常。
   void _requireTransition(String operation) {
     if (!isTransitioning) {
       throw StateError(
@@ -261,6 +270,7 @@ final class ActiveSourceState {
     }
   }
 
+  /// 输出含阶段、代次、脚本 ID 与支持平台数的简要文本。
   @override
   String toString() =>
       'ActiveSourceState(${phase.name}, gen=$runtimeGeneration, '

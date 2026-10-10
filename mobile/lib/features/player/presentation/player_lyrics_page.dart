@@ -16,16 +16,22 @@ import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/player_scene_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 全屏歌词页：播放界面的独立路由页面，展示居中滚动歌词与底部播放控制。
 class PlayerLyricsPage extends ConsumerStatefulWidget {
+  /// 创建全屏歌词页。
   const PlayerLyricsPage({super.key});
 
+  /// 创建全屏歌词页状态。
   @override
   ConsumerState<PlayerLyricsPage> createState() => _PlayerLyricsPageState();
 }
 
+/// 歌词页状态：维护字号档位并组装背景、遮罩与歌词滚动区。
 class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
+  /// 歌词字号档位索引，在 小/中/大 三档间循环切换。
   int _fontIndex = 1;
 
+  /// 组装背景层、歌词遮罩、顶栏、居中歌词与底部播放控制。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -219,6 +225,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     );
   }
 
+  /// 无歌曲时歌词页的空态占位。
   Widget _empty(BuildContext context, NoraThemeTokens tokens) => Scaffold(
     body: Center(
       child: Column(
@@ -240,6 +247,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
   );
 }
 
+/// 歌词页底部的播放控制区：进度条加上一组传输按钮，回调由上层注入。
 class _LyricsPlaybackControls extends StatelessWidget {
   const _LyricsPlaybackControls({
     required this.state,
@@ -263,6 +271,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
   final VoidCallback onCycleMode;
   final VoidCallback onShowQueue;
 
+  /// 复用播放页的控制分区布局，配色按明暗模式取固定值。
   @override
   Widget build(BuildContext context) {
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
@@ -298,6 +307,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
   }
 }
 
+/// 歌词页专用的可拖动进度条，带两侧时间文本。
 class _LyricsProgressBar extends StatefulWidget {
   const _LyricsProgressBar({
     required this.current,
@@ -311,13 +321,17 @@ class _LyricsProgressBar extends StatefulWidget {
   final bool enabled;
   final ValueChanged<double> onSeek;
 
+  /// 创建进度条状态。
   @override
   State<_LyricsProgressBar> createState() => _LyricsProgressBarState();
 }
 
+/// 进度条状态：拖拽期间用本地值渲染，松手后才真正 seek。
 class _LyricsProgressBarState extends State<_LyricsProgressBar> {
+  /// 拖拽中的临时进度；为 null 表示未拖拽，回落到播放器进度。
   double? _dragValue;
 
+  /// 拖拽中显示临时进度与对应时间，松手 seek 后清空临时值。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -385,18 +399,21 @@ class _LyricsProgressBarState extends State<_LyricsProgressBar> {
   }
 }
 
+/// 秒数格式化为 m:ss 时间文本。
 String _formatTime(int seconds) {
   final minutes = seconds ~/ 60;
   final remainder = seconds % 60;
   return '$minutes:${remainder.toString().padLeft(2, '0')}';
 }
 
+/// 歌词页顶部的圆形图标按钮。
 class _TopButton extends StatelessWidget {
   const _TopButton({required this.icon, required this.onTap});
 
   final IconData icon;
   final VoidCallback onTap;
 
+  /// 用主题 token 渲染圆形按钮底色、描边与图标。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

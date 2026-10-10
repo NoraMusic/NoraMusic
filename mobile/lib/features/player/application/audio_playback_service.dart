@@ -30,12 +30,14 @@ const _mediaArtworkHeaders = <String, String>{
       '(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
 };
 
-/// The process-wide audio handler. It is created by [main] so Android can
-/// reconnect to the same handler when the app is backgrounded.
+/// 进程级唯一的音频 handler，由 [main] 创建，以便 Android 应用退到后台后
+/// 仍能重连到同一个 handler。
 final audioHandlerProvider = Provider<NoraAudioHandler>(
   (ref) => throw StateError('Audio handler has not been initialized'),
 );
 
+/// 全局播放服务 provider：把 handler 与诊断、曲目解析器、文件缓存绑定后，
+/// 组装出供 UI 使用的 [PlaybackService] 实例。
 final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   final handler = ref.watch(audioHandlerProvider);
   final resolver = ref.watch(trackResolverProvider);
@@ -61,28 +63,41 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   return service;
 });
 
+/// 播放服务对外接口：暴露播放状态与曲目标媒体条目的读取流，并提供播放、
+/// 暂停、恢复、跳转、停止、倍速与音量控制。
 abstract interface class PlaybackService {
+  /// 当前播放状态快照。
   PlaybackState get currentPlaybackState;
+  /// 播放状态变更流。
   Stream<PlaybackState> get playbackStates;
+  /// 当前媒体会话条目（供系统通知/锁屏展示）。
   MediaItem? get currentMediaItem;
+  /// 媒体条目变更流。
   Stream<MediaItem?> get mediaItems;
+  /// 播放指定曲目；`preferred` 为期望音质，`offlineOnly` 表示仅允许离线资源。
   Future<void> play(
     Track track, {
     AudioQuality? preferred,
     bool offlineOnly = false,
   });
+  /// 暂停播放。
   Future<void> pause();
+  /// 恢复播放。
   Future<void> resume();
+  /// 跳转到指定播放位置。
   Future<void> seek(Duration position);
+  /// 停止播放并作废当前资源加载。
   Future<void> stop();
+  /// 设置播放倍速。
   Future<void> setSpeed(double speed);
+  /// 设置播放音量（0.0–1.0）。
   Future<void> setVolume(double volume);
 }
 
-/// A resource prepared without touching the singleton audio engine. The
-/// preparation can be handed to the foreground playback operation so URL
-/// resolution and cache lookup are not repeated when the queue advances.
+/// 在不触碰单例音频引擎的前提下预准备好的曲目标资源。
+/// 预准备结果可直接交接给前台播放操作，队列前进时无需重复解析 URL 或查询缓存。
 final class PlaybackPreparation {
+  /// 构造预准备结果；`cacheLease` 在交接前由本对象持有缓存文件租约。
   PlaybackPreparation({
     required this.originalTrack,
     required this.resourceTrack,
@@ -91,19 +106,26 @@ final class PlaybackPreparation {
     this.cacheLease,
   });
 
+  /// 用户请求的原始曲目。
   final Track originalTrack;
+  /// 实际送入播放引擎的曲目标资源（可能是切换后的其他音源曲目）。
   final Track resourceTrack;
+  /// 已定位到的本地文件（下载或缓存）URI。
   final Uri? localUri;
+  /// 已解析出的远端资源 URL。
   final ResolvedTrackUrl? resolvedResource;
+  /// 缓存文件租约，交接或释放前由本对象持有。
   AudioCacheLease? cacheLease;
   bool _released = false;
 
+  /// 取出并清空缓存租约，把租约生命周期移交播放引擎。
   AudioCacheLease? takeLease() {
     final lease = cacheLease;
     cacheLease = null;
     return lease;
   }
 
+  /// 释放缓存租约；重复调用安全。
   void release() {
     if (_released) return;
     _released = true;
@@ -112,16 +134,18 @@ final class PlaybackPreparation {
   }
 }
 
-/// Optional capability implemented by the real playback service. Keeping it
-/// separate from [PlaybackService] preserves lightweight test and catalog
-/// playback doubles that do not need preloading.
+/// 真实播放服务可选实现的预取能力。与 [PlaybackService] 分离，可保留
+/// 不需要预加载的轻量测试与目录播放替身。
 abstract interface class PrefetchPlaybackService {
+  /// 提前解析曲目标资源（本地/下载/缓存/远端 URL），不触碰音频引擎；
+  /// `cancellation` 允许调用方在队列变化时中止预取。
   Future<PlaybackPreparation?> prepareNext(
     Track track, {
     AudioQuality? preferred,
     CancellationSignal? cancellation,
   });
 
+  /// 使用已预准备的资源播放曲目，避免重复解析；`startPlaying` 控制是否立即开播。
   Future<void> playPrepared(
     Track track,
     PlaybackPreparation preparation, {
@@ -129,68 +153,101 @@ abstract interface class PrefetchPlaybackService {
   });
 }
 
+/// 一起听房间模式的播放接口：仅预加载房间曲目，并把播放控制转发给房间。
 abstract interface class RoomAudioService {
+  /// 预加载房间指定曲目但不立即播放，等待房间的统一播放指令。
   Future<void> prepareRoomTrack(Track track);
+  /// 绑定房间控制回调；传 null 表示恢复本机直接控制。
   void bindRoomControl(Future<void> Function(String, Duration?)? control);
 }
 
+/// 曲目标资源变更事件：某次播放代际确定了实际资源曲目后发出。
 final class PlaybackResourceEvent {
+  /// 以原始曲目 key、播放代际与实际资源曲目构造事件。
   const PlaybackResourceEvent(this.originalKey, this.generation, this.track);
+  /// 用户请求的原始曲目 key。
   final SongKey originalKey;
+  /// 产生该事件的播放代际。
   final int generation;
+  /// 实际送入播放引擎的资源曲目。
   final Track track;
 }
 
+/// 音频引擎状态事件：携带原始曲目 key 与代际，供上层过滤过期状态。
 final class PlaybackEngineEvent {
+  /// 以原始曲目 key、播放代际、引擎操作序号和状态构造事件。
   const PlaybackEngineEvent(
     this.originalKey,
     this.generation,
     this.operation,
     this.state,
   );
+  /// 用户请求的原始曲目 key。
   final SongKey originalKey;
+  /// 产生该事件的播放代际。
   final int generation;
+  /// 引擎当前的操作序号（每次换源/停止递增）。
   final int operation;
+  /// 引擎发布的播放状态快照。
   final PlaybackState state;
 }
 
+/// 本地资产查询结果之一：已下载文件的 URI（null 表示未下载）。
 final class _DownloadedAsset {
   const _DownloadedAsset(this.uri);
   final Uri? uri;
 }
 
+/// 本地资产查询结果之一：缓存文件租约（null 表示未命中）。
 final class _CachedAsset {
   const _CachedAsset(this.lease);
   final AudioCacheLease? lease;
 }
 
+/// 本地资产查询结果之一：查询在返回前已被取消。
 final class _CancelledAsset {
   const _CancelledAsset();
 }
 
+/// 本地资产（下载/缓存）并发查询的最终结论。
 final class _AssetLookup {
   const _AssetLookup({this.downloaded, this.cached});
   final Uri? downloaded;
   final AudioCacheLease? cached;
 }
 
+/// 播放资源扩展接口：暴露当前资源曲目、播放代际与事件流，并提供本地控制
+/// 绑定、收藏同步和播放错误恢复能力。
 abstract interface class ResourcePlaybackService {
+  /// 实际送入播放引擎的资源曲目（可能是切换音源后的曲目）。
   Track? get currentResourceTrack;
+  /// 当前播放代际，每次新加载或停止递增。
   int get playbackGeneration;
+  /// 音频引擎当前操作序号。
   int get resourceOperation;
+  /// 资源曲目变更事件流。
   Stream<PlaybackResourceEvent> get resourceEvents;
+  /// 引擎状态事件流（携带代际标记）。
   Stream<PlaybackEngineEvent> get engineEvents;
+  /// 绑定本地播放控制回调；传 null 表示媒体会话直接操作引擎。
   void bindLocalControl(Future<void> Function(String, Duration?)? control);
+  /// 将收藏状态同步到媒体会话条目。
   void setFavorite(bool favorite);
+  /// 播放出错时尝试恢复：降低音质或更换音源后从 `position` 继续播放。
   Future<void> recover(Object error, Duration position);
 }
 
+/// 核心播放服务：管理播放代际与取消信号，按“下载 → 缓存 → 音源切换会话 →
+/// 在线解析”的优先级定位曲目标资源，并把播放/暂停/跳转等指令转发给
+/// [NoraAudioHandler] 驱动的音频引擎。
 final class AudioPlaybackService
     implements
         PlaybackService,
         PrefetchPlaybackService,
         RoomAudioService,
         ResourcePlaybackService {
+  /// 构造播放服务；除 handler 与目录仓库外的依赖均可为空，
+  /// 以便在测试或轻量场景中省略音源切换、缓存与本地解析能力。
   AudioPlaybackService(
     this.handler,
     this.catalog, {
@@ -202,13 +259,21 @@ final class AudioPlaybackService
     this.allowSwitch,
   });
 
+  /// 底层音频 handler（just_audio 适配层）。
   final NoraAudioHandler handler;
+  /// 音乐目录仓库，用于补齐详情与封面元数据。
   final MusicCatalogRepository catalog;
+  /// 曲目标资源解析器（远端 URL 解析）。
   final TrackResolver? resolver;
+  /// 读取用户设置的最大音质上限。
   final AudioQuality Function()? preferredQuality;
+  /// 按 SongKey 定位本地音乐文件。
   final Future<Uri> Function(SongKey)? resolveLocal;
+  /// 查询曲目是否已下载并返回其文件 URI。
   final Future<Uri?> Function(Track)? resolveDownloaded;
+  /// 音源切换协调器（跨平台匹配与换源）。
   final SourceSwitchCoordinator? coordinator;
+  /// 是否允许自动切换音源（读自设置）。
   final bool Function()? allowSwitch;
   CancellationSignal? _pending;
   int _generation = 0;
@@ -217,23 +282,31 @@ final class AudioPlaybackService
   bool _paused = false;
   SourceSwitchSession? _session;
   final _resources = StreamController<PlaybackResourceEvent>.broadcast();
+  /// 实际送入播放引擎的资源曲目，可能因换源而与请求曲目不同。
   @override
   Track? currentResourceTrack;
+  /// 当前播放代际，每次新加载或停止时递增。
   @override
   int get playbackGeneration => _generation;
+  /// 音频引擎当前操作序号。
   @override
   int get resourceOperation => handler.operation;
+  /// 资源曲目变更事件流。
   @override
   Stream<PlaybackResourceEvent> get resourceEvents => _resources.stream;
+  /// 引擎状态事件流（携带代际标记，供上层丢弃过期状态）。
   @override
   Stream<PlaybackEngineEvent> get engineEvents => handler.engineEvents;
 
+  /// 发布资源曲目；仅当代际仍是最新且事件流未关闭时才生效，防止过期结果外泄。
   void _publishResource(Track original, Track resource, int generation) {
     if (generation != _generation || _resources.isClosed) return;
     currentResourceTrack = resource;
     _resources.add(PlaybackResourceEvent(original.key, generation, resource));
   }
 
+  /// 并发查询已下载文件与缓存租约，先出结果者胜出；被取消时释放租约并返回空。
+  /// 下载命中优先于缓存，两者都未命中才需要走在线解析。
   Future<_AssetLookup> _lookupLocalAssets(
     Track track,
     AudioQuality? quality,
@@ -274,15 +347,20 @@ final class AudioPlaybackService
     return _AssetLookup(downloaded: await downloadFuture);
   }
 
+  /// 当前播放状态快照。
   @override
   PlaybackState get currentPlaybackState => handler.playbackState.value;
+  /// 播放状态变更流。
   @override
   Stream<PlaybackState> get playbackStates => handler.playbackState;
+  /// 当前媒体会话条目。
   @override
   MediaItem? get currentMediaItem => handler.mediaItem.value;
+  /// 媒体条目变更流。
   @override
   Stream<MediaItem?> get mediaItems => handler.mediaItem;
 
+  /// 播放指定曲目，等价于以默认参数发起一次完整加载。
   @override
   Future<void> play(
     Track track, {
@@ -292,6 +370,9 @@ final class AudioPlaybackService
     await _load(track, preferred: preferred, offlineOnly: offlineOnly);
   }
 
+  /// 预取下一首曲目的资源而不触碰音频引擎：依次尝试下载文件、缓存、
+  /// 音源切换会话与在线解析；期望音质会被用户设置的音质上限压制。
+  /// 调用方未提供取消信号时使用临时信号并在结束时取消，避免泄漏。
   @override
   Future<PlaybackPreparation?> prepareNext(
     Track track, {
@@ -406,6 +487,7 @@ final class AudioPlaybackService
     }
   }
 
+  /// 用预准备结果播放；若准备的曲目与目标不符则释放租约并抛出参数错误。
   @override
   Future<void> playPrepared(
     Track track,
@@ -419,23 +501,30 @@ final class AudioPlaybackService
     await _load(track, startPlaying: startPlaying, prepared: preparation);
   }
 
+  /// 房间模式：仅加载曲目但不立即开播，等待房间统一播放指令。
   @override
   Future<void> prepareRoomTrack(Track track) =>
       _load(track, startPlaying: false);
 
+  /// 把房间控制回调安装到 handler，播放指令将转发给房间而非本机引擎。
   @override
   void bindRoomControl(Future<void> Function(String, Duration?)? control) {
     handler.roomControl = control;
   }
 
+  /// 把本地播放控制回调安装到 handler，媒体会话指令改由状态控制器处理。
   @override
   void bindLocalControl(Future<void> Function(String, Duration?)? control) {
     handler.localControl = control;
   }
 
+  /// 同步收藏状态到媒体会话（通知/锁屏按钮图标）。
   @override
   void setFavorite(bool favorite) => handler.setFavorite(favorite);
 
+  /// 播放状态机核心：为新加载递增代际并取消上一次挂起请求，然后按
+  /// “预准备交接 → 下载 → 缓存 → 切换会话 → 在线解析”顺序定位资源并送入
+  /// handler；每一步都用代际+取消信号校验，过期结果直接丢弃并释放缓存租约。
   Future<void> _load(
     Track track, {
     AudioQuality? preferred,
@@ -452,10 +541,9 @@ final class AudioPlaybackService
     _session = null;
     currentResourceTrack = null;
     try {
-      // Search results and persisted history may omit artwork even though the
-      // catalog can resolve it by SongKey. Start that lookup alongside the
-      // player handoff so the media session receives a real cover URI instead
-      // of falling back to the application icon.
+      // 搜索结果和持久化历史可能缺少封面，但目录仓库仍可按 SongKey 解析。
+      // 与播放器交接并行发起该查询，让媒体会话拿到真实封面 URI，
+      // 而不是回退到应用图标。
       final mediaTrackFuture = _trackWithArtwork(
         track,
         cancellation: cancellation,
@@ -544,7 +632,7 @@ final class AudioPlaybackService
           return;
         } catch (_) {
           if (cancellation.isCancelled || generation != _generation) return;
-          // A damaged cached file must not disable online resolution.
+          // 损坏的缓存文件不应禁用在线解析。
         }
       }
       if (offlineOnly && track.key.sourceCode != SourceCode.local) {
@@ -552,7 +640,7 @@ final class AudioPlaybackService
         throw const OfflinePlaybackException();
       }
       if (session != null) {
-        // A successful match may already have verified offline audio.
+        // 匹配成功时可能已经验证过离线音频。
         final mapped = session.allowSwitch && mediaTrack.requiresSourceMatching
             ? coordinator!.matches.get(mediaTrack)
             : null;
@@ -624,6 +712,8 @@ final class AudioPlaybackService
     }
   }
 
+  /// 尝试为缺少封面的曲目补齐封面 URI；封面是可选信息，
+  /// 音源无封面或其封面接口暂时不可用时必须继续播放。
   Future<Track> _trackWithArtwork(
     Track track, {
     required CancellationSignal cancellation,
@@ -647,12 +737,14 @@ final class AudioPlaybackService
         return track.withCoverUrl(cover.uri);
       }
     } catch (_) {
-      // Artwork is optional; playback should continue when a provider has no
-      // cover or its cover endpoint is temporarily unavailable.
+      // 封面是可选信息；音源没有封面或其封面接口暂时不可用时，播放应继续。
     }
     return track;
   }
 
+  /// 执行一次音源切换会话：加载解析出的资源，失败且平台声明了更低音质时
+  /// 自动降级重试；就绪后恢复播放位置、发布资源事件并按需开播。
+  /// 每次加载前后都校验取消信号与代际，防止过期会话污染当前播放。
   Future<void> _playSession(
     SourceSwitchSession session,
     int generation, {
@@ -735,6 +827,8 @@ final class AudioPlaybackService
     });
   }
 
+  /// 播放错误恢复：仅对本机非加载中的普通播放生效。先否决当前资源，
+  /// 若平台声明了更低音质则降级并排除失败平台，再通过切换会话重新播放。
   @override
   Future<void> recover(Object error, Duration position) async {
     final session = _session;
@@ -769,6 +863,7 @@ final class AudioPlaybackService
     }
   }
 
+  /// 暂停播放；若资源仍在加载中则直接停止该次加载。
   @override
   Future<void> pause() {
     _paused = true;
@@ -776,18 +871,23 @@ final class AudioPlaybackService
     return handler.localPause();
   }
 
+  /// 恢复播放。
   @override
   Future<void> resume() {
     _paused = false;
     return handler.localPlay();
   }
 
+  /// 跳转到指定播放位置。
   @override
   Future<void> seek(Duration position) => handler.localSeek(position);
+  /// 设置播放倍速。
   @override
   Future<void> setSpeed(double speed) => handler.setSpeed(speed);
+  /// 设置播放音量（0.0–1.0）。
   @override
   Future<void> setVolume(double volume) => handler.setVolume(volume);
+  /// 停止播放：递增代际并取消挂起的加载，使所有在途结果作废。
   @override
   Future<void> stop() {
     ++_generation;
@@ -799,6 +899,7 @@ final class AudioPlaybackService
     return handler.localStop();
   }
 
+  /// 释放服务：取消挂起请求、解绑本地控制回调并关闭资源事件流。
   void dispose() {
     _pending?.cancel();
     handler.localControl = null;
@@ -806,14 +907,20 @@ final class AudioPlaybackService
   }
 }
 
+/// 离线模式下没有可用本地资源时抛出的异常。
 final class OfflinePlaybackException implements Exception {
   const OfflinePlaybackException();
 }
 
-/// just_audio adapter used by both the Flutter UI and Android media controls.
+/// just_audio 适配层，同时服务于 Flutter UI 与 Android 系统媒体控制
+/// （通知/锁屏/媒体会话），负责发布播放状态、处理系统指令并管理缓存源生命周期。
 final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
+  /// 一起听房间控制回调；非空时播放指令转发给房间而非本机引擎。
   Future<void> Function(String, Duration?)? roomControl;
+  /// 本地播放控制回调；非空时系统指令优先委托给 Riverpod 状态控制器。
   Future<void> Function(String, Duration?)? localControl;
+  /// 构造 handler：订阅音频引擎各流，把位置、时长、状态与错误映射为
+  /// 对外发布的播放状态与媒体条目。
   NoraAudioHandler({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
     ratingStyle.add(RatingStyle.heart);
     _subscriptions.addAll([
@@ -822,7 +929,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         _publishState();
       }),
       _player.durationStream.listen((_) {
-        // Use the current engine snapshot, not a queued previous duration.
+        // 使用引擎当前快照，而不是队列里的旧时长。
         if (_trackLoaded) _updateMediaDuration(_player.duration);
         _publishState();
       }),
@@ -847,10 +954,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   bool _readyLogged = false;
   bool _playingLogged = false;
 
+  /// 绑定诊断服务，用于记录播放链路关键节点及耗时。
   void bindDiagnostics(SourceDiagnosticsService diagnostics) {
     _diagnostics = diagnostics;
   }
 
+  /// 写入一条播放器诊断记录，默认附带本次加载的耗时。
   void _diagnostic(String message, {String details = '', int? elapsedMs}) {
     _diagnostics?.record(
       '播放器',
@@ -860,6 +969,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
   }
 
+  /// 引擎状态变化：先发布状态，再为首次就绪/首次出声各记录一条诊断。
   void _onPlayerState(PlayerState state) {
     _publishState();
     final elapsed = _loadElapsed?.elapsedMilliseconds;
@@ -875,10 +985,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   final AudioPlayer _player;
   final _engineEvents = StreamController<PlaybackEngineEvent>.broadcast();
+  /// 引擎状态事件流：每次发布的状态都附带原始曲目 key 与播放代际。
   Stream<PlaybackEngineEvent> get engineEvents => _engineEvents.stream;
   SongKey? _originalKey;
   int? _playbackGeneration;
 
+  /// 写入播放状态，并在代际信息可用时同步发出引擎事件，
+  /// 让上层能够丢弃过期代际的状态。
   void _emitState(PlaybackState state) {
     playbackState.add(state);
     final key = _originalKey;
@@ -890,6 +1003,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
+  /// Android 音频会话 id 变更流（供音效等设备级集成使用）。
   Stream<int?> get audioSessionIds => _player.androidAudioSessionIdStream;
   final _subscriptions = <StreamSubscription<Object?>>[];
   TrackResolver? _resolver;
@@ -897,11 +1011,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   bool Function()? _autoCache;
   CachingAudioSource? _cacheSource;
   AudioCacheLease? _cacheLease;
+  /// 绑定音频文件缓存及“自动缓存”开关读取器。
   void bindCache(AudioFileCache cache, bool Function() enabled) {
     _cache = cache;
     _autoCache = enabled;
   }
 
+  /// 查询曲目对应的缓存文件租约；缓存缺失或异常时返回 null，不阻塞播放。
   Future<AudioCacheLease?> acquireCached(
     Track track,
     AudioQuality? quality,
@@ -913,6 +1029,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
+  /// 原子地接管当前缓存源与租约，把生命周期移交给调用方，
+  /// 避免换源过程中被重复释放或提前释放。
   (CachingAudioSource?, AudioCacheLease?) _takeCache() {
     final taken = (_cacheSource, _cacheLease);
     _cacheSource = null;
@@ -920,6 +1038,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     return taken;
   }
 
+  /// 释放租约并关闭缓存源；关闭失败必须被吞掉，否则无法继续切换播放源。
   Future<void> _releaseTaken(
     (CachingAudioSource?, AudioCacheLease?) taken,
   ) async {
@@ -927,20 +1046,23 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     try {
       await taken.$1?.close();
     } catch (_) {
-      /* Switching must remain possible. */
+      /* 必须始终保持可以切换播放源。 */
     }
   }
 
+  /// 释放当前持有的缓存源与租约。
   Future<void> _releaseCache() => _releaseTaken(_takeCache());
 
   Duration _position = Duration.zero;
   int _operation = 0;
+  /// 引擎当前操作序号，每次换源/停止递增，用于作废在途结果。
   int get operation => _operation;
   String? _playbackError;
   bool _trackLoaded = false;
   bool _favorite = false;
   CancellationSignal? _resolutionCancellation;
 
+  /// 更新收藏状态并同步到媒体条目的 heart 评分与按钮图标。
   void setFavorite(bool favorite) {
     if (_favorite == favorite) return;
     _favorite = favorite;
@@ -951,15 +1073,21 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _publishState();
   }
 
+  /// 绑定曲目标资源解析器（远端 URL 解析）。
   void bindResolver(TrackResolver resolver) {
     _resolver = resolver;
   }
 
+  /// 把系统音频会话配置为音乐播放场景，决定与其他应用的打断/共存策略。
   Future<void> configureSession() async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
   }
 
+  /// 加载并播放曲目标资源：优先使用本地 URI（下载或缓存文件），
+  /// 否则使用已解析资源或调用解析器获取远端 URL；负责缓存租约交接、
+  /// 操作序号与取消校验，并在就绪后发布媒体条目与播放状态。
+  /// `startPlaying=false` 用于预加载/房间场景，仅加载不播出。
   Future<void> playTrack(
     Track track, {
     AudioQuality? preferred,
@@ -1057,11 +1185,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       },
     );
     mediaItem.add(item);
-    // Publish the media session as soon as its identity is known. Some
-    // Android versions create the notification/lock-screen card from the
-    // first coherent media item + playback state pair; waiting for the
-    // ExoPlayer source callback can leave that card absent while a source is
-    // resolving or buffering.
+    // 一旦确定媒体会话身份就立即发布。部分 Android 版本依据第一对
+    // 自洽的“媒体条目 + 播放状态”创建通知/锁屏卡片；若等待 ExoPlayer
+    // 的源回调，在资源解析或缓冲期间可能导致卡片不出现。
     _publishState();
     try {
       final cache = _cache;
@@ -1088,9 +1214,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         details:
             'source=${source is CachingAudioSource ? 'cache' : 'uri'}; preload=${source is! CachingAudioSource || !startPlaying}',
       );
-      // Let ExoPlayer start consuming the spool immediately for the first
-      // play. A preload would wait for media probing before play() is called;
-      // room/prepared playback keeps preload enabled so it can become ready.
+      // 首次播放时让 ExoPlayer 立即开始消费缓冲。若开启 preload，
+      // 调用 play() 前会先等待媒体探测；房间/预准备播放保持 preload
+      // 开启，以便提前进入就绪状态。
       final preload = source is! CachingAudioSource || !startPlaying;
       try {
         duration = await _player
@@ -1145,6 +1271,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
+  /// 判断是否为自定义流式音源的兼容错误（部分设备/版本不支持
+  /// CachingAudioSource 的流实现），用于决定是否回退为纯 URI 音源。
   bool _isStreamSourceCompatibilityError(Object error) {
     if (error is! PlayerException) return false;
     final message = error.message?.toLowerCase() ?? '';
@@ -1152,6 +1280,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         message.contains('custom stream audio source');
   }
 
+  /// 媒体会话“播放”指令：优先转发给房间或本地状态控制器，
+  /// 无回调时直接操作引擎。
   @override
   Future<void> play() async {
     final room = roomControl;
@@ -1162,22 +1292,22 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     final control = localControl;
     if (control != null) {
       await control('play', null);
-      // The Flutter state controller normally resumes the engine through
-      // this callback. Keep the media-session command self-healing when the
-      // controller has been recreated or is temporarily out of sync while
-      // the current source is still loaded.
+      // 正常路径下 Flutter 状态控制器会通过该回调恢复引擎。
+      // 当控制器已被重建或暂时不同步、但当前资源仍在已加载状态时，
+      // 让媒体会话指令保持自愈能力。
       if (_trackLoaded && !_player.playing) await localPlay();
       return;
     }
     await localPlay();
   }
 
+  /// 直接让引擎播放；仅在曲目已加载后生效，错误写入播放状态。
   Future<void> localPlay() async {
     if (!_trackLoaded) return;
     final operation = _operation;
-    // just_audio completes play() only when playback ends, pauses or stops.
-    // A control command must finish after dispatch, otherwise the system play
-    // fallback above can resume the engine again after the next user pause.
+    // just_audio 的 play() future 只有在播放结束、暂停或停止时才完成。
+    // 控制指令应在派发后立即返回，否则上述系统播放兜底会在用户
+    // 下一次暂停后又把引擎重新拉起。
     unawaited(
       _player.play().catchError((Object error) {
         if (operation != _operation) return;
@@ -1187,6 +1317,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
   }
 
+  /// 媒体会话“暂停”指令：优先转发给房间或本地状态控制器。
   @override
   Future<void> pause() async {
     final room = roomControl;
@@ -1202,19 +1333,24 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await localPause();
   }
 
+  /// 直接暂停引擎。
   Future<void> localPause() => _player.pause();
 
+  /// 媒体会话“跳转”指令：房间 → 本地控制器 → 直接引擎跳转。
   @override
   Future<void> seek(Duration position) =>
       roomControl?.call('room.seek', position) ??
       localControl?.call('seek', position) ??
       localSeek(position);
 
+  /// 直接让引擎跳转到指定位置。
   Future<void> localSeek(Duration position) => _player.seek(position);
 
+  /// 媒体会话“停止”指令：优先委托本地状态控制器。
   @override
   Future<void> stop() => localControl?.call('stop', null) ?? localStop();
 
+  /// 媒体会话“上一首”指令：无本地控制器时走 QueueHandler 默认实现。
   @override
   Future<void> skipToPrevious() async {
     final control = localControl;
@@ -1225,6 +1361,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await super.skipToPrevious();
   }
 
+  /// 媒体会话“下一首”指令：无本地控制器时走 QueueHandler 默认实现。
   @override
   Future<void> skipToNext() async {
     final control = localControl;
@@ -1235,15 +1372,16 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await super.skipToNext();
   }
 
+  /// 收藏按钮入口：兼容各 Android 版本渲染快进动作的位置。
   @override
   Future<void> fastForward() async {
-    // audio_service renders a fast-forward control as a native notification
-    // action on Android 12 and below, and as a media-session custom slot on
-    // Android 13+. NoraMusic does not expose fast-forward, so this compatible
-    // action is used for the favorite button on every Android generation.
+    // audio_service 在 Android 12 及以下把快进控件渲染为原生通知动作，
+    // 在 Android 13+ 渲染为媒体会话自定义槽位。NoraMusic 不对外提供
+    // 快进功能，因此在所有 Android 世代把该兼容动作复用为收藏按钮。
     await _requestFavorite('favorite', null);
   }
 
+  /// 媒体会话自定义动作：处理“favorite”，其余交给父类。
   @override
   Future<dynamic> customAction(
     String name, [
@@ -1256,6 +1394,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     return super.customAction(name, extras);
   }
 
+  /// 系统媒体会话的 heart 评分变更：映射为收藏添加/移除动作。
   @override
   Future<void> setRating(Rating rating, [Map<String, dynamic>? extras]) async {
     if (!rating.isRated() || rating.getRatingStyle() != RatingStyle.heart) {
@@ -1267,6 +1406,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
   }
 
+  /// 把收藏操作委托给本地状态控制器；校验 mediaId 防止跨曲目误操作。
   Future<void> _requestFavorite(
     String action,
     Map<String, dynamic>? extras,
@@ -1274,14 +1414,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     final item = mediaItem.value;
     final control = localControl;
     if (item == null || control == null) return;
-    // A notification created for the previous song must not favorite the new one.
+    // 为上一首曲目创建的通知不得收藏当前曲目。
     final requestedId = extras?['mediaId'];
     if (requestedId != null && requestedId != item.id) return;
-    // The library is authoritative; it publishes the resulting state via
-    // setFavorite. Do not flip a second, optimistic copy in the audio handler.
+    // 收藏库才是权威来源，它通过 setFavorite 发布最终状态；
+    // 不要在音频 handler 里再翻转一份乐观副本。
     await control(action, null);
   }
 
+  /// 停止引擎并清理：递增操作序号、取消在途解析、释放缓存并复位位置。
   Future<void> localStop() async {
     ++_operation;
     _playbackError = null;
@@ -1295,12 +1436,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _publishState();
   }
 
+  /// 设置播放倍速。
   @override
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
 
+  /// 设置播放音量，钳制到 0.0–1.0。
   Future<void> setVolume(double volume) =>
       _player.setVolume(volume.clamp(0.0, 1.0).toDouble());
 
+  /// 把引擎探测到的有效时长同步到媒体条目（跳过空或非法时长）。
   void _updateMediaDuration(Duration? duration) {
     final item = mediaItem.value;
     if (item == null || duration == null || duration <= Duration.zero) return;
@@ -1309,6 +1453,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
+  /// 把引擎状态映射为媒体会话的 PlaybackState 并发布；
+  /// 存在播放错误时优先发布错误态。
   void _publishState() {
     if (_playbackError case final message?) {
       _emitState(
@@ -1338,9 +1484,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             action: MediaAction.fastForward,
           ),
           MediaControl.skipToPrevious,
-          // audio_service maps a play action to KEYCODE_MUTE on Android.
-          // Some devices discard it before it reaches the media session.
-          // Keep the state-specific icon, but dispatch the standard toggle key.
+          // audio_service 在 Android 上把 play 动作映射为 KEYCODE_MUTE，
+          // 部分设备会在其到达媒体会话前直接丢弃。保留与状态匹配的图标，
+          // 但派发标准的切换按键。
           (_player.playing ? MediaControl.pause : MediaControl.play).copyWith(
             action: MediaAction.playPause,
           ),
@@ -1364,6 +1510,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
   }
 
+  /// 销毁 handler：作废旧操作、取消全部订阅，释放引擎、事件流与缓存。
   Future<void> dispose() async {
     ++_operation;
     _trackLoaded = false;

@@ -20,6 +20,7 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 /// 页面按原型分为说明、默认平台、内置平台和自定义源四个区域；
 /// 自定义源卡片仍直接绑定真实的导入、激活、停用、重试和删除流程。
 class SourcesPage extends ConsumerStatefulWidget {
+  /// [backFallback] 为无上级路由时的返回兜底路径。
   const SourcesPage({super.key, this.backFallback = '/settings'});
 
   final String backFallback;
@@ -28,7 +29,9 @@ class SourcesPage extends ConsumerStatefulWidget {
   ConsumerState<SourcesPage> createState() => _SourcesPageState();
 }
 
+/// 音源管理页状态：承载导入、激活、停用、重试、删除等用户操作与反馈。
 class _SourcesPageState extends ConsumerState<SourcesPage> {
+  /// 全部可选平台（含聚合），用于默认平台宫格。
   static const _platforms = [
     ('agg', '聚合'),
     ('kw', '酷我'),
@@ -38,6 +41,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     ('mg', '咪咕'),
   ];
 
+  /// 内置平台列表，用于音源能力标签的展示顺序。
   static const _builtInPlatforms = [
     ('kw', '酷我'),
     ('kg', '酷狗'),
@@ -46,12 +50,14 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     ('mg', '咪咕'),
   ];
 
+  /// 走本地文件选择导入脚本，并按结果提示。
   Future<void> _import() async {
     final manager = ref.read(sourceManagerProvider.notifier).manager;
     final result = await manager.importScript();
     await _showImportResult(result);
   }
 
+  /// 先弹输入框收集 HTTPS 地址，再在线导入；失败时补充展示管理页错误。
   Future<void> _importOnline() async {
     var input = '';
     final address = await showDialog<String>(
@@ -92,6 +98,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     await _showImportResult(result);
   }
 
+  /// 按导入状态提示成功 / 重复 / 拒绝；需要确认时进入同名替换确认流程。
   Future<void> _showImportResult(SourceImportResult? result) async {
     if (result == null || !mounted) return;
     switch (result.status) {
@@ -106,6 +113,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     }
   }
 
+  /// 同名不同哈希冲突时二次确认：同意则提交替换，否则取消并清理暂存文件。
   Future<void> _confirmReplacement(SourceImportResult result) async {
     final conflictName = result.conflict?.displayName ?? '同名音源';
     final newName = result.draft?.displayName ?? '新脚本';
@@ -141,6 +149,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     }
   }
 
+  /// 开关切换：打开即激活该记录，关闭且确为当前激活源时停用。
   Future<void> _toggleRecord(SourceRecord record, bool enabled) async {
     if (enabled) {
       await _activate(record);
@@ -149,6 +158,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     }
   }
 
+  /// 激活指定记录，握手结束后按最终状态提示。
   Future<void> _activate(SourceRecord record) async {
     await ref.read(sourceManagerProvider.notifier).manager.activate(record);
     if (!mounted) return;
@@ -160,6 +170,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     }
   }
 
+  /// 停用当前音源；未回到 idle 视为失败并展示错误。
   Future<void> _deactivate() async {
     await ref.read(sourceManagerProvider.notifier).manager.deactivate();
     if (!mounted) return;
@@ -172,6 +183,8 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     );
   }
 
+  /// 重试失败音源：当前激活且 failed 的记录走 retry（保留恢复语义），
+  /// 其余记录直接重新激活。
   Future<void> _retry(SourceRecord record) async {
     final manager = ref.read(sourceManagerProvider.notifier).manager;
     final state = ref.read(sourceManagerProvider);
@@ -190,6 +203,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     }
   }
 
+  /// 二次确认后删除记录及其脚本文件（激活中的会先停用）。
   Future<void> _delete(SourceRecord record) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -218,9 +232,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     );
   }
 
+  /// 打开该音源的诊断日志弹层。
   Future<void> _showLog(SourceRecord record) =>
       showSourceDiagnostics(context, record: record);
 
+  /// 浮动 SnackBar 提示；错误用 danger 色，先隐藏旧提示避免堆叠。
   void _notify(String message, {bool isError = false}) {
     if (!mounted) return;
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -410,9 +426,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
   }
 }
 
+/// 判断记录是否为当前已就绪的激活源（数据库投影不算激活）。
 bool _isActiveRecord(SourceRecord record, SourceManagerState state) =>
     state.active.scriptId == record.id && state.active.isReady;
 
+/// 主导入按钮：可用时带 accent 渐变底，禁用时退为灰底。
 class _ImportButton extends StatelessWidget {
   const _ImportButton({this.onPressed});
 
@@ -442,6 +460,8 @@ class _ImportButton extends StatelessWidget {
   }
 }
 
+/// 记录的状态文案：优先展示运行时真相；数据库里的 `ready` 在进程
+/// 重启后只代表上一代次成功，故显示为"待重新激活"。
 String _recordStatus(SourceRecord record, SourceManagerState state) {
   if (state.active.scriptId == record.id) {
     return switch (state.active.phase) {
@@ -460,6 +480,7 @@ String _recordStatus(SourceRecord record, SourceManagerState state) {
   };
 }
 
+/// 生成能力标签：仅就绪激活源展示，含支持的平台、播放与无损标记。
 List<String> _capabilityLabels(SourceRecord record, SourceManagerState state) {
   if (state.active.scriptId != record.id || !state.active.isReady) {
     return const [];
@@ -483,6 +504,8 @@ List<String> _capabilityLabels(SourceRecord record, SourceManagerState state) {
   return labels;
 }
 
+/// 自定义源卡片：展示名称、版本、状态与能力标签，
+/// 提供激活开关、重试、日志和删除入口。
 class _CustomSourceCard extends StatelessWidget {
   const _CustomSourceCard({
     required this.record,
@@ -699,6 +722,7 @@ class _PlatformGridPicker extends StatelessWidget {
   }
 }
 
+/// 单个平台磁贴：Logo + 名称，选中态带 accent 描边与右上角对勾。
 class _PlatformTile extends StatelessWidget {
   const _PlatformTile({
     required this.code,
@@ -773,6 +797,7 @@ class _PlatformTile extends StatelessWidget {
   }
 }
 
+/// 淡色描边的小徽标，如"已激活"。
 class _SourceBadge extends StatelessWidget {
   const _SourceBadge({required this.label, required this.color});
 
@@ -799,6 +824,7 @@ class _SourceBadge extends StatelessWidget {
   );
 }
 
+/// 能力标签小胶囊（平台名 / 播放 / 无损）。
 class _CapabilityPill extends StatelessWidget {
   const _CapabilityPill({required this.label});
 
@@ -822,6 +848,7 @@ class _CapabilityPill extends StatelessWidget {
   }
 }
 
+/// 卡片底部的描边操作按钮，可按语义自定义边框颜色。
 class _SourceAction extends StatelessWidget {
   const _SourceAction({
     required this.label,
@@ -860,6 +887,7 @@ class _SourceAction extends StatelessWidget {
   }
 }
 
+/// 空状态卡片：引导用户导入首个 LX 音源脚本。
 class _EmptySourcesCard extends StatelessWidget {
   const _EmptySourcesCard();
 
@@ -900,6 +928,7 @@ class _EmptySourcesCard extends StatelessWidget {
   }
 }
 
+/// 导入 / 操作错误的红色横幅提示。
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({required this.message});
 

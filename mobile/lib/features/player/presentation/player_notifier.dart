@@ -26,9 +26,12 @@ import 'package:noramusic/features/player/application/remote_playback_output.dar
 import 'package:noramusic/features/player/application/playback_prefetch_coordinator.dart';
 import 'package:just_audio/just_audio.dart';
 
+/// 播放模式:顺序播放、列表循环、随机播放、单曲循环。
 enum PlaybackMode { sequence, listLoop, shuffle, singleLoop }
 
+/// 播放器界面的不可变状态快照,承载播放队列、曲库曲目、歌词评论、进度与曲库收藏等数据。
 final class PlayerState {
+  /// 创建播放器状态;所有字段均有默认值,未开始播放时即为此空白状态。
   const PlayerState({
     this.currentTrack,
     this.catalogTrack,
@@ -59,34 +62,52 @@ final class PlayerState {
     this.recentTracks = const [],
   });
 
+  /// 播放队列中当前条目(本地直放条目或曲目录入条目)。
   final PlaybackQueueItem? currentTrack;
+  /// 当前播放的曲库标准曲目;非曲库播放(如本地文件直放)时为 null。
   final Track? catalogTrack;
+  /// 解析后实际驱动播放的资源曲目,可能与曲库曲目来自不同音源。
   final Track? resourceTrack;
 
+  /// 队列条目 id 到曲库曲目的映射,切歌时据此恢复曲目录入身份。
   final Map<String, Track> catalogTracks;
+  /// 队列中除当前曲目外的曲库曲目列表,供投屏/预取构建后续播放序列。
   List<Track> get catalogQueue => [
     for (final item in queue)
       if (item.id != currentTrack?.id && catalogTracks[item.id] != null)
         catalogTracks[item.id]!,
   ];
+  /// 当前播放队列。
   final List<PlaybackQueueItem> queue;
+  /// 是否正在播放。
   final bool isPlaying;
+  /// 是否正在解析资源或缓冲加载。
   final bool isLoading;
+  /// 播放失败提示文案;为 null 表示无错误。
   final String? playbackError;
+  /// 当前曲目的歌词文档。
   final LyricsDocument? lyrics;
+  /// 歌词是否加载中。
   final bool lyricsLoading;
+  /// 歌词加载失败提示文案。
   final String? lyricsError;
+  /// 当前曲目的评论文档。
   final CommentsDocument? comments;
+  /// 评论是否加载中。
   final bool commentsLoading;
+  /// 评论加载失败提示文案。
   final String? commentsError;
+  /// 评论当前的排序方式。
   final CommentSort commentsSort;
+  /// 粗粒度播放进度(秒),供进度条等非精确场景使用。
   final int progress;
 
-  /// Precise playback position used by timeline-sensitive surfaces such as lyrics.
+  /// 精确播放位置,供歌词等对时间线敏感的界面使用。
   final Duration? playbackPosition;
+  /// 音频资源提供的精确总时长;为 null 时回退到曲目元数据时长。
   final Duration? playbackDuration;
 
-  /// The loaded resource owns the timeline, not the catalog's full-track hint.
+  /// 时间线以已加载资源为准,其次才是曲库曲目或队列条目的时长提示。
   Duration? get duration {
     final value =
         playbackDuration ??
@@ -96,16 +117,26 @@ final class PlayerState {
     return value != null && value > Duration.zero ? value : null;
   }
 
+  /// 当前播放模式。
   final PlaybackMode mode;
+  /// 播放倍速。
   final double rate;
+  /// 播放音量(0~1)。
   final double volume;
+  /// 已收藏曲目的 key 集合。
   final Set<String> favorites;
+  /// 收藏曲目 id 到曲库曲目元数据的映射,保证仅收藏未播放时也能落库展示。
   final Map<String, Track> favoriteCatalogTracks;
+  /// 已关注的歌手名集合。
   final Set<String> followedArtists;
+  /// 已收藏的歌单/合集 id 集合。
   final Set<String> savedCollections;
+  /// 用户自建歌单名称列表。
   final List<String> createdPlaylists;
+  /// 最近播放曲目列表(最多 200 条)。
   final List<Track> recentTracks;
 
+  /// 复制并替换部分字段;clearXxx 参数用于显式清空可空字段(copyWith 无法区分"未传"与"传 null")。
   PlayerState copyWith({
     PlaybackQueueItem? currentTrack,
     bool clearCurrentTrack = false,
@@ -179,8 +210,10 @@ final class PlayerState {
     recentTracks: recentTracks ?? this.recentTracks,
   );
 
+  /// 是否存在当前播放条目。
   bool get hasCurrentTrack => currentTrack != null;
 
+  /// 当前曲目在播放队列中的下标;不在队列中时为 -1。
   int get currentIndex {
     final current = currentTrack;
     if (current == null) return -1;
@@ -188,14 +221,23 @@ final class PlayerState {
   }
 }
 
+/// 播放器核心状态机 Notifier:统一驱动播放队列、曲库解析播放、歌词评论加载、
+/// 一起听房间同步、投屏远程输出与失败恢复,并持久化曲库收藏与最近播放。
 class PlayerNotifier extends Notifier<PlayerState> {
+  /// 当前一起听房间 id;为 null 表示不在房间中。
   String? _roomId;
+  /// 是否处于仅离线模式(只允许本地缓存文件播放)。
   bool _offlineOnly = false;
+  /// 向房间服务端发送控制指令的回调(播放/暂停/进度等)。
   Future<void> Function(String, Duration?)? _roomControl;
+  /// 当前投屏输出通道;为 null 表示未投屏。
   RemotePlaybackOutput? _remoteOutput;
+  /// 房间播放期间禁止投屏接管,避免两套输出同时驱动音频。
   bool get canCast => _roomId == null;
+  /// 是否正在通过投屏输出播放。
   bool get isRemotePlayback => _remoteOutput != null;
 
+  /// 接管投屏输出:作废本地播放代次并静默本机引擎,后续状态由远程事件回灌。
   Future<void> attachRemoteOutput(RemotePlaybackOutput output) async {
     if (!canCast) throw StateError('请先退出一起听再投屏');
     ++_playGeneration;
@@ -222,6 +264,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 解除投屏输出;仅当传入对象仍是当前通道时生效,可选择是否同步复位播放态。
   void detachRemoteOutput(
     RemotePlaybackOutput output, {
     bool updateState = true,
@@ -235,6 +278,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 接收投屏端回传的播放进度;忽略已失效通道、解析中或有错误的状态,
+  /// 并在远程播放完成时按代次去重触发自动切歌。
   void updateRemotePlayback(
     RemotePlaybackOutput output, {
     required bool playing,
@@ -263,6 +308,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 加入一起听房间:与投屏互斥,并作废本地预取计划(房间播放由房主统一驱动)。
   void attachRoom(
     String id, {
     Future<void> Function(String, Duration?)? control,
@@ -273,6 +319,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _roomControl = control;
   }
 
+  /// 退出房间:解绑房间控制回调;若仍有曲目在解析,延后一个微任务回落普通播放。
   void detachRoom(String id) {
     if (_roomId != id) return;
     _roomId = null;
@@ -291,6 +338,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 房间内停止当前曲库播放(仅当仍在该房间且正在播放曲库曲目时生效)。
   Future<void> stopRoomPlayback(String id) async {
     if (_roomId != id || state.catalogTrack == null) return;
     ++_playGeneration;
@@ -302,11 +350,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 房间指令驱动播放指定曲库曲目,roomId 用于防止退出房间后旧指令仍在生效。
   Future<void> playRoomTrack(String id, Track track) async {
     if (_roomId != id) return;
     await playCatalogTrack(track, roomId: id);
   }
 
+  /// 取消房间内正在进行的资源解析并停止引擎(如房主切歌时成员端的清理)。
   Future<void> cancelRoomResolution(String id) async {
     if (!ref.mounted || _roomId != id || _pendingCatalogGeneration == null) {
       return;
@@ -319,6 +369,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         .timeout(const Duration(seconds: 5));
   }
 
+  /// 向房间服务端发送控制指令;失败仅记录日志,不打断本地播放。
   void _sendRoomControl(String type, [Duration? position]) {
     final control = _roomControl;
     if (control == null) return;
@@ -331,6 +382,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 应用来自房间其他成员的同步控制:先钳制到有效时长再 seek,随后恢复或暂停。
   Future<void> applyRoomControl(
     String id,
     Duration position,
@@ -349,6 +401,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 秒级进度定时器,仅在无引擎事件的降级场景推进进度。
   Timer? _timer;
   StreamSubscription<PlaybackState>? _audioSubscription;
   StreamSubscription<MediaItem?>? _mediaSubscription;
@@ -356,18 +409,28 @@ class PlayerNotifier extends Notifier<PlayerState> {
   StreamSubscription<PlaybackEngineEvent>? _engineSubscription;
   CancellationSignal? _lyricsCancellation;
   CancellationSignal? _commentsCancellation;
+  /// 播放代次:每次切换/停止递增,用于丢弃旧请求的异步回调结果。
   int _playGeneration = 0;
+  /// 正在解析资源、尚未就绪的曲库播放代次;非 null 时屏蔽引擎快照回灌。
   int? _pendingCatalogGeneration;
+  /// 已处理过 completed 事件的代次,防止引擎重复上报导致连跳两首。
   int? _completedGeneration;
+  /// 已写入最近播放的代次,保证每首曲目只记录一次。
   int? _recordedGeneration;
+  /// 最近一次进入失败恢复流程的代次,避免同一代次重复恢复。
   int? _failedGeneration;
+  /// 本轮失败链中已跳过(解析失败)的队列条目 id,防止循环重试。
   final _failedQueueKeys = <String>{};
+  /// 上一次可听播放位置,用于判断是否真正连续播放(满 1 秒才清失败链)。
   Duration? _lastAudiblePosition;
+  /// 是否由用户主动暂停,暂停期间忽略引擎快照避免状态被"复活"。
   bool _userPaused = false;
   PlaybackPrefetchCoordinator? _prefetch;
   var _prefetchDisposeHookRegistered = false;
+  /// 队列版本号:队列或模式变化时递增,使旧的预取计划失效。
   var _queueRevision = 0;
 
+  /// 懒创建预取协调器;仅在音频服务支持预取时真正 prepare,并注册释放回调。
   PlaybackPrefetchCoordinator _ensurePrefetch() {
     final existing = _prefetch;
     if (existing != null) return existing;
@@ -389,12 +452,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     return created;
   }
 
+  /// 结束当前会话的收听时长统计(切换曲目或暂停时调用)。
   void _stopListening() {
     ref
         .read(listeningHistoryProvider.notifier)
         .update(session: _playGeneration, audible: false);
   }
 
+  /// 构建初始状态:注册预取与订阅清理,启动进度定时器,并从本地持久化恢复曲库数据。
   @override
   PlayerState build() {
     _ensurePrefetch();
@@ -431,6 +496,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 将收藏、关注、合集、自建歌单与最近播放持久化到本地曲库存储。
   void _saveLibrary() {
     ref.read(libraryPersistenceProvider).savePlayer({
       'favorites': state.favorites.toList(),
@@ -444,6 +510,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     });
   }
 
+  /// 秒级进度兜底定时器:仅在没有曲库引擎事件回灌的本地直放场景推进进度,
+  /// 到达曲目时长时触发自动切歌。
   void _tick() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -465,11 +533,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     });
   }
 
+  /// 队列发生变化:递增版本号并作废现有预取计划,避免按旧顺序预取。
   void _queueChanged() {
     _queueRevision++;
     _ensurePrefetch().invalidate();
   }
 
+  /// 将界面播放模式映射为预取协调器使用的模式。
   PrefetchPlaybackMode _prefetchMode(PlaybackMode mode) => switch (mode) {
     PlaybackMode.sequence => PrefetchPlaybackMode.sequence,
     PlaybackMode.listLoop => PrefetchPlaybackMode.listLoop,
@@ -477,6 +547,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     PlaybackMode.singleLoop => PrefetchPlaybackMode.singleLoop,
   };
 
+  /// 播放中根据当前模式与队列同步预取计划并触发预热;
+  /// 房间、投屏、离线或未播放场景不做预取,避免无效解析与流量浪费。
   void _maybePrefetch() {
     if (!ref.mounted ||
         _roomId != null ||
@@ -500,11 +572,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
     unawaited(_ensurePrefetch().warm());
   }
 
-  /// Prepares catalog tracks before the user starts playback.
+  /// 在用户开始播放前预热曲库曲目。
   ///
-  /// This resolves the short-lived playback URL and checks the complete local
-  /// cache, but it never starts the audio engine or publishes partial audio as
-  /// an offline cache.
+  /// 仅解析短期有效的播放地址并检查完整本地缓存,
+  /// 不启动音频引擎,也不会把不完整的音频发布为离线缓存。
   void primeCatalogTracks(Iterable<Track> tracks) {
     if (!ref.mounted || _roomId != null || state.catalogTrack != null) return;
     final candidates = tracks.take(_ensurePrefetch().maxCandidates).toList();
@@ -513,6 +584,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     unawaited(_ensurePrefetch().warm());
   }
 
+  /// 当前曲目自然播完后的自动切歌:房间模式不接管(由房主统一驱动);
+  /// 优先认领预取协调器已准备好的下一首,失败再按播放模式回退。
   void _autoNext() {
     if (_roomId != null) return;
     if (state.catalogTrack != null && state.mode != PlaybackMode.singleLoop) {
@@ -548,6 +621,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 随机播放:从队列中排除当前曲目后随机挑选一首播放。
   void _playRandom() {
     if (state.queue.isEmpty) return;
     final currentId = state.currentTrack?.id;
@@ -559,6 +633,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     playQueuedTrack(candidates[nextIndex].id);
   }
 
+  /// 重新从头播放当前曲目:曲库曲目重新走解析播放,本地条目仅复位进度。
   void _replayCurrent() {
     final current = state.catalogTrack;
     if (current != null) {
@@ -574,6 +649,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 播放本地队列条目(非曲目录入),可顺带替换整个播放队列;房间模式下忽略。
   void playTrack(PlaybackQueueItem track, {List<PlaybackQueueItem>? queue}) {
     if (_roomId != null) return;
     _offlineOnly = false;
@@ -592,7 +668,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
-  /// Play a catalog track after resolving its provider payload to a real URL.
+  /// 播放曲库曲目:先把音源载荷解析为真实播放地址,再交给引擎播放。
+  ///
+  /// 关键协同:
+  /// - 用 _playGeneration 代次隔离并发调用,过期回调一律丢弃;
+  /// - 若存在投屏通道则改走远程播放;房间模式走房间专用准备流程;
+  /// - 命中预取结果（prepared）时直接复用已解析资源,避免重复解析;
+  /// - 解析期间置 _pendingCatalogGeneration,屏蔽引擎快照回灌。
   Future<void> playCatalogTrack(
     Track track, {
     String? roomId,
@@ -697,9 +779,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
             .resourceEvents
             .listen(_acceptResource);
       }
-      // Android 13+ hides foreground-service notifications until the app
-      // has notification permission. Ask only while the activity is visible
-      // and only as part of an explicit playback action.
+      // Android 13+ 在应用获得通知权限前会隐藏前台服务通知。
+      // 仅在 activity 可见且用户明确触发播放时才发起权限请求。
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         await const SystemRepository().ensureNotificationPermission();
       }
@@ -742,6 +823,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 接收引擎的资源切换事件:更新实际播放的资源曲目;
+  /// 当资源与之前不同(音源切换)时,按原始曲库曲目重新拉取歌词与评论。
   void _acceptResource(PlaybackResourceEvent event) {
     final playback = ref.read(audioPlaybackServiceProvider);
     if (!ref.mounted ||
@@ -766,6 +849,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     unawaited(_loadComments(original, _playGeneration, sort: CommentSort.hot));
   }
 
+  /// 引擎运行中报错时的恢复尝试:回到失败位置重新解析资源;
+  /// 恢复成功后清除错误并回灌快照,失败则转入统一的失败收尾流程。
   Future<void> _recoverPlaybackFailure(
     Object error,
     int generation,
@@ -798,6 +883,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 播放失败的统一收尾:记录日志、停止引擎、展示错误;
+  /// 若开启"失败跳过",则优先认领预取的下一首,否则按队列顺序找首个未失败条目,
+  /// 全部失败时提示无歌可放。被主动取消的解析不算失败。
   Future<void> _finishPlaybackFailure(
     Object error,
     int generation,
@@ -871,6 +959,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 接收媒体条目元数据:仅在当前曲库播放已就绪且时长有效时更新精确总时长。
   void _acceptMediaItem(MediaItem? item) {
     if (!ref.mounted ||
         _remoteOutput != null ||
@@ -895,6 +984,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(playbackDuration: duration);
   }
 
+  /// 接收引擎播放状态快照并回灌到界面状态:更新播放/加载态、进度与错误,
+  /// 驱动收听时长统计、最近播放记录、错误恢复与自动切歌。
   void _acceptPlaybackSnapshot(PlaybackState snapshot) {
     if (!ref.mounted ||
         _remoteOutput != null ||
@@ -904,8 +995,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
         _userPaused) {
       return;
     }
-    // Resolving and failed attempts own their state until an explicit retry.
-    // just_audio can emit idle/position events after stop has completed.
+    // 解析中与失败尝试的状态由自身流程管理,直到显式重试;
+    // just_audio 在 stop 完成后仍可能发出 idle/position 事件,需要屏蔽。
     final processing = snapshot.processingState;
     final audible =
         snapshot.playing && processing == AudioProcessingState.ready;
@@ -981,6 +1072,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (audible) _maybePrefetch();
   }
 
+  /// 退出曲库播放回到本地直放:作废预取与代次、取消歌词评论请求并停止引擎。
   void _leaveCatalogPlayback() {
     _ensurePrefetch().invalidate();
     _stopListening();
@@ -1005,12 +1097,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 强制重新加载当前曲库曲目的歌词(加载失败后的用户重试入口)。
   Future<void> retryLyrics() async {
     final track = state.catalogTrack;
     if (track == null || state.lyricsLoading) return;
     await _loadLyrics(track, _playGeneration, forceRefresh: true);
   }
 
+  /// 加载当前曲库曲目的评论,可指定排序;同排序加载中时跳过,forceRefresh 强制重取。
   Future<void> loadComments({
     CommentSort? sort,
     bool forceRefresh = false,
@@ -1029,6 +1123,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 加载指定曲目的歌词:优先本地/缓存文件,曲库曲目再走目录加载器;
+  /// 通过 RequestScope(请求代次 + 截止时间 + 取消信号)丢弃过期结果,
+  /// 自动缓存开启时顺带回写歌词与封面到音频文件缓存。
   Future<void> _loadLyrics(
     Track track,
     int generation, {
@@ -1052,9 +1149,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
         }
         if (_offlineOnly) return null;
         if (cancellation.isCancelled) return null;
-        // A completed download may have been created before metadata finished
-        // or may be missing its embedded lyrics. Keep the catalog loader as a
-        // fallback so downloaded playback still shows lyrics when available.
+        // 已完成的下载可能在元数据抓取前生成、或缺少内嵌歌词,
+        // 因此仍保留目录加载器兜底,让离线播放也能显示可用歌词。
         if (cancellation.isCancelled) return null;
         return ref.read(playerLyricsLoaderProvider)(
           state.resourceTrack ?? track,
@@ -1111,6 +1207,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 读取本地歌词文件;曲库曲目缺文件时不报错,继续回退到缓存歌词。
   Future<LyricsDocument?> _loadLocalLyrics(
     Track track,
     CancellationSignal cancellation,
@@ -1121,13 +1218,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
           .read(localMusicRepositoryProvider)
           .lyrics(track.key, const [], cancellation);
     } on FileSystemException {
-      // Catalog songs without a completed download use the catalog loader.
+      // 曲库曲目尚无完整下载时交给目录加载器处理。
       if (track.key.sourceCode == SourceCode.local) rethrow;
     }
     if (local != null) return local;
     return ref.read(audioFileCacheProvider).cachedLyrics(track.key);
   }
 
+  /// 设置歌词加载错误;仅当代次与曲目仍匹配且未被取消时生效。
   void _setLyricsError(
     int generation,
     Track track,
@@ -1143,6 +1241,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(lyricsLoading: false, lyricsError: message);
   }
 
+  /// 按指定排序加载评论;通过 RequestScope 代次与取消信号丢弃过期结果,
+  /// 资源曲目(若有)优先于曲库曲目参与查询。
   Future<void> _loadComments(
     Track track,
     int generation, {
@@ -1204,6 +1304,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 设置评论加载错误;仅当代次与曲目仍匹配且未被取消时生效。
   void _setCommentsError(
     int generation,
     Track track,
@@ -1219,6 +1320,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(commentsLoading: false, commentsError: message);
   }
 
+  /// 用本地条目整体替换播放队列并指定起始曲目;房间模式下忽略。
   void playQueue(
     List<PlaybackQueueItem> queue, {
     PlaybackQueueItem? startTrack,
@@ -1238,7 +1340,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
-  /// Replace the library queue with canonical tracks and resolve the first one.
+  /// 用曲库曲目整体替换播放队列,并解析播放第一首。
   void playLibraryQueue(List<Track> tracks) {
     if (_roomId != null || tracks.isEmpty) return;
     _queueChanged();
@@ -1253,6 +1355,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     unawaited(playCatalogTrack(tracks.first));
   }
 
+  /// 播放/暂停切换:房间模式广播给全房;曲库播放解析中时忽略,其余直接翻转状态。
   void togglePlay() {
     if (_roomId != null) {
       _sendRoomControl(state.isPlaying ? 'room.pause' : 'room.play');
@@ -1271,6 +1374,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(isPlaying: !state.isPlaying);
   }
 
+  /// 暂停播放:房间模式广播暂停;投屏时作废代次后暂停远端;
+  /// 曲库播放置 _userPaused 并作废未完成的解析，防止引擎事件覆盖暂停态。
   Future<void> pause() async {
     if (_roomId != null) {
       _sendRoomControl('room.pause');
@@ -1301,6 +1406,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 处理系统媒体控制/通知栏按钮转发的操作(play/pause/seek/stop/上下曲/收藏),
+  /// 并映射到对应的房间或投屏分支。
   Future<void> _acceptLocalControl(String action, Duration? position) async {
     if (!ref.mounted) return;
     switch (action) {
@@ -1351,6 +1458,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 恢复播放:房间/投屏各走自身通道;曲库播放在错误或 idle 态下改为重新解析播放。
   Future<void> resume() async {
     if (_roomId != null) {
       _sendRoomControl('room.play');
@@ -1386,6 +1494,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(isPlaying: true);
   }
 
+  /// 切换下一首:房间模式广播 next;按播放模式决定重播/随机/顺序推进,
+  /// 曲库条目优先复用预取结果;队列走完且非循环时停止播放。
   void next({bool loop = false}) {
     if (_roomId != null) {
       _sendRoomControl('next');
@@ -1399,9 +1509,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
 
-    // Keep manual and automatic advancement consistent with the selected
-    // playback mode. The loop flag is retained for the automatic list-loop
-    // path, while the mode handles the user-facing next action.
+    // 手动与自动切歌都要遵循所选播放模式。loop 标记保留给自动列表循环路径,
+    // 用户主动点击"下一首"时由模式分支决定行为。
     if (!loop) {
       switch (state.mode) {
         case PlaybackMode.singleLoop:
@@ -1452,6 +1561,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 切换上一首:房间模式广播 previous;首曲或无匹配时回到队列第一首。
   void prev() {
     if (_roomId != null) {
       _sendRoomControl('previous');
@@ -1467,6 +1577,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     playQueuedTrack(queue[index - 1].id);
   }
 
+  /// 按 0~1 比例拖动进度:房间模式广播 seek;曲库播放先更新本地状态再驱动引擎,
+  /// 解析中禁止拖动以避免与未就绪的资源竞争。
   void seekTo(double fraction) {
     final duration = state.duration;
     if (state.currentTrack == null ||
@@ -1506,6 +1618,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 按秒数跳转进度,行为与 seekTo 一致但入参为绝对秒数并钳制到时长内。
   void seekSeconds(int seconds) {
     if (_roomId != null) {
       _sendRoomControl('room.seek', Duration(seconds: max(0, seconds)));
@@ -1537,6 +1650,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 循环切换到下一个播放模式;房间模式下不可更改。
   void cycleMode() {
     if (_roomId != null) return;
     const modes = PlaybackMode.values;
@@ -1544,6 +1658,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     setMode(modes[nextIndex]);
   }
 
+  /// 设置播放模式:模式影响预取顺序,因此同步递增队列版本并作废预取计划。
   void setMode(PlaybackMode mode) {
     if (_roomId != null) throw StateError('一起听期间暂不支持修改播放模式');
     if (state.mode == mode) return;
@@ -1552,6 +1667,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(mode: mode);
   }
 
+  /// 设置本地引擎音量(0~1);投屏期间音量由远端设备控制,直接拒绝。
   Future<void> setVolume(double volume) async {
     if (_remoteOutput != null) throw StateError('投屏期间暂不支持修改远程音量');
     if (!volume.isFinite || volume < 0 || volume > 1) {
@@ -1565,7 +1681,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (ref.mounted) state = state.copyWith(volume: bounded);
   }
 
-  /// Awaited transport command for callers that must report success or failure.
+  /// 供需要感知成败的调用方使用的可等待 seek 指令;钳制到有效时长,
+  /// 房间/投屏/本地分别路由,并在完成后按代次校验再回写状态。
   Future<void> seekPosition(Duration position) async {
     if (state.currentTrack == null) throw StateError('当前没有正在播放的歌曲');
     if (_pendingCatalogGeneration != null) throw StateError('歌曲正在加载，请稍后再调整进度');
@@ -1599,7 +1716,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 是否有一次倍速设置尚未完成,防止快速连点导致引擎 speed 调用交错。
   bool _ratePending = false;
+  /// 设置播放倍速(仅白名单档位);投屏不支持,房间模式下忽略。
   Future<void> setRate(double rate) async {
     if (_remoteOutput != null) throw StateError('投屏暂不支持倍速');
     if (_roomId != null) return;
@@ -1620,6 +1739,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 睡眠定时器到点:投屏直接暂停;本地按是否仍在解析分别选择停止或暂停,
+  /// 并置用户暂停标记防止引擎事件把播放态"复活"。
   Future<void> expireSleepTimer() async {
     if (_remoteOutput != null) {
       await pause();
@@ -1627,7 +1748,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
     _userPaused = true;
     int generation;
-    // Invalidate an in-flight song resolve before stopping it.
+    // 先作废旧的曲目解析代次,再停止引擎,避免解析完成后自动开播。
     if (_pendingCatalogGeneration != null) {
       ++_playGeneration;
       generation = _playGeneration;
@@ -1651,6 +1772,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 切换收藏:同步维护收藏 key 集与曲库元数据映射;
+  /// 若命中当前播放曲目,顺带把收藏态同步给资源引擎(通知栏按钮)。
   void toggleFav(String id, {Track? track}) {
     final set = Set<String>.of(state.favorites);
     final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
@@ -1676,14 +1799,16 @@ class PlayerNotifier extends Notifier<PlayerState> {
         (playback as ResourcePlaybackService).setFavorite(set.contains(id));
       }
     } catch (_) {
-      // Library-only tests and early startup can use the notifier without an
-      // initialized audio handler; persistence of the favorite still applies.
+      // 纯曲库测试与启动早期可能尚未初始化音频 handler;
+      // 此时收藏数据的持久化仍然生效。
     }
     _saveLibrary();
   }
 
+  /// 指定曲目是否已收藏。
   bool isFav(String id) => state.favorites.contains(id);
 
+  /// 切换歌手关注状态并持久化。
   void toggleFollow(String artistName) {
     final set = Set<String>.of(state.followedArtists);
     if (set.contains(artistName)) {
@@ -1695,9 +1820,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _saveLibrary();
   }
 
+  /// 歌手是否已关注。
   bool isFollowed(String artistName) =>
       state.followedArtists.contains(artistName);
 
+  /// 切换歌单/合集收藏状态并持久化。
   void toggleCollection(String id) {
     final set = Set<String>.of(state.savedCollections);
     if (set.contains(id)) {
@@ -1709,6 +1836,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _saveLibrary();
   }
 
+  /// 歌单/合集是否已收藏。
   bool isCollectionSaved(String id) => state.savedCollections.contains(id);
 
   /// 保存队列为自建歌单;名称为空或已存在时不重复创建,返回是否新建成功。
@@ -1724,6 +1852,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     return true;
   }
 
+  /// 移除自建歌单;名称不存在时不做改动。
   void removePlaylist(String name) {
     final next = state.createdPlaylists.where((item) => item != name).toList();
     if (next.length == state.createdPlaylists.length) return;
@@ -1731,12 +1860,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _saveLibrary();
   }
 
+  /// 追加到队尾;已在队列中时去重跳过。
   void addToQueue(PlaybackQueueItem track) {
     if (state.queue.any((t) => t.id == track.id)) return;
     _queueChanged();
     state = state.copyWith(queue: [...state.queue, track]);
   }
 
+  /// 从队列移除条目;移除的是当前曲目时顺延播放下一条,队列空则整体停止。
   void removeFromQueue(String id) {
     if (_roomId != null) return;
     final current = state.currentTrack;
@@ -1761,6 +1892,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 清空播放队列但保留当前曲目(无当前曲目时清空一切)。
   void clearQueueKeepingCurrent() {
     if (_roomId != null) return;
     final current = state.currentTrack;
@@ -1776,6 +1908,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
+  /// 播放队列中指定 id 的条目;曲库条目走解析播放并沿用离线标记,本地条目仅切换状态。
   void playQueuedTrack(String id) {
     if (_roomId != null) return;
     final track = state.queue.where((t) => t.id == id).firstOrNull;
@@ -1827,6 +1960,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     await playCatalogTrack(start, offlineOnly: offlineOnly);
   }
 
+  /// 插队播放:把条目移到当前曲目之后的下一位,重复条目先移除再插入。
   void playNext(PlaybackQueueItem track) {
     final current = state.currentTrack;
     if (current != null && current.id == track.id) return;
@@ -1839,6 +1973,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     state = state.copyWith(queue: queue);
   }
 
+  /// 曲库曲目追加到队尾;空闲时顺带预热该曲目,播放中则更新预取计划。
   void enqueueCatalogTrack(Track track) {
     final item = _catalogQueueItem(track);
     if (state.queue.any((value) => value.id == item.id)) return;
@@ -1854,6 +1989,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
+  /// 曲库曲目插队到下一位;空闲无当前曲目时直接播放它。
   void playCatalogNext(Track track) {
     if (state.currentTrack == null) {
       unawaited(playCatalogTrack(track));
@@ -1867,15 +2003,20 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _maybePrefetch();
   }
 
+  /// 把曲库曲目包装为队列条目,使其能统一进入播放队列展示。
   PlaybackQueueItem _catalogQueueItem(Track track) =>
       PlaybackQueueItem(track: track, catalogTrack: track);
 }
 
+/// 音频引擎层失败的包装异常,携带可直接展示的用户提示文案。
 final class PlaybackEngineFailure implements Exception {
+  /// 以指定提示文案创建引擎失败异常。
   const PlaybackEngineFailure(this.message);
+  /// 面向用户的失败提示。
   final String message;
 }
 
+/// 将各类播放异常翻译为面向用户的中文提示文案。
 String playbackFailureMessage(Object error) => switch (error) {
   OfflinePlaybackException() => '离线模式下没有可用的音频文件',
   PlaybackEngineFailure(:final message) => message,
@@ -1889,6 +2030,7 @@ String playbackFailureMessage(Object error) => switch (error) {
   _ => '播放失败，请重试或更换音源',
 };
 
+/// 归类播放异常所属的失败阶段,供日志与远程诊断按阶段统计。
 String playbackFailurePhase(Object error) => switch (error) {
   OfflinePlaybackException() => 'playback.offline',
   PlaybackEngineFailure() => 'playback.audio',
@@ -1901,26 +2043,31 @@ String playbackFailurePhase(Object error) => switch (error) {
   _ => 'playback.start',
 };
 
+/// 播放器全局状态入口,界面通过它读写播放状态并调用传输指令。
 final playerProvider = NotifierProvider<PlayerNotifier, PlayerState>(
   PlayerNotifier.new,
 );
 
+/// 歌词加载器签名:按曲目与请求作用域取歌词,不可用时返回 null。
 typedef PlayerLyricsLoader = Future<LyricsDocument?> Function(
   Track track,
   RequestScope scope,
 );
 
+/// 歌词加载器注入点;默认为空实现,由目录层在启动时注入真实加载逻辑。
 final playerLyricsLoaderProvider = Provider<PlayerLyricsLoader>(
   (ref) =>
       (_, _) async => null,
 );
 
+/// 评论加载器签名:按曲目、请求作用域与排序取评论,不可用时返回 null。
 typedef PlayerCommentsLoader = Future<CommentsDocument?> Function(
   Track track,
   RequestScope scope,
   CommentSort sort,
 );
 
+/// 评论加载器注入点;默认为空实现,由目录层在启动时注入真实加载逻辑。
 final playerCommentsLoaderProvider = Provider<PlayerCommentsLoader>(
   (ref) =>
       (_, _, _) async => null,

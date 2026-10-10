@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 /// 黑胶唱片装饰组件，带旋转动画和唱臂
 class VinylRecord extends StatelessWidget {
+  /// 创建黑胶装饰组件；[progress] 为播放进度 0-1，用于唱臂落位插值。
   const VinylRecord({
     super.key,
     required this.size,
@@ -15,14 +16,22 @@ class VinylRecord extends StatelessWidget {
     this.progress = 0.0,
   });
 
+  /// 组件边长（正方形舞台）。
   final double size;
+  /// 放在唱片中心标签位置的子组件，通常是封面。
   final Widget child;
+  /// 是否正在播放，驱动唱片旋转与唱臂状态。
   final bool playing;
+  /// 旋转一圈的时长（毫秒）。
   final int rotationDuration;
+  /// 是否显示唱臂装饰。
   final bool tonearmEnabled;
+  /// 唱臂旋转角，透传给唱臂组件；实际姿态主要由播放状态与进度决定。
   final double tonearmRotationAngle;
+  /// 播放进度 0-1，唱臂随之外圈向内圈移动。
   final double progress;
 
+  /// 叠放旋转唱片与右上角唱臂。
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -59,6 +68,7 @@ class VinylRecord extends StatelessWidget {
 
 /// 旋转的黑胶唱片层
 class _RotatingVinyl extends StatefulWidget {
+  /// 创建旋转唱片层；[child] 置于盘面中心。
   const _RotatingVinyl({
     required this.size,
     required this.playing,
@@ -75,10 +85,12 @@ class _RotatingVinyl extends StatefulWidget {
   State<_RotatingVinyl> createState() => _RotatingVinylState();
 }
 
+/// 负责唱片旋转动画的图层，播放时循环转动。
 class _RotatingVinylState extends State<_RotatingVinyl>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
 
+  /// 创建旋转控制器，初始即在播放则直接循环。
   @override
   void initState() {
     super.initState();
@@ -91,6 +103,7 @@ class _RotatingVinylState extends State<_RotatingVinyl>
     }
   }
 
+  /// 播放状态变化时启停旋转；周期变化只更新时长，保持当前角度继续转。
   @override
   void didUpdateWidget(_RotatingVinyl old) {
     super.didUpdateWidget(old);
@@ -106,12 +119,14 @@ class _RotatingVinylState extends State<_RotatingVinyl>
     }
   }
 
+  /// 释放旋转控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 旋转盘面并把子组件缩放到中心标签区域。
   @override
   Widget build(BuildContext context) {
     return RotationTransition(
@@ -154,6 +169,7 @@ class _RotatingVinylState extends State<_RotatingVinyl>
 
 /// 黑胶唱片纹理绘制 - 真实沟槽、边缘渐变与高光反射
 class _VinylPainter extends CustomPainter {
+  /// 按底色、沟槽、高光、边缘、封面阴影、中心孔六层绘制写实盘面。
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -261,12 +277,14 @@ class _VinylPainter extends CustomPainter {
     canvas.drawCircle(center, radius * 0.045, holeRingPaint);
   }
 
+  /// 纹理为固定几何绘制，永不重绘。
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// 唱臂装饰 - 金属唱臂,播放时落下、暂停时抬起
 class _Tonearm extends StatefulWidget {
+  /// 创建唱臂；[progress] 决定播放态下外圈到内圈的落位。
   const _Tonearm({
     required this.playing,
     required this.rotationAngle,
@@ -274,20 +292,27 @@ class _Tonearm extends StatefulWidget {
     required this.size,
   });
 
+  /// 是否正在播放，控制唱臂落位与微振动。
   final bool playing;
+  /// 预留的旋转角参数，当前姿态计算未使用。
   final double rotationAngle;
+  /// 播放进度 0-1。
   final double progress;
+  /// 所属黑胶舞台边长，用于按比例定位。
   final double size;
 
+  /// 创建唱臂状态。
   @override
   State<_Tonearm> createState() => _TonearmState();
 }
 
+/// 唱臂状态：按播放进度计算落位角，并在播放时叠加轻微振动。
 class _TonearmState extends State<_Tonearm>
     with SingleTickerProviderStateMixin {
   late AnimationController _vibrateController;
   late Animation<double> _vibrateAnimation;
 
+  /// 初始化小幅抖动的振动序列，播放中循环。
   @override
   void initState() {
     super.initState();
@@ -310,6 +335,7 @@ class _TonearmState extends State<_Tonearm>
     }
   }
 
+  /// 播放/暂停切换时启停振动；暂停后归零避免残留偏移。
   @override
   void didUpdateWidget(_Tonearm old) {
     super.didUpdateWidget(old);
@@ -323,12 +349,14 @@ class _TonearmState extends State<_Tonearm>
     }
   }
 
+  /// 释放振动控制器。
   @override
   void dispose() {
     _vibrateController.dispose();
     super.dispose();
   }
 
+  /// 计算唱臂目标角并叠加振动偏移，用 600ms 缓动过渡落位过程。
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -379,6 +407,7 @@ class _TonearmState extends State<_Tonearm>
 
 /// 唱臂绘制 - 金属渐变臂杆、支点轴结构与唱头
 class _TonearmPainter extends CustomPainter {
+  /// 按投影、臂杆、高光、唱头、唱针、支点轴的顺序绘制金属唱臂。
   @override
   void paint(Canvas canvas, Size size) {
     final pivot = Offset(size.width * 0.82, size.height * 0.08);
@@ -510,6 +539,7 @@ class _TonearmPainter extends CustomPainter {
     canvas.drawCircle(pivot + const Offset(-1.8, -1.8), 1.1, pivotGlintPaint);
   }
 
+  /// 纹理为固定几何绘制，永不重绘。
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

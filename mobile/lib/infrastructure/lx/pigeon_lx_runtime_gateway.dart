@@ -31,7 +31,7 @@ final class PigeonLxRuntimeGateway
 
   /// 原生兜底超时之上的宽限，避免 Dart 比原生 watchdog 先放弃。
   static const Duration _grace = Duration(milliseconds: 500);
-  // Android first binds the service (up to 8s), then starts the 10s handshake.
+  // Android 侧先绑定服务（最多 8s），随后才开始 10s 握手预算。
   static const Duration _bindBudget = Duration(seconds: 8);
 
   @override
@@ -157,6 +157,8 @@ final class PigeonLxRuntimeGateway
     );
   }
 
+  /// 解析并二次校验曲目解析信封：JSON 形态、source/action 与请求一致后才
+  /// 构造 [ResolvedUrlEnvelope]，防止原生回包串台或掺入非法 URL。
   ResolvedUrlEnvelope _decodeEnvelope(
     String envelopeJson,
     RequestMusicUrlCommand command,
@@ -225,6 +227,7 @@ final class PigeonLxRuntimeGateway
     }
   }
 
+  /// 组装 sourceTimeout 域错误，消息中带上具体操作名便于排查。
   AppError _timeoutError(String op) => AppError(
     code: ErrorCodes.sourceTimeout,
     message: '$op 超出运行预算',
@@ -232,6 +235,8 @@ final class PigeonLxRuntimeGateway
     retryable: true,
   );
 
+  /// 把原生错误码映射为 domain AppError；StaleGeneration 属于代次失效，
+  /// 用引导用户重新激活音源的文案覆盖原始消息并标记可重试。
   AppError _mapError(LxErrorInfo info) {
     final code = switch (info.code) {
       'SourceTimeout' => ErrorCodes.sourceTimeout,
@@ -262,6 +267,7 @@ final class PigeonLxRuntimeGateway
     );
   }
 
+  /// 原生主动上报的事件入口：翻译成 domain 事件后广播，流已关闭则丢弃。
   @override
   void runtimeEvent(LxRuntimeEventDto event) {
     final runtimeEvent = _toDomainEvent(event);
@@ -270,6 +276,7 @@ final class PigeonLxRuntimeGateway
     }
   }
 
+  /// 仅识别 crash / log 两类事件；其余类型返回 null 由调用方丢弃。
   RuntimeEvent? _toDomainEvent(LxRuntimeEventDto dto) {
     final scriptId = _tryScriptId(dto.scriptId);
     if (scriptId == null) return null;
@@ -291,6 +298,7 @@ final class PigeonLxRuntimeGateway
     }
   }
 
+  /// 原生可能上报未知 scriptId；构造校验失败按“忽略该事件”处理而非抛错。
   SourceScriptId? _tryScriptId(String raw) {
     try {
       return SourceScriptId(raw);
@@ -299,6 +307,7 @@ final class PigeonLxRuntimeGateway
     }
   }
 
+  /// 下线事件通道并关闭广播流，断开 Dart 侧与原生回调的引用环。
   Future<void> dispose() async {
     LxRuntimeEventApi.setUp(null);
     await _events.close();

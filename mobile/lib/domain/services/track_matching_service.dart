@@ -7,10 +7,14 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
+/// 跨平台曲目匹配服务：为原曲目在目标平台搜索并挑选最可信的匹配版本。
 final class TrackMatchingService {
+  /// 以目录仓库创建匹配服务。
   const TrackMatchingService(this.catalog);
   final MusicCatalogRepository catalog;
 
+  /// 在 [platform] 上按「标题 + 歌手」搜索，返回排名最优的匹配曲目；
+  /// 无法确定唯一匹配时返回 null，避免误播同名他人版本。
   Future<Track?> findBest(
     Track original,
     SourceCode platform,
@@ -33,6 +37,8 @@ final class TrackMatchingService {
   }
 }
 
+/// 对候选曲目做归一化排名：标题与歌手归一化相等、时长接近且去重后，
+/// 按时长差升序排列；第一名与第二名时长差相同时视为歧义，返回空列表。
 List<Track> rankTrackMatches(Track original, List<Track> candidates) {
   String normalize(String value) => value.toLowerCase().replaceAll(
     RegExp(r'[^\p{L}\p{N}]', unicode: true),

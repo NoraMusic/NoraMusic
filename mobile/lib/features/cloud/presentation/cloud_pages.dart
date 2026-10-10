@@ -21,15 +21,20 @@ import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
+/// 云服务子页面的分区枚举，决定 CloudPage 渲染哪一块表单区域。
 enum CloudSection { account, server, playlists, backup, update, diagnostics }
 
+/// 云服务设置页宿主：账号、服务器、云歌单与同步、备份、更新、诊断共用一个页面，按分区切换内容。
 class CloudPage extends ConsumerStatefulWidget {
+  /// section 指定当前展示的云服务分区。
   const CloudPage({super.key, required this.section});
   final CloudSection section;
   @override
   ConsumerState<CloudPage> createState() => _CloudPageState();
 }
 
+/// 云服务页状态：持有各分区的数据快照与输入控制器；
+/// 所有网络操作都经由 ActionPageState.run，保证同一时刻只有一个任务在执行。
 class _CloudPageState extends ActionPageState<CloudPage> {
   final url = TextEditingController();
   String serverScheme = 'https';
@@ -55,6 +60,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   DownloadProgress? _downloadProgress;
   List<SourceDiagnosticEntry> _sourceDiagnosticEntries = const [];
 
+  /// 首帧之后等待云仓库就绪再按分区加载：服务器分区只回填去掉协议头的地址，
+  /// 更新分区先读取本机版本与 ABI，再统一 reload 歌单与冲突。
   @override
   void initState() {
     super.initState();
@@ -90,6 +97,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     });
   }
 
+  /// 云分区（服务器+账号）变化时，旧分区上的列表、冲突与报告全部作废清空，
+  /// 防止把上一个账号的数据展示到新账号下；数据由用户操作重新加载。
   void _changed() {
     if (!mounted) return;
     setState(() {
@@ -105,6 +114,9 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     });
   }
 
+  /// 重新拉取本地歌单、云端歌单与待处理同步冲突。
+  /// 先记录 generation，await 之后校验：期间若切换了账号或服务器，丢弃这批过期结果，
+  /// 避免把旧分区的数据写进新分区的界面（云同步冲突防护）。
   Future<void> reload(ServiceCall call) async {
     final generation = cloud.generation;
     final local = await cloud.localPlaylists();
@@ -124,6 +136,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     });
   }
 
+  /// 移除仓库监听并释放输入控制器，避免监听器泄漏到已销毁的页面。
   @override
   void dispose() {
     cloud.removeListener(_changed);
@@ -133,6 +146,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     super.dispose();
   }
 
+  /// 生成接入统一 run 生命周期的操作按钮：有任务进行时禁用，防止并发操作。
   Widget button(
     String label,
     Future<void> Function(ServiceCall) fn, {
@@ -147,6 +161,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     ),
   );
 
+  /// 在通用操作状态区下方追加更新包的下载进度面板。
   @override
   Widget actionStatus() => Column(
     children: [
@@ -189,6 +204,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     );
   }
 
+  /// 账号分区：已登录显示身份与退出；未登录提供登录/注册（注册需邀请码），
+  /// 登录成功后清空敏感输入并立即同步、刷新歌单列表。
   List<Widget> accountWidgets() => [
     if (cloud.loggedIn) ...[
       Text(
@@ -247,8 +264,11 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     ),
   ];
 
+  /// 拼出完整服务器地址；协议单独选择，输入框只保存"域名+路径"部分。
   String get serverAddress => '$serverScheme://${url.text.trim()}';
 
+  /// 服务器分区：地址输入与测试/保存/清除。"测试连接"仅探测不落库；
+  /// HTTP 为明文连接，给出安全提醒；清除配置只删云端设置，保留本地音乐数据。
   List<Widget> serverWidgets() => [
     Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -309,6 +329,9 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     }, icon: Icons.delete_outline),
   ];
 
+  /// 打开歌单编辑器并保存结果。弹窗期间同样校验取消信号与 generation，
+  /// 防止导航取消或账号切换后把编辑结果写入错误分区。
+  /// local 为 true 只存本地；否则写入待同步队列，由同步服务上传。
   Future<void> editPlaylist(
     ServiceCall call, {
     Map<String, dynamic>? item,
@@ -331,6 +354,9 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     message = local ? '已保存到本地' : '已保存到本地，等待同步';
   }
 
+  /// 同步分区：读取 SyncNotifier 展示开关、状态、待同步量与错误码，
+  /// 并提供手动同步、清除云端听歌习惯、退出同步（保留本地数据）入口。
+  /// 明确列出同步范围，避免用户对上传内容产生误解。
   List<Widget> playlistWidgets() => [
     Consumer(
       builder: (context, ref, _) {
@@ -385,6 +411,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     ),
   ];
 
+  /// 备份分区：本地歌单新建/编辑与上传、备份文件的生成/选择/预览/恢复/导出，
+  /// 以及云端备份列表的下载与删除。恢复前强制先预览差异并二次确认，防止误覆盖本地歌单。
   List<Widget> backupWidgets() => [
     button(
       '新建本地歌单',
@@ -510,6 +538,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       ),
   ];
 
+  /// 更新分区：检查服务端发布的版本信息，下载并按 sha256 校验安装包后才允许安装；
+  /// 下载超时按包大小动态计算。
   List<Widget> updateWidgets() => [
     Text('当前版本：${localVersion ?? '读取中'}'),
     Text('设备架构：${_abiLabel(localAbi)}'),
@@ -555,6 +585,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     ],
   ];
 
+  /// 把 ABI 标识转成中文可读标签；未识别或尚未读取时显示"读取中"。
   String _abiLabel(Object? abi) => switch (abi) {
     'armeabi-v7a' => 'ARM 32 位',
     'arm64-v8a' => 'ARM 64 位',
@@ -562,6 +593,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     _ => '读取中',
   };
 
+  /// 诊断分区：汇总本地运行概况、最近应用错误与音源诊断；
+  /// 管理员账号可额外拉取服务端诊断报告，并支持导出完整 JSON 供离线排查。
   List<Widget> diagnosticWidgets() => [
     const SectionTitle('运行概况'),
     const SizedBox(height: 10),
@@ -712,6 +745,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       }, icon: Icons.ios_share),
   ];
 
+  /// 诊断信息的单行展示；good 非空时按健康状态把数值着绿/红色。
   Widget _diagnosticRow(
     IconData icon,
     String label,

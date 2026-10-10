@@ -12,6 +12,7 @@ import 'package:noramusic/domain/models/source_record.dart';
 /// 全部字段都是不可信文本：只用于展示，不作为身份，不用于判断唯一性，
 /// 也不决定脚本能做什么。
 final class SourceScriptHeader {
+  /// 创建脚本头部元数据；缺省即作者未声明。
   const SourceScriptHeader({
     this.name,
     this.description,
@@ -28,6 +29,7 @@ final class SourceScriptHeader {
   final Uri? homepage;
   final String? version;
 
+  /// 是否没有任何已声明的头部字段。
   bool get isEmpty =>
       name == null &&
       description == null &&
@@ -40,6 +42,7 @@ final class SourceScriptHeader {
 ///
 /// 最终私有目录文件名由宿主在写临时文件并复核哈希后生成，不在草稿里。
 final class SourceImportDraft {
+  /// 创建待落库的脚本草稿；字段应已在校验阶段完成清洗。
   const SourceImportDraft({
     required this.displayName,
     required this.scriptVersion,
@@ -98,6 +101,7 @@ final class SourceImportDraft {
 /// 只做字节级与文本级校验，不解析也不执行 JavaScript：语法错误、缺失
 /// `inited`、未知平台都在激活握手阶段判定，不在导入阶段。
 final class SourceScriptValidator {
+  /// 创建脚本校验器（无状态，可复用）。
   const SourceScriptValidator();
 
   /// 流式读取上限。9,000,000 字节允许，9,000,001 拒绝。
@@ -116,6 +120,9 @@ final class SourceScriptValidator {
     caseSensitive: false,
   );
 
+  /// 校验原始字节并生成草稿：拒绝空文件、超限、非法编码与 HTML 页面；
+  /// 头部不可信字段按长度截断（记入 truncatedFields），非法 homepage 丢弃
+  /// （记入 droppedFields）而不是拒绝整个脚本；产出含 SHA-256 的 [SourceImportDraft]。
   SourceImportDraft validate({
     required Uint8List bytes,
     required String pickedFileName,
@@ -211,9 +218,11 @@ final class SourceScriptValidator {
   /// 原始脚本字节的 SHA-256，小写十六进制。内容身份只认这个值。
   static String hashOf(Uint8List bytes) => sha256.convert(bytes).toString();
 
+  /// 取开头 512 字符用于 HTML 探测，避免对全文做正则。
   static String _head(String body) =>
       body.length <= 512 ? body : body.substring(0, 512);
 
+  /// 用文件名兜底显示名：拒绝空名与含路径分隔符的名字，去掉 .js 扩展名。
   static String _displayNameFallback(String pickedFileName) {
     final trimmed = pickedFileName.trim();
     if (trimmed.isEmpty) {
@@ -276,6 +285,7 @@ final class SourceScriptValidator {
     );
   }
 
+  /// 截断超长不可信字段，并把被截断的字段名登记到 [truncated]。
   static String _clamp(
     String value,
     int max,
@@ -287,12 +297,14 @@ final class SourceScriptValidator {
     return clamped;
   }
 
+  /// 去空白并按上限硬截断；只用于不可信展示字段，不追求语义完整。
   static String _clampRaw(String value, int max) {
     final trimmed = value.trim();
     if (trimmed.length <= max) return trimmed;
     return trimmed.substring(0, max);
   }
 
+  /// 构造导入拒绝异常；reason 放入 fieldErrors 供诊断定位拒绝原因。
   static SourceException _rejected(
     String reason,
     String message, [

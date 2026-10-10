@@ -41,28 +41,49 @@ class SourceRecords extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// 目录响应缓存表：按缓存键存平台/音源接口的原始响应体与响应头，
+/// 由 data/database/dao/cache_dao.dart 读写，依据 byteSize 与访问统计
+/// 在容量预算内做 LRU 修剪。
 @DataClassName('CatalogCacheRow')
 class CatalogCaches extends Table {
+  /// 唯一缓存键（含平台 / 资源 / vary 维度），主键。
   TextColumn get cacheKey => text()();
+  /// 平台编码。
   TextColumn get platformCode => text()();
+  /// 生成该响应的适配器版本，版本升级即缓存失效。
   TextColumn get adapterVersion => text()();
+  /// 资源类型（目录等投影类别），键的组成维度之一。
   TextColumn get resourceType => text()();
+  /// 影响响应内容的可变参数指纹，用于区分同键不同 vary 的响应。
   TextColumn get varyFingerprint => text()();
+  /// 响应体原文。
   TextColumn get body => text()();
+  /// 响应头的 JSON 投影。
   TextColumn get headersJson => text()();
+  /// 首次抓取时间，UTC 毫秒。
   IntColumn get fetchedAt => integer()();
+  /// 最近一次校验（命中确认仍有效）时间，UTC 毫秒。
   IntColumn get lastValidatedAt => integer()();
+  /// 写入时记录的原始 HTTP 过期时间，UTC 毫秒；v2 条目读取时按内容指纹
+  /// 复用，不再受该值约束。
   IntColumn get expiresAt => integer()();
+  /// 序列化字节大小，用于缓存请求预算统计。
   IntColumn get byteSize => integer().withDefault(const Constant(0))();
+  /// 累计访问次数，用于 LRU 淘汰排序。
   IntColumn get accessCount => integer().withDefault(const Constant(1))();
+  /// 最近访问时间，UTC 毫秒，用于 LRU 淘汰排序。
   IntColumn get lastAccessedAt => integer().withDefault(const Constant(0))();
 
   @override
   Set<Column> get primaryKey => {cacheKey};
 }
 
+/// 目录缓存容量配置：约定 id=1 的单行存储用户设定的总字节预算，
+/// 未写入时由 CacheDao 回退默认 4 GiB；设置页修改后立即触发修剪。
 class CacheSettings extends Table {
+  /// 单行标识，固定取 1，作主键。
   IntColumn get id => integer()();
+  /// 缓存总字节上限，默认 4 GiB。
   IntColumn get maxBytes =>
       integer().withDefault(const Constant(4 * 1024 * 1024 * 1024))();
 
@@ -70,6 +91,8 @@ class CacheSettings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// 应用主库：承载音源记录、目录缓存与缓存容量三张表。
+/// 由 persistence_providers 里的全局 provider 创建单例，随容器释放时关闭。
 @DriftDatabase(tables: [SourceRecords, CatalogCaches, CacheSettings])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'noramusic'));
@@ -80,6 +103,8 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 3;
 
+  /// 按版本增量迁移：v2 建目录缓存表；v3 补 byteSize / accessCount /
+  /// lastAccessedAt 统计列并建容量配置表，同时回填存量条目的字节与访问时间。
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -102,7 +127,7 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (_) async {
       final mode = await customSelect('PRAGMA auto_vacuum').getSingle();
       if (mode.read<int>('auto_vacuum') != 1) {
-        // Reclaim deleted cache pages at commit, not just logical row space.
+        // 在提交时物理回收被删除缓存的页，而仅释放逻辑行空间不够。
         await customStatement('PRAGMA auto_vacuum = FULL');
         await customStatement('VACUUM');
       }

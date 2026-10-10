@@ -6,10 +6,15 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
+/// 为收藏的平台歌单生成本地唯一 ID，格式为 `catalog-playlist:<来源>:<远端ID>`。
 String collectedPlaylistId(String source, String id) =>
     'catalog-playlist:$source:$id';
 
-/// A local copy is published only after every provider page has been validated.
+/// 逐页读取平台歌单并返回完整曲目列表。
+///
+/// 只有在所有分页都通过完整性校验后，本地副本才会被发布；任何一页出现
+/// 页码错乱、警告、数据倒退或总量不足，都视为分页停滞并抛出异常，
+/// 避免把残缺的歌单静默写入收藏。
 Future<List<Track>> collectPlaylistTracks(
   MusicCatalogRepository repository,
   CatalogEntityKey key,

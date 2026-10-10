@@ -14,12 +14,15 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart'
     show catalogError;
 
+/// 按数据源缓存歌单分类的 autoDispose family provider。
 final playlistCategoriesProvider = NotifierProvider.autoDispose
     .family<PlaylistCategoriesController, PlaylistCategoriesState, String>(
       PlaylistCategoriesController.new,
     );
 
+/// 分类加载状态：分类列表、加载中标志与错误；加载失败时保留旧列表供降级展示。
 class PlaylistCategoriesState {
+  /// 默认处于加载中、列表为空、无错误。
   const PlaylistCategoriesState({
     this.categories = const [],
     this.loading = true,
@@ -30,12 +33,16 @@ class PlaylistCategoriesState {
   final AppError? error;
 }
 
+/// 拉取指定数据源歌单分类的控制器；用 generation 代数加取消信号丢弃过期结果。
 class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
+  /// family 参数 source：目标数据源代码。
   PlaylistCategoriesController(this.source);
   final String source;
   CancellationSignal? _cancel;
   int _generation = 0;
 
+  /// watch 目录仓库以便音源配置变化时自动重建；
+  /// 用 microtask 把首次加载推迟到 build 返回之后，避免在 build 中同步改 state。
   @override
   PlaylistCategoriesState build() {
     ref.watch(musicCatalogRepositoryProvider);
@@ -50,8 +57,11 @@ class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
     return const PlaylistCategoriesState();
   }
 
+  /// 强制刷新分类列表（下拉刷新与失败重试共用）。
   Future<void> refresh() => _load(true);
 
+  /// 加载分类：递增 generation 并取消上一次请求，保证只有最后一次的结果能写入 state；
+  /// 失败时保留旧分类、只更新错误信息；15 秒 deadline 防止请求悬挂。
   Future<void> _load(bool forceRefresh) async {
     if (!ref.mounted) return;
     final generation = ++_generation;
@@ -89,7 +99,10 @@ class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
   }
 }
 
+/// 横向滚动的分类胶囊栏。按 id 去重合并分组与热门标签信息；
+/// 有热门分类时只展示热门（上限 8 个），当前选中项不在可见列表时插到最前保持可见。
 class PlaylistCategories extends ConsumerWidget {
+  /// selected 为当前分类 id（空串表示"推荐"），onSelected 回传用户的选中结果。
   const PlaylistCategories({
     super.key,
     required this.source,
@@ -231,6 +244,7 @@ class PlaylistCategories extends ConsumerWidget {
   }
 }
 
+/// 单个分类胶囊；按下时播放缩放动效，提供触感与视觉反馈。
 class _CategoryPill extends StatefulWidget {
   const _CategoryPill({
     required this.name,
@@ -246,6 +260,7 @@ class _CategoryPill extends StatefulWidget {
   State<_CategoryPill> createState() => _CategoryPillState();
 }
 
+/// 管理分类胶囊按下/抬起的缩放动画生命周期。
 class _CategoryPillState extends State<_CategoryPill>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;

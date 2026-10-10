@@ -12,8 +12,10 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
+/// 信息流加载的内容类型：推荐歌单、搜索结果、单个歌单曲目、榜单列表。
 enum CatalogFeedKind { recommendations, search, playlist, charts }
 
+/// 信息流查询参数：类型、来源、取值（关键词/分类/歌单 id）、搜索类型、排序与分页大小。
 typedef CatalogFeedQuery = ({
   CatalogFeedKind kind,
   String source,
@@ -23,6 +25,7 @@ typedef CatalogFeedQuery = ({
   int pageSize,
 });
 
+/// 构造推荐歌单查询（每页 8 张，可带分类）。
 CatalogFeedQuery recommendationsQuery(
   String source,
   CatalogSort sort, {
@@ -36,6 +39,7 @@ CatalogFeedQuery recommendationsQuery(
   pageSize: 8,
 );
 
+/// 构造榜单查询（每页 3 条，用于卡片预览）。
 CatalogFeedQuery chartsQuery(String source) => (
   kind: CatalogFeedKind.charts,
   source: source,
@@ -45,6 +49,7 @@ CatalogFeedQuery chartsQuery(String source) => (
   pageSize: 3,
 );
 
+/// 构造搜索查询（每页 20 条）。
 CatalogFeedQuery searchQuery(String source, String query, SearchType type) => (
   kind: CatalogFeedKind.search,
   source: source,
@@ -54,6 +59,7 @@ CatalogFeedQuery searchQuery(String source, String query, SearchType type) => (
   pageSize: 20,
 );
 
+/// 由 `source:remoteId` 形式的歌单 id 构造歌单曲目查询（每页 20 条）。
 CatalogFeedQuery playlistQuery(String id) {
   final key = SongKey.parse(id);
   return (
@@ -66,6 +72,7 @@ CatalogFeedQuery playlistQuery(String id) {
   );
 }
 
+/// 信息流状态：曲目/歌手/歌单集合、当前歌单、分页游标与各加载阶段标志。
 final class CatalogFeedState {
   const CatalogFeedState({
     this.tracks = const [],
@@ -89,6 +96,7 @@ final class CatalogFeedState {
   final bool stale;
   final DateTime? fetchedAt;
   final List<AppError> warnings;
+  /// 是否已有任何可展示内容，决定出错时保留旧内容还是回落到空态。
   bool get hasContent =>
       tracks.isNotEmpty ||
       artists.isNotEmpty ||
@@ -96,12 +104,16 @@ final class CatalogFeedState {
       playlist != null;
 }
 
+/// 按查询参数派生、可自动回收的信息流状态入口。
 final catalogFeedProvider = NotifierProvider.autoDispose
     .family<CatalogFeedController, CatalogFeedState, CatalogFeedQuery>(
       CatalogFeedController.new,
     );
 
+/// 信息流加载控制器：按类型加载推荐/榜单/搜索/歌单并分页。用世代号与取消信号丢弃过期
+/// 响应，用页面指纹与游标检测分页停滞，聚合搜索则增量填充并保留各来源游标与缓冲。
 final class CatalogFeedController extends Notifier<CatalogFeedState> {
+  /// 绑定当前查询参数的控制器实例。
   CatalogFeedController(this.query);
   final CatalogFeedQuery query;
   CancellationSignal? _cancel;
@@ -112,6 +124,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
   Map<SourceCode, int?>? _searchNextPages;
   Map<SourceCode, List<Track>> _searchBufferedTracks = const {};
 
+  /// 构建初始加载态并在微任务里发起首屏加载；销毁时递增世代号取消在途请求。
   @override
   CatalogFeedState build() {
     ref.watch(musicCatalogRepositoryProvider);
@@ -128,12 +141,15 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
     return const CatalogFeedState();
   }
 
+  /// 强制刷新首页数据，绕过缓存。
   Future<void> refresh() => _load(refresh: true);
+  /// 重试上次失败的那一步（翻页失败重翻，否则重取首屏）；正在加载时忽略。
   Future<void> retry() async {
     if (state.loading) return;
     await _load(more: _failedMore, refresh: _failedRefresh);
   }
 
+  /// 追加加载下一页；加载中、已有错误或无更多数据时跳过，避免重复请求。
   Future<void> loadMore() async {
     if (state.loading ||
         state.error != null ||
@@ -143,6 +159,8 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
     await _load(more: true);
   }
 
+  /// 按查询类型加载一页数据：组装取消信号与请求范围，结果按标识去重合并到既有内容，
+  /// 并在页码回退、页面指纹重复或游标停滞时判定为分页停滞抛错，防止「加载更多」空转。
   Future<void> _load({bool more = false, bool refresh = false}) async {
     if (!ref.mounted) return;
     _cancel?.cancel();
@@ -268,8 +286,8 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
                         playlists: List.unmodifiable(partialPlaylists.values),
                         playlist: previous.playlist,
                         pageInfo: partialPage.pageInfo,
-                        // Keep the content visible while slower platforms
-                        // finish; CatalogFeedBody renders its loading footer.
+                        // 较慢平台仍在返回时保持已有内容可见，由 CatalogFeedBody 渲染
+                        // 底部加载态，避免整页闪回加载占位。
                         loading: true,
                         stale: previous.stale || partialPage.stale,
                         fetchedAt: partialPage.fetchedAt,
@@ -323,7 +341,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
         _searchNextPages = searchNextPages;
         _searchBufferedTracks = searchBufferedTracks ?? const {};
       }
-      // Keep page advancement independent of cross-page identity deduplication.
+      // 分页推进与各页之间按标识去重相互独立：去重只影响展示内容，不改变游标进度。
       final allTracks = <SongKey, Track>{
         if (more)
           for (final item in previous.tracks) item.key: item,
@@ -404,6 +422,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
   }
 }
 
+/// 把加载异常归一成 AppError；非目录异常兜底为可重试的目录不可用网络错误。
 AppError catalogError(Object error) => error is CatalogException
     ? error.error
     : const AppError(
@@ -413,6 +432,7 @@ AppError catalogError(Object error) => error is CatalogException
         retryable: true,
       );
 
+/// 按曲目 key 拉取完整详情（补充封面、专辑等元数据），随界面回收并在销毁时取消请求。
 final catalogTrackProvider = FutureProvider.autoDispose.family<Track, SongKey>((
   ref,
   key,
@@ -436,6 +456,7 @@ final catalogTrackProvider = FutureProvider.autoDispose.family<Track, SongKey>((
   }
 });
 
+/// 榜单/歌单卡片预览：仅取前 3 首曲目，超时收紧到 8 秒，避免卡片首屏等待整页数据。
 final chartPreviewProvider = FutureProvider.autoDispose
     .family<CatalogPage<Track>, SongKey>((ref, key) async {
       final cancellation = CancellationSignal();
@@ -466,6 +487,8 @@ final chartPreviewProvider = FutureProvider.autoDispose
       }
     });
 
+/// 曲目的补充封面来源：平台不支持独立封面时直接返回空；否则等内容帧渲染结束后才发起
+/// 封面请求（优先级 metadata），把带宽和首屏留给列表本身。
 final catalogTrackCoverProvider = FutureProvider.autoDispose
     .family<CoverResource?, Track>((ref, track) async {
       final repository = ref.watch(musicCatalogRepositoryProvider);
@@ -481,7 +504,7 @@ final catalogTrackCoverProvider = FutureProvider.autoDispose
       );
       try {
         final lifetime = RequestLifetime(scope);
-        // Start supplemental work after the content frame, even with animations.
+        // 即便仍有动画，也等内容帧结束后再发起补充封面请求，避免抢占首屏渲染。
         await lifetime.wait(SchedulerBinding.instance.endOfFrame);
         lifetime.check();
         return await lifetime.wait(repository.cover(track, scope: scope));

@@ -11,10 +11,12 @@ import 'package:noramusic/features/library/application/playlist_reference.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
+/// 判断曲目是否为导入时标记的“不可用”占位条目（无需再做资源匹配）。
 bool isUnavailableImport(Track track) =>
     track.key.sourceCode.value == 'import_unavailable' &&
     !track.requiresSourceMatching;
 
+/// 汽水导入服务的全局 provider，绑定仅限汽水 API 域名的隔离 HTTP 客户端。
 final qishuiImportProvider = Provider((ref) {
   final client = CatalogHttpClient(
     scheduler: ref.watch(platformRequestSchedulerProvider),
@@ -27,18 +29,24 @@ final qishuiImportProvider = Provider((ref) {
   );
 });
 
+/// 汽水歌单导入结果：歌单键、歌单元信息与全部曲目。
 typedef QishuiImportResult = ({
   CatalogEntityKey key,
   Playlist playlist,
   List<Track> tracks,
 });
 
-/// Import public metadata only. Resource matching belongs to playback.
+/// 只导入公开元数据；播放资源的匹配由播放流程负责，不在导入时进行。
 class QishuiImportService {
+  /// 注入汽水 API 客户端与歌单引用解析器（短链需要解析出真实 ID）。
   QishuiImportService({required this.client, required this.references});
   final CatalogHttpClient client;
   final PlaylistReferenceResolver references;
 
+  /// 分页读取汽水歌单并校验完整性后才返回结果。
+  ///
+  /// 用 cursor 集合防重复页；每页核对总数，数量倒退、超量或游标停滞都
+  /// 立即抛出，确保导入的本地副本要么完整要么不成功。
   Future<QishuiImportResult> preview(
     String input,
     RequestScope scope, {
@@ -104,6 +112,7 @@ class QishuiImportService {
   }
 }
 
+/// 汽水歌单接口的单页解析结果：歌单、曲目、总数与下一页游标。
 typedef QishuiPage = ({
   Playlist playlist,
   List<Track> tracks,
@@ -111,7 +120,12 @@ typedef QishuiPage = ({
   String nextCursor,
 });
 
+/// 解析汽水歌单详情响应的一页数据。
+///
+/// 对结构逐层强校验：任何字段形态变化都抛 [FormatException]，
+/// 而不是静默产出残缺曲目；歌单 ID 与请求不一致时直接拒绝，防止串页。
 QishuiPage parseQishuiPage(String body, String id) {
+  // 要求节点为字符串键映射，形态不符即视为接口改版。
   Map<String, dynamic> object(Object? value) {
     if (value is! Map<String, dynamic>) {
       throw const FormatException('汽水歌单数据格式已变化');
@@ -119,6 +133,7 @@ QishuiPage parseQishuiPage(String body, String id) {
     return value;
   }
 
+  // 必填文本字段：缺失或全空白时抛错，避免导入无名歌曲。
   String requiredText(Object? value) {
     final text = value?.toString().trim() ?? '';
     if (text.isEmpty) throw const FormatException('汽水歌曲信息不完整');
@@ -200,6 +215,7 @@ QishuiPage parseQishuiPage(String body, String id) {
   );
 }
 
+/// 从汽水封面字段中挑选首个合法的图片 URL；全部无效时返回 null 而不抛错。
 Uri? _qishuiCover(Object? value) {
   if (value case {'urls': final List urls}) {
     final imageId = value['uri'];
@@ -210,7 +226,7 @@ Uri? _qishuiCover(Object? value) {
         if (uri.host.isEmpty) continue;
         if (uri.path.isEmpty || uri.path.endsWith('/')) {
           if (imageId is! String || imageId.trim().isEmpty) continue;
-          // Some responses provide a CDN base plus an image ID, others a URL.
+          // 有的响应只给 CDN 基址加图片 ID，有的直接给完整 URL，两种都要支持。
           final path = imageId.trim();
           uri = uri.resolve(
             path.contains('~')

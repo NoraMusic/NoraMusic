@@ -11,7 +11,9 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 
+/// 远程更新链路：查版本、验签、断点续传下载 APK、复核摘要并调起安装。
 class UpdateRepository {
+  /// 绑定云仓库；[publicKey] 为验签用 Ed25519 公钥（base64，编译期注入）。
   UpdateRepository(
     this.cloud, {
     this.publicKey = const String.fromEnvironment('NORA_UPDATE_PUBLIC_KEY'),
@@ -19,11 +21,11 @@ class UpdateRepository {
   final CloudRepository cloud;
   final String publicKey;
   static const native = MethodChannel('noramusic/system');
+  /// 支持按 ABI 分发更新的架构白名单。
   static const supportedAbis = {'armeabi-v7a', 'arm64-v8a'};
 
-  /// Gives slow self-hosted servers enough time to transfer a signed APK.
-  /// The estimate assumes only 1 Mbps of effective throughput, plus a setup
-  /// allowance, and is capped so a stalled request still eventually fails.
+  /// 给慢速自建服务器留足传输签名 APK 的时间：按 1 Mbps 有效吞吐估算，
+  /// 加上建连余量，并设上下限，保证卡死的请求最终仍会超时失败。
   static Duration downloadTimeoutFor(Object? rawSize) {
     final size = rawSize is int && rawSize > 0 ? rawSize : 64 * 1024 * 1024;
     final transferSeconds = (size / 125000).ceil();
@@ -31,6 +33,7 @@ class UpdateRepository {
     return Duration(seconds: seconds);
   }
 
+  /// 从原生通道读取应用版本、ABI 等信息。
   Future<Map<String, dynamic>> appInfo(ServiceCall call) async {
     final result = await call.wait(
       native.invokeMapMethod<String, dynamic>('appInfo'),
@@ -38,10 +41,13 @@ class UpdateRepository {
     return result ?? <String, dynamic>{};
   }
 
+  /// 参与 Ed25519 签名的规范消息：固定字段顺序，防止签名内容歧义。
   static String signatureMessage(Map<String, dynamic> release) =>
       'android\n${release['version']}\n${release['minSupportedVersion']}\n'
       '${release['sha256']}\n${release['sizeBytes']}';
 
+  /// 校验发布元数据：ABI、大小范围、sha256 格式与签名逐一验证，
+  /// 任何不符统一抛 UNTRUSTED_UPDATE，避免部分校验被绕过。
   Future<void> verify(Map<String, dynamic> release) async {
     try {
       final abi = release['abi'];
@@ -72,6 +78,7 @@ class UpdateRepository {
     }
   }
 
+  /// 查询是否有新版本；有更新时先验签再返回发布元数据。
   Future<Map<String, dynamic>> check(ServiceCall call) async {
     final info = await appInfo(call);
     final version = info['version'];
@@ -101,6 +108,7 @@ class UpdateRepository {
     return result;
   }
 
+  /// 下载入口：先复验签名，再用独立进度跟踪器执行流式下载。
   Future<String> download(
     Map<String, dynamic> release,
     ServiceCall call, {
@@ -116,6 +124,9 @@ class UpdateRepository {
     }
   }
 
+  /// 断点续传核心：写 .part 临时文件并按 Range 续传；优先走直链、
+  /// 失败退回云通道，仅对网络类错误有限重试；完成后复核字节数与
+  /// sha256，通过才改名为正式 APK，取消时删除残留文件。
   Future<String> _download(
     Map<String, dynamic> release,
     ServiceCall call,
@@ -208,6 +219,7 @@ class UpdateRepository {
     return file.path;
   }
 
+  /// 分块流式计算文件 sha256，避免把整个 APK 读进内存。
   Future<String> _sha256File(File file) async {
     final sink = AccumulatorSink<Digest>();
     final input = sha256.startChunkedConversion(sink);
@@ -218,20 +230,21 @@ class UpdateRepository {
     return sink.events.single.toString();
   }
 
+  /// 调起原生安装；Dart 侧只传路径。
   Future<void> install(String path, ServiceCall call) async {
     call.check();
-    // Native code additionally verifies the package name and signing certificate.
+    // 原生代码还会复核包名与签名证书，双重防篡改。
     await native.invokeMethod<void>('installUpdate', {'path': path});
     call.check();
   }
 
+  /// 收集设置页诊断信息；数据库探测刻意轻量并带独立超时。
   Future<Map<String, dynamic>> diagnostics(ServiceCall call) async {
     final info = await appInfo(call);
     await call.wait(cloud.ready);
-    // A full PRAGMA quick_check can wait behind a long-running write and make
-    // the settings page look frozen. Diagnostics must stay best effort, so use
-    // a small probe with its own deadline and report an unhealthy/unknown state
-    // instead of blocking the UI indefinitely.
+    // 完整 PRAGMA quick_check 可能长时间排在写事务后面，让设置页看起来卡死。
+    // 诊断必须尽力而为：改用带 3 秒超时的小探测，失败就报告不健康状态，
+    // 绝不无限阻塞 UI。
     var databaseHealthy = false;
     try {
       final database = await cloud.store

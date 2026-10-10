@@ -7,6 +7,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 与 `PickedScript` 同构:**选择层只负责把字节拿回来**,
 /// 校验与解析是 [ThemeBundleCodec] 的事。
 class PickedThemeFile {
+  /// 以文件名与原始字节创建一次主题文件选择结果。
   const PickedThemeFile({required this.fileName, required this.bytes});
 
   final String fileName;

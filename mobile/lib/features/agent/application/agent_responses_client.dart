@@ -4,20 +4,25 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:noramusic/features/agent/domain/agent_models.dart';
 
+/// Agent 协议层异常，承载面向用户展示的中文错误信息。
 final class AgentProtocolException implements Exception {
+  /// 创建一个携带展示文案的协议异常。
   const AgentProtocolException(this.message);
 
   final String message;
 
+  /// 异常文案即为可直接展示给用户的错误消息。
   @override
   String toString() => message;
 }
 
+/// SSE 流两次数据之间的最大空闲时长；超时视为响应流中断。
 const _agentStreamIdleTimeout = Duration(seconds: 45);
 
-/// Small Responses API adapter. It intentionally exposes only text deltas and
-/// typed function calls to the orchestrator; raw provider payloads stay here.
+/// Responses API 的轻量适配器。它刻意只向编排层暴露文本增量和带类型的
+/// 工具调用，厂商原始响应报文一律留在本适配器内部处理。
 final class AgentResponsesClient {
+  /// 创建客户端；未注入 Dio 时自建带连接/发送/接收超时的实例。
   AgentResponsesClient({
     required this.baseUrl,
     required this.model,
@@ -34,11 +39,16 @@ final class AgentResponsesClient {
              ),
            );
 
+  /// Responses 服务的 API Base URL。
   final String baseUrl;
+  /// 使用的模型名称。
   final String model;
+  /// 可选的 API Key，仅用于组装 Bearer 鉴权头。
   final String? apiKey;
   final Dio _dio;
 
+  /// 解析并规范化出 /responses 端点地址。
+  /// 容忍末尾多余斜杠与尚未包含 /responses 的基地址，非法地址直接抛协议异常。
   Uri get endpoint {
     final raw = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
     if (raw.isEmpty) throw const AgentProtocolException('请先填写 API Base URL');
@@ -51,6 +61,8 @@ final class AgentResponsesClient {
         : uri.replace(path: '${uri.path.isEmpty ? '' : uri.path}/responses');
   }
 
+  /// 组装 Responses API 请求体。固定关闭服务端会话存储（store: false）并
+  /// 限制输出长度，tool_choice/reasoning 仅在传入时才加入报文。
   Map<String, dynamic> _body({
     required List<Map<String, dynamic>> input,
     required List<Map<String, dynamic>> tools,
@@ -68,6 +80,10 @@ final class AgentResponsesClient {
     ...?reasoning == null ? null : {'reasoning': reasoning},
   };
 
+  /// 发起一轮 Agent 请求并返回聚合后的响应。
+  /// 优先按 SSE 流式解析并逐段回调文本增量；若服务端返回普通 JSON
+  /// （content-type 不是 text/event-stream），则整体读完后再按 JSON 解析。
+  /// 网络、超时与协议错误统一转换为 AgentProtocolException。
   Future<AgentResponse> send({
     required List<Map<String, dynamic>> input,
     required List<Map<String, dynamic>> tools,
@@ -131,6 +147,8 @@ final class AgentResponsesClient {
     }
   }
 
+  /// 连接测试：发送一个强制调用无副作用探测工具的请求，
+  /// 用于验证服务地址、密钥与 Responses API 工具调用兼容性。
   Future<void> testConnection() async {
     final host = endpoint.host.toLowerCase();
     final isDeepSeek = host == 'deepseek.com' || host.endsWith('.deepseek.com');
@@ -157,9 +175,9 @@ final class AgentResponsesClient {
         },
       ],
       toolChoice: const {'type': 'function', 'name': 'agent_connection_probe'},
-      // DeepSeek defaults to thinking mode. Named tool_choice is rejected in
-      // that mode, even though the same function tool works in non-thinking
-      // mode. The probe only checks connectivity and tool compatibility.
+      // DeepSeek 默认处于思考模式，该模式下会拒绝指定名称的 tool_choice，
+      // 而同一个函数工具在非思考模式下是可以用的。此探测仅校验连通性与
+      // 工具调用兼容性，因此显式关闭思考。
       reasoning: isDeepSeek ? const {'effort': 'none'} : null,
     );
     if (response.toolCalls.isEmpty) {
@@ -167,6 +185,9 @@ final class AgentResponsesClient {
     }
   }
 
+  /// 解析 SSE 流式响应：逐行累积文本增量与函数调用参数，
+  /// 兼容"先 added 后 delta 拼装"和"done 事件一次性给出参数"两种厂商推送方式，
+  /// 以 response.completed 作为会话结束标志；未收到完成事件视为流中断。
   Future<AgentResponse> _parseSse(
     Stream<List<int>> stream,
     void Function(String delta)? onText,
@@ -291,6 +312,8 @@ final class AgentResponsesClient {
     );
   }
 
+  /// 解析非流式的 JSON 响应，提取 output_text 与函数调用项，
+  /// 并同步触发文本增量回调，保持与流式路径一致的行为。
   AgentResponse _parseJsonResponse(
     Object? raw,
     void Function(String delta)? onText,
@@ -343,6 +366,8 @@ final class AgentResponsesClient {
     );
   }
 
+  /// 将函数调用参数归一化为 Map；参数既可能是对象也可能是 JSON 字符串，
+  /// 两者都无法解析时按格式错误抛出。
   Map<String, dynamic> _arguments(Object? value) {
     if (value is Map) return Map<String, dynamic>.from(value);
     if (value is String && value.trim().isNotEmpty) {
@@ -352,6 +377,8 @@ final class AgentResponsesClient {
     throw const FormatException('invalid function arguments');
   }
 
+  /// 尽力从错误响应体中提取可展示的诊断信息（流、字符串或 JSON 均尝试），
+  /// 解析失败时回退为原始文本。
   Future<String?> _errorDetail(Object? value) async {
     try {
       Object? decoded = value;
@@ -381,12 +408,13 @@ final class AgentResponsesClient {
         }
       }
     } catch (_) {
-      // The response body is best-effort diagnostics and must not hide the
-      // original HTTP error.
+      // 响应体只是尽力而为的诊断信息，不能反过来掩盖原始的 HTTP 错误。
     }
     return null;
   }
 
+  /// 检查响应对象中的 error/status 字段，把失败或截断（如达到输出上限）
+  /// 转成对应的协议异常。
   void _checkResponseStatus(Object? value) {
     if (value is! Map) return;
     if (value['error'] case {'message': final String message}) {
@@ -406,6 +434,8 @@ final class AgentResponsesClient {
     }
   }
 
+  /// 清洗错误详情：隐藏 API Key 与 Bearer 令牌、压缩空白并截断超长文本，
+  /// 避免密钥随错误消息泄漏到日志或界面。
   String _safeDetail(String value) {
     var sanitized = value;
     final key = apiKey?.trim();
@@ -422,5 +452,6 @@ final class AgentResponsesClient {
         : '${normalized.substring(0, 237)}...';
   }
 
+  /// 关闭底层 Dio 连接池，释放网络资源。
   void close() => _dio.close(force: true);
 }

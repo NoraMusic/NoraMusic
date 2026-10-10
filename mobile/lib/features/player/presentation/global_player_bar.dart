@@ -13,6 +13,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 无会话时显示音符占位。单击打开全屏播放器，长按切换播放/暂停；
 /// 暂停时封面压暗并叠加播放图标提示状态。
 class GlobalPlayerBar extends ConsumerStatefulWidget {
+  /// 创建迷你播放器;[dimension] 控制圆形封面直径。
   const GlobalPlayerBar({super.key, this.dimension = 46});
 
   /// 圆形封面直径；导航槽位用比原悬浮球更小的尺寸。
@@ -22,8 +23,10 @@ class GlobalPlayerBar extends ConsumerStatefulWidget {
   ConsumerState<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
 }
 
+/// [GlobalPlayerBar] 的状态:持有封面旋转控制器,并按播放状态启停。
 class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     with SingleTickerProviderStateMixin {
+  /// 封面无限旋转控制器,播放时启动、暂停或离开时停止。
   late final AnimationController _rotationController;
 
   @override
@@ -41,6 +44,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     super.dispose();
   }
 
+  /// 按播放状态同步旋转动画:播放时循环旋转,暂停时停在当前角度。
   void _syncRotation(bool playing) {
     if (playing && !_rotationController.isAnimating) {
       _rotationController.repeat();
@@ -76,6 +80,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     );
   }
 
+  /// 无播放会话时的占位球:音符图标,单击仍可打开全屏播放器。
   Widget _buildPlaceholder(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final size = widget.dimension;
@@ -109,6 +114,8 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     );
   }
 
+  /// 有播放会话时的封面球:旋转封面 + 外层进度环,并按加载/暂停状态叠加提示层。
+  /// 单击进入全屏播放器,长按切换播放暂停。
   Widget _buildOrb(BuildContext context, PlayerState state) {
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
@@ -122,6 +129,7 @@ class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
     final mini = tokens.components.miniPlayer;
     final size = widget.dimension;
     final duration = state.duration;
+    // 进度环按秒换算;时长未知或为 0 时不显示进度。
     final progress = duration == null || duration.inSeconds <= 0
         ? 0.0
         : (state.progress / duration.inSeconds).clamp(0.0, 1.0).toDouble();

@@ -9,11 +9,15 @@ import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
+/// 平台缓存仓库实现：内容指纹键、请求去重（in-flight 合并）、
+/// 条件请求（ETag / Last-Modified）刷新与状态流广播。
 final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
+  /// 注入持久化存储 [store]；[clock] 可替换以便测试时间行为。
   PlatformCacheRepositoryImpl({required this.store, DateTime Function()? clock})
     : _clock = clock ?? _utcNow;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
+  /// v2 策略：条目不过期，靠指纹与显式失效保证正确性。
   static final retainedUntil = DateTime.utc(9999);
   final PlatformCacheStore store;
   final DateTime Function() _clock;
@@ -27,8 +31,11 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
   int _epoch = 0;
   Future<void>? _clearing;
 
+  /// 计算缓存键：对身份五元组做 JSON 规范化（Map 键排序）后取 sha256，
+  /// 保证参数顺序不影响键值。
   @override
   String keyFor(CacheIdentity identity) {
+    // 递归把嵌套 Map 转成按键排序的 SplayTreeMap，使 JSON 输出确定。
     Object? normalize(Object? value) {
       if (value is Map<String, Object?>) {
         return SplayTreeMap<String, Object?>.from({
@@ -57,6 +64,8 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         .toString();
   }
 
+  /// 订阅某键的缓存状态：先监听事件流，若期间无事件再补发一次磁盘读取，
+  /// 避免「读取晚于发布」造成的重复或漏报。
   @override
   Stream<CacheSnapshot> watchCacheState(String key) => Stream.multi((sink) {
     var eventReceived = false;
@@ -96,16 +105,20 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     };
   });
 
+  /// 把条目包装为快照：无条目即 absent，有条目即 fresh。
   CacheSnapshot _snapshot(CacheEntry? entry) => CacheSnapshot(
     phase: entry == null ? CachePhase.absent : CachePhase.fresh,
     entry: entry,
   );
 
+  /// 向所有 [watchCacheState] 订阅者广播键状态变化（`*` 表示全库）。
   void _emit(String key, CacheSnapshot state) {
     if (_disposed) return;
     _events.add((key, state));
   }
 
+  /// 读取或刷新缓存：命中且校验通过直接返回；否则合并到同一 in-flight
+  /// 刷新。generation/epoch 用于探测等待期间发生的失效或清空并转为取消。
   @override
   Future<CacheSnapshot> get(
     CacheIdentity identity, {
@@ -137,7 +150,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
                 error.error.code == ErrorCodes.catalogSchemaChanged)) {
           rethrow;
         }
-        // Corrupt persisted data is not a fresh success.
+        // 持久化数据已损坏，不能当作一次新鲜命中，删掉后重新拉取。
         await lifetime.wait(_serial(key, () => store.remove(key)));
         cached = null;
       }
@@ -168,12 +181,14 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     }
   }
 
+  /// 判断某次刷新是否仍是该键的有效在途请求（未销毁、未取消、未被替换）。
   bool _current(String key, _Flight flight) =>
       !_disposed &&
       !flight.cancel.isCancelled &&
       identical(_flights[key], flight);
 
-  // Invalidation and a completed refresh must not reorder their database writes.
+  // 失效删除与刷新写入必须按调用顺序落库，否则旧写入会覆盖失效结果。
+  /// 同一 key 的写操作排队串行执行。
   Future<void> _serial(String key, Future<void> Function() action) async {
     final previous = _locks[key] ?? Future<void>.value();
     final done = Completer<void>();
@@ -187,6 +202,9 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     }
   }
 
+  /// 实际刷新流程：发条件请求，谨慎采纳 304（校验旧正文与 ETag 一致），
+  /// 失败时回退为无条件请求一次；写入前后反复确认 flight 仍有效，
+  /// 被取消则回滚为旧条目，保证库内容与调用方看到的结果一致。
   Future<CacheSnapshot> _refresh(
     CacheIdentity identity,
     String key,
@@ -228,7 +246,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         }
       }
       if (response.status == 304 && !usable304) {
-        // One unconditional attempt only, with the same cancellation/deadline.
+        // 304 不可采信时只做一次无条件重试，沿用同一取消信号与截止时间。
         response = await lifetime.wait(load(const {}, scope));
       }
       if (!_current(key, flight)) throw requestFailure('Cancelled');
@@ -249,7 +267,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         headers['date'] = response.headers['date'] ?? HttpDate.format(_clock());
         headers['age'] = response.headers['age'] ?? '0';
       }
-      // Only cache metadata, never response credentials or arbitrary headers.
+      // 只保留缓存协议元数据，绝不明文存放响应凭据或任意响应头。
       headers.removeWhere(
         (key, _) => !{
           'etag',
@@ -314,13 +332,14 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
           ),
         );
       }
-      // A failed validation is never represented as a successful/fresh read.
+      // 校验失败的刷新绝不伪装成成功的 fresh 读取结果。
       rethrow;
     } finally {
       if (identical(_flights[key], flight)) _flights.remove(key);
     }
   }
 
+  /// 主动失效某键：递增代数、取消在途刷新、删库并广播 absent。
   @override
   Future<void> invalidate(String key) async {
     _generations[key] = (_generations[key] ?? 0) + 1;
@@ -329,6 +348,8 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     _emit(key, const CacheSnapshot(phase: CachePhase.absent));
   }
 
+  /// 清空全部缓存：递增 epoch 作废所有在途读、取消全部刷新，
+  /// 等既有写完成后一次性删库；并发调用复用同一 Future。
   @override
   Future<void> clear(RequestScope scope) {
     if (_disposed) throw StateError('Cache repository disposed');
@@ -347,6 +368,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     return result.whenComplete(() => _clearing = null);
   }
 
+  /// 释放仓库：取消全部在途刷新，等写队列收尾后关闭事件流。
   @override
   Future<void> dispose() async {
     if (_disposed) return;
@@ -360,7 +382,10 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
   }
 }
 
+/// 一次进行中的刷新：携带调度代数与优先级、独立取消信号和订阅计数，
+/// 计数归零时由最后退出的等待者取消刷新并清理。
 final class _Flight {
+  /// 以请求代数与调度优先级创建在途刷新。
   _Flight(this.generation, this.priority);
   final int generation;
   final RequestPriority priority;

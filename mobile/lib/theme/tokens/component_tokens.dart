@@ -14,6 +14,7 @@ export 'player_scene_tokens.dart';
 /// `NoraTypeTokens` 取,组件在构建时组合。这样主题包不必重复声明颜色。
 @immutable
 class NoraButtonTokens {
+  /// 构造按钮形态;默认即 [standard]。
   const NoraButtonTokens({
     this.height = 48,
     this.tonalHeight = 44,
@@ -33,16 +34,19 @@ class NoraButtonTokens {
   /// 幽灵按钮高度。
   final double ghostHeight;
 
+  /// 按钮水平内边距、图标与文字的间隙及图标尺寸。
   final double paddingH;
   final double iconGap;
   final double iconSize;
 
-  /// 描边宽度。Default Light Theme 的主/次按钮为 0(实底/低饱和底,不描边);
+  /// 描边宽度。默认浅色主题的主/次按钮为 0(实底/低饱和底,不描边);
   /// 幽灵按钮若需要描边由主题单独给出。
   final double borderWidth;
 
+  /// 标准按钮形态。
   static const NoraButtonTokens standard = NoraButtonTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'height': height,
         'tonalHeight': tonalHeight,
@@ -53,6 +57,7 @@ class NoraButtonTokens {
         'borderWidth': borderWidth,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraButtonTokens.fromJson(Map<String, dynamic> json) =>
       NoraButtonTokens(
         height: (json['height'] as num?)?.toDouble() ?? 48,
@@ -65,8 +70,10 @@ class NoraButtonTokens {
       );
 }
 
+/// chip 形态 token:高度、内边距、图标与描边。
 @immutable
 class NoraChipTokens {
+  /// 构造 chip 形态;默认即 [standard]。
   const NoraChipTokens({
     this.height = 34,
     this.paddingH = 14,
@@ -77,6 +84,7 @@ class NoraChipTokens {
     this.radiusFactor = 1.0,
   });
 
+  /// chip 的高度、水平内边距、元素间隙与图标尺寸。
   final double height;
   final double paddingH;
   final double gap;
@@ -87,8 +95,10 @@ class NoraChipTokens {
   /// 圆角倍率:1.0 = pill。允许主题给出更方的 chip。
   final double radiusFactor;
 
+  /// 标准 chip 形态。
   static const NoraChipTokens standard = NoraChipTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'height': height,
         'paddingH': paddingH,
@@ -99,6 +109,7 @@ class NoraChipTokens {
         'radiusFactor': radiusFactor,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraChipTokens.fromJson(Map<String, dynamic> json) => NoraChipTokens(
         height: (json['height'] as num?)?.toDouble() ?? 34,
         paddingH: (json['paddingH'] as num?)?.toDouble() ?? 14,
@@ -110,8 +121,10 @@ class NoraChipTokens {
       );
 }
 
+/// 输入框形态 token:高度、内边距与描边。
 @immutable
 class NoraInputTokens {
+  /// 构造输入框形态;默认即 [standard]。
   const NoraInputTokens({
     this.height = 48,
     this.paddingH = 16,
@@ -121,6 +134,7 @@ class NoraInputTokens {
     this.gap = 10,
   });
 
+  /// 输入框高度、水平内边距、常态/聚焦描边宽度与前后缀图标参数。
   final double height;
   final double paddingH;
   final double borderWidth;
@@ -128,8 +142,10 @@ class NoraInputTokens {
   final double iconSize;
   final double gap;
 
+  /// 标准输入框形态。
   static const NoraInputTokens standard = NoraInputTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'height': height,
         'paddingH': paddingH,
@@ -139,6 +155,7 @@ class NoraInputTokens {
         'gap': gap,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraInputTokens.fromJson(Map<String, dynamic> json) => NoraInputTokens(
         height: (json['height'] as num?)?.toDouble() ?? 48,
         paddingH: (json['paddingH'] as num?)?.toDouble() ?? 16,
@@ -149,8 +166,10 @@ class NoraInputTokens {
       );
 }
 
+/// 列表行形态 token:分隔线、封面与播放指示条。
 @immutable
 class NoraListTokens {
+  /// 构造列表形态;默认即 [standard]。
   const NoraListTokens({
     this.showDividers = true,
     this.dividerIndent = 0,
@@ -168,6 +187,7 @@ class NoraListTokens {
   /// 分隔线左侧缩进(0 = 与页面内边距对齐开始)。
   final double dividerIndent;
 
+  /// 分隔线粗细。
   final double dividerThickness;
 
   /// 列表行封面边长。
@@ -181,10 +201,13 @@ class NoraListTokens {
 
   /// 当前播放行左侧竖条宽度。0 = 不画竖条。
   final double leadingBarWidth;
+  /// 播放指示条的圆角半径。
   final double leadingBarRadius;
 
+  /// 标准列表形态。
   static const NoraListTokens standard = NoraListTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'showDividers': showDividers,
         'dividerIndent': dividerIndent,
@@ -196,6 +219,7 @@ class NoraListTokens {
         'leadingBarRadius': leadingBarRadius,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraListTokens.fromJson(Map<String, dynamic> json) => NoraListTokens(
         showDividers: json['showDividers'] as bool? ?? true,
         dividerIndent: (json['dividerIndent'] as num?)?.toDouble() ?? 0,
@@ -208,8 +232,10 @@ class NoraListTokens {
       );
 }
 
+/// 底部导航栏形态 token:图标、指示器与磨砂参数。
 @immutable
 class NoraNavTokens {
+  /// 构造导航栏形态;默认即 [standard]。
   const NoraNavTokens({
     this.iconSize = 24,
     this.selectedIconSize = 24,
@@ -221,12 +247,14 @@ class NoraNavTokens {
     this.hairlineWidth = 1,
   });
 
+  /// 常态/选中图标尺寸与图标和标签的间隙。
   final double iconSize;
   final double selectedIconSize;
   final double labelGap;
 
   /// 选中态胶囊指示器尺寸。
   final double indicatorHeight;
+  /// 指示器宽度。
   final double indicatorWidth;
 
   /// 磨砂模糊强度。
@@ -235,10 +263,13 @@ class NoraNavTokens {
   /// 磨砂面不透明度。≥0.92 保证文字始终清晰。
   final double surfaceOpacity;
 
+  /// 导航栏顶部分隔线宽度。
   final double hairlineWidth;
 
+  /// 标准导航栏形态。
   static const NoraNavTokens standard = NoraNavTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'iconSize': iconSize,
         'selectedIconSize': selectedIconSize,
@@ -250,6 +281,7 @@ class NoraNavTokens {
         'hairlineWidth': hairlineWidth,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraNavTokens.fromJson(Map<String, dynamic> json) => NoraNavTokens(
         iconSize: (json['iconSize'] as num?)?.toDouble() ?? 24,
         selectedIconSize: (json['selectedIconSize'] as num?)?.toDouble() ?? 24,
@@ -262,8 +294,10 @@ class NoraNavTokens {
       );
 }
 
+/// 迷你播放器形态 token:横条与悬浮圆形两种形态。
 @immutable
 class NoraMiniPlayerTokens {
+  /// 构造迷你播放器形态;默认即 [standard]。
   const NoraMiniPlayerTokens({
     this.coverSize = 40,
     this.coverRadius = 8,
@@ -277,6 +311,7 @@ class NoraMiniPlayerTokens {
     this.orbShadowBlur = 20,
   });
 
+  /// 横条形态的封面尺寸/圆角、间隙与控制按钮参数。
   final double coverSize;
   final double coverRadius;
   final double gap;
@@ -298,8 +333,10 @@ class NoraMiniPlayerTokens {
   /// 圆形播放器的柔和阴影半径。
   final double orbShadowBlur;
 
+  /// 标准迷你播放器形态。
   static const NoraMiniPlayerTokens standard = NoraMiniPlayerTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'coverSize': coverSize,
         'coverRadius': coverRadius,
@@ -313,6 +350,7 @@ class NoraMiniPlayerTokens {
         'orbShadowBlur': orbShadowBlur,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraMiniPlayerTokens.fromJson(Map<String, dynamic> json) =>
       NoraMiniPlayerTokens(
         coverSize: (json['coverSize'] as num?)?.toDouble() ?? 40,
@@ -329,8 +367,11 @@ class NoraMiniPlayerTokens {
       );
 }
 
+/// 全屏播放页形态 token:布局、阴影、顶部栏、主题化效果、歌词页、
+/// 场景配置、黑胶装饰、标题下划线与底部操作栏。
 @immutable
 class NoraPlayerTokens {
+  /// 构造播放页 token;全部字段可省略,省略即取默认值。
   const NoraPlayerTokens({
     // 布局参数
     this.coverRadius = 20,
@@ -411,6 +452,8 @@ class NoraPlayerTokens {
     this.actionBarLabelSize = 13.0,
   });
 
+  /// 播放页基础布局参数:封面尺寸/圆角、按钮与图标大小、
+  /// 进度条粗细、滑块尺寸与背景背板透明度/模糊。
   // 原有布局参数
   final double coverRadius;
   final double coverMaxInset;
@@ -426,11 +469,13 @@ class NoraPlayerTokens {
   final double backdropOpacity;
   final double backdropBlurSigma;
 
+  /// 播放按钮阴影的模糊、纵向偏移与不透明度。
   // 阴影参数
   final double playButtonShadowBlur;
   final double playButtonShadowOffsetY;
   final double playButtonShadowOpacity;
 
+  /// 播放页顶部栏的高度与四周内边距。
   // 顶部栏参数
   final double topBarHeight;
   final double topBarPaddingH;
@@ -572,8 +617,10 @@ class NoraPlayerTokens {
   /// 操作栏标签字号
   final double actionBarLabelSize;
 
+  /// 标准播放页 token。
   static const NoraPlayerTokens standard = NoraPlayerTokens();
 
+  /// 复制并覆写任意子集参数,未传字段保持原值。
   NoraPlayerTokens copyWith({
     double? coverRadius,
     double? coverMaxInset,
@@ -704,6 +751,7 @@ class NoraPlayerTokens {
     );
   }
 
+  /// 序列化为主题包 JSON 的 `player` 段(场景字段展平并入)。
   Map<String, dynamic> toJson() => {
     'coverRadius': coverRadius,
     'coverMaxInset': coverMaxInset,
@@ -846,6 +894,7 @@ class NoraPlayerTokens {
     );
   }
 
+  /// 在两套播放页 token 之间插值;布尔开关等离散项在中点直接切换。
   static NoraPlayerTokens lerp(NoraPlayerTokens a, NoraPlayerTokens b, double t) {
     return NoraPlayerTokens(
       coverRadius: lerpDouble(a.coverRadius, b.coverRadius, t)!,
@@ -901,12 +950,15 @@ class NoraPlayerTokens {
     );
   }
 
+  /// 插值两个 ARGB 整数颜色。
   static int _lerpArgb(int a, int b, double t) =>
       Color.lerp(Color(a), Color(b), t)!.toARGB32();
 }
 
+/// 底部弹层形态 token:圆角、拖拽把手与最大高度。
 @immutable
 class NoraSheetTokens {
+  /// 构造弹层形态;默认即 [standard]。
   const NoraSheetTokens({
     this.radius = 20,
     this.handleWidth = 36,
@@ -916,6 +968,7 @@ class NoraSheetTokens {
     this.dragDownClose = true,
   });
 
+  /// 弹层顶部圆角与拖拽把手的宽度/高度/上边距。
   final double radius;
   final double handleWidth;
   final double handleHeight;
@@ -923,10 +976,13 @@ class NoraSheetTokens {
 
   /// 弹层最高占视口高度的比例。
   final double maxHeightFactor;
+  /// 是否允许向下拖拽关闭。
   final bool dragDownClose;
 
+  /// 标准弹层形态。
   static const NoraSheetTokens standard = NoraSheetTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'radius': radius,
         'handleWidth': handleWidth,
@@ -936,6 +992,7 @@ class NoraSheetTokens {
         'dragDownClose': dragDownClose,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraSheetTokens.fromJson(Map<String, dynamic> json) => NoraSheetTokens(
         radius: (json['radius'] as num?)?.toDouble() ?? 20,
         handleWidth: (json['handleWidth'] as num?)?.toDouble() ?? 36,
@@ -946,26 +1003,32 @@ class NoraSheetTokens {
       );
 }
 
+/// 对话框形态 token:圆角、内边距与按钮间隙。
 @immutable
 class NoraDialogTokens {
+  /// 构造对话框形态;默认即 [standard]。
   const NoraDialogTokens({
     this.radius = 20,
     this.padding = 24,
     this.actionGap = 12,
   });
 
+  /// 对话框圆角、内边距与操作按钮间隙。
   final double radius;
   final double padding;
   final double actionGap;
 
+  /// 标准对话框形态。
   static const NoraDialogTokens standard = NoraDialogTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'radius': radius,
         'padding': padding,
         'actionGap': actionGap,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraDialogTokens.fromJson(Map<String, dynamic> json) =>
       NoraDialogTokens(
         radius: (json['radius'] as num?)?.toDouble() ?? 20,
@@ -977,12 +1040,14 @@ class NoraDialogTokens {
 /// 封面形态。独立成族,因为主题常需要单独控制它。
 @immutable
 class NoraCoverTokens {
+  /// 构造封面形态;默认即 [standard]。
   const NoraCoverTokens({
     this.radius = 14,
     this.placeholderStyle = CoverPlaceholderStyle.initial,
     this.showRingWhenPlaying = true,
   });
 
+  /// 封面圆角半径。
   final double radius;
 
   /// 无封面时的占位样式。默认为「单色底 + 首字」,不再使用 mock 渐变。
@@ -991,20 +1056,24 @@ class NoraCoverTokens {
   /// 当前播放时是否在封面外画一圈 accent。
   final bool showRingWhenPlaying;
 
+  /// 标准封面形态。
   static const NoraCoverTokens standard = NoraCoverTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'radius': radius,
         'placeholderStyle': placeholderStyle.name,
         'showRingWhenPlaying': showRingWhenPlaying,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraCoverTokens.fromJson(Map<String, dynamic> json) => NoraCoverTokens(
         radius: (json['radius'] as num?)?.toDouble() ?? 14,
         placeholderStyle: _parsePlaceholderStyle(json['placeholderStyle'] as String?),
         showRingWhenPlaying: json['showRingWhenPlaying'] as bool? ?? true,
       );
 
+  /// 宽松解析占位样式名;未知或缺失时回退到 initial。
   static CoverPlaceholderStyle _parsePlaceholderStyle(String? name) {
     switch (name) {
       case 'initial':
@@ -1022,6 +1091,7 @@ class NoraCoverTokens {
 /// 卡片形态 token。统一管理页面卡片的圆角、内边距和样式。
 @immutable
 class NoraCardTokens {
+  /// 构造卡片形态;默认即 [standard]。
   const NoraCardTokens({
     this.radius = 18,
     this.padding = 18,
@@ -1037,14 +1107,17 @@ class NoraCardTokens {
   /// 是否默认使用磨砂玻璃效果。
   final bool useFrostedByDefault;
 
+  /// 标准卡片形态。
   static const NoraCardTokens standard = NoraCardTokens();
 
+  /// 序列化为主题包用的映射。
   Map<String, dynamic> toJson() => {
         'radius': radius,
         'padding': padding,
         'useFrostedByDefault': useFrostedByDefault,
       };
 
+  /// 从映射构造,缺失字段使用默认值。
   factory NoraCardTokens.fromJson(Map<String, dynamic> json) => NoraCardTokens(
         radius: (json['radius'] as num?)?.toDouble() ?? 18,
         padding: (json['padding'] as num?)?.toDouble() ?? 18,
@@ -1067,6 +1140,7 @@ enum CoverPlaceholderStyle {
 /// 聚合全部组件族 token。
 @immutable
 class NoraComponentTokens {
+  /// 聚合各组件族 token;不传即取该族的 [standard]。
   const NoraComponentTokens({
     this.button = NoraButtonTokens.standard,
     this.chip = NoraChipTokens.standard,
@@ -1081,6 +1155,8 @@ class NoraComponentTokens {
     this.card = NoraCardTokens.standard,
   });
 
+  /// 十一个组件族的形态 token:按钮 / chip / 输入框 / 列表 / 导航 /
+  /// 迷你播放器 / 播放页 / 弹层 / 对话框 / 封面 / 卡片。
   final NoraButtonTokens button;
   final NoraChipTokens chip;
   final NoraInputTokens input;
@@ -1093,6 +1169,7 @@ class NoraComponentTokens {
   final NoraCoverTokens cover;
   final NoraCardTokens card;
 
+  /// 全族取默认值的聚合。
   static const NoraComponentTokens standard = NoraComponentTokens();
 
   /// 把 [space] 与 [shape] 应用到默认值上,得到与主题尺度一致的组件 token。
@@ -1123,6 +1200,7 @@ class NoraComponentTokens {
     card: NoraCardTokens(radius: shape.lg, padding: space.lg),
   );
 
+  /// 复制并替换部分组件族。
   NoraComponentTokens copyWith({
     NoraButtonTokens? button,
     NoraChipTokens? chip,
@@ -1149,6 +1227,7 @@ class NoraComponentTokens {
     card: card ?? this.card,
   );
 
+  /// 序列化为主题包用的映射,各族嵌套输出。
   Map<String, dynamic> toJson() => {
         'button': button.toJson(),
         'chip': chip.toJson(),
@@ -1163,6 +1242,8 @@ class NoraComponentTokens {
         'card': card.toJson(),
       };
 
+  /// 从主题包 JSON 的 `components` 段构造;缺失的族回退到
+  /// 由 [space]/[shape] 派生的默认值。
   factory NoraComponentTokens.fromJson(
     Map<String, dynamic> json, {
     required NoraSpace space,

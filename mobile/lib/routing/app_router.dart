@@ -37,6 +37,7 @@ import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
+/// 底部主导航各 tab 的路径常量。
 abstract final class AppRoutePaths {
   static const discover = '/discover';
   static const library = '/library';
@@ -44,11 +45,15 @@ abstract final class AppRoutePaths {
   static const profile = '/profile';
 }
 
+/// 路由 ID 参数的种类，决定进入页面前使用哪一套校验规则。
 enum _IdKind { catalog, playlist }
 
+/// 应用路由装配入口：构建 GoRouter，定义底部 tab 分支、推入页面的转场与参数校验。
 class AppRouter {
+  /// 纯静态工具类，不允许实例化。
   const AppRouter._();
 
+  /// 创建 [GoRouter]：根级推入页 + 发现/我的两个状态保持分支，可指定初始位置与根导航 key。
   static GoRouter create({
     String initialLocation = AppRoutePaths.discover,
     GlobalKey<NavigatorState>? navigatorKey,
@@ -534,6 +539,8 @@ class AppRouter {
     );
   }
 
+  /// 统一构建带滑入转场与路由参数校验的 GoRoute：
+  /// ID 或音源编码非法时渲染错误页，合法时包一层返回兜底 scope。
   static GoRoute _page(
     String path,
     String name,
@@ -588,6 +595,7 @@ class AppRouter {
     },
   );
 
+  /// 页面转场动画：淡入叠加轻微上浮，时长可由 _page 参数覆盖。
   static Widget _slideTransition(
     BuildContext context,
     Animation<double> animation,
@@ -614,6 +622,7 @@ class AppRouter {
     );
   }
 
+  /// 一起听房间路由：先校验房间 ID 合法，再进入承接重连逻辑的房间路由页。
   static GoRoute _roomRoute() => GoRoute(
     path: 'room/:roomId',
     name: 'room',
@@ -644,11 +653,13 @@ class AppRouter {
   );
 }
 
+/// 底部 tab 脚手架：承载 shell 分支堆栈，并挂上玻璃质感的底部导航栏。
 class _TabShell extends StatelessWidget {
   const _TabShell({required this.shell});
 
   final StatefulNavigationShell shell;
 
+  /// 构建 extendBody 布局，让内容延伸到迷你播放器下方。
   @override
   Widget build(BuildContext context) {
     // 迷你播放器已融合进底部导航中央，根级推入的页面（如一起听房间）
@@ -661,11 +672,13 @@ class _TabShell extends StatelessWidget {
   }
 }
 
+/// 底部导航栏：「发现」「我的」两个 tab，中间槽位放融合进来的迷你播放器。
 class _BottomNav extends StatelessWidget {
   const _BottomNav({required this.shell});
 
   final StatefulNavigationShell shell;
 
+  /// 构建玻璃底栏与 tab 切换、触觉反馈。
   @override
   Widget build(BuildContext context) {
     return GlassBottomBar(

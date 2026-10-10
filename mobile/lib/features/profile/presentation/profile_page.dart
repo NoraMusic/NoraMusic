@@ -14,22 +14,29 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 
+/// 个人中心页状态 notifier：页面数据来自各 provider 直读，
+/// 这里仅保留统一的页面状态机入口（当前恒为内容态）。
 class ProfileNotifier extends Notifier<PageState<void>> {
   @override
   PageState<void> build() => const PageContent(null);
 }
 
+/// 个人中心页状态 provider：页面数据由各 provider 直接驱动，
+/// 该状态仅用于承载加载/异常分支（当前正常路径恒为内容态）。
 final profileProvider = NotifierProvider<ProfileNotifier, PageState<void>>(
   ProfileNotifier.new,
 );
 
+/// 「我的」 tab 页面：聚合账号入口、音乐库分区与我的歌单。
 class ProfilePage extends ConsumerStatefulWidget {
+  /// 创建个人中心页。
   const ProfilePage({super.key});
 
   @override
   ConsumerState<ProfilePage> createState() => _ProfilePageState();
 }
 
+/// 个人中心页的 State：负责进场时头部的淡入上移动画。
 class _ProfilePageState extends ConsumerState<ProfilePage>
     with SingleTickerProviderStateMixin {
   late AnimationController _headerController;
@@ -101,7 +108,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   }
 }
 
+/// 个人中心正文：监听云仓库变化，随进场动画渐次展开各分区。
 class _ProfileContent extends ConsumerWidget {
+  /// 创建正文，[animation] 为头部进场动画。
   const _ProfileContent({required this.animation});
 
   final Animation<double> animation;
@@ -115,6 +124,8 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
+  /// 组装整页内容：头部 → 用户卡片 → 音乐库 → 我的歌单，
+  /// 各分区通过 AnimatedListItem 依次错峰入场。
   Widget _buildContent(
     BuildContext context,
     WidgetRef ref,
@@ -130,7 +141,7 @@ class _ProfileContent extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
       children: [
-        // Header
+        // 头部标题区
         FadeTransition(
           opacity: animation,
           child: SlideTransition(
@@ -143,7 +154,7 @@ class _ProfileContent extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
 
-        // User Card（登录相关，保持不动）
+        // 用户卡片（登录相关，保持不动）
         AnimatedListItem(
           index: 0,
           child: _buildUserCard(context, tokens, cloud),
@@ -172,6 +183,7 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
+  /// 页面标题区：「我的」大标题与副标题，右侧跳转设置页。
   Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Row(
       children: [
@@ -209,6 +221,7 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
+  /// 账号入口卡片：点击进入账号页 /account。
   Widget _buildUserCard(
     BuildContext context,
     NoraThemeTokens tokens,
@@ -225,7 +238,7 @@ class _ProfileContent extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              // Avatar
+              // 头像
               Container(
                 width: 44,
                 height: 44,
@@ -257,7 +270,7 @@ class _ProfileContent extends ConsumerWidget {
               ),
               const SizedBox(width: 12),
 
-              // User Info
+              // 用户信息
               Expanded(
                 child: Row(
                   children: [
@@ -294,7 +307,7 @@ class _ProfileContent extends ConsumerWidget {
                 ),
               ),
 
-              // Arrow
+              // 右侧箭头指示
               Icon(
                 Icons.arrow_forward_ios,
                 size: 14,
@@ -376,6 +389,7 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
+  /// 我的歌单分区：标题行（导入 / 新建入口）+ 歌单列表 + 空态提示。
   Widget _buildPlaylistSection(
     BuildContext context,
     WidgetRef ref,
@@ -512,6 +526,7 @@ class _ProfileContent extends ConsumerWidget {
   }
 }
 
+/// 可按压的圆形图标按钮：按下时轻微缩放反馈。
 class _PressableIcon extends StatefulWidget {
   const _PressableIcon({
     required this.icon,
@@ -525,6 +540,7 @@ class _PressableIcon extends StatefulWidget {
   State<_PressableIcon> createState() => _PressableIconState();
 }
 
+/// _PressableIcon 的 State：维护按下 / 抬起的缩放动画。
 class _PressableIconState extends State<_PressableIcon>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
@@ -645,6 +661,7 @@ class _NewPlaylistButton extends StatefulWidget {
   State<_NewPlaylistButton> createState() => _NewPlaylistButtonState();
 }
 
+/// _NewPlaylistButton 的 State：按下缩小、抬起回弹，并触发轻震动。
 class _NewPlaylistButtonState extends State<_NewPlaylistButton>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
@@ -708,6 +725,7 @@ class _NewPlaylistButtonState extends State<_NewPlaylistButton>
   }
 }
 
+/// 音乐库分区的通用列表行：淡彩图标盒 + 标题 + 副标题 + 箭头。
 class _ActionTile extends StatefulWidget {
   const _ActionTile({
     required this.icon,
@@ -729,6 +747,7 @@ class _ActionTile extends StatefulWidget {
   State<_ActionTile> createState() => _ActionTileState();
 }
 
+/// _ActionTile 的 State：按下时轻微缩放以提供触觉外的视觉反馈。
 class _ActionTileState extends State<_ActionTile>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;

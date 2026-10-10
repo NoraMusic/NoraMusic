@@ -26,7 +26,10 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 /// 传 [slivers] 则改用 CustomScrollView(顶栏自动作为首个 sliver),
 /// 供需要 Sliver 布局的页面使用；需要完全自定义滚动的页面可直接组合基础组件。
 /// 可直接使用 [SubPageTop]。
+///
+/// 典型位置:所有设置子页(外观、账号、同步等)的最外层页面组件。
 class SubPageScaffold extends StatelessWidget {
+  /// ListView 版本构造:页面内容放在 [child]。
   const SubPageScaffold({
     super.key,
     required this.title,
@@ -98,7 +101,10 @@ class SubPageScaffold extends StatelessWidget {
 
 /// 子页顶栏:磨玻璃圆形返回按钮 + 居中 20px w600 标题 + 右侧
 /// [trailing] 或 38px 占位。返回逻辑为 [routeBack](context, [backFallback])。
+///
+/// 典型位置:设置子页顶栏,通常由 [SubPageScaffold] 内嵌;Sliver 页面可单独组合。
 class SubPageTop extends StatefulWidget {
+  /// 构造子页顶栏。
   const SubPageTop({
     super.key,
     required this.title,
@@ -114,6 +120,7 @@ class SubPageTop extends StatefulWidget {
   State<SubPageTop> createState() => _SubPageTopState();
 }
 
+/// [SubPageTop] 的状态,仅跟踪返回按钮的悬浮高亮。
 class _SubPageTopState extends State<SubPageTop> {
   bool _isHovered = false;
 
@@ -238,7 +245,10 @@ class _SubPageTopState extends State<SubPageTop> {
 ///
 /// [frosted] 启用磨玻璃(半透明底 + 背景模糊),默认 true,会自动响应全局设置。
 /// [hoverable] 启用鼠标悬浮上浮动画,默认 true。
+///
+/// 典型位置:设置页中承载配置分组(开关行、入口行、选择器等)的容器卡片。
 class PanelCard extends ConsumerStatefulWidget {
+  /// 构造面板卡片。
   const PanelCard({
     super.key,
     required this.child,
@@ -260,6 +270,7 @@ class PanelCard extends ConsumerStatefulWidget {
   ConsumerState<PanelCard> createState() => _PanelCardState();
 }
 
+/// [PanelCard] 的状态:跟踪悬浮,并在构建时读取全局磨玻璃开关。
 class _PanelCardState extends ConsumerState<PanelCard> {
   bool _isHovered = false;
 
@@ -420,7 +431,10 @@ class _PanelCardState extends ConsumerState<PanelCard> {
 enum NoticeBarKind { info, warn, ok }
 
 /// 提示条:圆角 10,主色 8% 底 + 25% 边框,13px 文字。
+///
+/// 典型位置:面板下方或页面底部的状态/错误提示条,可带重试等操作。
 class NoticeBar extends StatelessWidget {
+  /// 构造提示条。
   const NoticeBar({
     super.key,
     required this.text,
@@ -487,7 +501,10 @@ class NoticeBar extends StatelessWidget {
 }
 
 /// 开关行:14.5 w600 标题 + 11.5 text2 描述 + 右侧 Switch(accent 高亮)。
+///
+/// 典型位置:面板卡片内的开关型设置行(如磨玻璃开关)。
 class ToggleRow extends StatelessWidget {
+  /// 构造开关行。
   const ToggleRow({
     super.key,
     required this.title,
@@ -552,7 +569,10 @@ class ToggleRow extends StatelessWidget {
 
 /// 功能入口行:42px [GradientIcon] + 15px w600 标题(可带 [NoraBadge])
 /// + 12px text2 副标题 + chevron_right;PanelCard 容器,悬浮右移动画。
+///
+/// 典型位置:设置主页中进入各子页的功能入口行。
 class EntryRow extends StatefulWidget {
+  /// 构造功能入口行。
   const EntryRow({
     super.key,
     required this.icon,
@@ -583,6 +603,7 @@ class EntryRow extends StatefulWidget {
   State<EntryRow> createState() => _EntryRowState();
 }
 
+/// [EntryRow] 的状态,仅跟踪悬浮右移动画。
 class _EntryRowState extends State<EntryRow> {
   bool _isHovered = false;
 
@@ -673,7 +694,10 @@ class _EntryRowState extends State<EntryRow> {
 
 /// 胶囊选择器:选中项为 accent 渐变底 + 白字 + 阴影,
 /// 未选项为 surfaceVariant 底 + text2 字。
+///
+/// 典型位置:面板卡片内的枚举值/档位胶囊选择行。
 class ChipSelector<T> extends StatelessWidget {
+  /// 构造胶囊选择器。
   const ChipSelector({
     super.key,
     required this.options,
@@ -707,6 +731,7 @@ class ChipSelector<T> extends StatelessWidget {
   }
 }
 
+/// [ChipSelector] 渲染的单个胶囊,仅内部使用。
 class _Chip extends StatelessWidget {
   const _Chip({
     required this.label,
@@ -765,7 +790,10 @@ class _Chip extends StatelessWidget {
 
 /// 小胶囊按钮:surfaceVariant 底,11px w700 文字;
 /// [danger] 时 error 色文字,[warn] 时 warning 色文字。
+///
+/// 典型位置:卡片或行尾部的小型操作按钮(如重试、清除)。
 class MiniPillButton extends StatelessWidget {
+  /// 构造小胶囊按钮。
   const MiniPillButton({
     super.key,
     required this.label,
@@ -817,7 +845,10 @@ class MiniPillButton extends StatelessWidget {
 
 /// 标签滑杆:可选标签行(左标题右值) + Slider
 ///(track 高 4、active accent、inactive surfaceVariant、白色 thumb)。
+///
+/// 典型位置:面板卡片内的连续值设置行(如缩放、透明度类滑杆)。
 class NoraSlider extends StatelessWidget {
+  /// 构造标签滑杆。
   const NoraSlider({
     super.key,
     required this.value,
@@ -890,6 +921,8 @@ class NoraSlider extends StatelessWidget {
 
 /// 确认弹窗:磨玻璃背景、模糊遮罩、淡入+缩放动画。
 /// 返回 true=确认,false=取消,null=点击外部关闭。
+///
+/// 典型位置:设置页危险操作(删除、卸载、退出等)前的统一二次确认。
 Future<bool?> showNoraConfirmDialog(
   BuildContext context, {
   required String title,
@@ -1014,7 +1047,10 @@ Future<bool?> showNoraConfirmDialog(
 }
 
 /// 状态点:9px 圆点,[glow] 时带同色辉光。
+///
+/// 典型位置:行内或面板中的连接/账号状态指示点。
 class StatusDot extends StatelessWidget {
+  /// 构造状态点。
   const StatusDot({super.key, required this.color, this.glow = true});
 
   final Color color;
@@ -1037,7 +1073,10 @@ class StatusDot extends StatelessWidget {
 }
 
 /// 进度条:4px 高 accent 渐变,两端圆角;[value] 为 null 时 indeterminate。
+///
+/// 典型位置:下载、同步等耗时操作的进度指示。
 class ProgressLine extends StatelessWidget {
+  /// 构造进度条;[value] 传 null 显示不确定进度。
   const ProgressLine({super.key, this.value});
 
   /// 0..1;null 表示不确定进度。

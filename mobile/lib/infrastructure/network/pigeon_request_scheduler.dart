@@ -5,11 +5,14 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/gen/request_budget_api.dart';
 import 'package:uuid/uuid.dart';
 
+/// [PlatformRequestScheduler] 的 Pigeon 实现：准入、冷却与释放全部委托
+/// 给 Android 原生的请求预算引擎，Dart 侧只负责超时和取消的回滚。
 final class PigeonRequestScheduler implements PlatformRequestScheduler {
   PigeonRequestScheduler({RequestBudgetApi? api})
     : _api = api ?? RequestBudgetApi();
   final RequestBudgetApi _api;
 
+  /// 申请请求预算票据；等待期间超时或被取消时，必须回滚原生的在途登记。
   @override
   Future<RequestTicket> acquire({
     required String platform,
@@ -37,7 +40,7 @@ final class PigeonRequestScheduler implements PlatformRequestScheduler {
       if (ticket == null) throw requestFailure('InvalidBudgetReply');
       return _PigeonTicket(_api, ticket);
     } catch (_) {
-      // Cancels both queued admission and an admission racing this timeout.
+      // 既撤销仍在排队的准入，也撤销与本次超时竞态、恰好已发放的准入。
       unawaited(
         pending.then<void>((result) async {
           if (result.ticket != null) await _api.release(result.ticket!);
@@ -57,10 +60,12 @@ final class PigeonRequestScheduler implements PlatformRequestScheduler {
       _api.coolDown(platform, uri.host.toLowerCase(), duration.inMilliseconds);
 }
 
+/// 原生预算票据的 Dart 句柄；释放操作幂等。
 final class _PigeonTicket implements RequestTicket {
   _PigeonTicket(this.api, this.id);
   final RequestBudgetApi api;
   final String id;
+  /// 缓存 release Future，防止重复调用向原生发送两次释放。
   Future<void>? _released;
 
   @override

@@ -19,26 +19,38 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 
+/// 酷狗（kg）目录策略：搜索、推荐歌单、榜单、歌词、评论走本类；
+/// 普通歌单详情与曲目委托 KugouPlaylistCatalog。
 final class KugouCatalogAdapter extends CatalogStrategy {
+  /// 构造适配器；歌单域接口需要独立请求头时可注入专用 playlistTransport，缺省复用主传输。
   KugouCatalogAdapter(this.transport, {CatalogTransport? playlistTransport})
       : _playlistTransport = playlistTransport ?? transport;
+  /// 通用目录传输通道。
   final CatalogTransport transport;
+  /// 歌单专用传输（可带酷狗歌单请求头）。
   final CatalogTransport _playlistTransport;
+  /// 酷狗歌单目录子模块，榜单曲目映射复用本类的 _rankTrack。
   late final _playlists = KugouPlaylistCatalog(_playlistTransport, _rankTrack);
+  /// 供 provider 组装歌单传输专用请求头时引用。
   static const playlistHeaders = KugouPlaylistCatalog.headers;
+  /// 分类接口根校验：酷狗用 status=1 表示成功，转成共享 checkCode 的语义。
   Map<String, dynamic> _categoryRoot(Object? value) {
     final root = object(value);
     checkCode({'code': root['status']}, 1);
     return root;
   }
 
+  /// 酷狗专题/分类接口的固定 URL 前缀。
   Uri _categoryUri(Map<String, String> query) =>
       Uri.http('www2.kugou.kugou.com', '/yueku/v9/special/getSpecial', query);
 
+  /// 酷狗歌单分类树：从 getSpecial 响应展平 tagids 各分组，
+  /// 并用 hotTag（status=1 时）标记热门分类。
   @override
   Future<List<PlaylistCategory>> playlistCategories({
     required RequestScope scope,
   }) async {
+    // 分组在 tagids 字典中按组名键控；hotTag 缺省时热集合为空。
     List<PlaylistCategory> parse(Object? value) {
       final data = object(_categoryRoot(value)['data']);
       final groups = object(data['tagids']);
@@ -70,6 +82,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return parse(response.value);
   }
 
+  /// 榜单菜单接口不可用时的静态兜底榜单清单。
   static const _chartDefinitions = [
     {'id': '8888', 'name': 'TOP500'},
     {'id': '23784', 'name': '网络榜'},
@@ -83,6 +96,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     {'id': '24971', 'name': 'DJ热歌榜'},
     {'id': '31308', 'name': '华语新歌榜'},
   ];
+  /// 允许访问的酷狗域名集合。
   static const hosts = {
     'lyrics.kugou.com',
     'm.comment.service.kugou.com',
@@ -94,8 +108,11 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     'mobiles.kugou.com',
     't.kugou.com',
   };
+  /// 本平台平台码：酷狗。
   @override
   SourceCode get code => SourceCode('kg');
+  /// 能力声明：曲目搜索、推荐歌单、歌单曲目、榜单、歌词、评论；
+  /// 未声明歌单搜索、歌曲详情与封面直取。
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: code,
@@ -106,6 +123,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     lyrics: true,
     comments: true,
   );
+  /// 酷狗推荐歌单接口固定每页 30 条，覆写基类的变长页规则；其余沿用基类。
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
     if (operation == CatalogOperation.recommendedPlaylists) {
@@ -120,12 +138,16 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return super.pageRulesFor(operation);
   }
 
+  /// 校验并归一化酷狗 32 位大写十六进制 FileHash，格式不符即 schema 变化。
   String _hash(Object? value) {
     final hash = requiredText(value).toUpperCase();
     if (!RegExp(r'^[A-F0-9]{32}$').hasMatch(hash)) schema();
     return hash;
   }
 
+  /// 酷狗歌曲行 → Track：playlist=true 走小写歌单字段集（duration 已是毫秒），
+  /// 否则走搜索接口的大写字段集（Duration 为秒，需乘 1000）；
+  /// 128k 恒有，320/flac 依据对应 hash 是否存在生成音质提示。
   Track mapTrack(Map<String, dynamic> row, {bool playlist = false}) {
     final id = _hash(row[playlist ? 'hash' : 'FileHash']);
     final singers = playlist ? array(row['authors']) : array(row['Singers']);
@@ -185,6 +207,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 展平搜索结果：酷狗把同歌多版本放进 Grp 子数组，一并展开后靠 hash 去重。
   List<dynamic> _searchRows(Map<String, dynamic> data) => [
     for (final row in array(data['lists'])) ...[
       row,
@@ -192,12 +215,15 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     ],
   ];
 
+  /// 酷狗歌曲搜索：status 非 1 视为被拒；平台返回的 page 必须等于请求页，
+  /// 否则判定翻页停滞；providerRawCount 用未展平 Grp 的 lists 条数。
   @override
   Future<CatalogSearchPage> search(
     SearchRequest request, {
     required RequestScope scope,
   }) async {
     requireSearch(request);
+    // 结构校验 + 试映射一次完成，坏响应在入缓存前即被拒绝。
     Map<String, dynamic> parse(Object? value) {
       final root = object(value);
       if (root['status'] != 1) {
@@ -246,14 +272,18 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 首页推荐歌单行 → Playlist（specialid/specialname/imgurl 字段集）。
   Playlist _recommendation(Map<String, dynamic> row) => makePlaylist(
     code,
     id: row['specialid'],
     title: row['specialname'],
     cover: row['imgurl'],
   );
+  /// 推荐接口结果位于 plist.list 两层嵌套内。
   Map<String, dynamic> _recommendations(Object? value) =>
       object(object(object(value)['plist'])['list']);
+  /// 酷狗推荐歌单：无分类时走 m 站首页接口（固定 30 条/页），
+  /// 带分类时委托 _categorized 的专题分页。
   @override
   Future<CatalogPage<Playlist>> recommendedPlaylists(
     CatalogListRequest request, {
@@ -292,6 +322,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 分类歌单两段式取数：先请求非 ajax 页拿 params 中的真实页大小与总数，
+  /// 再以 is_ajax=1 请求歌单列表页。
   Future<CatalogPage<Playlist>> _categorized(
     CatalogListRequest request,
     RequestScope scope,
@@ -350,6 +382,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 酷狗歌单详情：`chart-` 前缀在榜单菜单（含静态兜底）中按 rankid 匹配；
+  /// 普通歌单委托 KugouPlaylistCatalog。
   @override
   Future<Playlist> getPlaylist(
     CatalogEntityKey key, {
@@ -376,6 +410,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return _playlists.playlist(key.remoteId, scope);
   }
 
+  /// 酷狗歌单/榜单曲目路由：榜单走 _chartTracks，普通歌单走歌单子模块。
   @override
   Future<CatalogPage<Track>> getPlaylistTracks(
     CatalogEntityKey key,
@@ -389,6 +424,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return _playlists.tracks(key.remoteId, page, scope);
   }
 
+  /// 榜单接口以 errcode=0 为成功，非零视为榜单服务暂不可用。
   Map<String, dynamic> _rankData(Object? value) {
     final root = object(value);
     if (text(root['errcode']) != '0') {
@@ -397,6 +433,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return object(root['data']);
   }
 
+  /// 榜单行 → 歌单：id 编码为 `chart-{rankid}`。
   Playlist _chart(Map<String, dynamic> row) => makePlaylist(
     code,
     id: 'chart-${requiredText(row['rankid'])}',
@@ -408,16 +445,19 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     description: row['intro'],
   );
 
+  /// 静态兜底清单转换成 _chart 期望的 rankid/rankname 行结构。
   List<Map<String, dynamic>> _staticChartRows() => [
     for (final item in _chartDefinitions)
       <String, dynamic>{'rankid': item['id'], 'rankname': item['name']},
   ];
 
+  /// 仅保留 isvol=1（可外露）的榜单栏目。
   List<dynamic> _chartRows(Object? value) =>
       array(_rankData(value)['info'])
           .where((v) => text(object(v)['isvol']) == '1')
           .toList();
 
+  /// 拉取榜单菜单接口（v5 rank/list），参数为酷狗 PC 客户端公开协议固定值。
   Future<CatalogDocument> _chartMenu(RequestScope scope) => transport.get(
     Uri.http('mobilecdnbj.kugou.com', '/api/v5/rank/list', {
       'version': '9108',
@@ -433,6 +473,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     validate: (v) => mapItems(_chartRows(v), _chart, (p) => p.id),
   );
 
+  /// 酷狗榜单列表：菜单接口失败（非取消）时退回静态清单，全量取回后本地切片分页。
   @override
   Future<CatalogPage<Playlist>> charts(
     CatalogListRequest request, {
@@ -471,6 +512,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 榜单/歌单曲目行字段与搜索接口不同：先把 filename（"歌手 - 歌名"）
+  /// 或独立字段拆出标题与歌手，再重组成搜索接口的大写字段集复用 mapTrack。
   Track _rankTrack(Map<String, dynamic> row) {
     final filename = text(row['filename']);
     final separator = filename.indexOf(' - ');
@@ -502,6 +545,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
   });
   }
 
+  /// 从 Track 取酷狗 hash：优先用 payload meta 中的 hash，
+  /// 缺失时回退远端 id，最终仍必须是 32 位大写十六进制。
   String _hashFrom(Track track) {
     final payload = track.providerPayload?.musicInfo['meta'];
     final value = payload is Map<String, dynamic> ? payload['hash'] : null;
@@ -511,6 +556,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return normalized;
   }
 
+  /// 酷狗歌词两步式：先按歌名+歌手+hash 搜索候选拿到 id/accesskey，
+  /// 再下载正文；无候选返回 null 表示无词。
   @override
   Future<LyricsDocument?> getLyrics(
     Track track, {
@@ -548,7 +595,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
         'client': 'pc',
         'id': id,
         'accesskey': accessKey,
-        // LRC is plain base64 text and avoids requiring a native KRC decoder.
+        // 选 LRC：纯 base64 文本，免去实现 KRC 原生解密器。
         'fmt': 'lrc',
         'charset': 'utf8',
       }),
@@ -561,6 +608,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
       },
     );
     final encoded = requiredText(object(download.value)['content']);
+    // content 是 base64 的 LRC 文本，allowMalformed 容忍个别坏字节而不是整篇失败。
     final lyric = utf8.decode(base64Decode(encoded), allowMalformed: true);
     return CatalogLyrics.document(
       track: track,
@@ -570,6 +618,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 评论接口签名：参数按 key 排序拼接后，前后包上酷狗公开的 app 密钥常量做
+  /// MD5；签名覆盖全部查询参数，少拼或乱序都会被判非法请求。
   String _commentSignature(Map<String, String> params) {
     final raw = params.entries.map((e) => '${e.key}=${e.value}').join('&');
     final sorted = raw.split('&')..sort();
@@ -578,6 +628,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     return md5.convert(utf8.encode(value)).toString();
   }
 
+  /// 酷狗评论行映射：pcontent 非空表示该行是"我赞/回复的对象"侧信息，
+  /// 正文与用户名取 p 前缀字段，并把该行自身合成为一条回复。
   List<CommentItem> _comments(Object? value) {
     final rows = array(object(value)['list']);
     return [
@@ -610,6 +662,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     ];
   }
 
+  /// 酷狗评论：热门与最新是 rank 接口下 topliked/newest 两个 endpoint；
+  /// 参数含客户端固定指纹常量，签名随参数一起追加。
   @override
   Future<CommentsDocument> getComments(
     Track track, {
@@ -619,6 +673,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     requireSource(track.key.sourceCode);
     final hash = _hashFrom(track);
     final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    // dfid/mid/uuid/code 等为酷狗评论协议要求的匿名客户端固定值。
     final params = <String, String>{
       'dfid': '0',
       'mid': '16249512204336365674023395779019',
@@ -662,6 +717,8 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 酷狗榜单曲目：v3 rank/song 接口，one-based 分页；
+  /// 曲目行经 _rankTrack 重组后复用统一映射。
   Future<CatalogPage<Track>> _chartTracks(
     CatalogEntityKey key,
     PageRequest page,
@@ -706,6 +763,7 @@ final class KugouCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 酷狗未接入按 key 直查的歌曲详情接口（搜索结果字段已足够）。
   @override
   Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
     requireSource(key.sourceCode);
