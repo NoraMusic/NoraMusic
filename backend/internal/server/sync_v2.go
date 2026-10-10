@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+// v2Operation 是 v2 云同步的通用实体操作：不再限定歌单类型，
+// entityType/entityId 任意，operation 只有 upsert/delete 两种。
 type v2Operation struct {
 	OperationID string          `json:"operationId"`
 	EntityType  string          `json:"entityType"`
@@ -19,6 +21,9 @@ type v2Operation struct {
 	BaseVersion int64           `json:"baseVersion"`
 	Payload     json.RawMessage `json:"payload"`
 }
+
+// v2Event 是一条听歌行为事件（习惯数据）：只追加不修改，
+// trackSnapshot 为曲目元数据快照，deviceId/occurredAt 记录来源设备与时间。
 type v2Event struct {
 	EventID         string          `json:"eventId"`
 	EventType       string          `json:"eventType"`
@@ -31,6 +36,9 @@ type v2Event struct {
 	DeviceID        string          `json:"deviceId"`
 }
 
+// validV2JSON 递归检查同步负载的 JSON：拒绝任何包含 localPath、playableUrl、
+// headers、token、password 等敏感键的嵌套对象。为什么这样做：云端只应存
+// 元数据，播放直链、鉴权头和凭据属于设备本地信息，绝不能被同步上服务器。
 func validV2JSON(raw []byte) bool {
 	var v any
 	if json.Unmarshal(raw, &v) != nil {
@@ -60,6 +68,10 @@ func validV2JSON(raw []byte) bool {
 	}
 	return walk(v)
 }
+
+// syncV2Summary 处理 GET /api/v2/sync/summary：需登录态。
+// 返回当前用户的实体数、习惯事件数、服务端游标与保留天数，
+// 供客户端判断是否需要拉快照或清理本地过期数据。
 func (s *Server) syncV2Summary(w http.ResponseWriter, r *http.Request) error {
 	uid := current(r).UserID
 	var entities, events int
@@ -80,6 +92,13 @@ func (s *Server) syncV2Summary(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, out)
 	return nil
 }
+
+// syncV2Batch 处理 POST /api/v2/sync/batch：需登录态。v2 云同步的批量写入
+// 接口，在一个事务内处理实体操作与习惯事件。关键设计：
+// - 操作数量与负载大小先校验，超限直接 413，防止大批量拖垮事务；
+// - operationId 幂等去重，重放的操作只回 ack 不重复应用；
+// - 实体版本自增并写 tombstone，delete 保留记录以便其他设备追平；
+// - 事件用 INSERT OR IGNORE 按 eventId 去重，习惯数据只追加。
 func (s *Server) syncV2Batch(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		DeviceID            string        `json:"deviceId"`
@@ -160,6 +179,10 @@ func (s *Server) syncV2Batch(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, map[string]any{"ackedOperationIds": ackOps, "ackedEventIds": ackEvents, "changes": []any{}, "conflicts": conflicts, "nextCursor": next, "serverTime": time.Now().UTC().Format(time.RFC3339)})
 	return nil
 }
+
+// syncV2Snapshot 处理 GET /api/v2/sync/snapshot：需登录态。
+// 返回当前用户全部未删除实体的全量快照与最大版本游标，
+// 供客户端首次同步或游标失效后重建本地镜像。
 func (s *Server) syncV2Snapshot(w http.ResponseWriter, r *http.Request) error {
 	uid := current(r).UserID
 	rows, err := s.DB.QueryContext(r.Context(), `SELECT entity_type,entity_id,version,payload_json,deleted_at FROM sync_entities WHERE user_id=?`, uid)
@@ -186,6 +209,10 @@ func (s *Server) syncV2Snapshot(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, map[string]any{"cursor": cursor, "entities": entities, "tombstones": []any{}, "schemaVersion": 1})
 	return nil
 }
+
+// clearV2Habits 处理 DELETE /api/v2/sync/habits：需登录态。
+// 在同一事务中删除当前用户的全部听歌习惯事件与日聚合数据（隐私清除入口），
+// 成功返回 204。
 func (s *Server) clearV2Habits(w http.ResponseWriter, r *http.Request) error {
 	uid := current(r).UserID
 	err := txDo(r.Context(), s.DB, func(tx *sql.Tx) error {

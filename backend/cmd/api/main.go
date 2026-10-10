@@ -15,6 +15,8 @@ import (
 	"github.com/mynora/noramusic/backend/internal/storage"
 )
 
+// main 启动 NoraMusic 后端 API 进程：加载配置并打开数据库，初始化对象存储、
+// 执行启动清理与同步变更裁剪，注册每日维护循环，最后以优雅关闭方式运行 HTTP 服务。
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -36,6 +38,7 @@ func main() {
 	if err = storage.PruneSyncChanges(context.Background(), db, time.Now().Add(-90*24*time.Hour)); err != nil {
 		log.Fatal(err)
 	}
+	// 后台维护循环：每 24 小时裁剪一次超过保留期（90 天）的云同步变更记录。
 	maintenanceCtx, stopMaintenance := context.WithCancel(context.Background())
 	defer stopMaintenance()
 	go func() {
@@ -70,6 +73,7 @@ func main() {
 		}
 		return
 	}
+	// 收到 SIGINT/SIGTERM 后依次关闭房间、停止维护循环并优雅关闭 HTTP 服务。
 	api.CloseRooms()
 	stopMaintenance()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

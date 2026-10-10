@@ -23,6 +23,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+// randomID 生成 16 字节随机十六进制串并拼接指定前缀，用作各类实体的主键。
 func randomID(prefix string) (string, error) {
 	raw := make([]byte, 16)
 	if _, err := rand.Read(raw); err != nil {
@@ -31,6 +32,7 @@ func randomID(prefix string) (string, error) {
 	return prefix + hex.EncodeToString(raw), nil
 }
 
+// hashPassword 用 Argon2id 对密码加盐哈希，返回「盐.密钥」的 Base64 编码串。
 func hashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -40,6 +42,9 @@ func hashPassword(password string) (string, error) {
 	return base64.RawStdEncoding.EncodeToString(salt) + "." + base64.RawStdEncoding.EncodeToString(key), nil
 }
 
+// InitAdmin 创建或重置管理员账号：校验邮箱与密码强度后写入 users（角色 admin）、
+// 在 admin_grants 中授予 owner 权限，并清除该账号遗留的后台会话与 MFA 挑战，
+// 使初始化后的管理员以干净状态登录。
 func InitAdmin(ctx context.Context, db *sql.DB, email, password string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	address, err := mail.ParseAddress(email)
@@ -72,6 +77,7 @@ func InitAdmin(ctx context.Context, db *sql.DB, email, password string) error {
 	})
 }
 
+// Release 描述一次远程更新发布的完整元数据与本地资产来源。
 type Release struct {
 	Platform   string
 	ABI        string
@@ -83,8 +89,10 @@ type Release struct {
 	PublicKey  string
 }
 
+// versionPattern 约束更新版本号必须为「主.次.补丁」三段数字格式。
 var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
+// Android 更新包的 ABI 档位；maxUpdateBytes 限制单个更新资产的最大体积（256 MiB）。
 const (
 	ABIUniversal   = "universal"
 	ABIARMv7       = "armeabi-v7a"
@@ -92,6 +100,7 @@ const (
 	maxUpdateBytes = 256 << 20
 )
 
+// NormalizeABI 规范化 ABI 取值：空串默认 universal，仅接受三个已知档位，否则报错。
 func NormalizeABI(value string) (string, error) {
 	if value == "" {
 		return ABIUniversal, nil
@@ -104,10 +113,16 @@ func NormalizeABI(value string) (string, error) {
 	}
 }
 
+// SignedReleaseMessage 构造 Ed25519 签名的原文：平台、版本、最低支持版本、
+// SHA-256 与体积按换行拼接，签名与验签双方必须使用同一格式。
 func SignedReleaseMessage(platform, version, minVersion, hash string, size int64) []byte {
 	return []byte(fmt.Sprintf("%s\n%s\n%s\n%s\n%d", platform, version, minVersion, hash, size))
 }
 
+// PublishUpdate 发布一个已签名的更新资产：校验元数据与 Ed25519 公钥/签名，
+// 把资产流式复制到 root/updates 下的临时文件并计算 SHA-256，验证签名后按
+// 「平台+版本+ABI」判重（同内容幂等跳过，不同内容拒绝），最后原子改名落盘
+// 并在事务中写入 update_assets 与 update_manifests；任一步失败都会清理半成品。
 func PublishUpdate(ctx context.Context, db *sql.DB, root string, release Release) error {
 	abi, err := NormalizeABI(release.ABI)
 	if err != nil {
@@ -157,6 +172,7 @@ func PublishUpdate(ctx context.Context, db *sql.DB, root string, release Release
 		return errors.New("update signature verification failed")
 	}
 
+	// existing 保存同「平台+版本+ABI」已存在发布记录的关键字段，用于判重。
 	var existing struct {
 		Signature string
 		Size      int64
@@ -218,10 +234,13 @@ func PublishUpdate(ctx context.Context, db *sql.DB, root string, release Release
 	return nil
 }
 
+// BundleManifest 是批量发布清单文件的顶层 JSON 结构，包含各 ABI 的发布条目。
 type BundleManifest struct {
 	Releases []BundleRelease `json:"releases"`
 }
 
+// BundleRelease 描述清单中单个 ABI 的更新条目：版本信息、本地资产相对路径、
+// 预期 SHA-256/体积以及 Ed25519 签名。
 type BundleRelease struct {
 	ABI        string `json:"abi"`
 	Version    string `json:"version"`
@@ -233,6 +252,8 @@ type BundleRelease struct {
 	Signature  string `json:"signature"`
 }
 
+// PublishBundle 读取批量发布清单 JSON，逐条调用 PublishUpdate 发布各 ABI 的更新；
+// 清单中的资产路径相对清单文件所在目录解析，并拒绝逃逸出该目录的路径。
 func PublishBundle(ctx context.Context, db *sql.DB, root, manifestPath, publicKey string) error {
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
@@ -262,12 +283,15 @@ func PublishBundle(ctx context.Context, db *sql.DB, root, manifestPath, publicKe
 	return nil
 }
 
+// SignedAsset 是离线签名命令的输出：资产的 SHA-256、体积与 Base64 Ed25519 签名。
 type SignedAsset struct {
 	SHA256    string `json:"sha256"`
 	SizeBytes int64  `json:"sizeBytes"`
 	Signature string `json:"signature"`
 }
 
+// SignAsset 离线签名本地发布资产：校验版本元数据，接受完整私钥或 32 字节种子，
+// 计算 SHA-256 与体积后对 SignedReleaseMessage 生成 Ed25519 签名并返回结果。
 func SignAsset(path, platform, version, minVersion, privateKey string) (SignedAsset, error) {
 	if platform == "" {
 		platform = "android"
@@ -311,7 +335,8 @@ func SignAsset(path, platform, version, minVersion, privateKey string) (SignedAs
 	}, nil
 }
 
-// ResetAdminMFA is an offline recovery operation requiring database access.
+// ResetAdminMFA 是需要直接访问数据库的离线恢复操作：删除指定管理员的 TOTP 配置、
+// 待处理挑战与后台会话，并写入一条管理审计事件，用于管理员丢失 MFA 设备后恢复登录。
 func ResetAdminMFA(ctx context.Context, db *sql.DB, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	return storage.WithTx(ctx, db, func(tx *sql.Tx) error {

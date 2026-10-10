@@ -5,6 +5,8 @@ import (
 	"testing"
 )
 
+// TestOpenConfiguresPooledSQLiteConnections 验证 Open 通过 DSN 为连接池统一
+// 应用了最大连接数 4、外键约束、WAL 日志模式和 5000ms 忙等待超时设置。
 func TestOpenConfiguresPooledSQLiteConnections(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "noramusic.db"))
 	if err != nil {

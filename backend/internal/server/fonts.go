@@ -14,14 +14,17 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// maxFontBytes 单个字体文件上传的体积上限（32 MiB）。
 const maxFontBytes = 32 << 20
 
+// validFontBytes 通过 sfnt 头签名判断字节内容是否为有效字体文件。
+// OpenType 可以包含 TrueType 或 CFF 轮廓。文件名扩展名无法可靠标识轮廓格式，
+// 因此以文件头的 sfnt 签名为准。
 func validFontBytes(data []byte) bool {
 	if len(data) < 4 {
 		return false
 	}
-	// OpenType can contain TrueType or CFF outlines. The filename extension
-	// does not reliably identify the outline format; use the sfnt signature.
+	// OpenType 可同时包含 TrueType 或 CFF 轮廓；扩展名不可靠，改用 sfnt 签名判定。
 	switch string(data[:4]) {
 	case "\x00\x01\x00\x00", "true", "ttcf":
 		return true
@@ -32,6 +35,9 @@ func validFontBytes(data []byte) bool {
 	}
 }
 
+// uploadFont POST 管理端 multipart：需 owner/admin/themes 管理权限。
+// 流式解析表单，校验扩展名与 sfnt 签名后按内容 SHA-256 去重落盘（同内容
+// 复用既有字体记录），写入 font_catalog、审计，并排队对象存储同步。
 func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin", "themes"); e != nil {
 		return e
@@ -130,11 +136,16 @@ func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// adminListFonts GET 管理端：列出字体目录及对应的对象存储同步状态，
+// 通过 adminRows 施加管理端鉴权。
 func (s *Server) adminListFonts(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT f.id,f.name,f.family,f.format,f.sha256,f.size_bytes,f.created_at,os.status AS oss_status,os.last_error AS oss_error
 		FROM font_catalog f LEFT JOIN object_storage_sync os ON os.object_key='fonts/'||f.sha256||'.'||f.format AND os.sha256=f.sha256 AND os.size_bytes=f.size_bytes ORDER BY f.created_at DESC LIMIT 200`)
 }
 
+// adminDeleteFont DELETE 管理端：需 owner/admin/themes 管理权限。
+// 事务内删除目录记录并审计，随后移除本地字体 blob 及对象存储远端对象，
+// 远端删除失败时在同步表记录错误状态供后续重试。
 func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin", "themes"); e != nil {
 		return e
@@ -170,6 +181,8 @@ func (s *Server) adminDeleteFont(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// publicFonts GET /api/v1/fonts：按主题访问策略放行（themeAccess 控制匿名
+// 或需登录），返回字体目录；客户端声明支持对象存储下载时附带临时链接。
 func (s *Server) publicFonts(w http.ResponseWriter, r *http.Request) error {
 	return s.themeAccess(func(w http.ResponseWriter, r *http.Request) error {
 		rows, e := s.DB.QueryContext(r.Context(), `SELECT id,name,family,format,sha256,size_bytes FROM font_catalog ORDER BY name,id LIMIT 200`)
@@ -199,6 +212,9 @@ func (s *Server) publicFonts(w http.ResponseWriter, r *http.Request) error {
 	})(w, r)
 }
 
+// publicFontDownload GET /api/v1/fonts/{id}/download：按主题访问策略放行。
+// 客户端声明支持对象存储下载时优先 302 跳转到临时签名链接，
+// 否则从本地 font-blobs 目录按记录大小截断回传。
 func (s *Server) publicFontDownload(w http.ResponseWriter, r *http.Request) error {
 	return s.themeAccess(func(w http.ResponseWriter, r *http.Request) error {
 		var key, format string

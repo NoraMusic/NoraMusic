@@ -7,9 +7,12 @@ import (
 	"net/http"
 )
 
+// adminFiles 以 embed 方式打包管理控制台的静态前端资源。
+//
 //go:embed admin_web/*
 var adminFiles embed.FS
 
+// adminStatic 构造管理控制台静态文件的 HTTP handler：挂载 CSP、nosniff 等安全响应头，并复用管理端网络限制中间件。
 func (s *Server) adminStatic() http.Handler {
 	files, _ := fs.Sub(adminFiles, "admin_web")
 	return s.adminNetwork(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -20,6 +23,9 @@ func (s *Server) adminStatic() http.Handler {
 		http.StripPrefix("/admin/", http.FileServer(http.FS(files))).ServeHTTP(w, r)
 	}))
 }
+
+// RegisterAdminRoutes 注册管理端 v1 全部路由：bootstrap、登录、注册与 MFA 验证为公开入口，
+// 其余接口统一经 authorizeAdmin 会话鉴权后，再由各 handler 内部按 owner/admin/themes/reader 角色细分权限。
 func (s *Server) RegisterAdminRoutes(r chi.Router) {
 	r.Route("/admin/v1", func(r chi.Router) {
 		r.Use(s.adminNetwork)

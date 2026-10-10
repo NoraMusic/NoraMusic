@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
-// The cursor and playlist set are read in one SQLite transaction. Clients keep
-// their outbox and use this only to replace the server-owned mirror.
+// syncSnapshot 处理 GET /api/v1/sync/snapshot：需登录态。
+// 游标与歌单集合在同一 SQLite 事务中读取，保证快照一致。
+// 客户端保留自己的 outbox，此接口仅用于替换服务端镜像（mirror）。
 func (s *Server) syncSnapshot(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
@@ -69,6 +70,8 @@ func (s *Server) syncSnapshot(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// syncOperation 是 v1 云同步的单条幂等操作：operationId 用于去重，
+// baseVersion 做乐观并发检查，payload 按 type 携带歌单内容。
 type syncOperation struct {
 	OperationID string          `json:"operationId"`
 	Type        string          `json:"type"`
@@ -77,6 +80,13 @@ type syncOperation struct {
 	Payload     json.RawMessage `json:"payload"`
 }
 
+// sync 处理 POST /api/v1/sync：需登录态。云同步 v1 的核心推拉接口：
+// 在同一事务内应用客户端 outbox 中的歌单操作（create/rename/update/delete），
+// 再返回游标之后的服务端变更。关键设计：
+//   - operationId 幂等去重，重试不会重复生效，并为 playlist.create 回传
+//     localId→remoteId 映射供客户端改写本地引用；
+//   - cursor 低于保留下界返回 409 要求先拉快照，高于最新序列视为非法；
+//   - baseVersion 与服务端版本不一致时不覆盖，记入 conflicts 交由客户端合并。
 func (s *Server) sync(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		DeviceID   string          `json:"deviceId"`

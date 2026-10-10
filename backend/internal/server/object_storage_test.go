@@ -2,6 +2,7 @@ package server
 
 import "testing"
 
+// TestObjectSecretRoundTrip 验证对象存储凭据加密后可用同一主密钥完整还原，且换用错误密钥必须解密失败。
 func TestObjectSecretRoundTrip(t *testing.T) {
 	key := []byte("01234567890123456789012345678901")
 	raw, err := sealObjectSecret(key, objectStorageSecrets{AccessKey: "ak", SecretKey: "sk"})
@@ -17,6 +18,7 @@ func TestObjectSecretRoundTrip(t *testing.T) {
 	}
 }
 
+// TestInheritObjectStorageCredentialsOnlyForSameProvider 验证凭据继承策略：同提供方时补齐缺失密钥、显式值优先，切换提供方时禁止凭据跨用。
 func TestInheritObjectStorageCredentialsOnlyForSameProvider(t *testing.T) {
 	old := objectStorageSettings{Provider: "aliyun", AccessKey: "saved-ak", SecretKey: "saved-sk"}
 
@@ -36,6 +38,7 @@ func TestInheritObjectStorageCredentialsOnlyForSameProvider(t *testing.T) {
 	}
 }
 
+// TestValidateObjectSettingsAllowsEmptyPrefix 验证可选的 key 前缀为空时，对象存储配置仍然合法。
 func TestValidateObjectSettingsAllowsEmptyPrefix(t *testing.T) {
 	s := &Server{}
 	if err := s.validateObjectSettings(objectStorageSettings{

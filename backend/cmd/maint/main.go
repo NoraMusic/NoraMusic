@@ -15,6 +15,10 @@ import (
 	"github.com/mynora/noramusic/backend/internal/storage"
 )
 
+// main 是运维维护 CLI 入口，按子命令分发：
+// generate-update-key 生成 Ed25519 更新签名密钥对；sign-update 对发布资产签名；
+// init-admin 初始化管理员账号；reset-admin-mfa 离线重置管理员 MFA；
+// publish-update / publish-bundle 将（批量）已签名的更新发布到更新目录与数据库。
 func main() {
 	if len(os.Args) < 2 {
 		fatal("usage: maint generate-update-key|sign-update|init-admin|reset-admin-mfa|publish-update|publish-bundle [flags]")
@@ -51,6 +55,7 @@ func main() {
 		printJSON(signed)
 		return
 	}
+	// 以下子命令需要数据库；签名相关命令可离线执行，提前返回。
 	dbPath := os.Getenv("DATABASE_PATH")
 	if dbPath == "" {
 		fatal("DATABASE_PATH is required")
@@ -128,6 +133,7 @@ func main() {
 	fmt.Println("done")
 }
 
+// printJSON 将值序列化为单行 JSON 并打印到标准输出，供脚本消费。
 func printJSON(value any) {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -136,6 +142,7 @@ func printJSON(value any) {
 	fmt.Println(string(raw))
 }
 
+// fatal 向标准错误输出打印格式化消息并以退出码 1 终止进程。
 func fatal(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)

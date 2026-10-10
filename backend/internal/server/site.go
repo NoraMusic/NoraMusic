@@ -17,6 +17,7 @@ import (
 //go:embed site/index.html
 var siteIndexHTML []byte
 
+// siteAsset 是官网下载页展示的单条 APK 资产：ABI、大小、SHA-256 与下载地址。
 type siteAsset struct {
 	ABI       string `json:"abi"`
 	SizeBytes int64  `json:"sizeBytes"`
@@ -24,6 +25,8 @@ type siteAsset struct {
 	URL       string `json:"url"`
 }
 
+// siteReleaseInfo 是官网展示的最新发布信息：版本、最低兼容版本、
+// 更新说明与各 ABI 资产列表。
 type siteReleaseInfo struct {
 	Version             string      `json:"version"`
 	MinSupportedVersion string      `json:"minSupportedVersion"`
@@ -32,6 +35,8 @@ type siteReleaseInfo struct {
 	Assets              []siteAsset `json:"assets"`
 }
 
+// siteIndex 处理 GET /：公开官网首页，返回内嵌的静态 HTML，禁用缓存
+// 以便发布信息随资产接口即时生效。非根路径返回 404。
 func (s *Server) siteIndex(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Path != "/" {
 		return fail(404, "NOT_FOUND")
@@ -42,6 +47,9 @@ func (s *Server) siteIndex(w http.ResponseWriter, r *http.Request) error {
 	return err
 }
 
+// loadSiteRelease 组装官网展示的最新 Android 发布信息：优先读本地更新包
+// 清单（取版本号最大的一条并聚合同版本的全部 ABI），清单不存在时回退到
+// 数据库更新表；已撤回（withdrawn）的版本一律排除。
 func (s *Server) loadSiteRelease(ctx context.Context) (*siteReleaseInfo, error) {
 	if assets, err := s.loadUpdateBundle(); err == nil {
 		var latest *updateBundleAsset
@@ -105,6 +113,8 @@ func (s *Server) loadSiteRelease(ctx context.Context) (*siteReleaseInfo, error) 
 	return info, rows.Err()
 }
 
+// siteRelease 处理 GET /api/v1/site/release：公开接口，无鉴权要求。
+// 返回官网用的最新发布信息；响应设 no-store，防止 CDN 缓存过期版本。
 func (s *Server) siteRelease(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Cache-Control", "no-store")
 	info, err := s.loadSiteRelease(r.Context())
@@ -118,6 +128,11 @@ func (s *Server) siteRelease(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// downloadAPK 处理 GET /download/apk：公开接口，官网 APK 下载入口。
+// abi 查询参数缺省按 arm64；优先走本地更新包清单，回退数据库时排除已撤回
+// 版本。若配置了对象存储且存在对应远端文件则 302 到临时签名 URL 分流带宽。
+// 为什么校验存储路径必须以 updates 根目录为前缀：数据库里的 storage_path
+// 可能被运维数据污染，前缀校验阻止借下载接口读取数据目录之外的任意文件。
 func (s *Server) downloadAPK(w http.ResponseWriter, r *http.Request) error {
 	raw := r.URL.Query().Get("abi")
 	if raw == "" {
