@@ -119,9 +119,24 @@ final class AndroidPcmRecorder {
   Future<void> cancel() => _channel.invokeMethod<void>('cancel');
 }
 
-/// Small OpenAI-compatible audio adapter. It accepts any provider exposing
-/// /audio/transcriptions and /audio/speech, including a self-hosted gateway.
-final class AgentSpeechClient {
+/// Common contract used by the settings-independent speech adapters.
+abstract interface class AgentSpeechClientProtocol {
+  Future<String> transcribe(
+    File audioFile, {
+    void Function(int sent, int total)? onSendProgress,
+  });
+
+  Future<String?> testTranscription();
+
+  Future<File> synthesize(String text);
+
+  void close();
+}
+
+/// OpenAI-compatible audio adapter. It accepts any provider exposing
+/// `/audio/transcriptions` and `/audio/speech`, including a self-hosted
+/// gateway. SiliconFlow uses this adapter directly.
+final class AgentSpeechClient implements AgentSpeechClientProtocol {
   AgentSpeechClient({
     required this.asrBaseUrl,
     required this.asrModel,
@@ -170,9 +185,43 @@ final class AgentSpeechClient {
     return uri.replace(path: '$path$normalizedSuffix');
   }
 
+  @override
   Future<String> transcribe(
     File audioFile, {
     void Function(int sent, int total)? onSendProgress,
+  }) async => (await _transcribeRequest(
+    audioFile,
+    onSendProgress: onSendProgress,
+    requireText: true,
+  ))!;
+
+  /// Sends a short valid WAV payload to the configured ASR endpoint. This is
+  /// deliberately a real multipart request, so the settings page can verify
+  /// the URL, credentials and model without requiring a microphone recording.
+  /// A successful response with no transcription still proves the endpoint is
+  /// reachable and is reported to the user as such.
+  @override
+  Future<String?> testTranscription() async {
+    final directory = await getTemporaryDirectory();
+    final file = File(
+      '${directory.path}/nora-agent-asr-test-${DateTime.now().microsecondsSinceEpoch}.wav',
+    );
+    try {
+      await file.writeAsBytes(_silenceWav(), flush: true);
+      return await _transcribeRequest(file, requireText: false);
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {
+        // Temporary test audio is best-effort cleanup.
+      }
+    }
+  }
+
+  Future<String?> _transcribeRequest(
+    File audioFile, {
+    void Function(int sent, int total)? onSendProgress,
+    required bool requireText,
   }) async {
     if (asrModel.trim().isEmpty) {
       throw const AgentSpeechException('请先填写 ASR 模型名称');
@@ -194,11 +243,18 @@ final class AgentSpeechClient {
         onSendProgress: onSendProgress,
       );
       final data = response.data;
-      final text = data is Map ? data['text']?.toString().trim() ?? '' : '';
-      if (text.isEmpty) {
+      if (data is! Map) {
+        throw const AgentSpeechException('ASR 服务返回了无法解析的响应');
+      }
+      final detail = data['error'] ?? data['message'];
+      if (detail != null && detail.toString().trim().isNotEmpty) {
+        throw AgentSpeechException('ASR 服务返回错误：${detail.toString().trim()}');
+      }
+      final text = data['text']?.toString().trim() ?? '';
+      if (requireText && text.isEmpty) {
         throw const AgentSpeechException('ASR 没有识别到文字，请说得更清楚后重试');
       }
-      return text;
+      return text.isEmpty ? null : text;
     } on AgentSpeechException {
       rethrow;
     } on DioException catch (error) {
@@ -206,6 +262,43 @@ final class AgentSpeechClient {
     }
   }
 
+  Uint8List _silenceWav() {
+    const sampleRate = 16000;
+    const channels = 1;
+    const bitsPerSample = 16;
+    const durationSeconds = 1;
+    const dataLength =
+        sampleRate * channels * (bitsPerSample ~/ 8) * durationSeconds;
+    final bytes = Uint8List(44 + dataLength);
+    final view = ByteData.sublistView(bytes);
+
+    void ascii(int offset, String value) {
+      for (var i = 0; i < value.length; i++) {
+        bytes[offset + i] = value.codeUnitAt(i);
+      }
+    }
+
+    ascii(0, 'RIFF');
+    view.setUint32(4, 36 + dataLength, Endian.little);
+    ascii(8, 'WAVE');
+    ascii(12, 'fmt ');
+    view.setUint32(16, 16, Endian.little);
+    view.setUint16(20, 1, Endian.little);
+    view.setUint16(22, channels, Endian.little);
+    view.setUint32(24, sampleRate, Endian.little);
+    view.setUint32(
+      28,
+      sampleRate * channels * (bitsPerSample ~/ 8),
+      Endian.little,
+    );
+    view.setUint16(32, channels * (bitsPerSample ~/ 8), Endian.little);
+    view.setUint16(34, bitsPerSample, Endian.little);
+    ascii(36, 'data');
+    view.setUint32(40, dataLength, Endian.little);
+    return bytes;
+  }
+
+  @override
   Future<File> synthesize(String text) async {
     if (ttsModel.trim().isEmpty) {
       throw const AgentSpeechException('请先填写 TTS 模型名称');
@@ -283,9 +376,506 @@ final class AgentSpeechClient {
     return text.length > 240 ? text.substring(0, 240) : text;
   }
 
+  @override
   void close() {
     if (_ownsDio) _dio.close(force: true);
   }
+}
+
+/// Native HTTP adapter for Alibaba Cloud Model Studio (Bailian).
+///
+/// Bailian's ASR endpoint is a multimodal JSON request and its TTS endpoint
+/// returns a short-lived audio URL, so neither endpoint can be treated as an
+/// OpenAI multipart/byte response.
+final class BailianSpeechClient implements AgentSpeechClientProtocol {
+  BailianSpeechClient({
+    required this.asrBaseUrl,
+    required this.asrModel,
+    required this.ttsBaseUrl,
+    required this.ttsModel,
+    required this.ttsVoice,
+    this.asrApiKey,
+    this.ttsApiKey,
+    Dio? dio,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               sendTimeout: const Duration(seconds: 60),
+               receiveTimeout: const Duration(seconds: 90),
+             ),
+           ),
+       _ownsDio = dio == null;
+
+  final String asrBaseUrl;
+  final String asrModel;
+  final String ttsBaseUrl;
+  final String ttsModel;
+  final String ttsVoice;
+  final String? asrApiKey;
+  final String? ttsApiKey;
+  final Dio _dio;
+  final bool _ownsDio;
+
+  @override
+  Future<String> transcribe(
+    File audioFile, {
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    final text = await _transcribeRequest(
+      audioFile,
+      onSendProgress: onSendProgress,
+      requireText: true,
+    );
+    return text ?? (throw const AgentSpeechException('ASR 没有识别到文字，请说得更清楚后重试'));
+  }
+
+  @override
+  Future<String?> testTranscription() async {
+    final directory = await getTemporaryDirectory();
+    final file = File(
+      '${directory.path}/nora-agent-bailian-asr-test-${DateTime.now().microsecondsSinceEpoch}.wav',
+    );
+    try {
+      await file.writeAsBytes(_silenceWav(), flush: true);
+      return await _transcribeRequest(file, requireText: false);
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<String?> _transcribeRequest(
+    File audioFile, {
+    void Function(int sent, int total)? onSendProgress,
+    required bool requireText,
+  }) async {
+    if (asrModel.trim().isEmpty) {
+      throw const AgentSpeechException('请先填写 ASR 模型名称');
+    }
+    final endpoint = _fullEndpoint(asrBaseUrl, 'ASR');
+    try {
+      final encoded = base64Encode(await audioFile.readAsBytes());
+      final response = await _dio.post<Object?>(
+        endpoint,
+        data: {
+          'model': asrModel.trim(),
+          'input': {
+            'messages': [
+              {
+                'role': 'user',
+                'content': [
+                  {
+                    'type': 'input_audio',
+                    'input_audio': {'data': 'data:audio/wav;base64,$encoded'},
+                  },
+                ],
+              },
+            ],
+          },
+          'parameters': {'format': 'wav', 'sample_rate': 16000},
+        },
+        options: Options(
+          headers: {
+            ..._bearerHeaders(asrApiKey),
+            'content-type': 'application/json',
+          },
+          responseType: ResponseType.json,
+        ),
+        onSendProgress: onSendProgress,
+      );
+      final data = response.data;
+      if (data is! Map) {
+        throw const AgentSpeechException('阿里百炼 ASR 返回了无法解析的响应');
+      }
+      _throwProviderError(data, 'ASR');
+      final output = data['output'];
+      final text = output is Map
+          ? (output['text'] ??
+                (output['output'] is Map
+                    ? (output['output'] as Map)['sentence'] is Map
+                          ? ((output['output'] as Map)['sentence']
+                                as Map)['text']
+                          : null
+                    : null))
+          : data['text'];
+      final value = text?.toString().trim() ?? '';
+      if (requireText && value.isEmpty) {
+        throw const AgentSpeechException('ASR 没有识别到文字，请说得更清楚后重试');
+      }
+      return value.isEmpty ? null : value;
+    } on AgentSpeechException {
+      rethrow;
+    } on DioException catch (error) {
+      throw AgentSpeechException(_messageFor(error, '阿里百炼 ASR 请求失败'));
+    }
+  }
+
+  @override
+  Future<File> synthesize(String text) async {
+    if (ttsModel.trim().isEmpty) {
+      throw const AgentSpeechException('请先填写 TTS 模型名称');
+    }
+    if (ttsVoice.trim().isEmpty) {
+      throw const AgentSpeechException('请先填写 TTS 音色名称');
+    }
+    final endpoint = _fullEndpoint(ttsBaseUrl, 'TTS');
+    try {
+      final response = await _dio.post<Object?>(
+        endpoint,
+        data: {
+          'model': ttsModel.trim(),
+          'input': {
+            'text': text,
+            'voice': ttsVoice.trim(),
+            'format': 'mp3',
+            'sample_rate': 24000,
+          },
+        },
+        options: Options(
+          headers: {
+            ..._bearerHeaders(ttsApiKey),
+            'content-type': 'application/json',
+          },
+          responseType: ResponseType.json,
+        ),
+      );
+      final data = response.data;
+      if (data is! Map) {
+        throw const AgentSpeechException('阿里百炼 TTS 返回了无法解析的响应');
+      }
+      _throwProviderError(data, 'TTS');
+      final output = data['output'];
+      final audio = output is Map ? output['audio'] : null;
+      final audioMap = audio is Map ? audio : const <Object?, Object?>{};
+      final url = audioMap['url']?.toString().trim() ?? '';
+      if (url.isNotEmpty) {
+        final download = await _dio.get<List<int>>(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        return await _writeAudio(
+          download.data,
+          download.headers.value('content-type'),
+        );
+      }
+      final encoded = audioMap['data']?.toString().trim() ?? '';
+      if (encoded.isNotEmpty) {
+        try {
+          return await _writeAudio(base64Decode(encoded), 'audio/mpeg');
+        } on FormatException {
+          throw const AgentSpeechException('阿里百炼 TTS 返回的音频数据无法解析');
+        }
+      }
+      throw const AgentSpeechException('阿里百炼 TTS 没有返回音频');
+    } on AgentSpeechException {
+      rethrow;
+    } on DioException catch (error) {
+      throw AgentSpeechException(_messageFor(error, '阿里百炼 TTS 请求失败'));
+    }
+  }
+
+  Future<File> _writeAudio(List<int>? bytes, String? contentType) {
+    if (bytes == null || bytes.isEmpty) {
+      throw const AgentSpeechException('阿里百炼 TTS 返回了空音频');
+    }
+    final directory = getTemporaryDirectory();
+    return _writeAudioAsync(directory, bytes, contentType);
+  }
+
+  Future<File> _writeAudioAsync(
+    Future<Directory> directory,
+    List<int> bytes,
+    String? contentType,
+  ) async {
+    final target = await directory;
+    final extension = contentType?.toLowerCase().contains('wav') == true
+        ? 'wav'
+        : 'mp3';
+    final file = File(
+      '${target.path}/nora-agent-bailian-tts-${DateTime.now().microsecondsSinceEpoch}.$extension',
+    );
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  @override
+  void close() {
+    if (_ownsDio) _dio.close(force: true);
+  }
+
+  static Uint8List _silenceWav() => _makeSilenceWav();
+}
+
+/// Native HTTP adapter for MiniMax's speech-to-text and text-to-audio APIs.
+final class MiniMaxSpeechClient implements AgentSpeechClientProtocol {
+  MiniMaxSpeechClient({
+    required this.asrBaseUrl,
+    required this.asrModel,
+    required this.ttsBaseUrl,
+    required this.ttsModel,
+    required this.ttsVoice,
+    this.asrApiKey,
+    this.ttsApiKey,
+    Dio? dio,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               sendTimeout: const Duration(seconds: 60),
+               receiveTimeout: const Duration(seconds: 90),
+             ),
+           ),
+       _ownsDio = dio == null;
+
+  final String asrBaseUrl;
+  final String asrModel;
+  final String ttsBaseUrl;
+  final String ttsModel;
+  final String ttsVoice;
+  final String? asrApiKey;
+  final String? ttsApiKey;
+  final Dio _dio;
+  final bool _ownsDio;
+
+  @override
+  Future<String> transcribe(
+    File audioFile, {
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    final text = await _transcribeRequest(
+      audioFile,
+      onSendProgress: onSendProgress,
+      requireText: true,
+    );
+    return text ?? (throw const AgentSpeechException('ASR 没有识别到文字，请说得更清楚后重试'));
+  }
+
+  @override
+  Future<String?> testTranscription() async {
+    final directory = await getTemporaryDirectory();
+    final file = File(
+      '${directory.path}/nora-agent-minimax-asr-test-${DateTime.now().microsecondsSinceEpoch}.wav',
+    );
+    try {
+      await file.writeAsBytes(_makeSilenceWav(), flush: true);
+      return await _transcribeRequest(file, requireText: false);
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<String?> _transcribeRequest(
+    File audioFile, {
+    void Function(int sent, int total)? onSendProgress,
+    required bool requireText,
+  }) async {
+    if (asrModel.trim().isEmpty) {
+      throw const AgentSpeechException('请先填写 ASR 模型名称');
+    }
+    try {
+      final response = await _dio.post<Object?>(
+        _fullEndpoint(asrBaseUrl, 'ASR'),
+        data: FormData.fromMap({
+          'file': await MultipartFile.fromFile(
+            audioFile.path,
+            filename: 'nora-recording.wav',
+          ),
+          'model': asrModel.trim(),
+          'response_format': 'json',
+          'stream': 'false',
+        }),
+        options: Options(
+          headers: _bearerHeaders(asrApiKey),
+          responseType: ResponseType.json,
+        ),
+        onSendProgress: onSendProgress,
+      );
+      final data = response.data;
+      if (data is! Map) {
+        throw const AgentSpeechException('MiniMax ASR 返回了无法解析的响应');
+      }
+      _throwProviderError(data, 'ASR');
+      final nested = data['data'];
+      final text = nested is Map ? nested['text'] : data['text'];
+      final value = text?.toString().trim() ?? '';
+      if (requireText && value.isEmpty) {
+        throw const AgentSpeechException('ASR 没有识别到文字，请说得更清楚后重试');
+      }
+      return value.isEmpty ? null : value;
+    } on AgentSpeechException {
+      rethrow;
+    } on DioException catch (error) {
+      throw AgentSpeechException(_messageFor(error, 'MiniMax ASR 请求失败'));
+    }
+  }
+
+  @override
+  Future<File> synthesize(String text) async {
+    if (ttsModel.trim().isEmpty) {
+      throw const AgentSpeechException('请先填写 TTS 模型名称');
+    }
+    if (ttsVoice.trim().isEmpty) {
+      throw const AgentSpeechException('请先填写 TTS 音色名称');
+    }
+    try {
+      final response = await _dio.post<Object?>(
+        _fullEndpoint(ttsBaseUrl, 'TTS'),
+        data: {
+          'model': ttsModel.trim(),
+          'text': text,
+          'stream': false,
+          'voice_setting': {'voice_id': ttsVoice.trim()},
+          'audio_setting': {
+            'audio_sample_rate': 32000,
+            'bitrate': 128000,
+            'format': 'mp3',
+            'channel': 1,
+          },
+        },
+        options: Options(
+          headers: {
+            ..._bearerHeaders(ttsApiKey),
+            'content-type': 'application/json',
+          },
+          responseType: ResponseType.json,
+        ),
+      );
+      final data = response.data;
+      if (data is! Map) {
+        throw const AgentSpeechException('MiniMax TTS 返回了无法解析的响应');
+      }
+      _throwProviderError(data, 'TTS');
+      final nested = data['data'];
+      final encoded = nested is Map ? nested['audio'] : data['audio'];
+      final value = encoded?.toString().trim() ?? '';
+      if (value.isEmpty) {
+        throw const AgentSpeechException('MiniMax TTS 没有返回音频');
+      }
+      return await _writeAudio(_decodeHex(value));
+    } on AgentSpeechException {
+      rethrow;
+    } on DioException catch (error) {
+      throw AgentSpeechException(_messageFor(error, 'MiniMax TTS 请求失败'));
+    }
+  }
+
+  Future<File> _writeAudio(List<int> bytes) async {
+    if (bytes.isEmpty) {
+      throw const AgentSpeechException('MiniMax TTS 返回了空音频');
+    }
+    final directory = await getTemporaryDirectory();
+    final file = File(
+      '${directory.path}/nora-agent-minimax-tts-${DateTime.now().microsecondsSinceEpoch}.mp3',
+    );
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  List<int> _decodeHex(String value) {
+    if (value.length.isOdd) {
+      throw const AgentSpeechException('MiniMax TTS 返回的音频数据无法解析');
+    }
+    try {
+      return [
+        for (var i = 0; i < value.length; i += 2)
+          int.parse(value.substring(i, i + 2), radix: 16),
+      ];
+    } on FormatException {
+      throw const AgentSpeechException('MiniMax TTS 返回的音频数据无法解析');
+    }
+  }
+
+  @override
+  void close() {
+    if (_ownsDio) _dio.close(force: true);
+  }
+}
+
+String _fullEndpoint(String base, String service) {
+  final raw = base.trim();
+  if (raw.isEmpty) throw AgentSpeechException('请先填写 $service API Base URL');
+  final uri = Uri.tryParse(raw);
+  if (uri == null || !{'http', 'https'}.contains(uri.scheme.toLowerCase())) {
+    throw const AgentSpeechException('语音 API Base URL 必须是有效的 HTTP(S) 地址');
+  }
+  return uri.toString();
+}
+
+Map<String, String> _bearerHeaders(String? key) => {
+  if (key?.trim().isNotEmpty == true) 'authorization': 'Bearer ${key!.trim()}',
+};
+
+void _throwProviderError(Map data, String service) {
+  final code = data['code']?.toString().trim() ?? '';
+  final detail = data['message'] ?? data['error'] ?? data['msg'];
+  final detailText = detail?.toString().trim() ?? '';
+  if ((code.isNotEmpty && code != '0' && code != '200') ||
+      detailText.isNotEmpty) {
+    final value = detailText.isNotEmpty ? detailText : code;
+    throw AgentSpeechException('$service 服务返回错误：$value');
+  }
+}
+
+String _messageFor(DioException error, String prefix) {
+  final status = error.response?.statusCode;
+  final value = _safeDetail(error.response?.data);
+  if (status == null) return '$prefix，请检查网络和语音服务地址';
+  if (value.isEmpty) return '$prefix（HTTP $status）';
+  return '$prefix（HTTP $status）：$value';
+}
+
+String _safeDetail(Object? data) {
+  Object? value = data;
+  if (value is List<int>) value = utf8.decode(value, allowMalformed: true);
+  if (value is Map) {
+    value =
+        value['error'] ?? value['message'] ?? value['detail'] ?? value['msg'];
+    if (value is Map) value = value['message'] ?? value['detail'];
+  }
+  final text = value?.toString().trim() ?? '';
+  return text.length > 240 ? text.substring(0, 240) : text;
+}
+
+Uint8List _makeSilenceWav() {
+  const sampleRate = 16000;
+  const channels = 1;
+  const bitsPerSample = 16;
+  const durationSeconds = 1;
+  const dataLength =
+      sampleRate * channels * (bitsPerSample ~/ 8) * durationSeconds;
+  final bytes = Uint8List(44 + dataLength);
+  final view = ByteData.sublistView(bytes);
+
+  void ascii(int offset, String value) {
+    for (var i = 0; i < value.length; i++) {
+      bytes[offset + i] = value.codeUnitAt(i);
+    }
+  }
+
+  ascii(0, 'RIFF');
+  view.setUint32(4, 36 + dataLength, Endian.little);
+  ascii(8, 'WAVE');
+  ascii(12, 'fmt ');
+  view.setUint32(16, 16, Endian.little);
+  view.setUint16(20, 1, Endian.little);
+  view.setUint16(22, channels, Endian.little);
+  view.setUint32(24, sampleRate, Endian.little);
+  view.setUint32(
+    28,
+    sampleRate * channels * (bitsPerSample ~/ 8),
+    Endian.little,
+  );
+  view.setUint16(32, channels * (bitsPerSample ~/ 8), Endian.little);
+  view.setUint16(34, bitsPerSample, Endian.little);
+  ascii(36, 'data');
+  view.setUint32(40, dataLength, Endian.little);
+  return bytes;
 }
 
 abstract interface class AgentNarrator {
@@ -387,7 +977,8 @@ final class AgentSpeechService implements AgentNarrator {
       var uploadFinished = false;
       try {
         _setProgress(AgentSpeechPhase.uploading, clearProgress: true);
-        final text = await _client(settings.settings, asrApiKey: key).transcribe(
+        final client = _asrClient(settings.settings, asrApiKey: key);
+        final text = await client.transcribe(
           recordedFile,
           onSendProgress: (sent, totalBytes) {
             final fraction = totalBytes > 0
@@ -410,6 +1001,7 @@ final class AgentSpeechService implements AgentNarrator {
             }
           },
         );
+        client.close();
         if (!uploadFinished) {
           _setProgress(AgentSpeechPhase.transcribing, clearProgress: true);
         }
@@ -448,7 +1040,7 @@ final class AgentSpeechService implements AgentNarrator {
     if (value.isEmpty) return;
     final settings = _ref.read(agentSettingsProvider);
     final key = await _ref.read(agentSettingsProvider.notifier).readTtsApiKey();
-    final client = _client(settings.settings, ttsApiKey: key);
+    final client = _ttsClient(settings.settings, ttsApiKey: key);
     try {
       await _ttsPlayer.stop();
       final file = await client.synthesize(value);
@@ -484,20 +1076,53 @@ final class AgentSpeechService implements AgentNarrator {
   @override
   Future<void> stopSpeaking() => _ttsPlayer.stop();
 
-  AgentSpeechClient _client(
+  AgentSpeechClientProtocol _asrClient(
+    AgentSettings settings, {
+    String? asrApiKey,
+  }) => _clientFor(settings.asrProvider, settings, asrApiKey: asrApiKey);
+
+  AgentSpeechClientProtocol _ttsClient(
+    AgentSettings settings, {
+    String? ttsApiKey,
+  }) => _clientFor(settings.ttsProvider, settings, ttsApiKey: ttsApiKey);
+
+  AgentSpeechClientProtocol _clientFor(
+    AgentSpeechProvider provider,
     AgentSettings settings, {
     String? asrApiKey,
     String? ttsApiKey,
-  }) => AgentSpeechClient(
-    asrBaseUrl: settings.asrBaseUrl,
-    asrModel: settings.asrModel,
-    ttsBaseUrl: settings.ttsBaseUrl,
-    ttsModel: settings.ttsModel,
-    ttsVoice: settings.ttsVoice,
-    asrApiKey: asrApiKey,
-    ttsApiKey: ttsApiKey,
-    dio: _dio,
-  );
+  }) => switch (provider) {
+    AgentSpeechProvider.openAiCompatible => AgentSpeechClient(
+      asrBaseUrl: settings.asrBaseUrl,
+      asrModel: settings.asrModel,
+      ttsBaseUrl: settings.ttsBaseUrl,
+      ttsModel: settings.ttsModel,
+      ttsVoice: settings.ttsVoice,
+      asrApiKey: asrApiKey,
+      ttsApiKey: ttsApiKey,
+      dio: _dio,
+    ),
+    AgentSpeechProvider.bailian => BailianSpeechClient(
+      asrBaseUrl: settings.asrBaseUrl,
+      asrModel: settings.asrModel,
+      ttsBaseUrl: settings.ttsBaseUrl,
+      ttsModel: settings.ttsModel,
+      ttsVoice: settings.ttsVoice,
+      asrApiKey: asrApiKey,
+      ttsApiKey: ttsApiKey,
+      dio: _dio,
+    ),
+    AgentSpeechProvider.minimax => MiniMaxSpeechClient(
+      asrBaseUrl: settings.asrBaseUrl,
+      asrModel: settings.asrModel,
+      ttsBaseUrl: settings.ttsBaseUrl,
+      ttsModel: settings.ttsModel,
+      ttsVoice: settings.ttsVoice,
+      asrApiKey: asrApiKey,
+      ttsApiKey: ttsApiKey,
+      dio: _dio,
+    ),
+  };
 
   Future<void> dispose() async {
     if (_disposed) return;
@@ -522,6 +1147,19 @@ final class AgentSpeechService implements AgentNarrator {
       return null;
     }
   }
+
+  Future<String?> testAsrConnection() async {
+    final settings = _ref.read(agentSettingsProvider);
+    final key = await _readAsrApiKeySafely();
+    final client = _asrClient(settings.settings, asrApiKey: key);
+    try {
+      return await client.testTranscription();
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> testTtsConnection() => speak('这是 NoraMusic 的测试语音。');
 
   void _setProgress(
     AgentSpeechPhase phase, {

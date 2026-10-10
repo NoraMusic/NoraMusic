@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/agent/application/agent_settings.dart';
+import 'package:noramusic/features/agent/application/agent_speech_service.dart';
+import 'package:noramusic/features/agent/domain/agent_models.dart';
 import 'package:noramusic/features/agent/presentation/agent_capabilities_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -24,6 +26,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   late final TextEditingController _ttsVoice;
   late final TextEditingController _asrApiKey;
   late final TextEditingController _ttsApiKey;
+  late AgentSpeechProvider _asrProvider;
+  late AgentSpeechProvider _ttsProvider;
   bool _clearKey = false;
   bool _clearAsrKey = false;
   bool _clearTtsKey = false;
@@ -44,6 +48,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     _ttsVoice = TextEditingController(text: settings.ttsVoice);
     _asrApiKey = TextEditingController();
     _ttsApiKey = TextEditingController();
+    _asrProvider = settings.asrProvider;
+    _ttsProvider = settings.ttsProvider;
   }
 
   @override
@@ -67,9 +73,11 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     await notifier.setModel(_model.text);
     await notifier.setAsrBaseUrl(_asrBaseUrl.text);
     await notifier.setAsrModel(_asrModel.text);
+    await notifier.setAsrProvider(_asrProvider);
     await notifier.setTtsBaseUrl(_ttsBaseUrl.text);
     await notifier.setTtsModel(_ttsModel.text);
     await notifier.setTtsVoice(_ttsVoice.text);
+    await notifier.setTtsProvider(_ttsProvider);
     if (_apiKey.text.trim().isNotEmpty) {
       await notifier.saveApiKey(_apiKey.text);
     } else if (_clearKey) {
@@ -97,6 +105,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     final notifier = ref.read(agentSettingsProvider.notifier);
     await notifier.setAsrBaseUrl(_asrBaseUrl.text);
     await notifier.setAsrModel(_asrModel.text);
+    await notifier.setAsrProvider(_asrProvider);
     if (_asrApiKey.text.trim().isNotEmpty) {
       await notifier.saveAsrApiKey(_asrApiKey.text);
     } else if (_clearAsrKey) {
@@ -105,9 +114,36 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     if (!mounted) return;
     if (test) {
       setState(() => _testingAsr = true);
-      // TODO: 实际测试 ASR 连接
-      await Future.delayed(const Duration(seconds: 1));
-      if (mounted) setState(() => _testingAsr = false);
+      try {
+        final text = await ref
+            .read(agentSpeechServiceProvider)
+            .testAsrConnection();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                text == null || text.isEmpty
+                    ? 'ASR 服务连接成功，但测试音频未识别到文字'
+                    : 'ASR 测试成功：$text',
+              ),
+            ),
+          );
+        }
+      } on AgentSpeechException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('ASR 测试失败，请检查配置和网络后重试')));
+        }
+      } finally {
+        if (mounted) setState(() => _testingAsr = false);
+      }
+      return;
     }
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -120,6 +156,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     await notifier.setTtsBaseUrl(_ttsBaseUrl.text);
     await notifier.setTtsModel(_ttsModel.text);
     await notifier.setTtsVoice(_ttsVoice.text);
+    await notifier.setTtsProvider(_ttsProvider);
     if (_ttsApiKey.text.trim().isNotEmpty) {
       await notifier.saveTtsApiKey(_ttsApiKey.text);
     } else if (_clearTtsKey) {
@@ -128,9 +165,27 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     if (!mounted) return;
     if (test) {
       setState(() => _testingTts = true);
-      // TODO: 实际测试 TTS 连接
-      await Future.delayed(const Duration(seconds: 1));
-      if (mounted) setState(() => _testingTts = false);
+      try {
+        await ref.read(agentSpeechServiceProvider).testTtsConnection();
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('TTS 测试成功，已播放测试语音')));
+        }
+      } on AgentSpeechException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('TTS 测试失败，请检查配置和网络后重试')));
+        }
+      } finally {
+        if (mounted) setState(() => _testingTts = false);
+      }
+      return;
     }
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -254,8 +309,11 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                 hint: state.apiKeyConfigured ? '已保存，留空保持不变' : '可选，局域网服务可留空',
                 controller: _apiKey,
                 obscureText: true,
-                clearTooltip: state.apiKeyConfigured ? '清除 API Key' : null,
-                onClear: () => setState(() => _clearKey = true),
+                clearTooltip: '清除 API Key',
+                onClear: () {
+                  _apiKey.clear();
+                  setState(() => _clearKey = true);
+                },
               ),
             ],
             note: '请求使用 Responses API。输入和必要的歌曲信息会发送到上面的服务地址，API Key 只存在本机安全存储。',
@@ -279,16 +337,23 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
           _SectionHeader(title: '语音识别（ASR）', icon: Icons.mic_outlined),
           const SizedBox(height: 12),
           _ServiceConfigCard(
+            provider: _ProviderField(
+              label: 'ASR 服务商',
+              value: _asrProvider,
+              onChanged: (value) {
+                if (value != null) setState(() => _asrProvider = value);
+              },
+            ),
             fields: [
               _FieldSpec(
                 label: 'ASR API Base URL',
-                hint: 'https://api.siliconflow.cn/v1/audio/transcriptions',
+                hint: _asrBaseHint(_asrProvider),
                 controller: _asrBaseUrl,
                 keyboardType: TextInputType.url,
               ),
               _FieldSpec(
                 label: 'ASR 模型',
-                hint: 'FunAudioLLM/SenseVoiceSmall',
+                hint: _asrModelHint(_asrProvider),
                 controller: _asrModel,
               ),
               _FieldSpec(
@@ -296,13 +361,14 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                 hint: state.asrApiKeyConfigured ? '已保存，留空保持不变' : '局域网服务可留空',
                 controller: _asrApiKey,
                 obscureText: true,
-                clearTooltip: state.asrApiKeyConfigured
-                    ? '清除 ASR API Key'
-                    : null,
-                onClear: () => setState(() => _clearAsrKey = true),
+                clearTooltip: '清除 ASR API Key',
+                onClear: () {
+                  _asrApiKey.clear();
+                  setState(() => _clearAsrKey = true);
+                },
               ),
             ],
-            note: '录音先在本机生成 WAV 格式，再发送到 ASR 服务。可以使用不同厂商或局域网网关，不依赖荣耀语音服务。',
+            note: _asrNote(_asrProvider),
             testLabel: '测试识别',
             testIcon: Icons.mic_outlined,
             testing: _testingAsr,
@@ -313,21 +379,28 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
           _SectionHeader(title: '语音合成（TTS）', icon: Icons.volume_up_outlined),
           const SizedBox(height: 12),
           _ServiceConfigCard(
+            provider: _ProviderField(
+              label: 'TTS 服务商',
+              value: _ttsProvider,
+              onChanged: (value) {
+                if (value != null) setState(() => _ttsProvider = value);
+              },
+            ),
             fields: [
               _FieldSpec(
                 label: 'TTS API Base URL',
-                hint: 'https://api.siliconflow.cn/v1/audio/speech',
+                hint: _ttsBaseHint(_ttsProvider),
                 controller: _ttsBaseUrl,
                 keyboardType: TextInputType.url,
               ),
               _FieldSpec(
                 label: 'TTS 模型',
-                hint: 'fnlp/MOSS-TTSD-v0.5',
+                hint: _ttsModelHint(_ttsProvider),
                 controller: _ttsModel,
               ),
               _FieldSpec(
                 label: 'TTS 音色',
-                hint: 'fnlp/MOSS-TTSD-v0.5:alex',
+                hint: _ttsVoiceHint(_ttsProvider),
                 controller: _ttsVoice,
               ),
               _FieldSpec(
@@ -335,13 +408,14 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                 hint: state.ttsApiKeyConfigured ? '已保存，留空保持不变' : '局域网服务可留空',
                 controller: _ttsApiKey,
                 obscureText: true,
-                clearTooltip: state.ttsApiKeyConfigured
-                    ? '清除 TTS API Key'
-                    : null,
-                onClear: () => setState(() => _clearTtsKey = true),
+                clearTooltip: '清除 TTS API Key',
+                onClear: () {
+                  _ttsApiKey.clear();
+                  setState(() => _clearTtsKey = true);
+                },
               ),
             ],
-            note: '朗读文本会发送到 TTS 服务生成音频。可以使用不同厂商或局域网网关，不依赖荣耀语音服务。',
+            note: _ttsNote(_ttsProvider),
             testLabel: '测试朗读',
             testIcon: Icons.volume_up_outlined,
             testing: _testingTts,
@@ -353,6 +427,53 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     );
   }
 }
+
+String _asrBaseHint(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible =>
+    'https://api.siliconflow.cn/v1/audio/transcriptions',
+  AgentSpeechProvider.bailian => 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
+  AgentSpeechProvider.minimax => 'https://api.minimax.cn/v1/speech_to_text',
+};
+
+String _asrModelHint(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible => 'FunAudioLLM/SenseVoiceSmall',
+  AgentSpeechProvider.bailian => 'qwen-audio-3.1-asr-flash',
+  AgentSpeechProvider.minimax => 'asr-1.0',
+};
+
+String _asrNote(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible =>
+    '录音先在本机生成 WAV 格式，再以 OpenAI 兼容 multipart 请求发送。SiliconFlow 和局域网网关可以直接使用。',
+  AgentSpeechProvider.bailian => '录音会编码成 WAV Data URL，调用百炼 multimodal-generation 接口。Base URL 请填完整 generation 地址。',
+  AgentSpeechProvider.minimax =>
+    '录音以 multipart 文件发送到 MiniMax speech_to_text 接口，模型通常填写 asr-1.0。',
+};
+
+String _ttsBaseHint(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible =>
+    'https://api.siliconflow.cn/v1/audio/speech',
+  AgentSpeechProvider.bailian => 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer',
+  AgentSpeechProvider.minimax => 'https://api.minimax.cn/v1/t2a_v2',
+};
+
+String _ttsModelHint(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible => 'fnlp/MOSS-TTSD-v0.5',
+  AgentSpeechProvider.bailian => 'qwen-audio-3.0-tts-flash',
+  AgentSpeechProvider.minimax => 'speech-2.8-hd',
+};
+
+String _ttsVoiceHint(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible => 'fnlp/MOSS-TTSD-v0.5:alex',
+  AgentSpeechProvider.bailian => 'longanhuan_v3.6',
+  AgentSpeechProvider.minimax => 'male-qn-qingse',
+};
+
+String _ttsNote(AgentSpeechProvider provider) => switch (provider) {
+  AgentSpeechProvider.openAiCompatible =>
+    '朗读文本会发送到 OpenAI 兼容的 /audio/speech 接口并接收音频字节。',
+  AgentSpeechProvider.bailian => '百炼会返回一个临时音频地址，应用会自动下载后播放。Qwen-Audio-TTS 和 CosyVoice 使用 SpeechSynthesizer 地址。',
+  AgentSpeechProvider.minimax => 'MiniMax 返回十六进制音频数据，应用会自动解码为 MP3 后播放。',
+};
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.icon});
@@ -421,6 +542,7 @@ class _ServiceConfigCard extends StatelessWidget {
     required this.testIcon,
     required this.onSave,
     required this.onTest,
+    this.provider,
     this.saving = false,
     this.testing = false,
     this.footer,
@@ -432,6 +554,7 @@ class _ServiceConfigCard extends StatelessWidget {
   final IconData testIcon;
   final VoidCallback onSave;
   final VoidCallback onTest;
+  final Widget? provider;
   final bool saving;
   final bool testing;
 
@@ -447,6 +570,7 @@ class _ServiceConfigCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (provider != null) ...[provider!, const SizedBox(height: 14)],
           for (var i = 0; i < fields.length; i++) ...[
             if (i > 0) const SizedBox(height: 14),
             _LabeledField(spec: fields[i]),
@@ -472,6 +596,65 @@ class _ServiceConfigCard extends StatelessWidget {
           if (footer != null) ...[const SizedBox(height: 12), footer!],
         ],
       ),
+    );
+  }
+}
+
+class _ProviderField extends StatelessWidget {
+  const _ProviderField({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final AgentSpeechProvider value;
+  final ValueChanged<AgentSpeechProvider?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: tokens.colors.textSecondary,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<AgentSpeechProvider>(
+          initialValue: value,
+          items: [
+            for (final provider in AgentSpeechProvider.values)
+              DropdownMenuItem(value: provider, child: Text(provider.label)),
+          ],
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: tokens.colors.surfaceVariant.withValues(alpha: 0.3),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              borderSide: BorderSide(color: tokens.colors.hairline),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              borderSide: BorderSide(color: tokens.colors.hairline),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(tokens.shape.md),
+              borderSide: BorderSide(color: tokens.colors.accent, width: 1.5),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
