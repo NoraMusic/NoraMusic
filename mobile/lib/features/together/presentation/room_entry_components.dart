@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/features/together/presentation/room_widgets.dart';
 
 /// 房间入口页背景装饰
 class RoomEntryDecoration extends StatelessWidget {
@@ -158,6 +159,7 @@ class InvitationCodeCard extends StatelessWidget {
   const InvitationCodeCard({super.key, required this.code, this.expiry});
 
   final String code;
+
   /// 邀请码过期时间，仅在服务端返回时展示。
   final DateTime? expiry;
 
@@ -368,11 +370,14 @@ class QueueTrackCard extends StatelessWidget {
   });
 
   final QueueTrack track;
+
   /// 是否为房间当前播放曲目，决定高亮底、音量角标与"播放中"标签。
   final bool isPlaying;
   final VoidCallback? onTap;
+
   /// 歌曲操作菜单回调（切为当前播放、移除等）。
   final VoidCallback? onMenu;
+
   /// 当前用户是否有权操作该歌曲（点歌人或房主），无权时隐藏菜单按钮。
   final bool canOperate;
 
@@ -395,7 +400,7 @@ class QueueTrackCard extends StatelessWidget {
             ClipRRect(
               borderRadius: tokens.shape.rSm,
               child: Image.network(
-                track.coverUrl ?? '',
+                roomArtworkUrl(track.coverUrl ?? ''),
                 width: 44,
                 height: 44,
                 fit: BoxFit.cover,
@@ -523,7 +528,7 @@ class ApprovalRequestCard extends StatelessWidget {
           ClipRRect(
             borderRadius: tokens.shape.rSm,
             child: Image.network(
-              track.coverUrl ?? '',
+              roomArtworkUrl(track.coverUrl ?? ''),
               width: 44,
               height: 44,
               fit: BoxFit.cover,

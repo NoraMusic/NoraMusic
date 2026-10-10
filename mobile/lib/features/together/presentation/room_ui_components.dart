@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/features/together/presentation/room_widgets.dart';
 
 /// 圆形播放控制按钮
 class CirclePlayButton extends StatelessWidget {
@@ -19,6 +20,7 @@ class CirclePlayButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final double size;
   final double iconSize;
+
   /// 主按钮样式开关：渐变底 + 发光阴影，否则为浅色平底。
   final bool primary;
 
@@ -32,7 +34,9 @@ class CirclePlayButton extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: primary
-            ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+            ? LinearGradient(
+                colors: [tokens.colors.accent, tokens.colors.accent],
+              )
             : null,
         color: primary ? null : tokens.colors.surfaceVariant,
         boxShadow: primary
@@ -83,15 +87,19 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
   final String artist;
   final String? coverUrl;
   final bool playing;
+
   /// 当前播放位置（毫秒），由房间同步状态驱动。
   final int positionMs;
+
   /// 歌曲总时长（毫秒），为 0 时进度条按最小值兜底防止除零。
   final int durationMs;
+
   /// 嵌入在歌曲信息下方的同步状态行，通常传入 [RoomSyncStatus]。
   final Widget status;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final VoidCallback? onPlay;
+
   /// 拖动松手时的跳转回调；为 null 时进度条只读。
   final ValueChanged<double>? onSeek;
   final bool isFavorite;
@@ -137,7 +145,10 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 9),
                     status,
@@ -182,11 +193,17 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
             children: [
               Text(
                 _time(positionMs.clamp(0, durationMs)),
-                style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
               Text(
                 _time(durationMs),
-                style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -210,10 +227,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
                 onPressed: onPlay,
               ),
               const SizedBox(width: 22),
-              _ControlButton(
-                icon: Icons.skip_next_rounded,
-                onPressed: onNext,
-              ),
+              _ControlButton(icon: Icons.skip_next_rounded, onPressed: onNext),
             ],
           ),
         ],
@@ -257,7 +271,9 @@ class _ControlButton extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: primary
-                  ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+                  ? LinearGradient(
+                      colors: [tokens.colors.accent, tokens.colors.accent],
+                    )
                   : null,
               color: primary ? null : tokens.colors.surfaceVariant,
               boxShadow: primary
@@ -304,7 +320,9 @@ class _FavoriteButton extends StatelessWidget {
           child: Icon(
             isFavorite ? Icons.favorite : Icons.favorite_border,
             size: 18,
-            color: isFavorite ? tokens.colors.favorite : tokens.colors.textSecondary,
+            color: isFavorite
+                ? tokens.colors.favorite
+                : tokens.colors.textSecondary,
           ),
         ),
       ),
@@ -380,7 +398,7 @@ class _BreathCoverState extends State<_BreathCover>
           size: 86,
           borderRadius: BorderRadius.circular(18),
           image: widget.coverUrl != null
-              ? NetworkImage(widget.coverUrl!)
+              ? NetworkImage(roomArtworkUrl(widget.coverUrl!))
               : null,
           gradientColors: [tokens.colors.accent, tokens.colors.accentSubtle],
           title: widget.title,
@@ -456,6 +474,7 @@ class RoomSyncStatus extends StatelessWidget {
 
   final String statusText;
   final bool hasError;
+
   /// 同步失败时的手动重试回调；为 null 则不出示重试图标。
   final VoidCallback? onRetry;
 
@@ -600,7 +619,9 @@ class _MemberItem extends StatelessWidget {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: member.online ? tokens.colors.success : tokens.colors.textSecondary,
+                    color: member.online
+                        ? tokens.colors.success
+                        : tokens.colors.textSecondary,
                     shape: BoxShape.circle,
                     border: Border.all(color: background, width: 2),
                   ),
@@ -717,7 +738,9 @@ class RoomGradientPillButton extends StatelessWidget {
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
+              gradient: LinearGradient(
+                colors: [tokens.colors.accent, tokens.colors.accent],
+              ),
               borderRadius: BorderRadius.circular(999),
               boxShadow: [
                 BoxShadow(
@@ -822,7 +845,9 @@ class RoomSegmentedTabs extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           gradient: active
-              ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+              ? LinearGradient(
+                  colors: [tokens.colors.accent, tokens.colors.accent],
+                )
               : null,
           borderRadius: BorderRadius.circular(10),
           boxShadow: active
@@ -888,6 +913,7 @@ class RoomEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? description;
+
   /// 可选的引导操作按钮（如"去点歌"）。
   final Widget? action;
 
@@ -948,6 +974,7 @@ class ApprovalButton extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String tooltip;
+
   /// 审批回调；为 null 时按钮不可点。
   final VoidCallback? onPressed;
 

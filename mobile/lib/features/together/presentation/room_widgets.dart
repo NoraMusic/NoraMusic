@@ -6,6 +6,7 @@ import 'package:noramusic/features/together/application/room_hub.dart';
 class RoomAppearance extends StatelessWidget {
   /// 用房间主题样式包裹 [child]。
   const RoomAppearance({super.key, required this.child});
+
   /// 被包裹的子内容。
   final Widget child;
 
@@ -77,8 +78,10 @@ class RoomAppearance extends StatelessWidget {
 class RoomArtwork extends StatelessWidget {
   /// 创建边长为 [size] 的封面，[url] 为封面图片地址。
   const RoomArtwork({super.key, this.url, this.size = 72});
+
   /// 封面图片 URL，可为空。
   final String? url;
+
   /// 封面边长（逻辑像素）。
   final double size;
   @override
@@ -90,7 +93,11 @@ class RoomArtwork extends StatelessWidget {
         tokens.colors.surface,
       ),
       child: Center(
-        child: Icon(Icons.album_outlined, size: size * .48, color: tokens.colors.accent),
+        child: Icon(
+          Icons.album_outlined,
+          size: size * .48,
+          color: tokens.colors.accent,
+        ),
       ),
     );
     return SizedBox.square(
@@ -100,13 +107,23 @@ class RoomArtwork extends StatelessWidget {
         child: url == null
             ? fallback
             : Image.network(
-                url!,
+                roomArtworkUrl(url!),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => fallback,
               ),
       ),
     );
   }
+}
+
+/// 一起听封面统一升级为 HTTPS，兼容网易和酷我接口返回的 HTTP 图片地址。
+/// Android 默认会拦截明文图片请求，导致搜索结果和房间队列只显示占位图。
+String roomArtworkUrl(String value) {
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null || uri.host.isEmpty) return value;
+  return uri.scheme.toLowerCase() == 'http'
+      ? uri.replace(scheme: 'https').toString()
+      : value;
 }
 
 /// 房间类型选择器：在双人亲密房与多人房之间切换，窄容器时纵向排列。
@@ -117,8 +134,10 @@ class RoomTypeSelector extends StatelessWidget {
     required this.duo,
     required this.onChanged,
   });
+
   /// 当前选中的是否为双人房。
   final bool duo;
+
   /// 选择房型时的回调，参数为是否双人房。
   final ValueChanged<bool>? onChanged;
 
@@ -175,7 +194,9 @@ class RoomTypeSelector extends StatelessWidget {
           child: Ink(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: selected ? tokens.colors.accent.withValues(alpha: .08) : tokens.colors.surface,
+              color: selected
+                  ? tokens.colors.accent.withValues(alpha: .08)
+                  : tokens.colors.surface,
               borderRadius: tokens.shape.rMd,
               border: Border.all(
                 color: selected ? tokens.colors.accent : tokens.colors.hairline,
@@ -202,7 +223,9 @@ class RoomTypeSelector extends StatelessWidget {
                           ? Icons.radio_button_checked
                           : Icons.radio_button_off,
                       size: 20,
-                      color: selected ? tokens.colors.accent : tokens.colors.textSecondary,
+                      color: selected
+                          ? tokens.colors.accent
+                          : tokens.colors.textSecondary,
                     ),
                   ],
                 ),
@@ -218,7 +241,10 @@ class RoomTypeSelector extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   capacity,
-                  style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -233,8 +259,10 @@ class RoomTypeSelector extends StatelessWidget {
 class RoomFieldHeading extends StatelessWidget {
   /// 创建标题为 [title] 的区域标题，[trailing] 为可选的尾部控件。
   const RoomFieldHeading(this.title, {super.key, this.trailing});
+
   /// 标题文字。
   final String title;
+
   /// 标题行右侧的可选控件。
   final Widget? trailing;
   @override
@@ -330,7 +358,10 @@ class RoomNowPlaying extends StatelessWidget {
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -341,7 +372,9 @@ class RoomNowPlaying extends StatelessWidget {
                   onPressed: onToggleFavorite,
                   icon: Icon(
                     isFavorite ? Icons.favorite : Icons.favorite_border,
-                    color: isFavorite ? tokens.colors.favorite : tokens.colors.textSecondary,
+                    color: isFavorite
+                        ? tokens.colors.favorite
+                        : tokens.colors.textSecondary,
                   ),
                 ),
             ],
@@ -368,11 +401,17 @@ class RoomNowPlaying extends StatelessWidget {
             children: [
               Text(
                 _time(positionMs.clamp(0, durationMs)),
-                style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
               Text(
                 _time(durationMs),
-                style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -415,6 +454,7 @@ class RoomNowPlaying extends StatelessWidget {
 class RoomMemberStrip extends StatelessWidget {
   /// 创建成员条，[members] 为房间成员视图列表。
   const RoomMemberStrip({super.key, required this.members});
+
   /// 房间成员列表。
   final List<RoomMemberView> members;
   @override
@@ -434,7 +474,10 @@ class RoomMemberStrip extends StatelessWidget {
               const Spacer(),
               Text(
                 '${members.length} 位成员',
-                style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -513,10 +556,13 @@ class RoomEmptyState extends StatelessWidget {
     required this.title,
     this.action,
   });
+
   /// 占位图标。
   final IconData icon;
+
   /// 说明文案。
   final String title;
+
   /// 可选的引导操作控件。
   final Widget? action;
   @override
@@ -529,7 +575,10 @@ class RoomEmptyState extends StatelessWidget {
         children: [
           Icon(icon, size: 32, color: tokens.colors.textSecondary),
           const SizedBox(height: 12),
-          Text(title, style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary)),
+          Text(
+            title,
+            style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
+          ),
           if (action != null) ...[const SizedBox(height: 12), action!],
         ],
       ),
@@ -541,6 +590,7 @@ class RoomEmptyState extends StatelessWidget {
 class RoomChatBubble extends StatelessWidget {
   /// 创建气泡，[message] 为要展示的房间聊天消息。
   const RoomChatBubble({super.key, required this.message});
+
   /// 要展示的消息。
   final RoomMessage message;
   @override
@@ -571,7 +621,10 @@ class RoomChatBubble extends StatelessWidget {
             children: [
               Text(
                 message.author,
-                style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
               const SizedBox(height: 5),
               Container(
@@ -590,7 +643,9 @@ class RoomChatBubble extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     height: 1.5,
-                    color: message.fromMe ? Colors.white : tokens.colors.textPrimary,
+                    color: message.fromMe
+                        ? Colors.white
+                        : tokens.colors.textPrimary,
                   ),
                 ),
               ),

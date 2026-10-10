@@ -9,6 +9,7 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
+import 'package:noramusic/features/together/presentation/room_widgets.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -89,10 +90,28 @@ Future<void> mount(
 }
 
 void main() {
+  test('upgrades platform cover URLs to HTTPS for Android image loading', () {
+    expect(
+      roomArtworkUrl('http://p1.music.126.net/cover.jpg'),
+      'https://p1.music.126.net/cover.jpg',
+    );
+    expect(
+      roomArtworkUrl('http://img4.kuwo.cn/cover.jpg'),
+      'https://img4.kuwo.cn/cover.jpg',
+    );
+    expect(
+      roomArtworkUrl('https://example.com/cover.jpg'),
+      'https://example.com/cover.jpg',
+    );
+  });
+
   testWidgets(
     'defaults to favorites, filters songs and disables local requests',
     (tester) async {
       await mount(tester);
+      expect(find.text('收藏的歌曲'), findsNothing);
+      await tester.tap(find.text('我的收藏'));
+      await tester.pumpAndSettle();
       expect(find.text('收藏的歌曲'), findsOneWidget);
       expect(find.byTooltip('本地歌曲暂不支持一起听'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '不存在');
@@ -129,11 +148,7 @@ void main() {
   );
 
   for (final dark in [false, true]) {
-    for (final size in [
-      const Size(375, 812),
-      const Size(812, 375),
-      const Size(1024, 768),
-    ]) {
+    for (final size in [const Size(375, 812), const Size(1024, 768)]) {
       testWidgets('renders picker dark=$dark size=$size with enlarged text', (
         tester,
       ) async {

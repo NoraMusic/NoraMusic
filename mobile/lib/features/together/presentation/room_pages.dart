@@ -966,7 +966,7 @@ class RoomSongPicker extends ConsumerStatefulWidget {
 /// 点歌弹层状态：搜索输入、音源切换、逐条添加的忙碌标记与错误提示。
 class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   final query = TextEditingController();
-  int songSource = 1;
+  int songSource = 0;
   String? source;
   String? busyKey;
   String? error;
@@ -1085,16 +1085,16 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
           // 搜索框
           Padding(
             padding: tokens.space.pageInsets,
-            child: Wrap(
-              spacing: tokens.space.sm,
-              children: [
-                for (final (index, label) in [
-                  (1, '我的收藏'),
-                  (2, '我的歌单'),
-                  (0, '搜索歌曲'),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
+            child: SizedBox(
+              height: tokens.heights.touchTarget,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 3,
+                separatorBuilder: (_, _) => SizedBox(width: tokens.space.sm),
+                itemBuilder: (_, index) {
+                  final labels = ['搜索歌曲', '我的收藏', '我的歌单'];
+                  return ChoiceChip(
+                    label: Text(labels[index]),
                     selected: songSource == index,
                     onSelected: (_) {
                       setState(() {
@@ -1105,8 +1105,9 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                           .read(roomSearchProvider.notifier)
                           .search('', selectedSource);
                     },
-                  ),
-              ],
+                  );
+                },
+              ),
             ),
           ),
           Padding(
