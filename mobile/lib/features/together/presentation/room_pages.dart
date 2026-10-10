@@ -27,11 +27,13 @@ import 'package:noramusic/routing/route_pages.dart' show routeBack;
 import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart';
 import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 import 'package:noramusic/features/together/presentation/room_entry_components.dart';
+import 'package:noramusic/features/together/presentation/room_library_song_list.dart';
 
 /// 一起听房间入口页：根据 [create] 分支为「创建房间」或「加入房间」两种表单模式。
 class RoomEntryPage extends ConsumerStatefulWidget {
   /// 创建入口页；[create] 为 true 表示创建房间模式，false 表示加入房间模式。
   const RoomEntryPage({super.key, required this.create});
+
   /// 是否以创建房间模式展示表单。
   final bool create;
   @override
@@ -51,6 +53,7 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   String? error;
   String? entryError;
   ServiceCall? clipboardCall;
+
   /// 页面销毁时若仍处于提交中，取消进行中的进入房间请求，并释放剪贴板调用与控制器。
   @override
   void dispose() {
@@ -345,7 +348,6 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
       ),
     );
   }
-
 }
 
 /// 最近房间页：展示 roomHub 持久化的历史房间记录，支持重新进入与移除记录。
@@ -401,8 +403,10 @@ class RecentRoomsPage extends ConsumerWidget {
 class RoomPage extends ConsumerStatefulWidget {
   /// 创建房间主页；[roomId] 指定要展示的房间，[onBack] 自定义返回行为。
   const RoomPage({super.key, required this.roomId, required this.onBack});
+
   /// 本页面对应的房间 ID。
   final String roomId;
+
   /// 点击返回按钮时执行的动作（由路由方决定退出方式）。
   final VoidCallback onBack;
   @override
@@ -420,6 +424,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   String? messageId;
   String? messageText;
   bool expandedPlayer = true;
+
   /// 启动每秒心跳：仅在播放中定时重建，让进度条等时间派生 UI 随服务器时间推进。
   @override
   void initState() {
@@ -951,6 +956,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
 class RoomSongPicker extends ConsumerStatefulWidget {
   /// 创建点歌弹层；[roomId] 为要加入歌曲的房间。
   const RoomSongPicker({super.key, required this.roomId});
+
   /// 目标房间 ID。
   final String roomId;
   @override
@@ -960,6 +966,7 @@ class RoomSongPicker extends ConsumerStatefulWidget {
 /// 点歌弹层状态：搜索输入、音源切换、逐条添加的忙碌标记与错误提示。
 class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   final query = TextEditingController();
+  int songSource = 1;
   String? source;
   String? busyKey;
   String? error;
@@ -1015,7 +1022,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
     final result = ref.watch(roomSearchProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
@@ -1077,9 +1084,35 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
 
           // 搜索框
           Padding(
+            padding: tokens.space.pageInsets,
+            child: Wrap(
+              spacing: tokens.space.sm,
+              children: [
+                for (final (index, label) in [
+                  (1, '我的收藏'),
+                  (2, '我的歌单'),
+                  (0, '搜索歌曲'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: songSource == index,
+                    onSelected: (_) {
+                      setState(() {
+                        songSource = index;
+                        query.clear();
+                      });
+                      ref
+                          .read(roomSearchProvider.notifier)
+                          .search('', selectedSource);
+                    },
+                  ),
+              ],
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
             child: Container(
-              height: 40,
+              constraints: const BoxConstraints(minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
@@ -1103,7 +1136,11 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                         color: tokens.colors.textPrimary,
                       ),
                       decoration: InputDecoration(
-                        hintText: '搜索歌曲或歌手',
+                        hintText: songSource == 0
+                            ? '搜索歌曲或歌手'
+                            : songSource == 1
+                            ? '筛选收藏的歌曲或歌手'
+                            : '筛选歌单、歌曲或歌手',
                         hintStyle: TextStyle(
                           fontSize: 13.5,
                           color: tokens.colors.textSecondary,
@@ -1120,9 +1157,13 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                           vertical: 10,
                         ),
                       ),
-                      onChanged: (value) => ref
-                          .read(roomSearchProvider.notifier)
-                          .search(value, selectedSource),
+                      onChanged: (value) {
+                        if (songSource == 0) {
+                          ref
+                              .read(roomSearchProvider.notifier)
+                              .search(value, selectedSource);
+                        }
+                      },
                     ),
                   ),
                   if (query.text.isNotEmpty)
@@ -1145,53 +1186,56 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
           ),
 
           // 音源选择
-          SizedBox(
-            height: 32,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              itemCount: catalogSearchSources.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final (code, label) = catalogSearchSources[index];
-                final selected = code == selectedSource;
-                return GestureDetector(
-                  onTap: () {
-                    setState(() => source = code);
-                    ref
-                        .read(roomSearchProvider.notifier)
-                        .search(query.text, code);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? tokens.colors.accent.withValues(alpha: 0.12)
-                          : tokens.colors.surfaceVariant.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
+          if (songSource == 0)
+            SizedBox(
+              height: 32,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                itemCount: catalogSearchSources.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final (code, label) = catalogSearchSources[index];
+                  final selected = code == selectedSource;
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => source = code);
+                      ref
+                          .read(roomSearchProvider.notifier)
+                          .search(query.text, code);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
                         color: selected
-                            ? tokens.colors.accent.withValues(alpha: 0.4)
-                            : tokens.colors.hairline,
+                            ? tokens.colors.accent.withValues(alpha: 0.12)
+                            : tokens.colors.surfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: selected
+                              ? tokens.colors.accent.withValues(alpha: 0.4)
+                              : tokens.colors.hairline,
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? tokens.colors.accent
+                              : tokens.colors.textSecondary,
+                        ),
                       ),
                     ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? tokens.colors.accent
-                            : tokens.colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
 
           if (error != null)
             Padding(
@@ -1221,7 +1265,16 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
           Divider(height: 1, color: tokens.colors.hairline),
 
           // 搜索结果
-          Expanded(child: _buildResults(tokens, result)),
+          Expanded(
+            child: songSource == 0
+                ? _buildResults(tokens, result)
+                : RoomLibrarySongList(
+                    favorites: songSource == 1,
+                    query: query.text,
+                    trackBuilder: (track) => _buildTrackRow(tokens, track),
+                    onResetQuery: query.clear,
+                  ),
+          ),
 
           // 底部提示
           Container(
@@ -1336,76 +1389,34 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
 
   /// 单条搜索结果行：整行与右侧加号均可点歌，busyKey 命中该曲时显示加载圈。
   Widget _buildTrackRow(NoraThemeTokens tokens, Track track) {
-    final key = track.key.toString();
-    final adding = busyKey == key;
-    return InkWell(
-      onTap: () => _addTrack(track),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        child: Row(
-          children: [
-            RoomArtwork(size: 44, url: track.coverUrl?.toString()),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: tokens.colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            if (adding)
-              const SizedBox.square(
-                dimension: 30,
-                child: Padding(
-                  padding: EdgeInsets.all(5),
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
-              )
-            else
-              Material(
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                color: Colors.transparent,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _addTrack(track),
-                  child: Ink(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [tokens.colors.accent, tokens.colors.accent],
-                      ),
-                    ),
-                    child: const Icon(Icons.add, size: 16, color: Colors.white),
-                  ),
-                ),
-              ),
-          ],
-        ),
+    final adding = busyKey == track.key.toString();
+    final unavailable = {'local', 'demo'}.contains(track.key.sourceCode.value);
+    final enabled = busyKey == null && !unavailable;
+    return ListTile(
+      contentPadding: tokens.space.pageInsets,
+      leading: RoomArtwork(
+        size: tokens.heights.touchTarget,
+        url: track.coverUrl?.toString(),
       ),
+      title: Text(track.title, style: tokens.typo.bodyStrong),
+      subtitle: Text(
+        unavailable
+            ? '本地歌曲暂不支持一起听'
+            : '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
+        style: tokens.typo.caption.copyWith(color: tokens.colors.textSecondary),
+      ),
+      onTap: enabled ? () => _addTrack(track) : null,
+      trailing: adding
+          ? SizedBox.square(
+              dimension: tokens.heights.iconLg,
+              child: const CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : IconButton(
+              tooltip: unavailable ? '本地歌曲暂不支持一起听' : '点歌：${track.title}',
+              onPressed: enabled ? () => _addTrack(track) : null,
+              icon: Icon(unavailable ? Icons.block : Icons.add_circle_outline),
+              color: tokens.colors.accent,
+            ),
     );
   }
 }
@@ -1414,6 +1425,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
 class RoomSettingsPage extends ConsumerStatefulWidget {
   /// 创建房间设置页；[roomId] 为要设置的房间。
   const RoomSettingsPage({super.key, required this.roomId});
+
   /// 目标房间 ID。
   final String roomId;
   @override
