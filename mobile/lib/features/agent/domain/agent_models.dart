@@ -1,5 +1,33 @@
 import 'package:noramusic/domain/models/track.dart';
 
+/// Speech vendors supported by the built-in adapter layer.
+///
+/// The OpenAI-compatible adapter remains the default so existing SiliconFlow
+/// and local gateway configurations keep working without migration.
+enum AgentSpeechProvider {
+  openAiCompatible,
+  bailian,
+  minimax;
+
+  String get storageValue => switch (this) {
+    AgentSpeechProvider.openAiCompatible => 'openai_compatible',
+    AgentSpeechProvider.bailian => 'bailian',
+    AgentSpeechProvider.minimax => 'minimax',
+  };
+
+  String get label => switch (this) {
+    AgentSpeechProvider.openAiCompatible => '自定义（OpenAI 兼容）',
+    AgentSpeechProvider.bailian => '阿里百炼',
+    AgentSpeechProvider.minimax => 'MiniMax',
+  };
+
+  static AgentSpeechProvider fromJson(Object? value) => switch (value) {
+    'bailian' => AgentSpeechProvider.bailian,
+    'minimax' => AgentSpeechProvider.minimax,
+    _ => AgentSpeechProvider.openAiCompatible,
+  };
+}
+
 /// Non-secret Agent configuration. The API key is kept in the device secret
 /// store and is intentionally absent from this model.
 final class AgentSettings {
@@ -9,9 +37,11 @@ final class AgentSettings {
     this.model = '',
     this.asrBaseUrl = '',
     this.asrModel = '',
+    this.asrProvider = AgentSpeechProvider.openAiCompatible,
     this.ttsBaseUrl = '',
     this.ttsModel = '',
     this.ttsVoice = '',
+    this.ttsProvider = AgentSpeechProvider.openAiCompatible,
     this.anchorX = 0,
     this.anchorY = 0.34,
   });
@@ -20,13 +50,15 @@ final class AgentSettings {
   final String baseUrl;
   final String model;
 
-  /// ASR and TTS are independent providers. Both use OpenAI-compatible audio
-  /// endpoints, but they may point to different vendors or local gateways.
+  /// ASR and TTS are independent providers and may point to different vendors
+  /// or local gateways.
   final String asrBaseUrl;
   final String asrModel;
+  final AgentSpeechProvider asrProvider;
   final String ttsBaseUrl;
   final String ttsModel;
   final String ttsVoice;
+  final AgentSpeechProvider ttsProvider;
   final double anchorX;
   final double anchorY;
 
@@ -38,9 +70,11 @@ final class AgentSettings {
     String? model,
     String? asrBaseUrl,
     String? asrModel,
+    AgentSpeechProvider? asrProvider,
     String? ttsBaseUrl,
     String? ttsModel,
     String? ttsVoice,
+    AgentSpeechProvider? ttsProvider,
     double? anchorX,
     double? anchorY,
   }) => AgentSettings(
@@ -49,23 +83,27 @@ final class AgentSettings {
     model: model ?? this.model,
     asrBaseUrl: asrBaseUrl ?? this.asrBaseUrl,
     asrModel: asrModel ?? this.asrModel,
+    asrProvider: asrProvider ?? this.asrProvider,
     ttsBaseUrl: ttsBaseUrl ?? this.ttsBaseUrl,
     ttsModel: ttsModel ?? this.ttsModel,
     ttsVoice: ttsVoice ?? this.ttsVoice,
+    ttsProvider: ttsProvider ?? this.ttsProvider,
     anchorX: (anchorX ?? this.anchorX).clamp(0.0, 1.0).toDouble(),
     anchorY: (anchorY ?? this.anchorY).clamp(0.0, 1.0).toDouble(),
   );
 
   Map<String, dynamic> toJson() => {
-    'version': 3,
+    'version': 4,
     'enabled': enabled,
     'baseUrl': baseUrl,
     'model': model,
     'asrBaseUrl': asrBaseUrl,
     'asrModel': asrModel,
+    'asrProvider': asrProvider.storageValue,
     'ttsBaseUrl': ttsBaseUrl,
     'ttsModel': ttsModel,
     'ttsVoice': ttsVoice,
+    'ttsProvider': ttsProvider.storageValue,
     'anchorX': anchorX,
     'anchorY': anchorY,
   };
@@ -74,7 +112,8 @@ final class AgentSettings {
     if (json == null ||
         (json['version'] != 1 &&
             json['version'] != 2 &&
-            json['version'] != 3)) {
+            json['version'] != 3 &&
+            json['version'] != 4)) {
       return const AgentSettings();
     }
     final legacySpeechBaseUrl = json['speechBaseUrl'] is String
@@ -94,6 +133,7 @@ final class AgentSettings {
       asrModel: json['asrModel'] is String
           ? (json['asrModel'] as String).trim()
           : '',
+      asrProvider: AgentSpeechProvider.fromJson(json['asrProvider']),
       ttsBaseUrl: json['ttsBaseUrl'] is String
           ? (json['ttsBaseUrl'] as String).trim()
           : legacySpeechBaseUrl,
@@ -103,6 +143,7 @@ final class AgentSettings {
       ttsVoice: json['ttsVoice'] is String
           ? (json['ttsVoice'] as String).trim()
           : '',
+      ttsProvider: AgentSpeechProvider.fromJson(json['ttsProvider']),
       anchorX: number(json['anchorX'], 0),
       anchorY: number(json['anchorY'], 0.34),
     );

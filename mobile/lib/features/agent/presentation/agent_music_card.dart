@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 音乐卡片 - 独立的音乐结果展示卡片
@@ -19,6 +21,9 @@ class AgentMusicCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraTokens.of(context);
+    // Prefer the provider's resolved artwork so Kuwo can replace stale album
+    // URLs, while Netease can fill in search results that omit artwork.
+    final cover = catalogTrackCover(ref, track, preferResolved: true);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
@@ -30,17 +35,11 @@ class AgentMusicCard extends ConsumerWidget {
       child: Row(
         children: [
           // 封面
-          ClipRRect(
+          CoverImage(
+            semanticLabel: '${track.title}封面',
+            size: 56,
+            image: cover,
             borderRadius: BorderRadius.circular(10),
-            child: track.coverUrl != null
-                ? Image.network(
-                    track.coverUrl!.toString(),
-                    width: 56,
-                    height: 56,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _buildPlaceholder(tokens),
-                  )
-                : _buildPlaceholder(tokens),
           ),
           const SizedBox(width: 12),
           // 信息
@@ -71,7 +70,10 @@ class AgentMusicCard extends ConsumerWidget {
                 const SizedBox(height: 6),
                 // 来源标签
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: tokens.colors.accentSubtle,
                     borderRadius: BorderRadius.circular(6),
@@ -107,19 +109,6 @@ class AgentMusicCard extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildPlaceholder(NoraTokens tokens) {
-    return Container(
-      width: 56,
-      height: 56,
-      color: tokens.colors.surfaceVariant,
-      child: Icon(
-        Icons.music_note,
-        color: tokens.colors.textTertiary,
-        size: 26,
       ),
     );
   }

@@ -138,9 +138,23 @@ final class AgentSettingsNotifier extends Notifier<AgentSettingsState> {
     );
   }
 
+  Future<void> setAsrProvider(AgentSpeechProvider value) async {
+    await _save(
+      state.settings.copyWith(asrProvider: value),
+      clearMessage: true,
+    );
+  }
+
   Future<void> setTtsBaseUrl(String value) async {
     await _save(
       state.settings.copyWith(ttsBaseUrl: value.trim()),
+      clearMessage: true,
+    );
+  }
+
+  Future<void> setTtsProvider(AgentSpeechProvider value) async {
+    await _save(
+      state.settings.copyWith(ttsProvider: value),
       clearMessage: true,
     );
   }
