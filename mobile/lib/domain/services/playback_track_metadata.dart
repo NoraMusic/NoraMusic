@@ -2,6 +2,7 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
@@ -12,7 +13,11 @@ Future<Track> playbackTrackMetadata(
   required RequestScope scope,
 }) async {
   final lifetime = RequestLifetime(scope)..check();
-  if (track.providerPayload != null) return track;
+  // 收藏/歌单持久化的曲目可能只保存了部分平台元数据。部分载荷通常只够
+  // 展示或返回试听地址，必须重新拉取完整详情后再交给音源解析器。
+  if (track.providerPayload?.completeness == PayloadCompleteness.complete) {
+    return track;
+  }
 
   final capabilities = catalog.capabilities(track.key.sourceCode);
   if (capabilities.searchTypes.contains(SearchType.track)) {

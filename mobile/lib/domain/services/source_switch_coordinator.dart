@@ -6,6 +6,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/domain/services/playback_track_metadata.dart';
@@ -30,8 +31,10 @@ final class ResolvedTrackResource {
 abstract interface class TrackMatchCache {
   /// 查询原曲目已有的匹配曲目，未缓存返回 null。
   Track? get(Track original);
+
   /// 记住原曲目到资源曲目的匹配。
   void remember(Track original, Track resource);
+
   /// 丢弃原曲目的匹配（匹配资源解析失败或平台故障时调用）。
   void forget(Track original);
 }
@@ -75,8 +78,10 @@ final class SourceSwitchCoordinator {
     required this.matches,
     this.attemptBudget = const Duration(seconds: 32),
   });
+
   /// 兜底平台尝试顺序；实际队列与激活音源声明的能力取交集。
   static const platformOrder = ['kw', 'kg', 'tx', 'wy', 'mg'];
+
   /// 一次播放操作允许的总解析预算上限，防止链式兜底无限占用运行时。
   static const maxResolutionBudget = Duration(seconds: 192);
   final MusicCatalogRepository catalog;
@@ -293,7 +298,8 @@ final class SourceSwitchSession {
     Track? candidate;
     if (platform == original.key.sourceCode &&
         (forceOriginal || !original.requiresSourceMatching)) {
-      candidate = original.providerPayload != null
+      candidate =
+          original.providerPayload?.completeness == PayloadCompleteness.complete
           ? original
           : await RequestLifetime(metadataScope).wait(
               playbackTrackMetadata(
