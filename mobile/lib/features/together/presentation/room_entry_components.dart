@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
+import 'package:noramusic/domain/models/track.dart';
 
 /// 房间入口页背景装饰
 class RoomEntryDecoration extends StatelessWidget {
@@ -358,7 +361,7 @@ class DangerActionCard extends StatelessWidget {
 ///
 /// 扁平行式布局，参照原型：仅当前播放项有浅色高亮底，
 /// 其余行无卡片边框，减少视觉噪音。
-class QueueTrackCard extends StatelessWidget {
+class QueueTrackCard extends ConsumerWidget {
   /// 创建队列歌曲行；onMenu/onTap 为 null 时对应交互不启用。
   const QueueTrackCard({
     super.key,
@@ -382,9 +385,12 @@ class QueueTrackCard extends StatelessWidget {
   final bool canOperate;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
+    final image = track.catalogTrack == null
+        ? null
+        : catalogTrackCover(ref, track.catalogTrack!, preferResolved: true);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       decoration: isPlaying
@@ -399,21 +405,26 @@ class QueueTrackCard extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: tokens.shape.rSm,
-              child: Image.network(
-                roomArtworkUrl(track.coverUrl ?? ''),
-                width: 44,
-                height: 44,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  width: 44,
-                  height: 44,
-                  color: tokens.colors.surfaceVariant,
-                  child: Icon(
-                    Icons.music_note,
-                    color: tokens.colors.textSecondary,
-                  ),
-                ),
-              ),
+              child: image != null
+                  ? Image(
+                      image: image,
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => _trackFallback(tokens),
+                    )
+                  : Image.network(
+                      roomArtworkUrl(track.coverUrl ?? ''),
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        width: 44,
+                        height: 44,
+                        color: tokens.colors.surfaceVariant,
+                        child: _trackFallbackIcon(tokens),
+                      ),
+                    ),
             ),
             if (isPlaying)
               Container(
@@ -482,6 +493,7 @@ class QueueTrack {
   final String artist;
   final String requestedBy;
   final String? coverUrl;
+  final Track? catalogTrack;
 
   /// 创建队列曲目展示数据；requestedBy 为点歌成员昵称。
   const QueueTrack({
@@ -489,11 +501,22 @@ class QueueTrack {
     required this.artist,
     required this.requestedBy,
     this.coverUrl,
+    this.catalogTrack,
   });
 }
 
+Widget _trackFallback(NoraThemeTokens tokens) => Container(
+  width: 44,
+  height: 44,
+  color: tokens.colors.surfaceVariant,
+  child: _trackFallbackIcon(tokens),
+);
+
+Widget _trackFallbackIcon(NoraThemeTokens tokens) =>
+    Icon(Icons.music_note, color: tokens.colors.textSecondary);
+
 /// 审批请求卡片
-class ApprovalRequestCard extends StatelessWidget {
+class ApprovalRequestCard extends ConsumerWidget {
   /// 创建审批请求卡片；非房主（isOwner 为 false）只展示信息、不出审批按钮。
   const ApprovalRequestCard({
     super.key,
@@ -511,8 +534,11 @@ class ApprovalRequestCard extends StatelessWidget {
   final VoidCallback onReject;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final image = track.catalogTrack == null
+        ? null
+        : catalogTrackCover(ref, track.catalogTrack!, preferResolved: true);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -527,21 +553,21 @@ class ApprovalRequestCard extends StatelessWidget {
           // 封面
           ClipRRect(
             borderRadius: tokens.shape.rSm,
-            child: Image.network(
-              roomArtworkUrl(track.coverUrl ?? ''),
-              width: 44,
-              height: 44,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: 44,
-                height: 44,
-                color: tokens.colors.surfaceVariant,
-                child: Icon(
-                  Icons.music_note,
-                  color: tokens.colors.textSecondary,
-                ),
-              ),
-            ),
+            child: image != null
+                ? Image(
+                    image: image,
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _trackFallback(tokens),
+                  )
+                : Image.network(
+                    roomArtworkUrl(track.coverUrl ?? ''),
+                    width: 44,
+                    height: 44,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => _trackFallback(tokens),
+                  ),
           ),
 
           const SizedBox(width: 12),

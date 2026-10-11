@@ -428,6 +428,28 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   String? messageId;
   String? messageText;
   bool expandedPlayer = true;
+  final Map<String, Track> _catalogArtworkTracks = {};
+
+  /// 为房间封面解析复用稳定的 Track 实例。房间页每秒刷新播放进度，若每次都从
+  /// RoomTrack 新建对象，目录封面 provider 会被当成不同请求反复取消，导致封面一直
+  /// 停留在占位图。
+  Track _catalogTrackForArtwork(RoomTrack roomTrack) {
+    final next = roomTrack.toTrack();
+    final previous = _catalogArtworkTracks[roomTrack.key];
+    if (previous != null &&
+        previous.title == next.title &&
+        previous.artists.map((artist) => artist.name).join('\u0000') ==
+            next.artists.map((artist) => artist.name).join('\u0000') &&
+        previous.duration == next.duration &&
+        previous.coverUrl == next.coverUrl) {
+      return previous;
+    }
+    _catalogArtworkTracks[roomTrack.key] = next;
+    return next;
+  }
+
+  Track? _catalogTrackForArtworkNullable(RoomTrack? roomTrack) =>
+      roomTrack == null ? null : _catalogTrackForArtwork(roomTrack);
 
   /// 启动每秒心跳：仅在播放中定时重建，让进度条等时间派生 UI 随服务器时间推进。
   @override
@@ -588,6 +610,13 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               current?.track.artistNames.join(' / ') ??
                               '等待第一首歌',
                           coverUrl: current?.track.coverUrl,
+                          coverImage: current == null
+                              ? null
+                              : catalogTrackCover(
+                                  ref,
+                                  _catalogTrackForArtwork(current.track),
+                                  preferResolved: true,
+                                ),
                           playing: room.playing,
                           positionMs: position,
                           durationMs: duration,
@@ -629,7 +658,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       .read(playerProvider.notifier)
                                       .toggleFav(
                                         current.track.key,
-                                        track: current.track.toTrack(),
+                                        track: _catalogTrackForArtwork(
+                                          current.track,
+                                        ),
                                       );
                                 },
                           status: follower == null
@@ -818,6 +849,17 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       .firstOrNull
                                       ?.track
                                       .coverUrl,
+                                  catalogTrack: _catalogTrackForArtworkNullable(
+                                    snapshot?.queue
+                                            .where(
+                                              (item) =>
+                                                  item.roomItemId ==
+                                                  room.queue[i].id,
+                                            )
+                                            .firstOrNull
+                                            ?.track ??
+                                        room.queue[i].track.toWire(),
+                                  ),
                                 ),
                                 isPlaying:
                                     room.queue[i].id == current?.roomItemId,
@@ -859,6 +901,16 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       .firstOrNull
                                       ?.track
                                       .coverUrl,
+                                  catalogTrack: _catalogTrackForArtworkNullable(
+                                    snapshot?.requests
+                                            .where(
+                                              (item) =>
+                                                  item.requestId == request.id,
+                                            )
+                                            .firstOrNull
+                                            ?.track ??
+                                        request.track.toWire(),
+                                  ),
                                 ),
                                 requestedBy: request.requestedBy,
                                 isOwner: room.canControlPlayback,

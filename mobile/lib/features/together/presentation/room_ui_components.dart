@@ -71,6 +71,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
     required this.title,
     required this.artist,
     this.coverUrl,
+    this.coverImage,
     required this.playing,
     required this.positionMs,
     required this.durationMs,
@@ -86,6 +87,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
   final String title;
   final String artist;
   final String? coverUrl;
+  final ImageProvider? coverImage;
   final bool playing;
 
   /// 当前播放位置（毫秒），由房间同步状态驱动。
@@ -124,7 +126,12 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
           // 封面 + 歌曲信息 + 收藏
           Row(
             children: [
-              _BreathCover(playing: playing, coverUrl: coverUrl, title: title),
+              _BreathCover(
+                playing: playing,
+                coverUrl: coverUrl,
+                coverImage: coverImage,
+                title: title,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -335,11 +342,13 @@ class _BreathCover extends StatefulWidget {
   const _BreathCover({
     required this.playing,
     required this.coverUrl,
+    this.coverImage,
     required this.title,
   });
 
   final bool playing;
   final String? coverUrl;
+  final ImageProvider? coverImage;
   final String title;
 
   @override
@@ -397,9 +406,11 @@ class _BreathCoverState extends State<_BreathCover>
           semanticLabel: widget.title,
           size: 86,
           borderRadius: BorderRadius.circular(18),
-          image: widget.coverUrl != null
-              ? NetworkImage(roomArtworkUrl(widget.coverUrl!))
-              : null,
+          image:
+              widget.coverImage ??
+              (widget.coverUrl != null
+                  ? NetworkImage(roomArtworkUrl(widget.coverUrl!))
+                  : null),
           gradientColors: [tokens.colors.accent, tokens.colors.accentSubtle],
           title: widget.title,
         ),
