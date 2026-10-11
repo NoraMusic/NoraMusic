@@ -26,6 +26,7 @@ abstract interface class ActiveSourceRuntime {
 
 /// 一次成功解析的结果。
 final class ResolvedTrackUrl {
+  /// 创建解析结果，携带来源平台、音质、缓存命中标记与运行时代次。
   const ResolvedTrackUrl({
     required this.key,
     required this.url,
@@ -50,6 +51,7 @@ final class ResolvedTrackUrl {
 /// 任何真实平台搜索：musicInfo 来自 [Track.providerPayload]，缺失即失败，
 /// 绝不臆造字段。
 final class TrackResolver {
+  /// 组装解析器：未注入时钟与缓存时创建默认值，保证两者共享同一单调时钟。
   factory TrackResolver({
     required ActiveSourceRuntime runtime,
     MonotonicClock? clock,
@@ -65,6 +67,7 @@ final class TrackResolver {
     );
   }
 
+  /// 私有规范构造，由工厂统一注入默认时钟与缓存。
   TrackResolver._({
     required this.runtime,
     required this.clock,
@@ -92,8 +95,11 @@ final class TrackResolver {
     '128k': 1,
   };
 
+  /// 音质字符串 -> 排序权重（越大越好），未知音质为 0。
   static int qualityRank(String quality) => _qualityRank[quality] ?? 0;
 
+  /// 过滤出已知且不超过 [maximum] 档位的音质，按音质从高到低排序，
+  /// 作为降质重试的尝试顺序。
   static List<String> qualityCandidates(
     Set<String> declared, {
     AudioQuality? maximum,
@@ -110,6 +116,8 @@ final class TrackResolver {
       ..sort((a, b) => qualityRank(b).compareTo(qualityRank(a)));
   }
 
+  /// 在声明音质集合中找比 [current] 低的下一档，供播放失败后降质；
+  /// 没有更低档位时返回 null。
   static AudioQuality? nextLowerQuality(String current, Set<String> declared) {
     final lower = qualityCandidates(declared)
         .where((quality) => qualityRank(quality) < qualityRank(current))
@@ -152,6 +160,9 @@ final class TrackResolver {
   void invalidate(SongKey key, {String? quality}) =>
       cache.invalidate(key, quality: quality);
 
+  /// 校验激活态、平台能力与提供方元数据后，按音质候选依次查缓存 / 发起解析；
+  /// 每次解析返回都复核脚本身份与代次，切源后的旧结果一律丢弃。
+  /// 仅音质类失败才降档重试，其他错误直接上抛。
   Future<ResolvedTrackUrl> _resolve(
     Track track, {
     AudioQuality? preferred,
@@ -269,7 +280,7 @@ final class TrackResolver {
     throw unavailable!;
   }
 
-  /// Select the highest declared quality not above the user's ceiling.
+  /// 在脚本声明的音质中选择不超过用户上限的最高档；无交集返回 null。
   String? selectQuality({
     required Set<String> declared,
     required List<AudioQuality> hints,

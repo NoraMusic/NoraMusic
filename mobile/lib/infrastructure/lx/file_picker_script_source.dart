@@ -14,6 +14,7 @@ final class FilePickerScriptSource implements ScriptFileSource {
 
   static const _maxBytes = SourceScriptValidator.maxScriptBytes;
 
+  /// 拉起系统文件选择器（仅允许 .js）；用户取消返回 null。
   @override
   Future<PickedScript?> pick() async {
     final result = await FilePicker.platform.pickFiles(
@@ -26,6 +27,7 @@ final class FilePickerScriptSource implements ScriptFileSource {
     return PickedScript(fileName: file.name, bytes: await _readCapped(file));
   }
 
+  /// 优先走流式读取；无流时退回内存 bytes 分支并补做大小校验。
   Future<Uint8List> _readCapped(PlatformFile file) async {
     final stream = file.readStream;
     if (stream != null) {

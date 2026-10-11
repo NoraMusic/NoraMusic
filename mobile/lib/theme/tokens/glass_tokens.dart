@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 /// 统一管理玻璃卡片、玻璃导航栏等组件的模糊、透明度、边框和阴影参数。
 @immutable
 class NoraGlassTokens {
+  /// 构造玻璃参数;全部可省略,省略即取默认值。
   const NoraGlassTokens({
     this.lightBlur = 10.0,
     this.mediumBlur = 20.0,
@@ -77,8 +78,10 @@ class NoraGlassTokens {
   /// 玻璃按钮按下时的缩放比例。
   final double pressScale;
 
+  /// 标准玻璃参数。
   static const NoraGlassTokens standard = NoraGlassTokens();
 
+  /// 复制并覆写部分玻璃参数。
   NoraGlassTokens copyWith({
     double? lightBlur,
     double? mediumBlur,
@@ -117,6 +120,7 @@ class NoraGlassTokens {
     pressScale: pressScale ?? this.pressScale,
   );
 
+  /// 序列化为主题包用的映射(偏移拆分为 x/y 两个数值)。
   Map<String, dynamic> toJson() => {
         'lightBlur': lightBlur,
         'mediumBlur': mediumBlur,
@@ -138,6 +142,7 @@ class NoraGlassTokens {
         'pressScale': pressScale,
       };
 
+  /// 从映射构造,缺失字段使用与 [standard] 相同的默认值。
   factory NoraGlassTokens.fromJson(Map<String, dynamic> json) => NoraGlassTokens(
         lightBlur: (json['lightBlur'] as num?)?.toDouble() ?? 10.0,
         mediumBlur: (json['mediumBlur'] as num?)?.toDouble() ?? 20.0,

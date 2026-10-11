@@ -16,12 +16,15 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 布局结构：品牌化头部 → 消息流（用户渐变气泡右 / Nora 扁平回复左）→ 吸底胶囊输入栏
 /// 状态保持：使用 AutomaticKeepAliveClientMixin
 class AgentAssistantPage extends ConsumerStatefulWidget {
+  /// 创建 Nora Agent 全屏对话页面。
   const AgentAssistantPage({super.key});
 
+  /// 创建助手页状态。
   @override
   ConsumerState<AgentAssistantPage> createState() => _AgentAssistantPageState();
 }
 
+/// 助手页状态：管理消息流滚动、文本/语音输入、直接播歌快捷操作与录音进度展示。
 class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     with AutomaticKeepAliveClientMixin {
   final _scrollController = ScrollController();
@@ -30,15 +33,18 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
   bool _isRecording = false;
   bool _voiceActionInFlight = false;
 
+  /// 保持页面存活，切走再回来时保留对话记录与滚动位置。
   @override
   bool get wantKeepAlive => true;
 
+  /// 监听滚动位置以判断用户是否离开了底部。
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
   }
 
+  /// 释放滚动与输入控制器。
   @override
   void dispose() {
     _scrollController.dispose();
@@ -46,6 +52,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     super.dispose();
   }
 
+  /// 根据距底部的距离更新"用户是否已离开底部"标记，控制新消息是否自动滚动。
   void _onScroll() {
     if (!_scrollController.hasClients) return;
     final position = _scrollController.position;
@@ -60,6 +67,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     }
   }
 
+  /// 提交用户文本给 Agent 会话，清空输入框并滚动到底部。
   void _send(String text) {
     if (text.trim().isEmpty) return;
     ref.read(agentSessionProvider.notifier).send(text);
@@ -73,6 +81,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     });
   }
 
+  /// 直接播放候选卡片中的单曲（绕过 LLM），并在会话里补一条本地工具消息。
   void _playTrack(Track track) {
     // 直接播放，不经过 LLM
     ref.read(playerProvider.notifier).playCatalogTrack(track);
@@ -83,6 +92,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
         .addToolMessage('已播放《${track.title}》', 'play_song');
   }
 
+  /// 用候选列表替换播放队列并从第一首开始播放，同时补一条本地工具消息。
   void _playAllTracks(List<Track> tracks) {
     if (tracks.isEmpty) return;
 
@@ -95,6 +105,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
         .addToolMessage('已播放全部 ${tracks.length} 首歌曲', 'play_playlist');
   }
 
+  /// 开始语音录音；录音中或有语音操作在途时忽略，失败时回滚状态并提示。
   Future<void> _startVoiceRecording() async {
     if (_isRecording || _voiceActionInFlight) return;
     setState(() {
@@ -118,6 +129,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     if (mounted) setState(() => _voiceActionInFlight = false);
   }
 
+  /// 停止录音并做语音转写，识别出的文本非空时直接作为用户消息发送。
   Future<void> _stopVoiceRecording() async {
     if (!_isRecording || _voiceActionInFlight) return;
     setState(() {
@@ -140,6 +152,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     }
   }
 
+  /// 在新消息渲染后跳到底部；用户已手动离开底部时不打断阅读。
   void _scheduleScrollToBottom() {
     if (_userScrolledAway) return;
 
@@ -173,6 +186,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     }
   }
 
+  /// 渲染头部、消息流与吸底输入栏；流式回复期间展示打字指示器。
   @override
   Widget build(BuildContext context) {
     super.build(context); // 必须调用以支持 AutomaticKeepAliveClientMixin
@@ -262,8 +276,8 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
                 : ListView.builder(
                     controller: _scrollController,
                     // 底部为吸底输入栏 + 迷你播放器预留空间
-                    // Reserve the progress panel above the composer so the
-                    // last message remains visible while ASR is in flight.
+                    // 同时在输入栏上方为语音识别进度面板留出位置，
+                    // 保证 ASR 进行中时最后一条消息仍然可见。
                     padding: EdgeInsets.fromLTRB(0, 4, 0, 132 + inputBottom),
                     itemCount:
                         session.messages.length +
@@ -276,7 +290,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
                         return _buildError(session.error!, tokens);
                       }
 
-                      // Loading 指示器
+                      // 加载指示器（AI 正在回复）
                       if (session.running && index == session.messages.length) {
                         return _buildTypingIndicator(tokens);
                       }
@@ -363,6 +377,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     );
   }
 
+  /// 构建会话错误提示条（左侧危险色竖条 + 图标 + 错误文本）。
   Widget _buildError(String error, NoraTokens tokens) {
     return Container(
       margin: const EdgeInsets.only(top: 12, left: 16, right: 16),
@@ -414,6 +429,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     );
   }
 
+  /// 构建"Nora 正在输入"的三点跳动指示器。
   Widget _buildTypingIndicator(NoraTokens tokens) {
     return Padding(
       padding: const EdgeInsets.only(left: 16, top: 16),
@@ -432,12 +448,17 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
   }
 }
 
+/// 语音识别进度面板：在输入栏上方展示录音/转写阶段、标签与百分比或已用时长。
 class _SpeechProgressPanel extends StatelessWidget {
+  /// 创建进度面板，[progress] 为语音服务进度快照，[tokens] 提供主题色。
   const _SpeechProgressPanel({required this.progress, required this.tokens});
 
+  /// 当前语音识别进度快照。
   final AgentSpeechProgress progress;
+  /// 用于取色的主题 token。
   final NoraTokens tokens;
 
+  /// 渲染进度卡片，并提供无障碍朗读标签。
   @override
   Widget build(BuildContext context) {
     final fraction = progress.progress;
@@ -514,22 +535,29 @@ class _SpeechProgressPanel extends StatelessWidget {
   }
 }
 
+/// 打字指示器的单个圆点，通过透明度与缩放循环动画表现"正在输入"。
 class _TypingDot extends StatefulWidget {
+  /// 创建圆点，[delay] 为启动延迟（毫秒），用于三点错开跳动。
   const _TypingDot({required this.delay, required this.tokens});
 
+  /// 动画启动延迟，制造依次跳动的错峰效果。
   final int delay;
+  /// 用于取色的主题 token。
   final NoraTokens tokens;
 
+  /// 创建圆点动画状态。
   @override
   State<_TypingDot> createState() => _TypingDotState();
 }
 
+/// 圆点动画状态：延迟 [delay] 毫秒后开始往返播放透明度与缩放动画。
 class _TypingDotState extends State<_TypingDot>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _opacity;
   late Animation<double> _scale;
 
+  /// 初始化往返动画，并按配置的延迟错峰启动。
   @override
   void initState() {
     super.initState();
@@ -550,12 +578,14 @@ class _TypingDotState extends State<_TypingDot>
     });
   }
 
+  /// 销毁动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 渲染随动画跳动的强调色圆点。
   @override
   Widget build(BuildContext context) {
     return FadeTransition(

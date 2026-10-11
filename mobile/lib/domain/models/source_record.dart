@@ -2,6 +2,7 @@ import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 
+/// 音源脚本的导入方式：本机文件或 URL 拉取。
 enum SourceImportType { localFile, url }
 
 /// `imported` 只表示脚本字节已落库，不表示能解析任何歌；
@@ -14,6 +15,9 @@ enum SourceRuntimeStatus { imported, initializing, ready, failed }
 /// [scriptVersion] 与 [displayName] 由脚本作者声明，不可信且不唯一，
 /// 不能作为记录主键，也不能用于判断"是否同一个脚本"。
 final class SourceRecord {
+  /// 创建脚本记录；校验展示名非空、SHA-256 为 64 位小写十六进制、脚本文件名为
+  /// 私有目录内相对路径、时间戳为 UTC、代次非负，并就绪/失败状态与能力、错误、
+  /// 激活时间保持一致约束。
   SourceRecord({
     required this.id,
     required String displayName,
@@ -60,7 +64,9 @@ final class SourceRecord {
     }
   }
 
+  /// 展示名截断上限（字符数）。
   static const maxDisplayNameLength = 80;
+  /// 脚本未声明版本号时使用的占位值。
   static const unknownScriptVersion = 'unknown';
 
   static final _sha256 = RegExp(r'^[0-9a-f]{64}$');
@@ -81,22 +87,27 @@ final class SourceRecord {
   final DateTime? lastCheckedAt;
   final AppError? error;
 
+  /// 是否已完成本代次握手（运行时状态为就绪）。
   bool get isHandshaked => runtimeStatus == SourceRuntimeStatus.ready;
 
   /// 脚本声称支持的平台集合，仅用于展示与能力交集，不表示每首歌都可解析。
   Set<SourceCode> get declaredPlatforms => capabilities.keys.toSet();
 
+  /// 去除首尾空白并截断到 [max] 长度。
   static String _clamp(String value, int max) {
     final trimmed = value.trim();
     return trimmed.length <= max ? trimmed : trimmed.substring(0, max);
   }
 
+  /// 规范化脚本作者声明的版本号，缺失或空白记为 [unknownScriptVersion]。
   static String _normalizeVersion(String? declared) {
     if (declared == null) return unknownScriptVersion;
     final trimmed = declared.trim();
     return trimmed.isEmpty ? unknownScriptVersion : trimmed;
   }
 
+  /// 校验脚本文件名为私有目录内的相对路径：非空、不以根或反斜杠开头、
+  /// 无空段或 `.`、不含 `..` 逃逸且保留 `.js` 扩展名。
   static void _validateScriptFileName(String value) {
     if (value.isEmpty) {
       throw FormatException('scriptFileName is required');
@@ -121,6 +132,8 @@ final class SourceRecord {
     }
   }
 
+  /// 返回应用给定字段的可变副本；[clearActivatedAt]、[clearError] 用于显式清空
+  /// 对应可空字段，身份字段（ID、哈希、文件名、导入信息）保持不变。
   SourceRecord copyWith({
     String? displayName,
     String? scriptVersion,
@@ -174,12 +187,15 @@ final class SourceRecord {
     );
   }
 
+  /// 脚本记录以本机 UUID [id] 为唯一身份进行比较。
   @override
   bool operator ==(Object other) => other is SourceRecord && other.id == id;
 
+  /// 基于 [id] 计算哈希，与 [==] 一致。
   @override
   int get hashCode => id.hashCode;
 
+  /// 输出含 ID、展示名、哈希前缀、状态与代次的简要文本。
   @override
   String toString() =>
       'SourceRecord(${id.value}, $displayName, sha256=${scriptSha256.substring(0, 8)}, '

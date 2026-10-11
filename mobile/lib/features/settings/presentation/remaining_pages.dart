@@ -17,7 +17,10 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/application/cache_storage.dart';
 
+/// 存储与缓存页 —— 展示目录/封面与音频缓存占用,提供缓存策略开关、
+/// 分类清理入口和缓存上限调整。清理均先弹确认框,避免误删。
 class StoragePage extends ConsumerWidget {
+  /// 创建存储与缓存页。
   const StoragePage({super.key});
 
   @override
@@ -174,7 +177,10 @@ class StoragePage extends ConsumerWidget {
   }
 }
 
+/// 驾驶模式页 —— 大按钮、极简布局的行车中播放界面,
+/// 只保留封面、曲目信息和上一首/播放暂停/下一首三个操作。
 class DriveModePage extends ConsumerWidget {
+  /// 创建驾驶模式页。
   const DriveModePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -377,6 +383,8 @@ class DriveModePage extends ConsumerWidget {
   }
 }
 
+/// 驾驶模式专用圆形大按钮;gradient 为 true 时是主色的播放/暂停主按钮。
+/// 刻意不复用普通按钮组件,以保证足够大的可点区域。
 class _DrivingButton extends StatelessWidget {
   const _DrivingButton({
     required this.icon,
@@ -429,7 +437,10 @@ class _DrivingButton extends StatelessWidget {
   }
 }
 
+/// 歌曲信息页 —— 按 trackKey 拉取元数据,分节展示基本信息、
+/// 音频参数、文件与标识,并提供直接播放入口。
 class SongInfoPage extends ConsumerWidget {
+  /// 创建歌曲信息页;[trackKey] 为元数据 provider 的查询键。
   const SongInfoPage({super.key, required this.trackKey});
   final String trackKey;
   @override
@@ -457,6 +468,8 @@ class SongInfoPage extends ConsumerWidget {
   }
 }
 
+/// 歌曲信息的错误占位:区分"曲目不存在"与"元数据读取失败",
+/// 后者提供重试按钮以便重新拉取。
 class _MetadataError extends StatelessWidget {
   const _MetadataError({required this.missing, required this.onRetry});
   final bool missing;
@@ -518,6 +531,8 @@ class _MetadataError extends StatelessWidget {
   }
 }
 
+/// 歌曲信息页正文:优先用目录数据的时长,缺失时回退到音频文件头解析值;
+/// 音频参数各行按数据可得性动态显隐,不显示"未知"占满版面。
 class _SongMetadataBody extends ConsumerWidget {
   const _SongMetadataBody({required this.metadata, required this.onPlay});
   final SongMetadata metadata;
@@ -709,6 +724,7 @@ class _SongMetadataBody extends ConsumerWidget {
   }
 }
 
+/// 元数据分节卡片:带标题的信息行容器,行间距由本组件统一控制。
 class _MetadataSection extends StatelessWidget {
   const _MetadataSection({required this.title, required this.rows});
   final String title;
@@ -750,6 +766,7 @@ class _MetadataSection extends StatelessWidget {
   }
 }
 
+/// 各音质档位的展示文案,与码率约定(128k/320k/FLAC/24bit)对应。
 const _qualityLabels = {
   AudioQuality.standard: '标准 128k',
   AudioQuality.high: '高品 320k',
@@ -757,6 +774,8 @@ const _qualityLabels = {
   AudioQuality.hires: 'Hi-Res 24bit',
 };
 
+/// 音质文案:目录数据带档位提示时逐档列出,否则仅在文件头标记无损时显示"无损";
+/// 两者都没有则返回 null 由调用方隐藏该行。
 String? _qualityText(Track? catalog, LocalAudioHeader? header) {
   if (catalog != null && catalog.qualityHints.isNotEmpty) {
     return catalog.qualityHints
@@ -767,6 +786,7 @@ String? _qualityText(Track? catalog, LocalAudioHeader? header) {
   return null;
 }
 
+/// 时长格式化为 m:ss,分钟不补零、秒补零。
 String _durationText(Duration duration) {
   final total = duration.inSeconds;
   final m = total ~/ 60;
@@ -774,12 +794,14 @@ String _durationText(Duration duration) {
   return '$m:${s.toString().padLeft(2, '0')}';
 }
 
+/// 从音频文件头解析时长(秒),缺失或非法时返回 null 交给上层回退。
 Duration? _headerDuration(LocalAudioHeader? header) {
   final seconds = int.tryParse(header?.trackLengthSeconds ?? '');
   if (seconds == null || seconds <= 0) return null;
   return Duration(seconds: seconds);
 }
 
+/// 采样率文本:Hz 换算 kHz,整数值不带小数,非法值显示"未知"。
 String _sampleRateText(String? hz) {
   final value = int.tryParse(hz ?? '');
   if (value == null || value <= 0) return '未知';
@@ -788,6 +810,7 @@ String _sampleRateText(String? hz) {
   return '$text kHz';
 }
 
+/// 文件大小的可读文本,按 B / KB / MB 逐级换算。
 String _sizeText(int? bytes) {
   if (bytes == null) return '未知';
   if (bytes < 1024) return '$bytes B';
@@ -795,6 +818,8 @@ String _sizeText(int? bytes) {
   return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 }
 
+/// 单行信息条目:图标 + 标签 + 值;路径、ID 等长文本用 selectable
+/// 切换为可选中复制,普通值则截断显示。
 class _InfoRow extends StatelessWidget {
   const _InfoRow({
     required this.icon,

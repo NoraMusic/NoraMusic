@@ -23,16 +23,22 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
+// adminContextKey 是请求 context 中存放当前管理员身份的键类型。
 type adminContextKey struct{}
+
+// adminIdentity 描述已认证的管理员会话身份，包含用户 ID、邮箱、管理角色、CSRF token 与会话令牌摘要。
 type adminIdentity struct {
 	ID, Email, Role, CSRF string
 	Token                 []byte
 }
 
+// adminCurrent 从请求 context 中取出当前管理员身份；未登录时返回零值。
 func adminCurrent(r *http.Request) adminIdentity {
 	a, _ := r.Context().Value(adminContextKey{}).(adminIdentity)
 	return a
 }
+
+// requireAdmin 校验当前管理员的角色是否属于允许列表，否则返回 403 权限不足。
 func requireAdmin(r *http.Request, roles ...string) error {
 	a := adminCurrent(r)
 	for _, v := range roles {
@@ -42,10 +48,14 @@ func requireAdmin(r *http.Request, roles ...string) error {
 	}
 	return fail(403, "ADMIN_PERMISSION_DENIED")
 }
+
+// auditTx 在给定事务内写入一条管理审核日志，记录操作者、动作与目标对象。
 func auditTx(tx *sql.Tx, r *http.Request, action, target string) error {
 	_, e := tx.ExecContext(r.Context(), `INSERT INTO management_audit VALUES(?,?,?,?,?)`, id("evt_"), adminCurrent(r).ID, action, target, now())
 	return e
 }
+
+// adminReauthenticate 要求管理员重新输入登录密码完成二次认证，用于敏感管理操作前的身份复核，并受认证限流保护。
 func (s *Server) adminReauthenticate(r *http.Request, password string) error {
 	if len(password) < 12 || len(password) > 256 {
 		return fail(401, "INVALID_CREDENTIALS")
@@ -60,6 +70,9 @@ func (s *Server) adminReauthenticate(r *http.Request, password string) error {
 	}
 	return e
 }
+
+// adminLogin 是管理端登录 handler（公开接口，无需已登录会话）：限流后校验邮箱与密码；
+// 若账号已绑定 TOTP 或安全策略强制 MFA，则转入 MFA 挑战，否则直接签发管理员会话。
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
 	if e := s.limitAuth(r, "admin_login"); e != nil {
 		return e
@@ -96,17 +109,16 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) error {
 	return s.issueAdmin(w, r, uid, false)
 }
 
-// adminCount returns the number of administrators configured for the new
-// console. Legacy admins are intentionally excluded: migration 002 deactivates
-// them and only admin_grants authorize the new console. Disabled administrators
-// still count so the one-time registration endpoint cannot be reopened by
-// disabling the last owner.
+// adminCount 返回为新管理控制台配置的管理员数量。旧版管理员被有意排除：迁移 002
+// 会将他们停用，只有 admin_grants 中的授权对新控制台有效。被停用的管理员仍然计入
+// 数量，以防止通过禁用最后一位 owner 来重新打开一次性注册入口。
 func (s *Server) adminCount(ctx context.Context) (int, error) {
 	var count int
 	err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM admin_grants g JOIN users u ON u.id=g.user_id`).Scan(&count)
 	return count, err
 }
 
+// adminBootstrap 告知前端系统是否仍需初始化管理员（公开接口）：仅当管理员数量为 0 时返回 setupRequired。
 func (s *Server) adminBootstrap(w http.ResponseWriter, r *http.Request) error {
 	count, err := s.adminCount(r.Context())
 	if err != nil {
@@ -116,8 +128,8 @@ func (s *Server) adminBootstrap(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// createAdminChallenge creates a one-time MFA enrollment/login challenge and
-// returns the otpauth URI plus a self-contained QR image for authenticator apps.
+// createAdminChallenge 创建一次性的 MFA 注册/登录挑战：注册模式下生成随机 TOTP 密钥并加密暂存，
+// 返回 otpauth URI 与供认证器 App 扫描的自包含二维码图片。
 func (s *Server) createAdminChallenge(ctx context.Context, uid, email string, enroll bool) (map[string]any, error) {
 	token := sessionToken()
 	var sealed []byte
@@ -149,6 +161,8 @@ func (s *Server) createAdminChallenge(ctx context.Context, uid, email string, en
 	return out, nil
 }
 
+// adminRegister 是首位管理员的一次性注册 handler（公开接口）：仅当系统中尚无管理员时创建 owner 账号，
+// 随后按绑定意愿与安全策略返回 MFA 挑战或直接签发管理员会话。
 func (s *Server) adminRegister(w http.ResponseWriter, r *http.Request) error {
 	if err := s.limitAuth(r, "admin_register"); err != nil {
 		return err
@@ -209,6 +223,8 @@ func (s *Server) adminRegister(w http.ResponseWriter, r *http.Request) error {
 	}
 	return s.issueAdmin(w, r, uid, false)
 }
+
+// secretCipher 加载或首次生成数据目录下的 admin-mfa.key 主密钥，并构造用于封存 TOTP 密钥的 AES-GCM 组件。
 func (s *Server) secretCipher() (cipher.AEAD, error) {
 	s.policyMu.Lock()
 	defer s.policyMu.Unlock()
@@ -242,6 +258,8 @@ func (s *Server) secretCipher() (cipher.AEAD, error) {
 	}
 	return cipher.NewGCM(block)
 }
+
+// sealSecret 用主密钥把原始 TOTP 密钥加密为带随机 nonce 的 GCM 密文，并以用途标识作为附加认证数据。
 func (s *Server) sealSecret(raw []byte) ([]byte, error) {
 	g, e := s.secretCipher()
 	if e != nil {
@@ -253,6 +271,8 @@ func (s *Server) sealSecret(raw []byte) ([]byte, error) {
 	}
 	return g.Seal(n, n, raw, []byte("NoraMusic admin TOTP")), nil
 }
+
+// openSecret 解密 sealSecret 生成的密文，还原原始 TOTP 密钥。
 func (s *Server) openSecret(raw []byte) ([]byte, error) {
 	g, e := s.secretCipher()
 	if e != nil {
@@ -263,6 +283,8 @@ func (s *Server) openSecret(raw []byte) ([]byte, error) {
 	}
 	return g.Open(nil, raw[:g.NonceSize()], raw[g.NonceSize():], []byte("NoraMusic admin TOTP"))
 }
+
+// adminChallenge 创建 MFA 挑战并把挑战内容写入 200 响应，供登录与 MFA 注册流程复用。
 func (s *Server) adminChallenge(w http.ResponseWriter, r *http.Request, uid, email string, enroll bool) error {
 	out, e := s.createAdminChallenge(r.Context(), uid, email, enroll)
 	if e != nil {
@@ -271,6 +293,9 @@ func (s *Server) adminChallenge(w http.ResponseWriter, r *http.Request, uid, ema
 	respond(w, r, 200, out)
 	return nil
 }
+
+// totpCounter 校验 6 位 TOTP 动态码：容忍前后一个 30 秒时间窗的时钟漂移，
+// 并拒绝不大于上次已用计数器的重放。
 func totpCounter(secret []byte, code string, at int64, last int64) (int64, bool) {
 	if len(code) != 6 {
 		return 0, false
@@ -296,6 +321,9 @@ func totpCounter(secret []byte, code string, at int64, last int64) (int64, bool)
 	}
 	return 0, false
 }
+
+// adminVerifyMFA 是 MFA 验证 handler（登录阶段，尚无管理员会话）：校验挑战有效期与尝试次数、
+// 验证动态码、防止重放并原子完成密钥登记，通过后签发管理员会话。
 func (s *Server) adminVerifyMFA(w http.ResponseWriter, r *http.Request) error {
 	if e := s.limitAuth(r, "admin_mfa"); e != nil {
 		return e
@@ -364,6 +392,8 @@ func (s *Server) adminVerifyMFA(w http.ResponseWriter, r *http.Request) error {
 	}
 	return s.issueAdmin(w, r, uid, true)
 }
+
+// issueAdmin 写入新的管理员 Web 会话记录，设置 8 小时有效的 HttpOnly Cookie 并返回认证成功。
 func (s *Server) issueAdmin(w http.ResponseWriter, r *http.Request, uid string, mfa bool) error {
 	token, csrf := sessionToken(), sessionToken()
 	_, e := s.DB.ExecContext(r.Context(), `INSERT INTO admin_web_sessions VALUES(?,?,?,?,?,?,?)`, digest(token), uid, csrf, now(), now(), now()+8*time.Hour.Milliseconds(), mfa)
@@ -374,6 +404,9 @@ func (s *Server) issueAdmin(w http.ResponseWriter, r *http.Request, uid string, 
 	respond(w, r, 200, map[string]any{"authenticated": true})
 	return nil
 }
+
+// authorizeAdmin 是管理端接口的鉴权中间件：校验 nora_admin Cookie 对应会话的有效性与闲置超时、
+// 执行强制 MFA 策略，非 GET/HEAD 请求还需通过 CSRF 校验，最后把管理员身份注入请求 context。
 func (s *Server) authorizeAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, e := r.Cookie("nora_admin")
@@ -414,11 +447,15 @@ func (s *Server) authorizeAdmin(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), adminContextKey{}, a)))
 	})
 }
+
+// adminSession 返回当前登录管理员的邮箱、角色与 CSRF token（需管理员会话）。
 func (s *Server) adminSession(w http.ResponseWriter, r *http.Request) error {
 	a := adminCurrent(r)
 	respond(w, r, 200, map[string]string{"email": a.Email, "role": a.Role, "csrfToken": a.CSRF})
 	return nil
 }
+
+// adminLogout 删除当前管理员会话记录并清除 Cookie（需管理员会话）。
 func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) error {
 	_, e := s.DB.ExecContext(r.Context(), `DELETE FROM admin_web_sessions WHERE token_hash=?`, adminCurrent(r).Token)
 	if e != nil {
@@ -428,6 +465,8 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, map[string]bool{"loggedOut": true})
 	return nil
 }
+
+// adminMFASetup 为当前管理员发起 TOTP 绑定挑战（需管理员会话并通过密码二次校验）：已绑定 MFA 时返回冲突。
 func (s *Server) adminMFASetup(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Password string `json:"password"`
@@ -449,6 +488,7 @@ func (s *Server) adminMFASetup(w http.ResponseWriter, r *http.Request) error {
 	return s.adminChallenge(w, r, a.ID, a.Email, true)
 }
 
+// adminCookiePath 返回管理会话 Cookie 的作用路径，与公开基础 URL 的 admin/ 前缀保持一致。
 func (s *Server) adminCookiePath() string {
 	if s.Config.PublicBaseURL != nil {
 		return s.Config.PublicBaseURL.Path + "admin/"

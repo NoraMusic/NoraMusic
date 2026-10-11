@@ -7,6 +7,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 使用主题的 glass token 提供模糊和透明效果,完全 token 驱动。
 /// 适用于浮动卡片、弹出层、导航栏等需要毛玻璃效果的场景。
 class GlassCard extends StatelessWidget {
+  /// 创建毛玻璃卡片。
   const GlassCard({
     super.key,
     required this.child,
@@ -17,13 +18,20 @@ class GlassCard extends StatelessWidget {
     this.onTap,
   });
 
+  /// 卡片内容。
   final Widget child;
+  /// 模糊强度级别。
   final GlassIntensity intensity;
+  /// 内容内边距。
   final EdgeInsetsGeometry? padding;
+  /// 卡片外边距。
   final EdgeInsetsGeometry? margin;
+  /// 圆角，缺省使用 shape.md 令牌。
   final BorderRadius? borderRadius;
+  /// 点击回调，非空时卡片可点击。
   final VoidCallback? onTap;
 
+  /// 按强度与明暗模式取 glass 令牌,渲染模糊背景、边框与阴影。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);

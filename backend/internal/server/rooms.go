@@ -13,10 +13,15 @@ import (
 	"github.com/coder/websocket"
 )
 
+// roomHub 是一起听 WebSocket 连接的内存注册表，按房间 ID 索引客户端集合，
+// 负责连接的注册/注销与房间内的消息广播。
 type roomHub struct {
 	mu      sync.Mutex
 	clients map[string]map[*roomClient]struct{}
 }
+
+// roomClient 表示一个加入某房间的客户端连接：WebSocket 连接本身、
+// 串行化写锁、待广播事件队列，以及所属房间、用户与会话身份。
 type roomClient struct {
 	conn    *websocket.Conn
 	mu      sync.Mutex
@@ -26,8 +31,13 @@ type roomClient struct {
 	session string
 }
 
-func newRoomHub() *roomHub    { return &roomHub{clients: map[string]map[*roomClient]struct{}{}} }
+// newRoomHub 创建空的房间连接注册表。
+func newRoomHub() *roomHub { return &roomHub{clients: map[string]map[*roomClient]struct{}{}} }
+
+// count 返回当前有活跃连接的房间数。
 func (h *roomHub) count() int { h.mu.Lock(); defer h.mu.Unlock(); return len(h.clients) }
+
+// connections 返回所有房间中的活跃连接总数。
 func (h *roomHub) connections() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -37,6 +47,9 @@ func (h *roomHub) connections() int {
 	}
 	return count
 }
+
+// add 把连接注册到其房间；同一用户跨所有房间的并发连接数限制为 4，
+// 超限返回 false 由调用方拒绝接入。
 func (h *roomHub) add(c *roomClient) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -57,6 +70,8 @@ func (h *roomHub) add(c *roomClient) bool {
 	h.clients[c.room][c] = struct{}{}
 	return true
 }
+
+// remove 注销连接；若房间因此不再有连接则删除该房间条目并返回 true。
 func (h *roomHub) remove(c *roomClient) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -67,6 +82,9 @@ func (h *roomHub) remove(c *roomClient) bool {
 	}
 	return false
 }
+
+// hasUser 判断指定房间内该用户是否还有其它在线连接，
+// 用于断线清理前区分“换设备/多端在线”与真正离开。
 func (h *roomHub) hasUser(room, user string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -77,10 +95,14 @@ func (h *roomHub) hasUser(room, user string) bool {
 	}
 	return false
 }
+
+// broadcast 向房间内所有连接广播同步协议消息（队列变更、播放同步、成员变更等）。
 func (h *roomHub) broadcast(room string, message any) {
 	h.broadcastExcept(room, nil, message)
 }
 
+// broadcastExcept 向房间内除 skip 外的所有连接广播消息；事件队列满说明
+// 消费过慢，直接以策略违规关闭该连接，保护广播不被拖垮。
 func (h *roomHub) broadcastExcept(room string, skip *roomClient, message any) {
 	raw, err := json.Marshal(message)
 	if err != nil {
@@ -104,6 +126,7 @@ func (h *roomHub) broadcastExcept(room string, skip *roomClient, message any) {
 	}
 }
 
+// closeRoom 房间被关闭时注销整个房间条目，并以正常关闭码断开所有连接。
 func (h *roomHub) closeRoom(room string) {
 	h.mu.Lock()
 	clients := make([]*roomClient, 0, len(h.clients[room]))
@@ -117,10 +140,9 @@ func (h *roomHub) closeRoom(room string) {
 	}
 }
 
-// closeEmptyRoom atomically detaches the current connections from the hub.
-// The caller must have already observed an empty membership set; the second
-// check prevents a concurrent join from having its newly opened connection
-// closed as part of stale cleanup.
+// closeEmptyRoom 原子地把当前连接与 hub 解除关联。
+// 调用方必须已经观察到成员集合为空；这里的二次检查防止与并发加入竞态时，
+// 把新成员刚建立的连接当作过期清理误关。
 func (s *Server) closeEmptyRoom(room string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -149,6 +171,7 @@ func (s *Server) closeEmptyRoom(room string) {
 	}
 }
 
+// closeUser 成员离开房间后关闭其在该房间的所有连接，其余房间的连接不受影响。
 func (h *roomHub) closeUser(room, user string) {
 	h.mu.Lock()
 	var clients []*roomClient
@@ -163,6 +186,7 @@ func (h *roomHub) closeUser(room, user string) {
 	}
 }
 
+// closeSession 用户会话失效（登出/被吊销）时跨所有房间关闭该会话的连接。
 func (h *roomHub) closeSession(session string) {
 	h.mu.Lock()
 	var clients []*roomClient
@@ -179,6 +203,7 @@ func (h *roomHub) closeSession(session string) {
 	}
 }
 
+// closeAll 服务关闭时断开所有房间连接，并清空注册表。
 func (h *roomHub) closeAll() {
 	h.mu.Lock()
 	clients := []*roomClient{}
@@ -194,7 +219,10 @@ func (h *roomHub) closeAll() {
 	}
 }
 
+// CloseRooms 服务优雅关闭：断开全部房间连接并等待对象存储同步收尾。
 func (s *Server) CloseRooms() { s.rooms.closeAll(); s.waitForObjectStorageSync() }
+
+// send 将任意值序列化为 JSON 后通过连接写出，用于同步协议中的点对点回执。
 func (c *roomClient) send(ctx context.Context, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -203,12 +231,14 @@ func (c *roomClient) send(ctx context.Context, value any) error {
 	return c.write(ctx, raw)
 }
 
+// write 在写锁保护下发送一条文本帧，避免多路 goroutine 并发写同一连接。
 func (c *roomClient) write(ctx context.Context, raw []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.conn.Write(ctx, websocket.MessageText, raw)
 }
 
+// roomSnapshot 在只读事务中读取房间完整快照，供 HTTP 查询与 WebSocket 加入时使用。
 func (s *Server) roomSnapshot(ctx context.Context, room, uid string) (map[string]any, error) {
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -225,6 +255,9 @@ func (s *Server) roomSnapshot(ctx context.Context, room, uid string) (map[string
 	return snapshot, nil
 }
 
+// readRoomSnapshot 在事务内组装房间快照：房间元信息、成员列表、播放队列、
+// 当前播放状态、最近 100 条聊天（按时间升序）与待审点歌（仅 owner/admin 可见）。
+// 调用者必须是未离开的成员，否则 403；房间关闭或过期返回 410。
 func (s *Server) readRoomSnapshot(ctx context.Context, tx *sql.Tx, room, uid string) (map[string]any, error) {
 	var name, kind, status, policy, owner, playback, playbackPermission, songRequestPolicy string
 	var version int64
@@ -333,6 +366,8 @@ func (s *Server) readRoomSnapshot(ctx context.Context, tx *sql.Tx, room, uid str
 	}, nil
 }
 
+// roomMembersChanged 组装成员变更事件载荷：当前在线成员列表、房主、
+// 触发用户与原因（join/leave/owner_changed）。
 func (s *Server) roomMembersChanged(ctx context.Context, room, user, reason string) (map[string]any, error) {
 	var owner string
 	if err := s.DB.QueryRowContext(ctx, `SELECT owner_id FROM rooms WHERE id=?`, room).Scan(&owner); err != nil {
@@ -357,6 +392,8 @@ func (s *Server) roomMembersChanged(ctx context.Context, room, user, reason stri
 	return map[string]any{"members": members, "ownerId": owner, "userId": user, "reason": reason}, nil
 }
 
+// broadcastRoomMembersChanged 向房间内所有连接广播 room.members.changed
+// 同步事件，携带房间最新版本号供客户端做版本对齐。
 func (s *Server) broadcastRoomMembersChanged(ctx context.Context, room, user, reason string, version int64) {
 	payload, err := s.roomMembersChanged(ctx, room, user, reason)
 	if err != nil {
@@ -368,6 +405,9 @@ func (s *Server) broadcastRoomMembersChanged(ctx context.Context, room, user, re
 	})
 }
 
+// createRoom POST /api/v1/rooms：需登录，携带幂等 operationId。
+// 创建一起听房间（multi 多人 / duo 双人），可选访问码（存哈希）、播放控制权限
+// 与点歌审批策略；创建者自动成为 owner，返回房间信息与 WebSocket 路径。
 func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		OperationID        string `json:"operationId"`
@@ -435,6 +475,10 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// joinRoom POST /api/v1/rooms/join：需登录且按 IP 限流。校验房间状态、访问码
+// 与容量（duo 上限 2 人、通用上限 32 人，已在房成员重join不受满员限制）；
+// 空房时加入者接管为 owner；新成员使房间版本递增并向全房广播成员变更，
+// 返回房间快照与 WebSocket 连接路径。
 func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 	if err := s.limitAuth(r, "room.join"); err != nil {
 		return err
@@ -537,6 +581,8 @@ func (s *Server) joinRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// getRoom GET /api/v1/rooms/{id}：需登录且为在房成员。返回房间完整快照，
+// 供 WebSocket 之外轮询或调试使用。
 func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) error {
 	rid, err := pathID(r, "id")
 	if err != nil {
@@ -550,6 +596,8 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// roomMessage 是一起听 WebSocket 同步协议的消息信封：type 为操作名，
+// operationId 提供幂等，version 与 payload.baseVersion 共同构成乐观锁基线。
 type roomMessage struct {
 	Type        string          `json:"type"`
 	RequestID   string          `json:"requestId"`
@@ -559,6 +607,9 @@ type roomMessage struct {
 	Payload     json.RawMessage `json:"payload"`
 }
 
+// cleanupDisconnectedMember 在连接断开后收尾：若该用户在房间内已无其他在线
+// 连接，则标记其离开（left_at）；离开者是房主时按加入顺序把 owner 转给最早
+// 的剩余成员，随后广播成员变更；房间空了则调用 closeEmptyRoom 关闭。
 func (s *Server) cleanupDisconnectedMember(c *roomClient) {
 	if s.rooms.hasUser(c.room, c.user) {
 		return
@@ -625,6 +676,12 @@ func (s *Server) cleanupDisconnectedMember(c *roomClient) {
 	}
 }
 
+// roomSocket GET /api/v1/rooms/{id}/ws：WebSocket 处理器，需登录且为在房成员。
+// 消息流向：升级后客户端必须先发 room.join（校验房间匹配、访问码与幂等号），
+// 服务端回 room.snapshot（附带未完成操作的幂等回执以便断线重放）；此后每条
+// 客户端消息经 applyRoomMessage 落库，成功结果通过 roomHub 广播给全房，
+// room.leave 的回执先直发本人再广播给他人。后台 goroutine 分别负责
+// 事件队列写出与 20 秒心跳（复核会话有效性，失效即断开）。
 func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
 	rid, err := pathID(r, "id")
 	if err != nil {
@@ -782,8 +839,8 @@ func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
 			done()
 		} else {
 			if msg.Type == "room.leave" {
-				// Deliver the leave receipt directly before closing this client's
-				// socket; other members receive the same event through the hub.
+				// 在关闭本客户端的 socket 之前先把 leave 回执直发本人；
+				// 其他成员通过 hub 收到同一事件。
 				replyCtx, done := context.WithTimeout(ctx, 2*time.Second)
 				_ = c.send(replyCtx, reply)
 				done()
@@ -806,6 +863,11 @@ func (s *Server) roomSocket(w http.ResponseWriter, r *http.Request) error {
 	}
 }
 
+// applyRoomMessage 在单个事务内应用一条 WebSocket 操作消息，是房间状态机的
+// 唯一写入口：先复核会话有效，再按 operationId+请求哈希做幂等重放；校验成员
+// 资格、房间状态与 baseVersion/msg.Version 乐观锁；然后按消息类型分派队列、
+// 点歌审批、播放同步、房主移交、聊天、离开等状态迁移；成功后房间版本加一，
+// 生成带回执的广播消息并持久化操作记录，供断线重连时经 room.join 重放。
 func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, msg roomMessage) (any, error) {
 	if len(msg.Payload) > 32<<10 {
 		return nil, fail(413, "ROOM_MESSAGE_TOO_LARGE")
@@ -860,6 +922,8 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 		}
 		var payload any
 		switch msg.Type {
+		// 入队与点歌请求：queue.add 在“direct”策略下直接进队列；
+		// request-song 在“approval”策略下生成待审请求，广播给全房供房主/管理员审批。
 		case "room.queue.add", "room.request-song":
 			var in struct {
 				BaseVersion int64         `json:"baseVersion"`
@@ -918,6 +982,7 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 					itemID, msg.RoomID, in.Track.Key, string(raw), position, uid, now())
 				payload = map[string]any{"roomItemId": itemID, "track": in.Track, "position": position, "requestedBy": uid}
 			}
+		// 审批点歌请求：仅 owner/admin；批准则将曲目追加到队列尾部，驳回只更新请求状态。
 		case "room.request-review":
 			if role != "owner" && role != "admin" {
 				return fail(403, "ROOM_FORBIDDEN")
@@ -961,6 +1026,8 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 				payload = map[string]any{"requestId": in.ReviewID, "status": nextStatus, "requestedBy": requester}
 			}
 			_, err = tx.ExecContext(ctx, `UPDATE room_requests SET status=?,reviewed_at=? WHERE id=?`, nextStatus, now(), in.ReviewID)
+		// 移出队列：owner/admin 或添加者本人可删；删除后前移后续位置，
+		// 若删的是正在播放的曲目则清空播放状态。
 		case "room.queue.remove":
 			var in struct {
 				BaseVersion int64  `json:"baseVersion"`
@@ -1001,6 +1068,7 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 				_, err = tx.ExecContext(ctx, `UPDATE rooms SET playback_json='{}' WHERE id=?`, msg.RoomID)
 			}
 			payload = map[string]any{"roomItemId": in.RoomItemID}
+		// 队列重排：仅 owner/admin。先在内存中重算完整顺序，再逐行回写 position。
 		case "room.queue.move":
 			if role != "owner" && role != "admin" {
 				return fail(403, "ROOM_FORBIDDEN")
@@ -1063,6 +1131,9 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 				}
 			}
 			payload = map[string]any{"roomItemId": in.RoomItemID, "afterItemId": in.AfterItemID}
+		// 播放同步：play/pause/seek 更新房间 playback_json（当前曲目、进度毫秒、
+		// 播放态与服务器时间戳），客户端据此对齐各自进度；seek 保持现有播放态；
+		// 权限由 playbackPermission 决定（all_members 或仅 owner/admin）。
 		case "room.play", "room.pause", "room.seek":
 			if playbackPermission != "all_members" && role != "owner" && role != "admin" {
 				return fail(403, "ROOM_FORBIDDEN")
@@ -1105,6 +1176,8 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			raw, _ := json.Marshal(play)
 			_, err = tx.ExecContext(ctx, `UPDATE rooms SET playback_json=? WHERE id=?`, string(raw), msg.RoomID)
 			payload = play
+		// 房主移交：仅 owner；目标必须是正式成员（非 guest），交接 role 与 rooms.owner_id，
+		// 回执携带新成员表，广播后各端刷新权限视图。
 		case "room.owner.transfer":
 			if role != "owner" {
 				return fail(403, "ROOM_FORBIDDEN")
@@ -1153,6 +1226,8 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			}
 			rows.Close()
 			payload = map[string]any{"ownerId": in.TargetUserID, "members": members, "userId": in.TargetUserID, "reason": "owner_changed"}
+		// 房间内聊天：guest 不可发言；限总量 1000 条、每人每分钟 30 条，
+		// messageId 复用幂等号校验保证消息不重发。
 		case "room.chat.send":
 			if role == "guest" {
 				return fail(403, "ROOM_FORBIDDEN")
@@ -1181,6 +1256,8 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			}
 			_, err = tx.ExecContext(ctx, `INSERT INTO room_messages(id,room_id,sender_id,body,created_at) VALUES (?,?,?,?,?)`, in.MessageID, msg.RoomID, uid, in.Text, now())
 			payload = map[string]any{"messageId": in.MessageID, "text": in.Text, "senderId": uid}
+		// 主动离开：标记 left_at；离开者是房主时按加入顺序转交 owner；
+		// 回执携带最新成员表广播全房，连接循环随后关闭本人 socket。
 		case "room.leave":
 			var in struct {
 				BaseVersion int64 `json:"baseVersion"`
@@ -1234,6 +1311,7 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			}
 			rows.Close()
 			payload = map[string]any{"status": "active", "userId": uid, "ownerId": ownerID, "members": members, "reason": "leave"}
+		// 未识别的操作类型一律拒绝，避免协议被随意扩展。
 		default:
 			return fail(400, "UNSUPPORTED_ROOM_OPERATION")
 		}

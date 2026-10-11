@@ -14,6 +14,7 @@ Uri validatePublicCatalogUri(Uri value, String field) {
   return value;
 }
 
+/// 判断参数名是否属于凭据类敏感键（token、cookie、密码、密钥等）。
 bool _isCredentialKey(String key) => RegExp(
   r'token|cookie|password|secret|api[_-]?key|auth',
   caseSensitive: false,

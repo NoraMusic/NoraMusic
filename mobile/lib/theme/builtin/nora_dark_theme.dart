@@ -8,23 +8,30 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 ///
 /// 与浅色主题保持相同的排版、间距、圆角、动效,只反转颜色层次。
 class NoraDarkTheme implements AppTheme {
+  /// 无状态,可 const 构造。
   const NoraDarkTheme();
 
+  /// 稳定主题 id。
   @override
   String get id => 'nora-dark';
 
+  /// 展示名。
   @override
   String get name => 'Nora Dark';
 
+  /// 一句话描述。
   @override
   String get description => '沉浸式深色主题,OLED 友好,活力绿色强调';
 
+  /// 内置来源,不可卸载。
   @override
   AppThemeSource get source => AppThemeSource.builtin;
 
+  /// 全局复用的深色主题 token。
   @override
   NoraThemeTokens get tokens => noraDarkTokens;
 
+  /// 由 token 构建 `ThemeData`。
   @override
   ThemeData build({VoidCallback? onChanged}) => buildThemeData(tokens);
 }
@@ -88,7 +95,7 @@ const Map<String, dynamic> _darkSpec = {
   'glass': _lightSpecGlass,
 };
 
-// 从浅色主题规格中提取配置,避免重复声明
+/// 与浅色主题一致的排版规格,独立常量避免重复声明。
 const Map<String, dynamic> _lightSpecTypo = {
   'display': {
     'fontSize': 28,
@@ -115,6 +122,7 @@ const Map<String, dynamic> _lightSpecTypo = {
   'numeric': {'fontSize': 13, 'fontWeight': 600, 'height': 1.2},
 };
 
+/// 与浅色主题一致的间距规格。
 const Map<String, dynamic> _lightSpecSpace = {
   'xs': 4,
   'sm': 8,
@@ -126,6 +134,7 @@ const Map<String, dynamic> _lightSpecSpace = {
   'pageH': 20,
 };
 
+/// 与浅色主题一致的圆角规格。
 const Map<String, dynamic> _lightSpecShape = {
   'xs': 6,
   'sm': 10,
@@ -134,6 +143,7 @@ const Map<String, dynamic> _lightSpecShape = {
   'pill': 999,
 };
 
+/// 与浅色主题一致的关键高度规格。
 const Map<String, dynamic> _lightSpecHeights = {
   'navBar': 56,
   'miniPlayer': 60,
@@ -147,6 +157,7 @@ const Map<String, dynamic> _lightSpecHeights = {
   'iconLg': 24,
 };
 
+/// 与浅色主题一致的动效规格。
 const Map<String, dynamic> _lightSpecMotion = {
   'fast': 150,
   'normal': 200,
@@ -160,6 +171,7 @@ const Map<String, dynamic> _lightSpecMotion = {
   'enterOffset': 4,
 };
 
+/// 深色主题下加大的组件形态规格。
 const Map<String, dynamic> _lightSpecComponents = {
   'button': {
     'height': 52, // 增加按钮高度,更易触控
@@ -261,6 +273,7 @@ const Map<String, dynamic> _lightSpecComponents = {
   },
 };
 
+/// 深色主题下增强的玻璃效果规格。
 const Map<String, dynamic> _lightSpecGlass = {
   'lightBlur': 15,
   'mediumBlur': 25,

@@ -8,6 +8,7 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 ///
 /// 当前只配置一起听的两类消息；播放控制通知仍由系统媒体服务管理。
 class NotificationsPage extends ConsumerWidget {
+  /// 创建通知设置页。
   const NotificationsPage({super.key});
 
   @override

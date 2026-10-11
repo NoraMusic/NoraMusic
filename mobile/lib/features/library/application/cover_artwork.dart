@@ -1,16 +1,15 @@
 import 'dart:typed_data';
 
-/// Minimum artwork size accepted for a downloaded/local cover.
+/// 下载/本地封面可接受的最小边长（像素）。
 ///
-/// Kuwo's highest stable album-art endpoint currently returns 700x700. The
-/// player uses that same source, so rejecting it at 800x800 makes downloads
-/// lose their cover even though direct playback can display it.
+/// 酷我当前最稳定的专辑封面接口返回 700x700，播放器也使用同一来源；
+/// 若按 800x800 拒绝，就会导致下载的文件丢失封面，而直接播放却能显示。
 const minimumEmbeddedCoverDimension = 500;
 
-/// Returns whether an embedded cover has enough pixels for the player.
+/// 判断内嵌封面的像素尺寸是否满足播放器要求。
 ///
-/// This intentionally inspects headers only: playback must decide which
-/// [ImageProvider] to use synchronously and should not decode the image twice.
+/// 这里刻意只解析文件头：播放时必须同步决定使用哪个 [ImageProvider]，
+/// 不应该为此把图片解码两次。
 bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
   final dimensions = _coverDimensions(bytes);
   return dimensions != null &&
@@ -18,6 +17,9 @@ bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
       dimensions.$2 >= minimum;
 }
 
+/// 仅通过文件头提取封面宽高，按 PNG、WebP、JPEG 顺序尝试；无法识别返回 null。
+///
+/// JPEG 需要遍历 marker 段找到 SOF 帧头，因此单独处理段长度与终止符。
 (int, int)? _coverDimensions(Uint8List bytes) {
   if (bytes.length >= 24 &&
       bytes[0] == 0x89 &&
@@ -65,6 +67,7 @@ bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
   return null;
 }
 
+/// 解析 WebP 三种子格式（VP8X 扩展、VP8 有损、VP8L 无损）头部中的宽高字段。
 (int, int)? _webpDimensions(Uint8List bytes) {
   if (bytes.length < 16 ||
       bytes[0] != 0x52 ||
@@ -102,6 +105,7 @@ bool hasCoverMinimumDimension(Uint8List bytes, {required int minimum}) {
   return null;
 }
 
+/// 判断字节流是否为 WebP 封面（RIFF....WEBP 容器头）。
 bool isWebpCoverBytes(Uint8List bytes) =>
     bytes.length >= 12 &&
     bytes[0] == 0x52 &&
@@ -113,6 +117,7 @@ bool isWebpCoverBytes(Uint8List bytes) =>
     bytes[10] == 0x42 &&
     bytes[11] == 0x50;
 
+/// 根据魔数判断封面字节 MIME 类型；未识别时按 JPEG 兜底。
 String coverMimeType(Uint8List bytes) {
   if (bytes.length >= 8 &&
       bytes[0] == 0x89 &&
@@ -125,6 +130,7 @@ String coverMimeType(Uint8List bytes) {
   return 'image/jpeg';
 }
 
+/// 按大端序读取 4 字节无符号整数（PNG IHDR 宽高使用大端存储）。
 int _u32(Uint8List bytes, int offset) =>
     (bytes[offset] << 24) |
     (bytes[offset + 1] << 16) |

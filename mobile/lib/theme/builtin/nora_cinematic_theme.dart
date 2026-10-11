@@ -8,23 +8,30 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 ///
 /// 基于 Pro Max 设计系统,专为音乐播放优化的视觉体验。
 class NoraCinematicTheme implements AppTheme {
+  /// 无状态,可 const 构造。
   const NoraCinematicTheme();
 
+  /// 稳定主题 id。
   @override
   String get id => 'nora-cinematic';
 
+  /// 展示名。
   @override
   String get name => 'Nora Cinematic';
 
+  /// 一句话描述。
   @override
   String get description => '影院级沉浸式深色主题,增强毛玻璃特效与动态光晕';
 
+  /// 内置来源,不可卸载。
   @override
   AppThemeSource get source => AppThemeSource.builtin;
 
+  /// 全局复用的影院级主题 token。
   @override
   NoraThemeTokens get tokens => noraCinematicTokens;
 
+  /// 由 token 构建 `ThemeData`。
   @override
   ThemeData build({VoidCallback? onChanged}) => buildThemeData(tokens);
 }
@@ -137,7 +144,7 @@ const Map<String, dynamic> _cinematicSpec = {
   },
 };
 
-// 标准排版配置
+/// 与内置标准主题一致的排版规格。
 const Map<String, dynamic> _standardTypo = {
   'display': {
     'fontSize': 28,
@@ -164,6 +171,7 @@ const Map<String, dynamic> _standardTypo = {
   'numeric': {'fontSize': 13, 'fontWeight': 600, 'height': 1.2},
 };
 
+/// 与内置标准主题一致的间距规格。
 const Map<String, dynamic> _standardSpace = {
   'xs': 4,
   'sm': 8,
@@ -175,6 +183,7 @@ const Map<String, dynamic> _standardSpace = {
   'pageH': 20,
 };
 
+/// 与内置标准主题一致的圆角规格。
 const Map<String, dynamic> _standardShape = {
   'xs': 6,
   'sm': 10,
@@ -183,6 +192,7 @@ const Map<String, dynamic> _standardShape = {
   'pill': 999,
 };
 
+/// 与内置标准主题一致的关键高度规格。
 const Map<String, dynamic> _standardHeights = {
   'navBar': 56,
   'miniPlayer': 60,
@@ -197,6 +207,7 @@ const Map<String, dynamic> _standardHeights = {
 };
 
 // 增强的组件配置
+/// 影院级主题加大后的组件形态规格。
 const Map<String, dynamic> _enhancedComponents = {
   'button': {
     'height': 52,

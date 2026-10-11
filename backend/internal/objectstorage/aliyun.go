@@ -15,6 +15,7 @@ import (
 	"time"
 )
 
+// aliyunStore 是阿里云 OSS 的 Store 实现，按 Signature V4 签发请求。
 type aliyunStore struct {
 	cfg          Config
 	client       *http.Client
@@ -23,6 +24,9 @@ type aliyunStore struct {
 	customDomain bool
 }
 
+// newAliyun 校验并规范化 OSS endpoint（强制 https、自动补协议），从主机名推断
+// region，并区分 path-style、原生 oss-*.aliyuncs.com、bucket 前置域名和自定义
+// CNAME 四种寻址方式，返回可用的 aliyunStore。
 func newAliyun(cfg Config, client *http.Client) (Store, error) {
 	if cfg.Endpoint == "" {
 		return nil, errors.New("aliyun endpoint is required")
@@ -53,8 +57,8 @@ func newAliyun(cfg Config, client *http.Client) (Store, error) {
 	bucketEndpoint := strings.HasPrefix(hostname, strings.ToLower(cfg.Bucket)+".")
 	customDomain := !pathStyle && !nativeEndpoint && !bucketEndpoint
 	base := strings.TrimRight(u.String(), "/")
-	// A custom CNAME is already bound to the bucket. Do not prepend the
-	// bucket name (that would produce bucket.custom-domain and break DNS).
+	// 自定义 CNAME 域名已绑定到该 bucket，不能再拼接 bucket 名前缀
+	// （否则会生成 bucket.custom-domain 这样的错误主机名导致 DNS 解析失败）。
 	if !pathStyle && nativeEndpoint && !bucketEndpoint {
 		u.Host = cfg.Bucket + "." + u.Host
 		base = strings.TrimRight(u.String(), "/")
@@ -62,6 +66,7 @@ func newAliyun(cfg Config, client *http.Client) (Store, error) {
 	return &aliyunStore{cfg: cfg, client: client, endpoint: base, pathStyle: pathStyle, customDomain: customDomain}, nil
 }
 
+// objectURL 按寻址方式拼出对象的原始访问 URL：path-style 时把 bucket 放在路径首段。
 func (s *aliyunStore) objectURL(key string) string {
 	prefix := ""
 	if s.pathStyle {
@@ -69,6 +74,9 @@ func (s *aliyunStore) objectURL(key string) string {
 	}
 	return s.endpoint + "/" + prefix + strings.TrimLeft(key, "/")
 }
+
+// PublicURL 返回对象的公开访问 URL：配置了公开域名（如 CDN）时优先使用它，
+// 否则回退到 bucket 原始 endpoint。
 func (s *aliyunStore) PublicURL(key string) string {
 	if s.cfg.PublicBase != "" {
 		return PublicURL(s.cfg.PublicBase, Key(s.cfg, key))
@@ -76,9 +84,9 @@ func (s *aliyunStore) PublicURL(key string) string {
 	return s.objectURL(Key(s.cfg, key))
 }
 
-// TemporaryURL returns an Alibaba Cloud OSS Signature V4 presigned GET URL.
-// It deliberately signs the origin endpoint rather than PublicBase, because
-// a custom CDN domain may not understand OSS authorization query parameters.
+// TemporaryURL 生成阿里云 OSS Signature V4 预签名 GET URL。
+// 这里刻意对源站 endpoint 而不是 PublicBase 签名，因为自定义 CDN 域名
+// 可能无法识别 OSS 的鉴权查询参数。
 func (s *aliyunStore) TemporaryURL(key string, expires time.Duration) (string, error) {
 	if expires <= 0 {
 		return "", errors.New("temporary URL expiry must be positive")
@@ -120,6 +128,7 @@ func (s *aliyunStore) TemporaryURL(key string, expires time.Duration) (string, e
 	return u.String(), nil
 }
 
+// uriEscapePath 按 OSS 规范逐段转义路径：空格编码为 %20，段间斜杠保留。
 func uriEscapePath(value string) string {
 	parts := strings.Split(strings.Trim(value, "/"), "/")
 	for i, part := range parts {
@@ -129,6 +138,8 @@ func uriEscapePath(value string) string {
 	return strings.Join(parts, "/")
 }
 
+// sign 为请求附加 OSS Signature V4 Authorization 头：按当前时间构造 scope、
+// 规范化请求与四级派生签名密钥；payload 采用 UNSIGNED-PAYLOAD 策略。
 func (s *aliyunStore) sign(req *http.Request, key string, contentMD5, contentType string) {
 	_ = contentMD5
 	_ = contentType
@@ -168,17 +179,21 @@ func (s *aliyunStore) sign(req *http.Request, key string, contentMD5, contentTyp
 	req.Header.Set("Authorization", "OSS4-HMAC-SHA256 Credential="+s.cfg.AccessKey+"/"+scope+",Signature="+signature)
 }
 
+// hmac256 计算 value 在密钥 key 下的 HMAC-SHA256 摘要。
 func hmac256(key []byte, value string) []byte {
 	h := hmac.New(sha256.New, key)
 	_, _ = h.Write([]byte(value))
 	return h.Sum(nil)
 }
 
+// sha256Hex 返回 value 的 SHA-256 十六进制摘要。
 func sha256Hex(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
 }
 
+// Put 上传对象：先整体读取并校验大小与 SHA-256 一致，再以签名 PUT 请求写入，
+// 并把哈希放入 X-Oss-Meta-Sha256 自定义元数据供后续 Head 读取。
 func (s *aliyunStore) Put(ctx context.Context, key string, r io.Reader, size int64, contentType, hash string) error {
 	body, actual, actualHash, err := bodyHash(r)
 	if err != nil {
@@ -207,6 +222,7 @@ func (s *aliyunStore) Put(ctx context.Context, key string, r io.Reader, size int
 	return nil
 }
 
+// Head 查询对象元数据（签名 HEAD 请求），404 时经 readHead 返回 ErrNotFound。
 func (s *aliyunStore) Head(ctx context.Context, key string) (Object, error) {
 	req, err := http.NewRequest(http.MethodHead, s.objectURL(Key(s.cfg, key)), nil)
 	if err != nil {
@@ -220,6 +236,8 @@ func (s *aliyunStore) Head(ctx context.Context, key string) (Object, error) {
 	}
 	return readHead(resp)
 }
+
+// Delete 删除对象；对象不存在（404）视为删除成功。
 func (s *aliyunStore) Delete(ctx context.Context, key string) error {
 	req, err := http.NewRequest(http.MethodDelete, s.objectURL(Key(s.cfg, key)), nil)
 	if err != nil {
@@ -240,6 +258,8 @@ func (s *aliyunStore) Delete(ctx context.Context, key string) error {
 	}
 	return nil
 }
+
+// Test 连通性自检：上传测试对象、Head 校验后立即删除，验证凭证与权限可用。
 func (s *aliyunStore) Test(ctx context.Context) error {
 	key := ".noramusic-test/" + fmt.Sprint(time.Now().UnixNano())
 	sum := sha256.Sum256([]byte("noramusic"))

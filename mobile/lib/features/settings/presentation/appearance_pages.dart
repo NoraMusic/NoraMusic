@@ -11,13 +11,16 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/download_progress_panel.dart';
 
+/// 字体外观设置页:配置全局界面字体,支持跟随主题、服务器字体与本地导入字体。
 class FontAppearancePage extends ConsumerStatefulWidget {
+  /// 构造字体设置页。
   const FontAppearancePage({super.key});
 
   @override
   ConsumerState<FontAppearancePage> createState() => _FontAppearancePageState();
 }
 
+/// 字体设置页状态:加载并缓存服务器字体,维护搜索关键字,处理选中/下载/卸载操作。
 class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
   List<ServerFontItem> _fonts = const [];
   final _searchController = TextEditingController();
@@ -31,6 +34,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     _loadFonts();
   }
 
+  /// 从外观控制器拉取服务器字体列表,期间维护加载与错误状态;失败时记录错误文案供重试。
   Future<void> _loadFonts() async {
     setState(() {
       _loadingFonts = true;
@@ -54,6 +58,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     super.dispose();
   }
 
+  /// 可见服务器字体:按名称/字体族/格式不区分大小写过滤,已下载的排前,其余按名称排序。
   List<ServerFontItem> get _visibleFonts {
     final query = _query.trim().toLowerCase();
     final values = query.isEmpty
@@ -73,6 +78,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     return values;
   }
 
+  /// 二次确认后卸载已下载的服务器字体文件,并重新拉取列表刷新下载状态。
   Future<void> _uninstallServerFont(ServerFontItem font) async {
     final confirmed = await showNoraConfirmDialog(
       context,
@@ -88,6 +94,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     if (mounted) await _loadFonts();
   }
 
+  /// 二次确认后从本机删除指定的本地导入字体。
   Future<void> _uninstallLocalFont(AppearanceFontSelection font) async {
     final confirmed = await showNoraConfirmDialog(
       context,
@@ -102,6 +109,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
         .uninstallLocalFont(font);
   }
 
+  /// 选中服务器字体并应用(未下载时由控制器先下载),完成后刷新列表。
   Future<void> _selectServerFont(ServerFontItem font) async {
     await ref
         .read(appearanceControllerProvider.notifier)
@@ -359,6 +367,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     );
   }
 
+  /// 字体条目行:标题/副标题 + 状态胶囊 + 选中标记 + 尾部操作按钮(下载或卸载)。
   Widget _fontTile(
     BuildContext context, {
     required String title,
@@ -455,6 +464,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     );
   }
 
+  /// 字体来源单选行:"跟随主题 / 自定义字体"两种模式的持久化入口。
   Widget _sourceTile(
     BuildContext context, {
     required String title,
@@ -518,6 +528,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     );
   }
 
+  /// 面板卡片内的细分隔线,左右各留 14 缩进。
   Widget _hairline(BuildContext context) {
     final tokens = NoraTokens.of(context);
     return Divider(
@@ -529,6 +540,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     );
   }
 
+  /// 列表为空时的居中灰色提示文案。
   Widget _emptyHint(BuildContext context, String text) {
     final tokens = NoraTokens.of(context);
     return Padding(
@@ -543,7 +555,9 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
   }
 }
 
+/// 播放模式外观设置页:选择播放页使用的场景模式(跟随主题/沉浸/黑胶/封面)。
 class PlaybackAppearancePage extends ConsumerWidget {
+  /// 构造播放模式设置页。
   const PlaybackAppearancePage({super.key});
 
   @override
@@ -600,6 +614,7 @@ class PlaybackAppearancePage extends ConsumerWidget {
     );
   }
 
+  /// 播放模式单选项行,供外层 RadioGroup 使用。
   Widget _modeTile(
     String title,
     String subtitle,
@@ -611,7 +626,9 @@ class PlaybackAppearancePage extends ConsumerWidget {
   );
 }
 
+/// 背景图片设置页:切换跟随主题或自定义背景,支持导入图片、预览与移除。
 class BackgroundAppearancePage extends ConsumerWidget {
+  /// 构造背景图片设置页。
   const BackgroundAppearancePage({super.key});
 
   @override

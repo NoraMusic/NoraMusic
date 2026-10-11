@@ -18,12 +18,14 @@ import 'package:noramusic/designsystem/download_progress_panel.dart';
 /// 展示可下载的主题，支持预览、下载、安装和激活。
 /// 已安装的主题显示"已安装"标记，未安装的显示"下载"按钮。
 class ThemeStorePage extends ConsumerStatefulWidget {
+  /// 创建在线主题商店页面。
   const ThemeStorePage({super.key});
 
   @override
   ConsumerState<ThemeStorePage> createState() => _ThemeStorePageState();
 }
 
+/// 主题商店页面状态：持有搜索与筛选输入，并在定时器和回到前台时刷新列表。
 class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     with WidgetsBindingObserver {
   final _searchController = TextEditingController();
@@ -49,6 +51,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     super.dispose();
   }
 
+  /// 应用回到前台时刷新一次列表，保证后台期间后端地址或主题变化能及时反映。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
@@ -56,10 +59,12 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     }
   }
 
+  /// 触发控制器强制刷新；控制器内部已有缓存与并发去重，这里不等待结果。
   void _refreshThemes() {
     unawaited(ref.read(themeStoreControllerProvider.notifier).refresh());
   }
 
+  /// 在控制器搜索过滤结果之上，再按本地选择的外观模式与分类筛选。
   List<ThemeStoreItem> _filteredThemes(List<ThemeStoreItem> themes) {
     return themes.where((theme) {
       // 按外观模式筛选
@@ -76,6 +81,7 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     }).toList();
   }
 
+  /// 收集列表中实际出现的主题分类，用于动态生成分类筛选 chip。
   Set<String> _extractCategories(List<ThemeStoreItem> themes) {
     return themes
         .where((theme) => theme.category != null)
@@ -219,6 +225,7 @@ class _ThemeStoreCard extends ConsumerStatefulWidget {
   ConsumerState<_ThemeStoreCard> createState() => _ThemeStoreCardState();
 }
 
+/// 主题卡片状态：仅维护悬停高亮，下载/安装/激活状态一律来自控制器状态。
 class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
   bool _isHovered = false;
 
@@ -396,6 +403,8 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
     );
   }
 
+  /// 下载并安装主题；先缓存 messenger 以防异步间隙销毁 context，
+  /// 安装成功后询问用户是否立即应用，失败时用 SnackBar 提示。
   Future<void> _downloadAndInstall() async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
@@ -427,6 +436,7 @@ class _ThemeStoreCardState extends ConsumerState<_ThemeStoreCard> {
     }
   }
 
+  /// 激活已安装的主题，并用 SnackBar 反馈结果（控制器有错误时优先展示错误文案）。
   Future<void> _activateTheme(String themeId) async {
     await ref.read(themeControllerProvider.notifier).activate(themeId);
     if (mounted) {
@@ -516,6 +526,7 @@ class _FilterChips extends StatelessWidget {
     );
   }
 
+  /// 构建单个筛选 chip；点击已选中项即取消该维度筛选（回传 null）。
   Widget _buildFilterChip({
     required BuildContext context,
     required String label,
@@ -566,6 +577,7 @@ class _FilterChips extends StatelessWidget {
     );
   }
 
+  /// 把分类标识翻译成中文展示名，未知分类原样返回。
   String _getCategoryLabel(String category) {
     return switch (category) {
       'anime' => '二次元',
@@ -579,6 +591,7 @@ class _FilterChips extends StatelessWidget {
   }
 }
 
+/// 主题元信息条目：小图标 + 单行标签，用于卡片内展示外观模式、作者、包大小等。
 class _ThemeMeta extends StatelessWidget {
   const _ThemeMeta({required this.icon, required this.label, this.color});
 

@@ -14,10 +14,15 @@ import 'package:noramusic/theme/theme_package.dart';
 final class HttpsThemeLinkSource implements ThemeLinkSource {
   const HttpsThemeLinkSource();
 
+  /// 单次下载整体时限（含 DNS、重定向与流式读取）。
   static const timeout = Duration(seconds: 30);
+  /// 手动跟随重定向的最大跳数，防止重定向循环。
   static const maxRedirects = 3;
+  /// 与主题包装载上限保持一致。
   static const maxBytes = ThemePackageLoader.maxPackageBytes;
 
+  /// 下载链接内容并返回主题文件；所有底层异常统一转成可读的
+  /// [ThemeLinkException]，结束时强制关闭客户端。
   @override
   Future<PickedThemeFile> fetch(Uri uri) async {
     validateUri(uri);
@@ -51,6 +56,8 @@ final class HttpsThemeLinkSource implements ThemeLinkSource {
     }
   }
 
+  /// 静态前置校验：只放行无 userinfo / 无 fragment、默认 443 端口的公开
+  /// HTTPS 链接，重定向的每一跳同样复检。
   static void validateUri(Uri uri) {
     if (uri.scheme != 'https' ||
         uri.host.isEmpty ||
@@ -62,6 +69,8 @@ final class HttpsThemeLinkSource implements ThemeLinkSource {
     }
   }
 
+  /// 禁用 HttpClient 自动重定向，逐跳重新校验目标地址并限制跳数；
+  /// 流式读取边收边计字节，超限立即中止而不是先收满再判。
   Future<Uint8List> _download(HttpClient client, Uri start) async {
     var current = start;
     for (var redirect = 0; redirect <= maxRedirects; redirect++) {
@@ -99,6 +108,7 @@ final class HttpsThemeLinkSource implements ThemeLinkSource {
     throw const ThemeLinkException('主题下载失败');
   }
 
+  /// 仅当链接末段是 `.noratheme` 时保留原名，否则回退为通用名。
   static String _fileName(Uri uri) {
     final name = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
     return name.toLowerCase().endsWith('.noratheme')
@@ -106,6 +116,8 @@ final class HttpsThemeLinkSource implements ThemeLinkSource {
         : 'online.noratheme';
   }
 
+  /// 判定地址是否公网可路由：拦截回环、链路本地、多播、IPv6 ULA、
+  /// IPv4 映射地址以及各私有 / 保留网段，防止导入入口被用作内网探测代理。
   static bool _isPublic(InternetAddress address) {
     if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
       return false;

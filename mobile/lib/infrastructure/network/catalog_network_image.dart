@@ -9,7 +9,7 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 
-/// A public image client, isolated from account and script credentials.
+/// 面向目录封面的图片加载器，凭据与账号、脚本客户端隔离。
 class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
   const CatalogNetworkImage({
     required this.uri,
@@ -23,6 +23,7 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
   final PlatformRequestScheduler scheduler;
   final PlatformCacheRepository cache;
 
+  /// 浏览器 UA；同时作为缓存的 vary 指纹参与命中判断。
   static const userAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
@@ -31,6 +32,7 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
   Future<CatalogNetworkImage> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);
 
+  /// 挂接最后一个监听者的移除回调：无人观看时立即取消在途下载。
   @override
   ImageStreamCompleter loadImage(
     CatalogNetworkImage key,
@@ -45,6 +47,9 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
     return completer;
   }
 
+  /// 走共享缓存拉取 base64 图片体并解码为 Codec；被取消时先释放 Codec
+  /// 再抛出。失败且并非取消时失效本次写入的缓存条目，并延迟把本 key 逐出
+  /// 图片缓存，避免半成品结果被反复命中。
   Future<ui.Codec> _load(
     ImageDecoderCallback decode,
     CancellationSignal cancel,

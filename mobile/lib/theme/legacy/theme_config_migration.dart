@@ -47,29 +47,35 @@ Future<ThemeMigrationResult> migrateLegacyThemeKeys(
   );
 }
 
+/// 旧系统的持久化 key:调色板换肤 id 与主题模式索引。
 const _legacyPaletteKey = 'theme-palette';
 const _legacyModeKey = 'theme-mode';
 
 /// 迁移结果。用于启动日志与测试断言。
 class ThemeMigrationResult {
+  /// 私有构造;统一经 [skipped] 与 [migrated] 创建。
   const ThemeMigrationResult._({
     required this.didMigrate,
     this.legacyPaletteId,
   });
 
+  /// 无需迁移:新 key 已存在,或根本没有旧值。
   static const skipped = ThemeMigrationResult._(didMigrate: false);
 
+  /// 迁移完成;[legacyPaletteId] 为被丢弃的旧调色板 id。
   factory ThemeMigrationResult.migrated({String? legacyPaletteId}) =>
       ThemeMigrationResult._(
         didMigrate: true,
         legacyPaletteId: legacyPaletteId,
       );
 
+  /// 是否真正执行了迁移。
   final bool didMigrate;
 
   /// 被丢弃的旧调色板 id。仅用于日志。
   final String? legacyPaletteId;
 
+  /// 供启动日志使用的可读文本。
   @override
   String toString() => didMigrate
       ? 'theme migrated (dropped legacy palette: '

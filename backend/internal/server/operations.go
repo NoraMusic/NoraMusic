@@ -17,6 +17,8 @@ import (
 	"github.com/mynora/noramusic/backend/internal/storage"
 )
 
+// compareVersions 比较 x.y.z 三段式语义化版本，返回 -1/0/1；
+// 任一段非数字或格式不符时按 INVALID_VERSION 拒绝。
 func compareVersions(current, available string) (int, error) {
 	left, right := strings.Split(current, "."), strings.Split(available, ".")
 	if len(left) != 3 || len(right) != 3 || len(current) > 32 {
@@ -42,6 +44,9 @@ func compareVersions(current, available string) (int, error) {
 	return 0, nil
 }
 
+// updates GET /api/v1/updates：无需登录的安卓更新检查接口，按 platform 与
+// abi 选择最新未撤回的更新清单，返回版本、最低支持版本、签名、SHA-256 等；
+// 存在静态更新包目录时优先读盘，否则查询数据库；客户端声明支持时可给出对象存储临时下载地址。
 func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Query().Get("platform") != "android" {
@@ -123,6 +128,9 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// updateAsset GET /api/v1/updates/assets/{id}：无需登录。按资产 ID 下发更新包：
+// 客户端声明支持对象存储下载时优先 302 到临时签名链接，否则校验存储路径
+// 未逃逸出 updates 根目录后从本地回传。
 func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	aid, err := pathID(r, "id")
 	if err != nil {
@@ -170,6 +178,8 @@ func (s *Server) updateAsset(w http.ResponseWriter, r *http.Request) error {
 	return serveUpdateAsset(w, r, clean, aid)
 }
 
+// serveUpdateAsset 从本地磁盘回传更新包文件；文件缺失返回 503，
+// APK 文件名附带安卓安装包专用 Content-Type 与下载头。
 func serveUpdateAsset(w http.ResponseWriter, r *http.Request, path, name string) error {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -193,6 +203,9 @@ func serveUpdateAsset(w http.ResponseWriter, r *http.Request, path, name string)
 	return nil
 }
 
+// diagnostics GET /api/v1/diagnostics：仅 admin 角色可访问。返回迁移版本、
+// 数据库健康、日志模式、磁盘可用状态、活跃房间/连接数、服务端故障计数与
+// 对象存储配置概况，供运维巡检。
 func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) error {
 	if current(r).Role != "admin" {
 		return fail(403, "FORBIDDEN")
@@ -221,6 +234,8 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// Cleanup 定期维护入口：清理过期的管理挑战与闲置的管理会话，
+// 再委托 cleanupFiles 完成备份文件删除与孤儿文件回收。
 func (s *Server) Cleanup() error {
 	if _, err := s.DB.Exec(`DELETE FROM admin_challenges WHERE expires_at<?`, now()); err != nil {
 		return err

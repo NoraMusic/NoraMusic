@@ -2,14 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 
+/// 远程主题访问入口，绑定全局云仓库实例。
 final remoteThemeAccessProvider = Provider(
   (ref) => RemoteThemeAccess(ref.watch(cloudRepositoryProvider)),
 );
 
+/// 在使用云端下载的主题前，向服务器校验其可用性与归属。
 class RemoteThemeAccess {
+  /// 注入负责云通信的 [CloudRepository]。
   RemoteThemeAccess(this.cloud);
   final CloudRepository cloud;
 
+  /// 校验已安装主题：确认服务器实例未更换、主题功能开启，
+  /// 并上报 validate-installed；网络类失败且离线策略为 allow 时放行。
   Future<void> validate(Map<String, dynamic> metadata) async {
     final call = ServiceCall();
     try {

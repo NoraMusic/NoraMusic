@@ -11,16 +11,21 @@ import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/search/presentation/search_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
+/// 搜索页：初始态展示热搜与历史，输入时联想，提交后展示分页结果，可切换来源平台与搜索类型。
 class SearchPage extends ConsumerStatefulWidget {
+  /// 构造搜索页；initialQuery/initialSource 用于外部入口带入查询词和指定平台。
   const SearchPage({super.key, this.initialQuery, this.initialSource});
 
+  /// 进入页面时已提交的查询词，非空则直接展示结果态。
   final String? initialQuery;
+  /// 进入页面时指定的搜索来源平台，优先于全局 searchSourceProvider。
   final String? initialSource;
 
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
 }
 
+/// 搜索页状态：管理输入文本、初始/联想/结果三态切换与搜索提交。
 class _SearchPageState extends ConsumerState<SearchPage> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
@@ -28,8 +33,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   SearchType _type = SearchType.track;
   SearchPageState _pageState = SearchPageState.initial;
   String? _initialSource;
+  // 程序化改写输入框文本期间的抑制标记，避免监听器把回填误判为用户输入。
   bool _settingController = false;
 
+  /// 带入的初始查询按已搜索处理直接进结果态，并在首帧后补写搜索历史。
   @override
   void initState() {
     super.initState();
@@ -59,6 +66,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
+  /// 提交搜索：trim 后回填输入框（光标移到末尾）、收起键盘、写入历史并切到结果态。
   void _submit(String value) {
     final query = value.trim();
     if (query.isEmpty) return;
@@ -75,6 +83,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     });
   }
 
+  /// 响应输入变化：程序回填、输入法组合中或文本与已提交查询相同时跳过，
+  /// 避免打断输入；否则按是否为空切换到联想态或初始态。
   void _inputChanged() {
     if (_settingController) return;
     final value = _controller.value;
@@ -200,6 +210,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// 初始态面板：热门搜索词 chips + 搜索历史列表（含清空入口）。
   Widget _buildInitialPane(NoraThemeTokens tokens, List<String> history) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,6 +250,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// 热门搜索词条 chip；高热词条带「热」角标，点击直接提交搜索。
   Widget _hotSearchChip(NoraThemeTokens tokens, HotSearchWord word) {
     return ActionChip(
       key: ValueKey('hot-search-${word.query}'),
@@ -266,6 +278,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// 历史记录行：点击重新搜索，尾部按钮单条删除。
   Widget _historyRow(String entry) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -280,6 +293,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// 联想态面板：按当前输入生成建议列表，点击即提交。
   Widget _buildSuggestionPane(String input, List<String> history) {
     final suggestions = searchSuggestions(input, history);
     return Column(
@@ -300,12 +314,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// 按联想条目类型映射展示图标。
   IconData _suggestionIcon(SearchSuggestionKind kind) => switch (kind) {
     SearchSuggestionKind.submit => Icons.search,
     SearchSuggestionKind.hot => Icons.local_fire_department_outlined,
     SearchSuggestionKind.history => Icons.history,
   };
 
+  /// 结果态面板：单曲/歌手/歌单分段切换 + 目录 feed 结果列表。
   Widget _buildResultPane(CatalogFeedQuery query) {
     return Column(
       children: [
@@ -324,6 +340,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  /// 弹确认对话框后清空搜索历史，防误删；对话框返回时页面可能已销毁，需检查 mounted。
   Future<void> _clearHistory() async {
     final confirmed = await showDialog<bool>(
       context: context,

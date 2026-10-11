@@ -12,6 +12,7 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 /* ---------- 歌曲评论 ---------- */
 
+/// 弹出歌曲评论弹层，数据取自播放器状态。
 void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
   showNoraSheet(
     context,
@@ -37,6 +38,7 @@ void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
   );
 }
 
+/// 评论弹层主体：远程歌曲走服务端排序与刷新，本地歌曲仅做展示。
 class _CommentsBody extends StatefulWidget {
   const _CommentsBody({
     super.key,
@@ -59,15 +61,18 @@ class _CommentsBody extends StatefulWidget {
   final ValueChanged<CommentSort> onSort;
   final VoidCallback onRetry;
 
+  /// 创建评论正文状态。
   @override
   State<_CommentsBody> createState() => _CommentsBodyState();
 }
 
+/// 评论正文状态：点赞与回复展开只是弹层内的临时交互态，不落库。
 class _CommentsBodyState extends State<_CommentsBody> {
   String _tab = 'hot';
   final _liked = <String>{};
   final _repliesOpen = <String>{};
 
+  /// 按 加载/错误/空态/列表 四态渲染评论内容。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -161,6 +166,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
     );
   }
 
+  /// 排序切换胶囊；远程歌曲触发服务端重新拉取，本地只切换标签。
   Widget _tabChip(String label, String tab) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final active = widget.remote
@@ -196,6 +202,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
     );
   }
 
+  /// 单条评论行：渐变首字母头像、点赞开关与可折叠的回复区。
   Widget _commentRow(CommentItem cmt, int i, bool last) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final commentId = cmt.id;
@@ -382,20 +389,24 @@ class _CommentsBodyState extends State<_CommentsBody> {
 
 /* ---------- 播放队列 ---------- */
 
+/// 弹出播放队列弹层，内容复用 QueuePanel。
 void showQueueSheet(BuildContext context) {
   showNoraSheet(context, heightFactor: 0.72, child: const QueuePanel());
 }
 
 /// 播放队列内容,弹层与 /player/queue 页面共用,与原型队列弹层一致。
 class QueuePanel extends ConsumerWidget {
+  /// 创建播放队列面板。
   const QueuePanel({super.key});
 
+  /// 渲染队列列表、清空入口与保存为歌单按钮。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.watch(playerProvider);
     final queue = state.queue;
 
+    // 清空是破坏性操作，先弹确认框，确认后保留当前歌曲与进度。
     Future<void> clear() async {
       final ok = await showDialog<bool>(
         context: context,
@@ -526,6 +537,7 @@ class QueuePanel extends ConsumerWidget {
     );
   }
 
+  /// 弹出新建歌单输入框，创建结果用 SnackBar 提示。
   void _showSavePlaylistSheet(BuildContext context, WidgetRef ref) {
     final controller = TextEditingController();
     showNoraSheet(
@@ -581,6 +593,7 @@ class QueuePanel extends ConsumerWidget {
   }
 }
 
+/// 队列单行：当前播放行用音律条替换序号并高亮描边，行尾支持移除。
 class _QueueRow extends StatelessWidget {
   const _QueueRow({
     required this.index,
@@ -600,6 +613,7 @@ class _QueueRow extends StatelessWidget {
   final VoidCallback onRemove;
   final ImageProvider? cover;
 
+  /// 组合序号/音律条、封面、曲名艺人与来源角标。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

@@ -12,9 +12,14 @@ import (
 	"time"
 )
 
+// sourcePattern 约束 track key 中来源标识段（冒号左侧）的字符集与长度。
 var sourcePattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+// remotePattern 约束 track key 中远程 ID 段允许的（已百分号编码）字符集。
 var remotePattern = regexp.MustCompile(`^[A-Za-z0-9._~!$&'()*+,;=:@%-]+$`)
 
+// trackSnapshot 是曲目元数据的客户端快照，用于云歌单条目与一起听队列，
+// 与服务端解耦：不保存可播放地址，只保存展示所需字段。
 type trackSnapshot struct {
 	SchemaVersion int      `json:"schemaVersion"`
 	Key           string   `json:"key"`
@@ -25,6 +30,8 @@ type trackSnapshot struct {
 	CoverURL      *string  `json:"coverUrl"`
 }
 
+// validTrack 校验曲目快照是否符合 schema 约束：版本、标题/歌手长度、
+// track key 的“来源:远程ID”格式与规范编码，以及封面 URL 安全性。
 func validTrack(t trackSnapshot) error {
 	if t.SchemaVersion != 1 || len(t.Key) > 600 || len(t.Title) > 256 || strings.TrimSpace(t.Title) == "" ||
 		len(t.ArtistNames) == 0 || len(t.ArtistNames) > 20 {
@@ -57,6 +64,8 @@ func validTrack(t trackSnapshot) error {
 	return nil
 }
 
+// validCover 要求封面是 http/https 绝对地址、无内嵌账号且长度受限，
+// 并拒绝查询参数中出现 token/cookie/secret 等敏感字样，防止凭据入库。
 func validCover(raw string) error {
 	u, e := url.Parse(raw)
 	if e != nil || !u.IsAbs() || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") || len(raw) > 2048 {
@@ -73,6 +82,8 @@ func validCover(raw string) error {
 	return nil
 }
 
+// canonicalComponent 按 RFC 3986 把字节重新编码为“非保留字符 + 大写百分号转义”
+// 的规范形式，用于验证 track key 远程 ID 段是唯一的规范编码，避免同一曲目多个键。
 func canonicalComponent(raw string) string {
 	const hexDigits = "0123456789ABCDEF"
 	var b strings.Builder
@@ -88,6 +99,7 @@ func canonicalComponent(raw string) string {
 	return b.String()
 }
 
+// playlistEntry 是歌单中的一个条目：曲目 key、其元数据快照与排序位置。
 type playlistEntry struct {
 	ID       string        `json:"id,omitempty"`
 	TrackKey string        `json:"trackKey"`
@@ -95,6 +107,8 @@ type playlistEntry struct {
 	Position int           `json:"position"`
 }
 
+// playlistInput 是创建/整体更新云歌单的请求体：幂等操作号、乐观锁基版本、
+// 歌单元信息与全量条目列表。
 type playlistInput struct {
 	OperationID string          `json:"operationId"`
 	BaseVersion int64           `json:"baseVersion,omitempty"`
@@ -103,6 +117,8 @@ type playlistInput struct {
 	Entries     []playlistEntry `json:"entries"`
 }
 
+// validate 校验歌单输入：幂等号必填、标题/描述/条目数量受限，
+// 每个条目的 trackKey 必须与快照 key 一致且整体不重复。
 func (p playlistInput) validate() error {
 	if err := requiredOperation(p.OperationID); err != nil {
 		return err
@@ -126,6 +142,8 @@ func (p playlistInput) validate() error {
 	return nil
 }
 
+// readPlaylist 读取歌单元信息与按 position 排序的全部条目，组装成对外
+// 响应结构；q 可以是 *sql.DB 或 *sql.Tx，便于在事务内读取未提交结果。
 func (s *Server) readPlaylist(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -164,6 +182,8 @@ func (s *Server) readPlaylist(ctx context.Context, q interface {
 		"createdAt": time.UnixMilli(created).UTC().Format(time.RFC3339), "updatedAt": time.UnixMilli(updated).UTC().Format(time.RFC3339)}, nil
 }
 
+// existingOp 查询幂等记录：同一操作者重放相同 operationId 且请求哈希一致时
+// 返回缓存响应；哈希不一致说明操作号被复用，返回 409 冲突。
 func existingOp(ctx context.Context, tx *sql.Tx, scope, actor, op, hash string) (json.RawMessage, bool, error) {
 	var oldHash, result string
 	err := tx.QueryRowContext(ctx, `SELECT request_hash,response_json FROM idempotency_records WHERE scope=? AND actor_id=? AND operation_id=?`, scope, actor, op).Scan(&oldHash, &result)
@@ -179,6 +199,7 @@ func existingOp(ctx context.Context, tx *sql.Tx, scope, actor, op, hash string) 
 	return json.RawMessage(result), true, nil
 }
 
+// storeOp 在事务内写入幂等记录及其响应快照，供客户端重试时重放结果。
 func storeOp(ctx context.Context, tx *sql.Tx, scope, actor, op, hash string, result any) error {
 	raw, err := json.Marshal(result)
 	if err != nil {
@@ -189,6 +210,7 @@ func storeOp(ctx context.Context, tx *sql.Tx, scope, actor, op, hash string, res
 	return err
 }
 
+// writeChange 在事务内追加一条云同步变更日志，供其他设备按版本增量拉取。
 func writeChange(ctx context.Context, tx *sql.Tx, user, kind, id, op string, version int64, data any) error {
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -199,6 +221,8 @@ func writeChange(ctx context.Context, tx *sql.Tx, user, kind, id, op string, ver
 	return err
 }
 
+// listPlaylists GET /api/v1/playlists：需登录。按更新时间倒序列出当前用户
+// 最多 200 个云歌单的完整内容。
 func (s *Server) listPlaylists(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -232,6 +256,8 @@ func (s *Server) listPlaylists(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// createPlaylist POST /api/v1/playlists：需登录，携带幂等 operationId。
+// 创建歌单及全量条目，写入首条同步变更；重试请求重放首次创建的响应。
 func (s *Server) createPlaylist(w http.ResponseWriter, r *http.Request) error {
 	var in playlistInput
 	if err := decode(r, &in); err != nil {
@@ -281,6 +307,8 @@ func (s *Server) createPlaylist(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// replaceEntries 以全量替换方式重写歌单条目：清空旧行后按输入顺序
+// 重排 position（从 0 开始），保留条目已有 ID 以维持跨设备稳定引用。
 func (s *Server) replaceEntries(ctx context.Context, tx *sql.Tx, pid string, entries []playlistEntry) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_entries WHERE playlist_id=?`, pid); err != nil {
 		return err
@@ -300,6 +328,9 @@ func (s *Server) replaceEntries(ctx context.Context, tx *sql.Tx, pid string, ent
 	return nil
 }
 
+// updatePlaylist PUT /api/v1/playlists/{id}：需登录且为歌单所有者。
+// 以 baseVersion 做乐观锁的整体更新；版本不一致返回 409 并携带服务端最新
+// 实体供客户端合并；成功时版本号加一并写入同步变更。
 func (s *Server) updatePlaylist(w http.ResponseWriter, r *http.Request) error {
 	pid, err := pathID(r, "id")
 	if err != nil {
@@ -370,6 +401,8 @@ func (s *Server) updatePlaylist(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// deletePlaylist DELETE /api/v1/playlists/{id}：需登录且为所有者。
+// 校验 baseVersion 乐观锁后删除歌单，写入 delete 同步变更供其他设备收敛。
 func (s *Server) deletePlaylist(w http.ResponseWriter, r *http.Request) error {
 	pid, err := pathID(r, "id")
 	if err != nil {

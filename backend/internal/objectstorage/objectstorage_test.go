@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+// TestKeyAndPublicURL 验证 Key 正确拼接配置前缀并去掉键的首部斜杠，
+// PublicURL 对含空格的对象键逐段转义生成正确的公开 URL。
 func TestKeyAndPublicURL(t *testing.T) {
 	cfg := Config{Prefix: "nora/music"}
 	if got := Key(cfg, "/themes/a b.noratheme"); got != "nora/music/themes/a b.noratheme" {
@@ -23,6 +25,8 @@ func TestKeyAndPublicURL(t *testing.T) {
 	}
 }
 
+// TestNewTrimsObjectStorageConfig 验证 New 会裁剪各配置字段的首尾空白，
+// 阿里云 Store 拿到的是干净可用的 bucket/region/凭证。
 func TestNewTrimsObjectStorageConfig(t *testing.T) {
 	store, err := New(Config{Provider: "aliyun", Endpoint: " https://oss-cn-hangzhou.aliyuncs.com ", Region: " cn-hangzhou ", Bucket: " nora-music ", AccessKey: " ak ", SecretKey: " sk "}, http.DefaultClient)
 	if err != nil {
@@ -34,6 +38,8 @@ func TestNewTrimsObjectStorageConfig(t *testing.T) {
 	}
 }
 
+// TestAliyunTemporaryURL 验证阿里云预签名下载 URL：主机名为 bucket 前置域名、
+// 路径保留原始对象键，且携带完整的 OSS4-HMAC-SHA256 签名参数与正确的过期秒数。
 func TestAliyunTemporaryURL(t *testing.T) {
 	store, err := newAliyun(Config{
 		Endpoint:  "https://oss-cn-hangzhou.aliyuncs.com",
@@ -66,6 +72,8 @@ func TestAliyunTemporaryURL(t *testing.T) {
 	}
 }
 
+// TestAliyunCustomEndpointUsesCNAMEWithoutBucketPrefix 验证使用自定义 CNAME endpoint 时
+// 不额外拼接 bucket 前缀，对象 URL 与临时下载 URL 都保持 CNAME 主机名。
 func TestAliyunCustomEndpointUsesCNAMEWithoutBucketPrefix(t *testing.T) {
 	store, err := newAliyun(Config{
 		Endpoint:  "https://oss.example.com",
@@ -91,6 +99,8 @@ func TestAliyunCustomEndpointUsesCNAMEWithoutBucketPrefix(t *testing.T) {
 	}
 }
 
+// TestAliyunStorePutHeadDelete 通过 TLS 假服务器验证阿里云 Store 的 Put/Head/Delete
+// 全流程：上传校验哈希、Head 返回大小与 SHA-256、Delete 成功，且恰好发出三次请求。
 func TestAliyunStorePutHeadDelete(t *testing.T) {
 	var seen []string
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

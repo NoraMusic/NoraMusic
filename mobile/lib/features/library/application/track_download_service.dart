@@ -23,13 +23,17 @@ import 'package:noramusic/features/sources/application/source_switch_providers.d
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:path/path.dart' as p;
 
+/// 加载歌曲详情的函数签名。
 typedef DownloadTrackLoader = Future<Track> Function(Track, RequestScope);
+/// 为曲目解析可播放资源 URL 的函数签名，可指定期望清晰度上限。
 typedef DownloadUrlResolver = Future<ResolvedTrackUrl> Function(
   Track, {
   AudioQuality? preferred,
 });
 
+/// 显式下载服务的契约：把曲目音频完整落盘为本地资产。
 abstract interface class TrackDownloadService {
+  /// 下载 [track] 到本地目录；[quality] 为清晰度上限，进度经 [onProgress] 上报。
   Future<TrackDownloadResult> download(
     Track track,
     ServiceCall call, {
@@ -40,7 +44,9 @@ abstract interface class TrackDownloadService {
   });
 }
 
+/// 一次下载的结果：发布后的文件路径、实际使用的资源曲目与清晰度。
 final class TrackDownloadResult {
+  /// 构造下载结果。
   const TrackDownloadResult({
     required this.path,
     required this.resourceTrack,
@@ -51,6 +57,7 @@ final class TrackDownloadResult {
   final String quality;
 }
 
+/// 下载服务的全局 provider，装配目录仓库、解析器、输出目录与来源切换协调器。
 final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
   final service = FileTrackDownloadService(
     loadTrack: (track, scope) => ref
@@ -67,10 +74,11 @@ final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
   return service;
 });
 
-/// Explicit downloads publish to a private asset directory, reusing only
-/// independently verified playback cache entries.
-/// URLs and platform credentials are never persisted with the completed asset.
+/// 显式下载到私有资产目录发布文件，只复用经过独立验证的播放缓存条目。
+/// 完成的资产不持久化任何 URL 和平台凭据。
 class FileTrackDownloadService implements TrackDownloadService {
+  /// 注入详情加载、URL 解析与输出目录；[http] 关闭跟随重定向，
+  /// 由下载流程自行校验每一跳的目标地址。
   FileTrackDownloadService({
     required this.loadTrack,
     required this.resolveUrl,
@@ -99,8 +107,10 @@ class FileTrackDownloadService implements TrackDownloadService {
   final AudioFileCache? audioCache;
   static const maxBytes = 512 * 1024 * 1024;
 
+  /// 释放底层 HTTP 客户端。
   void dispose() => http.close(force: true);
 
+  /// 下载曲目：优先提升已验证的播放缓存，否则经来源切换会话走网络传输。
   @override
   Future<TrackDownloadResult> download(
     Track track,
@@ -110,9 +120,8 @@ class FileTrackDownloadService implements TrackDownloadService {
     AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   }) async {
-    // Playback quality is deliberately independent from explicit downloads.
-    // A download starts at the requested quality, or at the source's highest
-    // advertised quality when the caller chooses automatic mode.
+    // 播放清晰度与显式下载刻意互不影响：下载从请求的清晰度开始，
+    // 调用方选择自动模式时则取来源声明的最高清晰度。
     final ceiling = quality ?? AudioQuality.hires;
     final cached = await _fromCache(track, call, rules, createdAt, ceiling);
     if (cached != null) return cached;
@@ -180,6 +189,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     }
   }
 
+  // 尝试把已独立验证的播放缓存直接提升为下载资产，命中则免去重新传输。
   Future<TrackDownloadResult?> _fromCache(
     Track track,
     ServiceCall call,
@@ -215,17 +225,15 @@ class FileTrackDownloadService implements TrackDownloadService {
               loadTrack(namedTrack, scope).timeout(const Duration(seconds: 12)),
             );
             if (details.key == namedTrack.key) {
-              // Details endpoints can omit artwork (and provider payloads
-              // needed by lyrics) even when the cached resource carried it.
-              // Keep verified cache metadata as a fallback instead of turning
-              // a successful cache promotion into a blurry or lyric-less
-              // download.
+              // 详情接口可能丢失封面（以及歌词所需的平台载荷），
+              // 而缓存资源里本来带着这些数据。以已验证的缓存元数据
+              // 作为兜底，避免把一次成功的缓存提升变成模糊或无歌词的下载。
               namedTrack = _mergeDownloadMetadata(namedTrack, details);
             }
           } on ServiceFailure {
             rethrow;
           } catch (_) {
-            // Missing album details must not discard valid cached audio.
+            // 专辑详情缺失不应丢弃有效的缓存音频。
           } finally {
             cancellation.cancel();
           }
@@ -254,6 +262,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     return null;
   }
 
+  /// 合并缓存元数据与详情结果：详情字段优先，缺失时回退到已验证的缓存值。
   Track _mergeDownloadMetadata(Track cached, Track details) => Track(
     key: details.key,
     title: details.title,
@@ -271,6 +280,8 @@ class FileTrackDownloadService implements TrackDownloadService {
     updatedAt: details.updatedAt,
   );
 
+  /// 传输失败时逐级降质重试：仅当来源声明支持更低清晰度、
+  /// 且重新解析出的质量确实严格更低时才降级，否则原样抛出。
   Future<TrackDownloadResult> _downloadWithFallback(
     Track track,
     ServiceCall call, {
@@ -328,6 +339,8 @@ class FileTrackDownloadService implements TrackDownloadService {
     }
   }
 
+  /// 发布临时文件：识别真实容器格式，按命名规则独占创建目标文件名，
+  /// 冲突时追加序号重试（最多 1000 次），成功改名后返回最终结果。
   Future<TrackDownloadResult> _publish(
     File temporary, {
     required Track track,
@@ -380,6 +393,8 @@ class FileTrackDownloadService implements TrackDownloadService {
     throw const FileSystemException('No available download name');
   }
 
+  /// 直接网络下载：补齐详情、解析 URL、手动跟随重定向、限量流式写盘，
+  /// 完整校验（大小、长度、容器、哈希）后才发布；失败时清理临时文件。
   Future<TrackDownloadResult> _downloadDirect(
     Track track,
     ServiceCall call, {
@@ -424,7 +439,7 @@ class FileTrackDownloadService implements TrackDownloadService {
         } on ServiceFailure {
           rethrow;
         } catch (_) {
-          // Missing filename metadata must not prevent a playable download.
+          // 文件名元数据缺失不应阻止一次可播放的下载。
           playable = resource?.resourceTrack ?? track;
         }
       }
@@ -493,7 +508,7 @@ class FileTrackDownloadService implements TrackDownloadService {
         try {
           await sink.close();
         } catch (_) {
-          // Preserve the transfer error if the failed stream closed the sink.
+          // 若关闭失败流连带弄坏了 sink，保留原始传输错误而不是关闭错误。
         }
         rethrow;
       }
@@ -502,7 +517,7 @@ class FileTrackDownloadService implements TrackDownloadService {
       if (received == 0 || (total >= 0 && received != total)) {
         throw const FormatException('Incomplete audio asset');
       }
-      // Validate before publishing; error pages and partial files stay invisible.
+      // 发布前先全量哈希验证：错误页和残缺文件都不会出现在下载目录里。
       await call.wait(sha256.bind(temporary.openRead()).first);
       call.check();
       return await _publish(

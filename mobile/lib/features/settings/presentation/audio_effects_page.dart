@@ -9,6 +9,7 @@ import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 
+/// 设备音色档案的展示顺序，与 AudioProfileId 枚举对应，自定义档案固定在末尾。
 const _profileOrder = [
   AudioProfileId.flat,
   AudioProfileId.phoneSpeaker,
@@ -18,8 +19,11 @@ const _profileOrder = [
   AudioProfileId.custom,
 ];
 
+/// 旧版曲风预设名单，页面上作为「兼容曲风（旧版）」入口保留，供历史数据继续命中。
 const _legacyPresetOrder = ['流行', '摇滚', '古典', '人声'];
 
+/// DSP 增强项的（名称，说明）列表；顺序必须与 build 里的 dsp/supported 列表严格一致，
+/// 按下标一一对应设置字段、能力开关和 controller.setDsp。
 const _dspItems = [
   ('低音增强', '强化低频下潜与弹性'),
   ('环绕混响', '模拟厅堂空间感'),
@@ -27,7 +31,10 @@ const _dspItems = [
   ('动态压缩', '减小强弱音之间的响度差'),
 ];
 
+/// 音质与音效页（/settings/effects）：统一管理最高音质、按输出设备切换的音色档案、
+/// 十段均衡器与 DSP 增强；播放会话建立后才能探测设备能力并应用音效。
 class AudioEffectsPage extends ConsumerStatefulWidget {
+  /// [backFallback] 为返回栈为空时点按返回的兜底路由。
   const AudioEffectsPage({super.key, this.backFallback = '/settings'});
 
   final String backFallback;
@@ -36,9 +43,12 @@ class AudioEffectsPage extends ConsumerStatefulWidget {
   ConsumerState<AudioEffectsPage> createState() => _AudioEffectsPageState();
 }
 
+/// 音效页状态：渲染音质/档案/均衡器/DSP 各区块；设置读取失败时保留原数据并禁用编辑。
 class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
+  // 记录已弹过绑定提示的蓝牙路由 key，保证同一未知设备只提示一次。
   String? _promptedBindingRouteKey;
 
+  /// 快捷获取控制器，把界面操作统一转发给 audioEffectsProvider。
   AudioEffectsController get controller =>
       ref.read(audioEffectsProvider.notifier);
 
@@ -316,6 +326,9 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     );
   }
 
+  /// 检测到未绑定的新蓝牙输出时，在帧结束后弹出绑定引导。
+  /// 用路由 key 去重避免每帧重复弹窗；弹窗前重读最新状态，防止提示已过期的路由。
+  /// 在 build 中调用是安全的：真正的弹窗逻辑延迟到 post-frame 回调执行。
   void _scheduleUnknownBluetoothPrompt(AudioEffectsState state) {
     final route = state.route;
     if (!state.needsBinding ||
@@ -337,6 +350,8 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     });
   }
 
+  /// 音质档位选择卡片：当前档位以主色渐变高亮；设置读取失败时禁用点击。
+  /// 使用 ref.read 而非 watch：档位选中态由外层 build 的 watch 统一触发重建。
   Widget _qualityCard(
     String name,
     String line1,
@@ -410,6 +425,8 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     );
   }
 
+  /// 音色/曲风预设胶囊：名称能匹配到 AudioProfileId 枚举时按当前生效档案判断选中，
+  /// 否则视为旧版曲风预设、比较预设名；仅在设备支持均衡器时可点击。
   Widget _presetChip(String name) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.read(audioEffectsProvider);
@@ -461,6 +478,8 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     );
   }
 
+  /// 当前输出设备卡片：展示路由名称与生效档案，含「自动按输出切换」开关；
+  /// 远程投屏设备额外提示音效不作用于本机，未知蓝牙设备提供手动绑定入口。
   Widget _routeCard(
     BuildContext context,
     NoraThemeTokens tokens,
@@ -531,6 +550,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     );
   }
 
+  /// 弹出「这个蓝牙设备用于？」选择框，用户选定用途后把当前输出路由绑定到对应音色档案。
   Future<void> _showBindingDialog(BuildContext context) async {
     final profile = await showDialog<AudioProfileId>(
       context: context,
@@ -557,7 +577,9 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
   }
 }
 
+/// 页面顶栏：返回按钮 + 居中标题，右侧等宽占位保证标题真正居中。
 class _PageTop extends StatelessWidget {
+  /// [onBack] 由调用方决定返回行为（含兜底路由逻辑）。
   const _PageTop({required this.title, required this.onBack});
 
   final String title;
@@ -609,7 +631,10 @@ class _PageTop extends StatelessWidget {
   }
 }
 
+/// 均衡器单个频段的竖向滑杆：拖动或点按轨道把纵向位置换算为 ±12dB 增益。
+/// [onChanged] 为空表示该频段不可编辑（能力不支持或数据未就绪）。
 class _EqBand extends StatefulWidget {
+  /// 构造一个频段滑杆：[freq] 频段标签、[db] 当前增益、[onChanged] 增益变更回调。
   const _EqBand({
     required this.freq,
     required this.db,
@@ -624,11 +649,14 @@ class _EqBand extends StatefulWidget {
   State<_EqBand> createState() => _EqBandState();
 }
 
+/// 频段滑杆状态：拖拽期间关闭位置动画（时长置零）保证手感跟手，松手后恢复缓动回弹。
 class _EqBandState extends State<_EqBand> {
   static const _h = 132.0;
   bool _drag = false;
   final _key = GlobalKey();
 
+  /// 把手势的全局坐标换算为增益值：轨道上下各留 7px 内边距，剩余高度线性映射到
+  /// ±12dB 并四舍五入取整；与当前值相同时不回写，避免无谓的状态更新。
   void _apply(Offset globalPos) {
     final box = _key.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
@@ -744,7 +772,9 @@ class _EqBandState extends State<_EqBand> {
   }
 }
 
+/// DSP 增强开关行：标题 + 说明 + 开关；说明文案用于区分「等待播放会话」与「设备不支持」。
 class _DspRow extends StatelessWidget {
+  /// 构造一行 DSP 开关；[onChanged] 为空表示当前不可切换。
   const _DspRow({
     required this.title,
     required this.desc,
@@ -794,7 +824,9 @@ class _DspRow extends StatelessWidget {
   }
 }
 
+/// 次级功能入口行卡片：渐变图标 + 标题（可附状态徽标）+ 副标题 + 右箭头。
 class _EntryRow extends StatelessWidget {
+  /// [badge] 用于标注功能状态（如「开发中」），可省略。
   const _EntryRow({
     required this.icon,
     required this.title,

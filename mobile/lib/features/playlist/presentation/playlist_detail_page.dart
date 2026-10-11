@@ -13,16 +13,21 @@ import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
+/// 歌单详情页：平台歌单走目录 feed 展示，本地歌单 ID 无法解析时降级为引导视图。
 class PlaylistDetailPage extends ConsumerStatefulWidget {
+  /// 构造歌单详情页；playlistId 为歌单唯一标识。
   const PlaylistDetailPage({super.key, required this.playlistId});
+  /// 歌单标识：平台歌单为 SongKey 格式，本地歌单属于音乐库自有 ID。
   final String playlistId;
 
   @override
   ConsumerState<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
 }
 
+/// 歌单详情页状态：管理滚动分页加载、多选模式与批量下载。
 class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   final _scrollController = ScrollController();
+  // 分页检查已排入帧回调的标记，避免滚动监听重复触发。
   bool _checkScheduled = false;
   bool _selectMode = false;
   final Set<String> _selected = {};
@@ -33,6 +38,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     _scrollController.addListener(_scheduleLoadMore);
   }
 
+  /// 歌单 ID 变化时回到顶部并退出多选，避免残留上一歌单的滚动与选中状态。
   @override
   void didUpdateWidget(covariant PlaylistDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -44,21 +50,25 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     }
   }
 
+  /// 长按进入多选模式并选中触发的那首歌。
   void _enterSelect(Track track) => setState(() {
     _selectMode = true;
     _selected.add(track.key.toString());
   });
 
+  /// 切换单首歌的选中状态（按歌曲 key 去重）。
   void _toggleSelect(Track track) => setState(() {
     final key = track.key.toString();
     if (!_selected.remove(key)) _selected.add(key);
   });
 
+  /// 退出多选模式并清空已选集合。
   void _cancelSelect() => setState(() {
     _selectMode = false;
     _selected.clear();
   });
 
+  /// 全选/反选：当前已加载歌曲全部选中时清空，否则全选。
   void _toggleAll(CatalogFeedQuery query) => setState(() {
     final keys = ref
         .read(catalogFeedProvider(query))
@@ -74,6 +84,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     }
   });
 
+  /// 批量下载选中歌曲：先弹音质选择，再创建下载任务并用 SnackBar 汇报新建/跳过数量。
   Future<void> _downloadSelected(CatalogFeedQuery query) async {
     final chosen = ref
         .read(catalogFeedProvider(query))
@@ -97,6 +108,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     );
   }
 
+  /// 接近列表底部（剩余滚动距离 ≤320px）时触发下一页加载；用帧后回调 + 标记避免在构建期间重复调度。
   void _scheduleLoadMore() {
     if (_checkScheduled) return;
     _checkScheduled = true;
@@ -126,7 +138,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     try {
       query = playlistQuery(widget.playlistId);
     } on FormatException {
-      // Local playlist IDs belong to the library, not a platform.
+      // 本地歌单 ID 属于音乐库而非任何平台，解析失败时按本地歌单处理。
     }
     final selected = query;
     if (selected != null) {
@@ -167,6 +179,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     );
   }
 
+  /// 页首返回按钮区。
   Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
@@ -180,6 +193,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     );
   }
 
+  /// 本地歌单降级视图：本页只承载平台歌单，提示从音乐库打开。
   Widget _buildLocalPlaylistView(NoraThemeTokens tokens) {
     return Center(
       child: Padding(
@@ -226,6 +240,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     );
   }
 
+  /// 平台歌单列表视图：复用目录 feed，支持长按多选、批量下载与滚动分页加载。
   Widget _buildCatalogPlaylistView(
     CatalogFeedQuery query,
     NoraThemeTokens tokens,
@@ -259,6 +274,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   }
 }
 
+/// 带按下缩放动效与轻触反馈的图标按钮。
 class _PressableIcon extends StatefulWidget {
   const _PressableIcon({required this.icon, required this.onTap});
 
@@ -269,6 +285,7 @@ class _PressableIcon extends StatefulWidget {
   State<_PressableIcon> createState() => _PressableIconState();
 }
 
+/// 管理 _PressableIcon 的按下/回弹缩放动画。
 class _PressableIconState extends State<_PressableIcon>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;

@@ -10,17 +10,19 @@ import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 
-/// Shared by conditional/unconditional attempts. Cache validation cannot reset it.
+/// 条件请求与非条件请求共享同一份请求预算，缓存校验不会重置它。
 final class HttpAttemptBudget {
   int _used = 0;
+  /// 预算是否已用尽（上限 3 次尝试）。
   bool get exhausted => _used >= 3;
+  /// 占用一次请求预算；已用尽时直接判定目录不可用，阻止无限重试。
   void take() {
     if (exhausted) throw requestFailure('CatalogUnavailable');
     _used++;
   }
 }
 
-/// Credentials and Dio instances are isolated from script and cloud clients.
+/// 目录请求的专用客户端：凭据与 Dio 实例都和音源脚本、云服务客户端隔离。
 final class CatalogHttpClient {
   CatalogHttpClient({
     required this.scheduler,
@@ -37,9 +39,12 @@ final class CatalogHttpClient {
   final PlatformRequestScheduler scheduler;
   final Set<String> allowedHosts;
   final Dio _dio;
+  /// 重试随机抖动，错开并发实例的退避节奏，避免同步重击同一主机。
   final int Function() _jitterMs;
+  /// 单次尝试的发送/接收超时上限，与请求生命周期取较小者生效。
   final Duration attemptTimeout;
 
+  /// GET 便捷入口，行为与 [read] 完全一致。
   Future<CacheResponse> get(
     Uri uri, {
     required String platform,
@@ -60,7 +65,7 @@ final class CatalogHttpClient {
     followRedirects: followRedirects,
   );
 
-  /// POST is only used for idempotent catalog queries, never mutations.
+  /// POST 仅用于幂等的目录查询，绝不用于写操作。
   Future<CacheResponse> read(
     Uri uri, {
     required String platform,
@@ -83,7 +88,7 @@ final class CatalogHttpClient {
     final subscription = scope.cancellation.whenCancelled.then((_) {
       if (!stop.isCompleted) cancel.cancel();
     });
-    // Keep the cancellation listener attached until the entire read completes.
+    // 取消监听要一直挂到整个读取流程结束，中途不解除。
     unawaited(subscription);
     final timer = Timer(lifetime.deadline.remaining, () => cancel.cancel());
     var current = uri;
@@ -175,10 +180,9 @@ final class CatalogHttpClient {
               uri: current,
               duration: duration,
             );
-            // A rate-limit response is already an explicit server decision
-            // to defer this request. Waiting and issuing the same request
-            // again can outlive the caller's scope (especially behind a
-            // shared cache refresh) and obscures the actionable error.
+            // 429 已是服务端明确要求延后处理本请求；就地等待后重发同一条
+            // 请求可能超出调用方的 scope 生命周期（尤其在共享缓存刷新时），
+            // 还会掩盖真正可操作的错误。
             throw requestFailure('RateLimited');
           } else if ({500, 502, 503, 504}.contains(status) &&
               !attempts.exhausted) {
@@ -244,7 +248,7 @@ final class CatalogHttpClient {
           }
           retryDelay = _backoff(retries++);
         } catch (_) {
-          // Stop the underlying socket before releasing ownership.
+          // 先掐断底层 socket，再释放调度配额，避免无主连接继续占带宽。
           cancel.cancel();
           rethrow;
         } finally {
@@ -262,9 +266,11 @@ final class CatalogHttpClient {
     }
   }
 
+  /// 重试退避：首次 1s、其后 2s，再加随机抖动，避免并发实例同步重试。
   Duration _backoff(int retry) =>
       Duration(milliseconds: (retry == 0 ? 1000 : 2000) + _jitterMs());
 
+  /// 默认按 UTF-8 解码；解不出文本说明响应不是目录 JSON，视为结构变更。
   String _decode(Uint8List bytes) {
     try {
       return utf8.decode(bytes);
@@ -273,6 +279,8 @@ final class CatalogHttpClient {
     }
   }
 
+  /// 每次发起前复核目标：仅允许白名单主机的标准端口 http(s)，拒绝 userinfo，
+  /// 防止脚本给出畸形 URL 绕过 host 校验（SSRF）。
   void _validate(Uri uri) {
     if (!{'http', 'https'}.contains(uri.scheme) ||
         uri.userInfo.isNotEmpty ||
@@ -282,8 +290,10 @@ final class CatalogHttpClient {
     }
   }
 
+  /// 释放本客户端独占的 Dio 连接池，强制断开在途请求。
   void close() => _dio.close(force: true);
 
+  /// 解析 Retry-After 头（秒数或 HTTP 日期），统一钳制在 0 到 24 小时内。
   static Duration retryAfter(String? value, DateTime now) {
     final seconds = int.tryParse(value ?? '');
     if (seconds != null) return Duration(seconds: seconds.clamp(0, 86400));
@@ -297,9 +307,9 @@ final class CatalogHttpClient {
         );
       }
     } on HttpException {
-      // HttpDate reports invalid wire dates as HttpException.
+      // HttpDate 对格式非法的 HTTP 日期抛 HttpException。
     } on FormatException {
-      // Malformed or absent Retry-After uses the documented host cooldown.
+      // Retry-After 缺失或格式非法时，使用文档约定的主机默认冷却时长。
     }
     return const Duration(seconds: 60);
   }

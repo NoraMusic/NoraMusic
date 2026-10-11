@@ -8,6 +8,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// - 完全透明、无模糊，直接融入页面背景
 /// - 自动适配安全区域
 class GlassBottomBar extends StatelessWidget {
+  /// 创建底部栏容器。
   const GlassBottomBar({
     super.key,
     required this.child,
@@ -16,11 +17,16 @@ class GlassBottomBar extends StatelessWidget {
     this.margin,
   });
 
+  /// 底部栏内容。
   final Widget child;
+  /// 可选固定高度。
   final double? height;
+  /// 内边距，缺省按 space 令牌计算。
   final EdgeInsets? padding;
+  /// 外边距。
   final EdgeInsets? margin;
 
+  /// 渲染透明容器并套用默认内边距。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -44,6 +50,7 @@ class GlassBottomBar extends StatelessWidget {
 
 /// 玻璃态底部栏项（用于导航按钮）
 class GlassBottomBarItem extends StatefulWidget {
+  /// 创建底部栏导航项。
   const GlassBottomBarItem({
     super.key,
     required this.icon,
@@ -53,22 +60,30 @@ class GlassBottomBarItem extends StatefulWidget {
     required this.onTap,
   });
 
+  /// 未选中态图标。
   final IconData icon;
+  /// 选中态实心图标。
   final IconData filledIcon;
+  /// 标签文字。
   final String label;
+  /// 是否为当前选中项。
   final bool active;
+  /// 点击切换回调。
   final VoidCallback onTap;
 
+  /// 创建选中切换动画状态。
   @override
   State<GlassBottomBarItem> createState() => _GlassBottomBarItemState();
 }
 
+/// 激活时在图标缩放、指示器胶囊展开与图标切换之间播放动画。
 class _GlassBottomBarItemState extends State<GlassBottomBarItem>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _scaleAnimation;
   late final Animation<double> _indicatorWidthAnimation;
 
+  /// 初始化缩放与指示器宽度补间，并同步初始选中态。
   @override
   void initState() {
     super.initState();
@@ -106,6 +121,7 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
     }
   }
 
+  /// 选中态变化时前进或回退动画。
   @override
   void didUpdateWidget(GlassBottomBarItem oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -118,12 +134,14 @@ class _GlassBottomBarItemState extends State<GlassBottomBarItem>
     }
   }
 
+  /// 释放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 渲染指示器背景、缩放图标与变色标签。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

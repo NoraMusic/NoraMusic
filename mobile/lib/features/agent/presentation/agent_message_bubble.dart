@@ -4,29 +4,39 @@ import 'package:noramusic/features/agent/domain/agent_models.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 消息气泡组件 - 支持用户消息、AI 回复和工具消息的统一渲染
+///
+/// 助手对话流程的主体：消息列表中的每条消息都经该组件按角色分发渲染。
 class AgentMessageBubble extends StatefulWidget {
+  /// 创建消息气泡；[isStreaming] 表示该条 AI 回复仍在流式输出。
   const AgentMessageBubble({
     super.key,
     required this.message,
     this.isStreaming = false,
   });
 
+  /// 要渲染的对话消息。
   final AgentMessage message;
+  /// 是否处于流式输出中（显示加载指示并禁用折叠）。
   final bool isStreaming;
 
+  /// 创建维护折叠状态的气泡 State。
   @override
   State<AgentMessageBubble> createState() => _AgentMessageBubbleState();
 }
 
+/// 消息气泡状态：维护 AI 长回复的展开/收起。
 class _AgentMessageBubbleState extends State<AgentMessageBubble> {
+  /// AI 长回复是否已展开。
   bool _expanded = false;
 
+  /// 仅对非流式且超过 120 字的 AI 回复做折叠。
   bool _shouldTruncate() {
     return widget.message.content.length > 120 &&
            !widget.isStreaming &&
            widget.message.role == AgentMessageRole.assistant;
   }
 
+  /// 折叠状态下只显示前 120 字并追加省略号。
   String _displayText() {
     if (!_shouldTruncate() || _expanded) {
       return widget.message.content;
@@ -34,6 +44,7 @@ class _AgentMessageBubbleState extends State<AgentMessageBubble> {
     return '${widget.message.content.substring(0, 120)}...';
   }
 
+  /// 按消息角色分发到工具条目、用户气泡或 AI 回复分支。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -213,10 +224,13 @@ class _AgentMessageBubbleState extends State<AgentMessageBubble> {
 
 /// Nora 品牌头像 - 渐变圆形 + sparkle 图标
 class NoraAvatar extends StatelessWidget {
+  /// 创建指定尺寸（默认 26）的 Nora 头像。
   const NoraAvatar({super.key, this.size = 26});
 
+  /// 头像直径。
   final double size;
 
+  /// 渲染渐变圆形背景与 sparkle 图标。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);

@@ -1,8 +1,10 @@
 import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 
-/// Shared normalization for provider responses and previously saved artwork.
+/// 平台响应与既有封面数据的统一封面 URL 归一化：补协议、升级 http、
+/// 展开尺寸占位并过滤非法或带凭据的地址。
 abstract final class CatalogCoverParser {
+  /// 依次解析候选值，返回第一个可用的封面 URI，全部无效返回 null。
   static Uri? first(
     Iterable<Object?> candidates, {
     SourceCode? source,
@@ -15,6 +17,8 @@ abstract final class CatalogCoverParser {
     return null;
   }
 
+  /// 将单个值（Map/字符串/URI）解析为公开封面 URI；按来源与主机决定是否把 http
+  /// 升级为 https，无法解析或不合规时返回 null。
   static Uri? parse(Object? value, {SourceCode? source, bool? upgradeHttp}) {
     if (value is Map) {
       return first(
@@ -27,7 +31,7 @@ abstract final class CatalogCoverParser {
     var raw = value.toString().trim().replaceAll('{size}', '400');
     if (raw.isEmpty) return null;
     final host = Uri.tryParse(raw)?.host ?? '';
-    // Downloaded/imported snapshots may no longer retain the original source.
+    // 下载/导入的快照可能已不再保留原始来源信息。
     final kuwoHost = host == 'kuwo.cn' || host.endsWith('.kuwo.cn');
     final upgrade = upgradeHttp ?? (source != SourceCode.kw && !kuwoHost);
     if (raw.startsWith('//')) {

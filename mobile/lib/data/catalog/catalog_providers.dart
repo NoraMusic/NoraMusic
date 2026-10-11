@@ -24,6 +24,7 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
 ) {
   final scheduler = ref.watch(platformRequestSchedulerProvider);
   final cache = ref.watch(platformCacheRepositoryProvider);
+  /// 为各平台构建"缓存层 + HTTP 层"组合的目录传输通道，并登记释放客户端。
   CatalogTransport transport(
     String platform,
     Set<String> hosts, {
@@ -80,10 +81,12 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
   ];
 });
 
+/// 平台注册表：按 SourceCode 查找已注册的目录策略。
 final musicPlatformRegistryProvider = Provider<MusicPlatformRegistry>(
   (ref) => PlatformRegistry(ref.watch(musicPlatformStrategiesProvider)),
 );
 
+/// 云目录仓库入口，供上层通过注册表按平台分发目录请求。
 final musicCatalogRepositoryProvider = Provider<MusicCatalogRepository>(
   (ref) => MusicCatalogRepositoryImpl(
     registry: ref.watch(musicPlatformRegistryProvider),

@@ -1,5 +1,6 @@
 import 'package:noramusic/domain/models/source_record.dart';
 
+/// 导入额度与幂等判定的四种结论。
 enum SourceImportOutcome {
   /// 同哈希脚本已存在，幂等返回原记录，不占额度、不重复执行。
   existingSameHash,
@@ -15,7 +16,9 @@ enum SourceImportOutcome {
   quotaExceeded,
 }
 
+/// 一次导入判定的完整结论，携带同哈希命中的记录与同名冲突记录。
 final class SourceImportDecision {
+  /// 创建判定结论；仅由 [SourceImportQuota.decide] 构造。
   const SourceImportDecision._(this.outcome, this.existing, this.conflict);
 
   final SourceImportOutcome outcome;
@@ -26,10 +29,12 @@ final class SourceImportDecision {
   /// 同名不同哈希的记录，替换前必须保留其文件。
   final SourceRecord? conflict;
 
+  /// 该结论是否会新增记录并占用额度。
   bool get consumesQuota =>
       outcome == SourceImportOutcome.added ||
       outcome == SourceImportOutcome.replaceCandidate;
 
+  /// 该结论是否需要用户确认替换同名脚本。
   bool get requiresUserConfirmation =>
       outcome == SourceImportOutcome.replaceCandidate;
 }
@@ -39,10 +44,14 @@ final class SourceImportDecision {
 /// 同哈希判定必须在额度判定之前：已经存满 20 条时，重新导入已有脚本
 /// 仍然幂等成功，不因为额度而被拒绝。
 final class SourceImportQuota {
+  /// 创建额度判定器（无状态，可复用）。
   const SourceImportQuota();
 
+  /// 音源脚本记录总数上限。
   static const int maxRecords = 20;
 
+  /// 按「同哈希 -> 额度 -> 同名冲突」的顺序判定导入结论；
+  /// 同哈希命中优先于额度拒绝，保证满额时重复导入仍幂等成功。
   SourceImportDecision decide({
     required Iterable<SourceRecord> existing,
     required String scriptSha256,

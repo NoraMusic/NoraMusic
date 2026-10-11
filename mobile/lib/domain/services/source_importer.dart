@@ -11,6 +11,7 @@ import 'package:noramusic/domain/services/source_script_validator.dart';
 
 /// 用户选中的脚本原始字节与文件名。字节已按上限流式读取完毕。
 final class PickedScript {
+  /// 以文件名与原始字节创建一次脚本选择结果。
   const PickedScript({required this.fileName, required this.bytes});
 
   final String fileName;
@@ -20,10 +21,13 @@ final class PickedScript {
 /// 文件选择抽象。实现负责流式读取并在超过上限时立即中止，
 /// 不把 9 MB 一次性读进内存再判断。未选择返回 null。
 abstract interface class ScriptFileSource {
+  /// 让用户选择一个脚本文件；用户取消时返回 null。
   Future<PickedScript?> pick();
 }
 
+/// 在线脚本下载抽象：按 URI 拉取原始字节，全程受取消信号控制。
 abstract interface class OnlineScriptSource {
+  /// 下载 [uri] 指向的脚本；取消时依据 [cancellation] 中止。
   Future<PickedScript> fetch(
     Uri uri, {
     required CancellationSignal cancellation,
@@ -36,16 +40,22 @@ abstract interface class ScriptFileStore {
   /// 写入并复核哈希，成功返回落库用的相对文件名。
   Future<String> write(Uint8List bytes, String expectedSha256);
 
+  /// 删除已落盘的脚本文件（清理孤儿文件或取消替换时使用）。
   Future<void> delete(String relativeName);
 
   /// 供运行时加载用的绝对路径（同 UID 的 :lx_runtime 可直接打开）。
   Future<String> absolutePath(String relativeName);
 }
 
+/// 导入编排的对外状态。
 enum SourceImportStatus {
+  /// 新记录已提交落库。
   imported,
+  /// 同哈希幂等命中已有记录。
   existingSameHash,
+  /// 同名不同哈希，等待用户确认替换。
   needsConfirmation,
+  /// 校验、额度或落盘失败被拒绝。
   rejected,
 }
 
@@ -74,6 +84,7 @@ final class SourceImportResult {
   /// 待确认替换时的草稿，供 [SourceImporter.confirmReplacement] 复用。
   final SourceImportDraft? draft;
 
+  /// 是否导入成功（含同哈希幂等命中已有记录）。
   bool get isSuccess =>
       status == SourceImportStatus.imported ||
       status == SourceImportStatus.existingSameHash;
@@ -85,6 +96,7 @@ final class SourceImportResult {
 /// 因此可用假实现完整单测，不依赖平台选择器。任何一步失败都必须
 /// 清理已写入的孤儿文件，绝不留下“落盘成功但记录缺失”的脏状态。
 final class SourceImporter {
+  /// 创建导入编排器；校验器与额度判定无状态可复用，随机源默认取安全随机。
   SourceImporter({
     required this.fileSource,
     required this.fileStore,
@@ -116,6 +128,8 @@ final class SourceImporter {
     return import(picked);
   }
 
+  /// 导入一份已选脚本：校验 -> 额度/幂等判定 -> 按结论落盘、暂存或拒绝。
+  /// 校验失败返回 rejected 结果而不是抛异常，便于页面直接展示。
   Future<SourceImportResult> import(
     PickedScript picked, {
     SourceImportType importType = SourceImportType.localFile,
@@ -165,6 +179,8 @@ final class SourceImporter {
     }
   }
 
+  /// 新增路径：生成 ID -> 落盘复核哈希 -> 写记录；记录写入失败时删除
+  /// 已落盘的孤儿文件，绝不留下"落盘成功但记录缺失"的脏状态。
   Future<SourceImportResult> _commitNew(
     SourceImportDraft draft,
     Uint8List bytes,
@@ -242,8 +258,10 @@ final class SourceImporter {
   Future<void> cancelReplacement(String pendingFileName) =>
       fileStore.delete(pendingFileName);
 
+  /// 生成 v4 UUID 作为新脚本 ID。
   SourceScriptId _newScriptId() => SourceScriptId(_uuidV4());
 
+  /// 基于注入随机源拼装 v4 UUID；按规范置版本位与变体位。
   String _uuidV4() {
     final b = List<int>.generate(16, (_) => _random.nextInt(256));
     b[6] = (b[6] & 0x0f) | 0x40;

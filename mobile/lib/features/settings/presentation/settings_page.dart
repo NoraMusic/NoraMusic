@@ -14,8 +14,10 @@ import 'package:noramusic/theme/theme_controller.dart';
 /// 才是主题商店。旧版本在这一页内嵌了「深色/浅色/跟随系统」三张卡,那是
 /// 调色板换肤时代的产物:本期只有一套浅色 token,「模式」已无从谈起。
 class SettingsPage extends ConsumerWidget {
+  /// 创建设置首页。
   const SettingsPage({super.key, this.backFallback = '/profile'});
 
+  /// 返回栈为空时的兜底路由。
   final String backFallback;
 
   @override
@@ -182,6 +184,8 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
+  /// 切换 Agent 助手:关闭直接生效;开启前先弹窗说明数据外发范围,
+  /// 开启后若模型配置不完整则提示补全。
   Future<void> _toggleAgent(
     BuildContext context,
     WidgetRef ref,

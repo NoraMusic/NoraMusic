@@ -8,6 +8,7 @@ import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 原文与翻译时间戳匹配允许的最大偏差。
 const _translationTolerance = Duration(milliseconds: 500);
 
 /// 为每行原文找到时间戳最接近且在容差内的翻译;两份列表都按时间排序。
@@ -35,8 +36,10 @@ List<String?> matchTranslations(
   return result;
 }
 
-/// Both player surfaces follow measured rows, including wrapped active text.
+/// 居中滚动歌词列表，播放页小卡与全屏歌词页两处共用。
+/// 自动跟随滚动以实测行高为准，包含换行后的当前行文字。
 class CenteredLyrics extends StatefulWidget {
+  /// 创建居中歌词列表；[offset] 用于校准歌词时间轴。
   const CenteredLyrics({
     super.key,
     required this.lines,
@@ -50,6 +53,7 @@ class CenteredLyrics extends StatefulWidget {
     this.onSwipeBack,
   });
 
+  /// 按时间排序的原文歌词行。
   final List<LyricLine> lines;
 
   /// 翻译歌词;按时间戳(±500ms)匹配到原文行下方。
@@ -57,27 +61,43 @@ class CenteredLyrics extends StatefulWidget {
 
   /// 主题定义的歌词样式。
   final PlayerLyricsSpec style;
+  /// 当前播放位置，用于定位当前歌词行。
   final Duration position;
+  /// 歌词基础字号（当前行按样式再放大）。
   final double fontSize;
+  /// 歌词整体时间偏移，点击 seek 时会加回。
   final Duration offset;
+  /// 未提供 [onSeek] 时的整行点击回调。
   final VoidCallback? onTap;
+  /// 点击歌词行跳转到对应时间点。
   final void Function(Duration)? onSeek;
+  /// 向右滑动返回播放页的回调。
   final VoidCallback? onSwipeBack;
 
+  /// 创建居中歌词状态。
   @override
   State<CenteredLyrics> createState() => _CenteredLyricsState();
 }
 
+/// 居中歌词状态：自动把当前行滚动到视口中央，用户手动浏览期间暂停跟随。
 class _CenteredLyricsState extends State<CenteredLyrics> {
   final _scroll = ScrollController();
+  /// 标记当前歌词行的位置，作为 ensureVisible 的对齐目标。
   final _active = GlobalKey();
+  /// 手动滚动结束后恢复自动居中的定时器。
   Timer? _resume;
+  /// 行高动画结束后补一次居中的定时器。
   Timer? _settle;
+  /// 用户是否正在手动滚动。
   bool _manual = false;
+  /// 是否已排入帧末居中任务，避免重复调度。
   bool _scheduled = false;
+  /// 上一次的布局指纹（行索引 + 几何），用于去重居中调度。
   Object? _layout;
+  /// 上一次的几何指纹（尺寸/字号/文字缩放/样式），变化时需补稳定后居中。
   Object? _geometry;
 
+  /// 歌词列表变化时重置手动浏览标记与布局缓存，重新自动居中。
   @override
   void didUpdateWidget(CenteredLyrics oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -90,6 +110,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     }
   }
 
+  /// 取消待执行的定时器并释放滚动控制器。
   @override
   void dispose() {
     _resume?.cancel();
@@ -98,6 +119,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     super.dispose();
   }
 
+  /// 帧末把当前歌词行滚动到视口中央；手动浏览或已有排队任务时跳过。
   void _scheduleCenter() {
     if (_scheduled || _manual) return;
     _scheduled = true;
@@ -107,7 +129,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
       final target = _active.currentContext?.findRenderObject();
       if (target == null || !target.attached) return;
       final reduced = MediaQuery.disableAnimationsOf(context);
-      // Position.ensureVisible only moves this viewport, not ancestor pages.
+      // Position.ensureVisible 只滚动本视口，不会影响祖先页面。
       unawaited(
         _scroll.position.ensureVisible(
           target,
@@ -120,8 +142,8 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  // Row heights animate for 300ms after a font-size change, so a centering
-  // pass taken immediately lands on stale geometry. Re-center once settled.
+  /// 字号变化后行高仍有 300ms 动画，立即居中会落在旧几何上，
+  /// 因此动画结束后再补一次居中。
   void _scheduleSettleCenter() {
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 320), () {
@@ -130,6 +152,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     });
   }
 
+  /// 跟踪手动滚动：拖拽时暂停自动居中，滚动结束 2 秒后恢复并回中。
   bool _onScroll(ScrollNotification notification) {
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
@@ -147,10 +170,13 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     return false;
   }
 
+  /// 计算当前行索引与翻译匹配，构建上下渐隐、可滚动的歌词列。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    // 用户时间偏移参与定位，保证与 seek 行为一致。
     final shifted = widget.position - widget.offset;
+    // 取最后一个开始时间不晚于当前播放位置的歌词行为当前行。
     var index = 0;
     for (var i = 0; i < widget.lines.length; i++) {
       if (widget.lines[i].start <= shifted) index = i;
@@ -169,6 +195,8 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         );
         final geometryChanged = _geometry != geometry;
         if (geometryChanged) _geometry = geometry;
+        // 仅在行索引或几何变化时重新调度居中，避免每次重建都滚动；
+        // 几何变化后行高动画未结束，还要补一次稳定后居中。
         final layout = (index, geometry);
         if (_layout != layout) {
           _layout = layout;
@@ -250,7 +278,9 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
   }
 }
 
+/// 单行歌词组件：当前行高亮放大，其余行按距离降低透明度并模糊。
 class _LyricLineWidget extends StatefulWidget {
+  /// 创建一个歌词行；[lineKey] 挂到当前行供居中定位。
   const _LyricLineWidget({
     super.key,
     required this.lineKey,
@@ -276,15 +306,18 @@ class _LyricLineWidget extends StatefulWidget {
   final NoraThemeTokens tokens;
   final VoidCallback? onTap;
 
+  /// 创建歌词行状态。
   @override
   State<_LyricLineWidget> createState() => _LyricLineWidgetState();
 }
 
+/// 歌词行状态：用显式动画实现按下缩小、抬起回弹的触感反馈。
 class _LyricLineWidgetState extends State<_LyricLineWidget>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
+  /// 初始化按下回弹的缩放动画。
   @override
   void initState() {
     super.initState();
@@ -298,12 +331,14 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
+  /// 释放缩放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 按当前行/非当前行组合文字样式、高亮、翻译行与模糊效果。
   @override
   Widget build(BuildContext context) {
     final style = widget.style;

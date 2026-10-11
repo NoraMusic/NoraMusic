@@ -7,6 +7,11 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
+/// 全局音频文件缓存实例。
+///
+/// 组合缓存目录与来源诊断,监听自动缓存开关(关闭后停止写入),
+/// 并把目录缓存的用量作为"其他已用字节"并入配额;用量变化时触发裁剪,
+/// provider 销毁时取消监听、禁用写入。
 final audioFileCacheProvider = Provider<AudioFileCache>((ref) {
   final cache = AudioFileCache(
     directory: ref.watch(localAudioDirectoriesProvider).cache,
@@ -30,6 +35,7 @@ final audioFileCacheProvider = Provider<AudioFileCache>((ref) {
   return cache;
 });
 
+/// 音频缓存已用字节数:先给出当前值,之后每次缓存变更时重新统计。
 final audioCacheUsageProvider = StreamProvider.autoDispose<int>((ref) async* {
   final cache = ref.watch(audioFileCacheProvider);
   yield await cache.usedBytes();

@@ -7,11 +7,13 @@ import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/application/room_session.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
+/// 本机跟随播放的状态：正常跟随、音源解析中、音源不可用被阻塞、离线。
 enum LocalRoomPlaybackStatus { following, resolving, blockedBySource, offline }
 
-/// One device follows authoritative room commands; local failures never pause
-/// the room. The normal player remains the owner of the audio engine.
+/// 本设备只跟随房间的权威播放指令；本机失败绝不暂停房间。
+/// 音频引擎的所有权仍归常规播放器，本类只负责下发跟随动作。
 class RoomPlaybackFollower extends ChangeNotifier {
+  /// 绑定房间会话与常规播放器：监听会话变化，并把播放控制权挂到房间。
   RoomPlaybackFollower(this.session, this.player, this.readPlayer) {
     session.addListener(_changed);
     player.attachRoom(session.roomId, control: control);
@@ -30,6 +32,9 @@ class RoomPlaybackFollower extends ChangeNotifier {
   String? _advancedItem;
   Timer? _endTimer;
 
+  /// 提交播放控制：仅主持人/管理员、或房间允许全员控制时可用；
+  /// next/previous 先在房间队列内换算出目标条目，再转成 room.play 提交，
+  /// 未指定位置时按服务端时钟推算当前播放进度，保证切歌后时间轴连续。
   Future<void> control(String type, Duration? position) async {
     final snapshot = session.snapshot;
     if (_disposed || snapshot == null) return;
@@ -62,11 +67,12 @@ class RoomPlaybackFollower extends ChangeNotifier {
     });
   }
 
+  /// 依据共享时间轴为当前条目安排曲末自动切歌定时器。
   void _scheduleEnd(RoomQueueItem item, RoomPlayback playback) {
     _endTimer?.cancel();
     if (!playback.isPlaying || (item.track.durationMs ?? 0) <= 0) return;
-    // Only the owner advances, based on the shared timeline, even if this
-    // device has no source. Members never independently advance their queue.
+    // 只有主持人按共享时间轴推进切歌，即使本机没有可用音源；
+    // 普通成员绝不自行推进队列，避免多端重复提交 next。
     if (session.snapshot?.ownerId != session.sessionClient.data.account?.id) {
       return;
     }
@@ -102,12 +108,15 @@ class RoomPlaybackFollower extends ChangeNotifier {
     );
   }
 
+  /// 手动重试：清空上次跟随记录后重新触发一次同步（音源恢复后使用）。
   void retry() {
     _item = null;
     _last = null;
     _changed();
   }
 
+  /// 会话变化入口：连接断开或房间关闭时解除绑定；播放指令有实质变化时
+  /// 标记脏并驱动 _follow 循环。
   void _changed() {
     if (_disposed) return;
     final state = session.state;
@@ -144,6 +153,8 @@ class RoomPlaybackFollower extends ChangeNotifier {
     if (!_running) unawaited(_follow());
   }
 
+  /// 跟随主循环：解析音源、对齐服务端时间轴并应用播/停纠偏；
+  /// 循环期间到达的新控制指令置脏，在下一轮迭代生效。
   Future<void> _follow() async {
     _running = true;
     try {
@@ -179,7 +190,7 @@ class RoomPlaybackFollower extends ChangeNotifier {
             session.state.connection != RoomConnectionStatus.online) {
           continue;
         }
-        // A new control while resolving is applied in the next iteration.
+        // 解析音源期间到达的新控制指令将在下一轮迭代中应用。
         if (_dirty || session.snapshot?.playback.currentItemId != _item) {
           continue;
         }
@@ -206,6 +217,7 @@ class RoomPlaybackFollower extends ChangeNotifier {
     }
   }
 
+  /// 释放：取消定时器、移除会话监听并解除播放器上的房间绑定。
   @override
   void dispose() {
     _disposed = true;
@@ -216,6 +228,8 @@ class RoomPlaybackFollower extends ChangeNotifier {
   }
 }
 
+/// 房间跟随 Provider：按房间 ID 绑定当前会话；会话不存在时为 null，
+/// 随引用方自动销毁并释放跟随器。
 final roomPlaybackProvider = Provider.autoDispose
     .family<RoomPlaybackFollower?, String>((ref, id) {
       final session = ref.watch(

@@ -8,8 +8,10 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 /// - 主题选择(`app-theme`)决定用哪套 token
 /// - 模式选择(`app-theme-mode`)决定是否启用深色变体
 class ThemeModeController extends Notifier<ThemeMode> {
+  /// 主题模式的持久化 key。
   static const _key = 'app-theme-mode';
 
+  /// 从持久化读取模式;未设置或值非法时默认跟随系统。
   @override
   ThemeMode build() {
     final persistence = ref.watch(libraryPersistenceProvider);
@@ -38,5 +40,6 @@ class ThemeModeController extends Notifier<ThemeMode> {
   }
 }
 
+/// 主题模式控制器的全局 provider。
 final themeModeControllerProvider =
     NotifierProvider<ThemeModeController, ThemeMode>(ThemeModeController.new);

@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// Byte-based feedback shared by APK, theme and font downloads.
+/// APK、主题与字体下载共用的字节级进度反馈面板。
 class DownloadProgressPanel extends StatelessWidget {
+  /// 创建下载进度面板。
   const DownloadProgressPanel({super.key, required this.progress});
 
+  /// 当前下载进度快照。
   final DownloadProgress progress;
 
+  /// 展示已下载体积，以及传输阶段的速率与剩余时间。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);

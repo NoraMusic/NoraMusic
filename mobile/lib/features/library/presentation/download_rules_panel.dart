@@ -7,6 +7,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
+/// 下载规则设置面板：配置下载文件名格式与标签写入策略。
 class DownloadRulesPanel extends ConsumerStatefulWidget {
   const DownloadRulesPanel({super.key});
 
@@ -14,6 +15,7 @@ class DownloadRulesPanel extends ConsumerStatefulWidget {
   ConsumerState<DownloadRulesPanel> createState() => _DownloadRulesPanelState();
 }
 
+/// 面板状态：持有文件名格式输入框控制器与实时校验错误。
 class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
   late final TextEditingController _pattern;
   String? _error;
@@ -32,6 +34,7 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
     super.dispose();
   }
 
+  // 每次输入即时校验格式串：非法时记录错误并禁用保存，合法时同步刷新预览。
   void _edit(String value) {
     setState(() {
       try {

@@ -1,4 +1,4 @@
-// just_audio 0.10 uses the documented streaming-source API for its local proxy.
+// just_audio 0.10 的本地代理使用其文档推荐的流式音频源 API。
 // ignore_for_file: experimental_member_use
 import 'dart:async';
 import 'dart:convert';
@@ -20,11 +20,14 @@ import 'package:noramusic/features/library/application/audio_file_checksum.dart'
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:path/path.dart' as p;
 
+/// 音频文件完整性校验器：对已下载的音频文件做播放可用性校验，可传入预期时长。
 typedef AudioFileValidator = Future<void> Function(File, Duration?);
 
-/// A private cache namespace. Sidecars are the atomic commit record; .part
-/// files and files without evidence are never returned as offline assets.
+/// 离线音频文件缓存：以私有目录存放音频数据，边车（.json）记录是原子提交的凭据；
+/// .part 临时文件和缺乏凭据的文件永远不会作为离线资产返回。
 class AudioFileCache {
+  /// 创建缓存实例。[directory] 惰性提供缓存根目录；[validate] 可注入自定义
+  /// 音频校验器，缺省使用 Android 原生容器校验；[diagnostics] 用于上报诊断事件。
   AudioFileCache({
     required this.directory,
     AudioFileValidator? validate,
@@ -36,13 +39,11 @@ class AudioFileCache {
   final _leases = <String, int>{};
   final _writers = <CachingAudioSource>{};
   final _deleteOnRelease = <String, File>{};
-  // Cache entries are integrity checked once per filesystem fingerprint.
-  // Recent playback can then reuse the verified file without hashing the
-  // entire audio payload on every tap.
+  // 缓存条目按文件系统指纹只做一次完整性校验。近期播放可直接复用已校验的
+  // 文件，无需每次点按都对整个音频负载重新计算哈希。
   final _verified = <String, (int, int, int)>{};
-  // The record index avoids scanning the whole private cache directory on
-  // every tap. Records are still read and validated before a lease is issued;
-  // the index only narrows the candidate files.
+  // 记录索引避免每次点按都扫描整个私有缓存目录。发放租约前仍会读取并校验
+  // 记录，索引只用于缩小候选文件范围。
   final _recordIndex = <String, Set<String>>{};
   final _pendingMetadata = <String, _PendingCacheMetadata>{};
   final _metadataHints = <String, Uri>{};
@@ -54,15 +55,20 @@ class AudioFileCache {
   Future<int> Function()? otherUsedBytes;
   Future<void> Function(int)? trimOtherCache;
 
+  /// 把 [action] 排入串行队列执行，保证同一时间只有一个缓存变更操作，
+  /// 避免并发写记录/删文件互相踩踏。返回值透传自 [action]。
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _queue.then((_) => action());
     _queue = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
+  /// 计算 [value] 的 SHA-256 十六进制指纹，用于生成稳定、无碰撞的文件名/记录键。
   static String fingerprint(String value) =>
       sha256.convert(utf8.encode(value)).toString();
 
+  /// 枚举缓存根目录下所有边车（.json）记录，返回 (记录文件, 解析后的字段)。
+  /// 解析或校验不通过的记录会被跳过。
   Future<List<(File, Map<String, dynamic>)>> _entries() async {
     final root = await directory();
     if (!await root.exists()) return [];
@@ -75,6 +81,9 @@ class AudioFileCache {
     return entries;
   }
 
+  /// 读取并严格校验单条边车记录：文件名须为 64 位哈希加合法音频扩展名，且
+  /// 校验和、长度、uses/accessed、song/quality 等字段齐备合法。任一不符即返回
+  /// null，视为不可信记录。长度上限是防止异常大文件拖垮解析的护栏。
   Future<Map<String, dynamic>?> _readRecord(File record) async {
     try {
       if (await record.length() > 256 * 1024) return null;
@@ -100,6 +109,7 @@ class AudioFileCache {
     }
   }
 
+  /// 首次使用时按需构建 song->记录路径 的倒排索引，避免每次点按都扫描整个目录。
   Future<void> _ensureRecordIndex() async {
     if (_recordIndexReady) return;
     _recordIndex.clear();
@@ -112,11 +122,13 @@ class AudioFileCache {
     _recordIndexReady = true;
   }
 
+  /// 作废记录索引，下次访问时重建。目录内容发生批量变化后调用。
   void _resetRecordIndex() {
     _recordIndexReady = false;
     _recordIndex.clear();
   }
 
+  /// 将一条新写入/更新的记录并入索引，保持索引与实际文件一致。
   void _indexRecord(File record, Map<String, dynamic> data) {
     final song = data['song'];
     if (song is String) {
@@ -124,6 +136,10 @@ class AudioFileCache {
     }
   }
 
+  /// 为 [track] 争取一个不超过 [preferred] 音质的缓存文件租约。
+  /// 通过索引筛出候选记录后按音质等级、访问时间降序排列，优先返回最高音质。
+  /// 命中前会校验文件大小与校验和：不符则清除该记录及其孤立文件，继续尝试下一条。
+  /// [preferred] 为空表示接受任意音质。无可信条目时返回 null。
   Future<AudioCacheLease?> acquire(
     Track track,
     AudioQuality? preferred,
@@ -204,11 +220,10 @@ class AudioFileCache {
     return null;
   });
 
-  /// Returns the complete, verified cache inventory for the offline library.
+  /// 返回离线歌单所需的、经过完整校验的缓存清单。
   ///
-  /// Cache records are the source of truth for the song identity and title;
-  /// the payload itself is still checked before it is surfaced so an orphaned
-  /// record never becomes an offline queue item.
+  /// 边车记录是歌曲标识与标题的权威来源；音频负载本身仍会在对外暴露前再次校验，
+  /// 因此孤立的记录绝不会变成离线队列里的一项。
   Future<List<Track>> cachedTracks() => _serial(() async {
     final tracks = <Track>[];
     final now = DateTime.now().toUtc();
@@ -251,7 +266,7 @@ class AudioFileCache {
           ),
         );
       } on Object {
-        // One stale or malformed cache entry must not hide the rest.
+        // 单条陈旧或畸形的缓存记录不应连累其余记录，直接跳过。
       }
     }
     tracks.sort(
@@ -260,11 +275,10 @@ class AudioFileCache {
     return tracks;
   });
 
-  /// Returns lyrics saved alongside a verified playback-cache entry.
+  /// 返回与已校验播放缓存条目一同保存的歌词。
   ///
-  /// The lookup accepts both the requested song key and a resource key so
-  /// source switching can still use lyrics that were saved for the original
-  /// catalog track.
+  /// 查找同时接受请求的歌曲键与资源键，因此切换音源时仍可复用最初为目录曲目
+  /// 保存的歌词。命中多条时按最近访问优先返回首个可解码的歌词。
   Future<LyricsDocument?> cachedLyrics(SongKey key) => _serial(() async {
     final candidates = <(int, Map<String, dynamic>)>[];
     for (final (_, data) in await _entries()) {
@@ -281,10 +295,10 @@ class AudioFileCache {
     return null;
   });
 
-  /// Updates metadata for all cache qualities belonging to a song.
+  /// 更新同一首歌所有音质缓存条目的元数据（封面、歌词）。
   ///
-  /// Metadata can finish loading before the audio transfer publishes its
-  /// record. In that case it is held briefly and merged by [publish].
+  /// 元数据可能在音频传输发布记录之前就已加载完成，此时先暂存于待写入表，
+  /// 待 [publish] 时再合并进正式记录。相同封面重复写入会被跳过以减少磁盘写入。
   Future<void> updateMetadata(
     Track track, {
     LyricsDocument? lyrics,
@@ -321,6 +335,11 @@ class AudioFileCache {
     if (updated) changes.add(null);
   });
 
+  /// 将一条已完整校验的缓存音频「转存」为用户选定的下载目录中的文件，供离线下载复用。
+  /// 只在条目满足全部条件时才提升：状态 200、覆盖整段字节区间、大小与校验和一致、
+  /// 扩展名与容器头匹配、原生校验通过——只有完整、独立可校验的资产才能被提升。
+  /// 复制后会再次比对长度与校验和，防止转存期间缓存被改动；成功返回待提交的
+  /// [CachedDownloadTransfer]，无可用条目返回 null。[check] 用于在耗时步骤间响应取消。
   Future<CachedDownloadTransfer?> transferToDownload(
     Track track,
     AudioQuality maximum,
@@ -380,13 +399,13 @@ class AudioFileCache {
         if (p.extension(file.path) != '.$extension') continue;
         await validate(file, track.duration);
       } on FileSystemException {
-        // An inaccessible cache entry must not prevent a fresh download.
+        // 无法访问的缓存条目不应阻止重新发起一次全新下载。
         continue;
       } on FormatException {
-        // Only complete, independently verified assets can be promoted.
+        // 只有完整、可独立校验的资产才能被提升为下载文件。
         continue;
       } on PlatformException {
-        // Native container validation failed; try the network.
+        // 原生容器校验失败；回退到网络下载。
         continue;
       }
       check?.call();
@@ -426,6 +445,8 @@ class AudioFileCache {
     return null;
   });
 
+  /// 依据缓存记录重建「资源轨」——即音频实际所属曲目的元数据视图。
+  /// 记录里的歌曲键可能与请求键不同，此时需还原资源自身的身份。
   Track _downloadResourceTrack(Track requested, Map<String, dynamic> data) {
     final key = SongKey.parse(data['song'] as String);
     if (key == requested.key) return requested;
@@ -434,9 +455,8 @@ class AudioFileCache {
     final names = artists is List
         ? artists.whereType<String>().where((name) => name.trim().isNotEmpty)
         : const <String>[];
-    // The original song may be an alias for a resource on another platform.
-    // Preserve that resource's key so metadata requests use the audio's source.
-    // Foreign provider payloads, album IDs and thumbnail URLs must not follow it.
+    // 原曲可能是另一平台上某个资源的别名。保留该资源自身的键，使元数据请求
+    // 使用音频真正的来源；外部的 provider 负载、专辑 ID 与缩略图 URL 不得随附。
     return Track(
       key: key,
       title: title is String && title.trim().isNotEmpty
@@ -456,6 +476,7 @@ class AudioFileCache {
     );
   }
 
+  /// 从缓存记录中还原 provider 负载，字段缺失或解析失败时返回 null。
   ProviderPayload? _restoreProviderPayload(SongKey key, Object? value) {
     if (value is! Map) return null;
     try {
@@ -473,11 +494,12 @@ class AudioFileCache {
         musicInfo: info,
       );
     } catch (_) {
-      // Cache metadata is optional; an invalid record must remain playable.
+      // 缓存元数据是可选的；无效记录也必须保持可播放。
       return null;
     }
   }
 
+  /// 将 provider 负载精简后序列化为可写入缓存记录的 Map；字段不齐或超出体积上限时返回 null。
   Map<String, dynamic>? _storeProviderPayload(ProviderPayload? payload) {
     if (payload == null) return null;
     try {
@@ -493,9 +515,8 @@ class AudioFileCache {
           rawMeta is! Map) {
         return null;
       }
-      // Cache only the fields that catalog lyric adapters need. In
-      // particular, never persist a provider's playback URL or request
-      // headers alongside an audio asset.
+      // 只缓存目录歌词适配器所需的字段。尤其是绝不与音频资产一同持久化
+      // provider 的播放 URL 或请求头。
       final meta = <String, dynamic>{};
       for (final key in ['lrcUrl', 'mrcUrl', 'trcUrl']) {
         final value = rawMeta[key];
@@ -520,6 +541,9 @@ class AudioFileCache {
     }
   }
 
+  /// 针对已知本地缓存文件 [uri] 直接争取租约，供播放资源路径命中缓存时使用。
+  /// 仅接受指向缓存根目录、且边车记录与文件身份匹配的 file:// URI；大小不符或
+  /// 校验和不匹配（且无近期指纹可复用）时抛文件系统异常，交由上层回退到重新解析。
   Future<AudioCacheLease?> acquireFile(Uri uri) => _serial(() async {
     if (!uri.isScheme('file')) return null;
     final file = File.fromUri(uri);
@@ -553,6 +577,9 @@ class AudioFileCache {
     return AudioCacheLease(file, () => release(file.path));
   });
 
+  /// 归还 [path] 对应缓存文件的一次租约。引用计数归零后，若该文件已被标记为
+  /// 待删除，则真正清理其数据文件与边车记录；否则触发容量裁剪。删除通过串行队列
+  /// 排队，避免与仍在读取该文件的并发操作竞争。
   void release(String path) {
     final count = _leases[path] ?? 0;
     if (count <= 1) {
@@ -577,6 +604,8 @@ class AudioFileCache {
     }
   }
 
+  /// 为 [track] 与解析出的播放地址创建一个流式缓存音频源，并登记以便统一
+  /// 管理写入开关与中断清理。[originalTrack] 记录别名曲目的身份。
   CachingAudioSource source(
     Track track,
     ResolvedTrackUrl resolved, {
@@ -592,6 +621,9 @@ class AudioFileCache {
     return source;
   }
 
+  /// 发布一条下载完成的音频：把 .part 临时文件重命名为正式内容文件，写出边车
+  /// 记录作为原子提交凭据，合并此前暂存的元数据，登记指纹与租约并触发容量裁剪。
+  /// 若源已取消则不落盘。文件身份以 (曲目键, 音质, 版本指纹) 派生的哈希命名。
   Future<void> publish(
     CachingAudioSource source,
     File file,
@@ -605,8 +637,8 @@ class AudioFileCache {
       '${source.track.key}|${source.resolved.quality}|$version',
     );
     final target = File(p.join(file.parent.path, '$id.$extension'));
-    // Open readers keep their descriptor across rename; new range readers
-    // use the published path. No duplicate audio file is needed.
+    // 已打开的读取句柄在重命名后仍持有同一 inode；新的区间读取使用发布后的
+    // 路径。因此无需再复制出一份重复的音频文件。
     await file.rename(target.path);
     source.file = target;
     if (source.cancelled) {
@@ -662,12 +694,15 @@ class AudioFileCache {
     await _trim();
   });
 
+  /// 以「先写临时文件再原子重命名」的方式落盘边车记录，保证读者永远只会看到
+  /// 完整写入的旧版或新版，不会读到半截 JSON。
   Future<void> _writeRecord(File record, Map<String, dynamic> data) async {
     final temp = File('${record.path}.tmp');
     await temp.writeAsString(jsonEncode(data), flush: true);
     await temp.rename(record.path);
   }
 
+  /// 取出并移除某曲目的暂存元数据，资源键与原曲键二者取较完整的一份（字段级回退）。
   _PendingCacheMetadata? _takePendingMetadata(
     SongKey resourceKey,
     SongKey? originalKey,
@@ -684,6 +719,7 @@ class AudioFileCache {
     );
   }
 
+  /// 汇总所有可信缓存条目的音频字节总量，用于容量统计。
   Future<int> usedBytes() async {
     var bytes = 0;
     for (final (_, data) in await _entries()) {
@@ -692,7 +728,11 @@ class AudioFileCache {
     return bytes;
   }
 
+  /// 在串行队列上执行容量裁剪。
   Future<void> trim() => _serial(_trim);
+  /// 按配额裁剪缓存：当本缓存与其他缓存合计占用超过配额的 90% 时启动，
+  /// 依「使用次数升序、访问时间升序」优先淘汰最少使用的条目，直到回落到配额一半以下；
+  /// 仍超标时再委托 [trimOtherCache] 清理外部缓存。仍在持有租约的文件不删除。
   Future<void> _trim() async {
     final entries = await _entries();
     var used = entries.fold<int>(0, (sum, e) => sum + (e.$2['length'] as int));
@@ -718,8 +758,10 @@ class AudioFileCache {
     changes.add(null);
   }
 
+  /// 清空整个离线缓存：关闭所有在写源的落盘开关，删除无租约的记录与文件，
+  /// 有租约的标记为释放后再删，最后重置索引与暂存元数据。
   Future<void> clear() => _serial(() async {
-    // Cancel publication, but allow the active stream to finish playing.
+    // 取消发布新缓存，但允许正在播放的流继续读完。
     for (final writer in _writers) {
       writer.storeEnabled = false;
     }
@@ -738,12 +780,15 @@ class AudioFileCache {
     changes.add(null);
   });
 
+  /// 关闭所有在写源的落盘开关，用于离线模式等场景：仍可播放但不再新增缓存。
   void disableWrites() {
     for (final writer in _writers) {
       writer.storeEnabled = false;
     }
   }
 
+  /// 清理上次进程被中断时残留的临时/孤立文件：跳过仍在写入的文件与有记录凭据
+  /// 的正式内容，删除其余既无活动写入也无边车记录的非 .json 文件。
   Future<void> cleanupInterrupted() => _serial(() async {
     final root = await directory();
     if (!await root.exists()) return;
@@ -762,6 +807,7 @@ class AudioFileCache {
   });
 }
 
+/// 一条记录发布前暂存的元数据片段（封面、已编码歌词），待发布时合并进正式记录。
 final class _PendingCacheMetadata {
   const _PendingCacheMetadata({this.coverUrl, this.lyrics});
 
@@ -769,6 +815,7 @@ final class _PendingCacheMetadata {
   final Map<String, dynamic>? lyrics;
 }
 
+/// 从记录字段解析并校验可对外使用的公共封面 URL，非法或空值返回 null。
 Uri? _coverUrl(Object? value) {
   if (value is! String || value.trim().isEmpty) return null;
   try {
@@ -779,11 +826,13 @@ Uri? _coverUrl(Object? value) {
   }
 }
 
+/// 判断记录是否归属于 [key]：匹配歌曲键或其原曲别名键皆算命中。
 bool _recordMatches(Map<String, dynamic> data, SongKey key) {
   final value = key.toString();
   return data['song'] == value || data['originalSong'] == value;
 }
 
+/// 将歌词文档序列化为可写入缓存记录的 Map（毫秒时间戳 + 文本）。
 Map<String, dynamic> _encodeLyrics(LyricsDocument lyrics) => {
   'fetchedAt': lyrics.fetchedAt.toIso8601String(),
   'sourceCode': lyrics.sourceCode?.value,
@@ -792,13 +841,15 @@ Map<String, dynamic> _encodeLyrics(LyricsDocument lyrics) => {
   'romanizedLines': _encodeLyricLines(lyrics.romanizedLines),
 };
 
+/// 编码歌词并在超出安全阈值时放弃，确保整条音频缓存记录仍可读。
 Map<String, dynamic>? _safeEncodeLyrics(LyricsDocument lyrics) {
   final encoded = _encodeLyrics(lyrics);
-  // Keep the cache record below _readRecord's 256 KiB safety limit. A very
-  // large translation must never make the audio entry disappear entirely.
+  // 让缓存记录保持在 _readRecord 的 256 KiB 安全上限之内。过大的译文绝不能
+  // 导致整个音频条目变得不可用。
   return utf8.encode(jsonEncode(encoded)).length <= 200 * 1024 ? encoded : null;
 }
 
+/// 将歌词行列表序列化为字段 Map 列表，仅在存在结束时间时写入 endMs。
 List<Map<String, dynamic>> _encodeLyricLines(List<LyricLine> lines) => [
   for (final line in lines)
     {
@@ -808,6 +859,7 @@ List<Map<String, dynamic>> _encodeLyricLines(List<LyricLine> lines) => [
     },
 ];
 
+/// 从记录字段反序列化歌词文档；缺失关键时间戳或主歌词为空时返回 null。
 LyricsDocument? _decodeLyrics(Object? raw, SongKey key) {
   if (raw is! Map) return null;
   try {
@@ -846,7 +898,10 @@ LyricsDocument? _decodeLyrics(Object? raw, SongKey key) {
   }
 }
 
+/// 一次「缓存转下载」的结果：已复制到目标目录的临时文件与资源元数据，
+/// 提交时才删除原缓存条目，保证下载失败不破坏既有缓存。
 class CachedDownloadTransfer {
+  /// 创建转存结果。[_commit] 是提交回调，负责删除原缓存记录/文件并广播变更。
   CachedDownloadTransfer(
     this.file,
     this.quality,
@@ -856,17 +911,22 @@ class CachedDownloadTransfer {
   final File file;
   final String quality;
   final Track resourceTrack;
+  /// 资源实际所属平台的来源标识。
   String get source => resourceTrack.key.sourceCode.value;
   final Future<void> Function() _commit;
 
+  /// 提交转存：删除被提升的缓存条目，使下载文件成为唯一副本。
   Future<void> commit() => _commit();
 }
 
+/// 缓存文件的一次性租约：在引用计数保护下持有可播放文件，[release] 归还后才能被清理。
 class AudioCacheLease {
+  /// 创建租约。[_release] 在归还时递减缓存层的引用计数。
   AudioCacheLease(this.file, this._release);
   final File file;
   final void Function() _release;
   bool _released = false;
+  /// 归还租约，重复调用无副作用，避免误减引用计数导致提前删除仍在播放的文件。
   void release() {
     if (!_released) {
       _released = true;
@@ -875,6 +935,7 @@ class AudioCacheLease {
   }
 }
 
+/// 通过原生方法通道校验音频文件的容器完整性与时长，30 秒超时兜底防止挂起。
 Future<void> validateAndroidAudio(File file, Duration? expected) async {
   await const MethodChannel('noramusic/audio_cache')
       .invokeMethod<void>('validate', {
@@ -885,9 +946,11 @@ Future<void> validateAndroidAudio(File file, Duration? expected) async {
       .timeout(const Duration(seconds: 30));
 }
 
-/// One sequential HTTP transfer feeds both the player and an on-disk spool.
-/// Player byte ranges read the spool, so seeks never mix resource versions.
+/// 单次顺序 HTTP 传输同时喂给播放器和磁盘暂存区。播放器的字节区间读取的是暂存区，
+/// 因此拖动进度条绝不会混用不同版本的资源。
 class CachingAudioSource extends StreamAudioSource {
+  /// 创建缓存音频源。[cache] 是所属缓存，[track] 为待播曲目，[resolved] 为解析出的
+  /// 播放地址，[originalTrack] 记录别名曲目的原始身份。
   CachingAudioSource(
     this.cache,
     this.track,
@@ -918,6 +981,7 @@ class CachingAudioSource extends StreamAudioSource {
   bool cancelled = false;
   bool storeEnabled = true;
   Future<void>? _transfer;
+  /// 传输完成信号：尚未开始时立即完成，否则等待实际传输结束。
   Future<void> get completion => _transfer ?? Future<void>.value();
   Timer? _deadline;
   final _diagnosticElapsed = Stopwatch()..start();
@@ -925,6 +989,7 @@ class CachingAudioSource extends StreamAudioSource {
   bool _headersLogged = false;
   bool _firstBytesLogged = false;
 
+  /// 向诊断服务上报一条带相对耗时的事件；未配置诊断服务时静默跳过。
   void _diagnostic(String message, {String details = ''}) {
     cache.diagnostics?.record(
       '音频缓存',
@@ -934,16 +999,20 @@ class CachingAudioSource extends StreamAudioSource {
     );
   }
 
+  /// 唤醒所有等待新增字节的可读区间：换上一个新的完成信号并完结旧信号。
   void _notify() {
     final old = _changed;
     _changed = Completer<void>();
     if (!old.isCompleted) old.complete();
   }
 
+  /// 传输被取消时抛出异常，作为各读写步骤的统一取消检查点。
   void _check() {
     if (cancelled) throw StateError('Audio transfer cancelled');
   }
 
+  /// 播放器请求音频区间：惰性启动传输，等待响应头就绪后按 [start]/[end] 返回
+  /// 流式响应。区间基于暂存区实际收到的字节，随下载推进逐步可读。
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
     if (!_requestLogged) {
@@ -973,6 +1042,9 @@ class CachingAudioSource extends StreamAudioSource {
     );
   }
 
+  /// 从暂存文件的 [from] 位置流式读取至 [to]（为空读到结尾）。当目标字节尚未
+  /// 下载到位时挂起等待下一次 [_notify]，使边下边播与拖动进度条能安全协同；
+  /// 每轮循环重新检查取消与失败，读取句柄在 finally 中确保关闭。
   Stream<List<int>> _read(int from, int? to) async* {
     final handle = await cache._serial(() => file!.open());
     var offset = from;
@@ -998,6 +1070,10 @@ class CachingAudioSource extends StreamAudioSource {
     }
   }
 
+  /// 执行核心传输：手动跟随重定向（每跳都重新校验目标 URI 防 SSRF），写入 .part
+  /// 暂存文件并逐步推进可读字节；拒绝超长/非音频响应。全部落盘后计算校验和、
+  /// 探测容器扩展名并做原生校验，仅在允许落盘且长度已知时发布为正式缓存条目。
+  /// 失败时记录错误并广播，供上层回退到重新解析。
   Future<void> _run() async {
     _deadline = Timer(
       const Duration(minutes: 3),
@@ -1085,7 +1161,8 @@ class CachingAudioSource extends StreamAudioSource {
       }
       finished = true;
       _notify();
-      // Unknown HTTP length alone cannot prove an entire offline asset.
+      // 仅凭 HTTP 长度未知这一点，不足以断定这是一份完整的离线资产——因此只有
+      // 已知长度时才落盘发布。
       if (storeEnabled && length != null) {
         final checksum = await audioFileChecksum(file!.path);
         final reader = await file!.open();
@@ -1122,7 +1199,10 @@ class CachingAudioSource extends StreamAudioSource {
   }
 
   Future<void>? _closing;
+  /// 关闭音频源，幂等：多次调用复用同一次关闭流程。
   Future<void> close() => _closing ??= _close();
+  /// 标记取消、中断 HTTP 传输并等待其结束：若已发布则归还缓存租约，否则删除残留
+  /// 暂存文件，最后把自己从缓存的在写源集合中移除。
   Future<void> _close() async {
     cancelled = true;
     _token.cancel();

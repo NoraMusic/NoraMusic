@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 快捷操作 - 2 列纵向卡片网格，点击直接发送示例指令
+///
+/// 助手对话流程中位于空状态引导区下方，方便新用户一键发起常用指令。
 class AgentQuickActionChips extends StatelessWidget {
+  /// 创建快捷指令网格；[onSelect] 在点击某条指令时触发。
   const AgentQuickActionChips({
     super.key,
     required this.actions,
     required this.onSelect,
   });
 
+  /// 快捷指令文本列表。
   final List<String> actions;
+  /// 选中某条指令时的回调。
   final void Function(String) onSelect;
 
+  /// 与示例指令按顺序对应的图标（循环使用）。
   static const _icons = [
     Icons.play_arrow_rounded,
     Icons.recommend_outlined,
@@ -21,6 +27,7 @@ class AgentQuickActionChips extends StatelessWidget {
     Icons.favorite_border_rounded,
   ];
 
+  /// 渲染 2 列快捷指令卡片网格，随索引错峰入场。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -81,21 +88,26 @@ class AgentQuickActionChips extends StatelessWidget {
 
 /// 入场 stagger 动画 - 淡入 + 轻微上移
 class _StaggeredItem extends StatefulWidget {
+  /// 创建带入场动画的列表项；[index] 决定动画延迟。
   const _StaggeredItem({required this.index, required this.child});
 
+  /// 列表项序号，用于计算错峰延迟。
   final int index;
+  /// 被动画包装的子组件。
   final Widget child;
 
   @override
   State<_StaggeredItem> createState() => _StaggeredItemState();
 }
 
+/// 驱动单个列表项淡入上移动画的状态。
 class _StaggeredItemState extends State<_StaggeredItem>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _opacity;
   late final Animation<Offset> _offset;
 
+  /// 初始化动画，并按 index 延迟启动，形成逐项错峰入场效果。
   @override
   void initState() {
     super.initState();
@@ -117,12 +129,14 @@ class _StaggeredItemState extends State<_StaggeredItem>
     });
   }
 
+  /// 释放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 用淡入 + 上移过渡包装子组件。
   @override
   Widget build(BuildContext context) {
     return FadeTransition(

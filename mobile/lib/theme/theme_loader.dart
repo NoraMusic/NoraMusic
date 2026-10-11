@@ -6,8 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:noramusic/theme/theme_package.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 主题包加载结果
+/// 主题包加载结果:一个主题解压目录及其解析产物。
 class LoadedThemePackage {
+  /// 构造加载结果;各字段与主题目录中的文件一一对应。
   const LoadedThemePackage({
     required this.themeId,
     required this.themeDir,
@@ -16,10 +17,15 @@ class LoadedThemePackage {
     required this.assets,
   });
 
+  /// 主题 id。
   final String themeId;
+  /// 主题包解压后的本地目录。
   final Directory themeDir;
+  /// manifest.json 的解析结果;缺省清单时为 null。
   final ThemePackageManifest? manifest;
+  /// theme.json 解析出的完整 token。
   final NoraThemeTokens tokens;
+  /// manifest 声明的资源配置(字体/背景等);可为 null。
   final ThemeAssets? assets;
 }
 
@@ -202,8 +208,10 @@ class ExtendedThemeLoader {
 
 /// 主题资源解析器
 class ThemeAssetResolver {
+  /// 绑定一个主题目录来解析其相对资源路径。
   const ThemeAssetResolver(this.themeDir);
 
+  /// 资源所在的主题目录。
   final Directory themeDir;
 
   /// 解析资源路径

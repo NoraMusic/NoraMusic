@@ -15,12 +15,13 @@ import 'package:noramusic/domain/services/music_platform_strategy.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_transport.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_discovery_catalog.dart';
 
-/// kw 客户端参数集中在 profile，不散落到页面或 UseCase。
+/// 酷我（kw）客户端参数集中在 profile，不散落到页面或 UseCase。
 ///
 /// 这里只放已文档化的核心参数。参考快照中的 `uid`/`ver`/`vipver`/
 /// `strategy`/`vermerge`/`mobi`/`issubtitle` 属于未在线验证的客户端参数，
 /// 由 P1-04 在实测后通过 [extraClientParameters] 注入，不预先写死。
 final class KwRequestProfile {
+  /// 构造酷我客户端参数集合，默认值即线上验证过的搜索接口公共参数。
   const KwRequestProfile({
     this.client = 'kt',
     this.searchType = 'music',
@@ -29,23 +30,32 @@ final class KwRequestProfile {
     this.extraClientParameters = const {},
   });
 
+  /// 客户端标识（client 参数），'kt' 为网页端搜索常用值。
   final String client;
+  /// 搜索类型（ft 参数），music 表示曲目搜索。
   final String searchType;
+  /// 期望响应格式（rformat 参数）。
   final String responseFormat;
+  /// 请求编码（encoding 参数）。
   final String encoding;
+  /// 实测后追加的客户端参数，不参与编译期约定。
   final Map<String, String> extraClientParameters;
 }
 
-/// kw 歌单引用。摘要把必要 digest 编进 `digest-{digest}__{id}`，进入详情
+/// 酷我（kw）歌单引用。摘要把必要 digest 编进 `digest-{digest}__{id}`，进入详情
 /// 使用相同 ID，不能改成名称查询。
 final class KwPlaylistRef {
+  /// 直接以歌单 id（可选 digest）构造引用。
   const KwPlaylistRef({required this.playlistId, this.digest});
 
+  /// 匹配 `digest-{digest}__{id}` 编码形式的正则。
   static final _encoded = RegExp(r'^digest-(\d+)__([\S\s]+)$');
 
   /// digest：8 普通歌单、5 特殊目录、13 专辑型目录。未知 digest 不猜测。
   static const knownDigests = <int>{5, 8, 13};
 
+  /// 解析远端 id：带 digest 前缀时拆出并校验白名单，未知 digest 抛不支持；
+  /// 普通 id 原样作为歌单 id。
   factory KwPlaylistRef.parse(String remoteId) {
     final match = _encoded.firstMatch(remoteId);
     if (match == null) {
@@ -66,15 +76,18 @@ final class KwPlaylistRef {
     return KwPlaylistRef(playlistId: match.group(2)!, digest: digest);
   }
 
+  /// 酷我歌单原始 id。
   final String playlistId;
+  /// 目录类型 digest；普通歌单为 8，无 digest 的原始歌单为 null。
   final int? digest;
 }
 
-/// kw 目录策略。
+/// 酷我（kw）目录策略。
 ///
 /// 本类只负责动作到线协议请求的映射、分页规则和能力声明；HTTP 传输
 /// （P1-04）、缓存与调度（P1-03）在各自任务接入。
 final class KwCatalogAdapter implements MusicPlatformStrategy {
+  /// 酷我歌单分类：委托发现目录（discovery）取分类树，未注入时视为未接入。
   @override
   Future<List<PlaylistCategory>> playlistCategories({
     required RequestScope scope,
@@ -86,6 +99,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return catalog.categories(scope);
   }
 
+  /// 构造酷我适配器；transport 负责线协议请求，mapper 负责响应映射，
+  /// discovery 可选注入以启用榜单/封面/分类能力，clock 便于测试注入时间。
   KwCatalogAdapter({
     required this.transport,
     required this.mapper,
@@ -93,6 +108,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     this.profile = const KwRequestProfile(),
     DateTime Function()? clock,
   }) : _clock = clock ?? _systemClock;
+  /// 系统时钟：统一取 UTC 时间作为缺省 fetchedAt。
   static DateTime _systemClock() => DateTime.now().toUtc();
 
   /// 搜索 zero-based（`pn = page - 1`）。
@@ -119,24 +135,34 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     hasMoreRule: PlatformHasMoreRule.total,
   );
 
+  /// 酷我支持分页的目录操作集合。
   static const _pagedOperations = {
     CatalogOperation.search,
     CatalogOperation.recommendedPlaylists,
     CatalogOperation.playlistTracks,
   };
 
+  /// 酷我目录传输层（请求构造 + 响应获取）。
   final KwCatalogTransport transport;
+  /// 酷我 JSON 响应到领域模型的映射器。
   final KwCatalogMapper mapper;
+  /// 可选的发现类目录（榜单、分类、封面），未注入时相关能力关闭。
   final KwDiscoveryCatalog? discovery;
+  /// 时间源，用于补全响应缺失的 fetchedAt。
   final DateTime Function() _clock;
+  /// 酷我客户端公共参数集合。
   final KwRequestProfile profile;
 
+  /// 本平台平台码：酷我。
   @override
   final SourceCode code = SourceCode.kw;
 
+  /// 酷我解析逻辑已迭代过参数结构，缓存版本上报 '2'。
   @override
   String get adapterVersion => '2';
 
+  /// 能力声明：支持曲目/歌单搜索、推荐歌单、歌单曲目、详情、歌词、评论；
+  /// 榜单与封面取决于是否注入 discovery。
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: SourceCode.kw,
@@ -150,6 +176,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     cover: discovery != null,
   );
 
+  /// 酷我分页规则分发：榜单复用推荐规则（one-based）；
+  /// 搜索与歌单曲目是 zero-based 页码，推荐为 one-based，其余操作抛错。
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
     if (operation == CatalogOperation.charts && discovery != null) {
@@ -168,6 +196,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     };
   }
 
+  /// 酷我搜索：按请求类型切 ft（playlist 或 music），用 all 传关键词，
+  /// pn/rn 走 zero-based 页码；结果按曲目/歌单两条映射分支组装游标。
   @override
   Future<CatalogSearchPage> search(
     SearchRequest request, {
@@ -232,6 +262,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     );
   }
 
+  /// 酷我推荐歌单：带分类过滤时走 discovery 的分类推荐接口，
+  /// 否则用 order=hot/new 直连推荐列表接口。
   @override
   Future<CatalogPage<Playlist>> recommendedPlaylists(
     CatalogListRequest request, {
@@ -262,6 +294,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return _page(mapping, rules, request.page, response);
   }
 
+  /// 酷我歌单详情：`chart-` 前缀路由到榜单接口；
+  /// 普通歌单按解析出的 id（+digest）查询，并把返回歌单的 id 归一为请求的远端 id。
   @override
   Future<Playlist> getPlaylist(
     CatalogEntityKey key, {
@@ -286,6 +320,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return mapper.mapPlaylist(response).copyWith(id: key.remoteId);
   }
 
+  /// 酷我歌单曲目：`chart-` 前缀路由到榜单曲目；
+  /// 普通歌单在歌单参数上追加 zero-based pn/rn 分页。
   @override
   Future<CatalogPage<Track>> getPlaylistTracks(
     CatalogEntityKey key,
@@ -316,6 +352,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return _page(mapper.mapPlaylistTracks(response), rules, page, response);
   }
 
+  /// 酷我歌曲详情：以 mid（歌曲 mid）查询，并校验返回条目的 key 与请求一致，
+  /// 防止平台串单。
   @override
   Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
     _requireSource(key.sourceCode);
@@ -344,16 +382,19 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return track;
   }
 
+  /// 酷我未接入歌手详情。
   @override
   Future<Artist> getArtist(
     CatalogEntityKey key, {
     required RequestScope scope,
   }) => _notImplemented(CatalogOperation.artist);
 
+  /// 酷我未接入专辑详情。
   @override
   Future<Album> getAlbum(CatalogEntityKey key, {required RequestScope scope}) =>
       _notImplemented(CatalogOperation.album);
 
+  /// 酷我未接入歌手曲目列表。
   @override
   Future<CatalogPage<Track>> getArtistTracks(
     CatalogEntityKey key,
@@ -361,6 +402,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     required RequestScope scope,
   }) => _notImplemented(CatalogOperation.artistTracks);
 
+  /// 酷我未接入专辑曲目列表。
   @override
   Future<CatalogPage<Track>> getAlbumTracks(
     CatalogEntityKey key,
@@ -368,6 +410,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     required RequestScope scope,
   }) => _notImplemented(CatalogOperation.albumTracks);
 
+  /// 酷我榜单列表：完全依赖 discovery，未注入时视为未接入。
   @override
   Future<CatalogPage<Playlist>> charts(
     CatalogListRequest request, {
@@ -378,6 +421,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return discovery!.charts(request, scope);
   }
 
+  /// 酷我歌词：用 rid（歌曲 rid）请求 web 端 lrcx 格式歌词，行解析由 mapper 完成。
   @override
   Future<LyricsDocument?> getLyrics(
     Track track, {
@@ -410,6 +454,8 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     );
   }
 
+  /// 酷我评论：热门与最新走不同端点及 type（get_rec_comment/get_comment），
+  /// sid 为歌曲 rid；热门一次取 100 条，最新取 20 条。
   @override
   Future<CommentsDocument> getComments(
     Track track, {
@@ -453,6 +499,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     );
   }
 
+  /// 酷我封面：走 discovery 的歌曲封面接口，未注入 discovery 时视为未接入。
   @override
   Future<CoverResource?> getCover(Track track, {required RequestScope scope}) {
     if (track.key.sourceCode != code) {
@@ -463,17 +510,20 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return catalog.songCover(track.key.remoteSongId, scope);
   }
 
+  /// 统一出口：把已构造好的线协议请求交给传输层执行。
   Future<KwCatalogResponse> _send(
     KwCatalogRequest request,
     RequestScope scope,
   ) => transport.send(request, scope: scope);
 
+  /// 校验 track 属于酷我，避免把别的平台歌曲传给酷我歌词/评论接口。
   void _requireTrack(Track track) {
     if (track.key.sourceCode != code) {
       throw const FormatException('Track belongs to a different source');
     }
   }
 
+  /// 把 mapper 的分页映射结果与平台侧计数组装成统一 CatalogPage。
   CatalogPage<T> _page<T>(
     KwPageMapping<T> mapping,
     PlatformPageRules rules,
@@ -500,6 +550,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     );
   }
 
+  /// 从实体键解析酷我歌单引用（含 digest 编码），非歌单键直接拒绝。
   KwPlaylistRef _playlistRef(CatalogEntityKey key) {
     if (key.kind != CatalogEntityKind.playlist) {
       throw FormatException(
@@ -509,17 +560,20 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return KwPlaylistRef.parse(key.remoteId);
   }
 
+  /// 生成歌单查询参数：id 必填，digest 仅在歌单引用携带时追加。
   Map<String, String> _playlistParameters(KwPlaylistRef ref) => {
     'id': ref.playlistId,
     if (ref.digest != null) 'digest': '${ref.digest}',
   };
 
+  /// 校验请求来源必须是酷我。
   void _requireSource(SourceCode source) {
     if (source != code) {
       throw FormatException('kw adapter received source ${source.value}');
     }
   }
 
+  /// 构造"酷我未接入该能力"的目录异常，附带平台与操作上下文。
   CatalogException _unsupported(String reason, CatalogOperation operation) =>
       CatalogException(
         AppError(
@@ -531,6 +585,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
         ),
       );
 
+  /// 以异常 Future 形式返回"未接入"，适配返回 Future 的接口方法。
   Future<T> _notImplemented<T>(CatalogOperation operation) =>
       Future.error(_unsupported('kw 未接入该目录能力', operation));
 }

@@ -8,6 +8,7 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
+// 各平台代码对应的歌单分享域名，用于从链接反推来源。
 const _domains = {
   'kw': ['kuwo.cn'],
   'kg': ['kugou.com'],
@@ -17,6 +18,7 @@ const _domains = {
   'qs': ['qishui.douyin.com', 'music.douyin.com'],
 };
 
+/// 从任意文本中提取第一个 http(s) 链接，去掉尾部中文标点后解析为 Uri。
 Uri? _link(String input) {
   final text = RegExp(
     r'https?://[^\s<>“”"\x27]+',
@@ -25,6 +27,9 @@ Uri? _link(String input) {
   return text == null ? null : Uri.tryParse(text);
 }
 
+/// 根据链接域名识别歌单来源平台代码；非已知域名返回 null。
+///
+/// 允许子域名匹配（如 y.music.163.com），避免用户复制变体链接时识别失败。
 String? detectPlaylistSource(String input) {
   final uri = _link(input);
   if (uri == null) return null;
@@ -38,6 +43,7 @@ String? detectPlaylistSource(String input) {
   return null;
 }
 
+/// 校验原始输入：平台受支持、内容非空且不超长，避免把整段剪贴板当链接。
 void _validateInput(String input, String source) {
   if (!_domains.containsKey(source)) {
     throw const FormatException('当前尚不支持该平台导入');
@@ -47,6 +53,8 @@ void _validateInput(String input, String source) {
   }
 }
 
+/// 校验链接安全性与平台归属：仅公开 http(s)、无内嵌凭据、默认端口，
+/// 且域名与所选平台一致；汽水必须是官方分享路径，歌曲/专辑/歌手页一律拒绝。
 void _validateLink(Uri uri, String source) {
   if (!{'http', 'https'}.contains(uri.scheme) ||
       uri.userInfo.isNotEmpty ||
@@ -69,18 +77,24 @@ void _validateLink(Uri uri, String source) {
   }
 }
 
+/// 判断解析出的歌单 ID 是否合法：各平台为纯数字，酷狗另支持 gcid_/collection_ 前缀。
 bool _validId(String id, String source) =>
     RegExp(r'^\d{1,100}$').hasMatch(id) ||
     (source == 'kg' &&
         RegExp(r'^(gcid_[A-Za-z0-9]{1,100}|collection_[A-Za-z0-9_]{1,100})$')
             .hasMatch(id));
 
+/// 用歌单 ID 与平台代码构造目录歌单实体键。
 CatalogEntityKey _key(String id, String source) => CatalogEntityKey(
   source: SourceCode(source),
   remoteId: id,
   kind: CatalogEntityKind.playlist,
 );
 
+/// 纯本地解析歌单引用：接受裸 ID 或分享链接，返回平台歌单实体键。
+///
+/// 汽水短链无法本地解析出 ID，需交给网络解析器；各平台从查询参数、
+/// URL 片段和路径中按优先级提取歌单 ID，短链自身的 id/chain 参数要排除。
 CatalogEntityKey parsePlaylistReference(String input, String source) {
   _validateInput(input, source);
   if (source == 'qs') {
@@ -108,7 +122,7 @@ CatalogEntityKey parsePlaylistReference(String input, String source) {
     'kw' => ['pid', 'id'],
     _ => ['id'],
   };
-  // A short-link's id/chain is not the playlist ID.
+  // 短链里的 id/chain 参数只是跳转追踪值，不是歌单 ID，必须跳过。
   final short =
       uri.host == '163cn.tv' ||
       (source == 'tx' && uri.path.contains('/base/fcgi-bin/')) ||
@@ -137,6 +151,7 @@ CatalogEntityKey parsePlaylistReference(String input, String source) {
   return _key(id, source);
 }
 
+/// 歌单引用解析器的全局 provider，按平台懒创建并缓存隔离的 HTTP 客户端。
 final playlistReferenceResolverProvider = Provider((ref) {
   final clients = <String, CatalogHttpClient>{};
   ref.onDispose(() {
@@ -155,9 +170,10 @@ final playlistReferenceResolverProvider = Provider((ref) {
   );
 });
 
-/// Resolves public share references through the isolated catalog scheduler.
-/// LX's songList adapters define redirect and Kugou command semantics.
+/// 通过隔离的目录调度器解析公开分享引用（短链重定向、酷狗分享码）。
+/// 重定向与酷狗命令协议语义参照 LX 的 songList 适配器实现。
 class PlaylistReferenceResolver {
+  /// [clientFor] 按平台代码提供仅限白名单域名的 HTTP 客户端。
   PlaylistReferenceResolver(this.clientFor);
   final CatalogHttpClient Function(String source) clientFor;
   static const hosts = {
@@ -182,6 +198,10 @@ class PlaylistReferenceResolver {
     'qs': {'qishui.douyin.com', 'music.douyin.com'},
   };
 
+  /// 解析歌单引用：先尝试本地解析，失败后手动跟随短链重定向（最多 5 跳）提取歌单 ID。
+  ///
+  /// 每跳都重新校验链接归属并记录已访问 URI，防止重定向环；
+  /// 酷狗部分短链不跳转而是内嵌 global_collection_id，需要从响应体兜底提取。
   Future<CatalogEntityKey> resolve(
     String input,
     String source,
@@ -189,7 +209,7 @@ class PlaylistReferenceResolver {
   ) async {
     _validateInput(input, source);
     final lifetime = RequestLifetime(scope)..check();
-    // Preserve numeric special IDs; share codes use an explicit prefix.
+    // 纯数字的特殊 ID 原样保留；带前缀的酷狗分享码走命令接口解析。
     final code = source == 'kg'
         ? RegExp(
             r'^(?:酷狗码|分享码|code)\s*[:：]?\s*(\d{1,100})$',
@@ -241,6 +261,10 @@ class PlaylistReferenceResolver {
     throw const FormatException('分享链接未返回有效歌单，请复制完整歌单链接后重试');
   }
 
+  /// 通过酷狗 command 接口把分享码换算为歌单实体键。
+  ///
+  /// 只接受歌单类型（type 2/4）；优先使用 collection_ 前缀的全局 ID，
+  /// 纯数字 ID 仅在无全局 ID 的类型 2 下有效，其余情况一律视为无效或过期。
   Future<CatalogEntityKey> _resolveCode(String code, RequestScope scope) async {
     final response = await clientFor('kg').read(
       Uri.https('t.kugou.com', '/command/'),
@@ -252,7 +276,7 @@ class PlaylistReferenceResolver {
         'KG-THash': 'network_super_call.cpp:3676261689:379',
         'User-Agent': '',
       },
-      // Public protocol constants from LX, not user credentials.
+      // 以下为 LX 公开协议常量，并非用户凭据。
       jsonBody: {
         'appid': 1001,
         'clientver': 9020,

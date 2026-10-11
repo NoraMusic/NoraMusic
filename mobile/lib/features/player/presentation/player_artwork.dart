@@ -11,6 +11,7 @@ import 'package:noramusic/features/player/application/audio_cache_providers.dart
 import 'package:noramusic/features/player/application/cover_palette.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
+/// 播放器封面图:主图 [image] 与降级用的 [fallback],两者可能相同。
 typedef PlayerArtwork = ({ImageProvider? image, ImageProvider? fallback});
 
 /// 封面取色结果;无封面、解码中或失败时回退到 [fallback]。
@@ -24,6 +25,10 @@ List<Color> playerPalette(
   return palette?.colors ?? fallback;
 }
 
+/// 解析当前播放曲目的封面:优先本地内嵌图,其次目录解析地址,最后回退远程封面。
+///
+/// [original] 是队列里的原始曲目,[resource] 是实际播放资源曲目(投屏或缓存场景可能不同)。
+/// 命中本地缓存开关时顺带把封面地址写回音频文件缓存的元数据。
 PlayerArtwork playerArtwork(
   WidgetRef ref, {
   required Track? original,
@@ -42,9 +47,9 @@ PlayerArtwork playerArtwork(
         minimum: minimumEmbeddedCoverDimension,
       );
   final waitingForLocalTags = localTags?.isLoading == true;
-  // A catalog track can still be backed by a completed local download. Only
-  // a valid embedded image is authoritative; an empty or rejected tag must
-  // continue to use the same resolved catalog cover as direct playback.
+  // 目录曲目也可能已经有下载完成的本地文件。只有合法的内嵌图片才具有
+  // 决定性;空标签或被拒绝的标签要继续使用与直接播放相同的、已解析出
+  // 的目录封面。
   final localOnly =
       original?.key.sourceCode == SourceCode.local || usableEmbeddedArtwork;
   final resolvedUri = localOnly || coverTrack == null

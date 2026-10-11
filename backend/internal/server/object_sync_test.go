@@ -9,6 +9,7 @@ import (
 	"github.com/mynora/noramusic/backend/internal/objectstorage"
 )
 
+// TestLocalObjectMatchesUsesETagMD5WhenSHA256MetadataIsMissing 验证远端缺少 SHA-256 元数据时，本地对象比对会以 ETag（MD5）判定一致。
 func TestLocalObjectMatchesUsesETagMD5WhenSHA256MetadataIsMissing(t *testing.T) {
 	path := t.TempDir() + "/object"
 	content := []byte("same object")
@@ -22,6 +23,7 @@ func TestLocalObjectMatchesUsesETagMD5WhenSHA256MetadataIsMissing(t *testing.T) 
 	}
 }
 
+// TestLocalObjectMatchesFallsBackToETagWhenMetadataIsStale 验证远端 SHA-256 元数据过期不匹配时，比对会回退到 ETag 判定一致。
 func TestLocalObjectMatchesFallsBackToETagWhenMetadataIsStale(t *testing.T) {
 	path := t.TempDir() + "/object"
 	content := []byte("stale metadata")
@@ -35,6 +37,8 @@ func TestLocalObjectMatchesFallsBackToETagWhenMetadataIsStale(t *testing.T) {
 	}
 }
 
+// TestLocalObjectMatchesDoesNotUseSizeOnly 验证仅大小一致而远端无任何可用校验和（SHA-256 与 ETag 均缺失）时不得判定匹配，
+// 防止把不同文件误判为相同而跳过上传。
 func TestLocalObjectMatchesDoesNotUseSizeOnly(t *testing.T) {
 	path := t.TempDir() + "/object"
 	content := []byte("same size")
@@ -47,6 +51,7 @@ func TestLocalObjectMatchesDoesNotUseSizeOnly(t *testing.T) {
 	}
 }
 
+// TestLocalObjectMatchesPrefersSHA256Metadata 验证远端携带 SHA-256 元数据时优先按（大小写不敏感的）SHA-256 判定，忽略错误的 ETag。
 func TestLocalObjectMatchesPrefersSHA256Metadata(t *testing.T) {
 	path := t.TempDir() + "/object"
 	content := []byte("sha object")

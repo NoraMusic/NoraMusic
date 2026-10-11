@@ -1,9 +1,11 @@
 import 'dart:async';
 
+/// 下载所处阶段：传输中、校验中、安装中。
 enum DownloadPhase { transferring, verifying, installing }
 
-/// A snapshot of bytes transferred, independent of the download's UI.
+/// 已下载字节数与速率的瞬时快照，与具体下载的 UI 解耦。
 class DownloadProgress {
+  /// 创建一份进度快照。
   const DownloadProgress({
     required this.receivedBytes,
     required this.totalBytes,
@@ -16,6 +18,7 @@ class DownloadProgress {
   final double bytesPerSecond;
   final DownloadPhase phase;
 
+  /// 按当前速率估算的剩余时间；非传输阶段或速率未知时返回 null。
   Duration? get remaining {
     if (phase != DownloadPhase.transferring || bytesPerSecond <= 0) return null;
     return Duration(
@@ -25,9 +28,12 @@ class DownloadProgress {
     );
   }
 
+  /// 「已接收 / 总量」的字节数文案。
   String get sizeLabel =>
       '${formatDownloadBytes(receivedBytes)} / ${formatDownloadBytes(totalBytes)}';
+  /// 当前下载速率文案（字节/秒）。
   String get speedLabel => '${formatDownloadBytes(bytesPerSecond)}/s';
+  /// 剩余时间或阶段状态文案，供下载进度 UI 直接展示。
   String get timeLabel {
     if (phase == DownloadPhase.verifying) return '正在校验文件…';
     if (phase == DownloadPhase.installing) return '正在安装…';
@@ -45,6 +51,7 @@ class DownloadProgress {
   }
 }
 
+/// 把字节数格式化为 B/KB/MB/GB 可读文本。
 String formatDownloadBytes(num bytes) {
   var value = bytes.toDouble();
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -56,12 +63,14 @@ String formatDownloadBytes(num bytes) {
   return '${value.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
 }
 
+/// 下载进度回调签名，接收最新一份进度快照。
 typedef DownloadProgressCallback = void Function(DownloadProgress progress);
 
-/// Publishes at most twice per second and samples the last three seconds, so
-/// speed drops to zero when a connection stalls. Resumed bytes don't count as
-/// newly transferred bytes; a fallback request starts a fresh speed sample.
+/// 进度跟踪器：每秒最多对外发布两次，并按最近 3 秒的采样计算平均速率，
+/// 连接停滞时速率会自然回落到零；断点续传的已有字节不计入新传输量，
+/// 回退重发请求后会重新开始速率采样。
 class DownloadProgressTracker {
+  /// 创建跟踪器，totalBytes 为下载总量，onProgress 为可选的进度回调。
   DownloadProgressTracker(this.totalBytes, this.onProgress);
 
   final int totalBytes;
@@ -72,6 +81,7 @@ class DownloadProgressTracker {
   int _received = 0;
   DownloadPhase _phase = DownloadPhase.transferring;
 
+  /// 重置计时与采样并立即发布一次进度；receivedBytes 为断点续传的已有字节。
   void restart({int receivedBytes = 0}) {
     _timer?.cancel();
     _received = receivedBytes.clamp(0, totalBytes).toInt();
@@ -87,19 +97,22 @@ class DownloadProgressTracker {
     }
   }
 
+  /// 记录最新累计下载字节数，实际发布由周期定时器驱动。
   void update(int receivedBytes) {
     _received = receivedBytes.clamp(0, totalBytes).toInt();
   }
 
+  /// 切换下载阶段：停止周期发布，并按新阶段立即发布一份快照。
   void setPhase(DownloadPhase phase) {
     _timer?.cancel();
     _phase = phase;
     _emit();
   }
 
+  /// 裁剪滚动窗口外的采样点，按窗口均值计算速率并对外发布进度。
   void _emit() {
     final now = _clock.elapsedMicroseconds;
-    // Keep one sample at or just before the rolling window boundary.
+    // 保留一个落在 3 秒滚动窗口边界上（或刚越过）的采样点作为速率基准。
     while (_samples.length > 1 && _samples[1].micros <= now - 3000000) {
       _samples.removeAt(0);
     }
@@ -117,6 +130,7 @@ class DownloadProgressTracker {
     ));
   }
 
+  /// 停止周期定时器与计时器，结束进度跟踪。
   void dispose() {
     _timer?.cancel();
     _clock.stop();

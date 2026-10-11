@@ -9,9 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 
+/// 服务层统一异常：只携带语义化错误码，用户可见文案由 [failureText] 生成。
 class ServiceFailure implements Exception {
+  /// 以错误码创建一次服务层失败。
   const ServiceFailure(this.code);
   final String code;
+  /// 将错误码映射为带分类与可重试标记的 [AppError]。
   AppError get appError => AppError(
     code: code,
     message: failureText(this),
@@ -34,12 +37,14 @@ class ServiceFailure implements Exception {
       'RATE_LIMITED',
     }.contains(code),
   );
+  /// 字符串形式即错误码本身。
   @override
   String toString() => code;
 }
 
-/// A single user action owns its transport cancellation and absolute deadline.
+/// 单次用户操作独占一个传输上下文：自带取消令牌与绝对超时期限。
 class ServiceCall {
+  /// 创建传输上下文，到期自动取消请求；默认超时 20 秒。
   ServiceCall({Duration timeout = const Duration(seconds: 20)}) {
     _timer = Timer(timeout, () {
       timedOut = true;
@@ -49,20 +54,25 @@ class ServiceCall {
   final token = CancelToken();
   late final Timer _timer;
   bool timedOut = false;
+  /// 请求是否已被取消（含超时触发的取消）。
   bool get cancelled => token.isCancelled;
+  /// 若已取消则抛出对应失败（TIMEOUT/CANCELLED），应在关键步骤前后调用。
   void check() {
     if (cancelled) {
       throw ServiceFailure(timedOut ? 'TIMEOUT' : 'CANCELLED');
     }
   }
 
+  /// 停止超时定时器并取消关联请求。
   void cancel() {
     _timer.cancel();
     if (!token.isCancelled) token.cancel();
   }
 
+  /// 操作正常结束：只停定时器，不取消请求。
   void finish() => _timer.cancel();
 
+  /// 等待给定异步任务；等待期间被取消或超时则立即抛出对应失败。
   Future<T> wait<T>(Future<T> work) async {
     check();
     final result = await Future.any<T>([
@@ -76,6 +86,7 @@ class ServiceCall {
   }
 }
 
+/// 创建独立的 Dio 实例：保守超时、不自动跟随重定向、放行全部状态码，并挂载调试日志。
 Dio isolatedDio() {
   final dio = Dio(
     BaseOptions(
@@ -90,6 +101,7 @@ Dio isolatedDio() {
   return dio;
 }
 
+/// 把 Dio 传输异常转换为统一的 [ServiceFailure]；先检查上下文是否已超时或取消。
 Never transportFailure(DioException error, ServiceCall call) {
   call.check();
   throw ServiceFailure(switch (error.type) {
@@ -101,13 +113,15 @@ Never transportFailure(DioException error, ServiceCall call) {
   });
 }
 
+/// 解析并校验用户输入的服务器基础地址：禁止路径穿越、userinfo、查询串与片段，
+/// 并按构建模式与允许策略限制 http/https 协议。
 Uri serviceBase(
   String input, {
   bool allowLoopbackHttp = false,
   bool allowHttp = false,
 }) {
   final text = input.trim();
-  // Inspect before Uri normalizes dot segments. Encoded separators are forbidden.
+  // 在 Uri 归一化点段之前先检查原始路径，编码后的分隔符一律禁止。
   final match = RegExp(r'^https?://[^/?#]+([^?#]*)').firstMatch(text);
   if (match == null || text.contains(r'\')) {
     throw const ServiceFailure('INVALID_SERVER_URL');
@@ -145,8 +159,8 @@ Uri serviceBase(
   return uri.replace(path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/');
 }
 
-/// Debug builds may point at a LAN test server over plaintext http; release
-/// builds stay https-only. Covers loopback plus RFC1918 / link-local / IPv6 ULA.
+/// debug 构建允许通过明文 http 连局域网测试服务器；release 构建保持仅 https。
+/// 覆盖回环地址以及 RFC1918、链路本地与 IPv6 ULA 私有网段。
 bool _isPrivateHost(String host) {
   final h = host.toLowerCase();
   if (h == 'localhost' || h == '127.0.0.1' || h == '::1' || h == '[::1]') {
@@ -164,6 +178,7 @@ bool _isPrivateHost(String host) {
   return h.startsWith('fc') || h.startsWith('fd');
 }
 
+/// 在基础地址后追加路径段与查询参数；空段或含穿越片段的资源 ID 会被拒绝。
 Uri endpoint(Uri base, List<String> segments, {Map<String, String>? query}) {
   if (segments.any(
     (s) =>
@@ -184,24 +199,33 @@ Uri endpoint(Uri base, List<String> segments, {Map<String, String>? query}) {
   );
 }
 
+/// 用 SHA-256 摘要生成稳定 ID，用于路由或文件名等不便暴露原文的标识。
 String stableId(String value) => sha256.convert(utf8.encode(value)).toString();
 
+/// 设备级密钥存储抽象：按 key 读写敏感值，写入 null 表示删除。
 abstract interface class SecretStore {
+  /// 读取指定 key 的密钥；不存在时返回 null。
   Future<String?> read(String key);
+  /// 写入指定 key 的密钥；value 为 null 时删除该条目。
   Future<void> write(String key, String? value);
 }
 
+/// 基于系统安全存储（Keychain/Keystore）的 [SecretStore] 实现。
 class DeviceSecretStore implements SecretStore {
+  /// 创建默认的设备密钥存储。
   const DeviceSecretStore();
   static const _storage = FlutterSecureStorage();
+  /// 从系统安全存储读取密钥。
   @override
   Future<String?> read(String key) => _storage.read(key: key);
+  /// 写入密钥；value 为 null 时删除该条目。
   @override
   Future<void> write(String key, String? value) => value == null
       ? _storage.delete(key: key)
       : _storage.write(key: key, value: value);
 }
 
+/// 断言响应体是 JSON 对象，否则抛出 INVALID_RESPONSE。
 Map<String, dynamic> object(Object? value) {
   if (value is! Map<String, dynamic>) {
     throw const ServiceFailure('INVALID_RESPONSE');
@@ -209,6 +233,7 @@ Map<String, dynamic> object(Object? value) {
   return value;
 }
 
+/// 把 ServiceFailure/PlatformException 的错误码映射为面向用户的中文文案。
 String failureText(Object error) {
   final code = error is ServiceFailure
       ? error.code

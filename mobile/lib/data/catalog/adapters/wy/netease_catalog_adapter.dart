@@ -17,9 +17,14 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 
+/// 网易云音乐（wy）目录策略：搜索（曲目/歌单）、分类推荐、榜单、
+/// 歌单详情与曲目、歌词、评论、歌曲详情。
 final class NeteaseCatalogAdapter extends CatalogStrategy {
+  /// 构造适配器，所有请求走共享的带缓存目录传输。
   NeteaseCatalogAdapter(this.transport);
+  /// 目录传输通道。
   final CatalogTransport transport;
+  /// 网易歌单分类：categories 是 id→组名字典，sub 子分类经 category 字段回指组名。
   @override
   Future<List<PlaylistCategory>> playlistCategories({
     required RequestScope scope,
@@ -47,9 +52,12 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     return parse(response.value);
   }
 
+  /// 允许访问的网易域名（仅 music.163.com 公开 webapi）。
   static const hosts = {'music.163.com'};
+  /// 本平台平台码：网易云音乐。
   @override
   SourceCode get code => SourceCode('wy');
+  /// 能力声明：曲目+歌单搜索、推荐歌单、歌单曲目、歌曲详情、榜单、歌词、评论。
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: code,
@@ -61,6 +69,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     lyrics: true,
     comments: true,
   );
+  /// 网易搜索与推荐接口 offset 从 0 起算（usesOffset），榜单等其余操作沿用基类规则。
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
     if (operation == CatalogOperation.charts) {
@@ -84,14 +93,17 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 拼 music.163.com 公开 webapi 地址。
   Uri _uri(String path, Map<String, String> query) =>
       Uri.https('music.163.com', '/api/$path', query);
+  /// 根校验：网易 webapi 用 code=200 表示成功。
   Map<String, dynamic> _root(Object? value) {
     final root = object(value);
     checkCode(root, 200);
     return root;
   }
 
+  /// 歌曲封面候选：优先专辑图，退化到行级封面字段。
   Object? _imageValue(Map<String, dynamic> row, Map<String, dynamic> album) {
     return CatalogCoverParser.first([
       album['picUrl'],
@@ -105,6 +117,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     ], source: code);
   }
 
+  /// 网易歌曲行 → Track：兼容详情全集（artists/album/duration）
+  /// 与简化集（ar/al/dt）两套字段名；payload 仅带 songId 供音源解析。
   Track mapTrack(Map<String, dynamic> row) {
     final album = object(row['album'] ?? row['al']);
     final artists = array(row['artists'] ?? row['ar']).map((item) {
@@ -128,12 +142,14 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 评论时间：毫秒时间戳转 ISO8601，非法值原样透传。
   String _commentTime(Object? value) {
     final millis = int.tryParse(text(value));
     if (millis == null || millis <= 0) return text(value);
     return DateTime.fromMillisecondsSinceEpoch(millis).toIso8601String();
   }
 
+  /// 网易评论行 → CommentItem，被回复列表（beReplied）映射为回复。
   CommentItem _comment(Map<String, dynamic> row) => CommentItem(
     id: requiredText(row['commentId']),
     userName: text(object(row['user'])['nickname']),
@@ -156,6 +172,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     ],
   );
 
+  /// 网易歌词：song/lyric 一次返回主歌/译文/音译三个块，均为 LRC 原文；
+  /// 主歌词为空即返回 null。
   @override
   Future<LyricsDocument?> getLyrics(
     Track track, {
@@ -202,6 +220,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易评论：资源 id 形如 `R_SO_4_<songId>`；热门与最新是两个不同路径，
+  /// 列表字段也分别为 hotComments/comments。
   @override
   Future<CommentsDocument> getComments(
     Track track, {
@@ -242,6 +262,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易歌单行 → Playlist（id/name/coverImgUrl/description 字段集）。
   Playlist mapPlaylist(Map<String, dynamic> row) => makePlaylist(
     code,
     id: row['id'],
@@ -250,6 +271,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     description: row['description'],
   );
 
+  /// 歌单封面候选：不同接口的封面字段名不一，按优先级取第一个可用值。
   Object? _coverCandidate(Map<String, dynamic> row) {
     return CatalogCoverParser.first([
       row['coverImgUrl'],
@@ -261,6 +283,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     ], source: code);
   }
 
+  /// 网易榜单：toplist 一次返回全部官方榜，本地切片分页。
   @override
   Future<CatalogPage<Playlist>> charts(
     CatalogListRequest request, {
@@ -274,7 +297,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
       validate: (v) =>
           mapItems(array(_root(v)['list']), mapPlaylist, (p) => p.id),
     );
-    // Netease chart IDs are playlist IDs, including detail and trackIds lookup.
+    // 网易榜单 id 就是歌单 id，详情与曲目查询可直接复用歌单链路。
     return sliceCatalog(
       response,
       array(_root(response.value)['list']),
@@ -284,6 +307,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易曲目搜索：search/get/web 表单 POST（type=1，offset 分页）；
+  /// 结果缺封面的歌曲再补查一次 song/detail，补齐失败不影响搜索结果返回。
   @override
   Future<CatalogSearchPage> search(
     SearchRequest request, {
@@ -344,7 +369,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
         ];
       } on CatalogException {
         if (scope.isCancelled) rethrow;
-        // Search results remain usable when supplemental artwork fails.
+        // 补充封面失败时搜索结果依然可用，静默放弃补齐。
       }
     }
     final total = count(data['songCount']);
@@ -366,6 +391,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易歌单搜索：同一 search 接口 type=1000，结果映射为 Playlist。
   Future<CatalogSearchPage> _searchPlaylists(
     SearchRequest request,
     RequestScope scope,
@@ -415,6 +441,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易推荐歌单：playlist/list 按中文分类名 cat 过滤、order 取热/新，
+  /// offset 从 0 起分页。
   @override
   Future<CatalogPage<Playlist>> recommendedPlaylists(
     CatalogListRequest request, {
@@ -458,6 +486,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 歌单详情（v6）：一次带回全量 trackIds；校验回包 id 与请求一致。
   Future<CatalogDocument> _playlist(CatalogEntityKey key, RequestScope scope) {
     requirePlaylist(key);
     return transport.get(
@@ -469,7 +498,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
         if (text(list['id']) != key.remoteId) schema();
         mapPlaylist(list);
         final ids = array(list['trackIds']);
-        // Do not report a restricted, truncated response as the full playlist.
+        // trackIds 短于 trackCount 说明是被权限截断的响应，不能当作完整歌单上报。
         if (ids.length != count(list['trackCount'])) {
           throw catalogFailure(
             ErrorCodes.accessRestricted,
@@ -483,6 +512,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易歌单详情：直接映射 v6 detail 的 playlist 对象。
   @override
   Future<Playlist> getPlaylist(
     CatalogEntityKey key, {
@@ -491,6 +521,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     object(_root((await _playlist(key, scope)).value)['playlist']),
   );
 
+  /// song/detail 批量查歌曲；返回混入请求外 id 即视为 schema 变化。
   Future<CatalogDocument> _details(List<String> ids, RequestScope scope) =>
       transport.get(
         _uri('song/detail', {'ids': jsonEncode(ids)}),
@@ -504,6 +535,8 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
           }
         },
       );
+  /// 网易歌单曲目两步式：detail 拿全量 trackIds 本地切片，再按本页 id
+  /// 批量查 song/detail；整页不可访问抛权限错误，部分缺失降为警告。
   @override
   Future<CatalogPage<Track>> getPlaylistTracks(
     CatalogEntityKey key,
@@ -562,6 +595,7 @@ final class NeteaseCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 网易歌曲详情：复用 _details 单 id 查询，结果必须恰好一条。
   @override
   Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
     requireSource(key.sourceCode);

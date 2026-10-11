@@ -6,13 +6,17 @@ import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/infrastructure/persistence/app_database.dart';
 
+/// 目录缓存的空间占用快照：已用字节与上限字节。
 final class CacheUsage {
+  /// 以当前用量与上限构造只读快照。
   const CacheUsage(this.usedBytes, this.maxBytes);
   final int usedBytes;
   final int maxBytes;
 }
 
+/// 平台目录缓存的 Drift DAO：读写条目、维护 LRU 用量并强制执行容量上限。
 final class CacheDao implements PlatformCacheStore {
+  /// 绑定主数据库；[clock] 可注入以便测试时间行为。
   CacheDao(this.db, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
   final AppDatabase db;
@@ -20,6 +24,8 @@ final class CacheDao implements PlatformCacheStore {
   static const defaultMaxBytes = 4 * 1024 * 1024 * 1024;
   Future<void>? _initialized;
 
+  /// 首次使用时在事务中执行一次容量修剪；失败则重置以便下次重试，
+  /// 并发调用共享同一 Future，避免重复修剪。
   Future<void> _ensureCapacity() => _initialized ??= db
       .transaction(_trim)
       .catchError((Object error, StackTrace stack) {
@@ -27,6 +33,7 @@ final class CacheDao implements PlatformCacheStore {
         Error.throwWithStackTrace(error, stack);
       });
 
+  /// 读取缓存条目并更新访问计数与时间戳（LRU 依据）。
   @override
   Future<CacheEntry?> read(String key) async {
     await _ensureCapacity();
@@ -59,12 +66,13 @@ final class CacheDao implements PlatformCacheStore {
           row.lastValidatedAt,
           isUtc: true,
         ),
-        // Version 2 entries remain usable even after their original HTTP TTL.
+        // v2 条目按内容指纹复用，原 HTTP TTL 过期后仍可使用。
         expiresAt: DateTime.utc(9999),
       );
     });
   }
 
+  /// 写入或覆盖条目（保留原访问计数），随后按容量修剪。
   @override
   Future<void> write(CacheEntry entry) => db.transaction(() async {
     final previous = await (db.select(
@@ -95,6 +103,7 @@ final class CacheDao implements PlatformCacheStore {
     await _trim();
   });
 
+  /// 聚合查询：当前总用量与生效上限（未设置时用默认 4 GiB）。
   Selectable<QueryRow> _usageQuery() => db.customSelect(
     '''
     SELECT COALESCE(SUM(byte_size), 0) AS used_bytes,
@@ -105,15 +114,19 @@ final class CacheDao implements PlatformCacheStore {
     readsFrom: {db.catalogCaches, db.cacheSettings},
   );
 
+  /// 把聚合行转成 [CacheUsage] 值对象。
   CacheUsage _usage(QueryRow row) =>
       CacheUsage(row.read<int>('used_bytes'), row.read<int>('max_bytes'));
 
+  /// 一次性读取当前缓存用量。
   Future<CacheUsage> usage() async => _usage(await _usageQuery().getSingle());
+  /// 订阅用量变化，供设置页实时展示。
   Stream<CacheUsage> watchUsage() async* {
     await _ensureCapacity();
     yield* _usageQuery().watchSingle().map(_usage);
   }
 
+  /// 修改容量上限并立即修剪；前后各查一次 [scope] 以响应取消。
   Future<void> setLimit(int bytes, RequestScope scope) =>
       db.transaction(() async {
         if (bytes <= 0) throw ArgumentError.value(bytes, 'bytes');
@@ -125,6 +138,7 @@ final class CacheDao implements PlatformCacheStore {
         lifetime.check();
       });
 
+  /// 清空全部目录缓存，删除前后检查取消信号。
   @override
   Future<void> clear(RequestScope scope) => db.transaction(() async {
     final lifetime = RequestLifetime(scope)..check();
@@ -132,9 +146,12 @@ final class CacheDao implements PlatformCacheStore {
     lifetime.check();
   });
 
+  /// 把缓存修剪到指定字节数以内。
   Future<void> trimTo(int bytes) =>
       db.transaction(() => _trim(targetBytes: bytes));
 
+  /// LRU 修剪：用量不足上限 90% 时直接跳过，否则按「访问次数→访问时间」
+  /// 从最冷条目删起，直到回落到目标（默认减半）。
   Future<void> _trim({int? targetBytes}) async {
     final current = await usage();
     if (targetBytes == null && current.usedBytes * 10 < current.maxBytes * 9) {
@@ -142,7 +159,7 @@ final class CacheDao implements PlatformCacheStore {
     }
     final target = targetBytes ?? current.maxBytes ~/ 2;
     var remaining = current.usedBytes;
-    // Select metadata only: a cleanup must not read all image payloads into RAM.
+    // 只查元数据列：清理流程绝不能把所有图片正文读进内存。
     final candidates = await db.customSelect('''
       SELECT cache_key, byte_size FROM catalog_caches
       ORDER BY access_count ASC, last_accessed_at ASC, cache_key ASC
@@ -154,6 +171,7 @@ final class CacheDao implements PlatformCacheStore {
     }
   }
 
+  /// 按 key 删除单条缓存。
   @override
   Future<void> remove(String key) => (db.delete(
     db.catalogCaches,

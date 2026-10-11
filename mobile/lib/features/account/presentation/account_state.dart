@@ -6,6 +6,7 @@ import 'package:noramusic/features/together/application/room_hub_providers.dart'
 /// 云服务器连接配置。地址与会话由 [CloudSessionClient] 持久化，
 /// 连接状态来自真实 GET /api/v1/health 握手（P2-08 接入 Go 服务端）。
 class CloudServerConfig {
+  /// 创建服务器配置快照。
   const CloudServerConfig({
     this.serverUrl,
     this.serverName,
@@ -24,6 +25,7 @@ class CloudServerConfig {
   final int? latencyMs;
   final String? version;
 
+  /// 拷贝并替换部分字段，用于连接流程中的状态推进。
   CloudServerConfig copyWith({
     String? serverUrl,
     String? serverName,
@@ -41,11 +43,14 @@ class CloudServerConfig {
   );
 }
 
+/// 云服务器连接状态 notifier：以真实健康检查握手驱动 [CloudServerConfig]，
+/// 并用 [_opToken] 丢弃迟到结果，避免旧请求覆盖新连接状态。
 class CloudServerNotifier extends Notifier<CloudServerConfig> {
   int _opToken = 0;
 
   CloudSessionClient get _client => ref.read(cloudSessionProvider);
 
+  /// 从持久化会话恢复配置：已存地址即视为已配置（connected）。
   @override
   CloudServerConfig build() {
     final data = _client.data;
@@ -136,6 +141,7 @@ class CloudServerNotifier extends Notifier<CloudServerConfig> {
   }
 }
 
+/// 云服务器连接配置 provider（账号页「服务器配置」区块数据源）。
 final cloudServerProvider =
     NotifierProvider<CloudServerNotifier, CloudServerConfig>(
       CloudServerNotifier.new,
@@ -150,6 +156,7 @@ final cloudAvailableProvider = Provider<bool>(
 
 /// 账号会话：真实登录 / 注册 / 登出，令牌由 [CloudSessionClient] 持久化。
 class AccountSession {
+  /// 创建账号会话快照。
   const AccountSession({
     this.loggedIn = false,
     this.nickname,
@@ -166,6 +173,8 @@ class AccountSession {
   /// 最近一次登录/注册失败的可展示信息。
   final String? lastError;
 
+  /// 拷贝并替换登录态与昵称；头像占位符随新昵称首字重新推导。
+  /// lastError 不参与拷贝：每次赋值都是全新快照，自动清除旧错误。
   AccountSession copyWith({bool? loggedIn, String? nickname}) {
     final name = nickname ?? this.nickname;
     return AccountSession(
@@ -176,9 +185,12 @@ class AccountSession {
   }
 }
 
+/// 账号会话 notifier：登录 / 注册 / 登出走真实云接口，
+/// 令牌持久化由 [CloudSessionClient] 负责，这里只维护可展示的会话状态。
 class AccountSessionNotifier extends Notifier<AccountSession> {
   CloudSessionClient get _client => ref.read(cloudSessionProvider);
 
+  /// 从持久化会话恢复登录态；昵称取邮箱 @ 前的部分。
   @override
   AccountSession build() {
     final data = _client.data;
@@ -224,8 +236,11 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
     }
   }
 
+  /// 是否已配置云服务器地址：未配置时登录 / 注册直接拒绝，
+  /// 避免向空地址发请求。
   bool get _configured => _client.data.serverUrl != null;
 
+  /// 由邮箱构造登录成功后的会话（昵称取 @ 前缀，头像用首字占位）。
   AccountSession _sessionFor(String email) {
     final name = email.split('@').first;
     return AccountSession(
@@ -235,6 +250,7 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
     );
   }
 
+  /// 将服务端鉴权错误码翻译为可展示的中文提示。
   static String describeAuthError(String code) => switch (code) {
     'AUTH_INVALID' => '账号或密码错误',
     'AUTH_EXPIRED' => '登录已过期，请重新登录',
@@ -248,12 +264,15 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
     _ => '操作失败($code)',
   };
 
+  /// 登出：先清除持久化令牌，再把会话重置为未登录，
+  /// 保证 UI 状态与本地凭证一致。
   Future<void> logout() async {
     await _client.logout();
     state = const AccountSession();
   }
 }
 
+/// 账号会话 provider（账号页登录态数据源）。
 final accountSessionProvider =
     NotifierProvider<AccountSessionNotifier, AccountSession>(
       AccountSessionNotifier.new,

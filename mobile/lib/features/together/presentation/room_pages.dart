@@ -27,14 +27,25 @@ import 'package:noramusic/routing/route_pages.dart' show routeBack;
 import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart';
 import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 import 'package:noramusic/features/together/presentation/room_entry_components.dart';
+import 'package:noramusic/features/together/presentation/room_library_song_list.dart';
+import 'package:noramusic/features/together/application/room_song_metadata.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 
+/// 一起听房间入口页：根据 [create] 分支为「创建房间」或「加入房间」两种表单模式。
 class RoomEntryPage extends ConsumerStatefulWidget {
+  /// 创建入口页；[create] 为 true 表示创建房间模式，false 表示加入房间模式。
   const RoomEntryPage({super.key, required this.create});
+
+  /// 是否以创建房间模式展示表单。
   final bool create;
   @override
   ConsumerState<RoomEntryPage> createState() => _RoomEntryPageState();
 }
 
+/// 入口页状态：管理房间名/口令输入、双人房间开关、播放权限与点歌策略选择，
+/// 以及提交与剪贴板粘贴期间的忙碌态和错误提示。
 class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   final name = TextEditingController();
   final code = TextEditingController();
@@ -46,6 +57,8 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
   String? error;
   String? entryError;
   ServiceCall? clipboardCall;
+
+  /// 页面销毁时若仍处于提交中，取消进行中的进入房间请求，并释放剪贴板调用与控制器。
   @override
   void dispose() {
     if (busy) ref.read(roomHubProvider.notifier).cancelEntry();
@@ -55,6 +68,9 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
     super.dispose();
   }
 
+  /// 提交表单：加入模式下先尝试把输入解析为邀请内容（提取房间 ID 与口令），
+  /// 失败则提示邀请错误；随后经 roomHub 创建或加入房间，成功后以当前房间 ID
+  /// 替换路由进入房间主页。
   Future<void> submit() async {
     if (busy || clipboardCall != null) return;
     if (!widget.create) {
@@ -96,6 +112,8 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
     }
   }
 
+  /// 从剪贴板读取并解析邀请内容：用带超时的 ServiceCall 防止剪贴板阻塞；
+  /// 等待期间若用户已改动房间名/口令输入，则丢弃解析结果以免覆盖手动输入。
   Future<void> pasteInvitation() async {
     if (busy || clipboardCall != null) return;
     final call = ServiceCall(timeout: const Duration(seconds: 5));
@@ -334,10 +352,11 @@ class _RoomEntryPageState extends ConsumerState<RoomEntryPage> {
       ),
     );
   }
-
 }
 
+/// 最近房间页：展示 roomHub 持久化的历史房间记录，支持重新进入与移除记录。
 class RecentRoomsPage extends ConsumerWidget {
+  /// 创建最近房间列表页。
   const RecentRoomsPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -353,7 +372,7 @@ class RecentRoomsPage extends ConsumerWidget {
                   try {
                     await ref.read(roomHubProvider.notifier).retryRecentSave();
                   } catch (_) {
-                    /* Keep the failure visible for another attempt. */
+                    /* 保留失败提示，便于用户再次点击重试。 */
                   }
                 },
                 icon: const Icon(Icons.refresh),
@@ -384,14 +403,23 @@ class RecentRoomsPage extends ConsumerWidget {
   }
 }
 
+/// 房间主页：展示共享队列、播放状态、成员与聊天，并提供点歌、切歌等房间操作入口。
 class RoomPage extends ConsumerStatefulWidget {
+  /// 创建房间主页；[roomId] 指定要展示的房间，[onBack] 自定义返回行为。
   const RoomPage({super.key, required this.roomId, required this.onBack});
+
+  /// 本页面对应的房间 ID。
   final String roomId;
+
+  /// 点击返回按钮时执行的动作（由路由方决定退出方式）。
   final VoidCallback onBack;
   @override
   ConsumerState<RoomPage> createState() => _RoomPageState();
 }
 
+/// 房间主页状态。页面分区：顶部连接状态提示条、可折叠的正在播放大卡与成员横条、
+/// 操作栏与错误横幅、三页签内容区（队列 / 点歌审批 / 聊天）；所有房间操作经 [run]
+/// 串行化提交并统一展示错误。
 class _RoomPageState extends ConsumerState<RoomPage> {
   final chat = TextEditingController();
   String? error;
@@ -400,6 +428,30 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   String? messageId;
   String? messageText;
   bool expandedPlayer = true;
+  final Map<String, Track> _catalogArtworkTracks = {};
+
+  /// 为房间封面解析复用稳定的 Track 实例。房间页每秒刷新播放进度，若每次都从
+  /// RoomTrack 新建对象，目录封面 provider 会被当成不同请求反复取消，导致封面一直
+  /// 停留在占位图。
+  Track _catalogTrackForArtwork(RoomTrack roomTrack) {
+    final next = roomTrack.toTrack();
+    final previous = _catalogArtworkTracks[roomTrack.key];
+    if (previous != null &&
+        previous.title == next.title &&
+        previous.artists.map((artist) => artist.name).join('\u0000') ==
+            next.artists.map((artist) => artist.name).join('\u0000') &&
+        previous.duration == next.duration &&
+        previous.coverUrl == next.coverUrl) {
+      return previous;
+    }
+    _catalogArtworkTracks[roomTrack.key] = next;
+    return next;
+  }
+
+  Track? _catalogTrackForArtworkNullable(RoomTrack? roomTrack) =>
+      roomTrack == null ? null : _catalogTrackForArtwork(roomTrack);
+
+  /// 启动每秒心跳：仅在播放中定时重建，让进度条等时间派生 UI 随服务器时间推进。
   @override
   void initState() {
     super.initState();
@@ -417,8 +469,11 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     super.dispose();
   }
 
+  /// 本页面房间的当前会话实例；用 read 而非 watch，调用处各自负责监听所需状态。
   RoomSession? get session => ref.read(roomHubProvider).session(widget.roomId);
 
+  /// 统一的房间操作执行器：串行化提交（busy 时直接忽略），捕获房间异常码并转为
+  /// 页面级错误提示。
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
     setState(() {
@@ -436,6 +491,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     }
   }
 
+  /// 向当前会话提交一条房间命令（如 room.play / room.seek）；会话已关闭时抛出
+  /// SESSION_CLOSED 交由 [run] 展示。
   Future<void> command(String type, Map<String, dynamic> payload) async {
     final current = session;
     if (current == null) throw const RoomOpException('SESSION_CLOSED');
@@ -553,6 +610,13 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                               current?.track.artistNames.join(' / ') ??
                               '等待第一首歌',
                           coverUrl: current?.track.coverUrl,
+                          coverImage: current == null
+                              ? null
+                              : catalogTrackCover(
+                                  ref,
+                                  _catalogTrackForArtwork(current.track),
+                                  preferResolved: true,
+                                ),
                           playing: room.playing,
                           positionMs: position,
                           durationMs: duration,
@@ -594,7 +658,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       .read(playerProvider.notifier)
                                       .toggleFav(
                                         current.track.key,
-                                        track: current.track.toTrack(),
+                                        track: _catalogTrackForArtwork(
+                                          current.track,
+                                        ),
                                       );
                                 },
                           status: follower == null
@@ -783,6 +849,17 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       .firstOrNull
                                       ?.track
                                       .coverUrl,
+                                  catalogTrack: _catalogTrackForArtworkNullable(
+                                    snapshot?.queue
+                                            .where(
+                                              (item) =>
+                                                  item.roomItemId ==
+                                                  room.queue[i].id,
+                                            )
+                                            .firstOrNull
+                                            ?.track ??
+                                        room.queue[i].track.toWire(),
+                                  ),
                                 ),
                                 isPlaying:
                                     room.queue[i].id == current?.roomItemId,
@@ -824,6 +901,16 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       .firstOrNull
                                       ?.track
                                       .coverUrl,
+                                  catalogTrack: _catalogTrackForArtworkNullable(
+                                    snapshot?.requests
+                                            .where(
+                                              (item) =>
+                                                  item.requestId == request.id,
+                                            )
+                                            .firstOrNull
+                                            ?.track ??
+                                        request.track.toWire(),
+                                  ),
                                 ),
                                 requestedBy: request.requestedBy,
                                 isOwner: room.canControlPlayback,
@@ -861,6 +948,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     );
   }
 
+  /// 按 delta 在队列中前后跳曲（对队列长度取模实现首尾循环），通过 room.play
+  /// 定位到目标条目开头播放。
   void _skip(LiveRoom room, int delta) {
     final index = room.queue.indexWhere(
       (item) => item.id == room.currentItemId,
@@ -874,6 +963,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
     );
   }
 
+  /// 队列条目的操作弹层：按权限与位置提供上移（room.queue.move 以“前两条之后”
+  /// 为插入锚点，i<2 时置空表示移到队首）与移除歌曲。
   void _showQueueItemMenu(LiveRoom room, int i) {
     showModalBottomSheet<void>(
       context: context,
@@ -917,18 +1008,25 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   }
 }
 
+/// 点歌弹层页：搜索本地曲库/平台音源并把选中的歌曲加入指定房间的共享队列。
 class RoomSongPicker extends ConsumerStatefulWidget {
+  /// 创建点歌弹层；[roomId] 为要加入歌曲的房间。
   const RoomSongPicker({super.key, required this.roomId});
+
+  /// 目标房间 ID。
   final String roomId;
   @override
   ConsumerState<RoomSongPicker> createState() => _RoomSongPickerState();
 }
 
+/// 点歌弹层状态：搜索输入、音源切换、逐条添加的忙碌标记与错误提示。
 class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   final query = TextEditingController();
+  int songSource = 0;
   String? source;
   String? busyKey;
   String? error;
+  String? feedback;
 
   @override
   void initState() {
@@ -942,11 +1040,15 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     super.dispose();
   }
 
+  /// 把歌曲提交到房间：按房间点歌策略分流——需审批时发 room.request-song 走
+  /// 审批流程，否则直接 room.queue.add 入队；期间用 busyKey 锁定该条避免重复提交。
   Future<void> _addTrack(Track track) async {
     if (busyKey != null) return;
+    final cancellation = CancellationSignal();
     setState(() {
       busyKey = track.key.toString();
       error = null;
+      feedback = null;
     });
     try {
       final hub = ref.read(roomHubProvider);
@@ -955,14 +1057,30 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
         throw const RoomOpException('SESSION_CLOSED');
       }
       final needApproval = hub.room(widget.roomId)?.needApproval == true;
+      final refreshed = await ref
+          .read(roomSongMetadataProvider)
+          .refresh(
+            track,
+            scope: RequestScope(
+              requestId: 'room-song-${track.key}',
+              generation: 0,
+              deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
+              cancellation: cancellation,
+              forceRefresh: true,
+            ),
+          )
+          .timeout(const Duration(seconds: 15), onTimeout: () => track);
+      if (!mounted) return;
       await session.submit(
         needApproval ? 'room.request-song' : 'room.queue.add',
-        {'track': RoomTrack.fromTrack(track).toJson()},
+        {'track': RoomTrack.fromTrack(refreshed).toJson()},
       );
       if (mounted) {
+        final message = needApproval ? '已提交点歌申请，等待房主审批' : '已加入队列';
+        setState(() => feedback = message);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(needApproval ? '已提交点歌申请，等待房主审批' : '已加入共享队列'),
+            content: Text(message),
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 1),
           ),
@@ -973,13 +1091,14 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     } catch (_) {
       if (mounted) setState(() => error = '点歌失败，请重试');
     } finally {
+      cancellation.cancel();
       if (mounted) setState(() => busyKey = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
     final result = ref.watch(roomSearchProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
@@ -1041,9 +1160,36 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
 
           // 搜索框
           Padding(
+            padding: tokens.space.pageInsets,
+            child: SizedBox(
+              height: tokens.heights.touchTarget,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 3,
+                separatorBuilder: (_, _) => SizedBox(width: tokens.space.sm),
+                itemBuilder: (_, index) {
+                  final labels = ['搜索歌曲', '我的收藏', '我的歌单'];
+                  return ChoiceChip(
+                    label: Text(labels[index]),
+                    selected: songSource == index,
+                    onSelected: (_) {
+                      setState(() {
+                        songSource = index;
+                        query.clear();
+                      });
+                      ref
+                          .read(roomSearchProvider.notifier)
+                          .search('', selectedSource);
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
             child: Container(
-              height: 40,
+              constraints: const BoxConstraints(minHeight: 48),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
@@ -1067,7 +1213,11 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                         color: tokens.colors.textPrimary,
                       ),
                       decoration: InputDecoration(
-                        hintText: '搜索歌曲或歌手',
+                        hintText: songSource == 0
+                            ? '搜索歌曲或歌手'
+                            : songSource == 1
+                            ? '筛选收藏的歌曲或歌手'
+                            : '筛选歌单、歌曲或歌手',
                         hintStyle: TextStyle(
                           fontSize: 13.5,
                           color: tokens.colors.textSecondary,
@@ -1084,9 +1234,13 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
                           vertical: 10,
                         ),
                       ),
-                      onChanged: (value) => ref
-                          .read(roomSearchProvider.notifier)
-                          .search(value, selectedSource),
+                      onChanged: (value) {
+                        if (songSource == 0) {
+                          ref
+                              .read(roomSearchProvider.notifier)
+                              .search(value, selectedSource);
+                        }
+                      },
                     ),
                   ),
                   if (query.text.isNotEmpty)
@@ -1109,53 +1263,56 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
           ),
 
           // 音源选择
-          SizedBox(
-            height: 32,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              itemCount: catalogSearchSources.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final (code, label) = catalogSearchSources[index];
-                final selected = code == selectedSource;
-                return GestureDetector(
-                  onTap: () {
-                    setState(() => source = code);
-                    ref
-                        .read(roomSearchProvider.notifier)
-                        .search(query.text, code);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? tokens.colors.accent.withValues(alpha: 0.12)
-                          : tokens.colors.surfaceVariant.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
+          if (songSource == 0)
+            SizedBox(
+              height: 32,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                itemCount: catalogSearchSources.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final (code, label) = catalogSearchSources[index];
+                  final selected = code == selectedSource;
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => source = code);
+                      ref
+                          .read(roomSearchProvider.notifier)
+                          .search(query.text, code);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
                         color: selected
-                            ? tokens.colors.accent.withValues(alpha: 0.4)
-                            : tokens.colors.hairline,
+                            ? tokens.colors.accent.withValues(alpha: 0.12)
+                            : tokens.colors.surfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: selected
+                              ? tokens.colors.accent.withValues(alpha: 0.4)
+                              : tokens.colors.hairline,
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? tokens.colors.accent
+                              : tokens.colors.textSecondary,
+                        ),
                       ),
                     ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? tokens.colors.accent
-                            : tokens.colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
 
           if (error != null)
             Padding(
@@ -1181,11 +1338,43 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               ),
             ),
 
+          if (feedback != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 16,
+                    color: tokens.colors.accent,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      feedback!,
+                      style: tokens.typo.caption.copyWith(
+                        color: tokens.colors.accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           const SizedBox(height: 8),
           Divider(height: 1, color: tokens.colors.hairline),
 
           // 搜索结果
-          Expanded(child: _buildResults(tokens, result)),
+          Expanded(
+            child: songSource == 0
+                ? _buildResults(tokens, result)
+                : RoomLibrarySongList(
+                    favorites: songSource == 1,
+                    query: query.text,
+                    trackBuilder: (track) => _buildTrackRow(tokens, track),
+                    onResetQuery: query.clear,
+                  ),
+          ),
 
           // 底部提示
           Container(
@@ -1211,6 +1400,8 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
+  /// 搜索结果区：首屏加载转圈、空结果引导（区分搜索出错/无结果/未输入），
+  /// 列表尾部提供分页“加载更多”或加载失败重试入口。
   Widget _buildResults(NoraThemeTokens tokens, RoomSearchState result) {
     if (result.loading && result.tracks.isEmpty) {
       return const Center(
@@ -1296,92 +1487,59 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
+  /// 单条搜索结果行：整行与右侧加号均可点歌，busyKey 命中该曲时显示加载圈。
   Widget _buildTrackRow(NoraThemeTokens tokens, Track track) {
-    final key = track.key.toString();
-    final adding = busyKey == key;
-    return InkWell(
-      onTap: () => _addTrack(track),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        child: Row(
-          children: [
-            RoomArtwork(size: 44, url: track.coverUrl?.toString()),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: tokens.colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            if (adding)
-              const SizedBox.square(
-                dimension: 30,
-                child: Padding(
-                  padding: EdgeInsets.all(5),
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
-              )
-            else
-              Material(
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                color: Colors.transparent,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _addTrack(track),
-                  child: Ink(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [tokens.colors.accent, tokens.colors.accent],
-                      ),
-                    ),
-                    child: const Icon(Icons.add, size: 16, color: Colors.white),
-                  ),
-                ),
-              ),
-          ],
-        ),
+    final adding = busyKey == track.key.toString();
+    final unavailable = {'local', 'demo'}.contains(track.key.sourceCode.value);
+    final enabled = busyKey == null && !unavailable;
+    return ListTile(
+      contentPadding: tokens.space.pageInsets,
+      leading: CoverImage(
+        semanticLabel: '${track.title} 封面',
+        size: tokens.heights.touchTarget,
+        image: catalogTrackCover(ref, track, preferResolved: true),
       ),
+      title: Text(track.title, style: tokens.typo.bodyStrong),
+      subtitle: Text(
+        unavailable
+            ? '本地歌曲暂不支持一起听'
+            : '${track.artists.map((a) => a.name).join(' / ')} · ${SourceChip.nameOf(track.key.sourceCode.value)}',
+        style: tokens.typo.caption.copyWith(color: tokens.colors.textSecondary),
+      ),
+      onTap: enabled ? () => _addTrack(track) : null,
+      trailing: adding
+          ? SizedBox.square(
+              dimension: tokens.heights.iconLg,
+              child: const CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          : IconButton(
+              tooltip: unavailable ? '本地歌曲暂不支持一起听' : '点歌：${track.title}',
+              onPressed: enabled ? () => _addTrack(track) : null,
+              icon: Icon(unavailable ? Icons.block : Icons.add_circle_outline),
+              color: tokens.colors.accent,
+            ),
     );
   }
 }
 
+/// 房间设置页：查看房间信息，支持转让房主与退出房间。
 class RoomSettingsPage extends ConsumerStatefulWidget {
+  /// 创建房间设置页；[roomId] 为要设置的房间。
   const RoomSettingsPage({super.key, required this.roomId});
+
+  /// 目标房间 ID。
   final String roomId;
   @override
   ConsumerState<RoomSettingsPage> createState() => _RoomSettingsPageState();
 }
 
+/// 房间设置页状态：转让/退出操作的忙碌标记与错误提示。
 class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
   bool busy = false;
   String? error;
 
+  /// 转让房主：候选人取“有 userId 且当前不是房主”的成员，先选人、再二次确认，
+  /// 两步任一取消即中止；确认后经 roomHub 提交移交，自己降为普通成员。
   Future<void> _transferOwner(LiveRoom room) async {
     final candidates = room.members
         .where(

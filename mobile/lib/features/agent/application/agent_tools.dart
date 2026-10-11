@@ -23,13 +23,18 @@ import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
+/// AI 工具执行失败时抛出的异常，[message] 会作为可读错误反馈给模型。
 final class AgentToolException implements Exception {
+  /// 以面向用户/模型的失败说明创建异常。
   const AgentToolException(this.message);
 
   final String message;
 }
 
+/// AI 助手的工具注册表：维护暴露给模型的工具定义，按名称分发工具调用，
+/// 并在会话内缓存曲目/歌单引用（track_ref / playlist_ref）。
 final class AgentToolRegistry {
+  /// 注入 [Ref]，通过 provider 访问播放器、目录搜索与音乐库等业务层。
   AgentToolRegistry(this.ref);
 
   final Ref ref;
@@ -39,6 +44,7 @@ final class AgentToolRegistry {
   int _referenceCounter = 0;
   int _playlistReferenceCounter = 0;
 
+  /// 清空会话内登记的曲目/歌单引用与序号计数。
   void clear() {
     _references.clear();
     _playlistReferences.clear();
@@ -47,15 +53,17 @@ final class AgentToolRegistry {
     _playlistReferenceCounter = 0;
   }
 
-  /// Kept for compatibility with older clients. Side-effect tools now perform
-  /// automatic matching and never require a candidate card click.
+  /// 为兼容旧客户端保留；副作用工具现在自动匹配曲目，不再要求点击候选卡片。
   void selectReference(String reference) {
-    // A reference remains valid for the current session, but selecting it is
-    // no longer a permission boundary.
+    // 引用在当前会话内保持有效，但选择引用不再是权限边界。
     if (!_references.containsKey(reference)) return;
   }
 
+  /// 暴露给模型的工具定义列表（function + JSON Schema 形式），
+  /// 逐项声明工具能力、参数含义与校验约束。
   List<Map<String, dynamic>> get definitions => const [
+    // play_song：按歌名（可加歌手）自动匹配并播放，有当前播放时插入下一首；
+    // query 必填，source 为音源代码（默认 all 聚合搜索）。
     {
       'type': 'function',
       'name': 'play_song',
@@ -71,6 +79,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_artist：播放指定歌手的一首歌，优先本地收藏/歌单/最近播放；artist 必填。
     {
       'type': 'function',
       'name': 'play_artist',
@@ -85,6 +94,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // favorite_song：收藏当前播放、track_ref 指向或 query+artist 匹配到的歌曲；
+    // 参数可全缺省（此时收藏当前歌曲），已收藏时幂等返回。
     {
       'type': 'function',
       'name': 'favorite_song',
@@ -101,6 +112,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // add_current_to_playlist：把当前播放加入本地歌单；playlist_id 精确定位或
+    // query 按名称匹配，二者至少提供一个，已存在时幂等。
     {
       'type': 'function',
       'name': 'add_current_to_playlist',
@@ -115,6 +128,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_playlist：播放本地或平台歌单；playlist_ref 引用发现结果的登记表，
+    // result_index 取最近一次歌单结果序号，均未提供时按 query 匹配本地或远程歌单。
     {
       'type': 'function',
       'name': 'play_playlist',
@@ -131,6 +146,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // set_playback_mode：切换播放模式；mode 必填，枚举 sequence/list_loop/
+    // shuffle/single_loop（执行时也兼容中文说法）。
     {
       'type': 'function',
       'name': 'set_playback_mode',
@@ -148,6 +165,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // seek_playback：跳转播放进度；seconds 必填整数（±86400 内），
+    // relative=true 时按当前进度前进或后退，否则视为绝对秒数。
     {
       'type': 'function',
       'name': 'seek_playback',
@@ -162,6 +181,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // set_volume：设置播放音量；volume 必填，取值 0~1。
     {
       'type': 'function',
       'name': 'set_volume',
@@ -176,6 +196,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // set_sleep_timer：设定 minutes（1~1440 整数）分钟后自动停止播放；
+    // clear=true 时取消定时器，二者取其一。
     {
       'type': 'function',
       'name': 'set_sleep_timer',
@@ -190,6 +212,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // show_current_lyrics：返回当前歌曲的真实歌词文本；max_chars 限制返回长度
+    // （200~8000，默认 4000），超出时截断。
     {
       'type': 'function',
       'name': 'show_current_lyrics',
@@ -203,6 +227,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // read_current_lyrics：用已配置的 TTS 朗读当前歌曲真实歌词；max_chars 限制
+    // 朗读长度（200~4000），stop=true 时改为停止朗读。
     {
       'type': 'function',
       'name': 'read_current_lyrics',
@@ -217,6 +243,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_chart：读取平台榜单并以选中榜单歌单入队播放；result_index 选择
+    // 第几条榜单（默认 1），可按 query/category 过滤。
     {
       'type': 'function',
       'name': 'play_chart',
@@ -233,6 +261,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_category：按 category（必填）读取平台分类推荐歌单并播放选中项；
+    // result_index 选择第几条（默认 1）。
     {
       'type': 'function',
       'name': 'play_category',
@@ -249,6 +279,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // favorite_playlist：把平台歌单整张收藏到本地音乐库；优先 playlist_ref，
+    // 其次 result_index，都没有时按 query 远程搜索；已收藏时幂等。
     {
       'type': 'function',
       'name': 'favorite_playlist',
@@ -265,6 +297,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_album：查询真实专辑详情并用专辑曲目替换播放队列；query 必填，
+    // artist 用于辅助筛选。
     {
       'type': 'function',
       'name': 'play_album',
@@ -280,6 +314,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // discover_playlists：按 query 搜索或按 category 推荐歌单，返回结果并按
+    // 顺序登记 playlist_ref，供后续收藏或播放工具引用。
     {
       'type': 'function',
       'name': 'discover_playlists',
@@ -295,6 +331,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // find_song_by_lyrics：用歌词原文反查歌曲，query 为歌词片段（必填）；
+    // 只在真实歌词中匹配并返回候选，不虚构歌词。
     {
       'type': 'function',
       'name': 'find_song_by_lyrics',
@@ -309,6 +347,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // find_similar_tracks：以当前播放或 track_ref 指向的曲目为基准，按同歌手、
+    // 同专辑或本地歌单关联推荐相似歌曲，并在结果中说明依据。
     {
       'type': 'function',
       'name': 'find_similar_tracks',
@@ -322,6 +362,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // search_tracks：搜索歌曲仅返回候选（不自动播放）；query 必填，
+    // limit 1~8 控制候选数量。
     {
       'type': 'function',
       'name': 'search_tracks',
@@ -337,6 +379,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // get_current_playback：无参数，只读返回当前歌曲、播放状态与队列摘要。
     {
       'type': 'function',
       'name': 'get_current_playback',
@@ -349,6 +392,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // list_playlists：无参数，只读列出本地歌单及各自歌曲数量。
     {
       'type': 'function',
       'name': 'list_playlists',
@@ -361,6 +405,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // list_library：只读音乐库指定分区（section 必填：favorites/local/recent/
+    // frequent/offline/playlists），limit 1~100 控制返回条数。
     {
       'type': 'function',
       'name': 'list_library',
@@ -386,6 +432,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_library：播放音乐库指定分区（section 必填）；playlist 分区需
+    // playlist_id 或 query 定位歌单，mode 可选、播放前先切换播放模式。
     {
       'type': 'function',
       'name': 'play_library',
@@ -417,6 +465,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // import_playlist：导入支持平台的公开歌单到本地"我的"；input 必填（歌单
+    // ID 或分享链接），source 缺省时从链接自动识别平台。
     {
       'type': 'function',
       'name': 'import_playlist',
@@ -434,6 +484,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // play_track：直接播放本会话已登记的 track_ref 对应歌曲，无需再次搜索。
     {
       'type': 'function',
       'name': 'play_track',
@@ -448,6 +499,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // enqueue_track：把 track_ref 歌曲加入播放队列；position 取 end（默认，
+    // 队尾）或 next（下一首）。
     {
       'type': 'function',
       'name': 'enqueue_track',
@@ -465,6 +518,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // pause_playback：无参数，暂停当前播放。
     {
       'type': 'function',
       'name': 'pause_playback',
@@ -477,6 +531,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // resume_playback：无参数，继续当前播放。
     {
       'type': 'function',
       'name': 'resume_playback',
@@ -489,6 +544,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // next_track：无参数，切换到队列中的下一首。
     {
       'type': 'function',
       'name': 'next_track',
@@ -501,6 +557,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // previous_track：无参数，切换到队列中的上一首。
     {
       'type': 'function',
       'name': 'previous_track',
@@ -513,6 +570,7 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // create_playlist：创建本地歌单；title 必填（1~40 字符），同名已存在时幂等。
     {
       'type': 'function',
       'name': 'create_playlist',
@@ -527,6 +585,8 @@ final class AgentToolRegistry {
         'additionalProperties': false,
       },
     },
+    // add_track_to_playlist：把 track_ref 歌曲加入 playlist_id 指定的本地歌单；
+    // 两个参数均必填，已存在时幂等。
     {
       'type': 'function',
       'name': 'add_track_to_playlist',
@@ -544,6 +604,8 @@ final class AgentToolRegistry {
     },
   ];
 
+  /// 工具调用统一入口：按 [name] 分发到对应处理器，并把目录、语音、超时等
+  /// 底层异常统一转换为 [AgentToolException] 反馈给模型。
   Future<AgentToolResult> execute(
     String name,
     Map<String, dynamic> args,
@@ -595,6 +657,8 @@ final class AgentToolRegistry {
     }
   }
 
+  /// play_song 的实现：先本地后远程解析出唯一曲目，当前无播放时直接开播，
+  /// 否则插入下一首。
   Future<AgentToolResult> _playSong(Map<String, dynamic> args) async {
     final query = _string(args, 'query');
     final artist = _optionalString(args, 'artist');
@@ -611,6 +675,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// play_artist 的实现：优先在收藏、歌单、最近播放、本地音乐中匹配该歌手的
+  /// 歌曲，找不到再远程搜索；命中后复用单曲播放逻辑。
   Future<AgentToolResult> _playArtist(Map<String, dynamic> args) async {
     final artist = _string(args, 'artist');
     final source = _source(args);
@@ -631,6 +697,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// favorite_song 的实现：按 track_ref、query 匹配或当前播放确定曲目，
+  /// 未收藏时切换收藏状态；已收藏时幂等返回不重复写入。
   Future<AgentToolResult> _favoriteSong(Map<String, dynamic> args) async {
     final query = _optionalString(args, 'query');
     final artist = _optionalString(args, 'artist');
@@ -664,6 +732,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// add_current_to_playlist 的实现：按 playlist_id 或名称定位本地歌单，
+  /// 把当前播放曲目加入后立即持久化。
   Future<AgentToolResult> _addCurrentToPlaylist(
     Map<String, dynamic> args,
   ) async {
@@ -693,6 +763,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// set_playback_mode 的实现：解析模式字符串（兼容中文说法）并写入播放器。
   Future<AgentToolResult> _setPlaybackMode(Map<String, dynamic> args) async {
     final mode = _playbackMode(args['mode']);
     ref.read(playerProvider.notifier).setMode(mode);
@@ -702,6 +773,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// seek_playback 的实现：校验 seconds 为 -86400~86400 的整数，按绝对或相对
+  /// 方式计算目标进度并跳转；返回的秒数以歌曲时长为上限。
   Future<AgentToolResult> _seekPlayback(Map<String, dynamic> args) async {
     final rawSeconds = args['seconds'];
     if (rawSeconds is! num ||
@@ -733,6 +806,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// set_volume 的实现：校验 volume 为 0~1 的有限数并设置到播放器。
   Future<AgentToolResult> _setVolume(Map<String, dynamic> args) async {
     final raw = args['volume'];
     if (raw is! num || !raw.isFinite || raw < 0 || raw > 1) {
@@ -746,6 +820,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// set_sleep_timer 的实现：clear=true 取消定时器，否则校验 minutes 为
+  /// 1~1440 的整数并设置定时停止。
   Future<AgentToolResult> _setSleepTimer(Map<String, dynamic> args) async {
     if (_optionalBool(args, 'clear') == true) {
       ref.read(playbackOptionsProvider.notifier).setSleep(null);
@@ -767,6 +843,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// show_current_lyrics 的实现：取当前歌词文本，按 max_chars 截断并在结果
+  /// 中标记是否发生截断。
   Future<AgentToolResult> _showCurrentLyrics(Map<String, dynamic> args) async {
     final current = await _currentLyrics();
     final maxChars = _boundedInt(
@@ -790,6 +868,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// read_current_lyrics 的实现：stop=true 时停止 TTS 朗读，否则取歌词文本
+  /// 交给朗读服务后台播放，不等待朗读完成。
   Future<AgentToolResult> _readCurrentLyrics(Map<String, dynamic> args) async {
     if (_optionalBool(args, 'stop') == true) {
       await ref.read(agentNarratorProvider).stopSpeaking();
@@ -811,6 +891,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// play_chart / play_category 的共用实现：[charts] 决定读取榜单还是分类
+  /// 推荐，解析出目标歌单后加载曲目并整队列播放。
   Future<AgentToolResult> _playDiscovery(
     Map<String, dynamic> args, {
     required bool charts,
@@ -863,6 +945,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 获取当前曲目的歌词文档：歌词加载中时监听状态直到完成（15 秒超时），
+  /// 必要时触发重试；曲目切换或歌词缺失时抛出 [AgentToolException]。
   Future<({Track track, LyricsDocument lyrics})> _currentLyrics() async {
     final track = _currentTrack();
     if (track == null) throw const AgentToolException('当前没有正在播放的歌曲');
@@ -901,17 +985,21 @@ final class AgentToolRegistry {
     return (track: track, lyrics: lyrics);
   }
 
+  /// 把歌词行拼接为纯文本，跳过空白行。
   String _lyricsPlainText(LyricsDocument lyrics) => lyrics.lines
       .map((line) => line.text.trim())
       .where((line) => line.isNotEmpty)
       .join('\n');
 
+  /// 拼接歌词纯文本并按 [maxChars] 截断，截断时以省略号结尾。
   String _lyricsText(LyricsDocument lyrics, int maxChars) {
     final text = _lyricsPlainText(lyrics);
     if (text.length <= maxChars) return text;
     return '${text.substring(0, maxChars - 1).trimRight()}…';
   }
 
+  /// 把模型传入的模式字符串（英文标识或中文说法）映射为 [PlaybackMode]，
+  /// 无法识别时抛出参数错误。
   PlaybackMode _playbackMode(Object? value) => switch (value) {
     'sequence' || '顺序' => PlaybackMode.sequence,
     'list_loop' || 'listLoop' || '列表循环' || '歌单循环' => PlaybackMode.listLoop,
@@ -922,6 +1010,7 @@ final class AgentToolRegistry {
     ),
   };
 
+  /// 返回播放模式的中文标签，用于生成给模型的结果消息。
   String _playbackModeLabel(PlaybackMode mode) => switch (mode) {
     PlaybackMode.sequence => '顺序播放',
     PlaybackMode.listLoop => '列表循环',
@@ -929,6 +1018,8 @@ final class AgentToolRegistry {
     PlaybackMode.singleLoop => '单曲循环',
   };
 
+  /// play_playlist 的实现：优先 playlist_ref/result_index 引用，其次本地同名
+  /// 歌单，最后远程搜索歌单；加载曲目后整队列播放并报告是否部分成功。
   Future<AgentToolResult> _playPlaylist(Map<String, dynamic> args) async {
     final target = await _resolvePlaylistArgument(args);
     final query = _optionalString(args, 'query');
@@ -971,6 +1062,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// favorite_playlist 的实现：解析目标歌单，校验平台标识与曲目能力后整张
+  /// 收藏；本地已存在或已收藏时幂等返回。
   Future<AgentToolResult> _favoritePlaylist(Map<String, dynamic> args) async {
     final source = _source(args);
     final target = await _resolvePlaylistArgument(args);
@@ -1036,6 +1129,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 解析 playlist_ref 或 result_index 参数为会话内已登记的歌单；
+  /// 两个参数都未提供时返回 null，引用失效时抛错。
   Future<Playlist?> _resolvePlaylistArgument(Map<String, dynamic> args) async {
     final reference = _optionalString(args, 'playlist_ref');
     if (reference != null) {
@@ -1063,6 +1158,8 @@ final class AgentToolRegistry {
     return null;
   }
 
+  /// play_album 的实现：匹配真实专辑后校验平台详情/曲目能力，分页拉取专辑
+  /// 曲目并替换队列播放。
   Future<AgentToolResult> _playAlbum(Map<String, dynamic> args) async {
     final query = _string(args, 'query');
     final artist = _optionalString(args, 'artist');
@@ -1101,6 +1198,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// discover_playlists 的实现：按 query 搜索或按 category 推荐歌单，按来源
+  /// 去重后取前 10 条登记为 playlist_ref，供后续播放/收藏工具引用。
   Future<AgentToolResult> _discoverPlaylists(Map<String, dynamic> args) async {
     final query = _optionalString(args, 'query');
     final category = _optionalString(args, 'category');
@@ -1135,6 +1234,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 构造返回给模型的单条歌单结果 JSON，携带 playlist_ref 与 result_index
+  /// 以便后续工具按引用操作。
   Map<String, dynamic> _playlistResultJson(
     Playlist playlist,
     int index,
@@ -1149,12 +1250,15 @@ final class AgentToolRegistry {
     'description': _shortText(playlist.description),
   };
 
+  /// 在会话内登记歌单并生成递增的 playlist-N 引用键。
   String _rememberPlaylist(Playlist playlist) {
     final reference = 'playlist-${++_playlistReferenceCounter}';
     _playlistReferences[reference] = playlist;
     return reference;
   }
 
+  /// find_song_by_lyrics 的实现：先按歌词片段搜索候选曲目，再并发拉取各自
+  /// 真实歌词，筛出包含该片段的曲目作为候选返回。
   Future<AgentToolResult> _findSongByLyrics(Map<String, dynamic> args) async {
     final query = _string(args, 'query');
     final source = _source(args);
@@ -1171,7 +1275,7 @@ final class AgentToolRegistry {
             );
             if (_lyricsContain(lyrics, query)) matched.add(track);
           } catch (_) {
-            // One unavailable lyrics endpoint must not hide other matches.
+            // 单个平台的歌词接口不可用时，不应掩盖其他曲目的匹配结果。
           }
         }),
     ]);
@@ -1185,6 +1289,9 @@ final class AgentToolRegistry {
     );
   }
 
+  /// find_similar_tracks 的实现：以当前播放或 track_ref 曲目为基准，先在本地
+  /// 找同歌手/同专辑/同歌单关联的曲目，无结果时回退到该歌手的远程搜索；
+  /// 每条推荐都附带依据说明。
   Future<AgentToolResult> _findSimilarTracks(Map<String, dynamic> args) async {
     final reference = _optionalString(args, 'track_ref');
     final base = reference == null ? _currentTrack() : _references[reference];
@@ -1242,6 +1349,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// search_tracks 的实现：搜索曲目、登记会话引用并返回候选列表，不触发播放。
   Future<AgentToolResult> _search(Map<String, dynamic> args) async {
     final query = _string(args, 'query');
     final source = _source(args);
@@ -1257,6 +1365,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 调用目录搜索接口检索曲目（[limit] 为单页条数）；指定音源未注册时直接报错。
   Future<CatalogSearchPage> _searchTracks(
     String query,
     SourceCode source, {
@@ -1280,6 +1389,7 @@ final class AgentToolRegistry {
     return result.page;
   }
 
+  /// 调用目录搜索接口检索歌单，固定取 20 条候选。
   Future<CatalogSearchPage> _searchPlaylists(
     String query,
     SourceCode source,
@@ -1302,6 +1412,8 @@ final class AgentToolRegistry {
     return result.page;
   }
 
+  /// 依次在各已注册音源获取推荐歌单（可按 [category] 过滤）；某音源无推荐
+  /// 结果但支持榜单时回退到榜单，单个音源失败不影响其余音源。
   Future<List<Playlist>> _recommendedPlaylists(
     SourceCode source,
     String? category,
@@ -1327,7 +1439,7 @@ final class AgentToolRegistry {
           );
           result.addAll(page.items);
         } catch (_) {
-          // Try the next registered source.
+          // 失败时继续尝试下一个已注册音源。
         }
       }
       if (result.isEmpty && capabilities.charts) {
@@ -1347,6 +1459,8 @@ final class AgentToolRegistry {
     return result;
   }
 
+  /// 把 query（可带 artist）解析为唯一曲目：先对本地曲目打分匹配，未命中
+  /// 再远程搜索排序；指定歌手却无匹配或全部失败时抛错。
   Future<Track> _resolveTrack({
     required String query,
     String? artist,
@@ -1378,6 +1492,7 @@ final class AgentToolRegistry {
     return ranked.first;
   }
 
+  /// 远程按歌手名搜索，返回歌手匹配的第一首曲目；无结果时抛错。
   Future<Track> _resolveRemoteArtistTrack(
     String artist,
     SourceCode source,
@@ -1390,6 +1505,8 @@ final class AgentToolRegistry {
     return tracks.first;
   }
 
+  /// 远程搜索歌单，按标题先精确后包含匹配 [query]；要求结果携带真实的平台
+  /// 来源与标识，否则无法进行后续收藏或加载。
   Future<Playlist> _resolveRemotePlaylist(
     String query,
     SourceCode source,
@@ -1414,6 +1531,8 @@ final class AgentToolRegistry {
     return match;
   }
 
+  /// 远程搜索专辑并挑选与 [query] 标题互相包含的匹配项；[artist] 仅用于
+  /// 初步筛选候选，无匹配时抛错。
   Future<AlbumRef> _resolveAlbum(
     String query,
     String? artist,
@@ -1436,6 +1555,7 @@ final class AgentToolRegistry {
     return match;
   }
 
+  /// 调用目录搜索接口检索专辑；平台不支持或无结果时报错。
   Future<CatalogSearchPage> _searchAlbums(
     String query,
     SourceCode source,
@@ -1461,6 +1581,8 @@ final class AgentToolRegistry {
     return result.page;
   }
 
+  /// 在本地歌单中按标题查找：归一化后先精确匹配、再退化为包含匹配；
+  /// 结果按 [source] 过滤平台归属。
   LibraryPlaylist? _findLocalPlaylist(String query, SourceCode source) {
     final playlists = ref
         .read(libraryProvider.notifier)
@@ -1477,6 +1599,8 @@ final class AgentToolRegistry {
             .firstOrNull;
   }
 
+  /// 依次产出各本地曲目来源组（收藏、歌单、最近播放、本地音乐），均按
+  /// [source] 过滤；产出顺序即匹配优先级顺序。
   Iterable<Iterable<Track>> _localTrackGroups(SourceCode source) sync* {
     final player = ref.read(playerProvider);
     yield player.favoriteCatalogTracks.values.where(
@@ -1494,9 +1618,11 @@ final class AgentToolRegistry {
         .where((track) => _matchesSource(track, source));
   }
 
+  /// 汇总所有本地来源曲目并按 key 去重。
   List<Track> _localTracks(SourceCode source) =>
       _dedupe(_localTrackGroups(source).expand((tracks) => tracks));
 
+  /// 按曲目 key 去重，保留首次出现的顺序。
   List<Track> _dedupe(Iterable<Track> tracks) {
     final seen = <String>{};
     return [
@@ -1505,6 +1631,7 @@ final class AgentToolRegistry {
     ];
   }
 
+  /// 校验平台来源与歌单曲目能力后，分页加载 [playlist] 的全部曲目。
   Future<({List<Track> tracks, bool partial})> _loadPlaylistTracks(
     Playlist playlist,
   ) {
@@ -1526,6 +1653,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 通用分页加载：最多取 500 首并按 key 去重；某页失败或数据停滞时标记
+  /// partial 提前返回，仅在完全无结果时向上抛错。
   Future<({List<Track> tracks, bool partial})> _loadPagedTracks({
     required SourceCode source,
     required CatalogEntityKind kind,
@@ -1577,8 +1706,8 @@ final class AgentToolRegistry {
             break;
           }
           if (!result.pageInfo.hasMore) break;
-          // Providers occasionally repeat a page while claiming more results.
-          // Stop rather than issuing an unbounded sequence of requests.
+          // 部分平台会在声称还有结果时重复返回同一页；此时停止请求，
+          // 避免发起无上限的连续分页请求。
           if (tracks.length == before) {
             if (tracks.isEmpty) throw requestFailure('PaginationStalled');
             partial = true;
@@ -1598,6 +1727,8 @@ final class AgentToolRegistry {
     return (tracks: tracks, partial: partial);
   }
 
+  /// 播放单曲：当前无播放时直接开播（播放器报错则抛出），否则插入下一首；
+  /// 返回值表示是否走了"插入下一首"分支。
   Future<bool> _playSingle(Track track) async {
     final hadCurrent = ref.read(playerProvider).currentTrack != null;
     if (!hadCurrent) {
@@ -1610,6 +1741,7 @@ final class AgentToolRegistry {
     return true;
   }
 
+  /// 用给定曲目替换播放队列并开播，播放器报错时转为 [AgentToolException]。
   Future<void> _playQueue(List<Track> tracks) async {
     if (tracks.isEmpty) throw const AgentToolException('没有可播放歌曲');
     await ref.read(playerProvider.notifier).playCatalogQueue(tracks);
@@ -1617,6 +1749,7 @@ final class AgentToolRegistry {
     if (error != null) throw AgentToolException(error);
   }
 
+  /// 判断歌词文档归一化后是否有任意一行包含 [query]。
   bool _lyricsContain(LyricsDocument? lyrics, String query) {
     if (lyrics == null) return false;
     final wanted = normalizeAgentText(query);
@@ -1626,6 +1759,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 读取当前播放曲目，优先返回目录曲目对象。
   Track? _currentTrack() {
     final state = ref.read(playerProvider);
     return state.catalogTrack ??
@@ -1633,6 +1767,7 @@ final class AgentToolRegistry {
         state.currentTrack?.track;
   }
 
+  /// get_current_playback 的实现：返回当前播放上下文摘要。
   Future<AgentToolResult> _currentPlayback() async {
     final context = currentPlaybackContext();
     final title = context['title'] as String?;
@@ -1642,6 +1777,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 汇总当前播放状态为 JSON 友好的 Map（是否播放中、曲目信息、队列长度），
+  /// 供工具结果及系统上下文复用。
   Map<String, dynamic> currentPlaybackContext() {
     final state = ref.read(playerProvider);
     final track = _currentTrack();
@@ -1652,6 +1789,7 @@ final class AgentToolRegistry {
     };
   }
 
+  /// list_playlists 的实现：返回本地歌单列表及各自曲目数量。
   Future<AgentToolResult> _listPlaylists() async {
     final playlists = ref.read(libraryProvider.notifier).playlists;
     return AgentToolResult(
@@ -1669,6 +1807,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// list_library 的实现：归一化 section 后读取对应音乐库分区；歌单分区返回
+  /// 歌单列表，其余分区返回按 limit 截取的曲目候选。
   Future<AgentToolResult> _listLibrary(Map<String, dynamic> args) async {
     final section = _librarySection(_string(args, 'section'));
     final limit = _boundedInt(
@@ -1718,6 +1858,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// play_library 的实现：playlist 分区播放指定本地歌单，其余分区整区入队
+  /// 播放（offline 分区仅离线可用曲目）；提供 mode 时先切换播放模式。
   Future<AgentToolResult> _playLibrary(Map<String, dynamic> args) async {
     final section = _librarySection(_string(args, 'section'));
     final requestedMode = args['mode'];
@@ -1769,6 +1911,8 @@ final class AgentToolRegistry {
     );
   }
 
+  /// import_playlist 的实现：按 source 或从链接自动识别平台，校验为受支持
+  /// 音源后预览并导入到本地音乐库，随后持久化。
   Future<AgentToolResult> _importPlaylist(Map<String, dynamic> args) async {
     final input = _string(args, 'input');
     final suppliedSource = _optionalString(args, 'source');
@@ -1805,6 +1949,7 @@ final class AgentToolRegistry {
     }
   }
 
+  /// 按分区读取收藏/本地/最近播放/最近常听/离线曲目并统一去重。
   Future<List<Track>> _libraryTracks(String section) async {
     final tracks = switch (section) {
       'favorites' => _favoriteTracks(),
@@ -1820,6 +1965,7 @@ final class AgentToolRegistry {
     return _dedupe(tracks);
   }
 
+  /// 读取收藏的目录曲目列表；收藏 id 已无对应曲目对象时跳过。
   List<Track> _favoriteTracks() {
     final player = ref.read(playerProvider);
     return [
@@ -1827,12 +1973,14 @@ final class AgentToolRegistry {
     ];
   }
 
+  /// 确保本地音乐扫描完成后返回其曲目列表。
   Future<List<Track>> _localLibraryTracks() async {
     final notifier = ref.read(localMusicProvider.notifier);
     await notifier.ensureLoaded();
     return [for (final file in ref.read(localMusicProvider).files) file.track];
   }
 
+  /// 把模型传入的音乐库分区名（英文标识或中文别名）归一化为内部 section 键。
   String _librarySection(String value) => switch (value.toLowerCase()) {
     'favorites' || 'favorite' || '收藏' || '我的收藏' => 'favorites',
     'local' || '本地' || '本地音乐' => 'local',
@@ -1844,6 +1992,7 @@ final class AgentToolRegistry {
     _ => throw AgentToolException('不支持的音乐库分类：$value'),
   };
 
+  /// 返回音乐库分区的中文标签，用于生成结果消息。
   String _librarySectionLabel(String section) => switch (section) {
     'favorites' => '收藏',
     'local' => '本地音乐',
@@ -1854,6 +2003,7 @@ final class AgentToolRegistry {
     _ => '音乐库',
   };
 
+  /// play_track 的实现：按 track_ref 取出会话内登记的曲目并播放或插入下一首。
   Future<AgentToolResult> _playTrack(Map<String, dynamic> args) async {
     final track = _track(args);
     final inserted = await _playSingle(track);
@@ -1862,6 +2012,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// enqueue_track 的实现：position=next 时插入下一首，否则追加到队列末尾。
   Future<AgentToolResult> _enqueue(Map<String, dynamic> args) async {
     final track = _track(args);
     if (args['position'] == 'next') {
@@ -1872,26 +2023,31 @@ final class AgentToolRegistry {
     return AgentToolResult(message: '已将《${track.title}》加入队列末尾');
   }
 
+  /// pause_playback 的实现：暂停当前播放。
   Future<AgentToolResult> _pause() async {
     await ref.read(playerProvider.notifier).pause();
     return const AgentToolResult(message: '已暂停播放');
   }
 
+  /// resume_playback 的实现：继续当前播放。
   Future<AgentToolResult> _resume() async {
     await ref.read(playerProvider.notifier).resume();
     return const AgentToolResult(message: '已继续播放');
   }
 
+  /// next_track 的实现：切到队列中的下一首。
   Future<AgentToolResult> _next() async {
     ref.read(playerProvider.notifier).next();
     return const AgentToolResult(message: '已切换到下一首');
   }
 
+  /// previous_track 的实现：切到队列中的上一首。
   Future<AgentToolResult> _previous() async {
     ref.read(playerProvider.notifier).prev();
     return const AgentToolResult(message: '已切换到上一首');
   }
 
+  /// create_playlist 的实现：归一化同名歌单已存在时幂等返回，否则创建并持久化。
   Future<AgentToolResult> _createPlaylist(Map<String, dynamic> args) async {
     final title = _string(args, 'title');
     final notifier = ref.read(libraryProvider.notifier);
@@ -1919,6 +2075,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// add_track_to_playlist 的实现：校验歌单存在后加入 track_ref 曲目（幂等）并持久化。
   Future<AgentToolResult> _addToPlaylist(Map<String, dynamic> args) async {
     final playlistId = _string(args, 'playlist_id');
     final track = _track(args);
@@ -1937,6 +2094,7 @@ final class AgentToolRegistry {
     );
   }
 
+  /// 按 track_ref 取回会话内登记的曲目；引用缺失或失效时抛错。
   Track _track(Map<String, dynamic> args) {
     final reference = _string(args, 'track_ref');
     final track = _references[reference];
@@ -1944,16 +2102,19 @@ final class AgentToolRegistry {
     return track;
   }
 
+  /// 批量登记曲目引用并生成候选卡片列表。
   List<AgentTrackCandidate> _rememberCandidates(Iterable<Track> tracks) => [
     for (final track in tracks) _remember(track),
   ];
 
+  /// 在会话内登记曲目并生成递增的 track-N 引用键。
   AgentTrackCandidate _remember(Track track) {
     final reference = 'track-${++_referenceCounter}';
     _references[reference] = track;
     return AgentTrackCandidate(reference: reference, track: track);
   }
 
+  /// 解析并归一化 source 参数；缺省或为空时使用聚合音源 all。
   SourceCode _source(Map<String, dynamic> args) {
     final value = _optionalString(args, 'source');
     if (value == null || value.isEmpty) {
@@ -1967,6 +2128,7 @@ final class AgentToolRegistry {
     }
   }
 
+  /// 展开本次操作涉及的音源列表：all 时返回全部已注册音源；指定音源未注册时抛错。
   List<SourceCode> _catalogSources(SourceCode source) {
     final registry = ref.read(musicPlatformRegistryProvider);
     if (source.value != 'all') {
@@ -1980,6 +2142,8 @@ final class AgentToolRegistry {
     return registry.registeredSources.toList(growable: false);
   }
 
+  /// 判断平台标识（字符串或曲目的 key/importSource）是否属于目标音源；
+  /// all 恒匹配，无法识别的类型也放行。
   bool _matchesSource(Object? value, SourceCode source) {
     if (source.value == 'all') return true;
     if (value is String) return value == source.value;
@@ -1989,15 +2153,18 @@ final class AgentToolRegistry {
     return true;
   }
 
+  /// 把曲目歌手拼接为 " / " 分隔的展示字符串。
   String _artists(Track track) =>
       track.artists.map((artist) => artist.name).join(' / ');
 
+  /// 把文本裁剪到 160 字符以内供结果 JSON 展示；空白时返回 null。
   String? _shortText(String? value) {
     final text = value?.trim();
     if (text == null || text.isEmpty) return null;
     return text.length <= 160 ? text : '${text.substring(0, 157)}...';
   }
 
+  /// 读取必填字符串参数：非空且不超过 160 字符，否则抛出参数错误。
   String _string(Map<String, dynamic> args, String key) {
     final value = args[key];
     if (value is! String || value.trim().isEmpty || value.length > 160) {
@@ -2006,6 +2173,7 @@ final class AgentToolRegistry {
     return value.trim();
   }
 
+  /// 读取可选字符串参数：缺省返回 null，非法值抛参数错误。
   String? _optionalString(Map<String, dynamic> args, String key) {
     final value = args[key];
     if (value == null) return null;
@@ -2015,6 +2183,7 @@ final class AgentToolRegistry {
     return value.trim();
   }
 
+  /// 读取可选布尔参数：缺省返回 null，非 bool 抛参数错误。
   bool? _optionalBool(Map<String, dynamic> args, String key) {
     final value = args[key];
     if (value == null) return null;
@@ -2022,9 +2191,11 @@ final class AgentToolRegistry {
     return value;
   }
 
+  /// 读取 limit 数值并夹取到 1~maximum，非法或缺省时回退 fallback。
   int _limit(Object? value, {required int fallback, required int maximum}) =>
       (value is num ? value.toInt() : fallback).clamp(1, maximum).toInt();
 
+  /// 读取整数参数：缺省返回 fallback，非有限整数或越界时抛参数错误。
   int _boundedInt(
     Object? value, {
     required int fallback,
@@ -2041,6 +2212,7 @@ final class AgentToolRegistry {
     return value.toInt();
   }
 
+  /// 为单次目录请求创建带 45 秒截止时间与取消信号的请求作用域。
   RequestScope _scope(String operation) => RequestScope(
     requestId: 'agent-$operation-${DateTime.now().microsecondsSinceEpoch}',
     generation: 0,
@@ -2048,6 +2220,7 @@ final class AgentToolRegistry {
     cancellation: CancellationSignal(),
   );
 
+  /// 把音乐库变更刷入持久化存储；10 秒内未完成视为保存失败。
   Future<void> _flushLibrary() async {
     try {
       await ref
@@ -2060,6 +2233,8 @@ final class AgentToolRegistry {
   }
 }
 
+/// 把模型给出的音源名称（中英文名、别名、大小写与分隔符变体）归一化为
+/// 平台音源代码；无法识别时原样返回去空格后的值。
 String normalizeAgentSourceCode(String value) {
   final normalized = value.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
   return switch (normalized) {
@@ -2079,6 +2254,7 @@ String normalizeAgentSourceCode(String value) {
   };
 }
 
+/// 全局共享的 AI 工具注册表 provider。
 final agentToolRegistryProvider = Provider<AgentToolRegistry>(
   (ref) => AgentToolRegistry(ref),
 );

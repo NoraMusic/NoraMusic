@@ -16,6 +16,8 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+// principal 是通过登录态校验后写入请求上下文的当前用户身份：
+// 用户 id、会话 id、角色与邮箱，供下游 handler 读取。
 type principal struct {
 	UserID    string
 	SessionID string
@@ -23,13 +25,17 @@ type principal struct {
 	Email     string
 }
 
+// principalKey 是把 principal 存入请求上下文的私有键类型。
 type principalKey struct{}
 
+// current 从上下文取出当前登录用户；未鉴权路径返回零值 principal。
 func current(r *http.Request) principal {
 	p, _ := r.Context().Value(principalKey{}).(principal)
 	return p
 }
 
+// passwordHash 用 Argon2id 加随机盐生成密码摘要，格式为 "盐.摘要" 的
+// Base64 串。为什么用 Argon2id：内存硬参数使暴力破解成本远高于普通哈希。
 func passwordHash(password string) string {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -39,6 +45,8 @@ func passwordHash(password string) string {
 	return base64.RawStdEncoding.EncodeToString(salt) + "." + base64.RawStdEncoding.EncodeToString(key)
 }
 
+// validPassword 校验明文密码是否匹配存储的摘要；比较使用
+// subtle.ConstantTimeCompare 等时对比，避免通过响应时间差侧信道猜测摘要。
 func validPassword(hash, password string) bool {
 	parts := strings.Split(hash, ".")
 	if len(parts) != 2 {
@@ -53,6 +61,8 @@ func validPassword(hash, password string) bool {
 	return subtle.ConstantTimeCompare(actual, expected) == 1
 }
 
+// sessionToken 生成 256 位随机 token（access/refresh 用），URL 安全编码；
+// 服务端只保存其 SHA-256 摘要。
 func sessionToken() string {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -61,6 +71,8 @@ func sessionToken() string {
 	return base64.RawURLEncoding.EncodeToString(buf)
 }
 
+// issueSession 在事务内创建一条活动会话，写入 access/refresh token 摘要与
+// 各自到期时间，返回给客户端的明文 token 不落库。
 func (s *Server) issueSession(ctx context.Context, tx *sql.Tx, userID string) (map[string]any, error) {
 	access, refresh := sessionToken(), sessionToken()
 	at, rt := now()+s.Config.AccessTTL.Milliseconds(), now()+s.Config.RefreshTTL.Milliseconds()
@@ -74,6 +86,7 @@ func (s *Server) issueSession(ctx context.Context, tx *sql.Tx, userID string) (m
 	return sessionResponse(access, refresh, at, rt), nil
 }
 
+// sessionResponse 组装登录态响应体：明文 token 加两个到期时间（RFC3339）。
 func sessionResponse(access, refresh string, at, rt int64) map[string]any {
 	return map[string]any{
 		"accessToken": access, "refreshToken": refresh,
@@ -82,10 +95,14 @@ func sessionResponse(access, refresh string, at, rt int64) map[string]any {
 	}
 }
 
+// accountValue 组装对外返回的账户信息视图。
 func accountValue(id, email, role string) map[string]any {
 	return map[string]any{"id": id, "email": email, "role": role, "status": "active"}
 }
 
+// register 处理 POST /api/v1/auth/register：公开接口但受限流与注册开关
+// 约束，必须携带邀请码。邀请码用等时比较校验摘要，避免时序侧信道泄露
+// 正确前缀；邮箱、密码强度均在校验通过后才落库，并同步签发首个登录态。
 func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 	if err := s.limitAuth(r, "register"); err != nil {
 		return err
@@ -147,6 +164,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// login 处理 POST /api/v1/auth/login：公开接口，受限流保护。
+// 用户不存在、密码错误与账户停用一律返回同一个 AUTH_INVALID，
+// 避免枚举已注册邮箱。成功后签发新会话并更新最后登录时间。
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err := s.limitAuth(r, "login"); err != nil {
 		return err
@@ -183,6 +203,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// refresh 处理 POST /api/v1/auth/refresh：公开接口，受限流保护。
+// 用 refresh token 摘要换取轮换后的新 token 对。为什么检测 used_refresh_tokens：
+// refresh token 是一次性凭证，已消费的再次出现即视为窃取重放，此时撤销
+// 原会话并踢掉该会话关联的一起听房间，强制重新登录。
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) error {
 	if err := s.limitAuth(r, "refresh"); err != nil {
 		return err
@@ -250,6 +274,10 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// authorize 是登录态中间件：要求 Authorization: Bearer <access token>，
+// 按摘要查会话并要求账户状态为 active、会话未过期，通过后把 principal
+// 注入上下文。例外：logout 遇到已撤销会话时直接返回 204 幂等成功，
+// 使客户端重复登出不会被 401 卡死。
 func (s *Server) authorize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := r.Header.Get("Authorization")
@@ -277,6 +305,8 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 	})
 }
 
+// logout 处理 POST /api/v1/auth/logout：需登录态。把当前会话置为 revoked，
+// 并断开该会话在一起听房间中的连接，成功返回 204。
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	_, err := s.DB.ExecContext(r.Context(), `UPDATE sessions SET status='revoked' WHERE id=?`, current(r).SessionID)
 	if err != nil {
@@ -287,12 +317,15 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// account 处理 GET /api/v1/account：需登录态。返回当前用户的基本账户信息。
 func (s *Server) account(w http.ResponseWriter, r *http.Request) error {
 	p := current(r)
 	respond(w, r, 200, accountValue(p.UserID, p.Email, p.Role))
 	return nil
 }
 
+// txDo 在一个事务中执行 fn：出错自动回滚，成功提交；defer 保证任何
+// 提前返回路径都不会泄漏未结束的事务。
 func txDo(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

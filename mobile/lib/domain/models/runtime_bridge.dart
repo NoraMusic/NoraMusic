@@ -15,6 +15,7 @@ abstract final class RuntimeBridgeSchema {
 /// 每条命令都带代次；运行时侧必须拒绝旧代次命令，切源后旧进程的结果
 /// 不能复活旧源。
 sealed class RuntimeCommand {
+  /// 记录命令所属的运行时代次。
   const RuntimeCommand({required this.runtimeGeneration});
 
   final int runtimeGeneration;
@@ -25,6 +26,7 @@ sealed class RuntimeCommand {
 /// 跨进程传大脚本用只读文件描述符或分块传输，不把 9 MB 文本塞进单次
 /// Binder 消息，所以这里只传受控引用，不传脚本内容。
 final class LoadScriptCommand extends RuntimeCommand {
+  /// 下发加载脚本命令，携带脚本 ID、哈希、私有文件引用与协议版本。
   const LoadScriptCommand({
     required super.runtimeGeneration,
     required this.scriptId,
@@ -42,6 +44,8 @@ final class LoadScriptCommand extends RuntimeCommand {
 /// `requestMusicUrl`：requestId、代次、平台、音质、musicInfo JSON 和
 /// 剩余预算毫秒数。
 final class RequestMusicUrlCommand extends RuntimeCommand {
+  /// 下发解析播放地址命令；校验 requestId、quality 非空且剩余预算非负，
+  /// musicInfo 以不可变 Map 保存。
   RequestMusicUrlCommand({
     required super.runtimeGeneration,
     required this.requestId,
@@ -70,6 +74,7 @@ final class RequestMusicUrlCommand extends RuntimeCommand {
 
 /// `cancelRequest`：取消确认；晚到结果无效。
 final class CancelRequestCommand extends RuntimeCommand {
+  /// 下发取消指定请求的命令。
   const CancelRequestCommand({
     required super.runtimeGeneration,
     required this.requestId,
@@ -78,10 +83,12 @@ final class CancelRequestCommand extends RuntimeCommand {
   final String requestId;
 }
 
+/// 释放运行时的原因：用户停用、切换音源、脚本移除或应用关闭。
 enum DisposeReason { userDeactivated, sourceSwitched, scriptRemoved, shutdown }
 
 /// `disposeRuntime`：释放确认；超时执行 watchdog。
 final class DisposeRuntimeCommand extends RuntimeCommand {
+  /// 下发释放运行时命令，携带释放原因。
   const DisposeRuntimeCommand({
     required super.runtimeGeneration,
     required this.reason,
@@ -92,6 +99,7 @@ final class DisposeRuntimeCommand extends RuntimeCommand {
 
 /// 运行时 -> 宿主的事件。
 sealed class RuntimeEvent {
+  /// 记录事件来源脚本、所属代次及可选请求 ID。
   const RuntimeEvent({
     required this.scriptId,
     required this.runtimeGeneration,
@@ -105,6 +113,7 @@ sealed class RuntimeEvent {
 
 /// `inited`：只允许一次初始化，字段校验失败即 InitFailed。
 final class RuntimeInitializedEvent extends RuntimeEvent {
+  /// 携带脚本初始化成功时上报的 sources 表。
   const RuntimeInitializedEvent({
     required super.scriptId,
     required super.runtimeGeneration,
@@ -114,7 +123,9 @@ final class RuntimeInitializedEvent extends RuntimeEvent {
   final Map<String, Object?> sources;
 }
 
+/// 脚本初始化失败事件，携带结构化错误。
 final class RuntimeInitFailedEvent extends RuntimeEvent {
+  /// 携带导致初始化失败的 [AppError]。
   const RuntimeInitFailedEvent({
     required super.scriptId,
     required super.runtimeGeneration,
@@ -127,6 +138,7 @@ final class RuntimeInitFailedEvent extends RuntimeEvent {
 /// 解析结果信封。脚本返回字符串 URL，preload 验证后包成
 /// `{source, action, data:{type,url}}`；宿主再校验与请求一致。
 final class ResolvedUrlEnvelope {
+  /// 封装解析结果；校验 URL 不超长、可解析且为可公开访问的 HTTP(S)。
   ResolvedUrlEnvelope({
     required this.source,
     required this.action,
@@ -151,11 +163,13 @@ final class ResolvedUrlEnvelope {
   final String quality;
   final String url;
 
-  /// Assigned by the host after settlement, never taken from script JSON.
+  /// 由宿主在结果结算后写入，绝不取脚本 JSON 中的值。
   final int? runtimeGeneration;
 }
 
+/// 单个请求的成功结果事件，携带解析后的 URL 信封。
 final class RuntimeResultEvent extends RuntimeEvent {
+  /// 关联到具体 requestId 并附带解析结果 [ResolvedUrlEnvelope]。
   const RuntimeResultEvent({
     required super.scriptId,
     required super.runtimeGeneration,
@@ -166,7 +180,9 @@ final class RuntimeResultEvent extends RuntimeEvent {
   final ResolvedUrlEnvelope envelope;
 }
 
+/// 单个请求的失败结果事件，携带结构化错误。
 final class RuntimeErrorEvent extends RuntimeEvent {
+  /// 关联到具体 requestId 并附带 [AppError]。
   const RuntimeErrorEvent({
     required super.scriptId,
     required super.runtimeGeneration,
@@ -179,6 +195,7 @@ final class RuntimeErrorEvent extends RuntimeEvent {
 
 /// 进程死亡。统一拒绝本代次 pending，标 `SourceCrashed`，清能力并递增代次。
 final class RuntimeCrashEvent extends RuntimeEvent {
+  /// 携带进程死亡原因。
   const RuntimeCrashEvent({
     required super.scriptId,
     required super.runtimeGeneration,
@@ -190,6 +207,7 @@ final class RuntimeCrashEvent extends RuntimeEvent {
 
 /// 脱敏日志：不含完整 URL、rawScript、Token、Cookie、密钥或音频。
 final class RuntimeLogEvent extends RuntimeEvent {
+  /// 携带已脱敏的日志文本。
   const RuntimeLogEvent({
     required super.scriptId,
     required super.runtimeGeneration,

@@ -11,12 +11,16 @@ import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
+/// 投屏时使用的曲目解析器：把曲目解析为投屏设备可直接拉取的播放链接，
+/// 可携带目标设备偏好音质。
 typedef CastTrackResolver = Future<Uri> Function(
   Track,
   ServiceCall, {
   CastDevice? device,
 });
 
+/// 默认曲目解析实现：经切源协调器会话解析直链，遵从自动切源设置，
+/// 并把服务调用的取消信号桥接到解析会话以便及时中止。
 final castTrackResolverProvider = Provider<CastTrackResolver>((ref) {
   return (track, call, {device}) async {
     final cancellation = CancellationSignal();
@@ -39,6 +43,7 @@ final castTrackResolverProvider = Provider<CastTrackResolver>((ref) {
   };
 });
 
+/// 投屏面板的状态快照：发现的设备、是否忙、提示文案、已连接设备与远端传输状态。
 class PlayerCastState {
   const PlayerCastState({
     this.devices = const [],
@@ -51,24 +56,34 @@ class PlayerCastState {
   final bool busy;
   final String? message;
   final CastDevice? connected;
+  /// 远端渲染器的传输状态（'playing' / 'paused' / 'stopped'）。
   final String transport;
 }
 
+/// 投屏功能的 Riverpod 入口，供设置页与播放器共用。
 final playerCastProvider =
     NotifierProvider<PlayerCastNotifier, PlayerCastState>(
       PlayerCastNotifier.new,
     );
 
+/// 投屏控制器：管理设备扫描、连接/断开与曲目投放，并作为播放器的远端播放输出，
+/// 通过周期轮询把 DLNA 渲染器的播放状态同步回本地播放器。
 class PlayerCastNotifier extends Notifier<PlayerCastState>
     implements RemotePlaybackOutput {
+  /// 当前正在执行的投屏操作；新操作会先取消旧调用，保证同一时刻只有一个生效。
   ServiceCall? _call;
+  /// 轮询专用句柄，与用户操作分开，避免互相取消。
   ServiceCall? _pollCall;
   Timer? _pollTimer;
   late CastRepository _repository;
+  /// 是否已把播放器输出挂接到本远端，防止重复挂接或漏摘除。
   bool _attached = false;
+  /// 操作代号：取消或发起新操作时自增，轮询结果据此判定是否已过期。
   int _revision = 0;
+  /// 上一次轮询快照，用于根据「接近播完时转为 STOPPED」推断自然播完。
   CastPlaybackSnapshot? _lastSnapshot;
 
+  /// 构建初始状态；在 provider 销毁时取消未完成的操作并摘除远端输出，避免泄漏。
   @override
   PlayerCastState build() {
     _repository = ref.read(castRepositoryProvider);
@@ -85,6 +100,7 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     );
   }
 
+  /// 取消当前操作；已发出到设备的指令无法收回，故在提示文案中说明。
   void cancel() {
     _call?.cancel();
     _call = null;
@@ -97,6 +113,9 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     );
   }
 
+  /// 所有投屏操作的统一入口：先取消旧调用并递增代号使在途轮询作废，
+  /// 置忙执行动作，结束后只在调用仍是最新时回落状态，保证 UI 状态与操作一致。
+  /// [propagate] 为真时把失败抛回调用方（供播放器决定是否回退）。
   Future<void> _run(
     Future<String> Function(ServiceCall) action, {
     Duration timeout = const Duration(seconds: 35),
@@ -138,6 +157,7 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     }
   }
 
+  /// 扫描局域网内的 DLNA 投屏设备并刷新设备列表。
   Future<void> scan() => _run((call) async {
     final devices = await _repository.discover(call);
     call.check();
@@ -151,6 +171,8 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     return devices.isEmpty ? '未发现设备' : '请选择设备';
   });
 
+  /// 解析曲目直链并投放到设备；首次投屏时把播放器输出挂接到本远端并启动轮询。
+  /// 超时预算包含切源协调器的最大解析时间。
   Future<void> _sendTrack(
     CastDevice device,
     Track track, {
@@ -178,8 +200,8 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
           unawaited(_poll());
         });
       }
-      // A selection made while the initial connection was being confirmed also
-      // belongs to the TV. Do not leave the renderer on the previous song.
+      // 初始连接确认期间用户切换的曲目同样属于电视端播放队列，
+      // 补发一次让渲染器跟随当前选中曲目，不留在上一首。
       final selected = ref.read(playerProvider).catalogTrack;
       if (selected != null && selected.key != track.key) {
         scheduleMicrotask(() {
@@ -197,9 +219,11 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     propagate: propagate,
   );
 
+  /// 在指定设备上投屏播放曲目。
   Future<void> play(CastDevice device, Track track) =>
       _sendTrack(device, track);
 
+  /// 投屏期间播放器切队列曲目时的回调；未连接设备时抛错交由播放器处理。
   @override
   Future<void> playTrack(Track track) async {
     final device = _repository.connected;
@@ -207,6 +231,7 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     await _sendTrack(device, track, propagate: true);
   }
 
+  /// 发送远端暂停指令并同步播放器状态为暂停。
   Future<void> _pause({bool propagate = false}) => _run(
     (call) async {
       await _repository.pause(call);
@@ -220,10 +245,14 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     propagate: propagate,
   );
 
+  /// 暂停电视播放（设置页入口，失败仅提示不回抛）。
   Future<void> pause() => _pause();
+  /// 远端输出接口实现：暂停并把失败抛回播放器以便其回退。
   @override
   Future<void> pauseRemote() => _pause(propagate: true);
 
+  /// 恢复电视播放；若本地当前曲目与设备在播曲目不一致（如断连后换曲），
+  /// 优先重新解析并投放当前曲目，而不是直接 resume 旧资源。
   Future<void> _resume({bool propagate = false}) async {
     final track = ref.read(playerProvider).catalogTrack;
     if (track != null && _repository.trackKey != track.key.toString()) {
@@ -250,19 +279,24 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     );
   }
 
+  /// 继续电视播放（设置页入口，失败仅提示不回抛）。
   Future<void> resume() => _resume();
+  /// 远端输出接口实现：恢复并把失败抛回播放器以便其回退。
   @override
   Future<void> resumeRemote() => _resume(propagate: true);
 
+  /// 远端输出接口实现：让渲染器跳转到指定进度。
   @override
   Future<void> seekRemote(Duration position) => _run((call) async {
     await _repository.seek(position, call);
     return '已调整电视播放进度';
   }, propagate: true);
 
+  /// 播放器请求停止远端输出：与暂停等价，手机保持控制、随时可恢复。
   @override
   Future<void> stopPlayback() => pauseRemote();
 
+  /// 退出投屏：停止设备渲染、取消轮询定时器并摘除播放器远端输出。
   Future<void> stop() => _run((call) async {
     await _repository.stop(call);
     call.check();
@@ -273,6 +307,8 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
     return '已退出投屏，点击播放可在手机继续';
   }, replace: true);
 
+  /// 周期拉取渲染器快照，同步播放状态与进度到播放器；操作忙或上一轮未返回时跳过，
+  /// 并在结果返回时校验代号与挂接状态，丢弃已被新操作作废的过期快照。
   Future<void> _poll() async {
     if (!ref.mounted || !_attached || state.busy || _pollCall != null) return;
     final revision = _revision;
@@ -317,8 +353,8 @@ class PlayerCastNotifier extends Notifier<PlayerCastState>
             );
       }
     } catch (_) {
-      // A network/status failure must never switch audio back to the phone.
-      // The next poll can recover; the user explicitly exits the cast session.
+      // 网络或状态查询失败绝不能把音频切回手机；下一轮轮询可自行恢复，
+      // 退出投屏只由用户显式操作触发。
     } finally {
       call.cancel();
       if (identical(_pollCall, call)) _pollCall = null;

@@ -4,9 +4,11 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 
+/// 封面请求参数：曲目本体，以及是否优先使用已解析（补充）的封面地址。
 typedef CatalogArtworkRequest = ({Track track, bool preferResolved});
 
-/// All song surfaces use the same capability-aware, cached metadata fallback.
+/// 所有曲目界面共用同一套按平台能力感知、带缓存的封面降级链：内联封面、平台补充
+/// 封面、曲目详情封面逐级回退，保证列表首屏先用可得封面、后续再补齐更精确的封面。
 final catalogArtworkProvider = Provider.autoDispose
     .family<Uri?, CatalogArtworkRequest>((ref, request) {
       final track = request.track;

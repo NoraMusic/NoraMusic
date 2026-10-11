@@ -8,13 +8,16 @@ import 'package:noramusic/features/nas_backup/application/nas_backup.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// NAS 备份设置页：连接配置、目录浏览、自动备份调度与手动备份入口。
 class NasBackupPage extends ConsumerStatefulWidget {
+  /// 从设置页进入，无需参数；全部状态由 nasBackupProvider 驱动。
   const NasBackupPage({super.key});
 
   @override
   ConsumerState<NasBackupPage> createState() => _NasBackupPageState();
 }
 
+/// 页面状态：编辑中的表单保存在文本控制器里，已保存配置由 nasBackupProvider 提供。
 class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   late final TextEditingController _host;
   late final TextEditingController _port;
@@ -23,11 +26,16 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   late final TextEditingController _user;
   late final TextEditingController _domain;
   late final TextEditingController _password;
+  /// 表单是否已用保存的配置初始化过一次，避免后续状态更新覆盖用户正在输入的内容。
   bool _initialized = false;
+  /// 是否处于新增/编辑表单视图（false 时显示已保存连接的摘要卡片）。
   bool _editing = false;
+  /// 目录选择器确定的实际 SMB 共享名，保存前必须非空。
   String _remoteShare = '';
+  /// 目录浏览器进行中，用于禁用其它操作并显示加载态。
   bool _browsing = false;
 
+  /// 首帧回调里对已保存配置自动做一次连接检查，用户一进页面即可看到连接状态。
   @override
   void initState() {
     super.initState();
@@ -68,6 +76,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     super.dispose();
   }
 
+  /// 仅首次用已保存配置填充表单；密码从安全存储异步补填，且只在不为空时才写入。
   void _hydrate(NasBackupConfig config) {
     if (_initialized) return;
     _initialized = true;
@@ -83,6 +92,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     });
   }
 
+  /// 把当前表单内容合成草稿配置；调度类字段沿用已保存值（表单不展示它们）。
   NasBackupConfig _draft(NasBackupConfig current) => current.copyWith(
     host: _host.text,
     port: int.tryParse(_port.text) ?? 445,
@@ -93,6 +103,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     domain: _domain.text,
   );
 
+  /// 保存草稿配置；必须先通过目录选择器确定远端共享，保存成功后立即重测连接。
   Future<void> _save() async {
     if (_remoteShare.trim().isEmpty) {
       _message('请先选择 NAS 中的远端目录', error: true);
@@ -117,6 +128,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     }
   }
 
+  /// 用表单草稿（含未保存密码）测试连接，不落盘，通过后才提示可保存。
   Future<void> _test() async {
     if (_remoteShare.trim().isEmpty) {
       _message('请先选择 NAS 中的远端目录', error: true);
@@ -133,6 +145,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     }
   }
 
+  /// 打开 SMB 目录浏览器选定远端共享与备份根目录；浏览使用表单草稿凭据，无需先保存。
   Future<void> _pickRemoteDirectory() async {
     final draft = _draft(ref.read(nasBackupProvider).config);
     if (draft.host.trim().isEmpty ||
@@ -176,6 +189,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     }
   }
 
+  /// 摘要卡片上的“重新检查连接”：用已保存的配置与密码重测。
   Future<void> _checkSavedConnection() async {
     try {
       await ref.read(nasBackupProvider.notifier).testConnection();
@@ -184,6 +198,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     }
   }
 
+  /// 触发一次手动备份；进度由 provider 状态驱动，结果统一用 SnackBar 提示。
   Future<void> _backup() async {
     try {
       await ref.read(nasBackupProvider.notifier).backup();
@@ -193,6 +208,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     }
   }
 
+  /// 选择每天自动备份的时间并立即保存配置（会同步刷新 WorkManager 调度）。
   Future<void> _pickDailyBackupTime() async {
     final config = ref.read(nasBackupProvider).config;
     final picked = await showTimePicker(
@@ -222,6 +238,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   String _formatBackupTime(BuildContext context, int hour, int minute) =>
       TimeOfDay(hour: hour, minute: minute).format(context);
 
+  /// 统一的 SnackBar 提示；error 为 true 时用错误色背景。
   void _message(String value, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -231,6 +248,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     );
   }
 
+  /// 连接检查、备份执行或目录浏览进行中，禁用写操作避免并发冲突。
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(nasBackupProvider);
@@ -454,6 +472,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     );
   }
 
+  /// 关闭自动纠错，避免 NAS 地址、共享名等技术文本被输入法改写。
   Widget _field(
     TextEditingController controller,
     String label,
@@ -466,6 +485,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     decoration: InputDecoration(labelText: label, hintText: hint),
   );
 
+  /// 新增/编辑 NAS 连接的表单；远端目录只读，必须通过目录浏览器选定。
   Widget _connectionEditor(bool busy) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -573,6 +593,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     ],
   );
 
+  /// 已保存连接的摘要卡片：连接状态、检查时间与“重新检查”入口。
   Widget _connectionRecord(NasBackupState state, bool busy) {
     final tokens = NoraTokens.of(context);
     final connectionColor = switch (state.connectionStatus) {
@@ -693,6 +714,7 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     return '$hour:$minute';
   }
 
+  /// 备份状态到展示文案的映射。
   String _statusText(NasBackupState state) => switch (state.status) {
     NasBackupStatus.unconfigured => '尚未配置 NAS',
     NasBackupStatus.idle => '准备就绪',
@@ -703,20 +725,25 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     NasBackupStatus.failed => '上次备份失败',
   };
 
+  /// 把字节数格式化为 KB/MB，供进度文案使用。
   String _size(int value) {
     if (value < 1024 * 1024) return '${(value / 1024).toStringAsFixed(1)} KB';
     return '${(value / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 }
 
+/// 目录选择对话框的返回结果：选定的共享与共享内相对路径。
 final class _NasDirectorySelection {
+  /// 构造选择结果；path 为空表示选择共享根目录。
   const _NasDirectorySelection(this.share, this.path);
 
   final String share;
   final String path;
 }
 
+/// 两步式 SMB 目录选择对话框：先选共享，再逐级浏览子目录并确认选择。
 class _NasDirectoryPickerDialog extends StatefulWidget {
+  /// initialShare/initialPath 用于恢复上次已选的位置。
   const _NasDirectoryPickerDialog({
     required this.shares,
     required this.listDirectories,
@@ -735,6 +762,7 @@ class _NasDirectoryPickerDialog extends StatefulWidget {
       _NasDirectoryPickerDialogState();
 }
 
+/// 目录浏览对话框状态：当前共享、路径、子目录列表与加载/错误态。
 class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
   String? _share;
   String _path = '';
@@ -742,6 +770,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
   String? _error;
   bool _loading = false;
 
+  /// 已选共享仍在列表中时直接恢复到上次的目录层级，而不是重新从共享列表开始。
   @override
   void initState() {
     super.initState();
@@ -753,6 +782,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
     }
   }
 
+  /// 把外部传入的路径整理为共享内的 POSIX 相对路径（去斜杠、统一分隔符）。
   String _normalize(String value) => value
       .trim()
       .replaceAll('\\', '/')
@@ -760,6 +790,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
       .where((part) => part.isNotEmpty)
       .join('/');
 
+  /// 拉取指定路径的子目录；成功后才提交路径，保证浏览失败时仍停在原层级。
   Future<void> _load(String path) async {
     final share = _share;
     if (share == null) return;
@@ -784,6 +815,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
     }
   }
 
+  /// 切换共享后回到该共享根目录重新浏览。
   void _selectShare(String share) {
     setState(() {
       _share = share;
@@ -828,6 +860,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
     ],
   );
 
+  /// 第一步：展示可浏览的 SMB 共享列表。
   Widget _shareList() => ListView.separated(
     shrinkWrap: true,
     itemCount: widget.shares.length,
@@ -844,6 +877,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
     },
   );
 
+  /// 第二步：展示当前共享内的目录层级，支持返回上一级；空目录时提示可直接选择当前目录。
   Widget _directoryList() {
     final share = _share!;
     return Column(

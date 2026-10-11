@@ -27,13 +27,17 @@ export 'cover_artwork.dart'
         isWebpCoverBytes,
         minimumEmbeddedCoverDimension;
 
+/// 元数据阶段的结果：未成功写入的项目原因（用于稍后重试）与新文件校验和。
 final class MetadataOutcome {
+  /// 构造元数据结果；两者皆空表示该阶段完整成功。
   const MetadataOutcome({this.pendingReason, this.checksum});
   final String? pendingReason;
   final String? checksum;
 }
 
+/// 下载完成后为音频文件写入元数据（资料、封面、歌词、标签）的服务契约。
 abstract interface class DownloadMetadataService {
+  /// 对位于 [path] 的音频按 [rules] 处理元数据，返回待重试原因与校验和。
   Future<MetadataOutcome> process(
     Track track,
     String path,
@@ -42,7 +46,9 @@ abstract interface class DownloadMetadataService {
   );
 }
 
+/// 把标题/艺人/专辑/歌词/封面写入音频文件标签的抽象写入器。
 abstract interface class DownloadTagWriter {
+  /// 就地写入指定文件的标签；各字段可空，缺失项保持不动。
   Future<void> write(
     File file, {
     String? title,
@@ -54,10 +60,13 @@ abstract interface class DownloadTagWriter {
   });
 }
 
+/// 通过 Android 原生通道写标签的实现，写入后会回读验证标签确实落盘。
 final class AndroidDownloadTagWriter implements DownloadTagWriter {
+  /// 无状态写入器，可安全共享。
   const AndroidDownloadTagWriter();
   static const _channel = MethodChannel('noramusic/download_tags');
 
+  /// 调用原生 write 方法并附带 60 秒截止时间；原生侧验证失败时抛错。
   @override
   Future<void> write(
     File file, {
@@ -82,6 +91,7 @@ final class AndroidDownloadTagWriter implements DownloadTagWriter {
   }
 }
 
+/// 元数据服务的全局 provider：装配资料/歌词/封面加载器与原生标签写入器。
 final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
   ref,
 ) {
@@ -97,16 +107,15 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
       try {
         resource = await catalog.cover(track, scope: scope);
       } catch (_) {
-        // Most sources do not expose a dedicated cover operation. Their
-        // inline URL is still usable after upgrading its thumbnail variant.
+        // 多数来源不提供独立的封面接口，其内联 URL 在升级缩略图规格后仍可用。
         if (scope.isCancelled) rethrow;
       }
       for (final uri in downloadCoverUris(track, resource?.uri)) {
         try {
           final identity = CacheIdentity(
             platform: track.key.sourceCode.value,
-            // Bump this when the minimum embedded cover quality changes so an
-            // older thumbnail is never reused from the image cache.
+            // 内嵌封面最低质量标准变化时必须递增此版本号，
+            // 确保旧的小尺寸缩略图不会被图片缓存复用。
             adapterVersion: '3',
             resourceType: 'coverImage',
             parameters: {'url': uri.toString()},
@@ -152,14 +161,19 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
   );
 });
 
+/// 加载歌曲详情的函数签名。
 typedef MetadataTrackLoader = Future<Track> Function(Track, RequestScope);
+/// 加载歌词文档的函数签名。
 typedef MetadataLyricsLoader = Future<LyricsDocument?> Function(
   Track,
   RequestScope,
 );
+/// 加载封面字节的函数签名。
 typedef MetadataCoverLoader = Future<Uint8List?> Function(Track, RequestScope);
 
+/// 基于文件的元数据写入实现：逐项独立请求、临时文件写入、验证后原子替换。
 final class FileDownloadMetadataService implements DownloadMetadataService {
+  /// 注入资料/歌词/封面加载器与标签写入器，保持本类可测试。
   const FileDownloadMetadataService({
     required this.loadDetails,
     required this.loadLyrics,
@@ -172,6 +186,10 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
   final MetadataCoverLoader loadCover;
   final DownloadTagWriter writer;
 
+  /// 按规则处理已下载音频的元数据，返回未完成项与替换后的校验和。
+  ///
+  /// 各元数据项相互独立：单项请求失败只记入待重试原因，不阻断其余写入；
+  /// 全部标签先写入临时文件，验证容器与校验和后才原子替换原文件。
   @override
   Future<MetadataOutcome> process(
     Track track,
@@ -192,11 +210,9 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     );
     final missing = <String>[];
     var details = track;
-    // Recent-playback entries are persisted catalog snapshots.  They often
-    // already contain an album and a thumbnail URL, which used to make us
-    // skip the details request entirely.  Refresh details whenever a cover
-    // is being embedded so the cover loader can see the provider's canonical
-    // image URL instead of blindly reusing that stale thumbnail.
+    // 最近播放条目持久化的是目录快照，往往已带专辑名和缩略图 URL，
+    // 过去会因此完全跳过详情请求。只要需要嵌入封面就强制刷新详情，
+    // 让封面加载器能看到来源给出的规范高清图 URL，而不是盲用过期缩略图。
     final requiresBasicDetails = rules.basic && track.album == null;
     if (requiresBasicDetails || rules.cover) {
       try {
@@ -208,9 +224,8 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
         );
         if (fresh.key == track.key) details = fresh;
       } on ServiceFailure {
-        // Metadata fields are independent. A transient details failure must
-        // not prevent the cover and lyrics from being embedded in the audio.
-        // Keep the original snapshot as the best available source.
+        // 元数据各项相互独立：详情接口暂时失败不应阻止封面和歌词写入，
+        // 保留原快照作为可用的最佳数据源。
         if (cancellation.isCancelled) rethrow;
         missing.add('歌曲资料');
       } catch (_) {
@@ -240,9 +255,8 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
         cover = await call.wait(
           loadCover(details, coverScope).timeout(const Duration(seconds: 25)),
         );
-        // Details may replace a task's original high-resolution URL with a
-        // provider thumbnail.  Retry with the persisted task snapshot so a
-        // low-resolution details cover cannot hide a valid download cover.
+        // 详情接口可能把任务原有的高清 URL 换成来源缩略图。用任务持久化的
+        // 原快照重试一次，防止低清详情封面掩盖掉本可成功的下载封面。
         if (cover == null &&
             details.coverUrl != track.coverUrl &&
             track.coverUrl != null) {
@@ -255,8 +269,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
           missing.add('封面');
         }
       } on ServiceFailure {
-        // Cover is best effort. Keep the audio and lyrics usable when the
-        // cover endpoint is temporarily unavailable.
+        // 封面接口暂时不可用时尽力而为：保留音频和歌词可用，记入待重试。
         if (cancellation.isCancelled) rethrow;
         missing.add('封面');
       } catch (_) {
@@ -281,8 +294,8 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
           }
         }
       } on ServiceFailure {
-        // Keep the cover and basic tags usable when the lyrics endpoint is
-        // temporarily unavailable. The pending reason makes this retryable.
+        // 歌词接口暂时不可用时，保持封面与基础标签可用；
+        // 待重试原因会让任务后续重跑这一步。
         if (cancellation.isCancelled) rethrow;
         missing.add('歌词');
       } catch (_) {
@@ -362,12 +375,10 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
   }
 }
 
-/// Replaces a published download after the temporary copy has been fully
-/// written and verified. Android normally performs an atomic POSIX rename,
-/// but some vendor file systems reject renaming over an existing path. In
-/// that case remove only the already-verified original and retry the rename.
-/// The original is never touched before the temporary copy passes tag and
-/// checksum validation above.
+/// 在临时副本完整写入并验证后替换已发布的下载文件。
+/// Android 上通常是原子性 POSIX rename，但部分厂商文件系统拒绝重命名覆盖
+/// 已存在路径；此时仅删除已通过验证的原文件后重试 rename。
+/// 在上述标签与校验和验证通过之前，绝不触碰原文件。
 Future<void> _replaceTaggedFile(File temp, File source) async {
   try {
     await temp.rename(source.path);
@@ -380,6 +391,7 @@ Future<void> _replaceTaggedFile(File temp, File source) async {
   }
 }
 
+/// 把歌词文档编码为标准 LRC 文本（每行 [mm:ss.xx] 时间戳）。
 String encodeLrc(LyricsDocument lyrics) {
   String stamp(Duration value) {
     final hundredths = value.inMilliseconds ~/ 10;
@@ -391,8 +403,8 @@ String encodeLrc(LyricsDocument lyrics) {
   return '${lyrics.lines.map((line) => '${stamp(line.start)}${line.text}').join('\n')}\n';
 }
 
-/// Validate cached images before reuse so a persisted thumbnail is evicted and
-/// fetched again instead of remaining a fresh, unusable cover forever.
+/// 复用缓存图片前先做校验，让不达标的旧缩略图被驱逐重取，
+/// 而不是永远作为一张不可用的“新鲜”封面留着。
 Uint8List decodeDownloadCover(String body) {
   final bytes = base64Decode(body);
   if (!isDownloadCoverBytes(bytes) ||
@@ -405,20 +417,18 @@ Uint8List decodeDownloadCover(String body) {
   return bytes;
 }
 
-/// Returns the preferred cover URLs for embedding into a downloaded file.
+/// 返回适合嵌入下载文件的候选封面 URL（按优先级排序、已去重）。
 ///
-/// Search and playlist APIs commonly return a small thumbnail while a catalog
-/// cover operation may return a dedicated image. Keep both paths, but upgrade
-/// known thumbnail URL formats before downloading the inline fallback.
+/// 搜索与歌单接口通常只给小缩略图，而独立封面接口可能返回专用大图。
+/// 两条路径都保留，但先升级已知缩略图 URL 规格，再回退到原始内联 URL。
 List<Uri> downloadCoverUris(Track track, Uri? resourceUri) {
   final result = <Uri>[];
   void add(Uri? value) {
     if (value != null && !result.contains(value)) result.add(value);
   }
 
-  // A dedicated cover endpoint can still return the same thumbnail URL as
-  // the track payload. Upgrade every provider URL before trying its raw form
-  // so a low-resolution response cannot win merely because it appears first.
+  // 独立封面接口也可能返回与曲目载荷相同的缩略图 URL。先把所有来源 URL
+  // 升级为高清规格再尝试原始形式，避免低清图仅因出现更早而抢占成功。
   add(upgradeDownloadCoverUri(resourceUri));
   add(resourceUri);
   add(upgradeDownloadCoverUri(track.coverUrl));
@@ -426,6 +436,7 @@ List<Uri> downloadCoverUris(Track track, Uri? resourceUri) {
   return List.unmodifiable(result);
 }
 
+/// 把已知来源的缩略图封面 URL 升级为高清规格；未知域名原样返回。
 Uri? upgradeDownloadCoverUri(Uri? uri) {
   if (uri == null) return null;
   final host = uri.host.toLowerCase();
@@ -450,14 +461,15 @@ Uri? upgradeDownloadCoverUri(Uri? uri) {
     return uri.replace(path: path);
   }
   if (host == 'kuwo.cn' || host.endsWith('.kuwo.cn')) {
-    // Kuwo's 120/300/500 variants are thumbnails. The 0 variant serves the
-    // original album artwork (often 2048x2048) for embedding in downloads.
+    // 酷我的 120/300/500 规格都是缩略图；0 规格返回原始专辑图
+    // （常见 2048x2048），适合嵌入下载文件。
     final path = uri.path.replaceFirst(RegExp(r'/\d+(?=/)'), '/0');
     return uri.replace(path: path);
   }
   return uri;
 }
 
+/// 判断字节流是否为可嵌入的封面图片（JPEG/PNG/WebP）且不超 5MB 上限。
 bool isDownloadCoverBytes(Uint8List bytes) {
   final jpeg =
       bytes.length > 3 &&

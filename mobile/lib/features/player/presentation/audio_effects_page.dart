@@ -6,24 +6,33 @@ import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/infrastructure/audio/audio_effect_gateway.dart';
 
-/// Temporary player effects. These settings are applied to the current
-/// just_audio session and are intentionally not persisted.
+/// 播放界面进入的临时音效页。此处的设置只作用于当前 just_audio 会话,
+/// 刻意不做持久化。
 class AudioEffectsPage extends ConsumerStatefulWidget {
+  /// 创建当前歌曲音效页。
   const AudioEffectsPage({super.key});
 
+  /// 创建音效页状态。
   @override
   ConsumerState<AudioEffectsPage> createState() => _AudioEffectsPageState();
 }
 
+/// 音效页状态：读取音效控制器并把临时设置回写到当前播放会话。
 class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     with SingleTickerProviderStateMixin {
+  /// 页面入场淡入动画。
   late final AnimationController _entranceController;
+  /// 音效业务状态（能力、路由、临时设置等）。
   AudioEffectsState get _effects => ref.read(audioEffectsProvider);
+  /// 面板展示的生效设置：临时设置优先于全局设置。
   AudioEffectSettings get _settings =>
       _effects.temporarySettings ?? _effects.settings;
+  /// 当前设备支持的处理能力，决定各控件可用性。
   AudioEffectCapabilities get _capabilities => _effects.capabilities;
+  /// 当前音频会话 id；为空表示未在播放，音效不可调。
   int? get _sessionId => _effects.sessionId;
 
+  /// 启动入场动画。
   @override
   void initState() {
     super.initState();
@@ -33,12 +42,14 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     )..forward();
   }
 
+  /// 释放入场动画控制器。
   @override
   void dispose() {
     _entranceController.dispose();
     super.dispose();
   }
 
+  /// 监听音效状态变化并重建面板；任何设置改动都会即时应用到当前歌曲。
   @override
   Widget build(BuildContext context) {
     ref.watch(audioEffectsProvider);
@@ -74,6 +85,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 顶部状态文案：应用错误优先展示并附重试,其余按会话/能力给出提示。
   Widget _status(NoraThemeTokens tokens) {
     final text =
         _effects.applyError ??
@@ -110,6 +122,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 页面标题栏：返回按钮、标题与全部重置按钮。
   Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -137,6 +150,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 均衡器预设与输出档案快捷入口；无会话或设备不支持均衡器时禁用。
   Widget _buildPresets(NoraThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,6 +200,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 当前输出设备与生效档案摘要，远程路由时提示由对端处理。
   Widget _buildRouteSummary(NoraThemeTokens tokens) {
     final route = _effects.route;
     final output = route?.name ?? '等待播放输出';
@@ -238,6 +253,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 十段均衡器面板；手动拖动任一频段后档案标记为自定义。
   Widget _buildEqualizer(NoraThemeTokens tokens) {
     return _Panel(
       tokens: tokens,
@@ -271,6 +287,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 低音/混响/压缩开关面板，按设备能力逐项启用。
   Widget _buildAudioEffects(NoraThemeTokens tokens) {
     return _Panel(
       tokens: tokens,
@@ -303,6 +320,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     );
   }
 
+  /// 分区标题文本。
   Widget _sectionTitle(NoraThemeTokens tokens, String title) => Text(
     title,
     style: TextStyle(
@@ -312,9 +330,11 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     ),
   );
 
+  /// 把改动写回控制器作为临时设置，仅作用于当前会话。
   void _update(AudioEffectSettings settings) =>
       ref.read(audioEffectsProvider.notifier).setTemporary(settings);
 
+  /// 预设是否选中；"平直"没有独立档案名，按全 0 频段判断。
   bool _isSelected(String preset) {
     if (preset == '平直') {
       return _settings.bands.every((value) => value == 0);
@@ -322,14 +342,17 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     return _settings.preset == preset;
   }
 
+  /// 应用输出档案的补偿设置；档案本身不是均衡器预设，故标为自定义。
   void _updateProfile(AudioProfileId profile) {
     final settings = _effects.preferences.resolve(profile);
     _update(settings.copyWith(preset: '自定义'));
   }
 
+  /// 清空临时设置，恢复到全局音效。
   void _resetAll() => ref.read(audioEffectsProvider.notifier).resetTemporary();
 }
 
+/// 音效页通用卡片容器，统一表面色、圆角与描边。
 class _Panel extends StatelessWidget {
   const _Panel({required this.tokens, required this.child});
 
@@ -349,6 +372,7 @@ class _Panel extends StatelessWidget {
   );
 }
 
+/// 单个音效开关行：标题、说明与开关；设备不支持时禁用并改文案。
 class _EffectRow extends StatelessWidget {
   const _EffectRow({
     required this.title,
@@ -394,6 +418,7 @@ class _EffectRow extends StatelessWidget {
   }
 }
 
+/// 竖排均衡器滑杆（用 RotatedBox 实现），显示频段标签与当前增益 dB。
 class _EqSlider extends StatelessWidget {
   const _EqSlider({
     required this.label,
@@ -444,6 +469,7 @@ class _EqSlider extends StatelessWidget {
   );
 }
 
+/// 音效页头部的图标按钮，带语义化 tooltip。
 class _PressableIcon extends StatelessWidget {
   const _PressableIcon({
     required this.icon,
@@ -465,6 +491,7 @@ class _PressableIcon extends StatelessWidget {
   );
 }
 
+/// 预设/档案选择胶囊，选中态用强调色并带短过渡动画。
 class _PresetChip extends StatelessWidget {
   const _PresetChip({
     required this.label,

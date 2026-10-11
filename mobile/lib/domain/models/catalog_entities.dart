@@ -5,6 +5,8 @@ import 'package:noramusic/domain/models/track.dart';
 /// 歌手详情实体。[remoteId] 为空表示远端只给了名称，页面可以显示文本，
 /// 但不能伪造可进入详情的稳定 ID。
 final class Artist {
+  /// 创建歌手实体；校验本地 ID、姓名非空、远端 ID 若给出则不得为空白，
+  /// 头像 URL 须为可公开访问的 HTTP(S)。
   Artist({
     required this.id,
     required this.sourceCode,
@@ -35,8 +37,10 @@ final class Artist {
   final Uri? avatarUrl;
   final String? description;
 
+  /// 存在远端 ID 时才能进入歌手详情页；仅名称的歌手不可路由。
   bool get isDetailRoutable => remoteId != null;
 
+  /// 逐字段比较两个歌手实体是否相等。
   @override
   bool operator ==(Object other) =>
       other is Artist &&
@@ -47,6 +51,7 @@ final class Artist {
       other.avatarUrl == avatarUrl &&
       other.description == description;
 
+  /// 基于全部字段计算哈希，与 [==] 一致。
   @override
   int get hashCode =>
       Object.hash(id, sourceCode, remoteId, name, avatarUrl, description);
@@ -54,6 +59,8 @@ final class Artist {
 
 /// 专辑详情实体。歌手使用结构化 [artists]，不用专辑名替代艺人校验。
 final class Album {
+  /// 创建专辑实体；校验本地 ID、标题非空、至少一名歌手、曲目数非负、
+  /// 远端 ID 若给出不得为空白，封面 URL 须可公开访问。
   Album({
     required this.id,
     required this.sourceCode,
@@ -96,8 +103,10 @@ final class Album {
   final DateTime? releaseDate;
   final int? trackCount;
 
+  /// 存在远端 ID 时才能进入专辑详情页；仅标题的专辑不可路由。
   bool get isDetailRoutable => remoteId != null;
 
+  /// 逐字段比较两个专辑实体是否相等，歌手列表按顺序逐一比对。
   @override
   bool operator ==(Object other) =>
       other is Album &&
@@ -110,6 +119,7 @@ final class Album {
       other.releaseDate == releaseDate &&
       other.trackCount == trackCount;
 
+  /// 判断歌手引用列表与 [artists] 逐元素等长且相等。
   bool _sameArtists(List<ArtistRef> other) {
     if (other.length != artists.length) return false;
     for (var i = 0; i < artists.length; i++) {
@@ -118,6 +128,7 @@ final class Album {
     return true;
   }
 
+  /// 基于全部字段计算哈希（歌手列表用 [Object.hashAll]），与 [==] 一致。
   @override
   int get hashCode => Object.hash(
     id,

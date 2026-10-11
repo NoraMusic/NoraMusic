@@ -12,25 +12,43 @@ import (
 	"time"
 )
 
+// Config 保存后端进程的全部运行时配置，由 Load 从环境变量解析并校验而来。
 type Config struct {
-	ListenAddr         string
-	DatabasePath       string
-	DataDir            string
+	// ListenAddr: HTTP 监听地址，来自 LISTEN_ADDR。
+	ListenAddr string
+	// DatabasePath: SQLite 数据库文件路径，来自 DATABASE_PATH。
+	DatabasePath string
+	// DataDir: 服务端数据根目录（更新包等），来自 DATA_DIR，默认为数据库文件所在目录。
+	DataDir string
+	// UpdateManifestPath: 更新清单 JSON 路径，来自 NORA_UPDATE_MANIFEST。
 	UpdateManifestPath string
-	PublicBaseURL      *url.URL
-	InviteDigest       [32]byte
-	RegistrationOn     bool
-	AccessTTL          time.Duration
-	RefreshTTL         time.Duration
-	MaxBackupBytes     int64
-	InstanceID         string
-	DeployMode         string
-	AllowLANHTTP       bool
-	AdminCIDRs         []netip.Prefix
-	TrustedProxyCIDRs  []netip.Prefix
-	OSSEncryptionKey   []byte
+	// PublicBaseURL: 对外访问的基础 HTTPS（或经 LAN 授权的 HTTP）URL，来自 PUBLIC_BASE_URL。
+	PublicBaseURL *url.URL
+	// InviteDigest: 注册邀请码 REGISTRATION_INVITE_CODE 的 SHA-256 摘要，不保存明文。
+	InviteDigest [32]byte
+	// RegistrationOn: 是否开放注册（配置了邀请码即为 true）。
+	RegistrationOn bool
+	// AccessTTL / RefreshTTL: 访问令牌与刷新令牌的有效期。
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
+	// MaxBackupBytes: 单次云备份允许的最大字节数，来自 MAX_BACKUP_BYTES，上限 16 MiB。
+	MaxBackupBytes int64
+	// InstanceID: 服务器实例标识，来自 SERVER_INSTANCE_ID，用于多实例场景区分。
+	InstanceID string
+	// DeployMode: 部署模式，仅允许 public（公网）或 lan（局域网），来自 NORA_DEPLOY_MODE。
+	DeployMode string
+	// AllowLANHTTP: 是否允许在 LAN 模式下使用明文 HTTP，来自 ALLOW_LAN_HTTP。
+	AllowLANHTTP bool
+	// AdminCIDRs: 允许访问管理后台的网段白名单，来自 ADMIN_ALLOWED_CIDRS。
+	AdminCIDRs []netip.Prefix
+	// TrustedProxyCIDRs: 可信反向代理网段，仅这些来源的转发头会被采信，来自 TRUSTED_PROXY_CIDRS。
+	TrustedProxyCIDRs []netip.Prefix
+	// OSSEncryptionKey: 对象存储凭证落库前的加密密钥，必须恰好 32 字节，来自 NORA_OSS_ENCRYPTION_KEY。
+	OSSEncryptionKey []byte
 }
 
+// Load 从环境变量读取全部配置项并逐项校验（部署模式、LAN HTTP、基础 URL、
+// 备份大小、CIDR 白名单、OSS 加密密钥长度），返回可用的 Config 或首个校验错误。
 func Load() (Config, error) {
 	mode := value("NORA_DEPLOY_MODE", "public")
 	if mode != "public" && mode != "lan" {
@@ -91,6 +109,8 @@ func Load() (Config, error) {
 	}, nil
 }
 
+// ParseCIDRs 将逗号分隔的 CIDR 字符串解析为网段前缀列表，跳过空项并统一掩码；
+// 任一项非法时返回错误。
 func ParseCIDRs(raw string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, item := range strings.Split(raw, ",") {
@@ -106,6 +126,9 @@ func ParseCIDRs(raw string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// ValidateDeploymentURL 校验部署级基础 URL：HTTPS 直接走 ValidateBaseURL；
+// 明文 HTTP 仅允许在显式开启 LAN 授权（allowHTTP）且主机为私网或回环 IP 字面量时通过，
+// 校验通过后恢复为 http 方案返回。
 func ValidateDeploymentURL(raw string, allowHTTP bool) (*url.URL, error) {
 	if !strings.HasPrefix(raw, "http://") {
 		return ValidateBaseURL(raw)
@@ -130,6 +153,7 @@ func ValidateDeploymentURL(raw string, allowHTTP bool) (*url.URL, error) {
 	return checked, nil
 }
 
+// value 读取环境变量 key，为空时回退到 fallback 默认值。
 func value(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -137,6 +161,9 @@ func value(key, fallback string) string {
 	return fallback
 }
 
+// ValidateBaseURL 要求 PUBLIC_BASE_URL 为不含凭证、查询串和片段的绝对 HTTPS URL，
+// 并拒绝路径中出现空段、反斜杠、点/点点目录段及其转义形式，防止路径穿越；
+// 通过后规范化为以单个斜杠结尾的路径。
 func ValidateBaseURL(raw string) (*url.URL, error) {
 	if raw == "" {
 		return nil, errors.New("PUBLIC_BASE_URL is required")
@@ -159,6 +186,7 @@ func ValidateBaseURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// PublicURL 在基础 URL 后逐段追加并转义路径片段，拼出对外的公开资源 URL。
 func PublicURL(base *url.URL, segments ...string) string {
 	u := *base
 	for _, s := range segments {

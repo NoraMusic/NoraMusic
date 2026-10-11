@@ -13,6 +13,8 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// objectSyncTask 是一次对象存储同步任务的持久化记录：跟踪范围（apk/theme/font/all）、触发来源、
+// 执行状态以及已上传/跳过/失败计数，供管理页轮询展示任务流转进度。
 type objectSyncTask struct {
 	ID        string `json:"id"`
 	Scope     string `json:"scope"`
@@ -28,14 +30,17 @@ type objectSyncTask struct {
 	UpdatedAt int64  `json:"updatedAt"`
 }
 
+// objectTaskColumns 是任务表统一的查询列清单，扫描顺序与 scanObjectTask 一致。
 const objectTaskColumns = `id,scope,target,origin,status,uploaded,skipped,failed,current_key,last_error,created_at,updated_at`
 
+// scanObjectTask 将一行任务表记录扫描为 objectSyncTask 结构。
 func scanObjectTask(row *sql.Row) (objectSyncTask, error) {
 	var task objectSyncTask
 	err := row.Scan(&task.ID, &task.Scope, &task.Target, &task.Origin, &task.Status, &task.Uploaded, &task.Skipped, &task.Failed, &task.Current, &task.Error, &task.CreatedAt, &task.UpdatedAt)
 	return task, err
 }
 
+// latestObjectTask 返回当前最值得关注的全量任务快照（running 优先，其次 pending，最后取最新一条）；无记录时返回 nil。
 func (s *Server) latestObjectTask(ctx context.Context) (*objectSyncTask, error) {
 	task, err := scanObjectTask(s.DB.QueryRowContext(ctx, `SELECT `+objectTaskColumns+` FROM object_storage_tasks ORDER BY CASE WHEN status='running' THEN 0 WHEN status='pending' THEN 1 ELSE 2 END,created_at DESC,rowid DESC LIMIT 1`))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -44,8 +49,10 @@ func (s *Server) latestObjectTask(ctx context.Context) (*objectSyncTask, error) 
 	return &task, err
 }
 
+// objectTaskContextKey 是在同步执行 context 中携带任务 ID 的键类型，供同步过程回写进度与计数。
 type objectTaskContextKey struct{}
 
+// setTaskCurrent 把任务当前正在处理的对象 key 写回任务表；context 中无任务 ID 时静默跳过。
 func (s *Server) setTaskCurrent(ctx context.Context, key string) {
 	if taskID, _ := ctx.Value(objectTaskContextKey{}).(string); taskID != "" {
 		_, err := s.DB.ExecContext(ctx, `UPDATE object_storage_tasks SET current_key=?,updated_at=? WHERE id=?`, key, now(), taskID)
@@ -55,6 +62,7 @@ func (s *Server) setTaskCurrent(ctx context.Context, key string) {
 	}
 }
 
+// recordTaskResult 按单项同步的结局累加对应任务的 uploaded/skipped/failed 计数；使用脱离取消的 context 保证收尾写入。
 func (s *Server) recordTaskResult(ctx context.Context, key string, skipped bool, resultErr error) {
 	taskID, _ := ctx.Value(objectTaskContextKey{}).(string)
 	if taskID == "" {
@@ -74,6 +82,9 @@ func (s *Server) recordTaskResult(ctx context.Context, key string, skipped bool,
 	}
 }
 
+// enqueueObjectSync 是同步任务的排队入口（任务流转起点）：校验存储实例可用后，对相同 scope+target 的
+// pending/running 任务去重；新建 pending 任务、预置全局与单对象同步状态，再启动后台 goroutine 执行，
+// 返回任务快照供调用方立即向管理端展示。
 func (s *Server) enqueueObjectSync(ctx context.Context, scope, target, origin string, item *objectSyncItem) (objectSyncTask, error) {
 	s.syncQueueMu.Lock()
 	defer s.syncQueueMu.Unlock()
@@ -111,11 +122,13 @@ func (s *Server) enqueueObjectSync(ctx context.Context, scope, target, origin st
 	return task, nil
 }
 
+// runObjectSyncTask 在持有同步执行锁后运行单个任务（任务流转执行阶段）：置为 running；
+// 全量任务走 syncAll 对账，单资源任务先确认资源未被删除再同步；最终以 ok/error 收尾，
+// 回写任务表与全局同步状态（收尾使用独立超时 context，避免主任务超时导致状态丢失）。
 func (s *Server) runObjectSyncTask(task objectSyncTask, item *objectSyncItem) {
 	s.syncRunMu.Lock()
 	defer s.syncRunMu.Unlock()
-	// Each task has its own durable result so another queued task cannot make
-	// the admin page confuse acceptance with successful completion.
+	// 每个任务都有独立的持久化结果，避免另一个排队任务让管理页把"已受理"误认为"执行成功"。
 	ctx, cancel := context.WithTimeout(s.syncCtx, 30*time.Minute)
 	defer cancel()
 	ctx = context.WithValue(ctx, objectTaskContextKey{}, task.ID)
@@ -131,7 +144,7 @@ func (s *Server) runObjectSyncTask(task objectSyncTask, item *objectSyncItem) {
 		if item == nil {
 			err = s.syncAll(ctx, store, cfg)
 		} else {
-			// A resource may have been deleted while waiting for the sync lock.
+			// 资源可能在等待同步锁期间已被删除，执行前需再次确认引用存在。
 			switch item.Kind {
 			case "theme", "font":
 				table := "theme_versions"
@@ -162,6 +175,7 @@ func (s *Server) runObjectSyncTask(task objectSyncTask, item *objectSyncItem) {
 	log.Printf("object storage sync finished task=%s scope=%s status=%s error=%s", task.ID, task.Scope, status, detail)
 }
 
+// adminObjectSyncTask 按任务 ID 查询同步任务的最新状态（需管理员会话），供管理前端轮询任务进度。
 func (s *Server) adminObjectSyncTask(w http.ResponseWriter, r *http.Request) error {
 	task, err := scanObjectTask(s.DB.QueryRowContext(r.Context(), `SELECT `+objectTaskColumns+` FROM object_storage_tasks WHERE id=?`, chi.URLParam(r, "task")))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -174,6 +188,8 @@ func (s *Server) adminObjectSyncTask(w http.ResponseWriter, r *http.Request) err
 	return nil
 }
 
+// adminSyncResource 手动重新同步单个资源：APK 需 owner 或 admin，主题/字体另允许 themes 角色。
+// 解析资源、确认本地文件存在并记录审核日志后排队增量同步任务，立即返回 202 与任务快照。
 func (s *Server) adminSyncResource(w http.ResponseWriter, r *http.Request, scope string) error {
 	if scope == "apk" {
 		if err := requireAdmin(r, "owner", "admin"); err != nil {
@@ -210,6 +226,8 @@ func (s *Server) adminSyncResource(w http.ResponseWriter, r *http.Request, scope
 	return nil
 }
 
+// objectSyncResource 按 scope 从主题版本/字体目录/更新清单解析出待同步资源的 key、本地路径与校验信息；
+// APK 存在签名发布包时优先采用包内文件。
 func (s *Server) objectSyncResource(ctx context.Context, scope, target, version string) (objectSyncItem, error) {
 	item := objectSyncItem{Kind: scope}
 	var storageKey, format, abi string
@@ -224,9 +242,8 @@ func (s *Server) objectSyncResource(ctx context.Context, scope, target, version 
 	case "apk":
 		err = s.DB.QueryRowContext(ctx, `SELECT m.version,m.abi,a.sha256,a.storage_path,a.size_bytes FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id WHERE m.id=? AND m.platform='android' AND NOT EXISTS(SELECT 1 FROM withdrawn_updates WHERE manifest_id=m.id)`, target).Scan(&version, &abi, &item.Hash, &item.Path, &item.Size)
 		if err == nil {
-			// Prefer the signed release bundle when it is present. The admin
-			// list is backed by the manifest table, while the bundle is the
-			// source used by startup reconciliation.
+			// 存在签名发布包时优先使用：管理列表基于更新清单表，
+			// 而包目录才是启动对账所使用的来源，二者保持一致。
 			if assets, bundleErr := s.loadUpdateBundle(); bundleErr == nil {
 				for _, asset := range assets {
 					if asset.Version == version && asset.ABI == abi {
@@ -242,6 +259,7 @@ func (s *Server) objectSyncResource(ctx context.Context, scope, target, version 
 	return item, err
 }
 
+// apkSyncItem 将更新发布包中的资源条目转换为单资源同步项。
 func apkSyncItem(asset updateBundleAsset) objectSyncItem {
 	return objectSyncItem{Kind: "apk", Key: "apk/" + asset.Version + "/" + asset.ABI + ".apk", Path: asset.path, ContentType: "application/vnd.android.package-archive", Hash: asset.SHA256, Size: asset.SizeBytes}
 }

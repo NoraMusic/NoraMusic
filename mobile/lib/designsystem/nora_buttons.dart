@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 /// Nora 主按钮：渐变背景 + 悬浮阴影 + 按压动画。
 /// 所有视觉参数从 token 读取。
 class NoraPrimaryButton extends StatefulWidget {
+  /// 创建主按钮。
   const NoraPrimaryButton({
     super.key,
     required this.label,
@@ -15,8 +16,11 @@ class NoraPrimaryButton extends StatefulWidget {
     this.loading = false,
   });
 
+  /// 按钮文案。
   final String label;
+  /// 点击回调，为空表示禁用。
   final VoidCallback? onPressed;
+  /// 可选的前置图标。
   final IconData? icon;
 
   /// 自定义渐变色，缺省为 accent → accentSecondary。
@@ -28,15 +32,18 @@ class NoraPrimaryButton extends StatefulWidget {
   /// 加载中：显示进度指示器并禁用点击。
   final bool loading;
 
+  /// 创建按压动画状态。
   @override
   State<NoraPrimaryButton> createState() => _NoraPrimaryButtonState();
 }
 
+/// 维护按压状态,驱动按钮下沉与阴影变化。
 class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   bool _isPressed = false;
 
+  /// 初始化按压动画控制器。
   @override
   void initState() {
     super.initState();
@@ -46,12 +53,14 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
     );
   }
 
+  /// 释放动画控制器。
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
+  /// 渲染渐变背景、按压阴影与加载/图标内容,并绑定触摸反馈。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -174,6 +183,7 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
 /// Nora 次按钮：半透明底 + 柔和边框 + 悬浮动画。
 /// 所有视觉参数从 token 读取。
 class NoraSecondaryButton extends StatefulWidget {
+  /// 创建次按钮。
   const NoraSecondaryButton({
     super.key,
     required this.label,
@@ -184,22 +194,30 @@ class NoraSecondaryButton extends StatefulWidget {
     this.loading = false,
   });
 
+  /// 按钮文案。
   final String label;
+  /// 点击回调，为空表示禁用。
   final VoidCallback? onPressed;
+  /// 可选的前置图标。
   final IconData? icon;
+  /// 危险样式：使用 danger 色替代 accent。
   final bool danger;
+  /// 是否撑满父容器宽度。
   final bool fullWidth;
 
   /// 加载中：显示进度指示器并禁用点击。
   final bool loading;
 
+  /// 创建悬浮态状态。
   @override
   State<NoraSecondaryButton> createState() => _NoraSecondaryButtonState();
 }
 
+/// 跟踪鼠标悬浮,驱动次按钮上浮与配色变化。
 class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
   bool _isHovered = false;
 
+  /// 渲染半透明底 + 柔和边框,悬浮时加深配色并上浮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

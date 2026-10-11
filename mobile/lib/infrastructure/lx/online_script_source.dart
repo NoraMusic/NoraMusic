@@ -8,13 +8,20 @@ import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/domain/services/source_script_validator.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 
+/// 在线音源脚本导入的 HTTPS 实现：在发起请求前校验地址与 DNS 解析结果，
+/// 拒绝本地/内网目标，防止用户输入（或诱导性链接）把下载打向私有网络。
 final class HttpsScriptSource implements OnlineScriptSource {
   const HttpsScriptSource({this.diagnostics});
+  /// 可选的导入诊断日志收集，记录每一步 HTTP 结果。
   final SourceDiagnosticsService? diagnostics;
 
+  /// 整个下载（含重定向与正文读取）的总超时。
   static const timeout = Duration(seconds: 20);
+  /// 脚本正文大小上限，与校验器共用同一常量。
   static const maxBytes = SourceScriptValidator.maxScriptBytes;
 
+  /// 下载用户输入的脚本 URL；任何拒绝或网络失败都收敛为面向用户的
+  /// [SourceException]，不向外抛底层异常。
   @override
   Future<PickedScript> fetch(
     Uri uri, {
@@ -36,10 +43,11 @@ final class HttpsScriptSource implements OnlineScriptSource {
       if (addresses.isEmpty || addresses.any((address) => !_public(address))) {
         throw _rejected('不能从本地或内网地址导入脚本');
       }
-      // HttpClient does not add TLS to a custom connectionFactory socket.
-      // Keep the checked IP and its DNS hostname for SNI/certificate validation.
+      // HttpClient 不会给自定义 connectionFactory 的 socket 自动套 TLS；
+      // 这里保留已校验的 IP 及其 DNS 域名，让 SNI 与证书校验照常进行。
       return SecureSocket.startConnect(addresses.first, url.port);
     };
+    // 取消信号一到就强制关闭底层连接；保持回调存活直到下载流程结束。
     final subscription = cancellation.whenCancelled.then((_) {
       client.close(force: true);
     });
@@ -59,6 +67,8 @@ final class HttpsScriptSource implements OnlineScriptSource {
     }
   }
 
+  /// 手动跟随重定向（最多 3 次），每一跳都重新做 HTTPS 安全校验；
+  /// 流式读取并按累计字节数封顶，超限立即中止而不是整包读入内存。
   Future<PickedScript> _download(
     HttpClient client,
     Uri uri,
@@ -121,6 +131,8 @@ final class HttpsScriptSource implements OnlineScriptSource {
     throw _network('脚本下载失败');
   }
 
+  /// SSRF 守卫：仅放行公网单播地址，拦截回环、链路本地、组播、站点本地
+  /// 段以及内嵌 IPv4 的 IPv6 形态（后者递归复用 IPv4 规则判断）。
   static bool _public(InternetAddress address) {
     if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
       return false;
@@ -152,6 +164,7 @@ final class HttpsScriptSource implements OnlineScriptSource {
         !(a == 198 && (b == 18 || b == 19));
   }
 
+  /// 校验类拒绝：不可重试，提示用户修正输入。
   static SourceException _rejected(String message) => SourceException(
     AppError(
       code: ErrorCodes.sourceImportRejected,
@@ -161,6 +174,7 @@ final class HttpsScriptSource implements OnlineScriptSource {
     ),
   );
 
+  /// 网络类失败：可重试，不暴露底层异常细节。
   static SourceException _network(String message) => SourceException(
     AppError(
       code: ErrorCodes.sourceImportRejected,
@@ -170,6 +184,8 @@ final class HttpsScriptSource implements OnlineScriptSource {
     ),
   );
 
+  /// 把 HTTP 状态码翻译成面向用户的导入错误：401/403 区分 key/卡密与权限
+  /// 问题且不可重试，其余按网络错误提示可稍后重试。
   static AppError httpErrorForStatus(int statusCode) {
     final (message, kind, retryable) = switch (statusCode) {
       HttpStatus.unauthorized => (

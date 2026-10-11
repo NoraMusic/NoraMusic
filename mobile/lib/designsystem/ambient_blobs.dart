@@ -7,18 +7,22 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 浅色模式下呈现柔和氛围，深色模式下形成"顶部浓蓝向下消散"的观感。
 /// 颜色从 token 的 accent 色系派生。
 class AmbientBlobs extends StatefulWidget {
+  /// 创建背景氛围光斑组件。
   const AmbientBlobs({super.key});
 
+  /// 创建管理光斑漂移动画的状态。
   @override
   State<AmbientBlobs> createState() => _AmbientBlobsState();
 }
 
+/// 用三个不同周期的控制器驱动光斑漂移与缩放。
 class _AmbientBlobsState extends State<AmbientBlobs>
     with TickerProviderStateMixin {
   late final AnimationController _c1;
   late final AnimationController _c2;
   late final AnimationController _c3;
 
+  /// 初始化并循环播放三个漂移控制器。
   @override
   void initState() {
     super.initState();
@@ -37,6 +41,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
     )..repeat(reverse: true);
   }
 
+  /// 释放动画控制器。
   @override
   void dispose() {
     _c1.dispose();
@@ -45,6 +50,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
     super.dispose();
   }
 
+  /// 从 accent 色系派生三个光斑并叠放渲染。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -101,6 +107,7 @@ class _AmbientBlobsState extends State<AmbientBlobs>
     );
   }
 
+  /// 构建一个随动画漂移并轻微缩放的模糊圆；base 为空时以右下为锚点。
   Widget _blob(
     AnimationController ctl,
     Color color,

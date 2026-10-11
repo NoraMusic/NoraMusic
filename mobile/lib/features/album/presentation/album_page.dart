@@ -11,8 +11,11 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 专辑详情页：展示专辑信息、歌曲列表，支持保存专辑、播放全部与分页加载更多。
 class AlbumPage extends ConsumerWidget {
+  /// 构造专辑页；albumId 为专辑的 SongKey 唯一标识。
   const AlbumPage({super.key, required this.albumId});
+  /// 专辑唯一标识，由路由参数传入，需可解析为 SongKey。
   final String albumId;
 
   @override
@@ -111,6 +114,7 @@ class AlbumPage extends ConsumerWidget {
     );
   }
 
+  /// 把专辑 SongKey 解析为目录实体键；解析失败返回 null，由页面展示错误态。
   static CatalogEntityKey? _key(String value) {
     try {
       final parsed = SongKey.parse(value);
@@ -124,6 +128,7 @@ class AlbumPage extends ConsumerWidget {
     }
   }
 
+  /// 专辑信息卡片：封面占位、标题、首个艺术家、保存专辑与播放全部入口。
   Widget _info(
     BuildContext context,
     WidgetRef ref,
@@ -207,6 +212,7 @@ class AlbumPage extends ConsumerWidget {
     );
   }
 
+  /// 顶部导航栏：带返回发现页的按钮和固定标题。
   Widget _header(BuildContext context, NoraThemeTokens tokens) => Padding(
     padding: const EdgeInsets.all(16),
     child: GlassCard(
@@ -231,6 +237,7 @@ class AlbumPage extends ConsumerWidget {
       ),
     ),
   );
+  /// 标识无效等致命错误时的整页错误视图（含导航栏）。
   Widget _error(BuildContext context, NoraThemeTokens tokens, String message) =>
       Scaffold(
         body: NoraPageBackdrop(
@@ -244,6 +251,7 @@ class AlbumPage extends ConsumerWidget {
           ),
         ),
       );
+  /// 内容区居中的空态/错误占位（图标 + 文案）。
   Widget _empty(NoraThemeTokens tokens, String message, IconData icon) =>
       Center(
         child: Column(
@@ -257,6 +265,7 @@ class AlbumPage extends ConsumerWidget {
       );
 }
 
+/// 专辑歌曲列表行：展示序号、标题、艺术家与时长，点击从该曲开始播放队列。
 class _TrackTile extends StatelessWidget {
   const _TrackTile({
     required this.track,

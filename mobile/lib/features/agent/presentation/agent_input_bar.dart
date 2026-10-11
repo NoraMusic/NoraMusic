@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 输入栏 - 吸底胶囊输入框 + 语音（点击开始/再次点击停止）/发送按钮
+///
+/// 助手对话流程的输入端：常驻对话页底部，负责文本指令发送与语音入口。
 class AgentInputBar extends StatefulWidget {
+  /// 创建输入栏；语音回调为空时不显示语音按钮。
   const AgentInputBar({
     super.key,
     required this.controller,
@@ -13,7 +16,9 @@ class AgentInputBar extends StatefulWidget {
     this.isRecording = false,
   });
 
+  /// 外部持有的输入文本控制器。
   final TextEditingController controller;
+  /// 发送非空指令文本的回调。
   final void Function(String) onSend;
 
   /// 点击语音按钮开始收音
@@ -22,16 +27,22 @@ class AgentInputBar extends StatefulWidget {
   /// 再次点击语音按钮停止收音并识别
   final VoidCallback? onVoiceStop;
 
+  /// 是否允许输入与发送（如流式回复期间禁用）。
   final bool enabled;
+  /// 是否正在录音，影响提示文案与语音按钮样式。
   final bool isRecording;
 
+  /// 创建监听文本变化的输入栏 State。
   @override
   State<AgentInputBar> createState() => _AgentInputBarState();
 }
 
+/// 输入栏状态：跟踪文本是否为空，以驱动发送按钮可用态。
 class _AgentInputBarState extends State<AgentInputBar> {
+  /// 输入框当前是否存在非空文本。
   bool _hasText = false;
 
+  /// 监听控制器以同步初始文本状态。
   @override
   void initState() {
     super.initState();
@@ -39,12 +50,14 @@ class _AgentInputBarState extends State<AgentInputBar> {
     widget.controller.addListener(_onTextChanged);
   }
 
+  /// 移除文本监听，避免泄漏。
   @override
   void dispose() {
     widget.controller.removeListener(_onTextChanged);
     super.dispose();
   }
 
+  /// 仅在空/非空状态切换时触发重建，减少无效刷新。
   void _onTextChanged() {
     final hasText = widget.controller.text.trim().isNotEmpty;
     if (hasText != _hasText) {
@@ -52,6 +65,7 @@ class _AgentInputBarState extends State<AgentInputBar> {
     }
   }
 
+  /// 去除首尾空白后发送非空文本。
   void _submit() {
     final text = widget.controller.text.trim();
     if (text.isNotEmpty) {
@@ -59,6 +73,7 @@ class _AgentInputBarState extends State<AgentInputBar> {
     }
   }
 
+  /// 渲染胶囊输入栏：品牌图标、输入框、语音按钮与发送按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -133,11 +148,15 @@ class _AgentInputBarState extends State<AgentInputBar> {
 
 /// 发送按钮 - 实心圆形，无文本时禁用
 class _SendButton extends StatelessWidget {
+  /// 创建发送按钮。
   const _SendButton({required this.enabled, required this.onTap});
 
+  /// 是否有可发送文本且输入栏可用。
   final bool enabled;
+  /// 点击发送时的回调。
   final VoidCallback onTap;
 
+  /// 渲染圆形发送按钮，禁用时置灰且不可点击。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
@@ -166,6 +185,7 @@ class _SendButton extends StatelessWidget {
 
 /// 语音按钮 - 点击开始、再次点击停止；录音中实心红色并呼吸脉冲
 class _VoiceToggleButton extends StatefulWidget {
+  /// 创建语音切换按钮。
   const _VoiceToggleButton({
     required this.recording,
     required this.enabled,
@@ -173,19 +193,25 @@ class _VoiceToggleButton extends StatefulWidget {
     required this.onStop,
   });
 
+  /// 当前是否正在录音。
   final bool recording;
+  /// 输入栏是否可用。
   final bool enabled;
+  /// 开始收音回调。
   final VoidCallback onStart;
+  /// 停止收音并识别的回调。
   final VoidCallback onStop;
 
   @override
   State<_VoiceToggleButton> createState() => _VoiceToggleButtonState();
 }
 
+/// 语音按钮状态：驱动录音中的呼吸脉冲动画。
 class _VoiceToggleButtonState extends State<_VoiceToggleButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
 
+  /// 初始化脉冲动画；进入时已在录音则立即循环播放。
   @override
   void initState() {
     super.initState();
@@ -196,6 +222,7 @@ class _VoiceToggleButtonState extends State<_VoiceToggleButton>
     if (widget.recording) _pulse.repeat(reverse: true);
   }
 
+  /// 随录音状态启停脉冲：开始录音循环、停止录音复位。
   @override
   void didUpdateWidget(covariant _VoiceToggleButton oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -207,12 +234,14 @@ class _VoiceToggleButtonState extends State<_VoiceToggleButton>
     }
   }
 
+  /// 释放脉冲动画控制器。
   @override
   void dispose() {
     _pulse.dispose();
     super.dispose();
   }
 
+  /// 渲染麦克风按钮；录音中为红色实心并叠加缩放脉冲，附带无障碍语义。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);

@@ -10,6 +10,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 动画只在 [playing] 且 [animate] 时运行;[animate] 由调用方根据
 /// `MediaQuery.disableAnimations` 决定。
 class PlayerCoverStage extends StatefulWidget {
+  /// 创建封面舞台；[animate] 为 false 时不运行任何周期动画。
   const PlayerCoverStage({
     super.key,
     required this.tokens,
@@ -23,24 +24,33 @@ class PlayerCoverStage extends StatefulWidget {
     this.onTap,
   });
 
+  /// 播放场景 token，决定封面形状、尺寸、光晕与动画开关。
   final NoraPlayerTokens tokens;
 
   /// 光晕颜色,通常来自封面取色。
   final List<Color> colors;
+  /// 是否正在播放，驱动各动画运转与唱针落位。
   final bool playing;
+  /// 是否允许动画，由调用方结合无障碍设置决定。
   final bool animate;
+  /// 歌曲标题，用于封面语义标签。
   final String title;
 
   /// 没有封面时占位渐变的颜色。
   final List<Color> placeholderColors;
+  /// 封面图片源。
   final ImageProvider? image;
+  /// 封面加载失败时的备用图片源。
   final ImageProvider? fallbackImage;
+  /// 点击封面的回调，通常用于切换播放页视图。
   final VoidCallback? onTap;
 
+  /// 创建封面舞台的状态。
   @override
   State<PlayerCoverStage> createState() => _PlayerCoverStageState();
 }
 
+/// 封面舞台状态：持有光晕、呼吸、旋转、唱针四个动画控制器。
 class _PlayerCoverStageState extends State<PlayerCoverStage>
     with TickerProviderStateMixin {
   late final AnimationController _halo = AnimationController(vsync: this);
@@ -51,23 +61,28 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     duration: const Duration(milliseconds: 460),
   );
 
+  /// 初始化后立即按当前状态同步一次动画。
   @override
   void initState() {
     super.initState();
     _sync();
   }
 
+  /// 主题 token 或播放状态变化时重新同步动画。
   @override
   void didUpdateWidget(PlayerCoverStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _sync();
   }
 
+  /// 当前主题定义的封面舞台规格（形状、旋转、唱针等）。
   PlayerCoverSpec get _cover => widget.tokens.scene.cover;
 
+  /// 实际生效的光晕样式：主题关闭光晕时视为无光晕。
   PlayerHaloStyle get _haloStyle =>
       widget.tokens.haloEnabled ? _cover.halo : PlayerHaloStyle.none;
 
+  /// 依据播放状态、动画开关与主题 token 同步各控制器的启停。
   void _sync() {
     final t = widget.tokens;
     final run = widget.playing && widget.animate;
@@ -115,6 +130,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     }
   }
 
+  /// 释放全部动画控制器。
   @override
   void dispose() {
     _halo.dispose();
@@ -124,6 +140,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     super.dispose();
   }
 
+  /// 组装封面舞台：光晕在下、封面在上，按需套旋转与呼吸缩放动画。
   @override
   Widget build(BuildContext context) {
     final t = widget.tokens;
@@ -162,6 +179,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     );
   }
 
+  /// 光晕基础透明度：深色模式与播放中更高，再按主题 haloOpacity 相对基准 0.3 缩放。
   double get _haloAlpha {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final playing = widget.playing;
@@ -169,6 +187,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     return (base * widget.tokens.haloOpacity / 0.3).clamp(0.0, 1.0);
   }
 
+  /// 按当前光晕样式构建 glow 静态径向光或 sweep 旋转模糊光带。
   Widget _buildHalo(BuildContext context) {
     final t = widget.tokens;
     final colors = widget.colors;
@@ -228,6 +247,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     );
   }
 
+  /// 按封面形状构建封面；黑胶形态缩小盘面并叠加旋转唱片与唱针臂。
   Widget _buildCover(BuildContext context) {
     final t = widget.tokens;
     final size = t.coverSize;
@@ -291,6 +311,7 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     );
   }
 
+  /// 统一的封面图片组件，无封面时按歌名渐变占位。
   Widget _image(double size, BorderRadius radius) {
     return CoverImage(
       semanticLabel: '${widget.title} 封面',
@@ -306,11 +327,13 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
 
 /// 唱针臂只随播放状态抬落，不随黑胶唱片旋转。
 class _TonearmPainter extends CustomPainter {
+  /// [progress] 为唱针落位进度：0 抬起停靠、1 落到沟槽。
   const _TonearmPainter({required this.progress, required this.vinylSize});
 
   final double progress;
   final double vinylSize;
 
+  /// 绘制臂杆、支点与唱头；唱针位置由抬起点向落点插值。
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
@@ -345,6 +368,7 @@ class _TonearmPainter extends CustomPainter {
     );
   }
 
+  /// 落位进度或唱片尺寸变化时才重绘。
   @override
   bool shouldRepaint(_TonearmPainter oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.vinylSize != vinylSize;
@@ -352,8 +376,10 @@ class _TonearmPainter extends CustomPainter {
 
 /// 黑胶唱片:深色盘面 + 细纹路 + 一道反光。
 class _VinylPainter extends CustomPainter {
+  /// 盘面外观固定，无外部参数。
   const _VinylPainter();
 
+  /// 绘制深色盘面、同心沟槽与扫掠反光。
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
@@ -387,6 +413,7 @@ class _VinylPainter extends CustomPainter {
     );
   }
 
+  /// 外观固定，永不重绘。
   @override
   bool shouldRepaint(_VinylPainter oldDelegate) => false;
 }

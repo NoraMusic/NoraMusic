@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// Page header with large title and optional subtitle/trailing.
+/// 页头：大标题 + 可选副标题与尾部操作。
 class PageHead extends StatelessWidget {
+  /// 创建页头。
   const PageHead(this.title, {super.key, this.sub, this.trailing});
 
+  /// 主标题文案。
   final String title;
+  /// 可选副标题。
   final String? sub;
+  /// 可选尾部操作组件。
   final Widget? trailing;
 
+  /// 渲染标题、副标题与尾部操作。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -55,13 +60,17 @@ class PageHead extends StatelessWidget {
   }
 }
 
-/// Section title with gradient accent bar.
+/// 分节标题：左侧渐变强调条 + 文字 + 可选尾部。
 class SectionTitle extends StatelessWidget {
+  /// 创建分节标题。
   const SectionTitle(this.text, {super.key, this.trailing});
 
+  /// 标题文案。
   final String text;
+  /// 可选尾部操作组件。
   final Widget? trailing;
 
+  /// 渲染强调条与标题行。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -99,8 +108,9 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-/// Gradient icon container.
+/// 渐变底色的图标容器。
 class GradientIcon extends StatelessWidget {
+  /// 创建渐变图标容器。
   const GradientIcon({
     super.key,
     required this.colors,
@@ -109,11 +119,16 @@ class GradientIcon extends StatelessWidget {
     this.radius = 12,
   });
 
+  /// 渐变色列表。
   final List<Color> colors;
+  /// 容器内的图标内容。
   final Widget child;
+  /// 容器边长。
   final double size;
+  /// 圆角半径。
   final double radius;
 
+  /// 渲染左上到右下的渐变圆角底并居中内容。
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -133,8 +148,9 @@ class GradientIcon extends StatelessWidget {
   }
 }
 
-/// Stat card for profile page.
+/// 个人主页使用的统计卡片。
 class StatCard extends StatelessWidget {
+  /// 创建统计卡片。
   const StatCard({
     super.key,
     required this.value,
@@ -142,10 +158,14 @@ class StatCard extends StatelessWidget {
     required this.trend,
   });
 
+  /// 数值文案。
   final String value;
+  /// 指标名称。
   final String label;
+  /// 趋势说明文案。
   final String trend;
 
+  /// 渲染数值、名称与趋势的纵向卡片。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -197,8 +217,9 @@ class StatCard extends StatelessWidget {
   }
 }
 
-/// Function grid item for profile page.
+/// 个人主页功能宫格项。
 class FunctionGridItem extends StatelessWidget {
+  /// 创建功能宫格项。
   const FunctionGridItem({
     super.key,
     this.colors,
@@ -208,12 +229,18 @@ class FunctionGridItem extends StatelessWidget {
     required this.onTap,
   });
 
+  /// 图标容器的渐变色，缺省使用 accent。
   final List<Color>? colors;
+  /// 图标内容。
   final Widget icon;
+  /// 功能名称。
   final String label;
+  /// 可选右上角角标。
   final Widget? badge;
+  /// 点击回调。
   final VoidCallback onTap;
 
+  /// 渲染渐变图标 + 名称的卡片,并叠放可选角标。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -269,13 +296,17 @@ class FunctionGridItem extends StatelessWidget {
   }
 }
 
-/// Badge widget.
+/// 胶囊形状态徽章。
 class NoraBadge extends StatelessWidget {
+  /// 创建徽章。
   const NoraBadge(this.text, {super.key, this.kind = NoraBadgeKind.plan});
 
+  /// 徽章文案。
   final String text;
+  /// 徽章配色类型。
   final NoraBadgeKind kind;
 
+  /// 按类型取前景/背景/描边色渲染胶囊徽章。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -321,4 +352,5 @@ class NoraBadge extends StatelessWidget {
   }
 }
 
+/// 徽章配色类型：套餐/开发/封禁/正常，分别对应 accent/warning/danger/success 色。
 enum NoraBadgeKind { plan, dev, blocked, ok }

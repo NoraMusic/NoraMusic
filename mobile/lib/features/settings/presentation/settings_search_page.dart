@@ -10,6 +10,7 @@ import 'package:noramusic/features/settings/presentation/settings_search_history
 /// 设置搜索索引项:[title] 标题、[group] 分组名、[route] 目标路由、
 /// [keywords] 额外匹配关键词。
 class SettingsSearchItem {
+  /// 构造一条设置搜索索引项，各参数含义见类注释。
   const SettingsSearchItem({
     required this.title,
     required this.group,
@@ -24,6 +25,7 @@ class SettingsSearchItem {
   final String keywords;
   final IconData icon;
 
+  /// 标题或关键词包含查询词即命中；[normalizedQuery] 需先经 _normalize 去空格并转小写。
   bool matches(String normalizedQuery) =>
       _normalize(title).contains(normalizedQuery) ||
       _normalize(keywords).contains(normalizedQuery);
@@ -32,6 +34,8 @@ class SettingsSearchItem {
       s.toLowerCase().replaceAll(RegExp(r'\s+'), '');
 }
 
+/// 设置搜索索引表：覆盖外观、播放、系统、音乐库、账号等可跳转的设置入口；
+/// 新增条目时 [SettingsSearchItem.route] 必须与 go_router 中的实际路由保持一致，否则点击会跳转失败。
 const settingsSearchIndex = <SettingsSearchItem>[
   SettingsSearchItem(
     title: '主题模式',
@@ -199,6 +203,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
 /// 设置搜索页,与原型 SettingsSearchScreen 一致:
 /// 标题或关键词包含输入即命中(去空格、大小写不敏感),空输入显示全部。
 class SettingsSearchPage extends ConsumerStatefulWidget {
+  /// [initialQuery] 为进入页面时预填的查询词，[backFallback] 为返回栈为空时的兜底路由。
   const SettingsSearchPage({
     super.key,
     this.initialQuery = '',
@@ -212,6 +217,7 @@ class SettingsSearchPage extends ConsumerStatefulWidget {
   ConsumerState<SettingsSearchPage> createState() => _SettingsSearchPageState();
 }
 
+/// 设置搜索页状态：输入实时过滤索引，提交的查询写入搜索历史；历史仅在空输入时展示。
 class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
   late final TextEditingController _ctl;
   late String _query;
@@ -233,6 +239,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
     ref.read(settingsSearchHistoryProvider.notifier).add(query);
   }
 
+  /// 回填历史词：手动同步输入框文本与光标位置（TextField 不受 setState 驱动），再刷新查询。
   void _applyHistory(String entry) {
     _recordHistory(entry);
     _ctl.value = TextEditingValue(
@@ -242,6 +249,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
     setState(() => _query = entry);
   }
 
+  /// 跳转结果页前先把当前查询写入历史，保证从设置页返回后历史不丢失。
   void _openResult(SettingsSearchItem item) {
     _recordHistory(_query);
     context.push(item.route);
@@ -361,7 +369,9 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
   }
 }
 
+/// 单条搜索结果行：图标 + 标题 + 所属分组，点击跳转对应设置页。
 class _ResultRow extends StatelessWidget {
+  /// [onTap] 未提供时默认直接跳转条目路由。
   const _ResultRow(this.item, {this.onTap});
 
   final SettingsSearchItem item;

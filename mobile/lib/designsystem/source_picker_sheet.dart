@@ -35,7 +35,9 @@ Future<void> showSourcePickerSheet(
   );
 }
 
+/// 弹层内的单个音源行。
 class _SourceRow extends StatelessWidget {
+  /// 创建音源行。
   const _SourceRow({
     required this.code,
     required this.name,
@@ -43,11 +45,16 @@ class _SourceRow extends StatelessWidget {
     required this.onTap,
   });
 
+  /// 平台代码。
   final String code;
+  /// 显示名称。
   final String name;
+  /// 是否为当前选中项。
   final bool selected;
+  /// 点击选择回调。
   final VoidCallback onTap;
 
+  /// 渲染 Logo、名称与选中对勾。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

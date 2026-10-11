@@ -8,9 +8,11 @@ import 'package:noramusic/domain/services/music_platform_strategy.dart';
 
 /// 不可变注册表实现。同一平台重复注册是组装错误，不是运行时降级。
 final class PlatformRegistry implements MusicPlatformRegistry {
+  /// 以策略列表构建注册表；重复注册同平台会立即抛出。
   PlatformRegistry(Iterable<MusicPlatformStrategy> strategies)
     : _byCode = _index(strategies);
 
+  /// 按平台码索引策略，遇到同码不同实例视为组装错误。
   static Map<SourceCode, MusicPlatformStrategy> _index(
     Iterable<MusicPlatformStrategy> strategies,
   ) {
@@ -30,15 +32,19 @@ final class PlatformRegistry implements MusicPlatformRegistry {
 
   final Map<SourceCode, MusicPlatformStrategy> _byCode;
 
+  /// 已注册的平台码集合。
   @override
   Iterable<SourceCode> get registeredSources => _byCode.keys;
 
+  /// 查找平台策略，未注册时返回 null。
   @override
   MusicPlatformStrategy? find(SourceCode code) => _byCode[code];
 
+  /// 判断平台是否已接入目录能力。
   @override
   bool isRegistered(SourceCode code) => _byCode.containsKey(code);
 
+  /// 查找平台策略，未注册时抛出目录不支持异常。
   @override
   MusicPlatformStrategy require(SourceCode code) {
     final strategy = _byCode[code];
@@ -46,10 +52,12 @@ final class PlatformRegistry implements MusicPlatformRegistry {
     return strategy;
   }
 
+  /// 返回平台能力声明；未注册平台返回全关闭的默认能力。
   @override
   CatalogCapabilities capabilities(SourceCode code) =>
       _byCode[code]?.capabilities ?? CatalogCapabilities(sourceCode: code);
 
+  /// 返回该平台对应目录操作的分页规则，操作不受支持时抛异常。
   @override
   PlatformPageRules pageRulesFor(SourceCode code, CatalogOperation operation) {
     final strategy = require(code);
@@ -59,6 +67,7 @@ final class PlatformRegistry implements MusicPlatformRegistry {
     return strategy.pageRulesFor(operation);
   }
 
+  /// 构造"平台未接入"类目录异常的通用工厂。
   static CatalogException _unsupported(SourceCode code, String reason) =>
       CatalogException(
         AppError(

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/features/together/presentation/room_widgets.dart';
 
 /// 圆形播放控制按钮
 class CirclePlayButton extends StatelessWidget {
+  /// 创建圆形播放控制按钮；primary 为 true 时使用渐变主按钮样式。
   const CirclePlayButton({
     super.key,
     required this.icon,
@@ -18,6 +20,8 @@ class CirclePlayButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final double size;
   final double iconSize;
+
+  /// 主按钮样式开关：渐变底 + 发光阴影，否则为浅色平底。
   final bool primary;
 
   @override
@@ -30,7 +34,9 @@ class CirclePlayButton extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: primary
-            ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+            ? LinearGradient(
+                colors: [tokens.colors.accent, tokens.colors.accent],
+              )
             : null,
         color: primary ? null : tokens.colors.surfaceVariant,
         boxShadow: primary
@@ -59,11 +65,13 @@ class CirclePlayButton extends StatelessWidget {
 /// 左侧呼吸封面 + 歌曲信息与同步状态，细进度条，
 /// 底部居中的上一首 / 渐变播放 / 下一首圆形按钮。
 class EnhancedRoomNowPlaying extends StatelessWidget {
+  /// 创建房间播放区卡片；onSeek 收到的是拖动结束时的绝对进度比例（0~1）。
   const EnhancedRoomNowPlaying({
     super.key,
     required this.title,
     required this.artist,
     this.coverUrl,
+    this.coverImage,
     required this.playing,
     required this.positionMs,
     required this.durationMs,
@@ -79,17 +87,27 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
   final String title;
   final String artist;
   final String? coverUrl;
+  final ImageProvider? coverImage;
   final bool playing;
+
+  /// 当前播放位置（毫秒），由房间同步状态驱动。
   final int positionMs;
+
+  /// 歌曲总时长（毫秒），为 0 时进度条按最小值兜底防止除零。
   final int durationMs;
+
+  /// 嵌入在歌曲信息下方的同步状态行，通常传入 [RoomSyncStatus]。
   final Widget status;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final VoidCallback? onPlay;
+
+  /// 拖动松手时的跳转回调；为 null 时进度条只读。
   final ValueChanged<double>? onSeek;
   final bool isFavorite;
   final VoidCallback? onToggleFavorite;
 
+  /// 毫秒格式化为 m:ss，用于进度条两侧的时间文字。
   String _time(int ms) {
     final seconds = ms ~/ 1000;
     return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -108,7 +126,12 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
           // 封面 + 歌曲信息 + 收藏
           Row(
             children: [
-              _BreathCover(playing: playing, coverUrl: coverUrl, title: title),
+              _BreathCover(
+                playing: playing,
+                coverUrl: coverUrl,
+                coverImage: coverImage,
+                title: title,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -129,7 +152,10 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
                       artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 9),
                     status,
@@ -174,11 +200,17 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
             children: [
               Text(
                 _time(positionMs.clamp(0, durationMs)),
-                style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
               Text(
                 _time(durationMs),
-                style: TextStyle(fontSize: 10.5, color: tokens.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: tokens.colors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -202,10 +234,7 @@ class EnhancedRoomNowPlaying extends StatelessWidget {
                 onPressed: onPlay,
               ),
               const SizedBox(width: 22),
-              _ControlButton(
-                icon: Icons.skip_next_rounded,
-                onPressed: onNext,
-              ),
+              _ControlButton(icon: Icons.skip_next_rounded, onPressed: onNext),
             ],
           ),
         ],
@@ -249,7 +278,9 @@ class _ControlButton extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: primary
-                  ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+                  ? LinearGradient(
+                      colors: [tokens.colors.accent, tokens.colors.accent],
+                    )
                   : null,
               color: primary ? null : tokens.colors.surfaceVariant,
               boxShadow: primary
@@ -296,7 +327,9 @@ class _FavoriteButton extends StatelessWidget {
           child: Icon(
             isFavorite ? Icons.favorite : Icons.favorite_border,
             size: 18,
-            color: isFavorite ? tokens.colors.favorite : tokens.colors.textSecondary,
+            color: isFavorite
+                ? tokens.colors.favorite
+                : tokens.colors.textSecondary,
           ),
         ),
       ),
@@ -309,17 +342,20 @@ class _BreathCover extends StatefulWidget {
   const _BreathCover({
     required this.playing,
     required this.coverUrl,
+    this.coverImage,
     required this.title,
   });
 
   final bool playing;
   final String? coverUrl;
+  final ImageProvider? coverImage;
   final String title;
 
   @override
   State<_BreathCover> createState() => _BreathCoverState();
 }
 
+/// 呼吸动画状态：用循环 AnimationController 驱动封面 ±3% 缩放。
 class _BreathCoverState extends State<_BreathCover>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
@@ -333,6 +369,7 @@ class _BreathCoverState extends State<_BreathCover>
     if (widget.playing) _controller.repeat();
   }
 
+  /// 播放状态变化时启停循环动画；暂停时不重置进度，封面冻结在当前缩放。
   @override
   void didUpdateWidget(_BreathCover old) {
     super.didUpdateWidget(old);
@@ -369,9 +406,11 @@ class _BreathCoverState extends State<_BreathCover>
           semanticLabel: widget.title,
           size: 86,
           borderRadius: BorderRadius.circular(18),
-          image: widget.coverUrl != null
-              ? NetworkImage(widget.coverUrl!)
-              : null,
+          image:
+              widget.coverImage ??
+              (widget.coverUrl != null
+                  ? NetworkImage(roomArtworkUrl(widget.coverUrl!))
+                  : null),
           gradientColors: [tokens.colors.accent, tokens.colors.accentSubtle],
           title: widget.title,
         ),
@@ -395,6 +434,7 @@ class _PulseDot extends StatefulWidget {
   State<_PulseDot> createState() => _PulseDotState();
 }
 
+/// 脉冲点状态：透明度与缩放同步做 1.6s 无限呼吸。
 class _PulseDotState extends State<_PulseDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
@@ -435,6 +475,7 @@ class _PulseDotState extends State<_PulseDot>
 
 /// 本机同步状态指示器：脉冲点 + 一行状态文字，出错时变红并带重试。
 class RoomSyncStatus extends StatelessWidget {
+  /// 创建同步状态指示行；hasError 时脉冲点变红并显示 onRetry 重试入口。
   const RoomSyncStatus({
     super.key,
     required this.statusText,
@@ -444,6 +485,8 @@ class RoomSyncStatus extends StatelessWidget {
 
   final String statusText;
   final bool hasError;
+
+  /// 同步失败时的手动重试回调；为 null 则不出示重试图标。
   final VoidCallback? onRetry;
 
   @override
@@ -478,6 +521,7 @@ class RoomSyncStatus extends StatelessWidget {
 
 /// 成员头像条
 class RoomMemberStrip extends StatelessWidget {
+  /// 创建成员头像条；members 顺序由房间状态源维护。
   const RoomMemberStrip({super.key, required this.members});
 
   final List<RoomMember> members;
@@ -497,11 +541,14 @@ class RoomMemberStrip extends StatelessWidget {
   }
 }
 
+/// 成员条中的单个成员项：头像、房主角标、在线点与昵称；离线成员整体半透明。
 class _MemberItem extends StatelessWidget {
   const _MemberItem({required this.member});
 
   final RoomMember member;
 
+  /// 成员未指定颜色时按昵称哈希生成稳定的同色系渐变兜底，
+  /// 保证同一成员每次渲染头像颜色一致。
   List<Color> _fallbackGradient(String name) {
     final hash = name.hashCode.abs();
     final hue = (hash % 360).toDouble();
@@ -583,7 +630,9 @@ class _MemberItem extends StatelessWidget {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: member.online ? tokens.colors.success : tokens.colors.textSecondary,
+                    color: member.online
+                        ? tokens.colors.success
+                        : tokens.colors.textSecondary,
                     shape: BoxShape.circle,
                     border: Border.all(color: background, width: 2),
                   ),
@@ -606,6 +655,7 @@ class _MemberItem extends StatelessWidget {
 
 /// 房间成员数据模型
 class RoomMember {
+  /// 创建房间成员展示数据；color 为空时头像使用昵称哈希渐变兜底。
   const RoomMember({
     required this.name,
     this.color,
@@ -621,6 +671,7 @@ class RoomMember {
 
 /// 操作栏（折叠/展开 + 点歌）
 class RoomActionBar extends StatelessWidget {
+  /// 创建房间操作栏；enabled 控制点歌按钮是否可用（如断线时禁用）。
   const RoomActionBar({
     super.key,
     required this.expanded,
@@ -629,6 +680,7 @@ class RoomActionBar extends StatelessWidget {
     this.enabled = true,
   });
 
+  /// 播放区当前是否展开，决定折叠箭头的朝向。
   final bool expanded;
   final VoidCallback onToggleExpand;
   final VoidCallback onAddSong;
@@ -668,6 +720,7 @@ class RoomActionBar extends StatelessWidget {
 
 /// 渐变胶囊按钮：房间内的主操作（点歌等）。
 class RoomGradientPillButton extends StatelessWidget {
+  /// 创建渐变胶囊按钮；enabled 为 false 时半透明且拦截点击。
   const RoomGradientPillButton({
     super.key,
     required this.label,
@@ -696,7 +749,9 @@ class RoomGradientPillButton extends StatelessWidget {
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent]),
+              gradient: LinearGradient(
+                colors: [tokens.colors.accent, tokens.colors.accent],
+              ),
               borderRadius: BorderRadius.circular(999),
               boxShadow: [
                 BoxShadow(
@@ -734,6 +789,7 @@ class RoomGradientPillButton extends StatelessWidget {
 ///
 /// 样式参照原型：浅色胶囊轨道 + 渐变选中段，审批角标为红色。
 class RoomSegmentedTabs extends StatelessWidget {
+  /// 创建分段切换控件；items 顺序与 [DefaultTabController] 的 tab 索引对应。
   const RoomSegmentedTabs({super.key, required this.items});
 
   /// (标签, 角标数量, 角标是否为警示色)
@@ -769,6 +825,8 @@ class RoomSegmentedTabs extends StatelessWidget {
     );
   }
 
+  /// 构建单个分段：选中段盖渐变底；角标颜色随警示标记与选中态切换，
+  /// 使待审批数量（警示红）与普通计数在两种底色下都有足够对比度。
   Widget _segment(
     BuildContext context,
     TabController controller,
@@ -798,7 +856,9 @@ class RoomSegmentedTabs extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           gradient: active
-              ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accent])
+              ? LinearGradient(
+                  colors: [tokens.colors.accent, tokens.colors.accent],
+                )
               : null,
           borderRadius: BorderRadius.circular(10),
           boxShadow: active
@@ -852,6 +912,7 @@ class RoomSegmentedTabs extends StatelessWidget {
 
 /// 队列空状态
 class RoomEmptyState extends StatelessWidget {
+  /// 创建空状态占位；description 与 action 可省略。
   const RoomEmptyState({
     super.key,
     required this.icon,
@@ -863,6 +924,8 @@ class RoomEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? description;
+
+  /// 可选的引导操作按钮（如"去点歌"）。
   final Widget? action;
 
   @override
@@ -910,6 +973,7 @@ class RoomEmptyState extends StatelessWidget {
 
 /// 审批按钮
 class ApprovalButton extends StatelessWidget {
+  /// 创建审批操作圆钮；color 同时决定圆底、描边与图标着色。
   const ApprovalButton({
     super.key,
     required this.icon,
@@ -921,6 +985,8 @@ class ApprovalButton extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String tooltip;
+
+  /// 审批回调；为 null 时按钮不可点。
   final VoidCallback? onPressed;
 
   @override

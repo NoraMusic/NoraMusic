@@ -27,9 +27,12 @@ import 'package:noramusic/routing/route_ids.dart';
 
 export 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 
+/// 界面使用的平台来源列表，直接复用搜索模块的定义。
 const catalogSources = catalogSearchSources;
 
+/// 信息流主体：按当前查询渲染歌单网格/榜单卡/歌手行/曲目行，并处理空态、错误与分页。
 class CatalogFeedBody extends ConsumerWidget {
+  /// 传入查询参数及可选的歌单数量上限、分页/榜单布局开关与多选回调。
   const CatalogFeedBody({
     super.key,
     required this.query,
@@ -56,6 +59,7 @@ class CatalogFeedBody extends ConsumerWidget {
   /// 多选操作栏，显示在歌单信息下方
   final Widget? selectionBar;
 
+  /// 无内容时按加载/错误/空态分支展示；有内容时按榜单或歌单网格、歌手、曲目顺序排列。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(catalogFeedProvider(query));
@@ -186,7 +190,9 @@ class CatalogFeedBody extends ConsumerWidget {
   }
 }
 
+/// 榜单的 sliver 版信息流：在 CustomScrollView 内逐条渲染榜单卡，无内容时回落为普通信息流主体。
 class CatalogChartsSliver extends ConsumerWidget {
+  /// 传入查询参数、榜单数量上限与是否显示分页按钮。
   const CatalogChartsSliver({
     super.key,
     required this.query,
@@ -197,6 +203,7 @@ class CatalogChartsSliver extends ConsumerWidget {
   final int? limit;
   final bool showPagination;
 
+  /// 有内容时以 SliverList 渲染榜单并在末尾追加缓存提示、警告、错误与分页按钮。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(catalogFeedProvider(query));
@@ -592,7 +599,9 @@ class _ChartTrackRow extends ConsumerWidget {
   }
 }
 
+/// 歌单详情页顶部的 Hero 区：模糊封面背景、歌单信息、播放全部与收藏按钮。
 class _PlaylistHero extends ConsumerWidget {
+  /// 传入歌单、来源、已加载曲目与总曲目数。
   const _PlaylistHero({
     required this.playlist,
     required this.source,
@@ -605,9 +614,11 @@ class _PlaylistHero extends ConsumerWidget {
   final List<Track> tracks;
   final int? total;
 
+  /// 本地收藏用的稳定集合 id，绑定来源与歌单 id 以便跨页面判重。
   String get _collectionId =>
       'catalog-playlist:${playlist.sourceCode?.value ?? source}:${playlist.id}';
 
+  /// 渲染模糊背景与前景信息；收藏按钮按 正在保存/进行中/已收藏/未收藏 四态切换图标与提示。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -903,6 +914,7 @@ class _PlaylistHero extends ConsumerWidget {
     );
   }
 
+  /// 播放全部：队列非空时先确认是否替换，再从首曲开始播放整个歌单。
   Future<void> _playAll(BuildContext context, WidgetRef ref) async {
     final queueCount = ref.read(playerProvider).queue.length;
     if (queueCount > 0) {
@@ -931,6 +943,7 @@ class _PlaylistHero extends ConsumerWidget {
     await ref.read(playerProvider.notifier).playCatalogQueue(tracks);
   }
 
+  /// 背景层：有封面用封面图，加载失败或无封面时回退到渐变底。
   Widget _heroBg(WidgetRef ref) {
     final coverUrl = playlist.coverUrl;
     if (coverUrl != null) {
@@ -943,6 +956,7 @@ class _PlaylistHero extends ConsumerWidget {
     return _gradBg();
   }
 
+  /// 无封面时的渐变兜底背景。
   Widget _gradBg() {
     return Container(
       decoration: const BoxDecoration(
@@ -956,11 +970,14 @@ class _PlaylistHero extends ConsumerWidget {
   }
 }
 
+/// Hero 区的小标签（如平台名徽章）。
 class _HeroTag extends StatelessWidget {
+  /// 传入标签文案。
   const _HeroTag(this.text);
 
   final String text;
 
+  /// 渲染小圆角、次要文字色的标签。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -978,7 +995,9 @@ class _HeroTag extends StatelessWidget {
   }
 }
 
+/// Hero 区的方形图标按钮（如收藏），可选提示文案与着色。
 class _HeroActionButton extends StatelessWidget {
+  /// 传入图标、点击回调与可选的提示文案、颜色。
   const _HeroActionButton({
     required this.icon,
     required this.onTap,
@@ -991,6 +1010,7 @@ class _HeroActionButton extends StatelessWidget {
   final String? tooltip;
   final Color? color;
 
+  /// 深色模式下面板与描边降低不透明度；有 tooltip 时外包一层 Tooltip。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1021,12 +1041,11 @@ class _HeroActionButton extends StatelessWidget {
   }
 }
 
-/// Returns enough height for a square-ish cover and a two-line playlist title.
+/// 返回网格卡片的主轴高度，需容纳接近方形的封面与两行歌单标题。
 ///
-/// The grid uses a fixed extent so adjacent cards align. The old estimate
-/// reserved 40 logical pixels for the title row, while the Nora body style is
-/// 15px at 1.4 line height (42px for two lines), which produced a small
-/// overflow on narrow devices.
+/// 网格使用固定高度让相邻卡片对齐。旧的估算只给标题行留 40 逻辑像素，而 Nora body
+/// 样式为 15px、行高 1.4（两行约 42px），在窄屏上会产生轻微溢出；故这里按真实文本样式
+/// 并计入文字缩放动态计算高度。
 double playlistTileMainAxisExtent(BuildContext context, double width) {
   final style =
       Theme.of(context).textTheme.bodyMedium ??
@@ -1039,19 +1058,24 @@ double playlistTileMainAxisExtent(BuildContext context, double width) {
   return width * 2 / 3 + 18 + metadataHeight + 1;
 }
 
+/// 推荐/榜单网格里的单个歌单卡片，含封面、标题与溢出菜单。
 class _PlaylistTile extends ConsumerStatefulWidget {
+  /// 传入要展示的歌单。
   const _PlaylistTile(this.playlist);
   final Playlist playlist;
 
+  /// 卡片持有按压缩放动画状态。
   @override
   ConsumerState<_PlaylistTile> createState() => _PlaylistTileState();
 }
 
+/// 歌单卡片状态：按压时播放轻微缩小动画。
 class _PlaylistTileState extends ConsumerState<_PlaylistTile>
     with SingleTickerProviderStateMixin {
   late AnimationController _scaleController;
   late Animation<double> _scaleAnimation;
 
+  /// 初始化 150ms 的缩放动画控制器与目标比例。
   @override
   void initState() {
     super.initState();
@@ -1065,6 +1089,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
     ).animate(CurvedAnimation(parent: _scaleController, curve: Curves.easeOut));
   }
 
+  /// 释放动画控制器。
   @override
   void dispose() {
     _scaleController.dispose();
@@ -1141,6 +1166,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
     );
   }
 
+  /// 封面叠加渐变并响应按压缩放；点击进入歌单，右侧溢出菜单单独处理收藏与播放。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1238,11 +1264,14 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
   }
 }
 
+/// 歌单卡片的封面图，加载失败或无封面时回退到音符占位。
 class _TileCover extends ConsumerWidget {
+  /// 传入对应歌单。
   const _TileCover({required this.playlist});
 
   final Playlist playlist;
 
+  /// 用 Semantics 标注「标题 封面」，ExcludeSemantics 屏蔽图片内部细节避免重复朗读。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -1275,7 +1304,9 @@ class _TileCover extends ConsumerWidget {
   }
 }
 
+/// 信息流里的曲目行：封装共享 TrackRow，接好封面、下载标记、多选与播放/更多操作。
 class CatalogTrackRow extends ConsumerWidget {
+  /// 传入曲目、可选排名与多选状态及回调。
   const CatalogTrackRow({
     super.key,
     required this.track,
@@ -1291,6 +1322,7 @@ class CatalogTrackRow extends ConsumerWidget {
   final bool selected;
   final VoidCallback? onLongPress;
   final VoidCallback? onSelectToggle;
+  /// 监听音乐库以刷新下载标记；点击播放、长按或勾选驱动多选，更多操作打开曲目弹层。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cover = catalogTrackCover(ref, track);

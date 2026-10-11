@@ -3,20 +3,25 @@ import 'package:flutter/services.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 
+/// 歌词页的异常/空态提示:展示说明文字与一个带按压缩放反馈的重试按钮。
 class PlayerLyricsStatus extends StatefulWidget {
+  /// 创建歌词状态提示;[message] 为提示文案,[onRetry] 为点击重试的回调。
   const PlayerLyricsStatus({
     super.key,
     required this.message,
     required this.onRetry,
   });
 
+  /// 提示文案(如"未找到歌词"或加载失败原因)。
   final String message;
+  /// 点击重试按钮时触发的重新拉取歌词回调。
   final VoidCallback onRetry;
 
   @override
   State<PlayerLyricsStatus> createState() => _PlayerLyricsStatusState();
 }
 
+/// [PlayerLyricsStatus] 的状态:驱动重试按钮按下/抬起时的缩放动画。
 class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;

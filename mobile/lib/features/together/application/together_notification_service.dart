@@ -2,11 +2,12 @@ import 'package:flutter/services.dart';
 
 import 'package:noramusic/data/together/room_protocol.dart';
 
-/// The notification categories exposed by the Together settings page.
+/// 「一起听」设置页可开关的通知类别。
 enum TogetherNotificationKind { chat, approvalRequest, approvalResult }
 
-/// A notification that can be rendered by the platform notification service.
+/// 可由平台通知服务渲染的一条「一起听」通知。
 final class TogetherNotification {
+  /// 构造通知：指定类别、标题与正文。
   const TogetherNotification({
     required this.kind,
     required this.title,
@@ -18,12 +19,11 @@ final class TogetherNotification {
   final String body;
 }
 
-/// Maps a room broadcast to the notification described by the user's settings.
+/// 把房间广播映射为符合用户设置的通知。
 ///
-/// The server broadcasts a request/review event to every connected member. The
-/// recipient checks below are therefore deliberately local: chat notifications
-/// exclude the sender, new requests target owner/admin, and review results target
-/// the original requester.
+/// 服务端会把申请/审核事件广播给所有在线成员，因此下面的接收者判断
+/// 刻意放在本地执行：聊天通知排除发送者本人，新点歌申请只发给主持人/管理员，
+/// 审核结果只发给原始申请人。
 TogetherNotification? notificationForRoomEvent({
   required RoomEnvelope event,
   required String roomName,
@@ -82,6 +82,7 @@ TogetherNotification? notificationForRoomEvent({
   }
 }
 
+/// 把用户 ID 转成通知正文中的可读显示名：本人显示「我」，邮箱取账号段，过长截断。
 String _displayName(String userId, String currentUserId) {
   if (userId == currentUserId && currentUserId.isNotEmpty) return '我';
   if (userId.contains('@')) return userId.split('@').first;
@@ -89,19 +90,22 @@ String _displayName(String userId, String currentUserId) {
   return userId.isEmpty ? '成员' : userId;
 }
 
+/// 把聊天正文裁剪到通知可展示的长度。
 String _trim(String value) {
   final text = value.trim();
   if (text.length <= 80) return text;
   return '${text.substring(0, 80)}…';
 }
 
-/// Thin platform adapter. Android owns the channel and notification lifecycle;
-/// unsupported hosts simply ignore the call so room messaging still works.
+/// 平台通知的轻量适配层：Android 端负责通知渠道与生命周期；
+/// 不支持的宿主直接忽略调用，保证房间消息功能不受影响。
 class TogetherNotificationService {
+  /// 无状态服务，通过固定 MethodChannel 与原生通信。
   const TogetherNotificationService();
 
   static const _channel = MethodChannel('noramusic/notifications');
 
+  /// 展示通知；缺少插件实现或平台异常时静默返回 false，不打断房间流程。
   Future<bool> show(TogetherNotification notification) async {
     try {
       return await _channel.invokeMethod<bool>('showTogetherNotification', {

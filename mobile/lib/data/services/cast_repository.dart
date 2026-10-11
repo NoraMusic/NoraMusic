@@ -10,18 +10,23 @@ import 'package:xml/xml.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/track.dart';
 
+/// 投屏功能的全局仓库入口，随 provider 销毁而释放。
 final castRepositoryProvider = Provider<CastRepository>((ref) {
   final repository = CastRepository();
   ref.onDispose(repository.dispose);
   return repository;
 });
 
+/// 一次投屏播放状态快照（传输状态 + 进度/时长）。
 class CastPlaybackSnapshot {
+  /// 以传输状态与可选的进度、时长构造。
   const CastPlaybackSnapshot(this.transport, {this.position, this.duration});
   final String transport;
   final Duration? position;
   final Duration? duration;
+  /// 是否处于 PLAYING 状态。
   bool get playing => transport == 'PLAYING';
+  /// 解析 DLNA 的 H:MM:SS(.sss) 时间串；非法或负值返回 null。
   static Duration? parseTime(String? value) {
     if (value == null) return null;
     final parts = value.split(':');
@@ -44,7 +49,9 @@ class CastPlaybackSnapshot {
   }
 }
 
+/// 一台被发现的 DLNA MediaRenderer 投屏设备。
 class CastDevice {
+  /// 以设备 ID、显示名与控制地址构造，可附带能力信息。
   const CastDevice(
     this.id,
     this.name,
@@ -56,11 +63,12 @@ class CastDevice {
   final String name;
   final Uri control;
 
-  /// Sink MIME types advertised by ConnectionManager, normalized to lower case.
-  /// An empty set means the renderer did not advertise capabilities.
+  /// ConnectionManager 通告的接收端 MIME 类型，统一为小写。
+  /// 空集合表示渲染器没有通告能力。
   final Set<String> supportedMimeTypes;
   final bool capabilitiesKnown;
 
+  /// 判断设备能否解码某 MIME；未通告能力或通告 `*` 时按放行处理。
   bool supportsMime(String mime) =>
       supportedMimeTypes.isEmpty ||
       supportedMimeTypes.contains('*') ||
@@ -70,10 +78,9 @@ class CastDevice {
             CastRepository.canonicalMime(mime),
       );
 
-  /// Keep the highest source quality that this renderer can actually decode.
-  /// FLAC/Hi-Res stays enabled for capable renderers; common TV renderers use
-  /// the best broadly supported lossy tier instead of receiving an unusable
-  /// lossless stream.
+  /// 选择该渲染器真正能解码的最高源音质：支持 FLAC 或未知能力时
+  /// 返回 null（保持源音质），普通电视渲染器则降档到普遍支持的
+  /// 有损层级，避免推送无法播放的无损流。
   AudioQuality? get preferredQuality {
     if (supportedMimeTypes.isEmpty ||
         supportedMimeTypes.contains('*') ||
@@ -95,8 +102,9 @@ class CastDevice {
   }
 }
 
-/// DLNA discovery and transport with cancellable I/O and playback confirmation.
+/// DLNA 设备发现与投屏传输：I/O 可取消，并在开播后轮询确认播放状态。
 class CastRepository {
+  /// 可注入独立 [http] 客户端与确认超时、轮询间隔（测试用短间隔）。
   CastRepository({
     Dio? http,
     this.confirmationTimeout = const Duration(seconds: 20),
@@ -112,6 +120,8 @@ class CastRepository {
   String state = 'stopped';
   String? mediaMime;
 
+  /// 判断主机名是否为局域网私有 IPv4（含 169.254 链路本地段），
+  /// 投屏描述与控制地址只允许来自内网设备。
   static bool privateAddress(String host) {
     final address = InternetAddress.tryParse(host);
     if (address == null || address.type != InternetAddressType.IPv4) {
@@ -124,15 +134,13 @@ class CastRepository {
         (b[0] == 169 && b[1] == 254);
   }
 
-  /// Picks the protocolInfo advertised in DIDL metadata from the media URL.
+  /// 根据媒体 URL 选择写入 DIDL 元数据的 protocolInfo 类型。
   ///
-  /// `audio/mp3` is not the usual DLNA MIME type for an MP3 stream (the
-  /// interoperable value is `audio/mpeg`).  More importantly, source URLs may
-  /// point to lossless or container formats, so always sending
-  /// [AudioMime.mp3] can make a renderer reject `SetAVTransportURI` before it
-  /// ever attempts to fetch the URL.  Use a specific type when the URL gives
-  /// us a reliable extension and leave the type open for signed URLs without
-  /// one.
+  /// `audio/mp3` 并非 MP3 流的通行 DLNA MIME（可互操作值是
+  /// `audio/mpeg`）。更重要的是，源地址可能指向无损或容器格式，
+  /// 一律发 [AudioMime.mp3] 会让渲染器在取流之前就拒绝
+  /// `SetAVTransportURI`。因此 URL 有可靠扩展名时给具体类型，
+  /// 签名 URL 等无扩展名的情形则保持开放类型。
   static AudioMime _audioMime(Uri media) {
     final path = media.path.toLowerCase();
     final extension = path.lastIndexOf('.') == -1
@@ -151,6 +159,7 @@ class CastRepository {
     };
   }
 
+  /// 归一化常见 MIME 别名（mp3→mpeg、flac→x-flac 等），供能力比对。
   static String canonicalMime(String value) => switch (value.toLowerCase()) {
     'audio/mp3' || 'audio/mpeg3' => 'audio/mpeg',
     'audio/flac' => 'audio/x-flac',
@@ -158,11 +167,13 @@ class CastRepository {
     _ => value.toLowerCase(),
   };
 
+  /// 取 Content-Type 的主类型部分（去参数、转小写），空值归 null。
   static String? _normalizeMime(String? value) {
     final mime = value?.split(';').first.trim().toLowerCase();
     return mime == null || mime.isEmpty ? null : mime;
   }
 
+  /// 把 HTTP Content-Type 映射为 DLNA protocolInfo 类型；未知返回 null。
   static AudioMime? _audioMimeFromContentType(String? value) {
     return switch (_normalizeMime(value)) {
       'audio/mp3' => AudioMime.mp3,
@@ -178,6 +189,8 @@ class CastRepository {
     };
   }
 
+  /// 解析 GetProtocolInfo 返回的 Sink 串（`protocol:network:contentFormat:
+  /// additional` 逗号分隔），只保留 http-get 的音频类型与通配。
   static Set<String> _parseSinkMimeTypes(String value) {
     final result = <String>{};
     for (final entry in value.split(',')) {
@@ -194,6 +207,8 @@ class CastRepository {
     return result;
   }
 
+  /// 向 ConnectionManager 控制地址发 GetProtocolInfo，取回设备支持的
+  /// 接收端 MIME 集合；失败按「能力未知」返回空集。
   Future<Set<String>> _protocolInfo(Uri control, ServiceCall call) async {
     const body = '''<?xml version="1.0" encoding="utf-8"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:GetProtocolInfo xmlns:u="urn:schemas-upnp-org:service:ConnectionManager:1"/></s:Body></s:Envelope>''';
@@ -222,6 +237,7 @@ class CastRepository {
     }
   }
 
+  /// HEAD 探测媒体 URL 的实际 Content-Type，用于投屏前的格式核对。
   Future<String?> _probeContentType(Uri media, ServiceCall call) async {
     try {
       final response = await http.headUri<String>(
@@ -244,6 +260,9 @@ class CastRepository {
     }
   }
 
+  /// SSDP 组播搜索 MediaRenderer：先经原生通道开启组播，收 Location
+  /// 响应（仅信私有 IPv4、限量），再拉描述 XML 校验 AVTransport 服务、
+  /// 核对 controlURL 同源无凭据，最后查询设备音频能力。
   Future<List<CastDevice>> discover(ServiceCall call) async {
     _calls.add(call);
     RawDatagramSocket? socket;
@@ -369,6 +388,8 @@ class CastRepository {
     }
   }
 
+  /// 向设备发送 SOAP 请求并返回响应文本；非 200、SOAP Fault
+  /// 统一转为 CAST_REJECTED，传输失败转为可诊断的服务异常。
   Future<String> _commandResponse(
     CastDevice device,
     String action,
@@ -409,6 +430,7 @@ class CastRepository {
     }
   }
 
+  /// 发送 SOAP 指令并只关心成败（响应体无需回读）。
   Future<void> _command(
     CastDevice device,
     String action,
@@ -423,12 +445,14 @@ class CastRepository {
     }
   }
 
+  /// 在响应 XML 中按本地标签名取第一个元素文本。
   static String? _field(XmlDocument xml, String name) => xml.descendants
       .whereType<XmlElement>()
       .where((e) => e.name.local == name)
       .firstOrNull
       ?.innerText;
 
+  /// 构造 AVTransport 服务的 SOAP Envelope 文本。
   static String _soap(String action, Map<String, String> arguments) {
     final builder = XmlBuilder();
     builder.processing('xml', 'version="1.0" encoding="utf-8"');
@@ -463,6 +487,7 @@ class CastRepository {
     return builder.buildDocument().toXmlString();
   }
 
+  /// 生成 SetAVTransportURI 请求：媒体 URL 包成最小 DIDL-Lite item。
   static String _setUriXml(Uri uri, AudioMime mime) {
     final builder = XmlBuilder();
     builder.element(
@@ -491,7 +516,7 @@ class CastRepository {
         );
       },
     );
-    // CurrentURIMetaData is a string containing DIDL, not nested SOAP elements.
+    // CurrentURIMetaData 是「内含 DIDL 的字符串」，不能直接嵌 SOAP 子元素。
     return _soap('SetAVTransportURI', {
       'InstanceID': '0',
       'CurrentURI': uri.toString(),
@@ -499,12 +524,15 @@ class CastRepository {
     });
   }
 
+  /// 查询当前连接设备的播放快照；未连接时报 SELECT_DEVICE。
   Future<CastPlaybackSnapshot> snapshot(ServiceCall call) async {
     final device = connected;
     if (device == null) throw const ServiceFailure('SELECT_DEVICE');
     return _snapshot(device, call);
   }
 
+  /// 组合 GetTransportInfo 与 GetPositionInfo；进度查询被设备拒绝时
+  /// 容忍缺失，只返回传输状态。
   Future<CastPlaybackSnapshot> _snapshot(
     CastDevice device,
     ServiceCall call,
@@ -546,6 +574,8 @@ class CastRepository {
     );
   }
 
+  /// 轮询确认设备真正进入 PLAYING：部分设备接受 Play 但取流失败；
+  /// 能力未知的设备不阻塞（无法可靠确认），超时/报错即失败。
   Future<void> _waitForPlayback(CastDevice device, ServiceCall call) async {
     if (!device.capabilitiesKnown) return;
     final elapsed = Stopwatch()..start();
@@ -575,6 +605,8 @@ class CastRepository {
     throw const ServiceFailure('CAST_PLAYBACK_TIMEOUT');
   }
 
+  /// 下发媒体 URL：能力已知时先 HEAD 探测并核对格式，选出具体
+  /// protocolInfo；记录实际 MIME 供 UI 展示。
   Future<void> _setMediaUri(
     CastDevice device,
     Uri media,
@@ -605,10 +637,9 @@ class CastRepository {
         call,
       );
     } on ServiceFailure catch (error) {
-      // A few renderers reject a specific protocolInfo even though they can
-      // play the stream. Retry once with the DLNA wildcard before surfacing
-      // the device failure. Do not retry network errors or an already
-      // wildcard declaration.
+      // 少数渲染器明明能放流却拒绝具体的 protocolInfo；用 DLNA
+      // 通配类型重试一次再上报设备失败。网络错误与已是通配的
+      // 声明不重试。
       if (error.code != 'CAST_REJECTED' || mime == AudioMime.any) rethrow;
       await _command(
         device,
@@ -619,6 +650,8 @@ class CastRepository {
     }
   }
 
+  /// 完整开播流程：URL 必须是设备可达的非回环 http(s)，
+  /// 依次 SetURI → Play → 轮询确认，成功后才更新连接状态。
   Future<void> play(
     CastDevice device,
     Uri media,
@@ -646,6 +679,7 @@ class CastRepository {
     state = 'playing';
   }
 
+  /// 暂停投屏播放。
   Future<void> pause(ServiceCall call) async {
     if (connected == null) return;
     await _command(
@@ -657,6 +691,7 @@ class CastRepository {
     state = 'paused';
   }
 
+  /// 恢复投屏播放并等待设备确认 PLAYING。
   Future<void> resume(ServiceCall call) async {
     if (connected == null) return;
     await _command(
@@ -669,6 +704,7 @@ class CastRepository {
     state = 'playing';
   }
 
+  /// 跳转到指定进度（DLNA REL_TIME 格式 HH:MM:SS）。
   Future<void> seek(Duration position, ServiceCall call) async {
     if (connected == null) return;
     final seconds = position.inSeconds;
@@ -682,6 +718,7 @@ class CastRepository {
     );
   }
 
+  /// 停止投屏并清空连接状态。
   Future<void> stop(ServiceCall call) async {
     if (connected == null) return;
     await _command(
@@ -696,6 +733,7 @@ class CastRepository {
     state = 'stopped';
   }
 
+  /// 释放仓库：取消所有在途投屏请求并关闭 HTTP 客户端。
   void dispose() {
     for (final call in _calls) {
       call.cancel();

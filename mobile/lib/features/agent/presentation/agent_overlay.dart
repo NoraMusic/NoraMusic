@@ -5,26 +5,31 @@ import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/features/agent/application/agent_settings.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// Agent Overlay Host - 全局悬浮按钮
+/// Agent 悬浮层宿主 - 全局悬浮按钮
 ///
 /// 仅当设置中的「Agent 助手」开关打开时显示。
 /// 悬浮按钮默认在左下角、迷你播放器上方 16dp，可自由拖动，
 /// 松手后自动吸附到最近的左右边缘。
 /// 点击后跳转到 /agent 路由（全屏页面）
 class AgentOverlayHost extends ConsumerStatefulWidget {
+  /// 创建全局悬浮按钮宿主，[router] 用于监听路由并跳转助手页，[child] 为被包裹的应用主体。
   const AgentOverlayHost({
     super.key,
     required this.router,
     required this.child,
   });
 
+  /// 用于感知当前路由（在助手全屏页时隐藏悬浮球）并跳转到 /agent 的路由器。
   final GoRouter router;
+  /// 被宿主包裹的原始页面子树。
   final Widget child;
 
+  /// 创建悬浮按钮宿主的状态。
   @override
   ConsumerState<AgentOverlayHost> createState() => _AgentOverlayHostState();
 }
 
+/// 悬浮按钮宿主状态：管理悬浮球位置、拖动跟随与边缘吸附，并根据设置开关和当前路由控制显隐。
 class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
   static const _ballSize = 52.0;
   static const _edgeMargin = 16.0;
@@ -37,6 +42,7 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
   bool _dragging = false;
   bool _agentPageVisible = false;
 
+  /// 注册路由器监听，用于在进出 Agent 全屏页时切换悬浮球显隐。
   @override
   void initState() {
     super.initState();
@@ -44,12 +50,14 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
     widget.router.routerDelegate.addListener(_scheduleRouteCheck);
   }
 
+  /// 移除路由器监听，避免状态销毁后仍被回调。
   @override
   void dispose() {
     widget.router.routerDelegate.removeListener(_scheduleRouteCheck);
     super.dispose();
   }
 
+  /// 沿路由匹配树取最顶层 match 的位置，判断当前是否停留在 Agent 全屏页。
   bool _readOnAgentPage() {
     final config = widget.router.routerDelegate.currentConfiguration;
     if (config.isEmpty) return false;
@@ -74,6 +82,7 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
     });
   }
 
+  /// 未拖动过时悬浮球的默认位置：左下角、迷你播放器上方。
   Offset _defaultOffset(Size size, EdgeInsets padding) {
     return Offset(
       _edgeMargin,
@@ -81,6 +90,7 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
     );
   }
 
+  /// 把悬浮球坐标限制在屏幕安全区内，防止拖出边界。
   Offset _clamp(Offset offset, Size size, EdgeInsets padding) {
     return Offset(
       offset.dx.clamp(8.0, size.width - _ballSize - 8.0),
@@ -91,6 +101,7 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
     );
   }
 
+  /// 在应用主体之上叠加可拖动的悬浮球，并根据设置开关与当前路由控制其显隐与吸附动画。
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(agentSettingsProvider);
@@ -187,11 +198,15 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
 /// 未配置时右上角显示待配置提示点，点击仍进入配置页；
 /// [dragging] 时球体放大、辉光增强，给拖动明确的视觉反馈。
 class _AgentBall extends StatelessWidget {
+  /// 创建悬浮球，[configured] 表示模型是否已配置完成，[dragging] 表示是否正在拖动。
   const _AgentBall({required this.configured, required this.dragging});
 
+  /// 是否已完成 Agent 配置；未配置时显示待配置提示点。
   final bool configured;
+  /// 是否处于拖动中；拖动时球体放大、辉光增强。
   final bool dragging;
 
+  /// 渲染渐变球体、玻璃高光与无障碍标签。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);

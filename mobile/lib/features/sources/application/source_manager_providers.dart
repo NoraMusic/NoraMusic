@@ -16,6 +16,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 final scriptFileSourceProvider = Provider<ScriptFileSource>(
   (ref) => const FilePickerScriptSource(),
 );
+/// 在线（HTTPS）脚本下载源，下载过程写入诊断日志。
 final onlineScriptSourceProvider = Provider<OnlineScriptSource>(
   (ref) => HttpsScriptSource(diagnostics: ref.watch(sourceDiagnosticsProvider)),
 );
@@ -32,6 +33,7 @@ final sourceImporterProvider = Provider<SourceImporter>(
 /// Riverpod 控制器：把纯逻辑的 [SourceManagerNotifier] 接到状态树，
 /// 状态写入转发给 [state]，随容器释放而 dispose。
 final class SourceManagerController extends Notifier<SourceManagerState> {
+  /// 纯逻辑的音源管理器实例，供其他 provider 直接复用为解析运行时。
   late final SourceManagerNotifier manager;
 
   @override
@@ -57,6 +59,7 @@ final class SourceManagerController extends Notifier<SourceManagerState> {
   }
 }
 
+/// 音源管理页状态的全局 provider。
 final sourceManagerProvider =
     NotifierProvider<SourceManagerController, SourceManagerState>(
       SourceManagerController.new,

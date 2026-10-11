@@ -5,7 +5,9 @@ import 'package:noramusic/features/player/application/player_cast.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 播放器投屏弹层:展示当前曲目、扫描同网段设备、发送音频并接管远端播控。
 class PlayerCastSheet extends ConsumerWidget {
+  /// 创建投屏弹层;所有状态来自 [playerCastProvider],无需外部参数。
   const PlayerCastSheet({super.key});
 
   @override
@@ -173,6 +175,7 @@ class PlayerCastSheet extends ConsumerWidget {
                 color: tokens.colors.textSecondary,
               ),
               enabled: !state.busy && track != null,
+              // 二次确认后把当前曲目的音频地址交给设备播放,本地随即静音。
               onTap: () async {
                 final confirmed = await showDialog<bool>(
                   context: context,

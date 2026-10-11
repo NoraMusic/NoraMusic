@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 从封面提取的配色,供播放页背景、光晕、歌词页使用。
 class CoverPalette {
+  /// 以主色与两个辅色构造取色结果。
   const CoverPalette({
     required this.primary,
     required this.secondary,
@@ -18,8 +19,10 @@ class CoverPalette {
   final Color secondary;
   final Color tertiary;
 
+  /// 按主、辅、三级顺序返回配色列表。
   List<Color> get colors => [primary, secondary, tertiary];
 
+  /// 三个配色全部相同视为同一取色结果,供 provider 缓存比较使用。
   @override
   bool operator ==(Object other) =>
       other is CoverPalette &&
@@ -27,22 +30,27 @@ class CoverPalette {
       other.secondary == secondary &&
       other.tertiary == tertiary;
 
+  /// 与 [operator ==] 一致的哈希,基于三个配色计算。
   @override
   int get hashCode => Object.hash(primary, secondary, tertiary);
 }
 
+/// 封面取色函数签名,注入后便于测试替换真实解码。
 typedef CoverPaletteExtractor = Future<CoverPalette?> Function(ImageProvider image);
 
 /// 封面取色服务。按 [ImageProvider] 缓存结果,同一张封面只解码一次。
 class CoverPaletteService {
+  /// 创建取色服务;[extractor] 可注入以便测试,[capacity] 为缓存的封面数量上限。
   CoverPaletteService({CoverPaletteExtractor? extractor, this.capacity = 48})
     : _extractor = extractor ?? extractCoverPalette;
 
   final CoverPaletteExtractor _extractor;
+  /// 缓存容量,超出后淘汰最早写入的条目。
   final int capacity;
   // Map 字面量保持插入顺序,用作 LRU。
   final _cache = <ImageProvider, Future<CoverPalette?>>{};
 
+  /// 返回指定封面的取色结果,命中缓存时把条目移到 LRU 末尾。
   Future<CoverPalette?> paletteFor(ImageProvider image) {
     final cached = _cache.remove(image);
     if (cached != null) {
@@ -74,6 +82,7 @@ class CoverPaletteService {
   }
 }
 
+/// 全局封面取色服务实例,承载跨页面的取色缓存。
 final coverPaletteServiceProvider = Provider<CoverPaletteService>(
   (ref) => CoverPaletteService(),
 );
@@ -147,15 +156,18 @@ CoverPalette? paletteFromPixels(Uint8List rgba) {
   );
 }
 
+/// RGB 空间欧氏距离(0~255 分量),用于判断辅色与已选色的差异。
 double _distance(Color a, Color b) {
   final dr = (a.r - b.r) * 255, dg = (a.g - b.g) * 255, db = (a.b - b.b) * 255;
   return math.sqrt(dr * dr + dg * dg + db * db);
 }
 
+/// 取色时的颜色分桶:累计落入同一 4 bit/通道桶内的像素。
 class _Bucket {
   int count = 0;
   int r = 0, g = 0, b = 0;
 
+  /// 记录一个像素的 RGB 分量。
   void add(int r, int g, int b) {
     count++;
     this.r += r;
@@ -163,8 +175,10 @@ class _Bucket {
     this.b += b;
   }
 
+  /// 桶内像素的平均色。
   Color get color => Color.fromARGB(255, r ~/ count, g ~/ count, b ~/ count);
 
+  /// 桶得分:像素数 × (0.3 + 饱和度) × 亮度权重,越饱和、亮度适中越高。
   double get score {
     final hsl = HSLColor.fromColor(color);
     // 亮度越接近 0.5 权重越高,过暗/过亮的背景色不容易被选为主色。

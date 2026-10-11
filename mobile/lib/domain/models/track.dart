@@ -4,8 +4,10 @@ import 'package:noramusic/domain/models/song_key.dart';
 
 part 'track.freezed.dart';
 
+/// 音频音质档位，由低到高：标准、高品、无损、Hi-Res。
 enum AudioQuality { standard, high, lossless, hires }
 
+/// 歌手引用：曲目关联的歌手名及其在原平台的来源与 ID（本地曲目可为空）。
 @freezed
 abstract class ArtistRef with _$ArtistRef {
   const factory ArtistRef({
@@ -14,9 +16,11 @@ abstract class ArtistRef with _$ArtistRef {
     String? remoteId,
   }) = _ArtistRef;
 
+  /// 未知歌手占位引用，用于缺失歌手信息的曲目。
   static const unknown = ArtistRef(name: 'Unknown');
 }
 
+/// 专辑引用：曲目所属专辑标题及其在原平台的来源与 ID（可为空）。
 @freezed
 abstract class AlbumRef with _$AlbumRef {
   const factory AlbumRef({
@@ -26,7 +30,10 @@ abstract class AlbumRef with _$AlbumRef {
   }) = _AlbumRef;
 }
 
+/// 曲目领域模型：目录、搜索与播放共用的歌曲元数据，含来源、音质提示与时间戳。
 final class Track {
+  /// 创建曲目；标题与来源标签去空格后不可为空，至少含一名歌手，时长非负、
+  /// 元数据版本 >= 1，音源载荷须与同一首歌曲匹配，封面 URL 须为无凭据的 HTTP(S)。
   Track({
     required this.key,
     required String title,
@@ -82,12 +89,14 @@ final class Track {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// 标记曲目是否需经"其他来源"匹配流程补全音源（如聚合来源 qs 或导入失败曲目）。
   bool get requiresSourceMatching =>
       importSource?.value == 'qs' ||
       key.sourceCode.value == 'qs' ||
       (key.sourceCode.value == 'import_unavailable' &&
           key.remoteSongId.startsWith('qs:'));
 
+  /// 返回附带指定导入来源的同一曲目副本。
   Track withImportSource(SourceCode source) => Track(
     key: key,
     title: title,
@@ -105,12 +114,11 @@ final class Track {
     updatedAt: updatedAt,
   );
 
-  /// Returns the same track with a public catalog cover attached.
+  /// 返回附带公开目录封面的同一曲目副本。
   ///
-  /// Some search/detail responses intentionally omit artwork and resolve it
-  /// through the catalog cover endpoint later. Keeping that enrichment on the
-  /// domain model lets playback and media-session metadata share the exact
-  /// same track identity without copying fields at call sites.
+  /// 部分搜索/详情响应会刻意省略封面，改由目录封面接口稍后解析补全。把这层
+  /// 补全留在领域模型上，可让播放与媒体会话元数据共用完全相同的曲目身份，
+  /// 而无需在调用处逐字段拷贝。
   Track withCoverUrl(Uri? value) => Track(
     key: key,
     title: title,
@@ -129,6 +137,7 @@ final class Track {
   );
 }
 
+/// 判断参数名是否属于凭据类敏感键（token、cookie、密码、密钥等）。
 bool _isCredential(String key) => RegExp(
   r'token|cookie|password|secret|api[_-]?key|auth',
   caseSensitive: false,

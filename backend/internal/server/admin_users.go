@@ -11,6 +11,7 @@ import (
 	"strings"
 )
 
+// adminRows 是管理端通用分页查询辅助：支持 cursor 游标翻页与关键字全量搜索，统一以 items/limit/nextCursor 结构响应。
 func (s *Server) adminRows(w http.ResponseWriter, r *http.Request, query string, args ...any) error {
 	cursor := 0
 	if raw := r.URL.Query().Get("cursor"); raw != "" {
@@ -26,10 +27,8 @@ func (s *Server) adminRows(w http.ResponseWriter, r *http.Request, query string,
 	}
 	searching := search != ""
 	if searching {
-		// Search is applied to the complete metadata result before pagination so
-		// a match on a later page is still discoverable. The cap protects the
-		// admin endpoint from an unbounded in-memory result while keeping it well
-		// above the normal page size.
+		// 搜索在分页之前作用于完整的元数据结果集，保证命中项即使在后面的页码也能被检索到。
+		// 上限用于保护管理端接口免于无界的内存结果，同时该上限仍远高于常规页大小。
 		query = strings.TrimSuffix(query, "LIMIT 200") + "LIMIT 10000"
 	} else {
 		query = strings.TrimSuffix(query, "LIMIT 200") + "LIMIT 201 OFFSET ?"
@@ -108,6 +107,8 @@ func (s *Server) adminRows(w http.ResponseWriter, r *http.Request, query string,
 	respond(w, r, 200, map[string]any{"items": items, "limit": 200, "nextCursor": next, "cursor": cursor})
 	return nil
 }
+
+// adminDashboard 汇总用户、活跃会话、主题、房间、备份等核心计数以及当前管理策略与实例 ID（需管理员会话）。
 func (s *Server) adminDashboard(w http.ResponseWriter, r *http.Request) error {
 	out := map[string]any{}
 	for _, q := range []struct{ key, sql string }{{"users", "SELECT count(*) FROM users"}, {"activeSessions", "SELECT count(*) FROM sessions WHERE status='active' AND refresh_expires_at>" + fmtNow()}, {"themes", "SELECT count(*) FROM theme_catalog"}, {"publishedThemes", "SELECT count(*) FROM theme_catalog WHERE published_version IS NOT NULL"}, {"activeRooms", "SELECT count(*) FROM rooms WHERE status='active'"}, {"backups", "SELECT count(*) FROM backups WHERE status='available'"}} {
@@ -126,12 +127,17 @@ func (s *Server) adminDashboard(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, out)
 	return nil
 }
+
+// adminListUsers 分页列出用户及其管理员角色与活跃会话数（需 owner 或 admin）。
 func (s *Server) adminListUsers(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
 	}
 	return s.adminRows(w, r, `SELECT u.id,u.email,u.status,u.created_at,u.last_login_at,g.role AS admin_role,(SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.status='active' AND s.refresh_expires_at>?) AS sessions FROM users u LEFT JOIN admin_grants g ON g.user_id=u.id ORDER BY u.created_at DESC LIMIT 200`, now())
 }
+
+// adminCreateUser 创建普通用户或附带管理授权的用户（仅 owner，需当前密码二次校验）：校验邮箱与密码强度、
+// 拒绝重复邮箱，可选写入 admin_grants 角色并记录审核日志。
 func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner"); e != nil {
 		return e
@@ -188,6 +194,9 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 201, map[string]string{"id": uid})
 	return nil
 }
+
+// adminUserStatus 启用或停用指定用户（仅 owner，需密码二次校验）：不允许停用自身，停用 owner 前须确认还有其他在职 owner，
+// 停用时在同一事务内撤销该用户全部会话并断开一起听连接。
 func (s *Server) adminUserStatus(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner"); e != nil {
 		return e
@@ -250,6 +259,8 @@ func (s *Server) adminUserStatus(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, map[string]string{"status": in.Status})
 	return nil
 }
+
+// revokeUserSessions 在事务内收集并撤销指定用户的全部活跃会话、删除其管理员 Web 会话，返回被撤销的会话 ID 供后续断连。
 func revokeUserSessions(tx *sql.Tx, r *http.Request, uid string) ([]string, error) {
 	rows, e := tx.QueryContext(r.Context(), `SELECT id FROM sessions WHERE user_id=? AND status='active'`, uid)
 	if e != nil {
@@ -275,6 +286,8 @@ func revokeUserSessions(tx *sql.Tx, r *http.Request, uid string) ([]string, erro
 	_, e = tx.ExecContext(r.Context(), `DELETE FROM admin_web_sessions WHERE user_id=?`, uid)
 	return ids, e
 }
+
+// adminRevokeSessions 手动撤销指定用户的全部会话（需 owner 或 admin）：事务提交后逐个关闭相关一起听连接并记录审核日志。
 func (s *Server) adminRevokeSessions(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
@@ -298,12 +311,16 @@ func (s *Server) adminRevokeSessions(w http.ResponseWriter, r *http.Request) err
 	respond(w, r, 200, map[string]int{"revoked": len(ids)})
 	return nil
 }
+
+// adminListRooms 分页列出全部一起听房间及其在线成员数（需 owner 或 admin）。
 func (s *Server) adminListRooms(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
 	}
 	return s.adminRows(w, r, `SELECT id,name,owner_id,status,created_at,expires_at,(SELECT count(*) FROM room_members m WHERE m.room_id=rooms.id AND m.left_at IS NULL) AS members FROM rooms ORDER BY created_at DESC LIMIT 200`)
 }
+
+// adminCloseRoom 强制关闭指定房间（需 owner 或 admin）：置为 closed、为全部成员登记离开时间，并断开实时连接。
 func (s *Server) adminCloseRoom(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
@@ -330,18 +347,24 @@ func (s *Server) adminCloseRoom(w http.ResponseWriter, r *http.Request) error {
 	respond(w, r, 200, map[string]bool{"closed": true})
 	return nil
 }
+
+// adminData 分页列出用户云备份记录（需 owner 或 admin）。
 func (s *Server) adminData(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
 	}
 	return s.adminRows(w, r, `SELECT id,'backup' AS type,owner_id,status,size_bytes,created_at FROM backups ORDER BY created_at DESC LIMIT 200`)
 }
+
+// adminListUpdates 分页列出远程更新版本、发布/撤回状态以及对应 APK 的对象存储同步状态（需管理员会话）。
 func (s *Server) adminListUpdates(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT m.id,m.platform,m.version,m.abi,m.published_at,a.sha256,a.size_bytes,CASE WHEN w.manifest_id IS NULL THEN 'published' ELSE 'withdrawn' END AS status,
 		(SELECT os.status FROM object_storage_sync os WHERE os.object_key='apk/'||m.version||'/'||m.abi||'.apk' AND os.sha256=a.sha256 AND os.size_bytes=a.size_bytes LIMIT 1) AS oss_status,
 		(SELECT os.last_error FROM object_storage_sync os WHERE os.object_key='apk/'||m.version||'/'||m.abi||'.apk' AND os.sha256=a.sha256 AND os.size_bytes=a.size_bytes LIMIT 1) AS oss_error
 		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id LEFT JOIN withdrawn_updates w ON w.manifest_id=m.id ORDER BY m.published_at DESC LIMIT 200`)
 }
+
+// adminWithdrawUpdate 撤回指定版本的远程更新（仅 owner，需密码二次校验）：撤回后客户端不再收到该版本的升级提示。
 func (s *Server) adminWithdrawUpdate(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner"); e != nil {
 		return e
@@ -357,6 +380,8 @@ func (s *Server) adminWithdrawUpdate(w http.ResponseWriter, r *http.Request) err
 	}
 	return s.adminMutation(w, r, "update.withdraw", `INSERT INTO withdrawn_updates(manifest_id,created_at) SELECT id,`+fmtNow()+` FROM update_manifests WHERE id=? ON CONFLICT(manifest_id) DO NOTHING`)
 }
+
+// adminMutation 是管理端通用写操作辅助：在事务内执行以路径参数 id 为目标的 SQL，未命中返回 404，成功则写入审核日志。
 func (s *Server) adminMutation(w http.ResponseWriter, r *http.Request, action, query string) error {
 	target := chi.URLParam(r, "id")
 	e := txDo(r.Context(), s.DB, func(tx *sql.Tx) error {
@@ -376,6 +401,8 @@ func (s *Server) adminMutation(w http.ResponseWriter, r *http.Request, action, q
 	respond(w, r, 200, map[string]bool{"done": true})
 	return nil
 }
+
+// adminDiagnostics 返回数据库连通性、Go 运行时指标、请求失败计数与对象存储状态（需管理员会话），用于服务端远程诊断。
 func (s *Server) adminDiagnostics(w http.ResponseWriter, r *http.Request) error {
 	if e := s.DB.PingContext(r.Context()); e != nil {
 		return e
@@ -384,6 +411,8 @@ func (s *Server) adminDiagnostics(w http.ResponseWriter, r *http.Request) error 
 	respond(w, r, 200, map[string]any{"database": "ok", "goVersion": runtime.Version(), "goroutines": runtime.NumGoroutine(), "requestFailures": s.failures.Load(), "instanceId": s.Config.InstanceID, "objectStorage": map[string]any{"enabled": cfg.Provider != "none", "provider": cfg.Provider, "status": cfg.LastStatus, "fullSyncAt": cfg.FullSyncAt, "lastError": cfg.LastError, "lastSyncAt": cfg.LastSyncAt}})
 	return nil
 }
+
+// adminAudit 分页读取管理端审核日志（需 owner、admin 或 reader）。
 func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin", "reader"); e != nil {
 		return e
@@ -391,4 +420,5 @@ func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT id,actor,action,target,created_at FROM management_audit ORDER BY created_at DESC LIMIT 200`)
 }
 
+// fmtNow 将当前毫秒时间戳格式化为字符串，供直接拼接进 SQL 的场景使用。
 func fmtNow() string { return strconv.FormatInt(now(), 10) }

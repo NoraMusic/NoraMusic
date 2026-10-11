@@ -9,17 +9,25 @@ import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 
+/// 酷我（kw）目录 HTTP 传输实现：端点路由、域名白名单、缓存身份构造，
+/// 并在写缓存前用 mapper 预校验，回源失败时降级读过期缓存。
 final class KwHttpTransport implements KwCatalogTransport {
+  /// 注入共享 HTTP 客户端、缓存仓库与映射器构造传输层。
   KwHttpTransport({
     required this.http,
     required this.cache,
     required this.mapper,
   });
 
+  /// 受调度与白名单约束的目录 HTTP 客户端。
   final CatalogHttpClient http;
+  /// 平台目录缓存仓库。
   final PlatformCacheRepository cache;
+  /// 用于写缓存前结构校验的酷我映射器。
   final KwCatalogJsonMapper mapper;
+  /// 缓存版本，与适配器的解析逻辑版本保持一致。
   static const adapterVersion = '2';
+  /// 允许访问的酷我域名集合，越界请求会被 HTTP 客户端拒绝。
   static const hosts = {
     'search.kuwo.cn',
     'wapi.kuwo.cn',
@@ -33,11 +41,14 @@ final class KwHttpTransport implements KwCatalogTransport {
     'mlyric.kuwo.cn',
     'ncomment.kuwo.cn',
   };
+  /// 所有酷我目录请求的公共请求头。
   static const headers = {
     'user-agent': 'NoraMusic/0.1',
     'accept': 'application/json',
   };
 
+  /// 端点到 URL 的路由表：各接口宿主不同；推荐歌单接口需附带匿名登录参数，
+  /// 歌单详情/曲目共用 _playlistUri 的协议拼接。
   Uri uriFor(KwCatalogRequest request) {
     final query = request.queryParameters;
     return switch (request.endpoint) {
@@ -63,6 +74,8 @@ final class KwHttpTransport implements KwCatalogTransport {
     };
   }
 
+  /// 歌单详情/曲目统一走 pl.svc：digest 非 8（普通歌单）的目录类型未接入则拒绝；
+  /// 参数为酷我 PC 客户端公开歌单协议的固定拼接。
   Uri _playlistUri(KwCatalogRequest request) {
     final params = request.queryParameters;
     if (params['digest'] != null && params['digest'] != '8') {
@@ -75,9 +88,8 @@ final class KwHttpTransport implements KwCatalogTransport {
         ),
       );
     }
-    // The public playlist endpoint is HTTP-only. Keep this endpoint on the
-    // scheme used by Kuwo's documented client request; the Android network
-    // security config explicitly permits this host's cleartext catalog call.
+    // 歌单公开接口仅提供 HTTP。保持酷我文档化客户端请求使用的协议；
+    // Android 网络安全配置已显式放行该域名的明文目录请求。
     return Uri.http('nplserver.kuwo.cn', '/pl.svc', {
       'op': 'getlistinfo',
       'pid': params['id']!,
@@ -92,6 +104,8 @@ final class KwHttpTransport implements KwCatalogTransport {
     });
   }
 
+  /// 写缓存前的预校验：按端点选择对应 mapper 方法试解析，
+  /// 结构不符即在入库前抛异常，避免坏数据污染缓存。
   void _validate(KwCatalogRequest request, String body) {
     final response = KwCatalogResponse(
       statusCode: 200,
@@ -124,6 +138,9 @@ final class KwHttpTransport implements KwCatalogTransport {
     }
   }
 
+  /// 发送请求：以完整 URL 作为缓存身份；歌词端点是 zlib 分帧二进制，
+  /// 需专用 decodeBody 先还原为 JSON 文本；网络失败时降级读过期缓存，
+  /// 取消/风控/schema/限流/翻页停滞这类错误直接上抛。
   @override
   Future<KwCatalogResponse> send(
     KwCatalogRequest request, {
@@ -176,6 +193,7 @@ final class KwHttpTransport implements KwCatalogTransport {
     }
   }
 
+  /// 把缓存快照转成类型化响应；stale 标记本次内容来自过期缓存降级。
   KwCatalogResponse _response(CacheSnapshot snapshot, {bool stale = false}) {
     final entry = snapshot.entry;
     if (entry == null) throw requestFailure('CatalogUnavailable');

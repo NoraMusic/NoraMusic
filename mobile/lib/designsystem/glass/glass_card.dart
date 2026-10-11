@@ -19,6 +19,7 @@ enum GlassIntensity {
 /// - 支持三种模糊强度
 /// - 所有视觉参数从 NoraGlassTokens 读取
 class GlassCard extends StatelessWidget {
+  /// 创建玻璃态卡片。
   const GlassCard({
     super.key,
     required this.child,
@@ -32,18 +33,27 @@ class GlassCard extends StatelessWidget {
     this.onTap,
   });
 
+  /// 卡片内容。
   final Widget child;
+  /// 模糊强度级别。
   final GlassIntensity intensity;
+  /// 圆角，缺省使用 shape.md 令牌。
   final BorderRadius? borderRadius;
+  /// 内容内边距。
   final EdgeInsets? padding;
+  /// 卡片外边距。
   final EdgeInsets? margin;
+  /// 自定义阴影，缺省按 glass 令牌生成双层投影。
   final List<BoxShadow>? shadows;
+  /// 自定义描边，缺省使用令牌边框色。
   final Border? border;
 
   /// 着色卡面:覆盖默认的白/深底,用于同色系入口卡片(我的收藏等)。
   final Color? tint;
+  /// 点击回调，非空时卡片可点击。
   final VoidCallback? onTap;
 
+  /// 按强度与明暗模式从令牌取模糊/底色参数，渲染玻璃卡片。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

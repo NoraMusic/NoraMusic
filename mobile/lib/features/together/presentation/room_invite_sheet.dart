@@ -4,17 +4,25 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/application/room_invitation.dart';
 
+/// 邀请弹层：展示房间信息与口令选项，生成邀请文案供分享或复制。
 class RoomInviteSheet extends ConsumerStatefulWidget {
+  /// 创建邀请弹层，[roomId] 为要邀请好友加入的房间 ID。
   const RoomInviteSheet({super.key, required this.roomId});
+  /// 目标房间 ID。
   final String roomId;
   @override
   ConsumerState<RoomInviteSheet> createState() => _RoomInviteSheetState();
 }
 
+/// 邀请弹层的状态：跟踪进行中的服务调用与结果提示。
 class _RoomInviteSheetState extends ConsumerState<RoomInviteSheet> {
+  /// 当前正在进行的分享/复制调用，非空时禁止再次触发。
   ServiceCall? active;
+  /// 是否在邀请文案中包含房间口令。
   bool includeCode = false;
+  /// 最近一次操作的结果提示文案。
   String? status;
+  /// 最近一次提示是否为失败信息。
   bool failed = false;
   @override
   void dispose() {
@@ -22,6 +30,8 @@ class _RoomInviteSheetState extends ConsumerState<RoomInviteSheet> {
     super.dispose();
   }
 
+  /// 生成房间邀请文案并通过系统分享或剪贴板复制发出；
+  /// 调用进行中不允许重复发起，房间已关闭时按失败提示处理。
   Future<void> send(bool copy) async {
     if (active != null) return;
     final call = ServiceCall();

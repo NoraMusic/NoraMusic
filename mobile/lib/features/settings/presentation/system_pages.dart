@@ -10,12 +10,14 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 /// 系统权限页(/settings/permissions),对应原型 SystemAccessScreen。
 /// 状态来自 Android 原生权限查询，申请动作会等待系统授权结果后刷新。
 class PermissionsPage extends ConsumerStatefulWidget {
+  /// 构造系统权限页。
   const PermissionsPage({super.key});
 
   @override
   ConsumerState<PermissionsPage> createState() => _PermissionsPageState();
 }
 
+/// 权限页状态：查询各项系统权限开关，申请授权并在回到前台后自动重新检测。
 class _PermissionsPageState extends ConsumerState<PermissionsPage>
     with WidgetsBindingObserver {
   SystemPermissionStatus? _status;
@@ -35,6 +37,7 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
     super.dispose();
   }
 
+  /// 系统侧授权结果没有回调，回到前台时静默重查一次权限状态以刷新徽标。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
@@ -42,6 +45,8 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
     }
   }
 
+  /// 从原生侧读取权限状态；[silent] 用于后台自动重查，期间不清掉已有错误提示。
+  /// 查询互斥：_checking 期间直接返回，避免生命周期刷新与手动刷新并发。
   Future<void> _check({bool silent = false}) async {
     if (_checking) return;
     setState(() {
@@ -65,6 +70,7 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
     }
   }
 
+  /// 跳转系统授权页申请指定权限；授权页关闭后留短暂延迟再静默重查，等待系统状态落定。
   Future<void> _open(String permission) async {
     if (_checking) return;
     setState(() {
@@ -196,15 +202,17 @@ class _PermissionsPageState extends ConsumerState<PermissionsPage>
   }
 }
 
-/// 维护与诊断页(/settings/maintenance),对应原型 MaintenanceScreen。
-/// 不暴露密钥;日志区 P0 为空态,诊断信息可复制且标注「原型/会话信息」。
+/// 悬浮歌词页(/settings/floating-lyrics):悬浮窗歌词的显示开关、行为与样式配置,
+/// 顶部预览区随选项实时变化;配置目前仅保存在页面内存中,未持久化。
 class FloatingLyricsPage extends StatefulWidget {
+  /// 构造悬浮歌词页。
   const FloatingLyricsPage({super.key});
 
   @override
   State<FloatingLyricsPage> createState() => _FloatingLyricsPageState();
 }
 
+/// 悬浮歌词页状态:持有字号、颜色、对齐、遮罩等草稿配置,通过 setState 驱动预览。
 class _FloatingLyricsPageState extends State<FloatingLyricsPage> {
   static const _colors = [
     Color(0xFFFFFFFF),
@@ -400,6 +408,3 @@ class _FloatingLyricsPageState extends State<FloatingLyricsPage> {
     );
   }
 }
-
-/// 蓝牙歌词页(/settings/bluetooth-lyrics),对应原型 BtLyricsScreen。
-/// 不伪造已配对设备,发送测试歌词仅演示提示。

@@ -17,9 +17,14 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 
+/// QQ 音乐（tx）目录策略：搜索、推荐/分类歌单、歌单曲目、榜单、歌词、评论与歌曲详情。
 final class TencentCatalogAdapter extends CatalogStrategy {
+  /// 构造适配器，所有请求走共享的带缓存目录传输。
   TencentCatalogAdapter(this.transport);
+  /// 目录传输通道。
   final CatalogTransport transport;
+  /// QQ 歌单分类：走 musicu.fcg 聚合网关，取 v_group/v_item 两级结构，
+  /// "热门"分组下的分类打 hot 标记。
   @override
   Future<List<PlaylistCategory>> playlistCategories({
     required RequestScope scope,
@@ -57,10 +62,14 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return parse(response.value);
   }
 
+  /// 允许访问的 QQ 音乐域名。
   static const hosts = {'c.y.qq.com', 'u.y.qq.com'};
+  /// 网页接口要求携带的 Referer。
   static const headers = {'referer': 'https://y.qq.com/'};
+  /// 本平台平台码：QQ 音乐。
   @override
   SourceCode get code => SourceCode('tx');
+  /// 能力声明：曲目搜索、推荐/分类歌单、歌单曲目、歌曲详情、榜单、歌词、评论。
   @override
   CatalogCapabilities get capabilities => CatalogCapabilities(
     sourceCode: code,
@@ -72,6 +81,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     lyrics: true,
     comments: true,
   );
+  /// QQ 推荐歌单用 sin/ein 偏移区间取数，覆写基类规则标记 usesOffset；
+  /// 其余操作沿用基类。
   @override
   PlatformPageRules pageRulesFor(CatalogOperation operation) {
     if (operation == CatalogOperation.recommendedPlaylists) {
@@ -86,11 +97,13 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return super.pageRulesFor(operation);
   }
 
+  /// 统一拼 c.y.qq.com 的 JSON 接口 URL（公共 charset/format 参数）。
   Uri _uri(String path, Map<String, String> query) => Uri.https(
     'c.y.qq.com',
     path,
     {'format': 'json', 'inCharset': 'utf8', 'outCharset': 'utf-8', ...query},
   );
+  /// 根校验：code=0 为成功；subcode 非 0 表示需要登录或权限受限。
   Map<String, dynamic> _root(Object? value) {
     final root = object(value);
     checkCode(root, 0);
@@ -100,6 +113,9 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return root;
   }
 
+  /// QQ 歌曲行 → Track：detail=true 走 v8/GetDetail 的小写详情字段集，
+  /// 否则走搜索接口字段集；封面按专辑 mid 拼 gtimg 图床固定模板，
+  /// 音质依据 file 中各 size 字段是否大于 0 推断。
   Track mapTrack(Map<String, dynamic> row, {bool detail = false}) {
     final album = detail ? object(row['album']) : row;
     final albumMid = text(album[detail ? 'mid' : 'albummid']);
@@ -154,12 +170,14 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 取评论接口需要的数字 songId：优先 payload meta，缺失回退远端 id。
   String _songId(Track track) {
     final meta = track.providerPayload?.musicInfo['meta'];
     final value = meta is Map<String, dynamic> ? meta['songId'] : null;
     return requiredText(value ?? track.key.remoteSongId);
   }
 
+  /// 歌词/翻译字段是 base64 文本；坏字节容错解码，非法 base64 视为 schema 变化。
   String _decodeBase64(Object? value) {
     final encoded = text(value);
     if (encoded.isEmpty) return '';
@@ -170,6 +188,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     }
   }
 
+  /// 评论时间归一化：秒级或毫秒级时间戳统一转 ISO8601，非数字原样返回。
   String _commentTime(Object? value) {
     final raw = int.tryParse(text(value));
     if (raw == null || raw <= 0) return text(value);
@@ -177,11 +196,13 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return DateTime.fromMillisecondsSinceEpoch(millis).toIso8601String();
   }
 
+  /// 清洗评论内容：去掉 [em] 表情占位符，把字面量 \n 还原为真实换行。
   String _commentText(Object? value) =>
       text(value)
           .replaceAll(RegExp(r'\[em\]e\d+\[/em\]'), '')
           .replaceAll(r'\n', '\n');
 
+  /// 最新评论接口的子回复行 → CommentReply。
   CommentReply _txReply(Map<String, dynamic> row) => CommentReply(
     id: requiredText(row['subcommentid'] ?? row['commentid']),
     userName: text(row['replynick'] ?? row['replyednick']),
@@ -190,6 +211,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     likes: int.tryParse(text(row['praisenum'])) ?? 0,
   );
 
+  /// 最新（h5 fcg）评论结构：根 commentlist + middlecommentcontent 两级。
   List<CommentItem> _newComments(Map<String, dynamic> comment) => [
     for (final raw in array(comment['commentlist']))
       () {
@@ -209,6 +231,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
       }(),
   ];
 
+  /// 热门（musicu 网关）评论结构：大写字段集，id 需拼 SeqNo 与 CmId 保证唯一。
   CommentItem _hotComment(Map<String, dynamic> row) => CommentItem(
     id: '${requiredText(row['SeqNo'])}_${requiredText(row['CmId'])}',
     userName: text(row['Nick']),
@@ -230,6 +253,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     ],
   );
 
+  /// QQ 歌词：fcg_query_lyric_new 一次返回主歌词与译文的 base64 字段；
+  /// g_tk=5381 是匿名（loginUin=0）下的固定校验值。
   @override
   Future<LyricsDocument?> getLyrics(
     Track track, {
@@ -268,6 +293,9 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// QQ 评论双通道：热门走 musicu 网关 JSON POST（GetHotCommentList），
+  /// 最新走 h5 fcg 表单 POST；两个接口的字段大小写与嵌套结构完全不同，
+  /// 分别用 _hotComment/_newComments 映射。
   @override
   Future<CommentsDocument> getComments(
     Track track, {
@@ -372,6 +400,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 推荐位歌单行 → Playlist（dissid/dissname/imgurl 字段集）。
   Playlist _recommendation(Map<String, dynamic> row) => makePlaylist(
     code,
     id: row['dissid'],
@@ -379,12 +408,14 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     cover: row['imgurl'],
     description: row['introduction'],
   );
+  /// QQ 搜索：client_search_cp 接口，curpage 必须等于请求页否则判翻页停滞。
   @override
   Future<CatalogSearchPage> search(
     SearchRequest request, {
     required RequestScope scope,
   }) async {
     requireSearch(request);
+    // 校验结构 + 试映射防止坏响应入缓存。
     Map<String, dynamic> parse(Object? value) {
       final data = object(object(_root(value)['data'])['song']);
       count(data['totalnum']);
@@ -426,6 +457,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// QQ 推荐歌单：fcg_get_diss_by_tag 用 sin/ein 偏移区间翻页（首页请求页 0 起算），
+  /// 响应里的 sin 必须等于请求偏移否则判翻页停滞；带分类时走 _categorized 新接口。
   @override
   Future<CatalogPage<Playlist>> recommendedPlaylists(
     CatalogListRequest request, {
@@ -474,18 +507,22 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 分类歌单：musicu 网关 get_category_content，page 从 0 起；
+  /// 歌单 id 取 basic.cover 同级 basic.tid。
   Future<CatalogPage<Playlist>> _categorized(
     CatalogListRequest request,
     RequestScope scope,
   ) async {
     final id = int.tryParse(request.category!);
     if (id == null) schema();
+    // playlist 子响应有独立 code，需要二次校验。
     Map<String, dynamic> content(Object? value) {
       final playlist = object(_root(value)['playlist']);
       checkCode(playlist, 0);
       return object(object(playlist['data'])['content']);
     }
 
+    // 新版分类接口的嵌套字段结构。
     Playlist parse(Map<String, dynamic> row) {
       final basic = object(row['basic']);
       final cover = object(basic['cover']);
@@ -549,9 +586,12 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 歌单曲目行两种字段集并存：含 songmid 用搜索式映射，否则按详情字段集映射。
   Track _mapPlaylistTrack(Map<String, dynamic> row) =>
       mapTrack(row, detail: !row.containsKey('songmid'));
 
+  /// 校验 v8 歌单响应：cdlist 必须恰好一个且 disstid 与请求一致；
+  /// 返回曲目数小于 total_song_num 说明被截断（需要登录），按权限受限抛出。
   Map<String, dynamic> _playlistData(Object? value, String id) {
     final root = _root(value);
     final nested = root['data'];
@@ -571,6 +611,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return data;
   }
 
+  /// 请求 v8 歌单全量数据（详情与曲目共用，曲目分页在本地切片）。
   Future<CatalogDocument> _playlist(CatalogEntityKey key, RequestScope scope) {
     requirePlaylist(key);
     return transport.get(
@@ -584,6 +625,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// QQ 歌单详情：`chart-` 前缀在榜单菜单中按 topid 匹配；普通歌单取 v8 歌单元信息。
   @override
   Future<Playlist> getPlaylist(
     CatalogEntityKey key, {
@@ -611,6 +653,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// QQ 歌单曲目：接口一次返回全量 songlist，本地 skip/take 切片；
+  /// 榜单 id 路由到 _chartTracks 的服务端分页。
   @override
   Future<CatalogPage<Track>> getPlaylistTracks(
     CatalogEntityKey key,
@@ -644,11 +688,13 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 榜单菜单行；id=201 是"热门品控"类无效栏目，过滤掉。
   List<dynamic> _chartRows(Object? value) =>
       array(object(_root(value)['data'])['topList'])
           .where((row) => text(object(row)['id']) != '201')
           .toList();
 
+  /// 榜单行 → 歌单：id 编码为 `chart-{topid}`。
   Playlist _chart(Map<String, dynamic> row) => makePlaylist(
     code,
     id: 'chart-${requiredText(row['id'])}',
@@ -656,6 +702,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     cover: row['picUrl'],
   );
 
+  /// 拉取 h5 榜单菜单接口（fcg_myqq_toplist）。
   Future<CatalogDocument> _chartMenu(RequestScope scope) => transport.get(
     _uri('/v8/fcg-bin/fcg_myqq_toplist.fcg', {
       'notice': '0',
@@ -668,6 +715,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     validate: (v) => mapItems(_chartRows(v), _chart, (p) => p.id),
   );
 
+  /// QQ 榜单列表：菜单一次全量返回，共享 sliceCatalog 负责本地分页。
   @override
   Future<CatalogPage<Playlist>> charts(
     CatalogListRequest request, {
@@ -684,6 +732,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// 从榜单静态 HTML 中正则扫描 `<i data-tid data-date>` 标签，
+  /// 收集 topid→最新期号映射；QQ 榜单取数必须携带期号，无期号即视为失败。
   Object _periods(String html) {
     final periods = <String, dynamic>{};
     for (final tag in RegExp(
@@ -709,6 +759,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return periods;
   }
 
+  /// 榜单曲目响应：toplist 子块独立 code，songInfoList 为详情字段集曲目。
   List<dynamic> _chartSongs(Object? value) {
     final section = object(_root(value)['toplist']);
     checkCode(section, 0);
@@ -718,6 +769,9 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     return songs;
   }
 
+  /// QQ 榜单曲目两步式：先从静态 top.html 解析当前期号（period），
+  /// 再按 topid+period+offset 走 musicu 网关取数；本页条数与总数推算不符
+  /// 即判翻页停滞。
   Future<CatalogPage<Track>> _chartTracks(
     CatalogEntityKey key,
     PageRequest page,
@@ -735,6 +789,7 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     if (text(period).isEmpty) {
       throw catalogFailure(ErrorCodes.catalogUnavailable, 'QQ 尚未提供该榜单周期');
     }
+    // 榜单曲目响应均为详情字段集。
     Track convert(Map<String, dynamic> row) => mapTrack(row, detail: true);
     final response = await transport.get(
       Uri.https('u.y.qq.com', '/cgi-bin/musicu.fcg'),
@@ -790,6 +845,8 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
+  /// QQ 歌曲详情：fcg_play_single_song 按 songmid 查询，
+  /// 结果必须恰好一条且 key 与请求一致，防串单。
   @override
   Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
     requireSource(key.sourceCode);

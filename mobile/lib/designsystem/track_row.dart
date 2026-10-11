@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 标准歌曲列表行：封面、标题/歌手、来源与时长等元信息。
 class TrackRow extends StatelessWidget {
+  /// 创建歌曲行。
   const TrackRow({
     super.key,
     required this.title,
@@ -27,25 +29,42 @@ class TrackRow extends StatelessWidget {
     this.onSelectToggle,
   });
 
+  /// 歌曲标题。
   final String title;
+  /// 歌手名。
   final String artist;
+  /// 专辑名，可选。
   final String? album;
+  /// 来源平台代码。
   final String? source;
+  /// 音质标签文案。
   final String? quality;
+  /// 封面图数据源。
   final ImageProvider? cover;
+  /// 缺图时渐变占位使用的颜色。
   final List<Color>? gradientColors;
+  /// 是否正在播放。
   final bool isPlaying;
+  /// 是否已下载。
   final bool isDownloaded;
+  /// 排行榜名次，非空时行首渲染名次。
   final int? rank;
+  /// 时长文案。
   final String? duration;
+  /// 点击播放回调。
   final VoidCallback? onTap;
+  /// 尾部更多操作回调，非空时显示更多按钮。
   final VoidCallback? onMore;
+  /// 封面边长。
   final double coverSize;
+  /// 封面圆角半径。
   final double coverRadius;
+  /// 行的上下内边距。
   final double verticalPadding;
 
   /// 多选模式：为 true 时行首显示复选框，点击整行切换选中而非播放。
   final bool selectMode;
+  /// 多选模式下当前行是否被选中。
   final bool selected;
 
   /// 长按进入多选模式的回调；非多选模式下也生效。
@@ -54,6 +73,7 @@ class TrackRow extends StatelessWidget {
   /// 多选模式下点击行的选中切换回调。
   final VoidCallback? onSelectToggle;
 
+  /// 组装复选框、名次、封面、歌曲信息与尾部操作。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -219,15 +239,18 @@ class TrackRow extends StatelessWidget {
   }
 }
 
-/// Compact, theme-controlled state marker for a track with a completed download.
+/// 已完成下载歌曲的状态标记，尺寸与配色由主题控制。
 ///
-/// This stays visually distinct from an action button: it communicates state
-/// without competing with the trailing overflow menu.
+/// 刻意与操作按钮保持视觉区别：只表达状态，
+/// 不与尾部更多菜单争夺注意力。
 class DownloadedMark extends StatelessWidget {
+  /// 创建已下载标记。
   const DownloadedMark({super.key, this.size = 24});
 
+  /// 标记边长。
   final double size;
 
+  /// 渲染成功色描边方块与下载完成图标。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -257,11 +280,15 @@ class DownloadedMark extends StatelessWidget {
   }
 }
 
+/// 行内平台来源小标签。
 class _SourceTag extends StatelessWidget {
+  /// 创建来源标签。
   const _SourceTag({required this.source});
 
+  /// 来源平台代码。
   final String source;
 
+  /// 平台代码转中文显示名。
   static String _nameOf(String code) {
     return switch (code) {
       'kw' => '酷我',
@@ -273,6 +300,7 @@ class _SourceTag extends StatelessWidget {
     };
   }
 
+  /// 渲染平台名小标签。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;

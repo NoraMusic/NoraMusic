@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 
-/// Shared status page for settings that must not simulate a successful action.
+/// 设置项共用的能力状态页:依赖的能力尚未接入或暂不可用时,展示真实状态说明,
+/// 绝不模拟操作成功。
 class CapabilityStatusPage extends StatelessWidget {
+  /// 创建能力状态页。
   const CapabilityStatusPage({
     super.key,
     required this.title,
@@ -13,10 +15,15 @@ class CapabilityStatusPage extends StatelessWidget {
     this.details,
   });
 
+  /// 页面标题。
   final String title;
+  /// 能力名称,用于状态提示文案。
   final String capability;
+  /// 功能说明正文。
   final String description;
+  /// 返回栈为空时的兜底路由。
   final String backFallback;
+  /// 不可用原因详情;非空表示"暂不可用",为空表示"未接入"。
   final String? details;
 
   @override
@@ -60,6 +67,7 @@ class CapabilityStatusPage extends StatelessWidget {
 
 /// 目录监听依赖系统文件观察器和 SAF 授权，服务未接入时保持只读说明。
 class DirectoriesPage extends StatelessWidget {
+  /// 创建目录监听页(复用能力状态页)。
   const DirectoriesPage({super.key});
 
   @override

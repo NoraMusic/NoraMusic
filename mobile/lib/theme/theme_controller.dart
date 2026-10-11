@@ -15,6 +15,7 @@ import 'package:noramusic/theme/theme_package.dart';
 /// 主题控制器的状态。
 @immutable
 class ThemeState {
+  /// 构造主题状态;激活主题与已安装列表必填。
   const ThemeState({
     required this.active,
     required this.installed,
@@ -29,6 +30,7 @@ class ThemeState {
   /// 已安装(本地 / 在线)的主题,不含内置。
   final List<AppTheme> installed;
 
+  /// 是否正在切换主题,用于驱动过渡动画。
   final bool isTransitioning;
 
   /// 最近一次安装 / 激活失败的**可展示**原因。成功后清空。
@@ -37,8 +39,10 @@ class ThemeState {
   /// 主题商店列表:内置在前,已安装在后。
   List<AppTheme> get catalog => ThemeRegistry.merge(installed);
 
+  /// 当前生效的是否为内置默认主题。
   bool get isDefault => active.id == ThemeRegistry.defaultId;
 
+  /// 复制并覆写字段。[error] 用哨兵区分「未传」与「显式清空」。
   ThemeState copyWith({
     AppTheme? active,
     List<AppTheme>? installed,
@@ -51,6 +55,7 @@ class ThemeState {
     error: identical(error, _sentinel) ? this.error : error as String?,
   );
 
+  /// 哨兵对象:区分 copyWith 中「参数未传」与「显式传 null」。
   static const Object _sentinel = Object();
 }
 
@@ -59,16 +64,22 @@ class ThemeState {
 /// 职责只有四件:**读盘恢复**、**激活**、**安装 / 卸载**、**重置**。
 /// 视觉决策一概不做 —— 那是 `AppTheme.build()` 与设计系统组件的事。
 class ThemeController extends Notifier<ThemeState> {
+  /// 远程主题的授权元数据,按主题 id 存放。
   final _remoteMetadata = <String, Map<String, dynamic>>{};
+  /// 控制器是否已销毁;销毁后所有异步回调都要丢弃。
   bool _disposed = false;
+  /// 激活代际号:并发激活时只允许最新一次落地。
   int _activationEpoch = 0;
+  /// 远程主题升级是否正在提交;期间冻结其他安装/激活/卸载。
   bool _replacingRemote = false;
 
+  /// 读取指定主题的授权元数据,返回只读快照;不存在时返回 null。
   Map<String, dynamic>? remoteMetadataFor(String id) {
     final metadata = _remoteMetadata[id];
     return metadata == null ? null : Map.unmodifiable(metadata);
   }
 
+  /// 启动时读盘恢复初始状态:安装列表、激活主题与远程授权监听。
   @override
   ThemeState build() {
     final repository = ref.read(themeRepositoryProvider);
@@ -87,6 +98,7 @@ class ThemeController extends Notifier<ThemeState> {
         : restored;
     _disposed = false;
     final cloud = ref.read(cloudRepositoryProvider);
+    // 云连接变化或应用回前台时重新校验远程主题授权。
     void changed() {
       unawaited(_validateActiveRemote());
     }
@@ -150,6 +162,7 @@ class ThemeController extends Notifier<ThemeState> {
     return _defaultTheme;
   }
 
+  /// 内置默认主题(注册表首个),所有回退路径的最终落点。
   AppTheme get _defaultTheme =>
       ThemeRegistry.builtin.firstWhere((t) => t.id == ThemeRegistry.defaultId);
 
@@ -254,6 +267,7 @@ class ThemeController extends Notifier<ThemeState> {
     return _installTheme(theme);
   }
 
+  /// 各安装入口的共同收尾:同 id 覆盖、提交状态,再整体写盘。
   Future<AppTheme> _installTheme(AppTheme theme) async {
     if (_replacingRemote) throw StateError('主题升级正在保存，请稍后重试');
     final next = [...state.installed.where((t) => t.id != theme.id), theme];
@@ -262,6 +276,8 @@ class ThemeController extends Notifier<ThemeState> {
     return theme;
   }
 
+  /// 安装来自后端的远程主题:先校验授权元数据与连接代际,再写入
+  /// 授权表、安装列表与持久化。
   Future<AppTheme> installRemote(
     NoraThemeTokens tokens,
     Map<String, dynamic> metadata,
@@ -284,8 +300,8 @@ class ThemeController extends Notifier<ThemeState> {
     return theme;
   }
 
-  /// New resources are already loaded under a separate version ID. Commit both
-  /// records before releasing the old resources; any failed commit retains them.
+  /// 新资源已用新版本 id 单独加载;先把新旧两条记录一起提交落盘,
+  /// 再释放旧资源——任何一步提交失败都保留旧资源。
   Future<AppTheme> replaceRemote(
     String installedId,
     NoraThemeTokens tokens,
@@ -309,6 +325,7 @@ class ThemeController extends Notifier<ThemeState> {
     final grant = Map<String, dynamic>.from(metadata);
     final access = ref.read(remoteThemeAccessProvider);
     final generation = access.cloud.generation;
+    // 校验控制器未销毁、后端连接与授权代际仍未变化;变化即抛出。
     void check() {
       if (_disposed ||
           grant['generation'] != generation ||
@@ -369,7 +386,7 @@ class ThemeController extends Notifier<ThemeState> {
     } finally {
       _replacingRemote = false;
     }
-    // Cleanup failure must not turn a committed upgrade into a failed upgrade.
+    // 旧资源清理失败不能把已提交的升级当成升级失败,只单独上报。
     final cleanupError = await ref
         .read(themePackageManagerProvider.notifier)
         .removeTheme(installedId);
@@ -379,6 +396,7 @@ class ThemeController extends Notifier<ThemeState> {
     return upgraded;
   }
 
+  /// 复核当前激活的远程主题授权;授权失效时恢复默认外观并提示。
   Future<void> _validateActiveRemote() async {
     if (_disposed ||
         _replacingRemote ||
@@ -452,6 +470,7 @@ class ThemeController extends Notifier<ThemeState> {
   }
 }
 
+/// 主题控制器 provider:主题页面的唯一状态入口。
 final themeControllerProvider =
     NotifierProvider.autoDispose<ThemeController, ThemeState>(
       ThemeController.new,

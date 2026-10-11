@@ -11,23 +11,30 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 这样「内置主题能表达的,主题包都能表达」是结构上的事实,而不是承诺;
 /// 反过来说,任何只在代码里做得到、主题包做不到的外观修饰都不该存在。
 class NoraLightTheme implements AppTheme {
+  /// 无状态,可 const 构造。
   const NoraLightTheme();
 
+  /// 稳定主题 id。
   @override
   String get id => 'nora-light';
 
+  /// 展示名。
   @override
   String get name => 'Nora Light';
 
+  /// 一句话描述。
   @override
   String get description => '清新纸感浅色主题,温和渐变底色,蓝色强调';
 
+  /// 内置来源,不可卸载。
   @override
   AppThemeSource get source => AppThemeSource.builtin;
 
+  /// 全局复用的浅色主题 token。
   @override
   NoraThemeTokens get tokens => noraLightTokens;
 
+  /// 由 token 构建 `ThemeData`。
   @override
   ThemeData build({VoidCallback? onChanged}) => buildThemeData(tokens);
 }

@@ -36,6 +36,7 @@ enum NoraTypeRole {
 /// 字体族留空 = 使用系统字体(不引入 `assets/fonts/`);层级完全由
 /// 字号 / 字重 / 字距 / 行高建立。
 class NoraTypeTokens {
+  /// 构造全部排版角色的样式;八个角色均必填。
   const NoraTypeTokens({
     required this.display,
     required this.title,
@@ -47,6 +48,7 @@ class NoraTypeTokens {
     required this.numeric,
   });
 
+  /// 八个排版角色的样式,与 [NoraTypeRole] 一一对应。
   final TextStyle display;
   final TextStyle title;
   final TextStyle heading;
@@ -56,7 +58,7 @@ class NoraTypeTokens {
   final TextStyle label;
   final TextStyle numeric;
 
-  /// Default Light Theme 的排版规格(§6.3)。
+  /// 默认浅色主题的排版规格(§6.3)。
   static const NoraTypeTokens light = NoraTypeTokens(
     display: TextStyle(
       fontSize: 28,
@@ -105,6 +107,7 @@ class NoraTypeTokens {
     NoraTypeRole.numeric => numeric,
   };
 
+  /// 角色 → 样式的完整映射,序列化与遍历都以它为准。
   Map<NoraTypeRole, TextStyle> get byRole => {
     NoraTypeRole.display: display,
     NoraTypeRole.title: title,
@@ -149,6 +152,7 @@ class NoraTypeTokens {
     );
   }
 
+  /// 复制并覆写部分角色样式。
   NoraTypeTokens copyWith({
     TextStyle? display,
     TextStyle? title,
@@ -169,6 +173,7 @@ class NoraTypeTokens {
     numeric: numeric ?? this.numeric,
   );
 
+  /// 在两套排版之间逐角色插值,用于主题切换过渡。
   static NoraTypeTokens lerp(NoraTypeTokens a, NoraTypeTokens b, double t) =>
       NoraTypeTokens(
         display: TextStyle.lerp(a.display, b.display, t)!,
@@ -181,6 +186,7 @@ class NoraTypeTokens {
         numeric: TextStyle.lerp(a.numeric, b.numeric, t)!,
       );
 
+  /// 按角色名序列化,输出与主题包 JSON 的 `typo` 段一致。
   Map<String, dynamic> toJson() => {
     for (final entry in byRole.entries)
       entry.key.name: _textStyleToJson(entry.value),
@@ -208,6 +214,7 @@ class NoraTypeTokens {
     );
   }
 
+  /// 只序列化主题包关心的样式字段,避免输出冗余键。
   static Map<String, dynamic> _textStyleToJson(TextStyle s) => {
     if (s.fontFamily != null) 'fontFamily': s.fontFamily,
     if (s.fontSize != null) 'fontSize': s.fontSize,
@@ -216,6 +223,7 @@ class NoraTypeTokens {
     if (s.height != null) 'height': s.height,
   };
 
+  /// 在 [fallback] 基础上叠加 JSON 中给出的字段;未提供的字段保持回退值。
   static TextStyle _textStyleFromJson(
     Map raw,
     TextStyle fallback,

@@ -18,11 +18,14 @@ import 'package:noramusic/features/settings/application/audio_effects_controller
 import 'package:noramusic/features/nas_backup/application/nas_backup_background.dart';
 import 'package:noramusic/features/agent/application/agent_speech_service.dart';
 
+/// 应用入口：创建全局日志器，并在错误保护区内启动整个应用。
 Future<void> main() {
   final logger = AppLogger();
   return _runApp(logger);
 }
 
+/// 在受保护 Zone 内完成系统 UI、播放服务与音乐库的初始化，再挂载根组件树；
+/// 期间把播放会话、歌词/评论加载器等依赖通过 Provider override 注入。
 Future<void> _runApp(AppLogger logger) async {
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();

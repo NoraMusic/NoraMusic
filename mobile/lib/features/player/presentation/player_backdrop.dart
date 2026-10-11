@@ -12,6 +12,7 @@ import 'package:noramusic/theme/tokens/player_scene_tokens.dart';
 /// [overlay] 是叠在最上面的遮罩渐变(线性/径向由调用方决定),两个页面
 /// 各自用自己的 token 决定。
 class PlayerBackdrop extends StatelessWidget {
+  /// 创建背景舞台;[spec] 决定渲染模式,[colors]/[blur]/[image] 等为该模式的参数。
   const PlayerBackdrop({
     super.key,
     required this.spec,
@@ -24,11 +25,17 @@ class PlayerBackdrop extends StatelessWidget {
     this.imageOpacity = 1,
   });
 
+  /// 背景舞台配置(模式、主题色、流光与图片参数),来自主题 token。
   final PlayerBackgroundSpec spec;
+  /// 封面取色结果,作为渐变/光斑的配色来源。
   final List<Color> colors;
+  /// 压在背景最上层的遮罩渐变,保证前景文字可读。
   final Gradient overlay;
+  /// 封面模糊模式的模糊强度。
   final double blur;
+  /// 当前曲目封面图,供模糊/清晰类背景模式使用。
   final ImageProvider? image;
+  /// 封面加载失败时的兜底图。
   final ImageProvider? fallbackImage;
 
   /// 是否允许漂移动画。暂停播放或系统关闭动画时为 false。
@@ -99,7 +106,9 @@ class PlayerBackdrop extends StatelessWidget {
   }
 }
 
+/// 由封面取色构成的对角柔和渐变,用作各背景模式的兜底占位。
 class _SoftGradient extends StatelessWidget {
+  /// 创建柔和渐变;[colors] 不足两色时会自动重复首色。
   const _SoftGradient({required this.colors});
 
   final List<Color> colors;
@@ -123,6 +132,7 @@ class _SoftGradient extends StatelessWidget {
 /// 让它的上下边缘柔和融进底层。[blur] 控制边缘模糊强度,
 /// 取播放页的 `backgroundBlurIntensity`。
 class _FocusCover extends StatelessWidget {
+  /// 创建中心清晰背景;[placeholder] 用于封面缺失时的渐变占位。
   const _FocusCover({
     required this.image,
     required this.fallbackImage,
@@ -179,6 +189,7 @@ class _FocusCover extends StatelessWidget {
 
 /// 封面色组成的几团径向光斑;[flow] 为 true 时缓慢漂移。
 class _FlowGradient extends StatefulWidget {
+  /// 创建光斑背景;[period] 是漂移一圈的时长,[animate] 为 false 时静止显示。
   const _FlowGradient({
     required this.colors,
     required this.flow,
@@ -195,8 +206,10 @@ class _FlowGradient extends StatefulWidget {
   State<_FlowGradient> createState() => _FlowGradientState();
 }
 
+/// [PlayerBackdrop] 流光光斑背景的驱动状态:按 flow/animate 启停漂移动画。
 class _FlowGradientState extends State<_FlowGradient>
     with SingleTickerProviderStateMixin {
+  /// 漂移进度控制器,周期来自组件传入的 period。
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: widget.period,
@@ -215,6 +228,7 @@ class _FlowGradientState extends State<_FlowGradient>
     _sync();
   }
 
+  /// 同步动画运行状态:仅当开启流光且允许动画时循环播放,否则停住当前帧。
   void _sync() {
     final run = widget.flow && widget.animate;
     if (run && !_controller.isAnimating) {
@@ -237,7 +251,9 @@ class _FlowGradientState extends State<_FlowGradient>
   );
 }
 
+/// 绘制深色底 + 若干随时间漂移的径向光斑,颜色取自封面取色或主题色。
 class _FlowPainter extends CustomPainter {
+  /// 创建光斑画笔;[progress] 同时作为重绘信号。
   _FlowPainter({required this.colors, required this.progress})
     : super(repaint: progress);
 
@@ -253,6 +269,7 @@ class _FlowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // 先用压暗的主色铺满整块画布,保证前景文字可读。
     final base = colors.first;
     canvas.drawRect(
       Offset.zero & size,
@@ -260,6 +277,7 @@ class _FlowPainter extends CustomPainter {
     );
     final t = progress.value * 2 * math.pi;
     final radius = size.longestSide * 0.7;
+    // 每团光斑相位错开,沿椭圆轨迹缓慢漂移,颜色按索引循环取色。
     for (var i = 0; i < _anchors.length; i++) {
       final (x, y, drift) = _anchors[i];
       final phase = t + i * 2.1;
@@ -279,12 +297,14 @@ class _FlowPainter extends CustomPainter {
     }
   }
 
+  /// 仅配色变化时才重建画笔;漂移本身由 progress 触发的 repaint 驱动。
   @override
   bool shouldRepaint(_FlowPainter oldDelegate) => oldDelegate.colors != colors;
 }
 
 /// 主题包里的播放页背景图。安装后路径为 `file://` 绝对路径。
 class _ThemeImage extends StatelessWidget {
+  /// 创建主题背景图;[blur] 与 [opacity] 非正值时按原图/不透明渲染。
   const _ThemeImage({
     required this.path,
     required this.blur,
@@ -292,15 +312,20 @@ class _ThemeImage extends StatelessWidget {
     required this.placeholder,
   });
 
+  /// 背景图路径(http/https/file/asset);为空时直接显示占位组件。
   final String? path;
+  /// 模糊半径,0 或负值表示不模糊。
   final double blur;
+  /// 背景图不透明度,超范围值会被夹到 0~1。
   final double opacity;
+  /// 无背景图或加载失败时的占位(封面取色渐变)。
   final Widget placeholder;
 
   @override
   Widget build(BuildContext context) {
     final value = path;
     if (value == null) return placeholder;
+    // 按前缀区分图片来源:http(s) 用网络图,file:// 用已安装的主题文件,其余按资源名。
     final ImageProvider provider = value.startsWith('http://') ||
             value.startsWith('https://')
         ? NetworkImage(value)

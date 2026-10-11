@@ -20,6 +20,8 @@ import 'type_tokens.dart';
 /// 注意字段名是 [typo] 而不是 `type` —— `ThemeExtension` 已经声明了
 /// `Object get type`(返回泛型参数),同名会冲突。
 class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
+  /// 组装一套完整主题;id/name/brightness 与各 token 分组均必填,
+  /// 背景图 / 字体 / 播放器配置可选。
   const NoraThemeTokens({
     required this.id,
     required this.name,
@@ -46,6 +48,8 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
   /// 展示名。
   final String name;
 
+  /// 各 token 分组:明暗模式、色彩、排版、间距、圆角、高度、阴影、
+  /// 动效、组件形态与玻璃效果。
   final Brightness brightness;
 
   final NoraColorTokens colors;
@@ -84,6 +88,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     return theme.extension<NoraThemeTokens>() ?? lightFallback;
   }
 
+  /// 从最近的 `Theme` 取 token;找不到扩展时返回 null,由调用方决定回退。
   static NoraThemeTokens? maybeOf(BuildContext context) =>
       Theme.of(context).extension<NoraThemeTokens>();
 
@@ -91,6 +96,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
   /// 浅色 token —— 宁可整套用浅色渲染,也不要让页面拿到半套值。
   static final NoraThemeTokens lightFallback = _buildLightFallback();
 
+  /// 兜底用的内置浅色色板。
   static const NoraColorTokens _fallbackColors = NoraColorTokens(
     canvas: Color(0xFFFAF9F7),
     canvasElevated: Color(0xFFFFFFFF),
@@ -120,6 +126,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     rankThird: Color(0xFFC08457),
   );
 
+  /// 用兜底色板与标准尺度组装浅色兜底 token。
   static NoraThemeTokens _buildLightFallback() => NoraThemeTokens(
     id: 'nora-light',
     name: 'Nora Light',
@@ -190,6 +197,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     components: NoraComponentTokens.derived(space: space, shape: shape),
   );
 
+  /// 在两套 token 之间过渡插值;id、动效、组件等离散字段在中点直接切换。
   @override
   NoraThemeTokens lerp(
     covariant ThemeExtension<NoraThemeTokens>? other,
@@ -222,6 +230,7 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
     );
   }
 
+  /// 序列化为主题包 JSON,与 [fromJson] 的格式一一对应。
   Map<String, dynamic> toJson() => {
     'schemaVersion': schemaVersion,
     'id': id,
@@ -370,11 +379,15 @@ class NoraThemeTokens extends ThemeExtension<NoraThemeTokens> {
 /// 主题包解析 / 校验失败的可读原因。用于「从本地安装」的错误提示 ——
 /// 校验失败绝不半应用,只回一条可展示的原因。
 class NoraThemeBundleException implements Exception {
+  /// [message] 必须是可直接展示给用户的中文原因,[detail] 仅供调试。
   const NoraThemeBundleException(this.message, {this.detail});
 
+  /// 可展示的错误摘要。
   final String message;
+  /// 可选的技术细节,用于日志与调试提示。
   final String? detail;
 
+  /// 组合摘要与细节的可读文本。
   @override
   String toString() => detail == null
       ? 'NoraThemeBundleException: $message'

@@ -1,3 +1,4 @@
+/// 平台页大小模式：固定页大小或随请求变化。
 enum PlatformPageSizeMode { fixed, variable }
 
 /// 分页结束判据。
@@ -5,11 +6,14 @@ enum PlatformPageSizeMode { fixed, variable }
 /// `total` 缺失时退化为 `itemCount`，不能用去重后条数判定末页。
 enum PlatformHasMoreRule { total, providerFlag, cursor, itemCount }
 
+/// 平台线协议页码基准：从 0 起（如 kw 搜索）或从 1 起（如 kw 推荐）。
 enum PageBase { zeroBased, oneBased }
 
 /// 平台线协议分页规则。领域页码始终从 1 开始，[firstPage] 是适配器
 /// 对应动作在线协议上的起始页。
 final class PlatformPageRules {
+  /// 创建分页规则；校验起始页非负、最大页大小为正，固定模式下必须给出正且
+  /// 不超过上限的固定页大小，游标结束判据要求平台支持游标。
   PlatformPageRules({
     required this.firstPage,
     required this.pageSizeMode,
@@ -47,9 +51,11 @@ final class PlatformPageRules {
   final bool usesOffset;
   final bool cursorSupported;
 
+  /// 由起始页推导线协议页码基准（0 起或 1 起）。
   PageBase get pageBase =>
       firstPage == 0 ? PageBase.zeroBased : PageBase.oneBased;
 
+  /// 校验领域页码从 1 起，否则抛出格式异常。
   int _checkDomainPage(int domainPage) {
     if (domainPage < 1) {
       throw FormatException('Domain page starts at 1');
@@ -64,6 +70,7 @@ final class PlatformPageRules {
     return firstPage + domainPage - 1;
   }
 
+  /// 计算平台实际页大小：固定模式返回固定值，否则把请求页大小裁剪到上限。
   int effectivePageSize(int requestedSize) {
     if (requestedSize < 1) {
       throw FormatException('requestedSize must be positive');

@@ -10,6 +10,8 @@ import 'package:noramusic/domain/models/song_key.dart';
 /// 去重后条数为 0 不构成末页证据，hasMore 永远由 [providerRawCount] 与
 /// 平台结束判据决定。
 final class PageCursor {
+  /// 直接构造游标；校验领域页码从 1 起、各项计数非负且逐层递减
+  /// （交付 <= 去重 <= 原始），总数非负、平台固定页大小为正。
   PageCursor({
     required this.platform,
     required this.pageBase,
@@ -116,6 +118,8 @@ final class PageCursor {
   /// 平台固定页大小超出请求页大小时，尾部保留在仓储页缓存中分批交付。
   int get bufferedCount => deduplicatedCount - deliveredCount;
 
+  /// 按平台结束判据规则推导是否还有下一页：总数比较、平台标志、游标非空
+  /// 或本页原始条数达到页大小。
   static bool _resolveHasMore({
     required PlatformHasMoreRule rule,
     required int effectiveSize,
@@ -176,6 +180,7 @@ final class PageCursor {
     );
   }
 
+  /// 投影为对外的 [PageInfo]，仅携带页码、页大小、总数、是否还有更多与下一页游标。
   PageInfo toPageInfo() => PageInfo(
     page: requestedPage,
     pageSize: requestedSize,
