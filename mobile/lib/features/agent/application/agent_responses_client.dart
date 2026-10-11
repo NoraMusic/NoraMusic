@@ -75,7 +75,7 @@ final class AgentResponsesClient {
     'tools': tools,
     'stream': stream,
     'store': false,
-    'max_output_tokens': 600,
+    'max_output_tokens': 16384,
     ...?toolChoice == null ? null : {'tool_choice': toolChoice},
     ...?reasoning == null ? null : {'reasoning': reasoning},
   };
