@@ -28,6 +28,10 @@ import 'package:noramusic/features/together/presentation/enhanced_chat_tab.dart'
 import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 import 'package:noramusic/features/together/presentation/room_entry_components.dart';
 import 'package:noramusic/features/together/presentation/room_library_song_list.dart';
+import 'package:noramusic/features/together/application/room_song_metadata.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 
 /// 一起听房间入口页：根据 [create] 分支为「创建房间」或「加入房间」两种表单模式。
 class RoomEntryPage extends ConsumerStatefulWidget {
@@ -988,6 +992,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
   /// 审批流程，否则直接 room.queue.add 入队；期间用 busyKey 锁定该条避免重复提交。
   Future<void> _addTrack(Track track) async {
     if (busyKey != null) return;
+    final cancellation = CancellationSignal();
     setState(() {
       busyKey = track.key.toString();
       error = null;
@@ -1000,9 +1005,23 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
         throw const RoomOpException('SESSION_CLOSED');
       }
       final needApproval = hub.room(widget.roomId)?.needApproval == true;
+      final refreshed = await ref
+          .read(roomSongMetadataProvider)
+          .refresh(
+            track,
+            scope: RequestScope(
+              requestId: 'room-song-${track.key}',
+              generation: 0,
+              deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
+              cancellation: cancellation,
+              forceRefresh: true,
+            ),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
       await session.submit(
         needApproval ? 'room.request-song' : 'room.queue.add',
-        {'track': RoomTrack.fromTrack(track).toJson()},
+        {'track': RoomTrack.fromTrack(refreshed).toJson()},
       );
       if (mounted) {
         final message = needApproval ? '已提交点歌申请，等待房主审批' : '已加入队列';
@@ -1020,6 +1039,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     } catch (_) {
       if (mounted) setState(() => error = '点歌失败，请重试');
     } finally {
+      cancellation.cancel();
       if (mounted) setState(() => busyKey = null);
     }
   }
@@ -1422,9 +1442,10 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     final enabled = busyKey == null && !unavailable;
     return ListTile(
       contentPadding: tokens.space.pageInsets,
-      leading: RoomArtwork(
+      leading: CoverImage(
+        semanticLabel: '${track.title} 封面',
         size: tokens.heights.touchTarget,
-        url: track.coverUrl?.toString(),
+        image: catalogTrackCover(ref, track, preferResolved: true),
       ),
       title: Text(track.title, style: tokens.typo.bodyStrong),
       subtitle: Text(

@@ -12,6 +12,7 @@ import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
 
 Track song(String id, String title, {String source = 'wy'}) => Track(
   key: SongKey(sourceCode: SourceCode(source), remoteSongId: id),
@@ -69,6 +70,9 @@ Future<void> mount(
         libraryProvider.overrideWith(TestLibrary.new),
         roomHubProvider.overrideWith(TestHub.new),
         settingsProvider.overrideWith(TestSettings.new),
+        catalogArtworkProvider.overrideWith(
+          (ref, request) => request.track.coverUrl,
+        ),
       ],
       child: MaterialApp(
         theme: ThemeData(
