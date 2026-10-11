@@ -1017,7 +1017,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
               forceRefresh: true,
             ),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 15), onTimeout: () => track);
       if (!mounted) return;
       await session.submit(
         needApproval ? 'room.request-song' : 'room.queue.add',

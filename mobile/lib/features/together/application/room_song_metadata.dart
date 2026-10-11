@@ -35,16 +35,33 @@ class RoomSongMetadata {
         // 平台搜索故障时可使用同 ID 的详情接口。
       }
     }
-    if ((fresh?.duration?.inMilliseconds ?? 0) <= 0 &&
-        capabilities.trackDetails) {
-      final details = await catalog.trackDetails(original.key, scope: scope);
-      if (details.key == original.key) fresh = details;
+    if ((fresh?.duration?.inMilliseconds ?? 0) <= 0 ||
+        fresh?.coverUrl == null) {
+      if (capabilities.trackDetails) {
+        try {
+          final details = await catalog.trackDetails(
+            original.key,
+            scope: scope,
+          );
+          if (details.key == original.key) {
+            if ((details.duration?.inMilliseconds ?? 0) > 0 ||
+                (fresh?.duration?.inMilliseconds ?? 0) <= 0) {
+              fresh = details;
+            } else if (fresh?.coverUrl == null && details.coverUrl != null) {
+              fresh = fresh!.withCoverUrl(details.coverUrl);
+            }
+          }
+        } catch (_) {
+          // 保留搜索结果或原曲目，详情接口短暂失败不阻断点歌。
+        }
+      }
     }
     // 不把旧的短时长当作成功刷新，也不按标题替换成另一首歌。
-    if (fresh == null || (fresh.duration?.inMilliseconds ?? 0) <= 0) {
-      throw StateError('未能获取完整歌曲时长，请稍后重试');
+    var resolved = fresh ?? original;
+    if ((resolved.duration?.inMilliseconds ?? 0) <= 0 &&
+        (original.duration?.inMilliseconds ?? 0) > 0) {
+      resolved = original;
     }
-    var resolved = fresh;
     if (capabilities.cover) {
       try {
         final cover = await catalog.cover(resolved, scope: scope);

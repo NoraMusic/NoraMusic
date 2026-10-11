@@ -104,14 +104,13 @@ void main() {
     );
   }
   test(
-    'does not enqueue a snapshot when current metadata has no duration',
+    'keeps the original track when metadata refresh is unavailable',
     () async {
       final catalog = CatalogStub(song('wy', '1001', null));
-      await expectLater(
-        RoomSongMetadata(catalog)
-            .refresh(song('wy', '1001', 3), scope: scope()),
-        throwsStateError,
-      );
+      final result = await RoomSongMetadata(catalog)
+          .refresh(song('wy', '1001', 3), scope: scope());
+      expect(result.key.remoteSongId, '1001');
+      expect(result.duration, const Duration(seconds: 3));
     },
   );
 }
