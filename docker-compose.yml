@@ -1,24 +1,38 @@
 services:
   noramusic-backend:
     image: ${NORA_IMAGE:-mynora/nora-music:latest}
-    pull_policy: always
+    # 本地已有该镜像就不再拉取；升级到新构建的镜像执行：
+    #   docker compose pull noramusic-backend && docker compose up -d
+    pull_policy: missing
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:8090:8090"
     volumes:
-      - ./backend/data:/data
+      # 命名卷落在 Docker 本地存储上，首次挂载会带上镜像内 /data 的属主，
+      # 容器内 noramusic 用户可直接写；NAS 上比绑定挂载省事。
+      - noramusic-data:/data
+      # 需要改用宿主机目录时换成下一行，并满足两个条件：
+      # 1. 该路径不是 SMB/NFS/CIFS 共享（SQLite 的 WAL 在网络文件系统上不可用）；
+      # 2. 目录属主改成容器用户，先 docker compose run --rm --entrypoint id noramusic-backend 取 uid:gid，
+      #    再 sudo chown -R <uid>:<gid> ./backend/data && sudo chmod 700 ./backend/data。
+      # - ./backend/data:/data
     environment:
       LISTEN_ADDR: 0.0.0.0:8090
       DATABASE_PATH: /data/noramusic.db
       DATA_DIR: /data
+      # 明文 HTTP 只在 NORA_DEPLOY_MODE=lan 且 ALLOW_LAN_HTTP=true 且主机为私网 IP 字面量时通过校验。
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8090/}
       NORA_DEPLOY_MODE: ${NORA_DEPLOY_MODE:-lan}
       ALLOW_LAN_HTTP: ${ALLOW_LAN_HTTP:-true}
       ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7}
+      # 只采信这些来源的转发头：无反代留空，同机反代填 127.0.0.1/32，跨机反代填其网段。
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
       SERVER_INSTANCE_ID: ${SERVER_INSTANCE_ID:-noramusic-local}
+      # 留空即关闭注册。
       REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
       NORA_UPDATE_MANIFEST: ${NORA_UPDATE_MANIFEST:-/opt/noramusic/releases/manifest.json}
       NORA_UPDATE_AUTO_PUBLISH: ${NORA_UPDATE_AUTO_PUBLISH:-false}
+      # 对象存储凭证落库前的 AES 主密钥，非空时必须恰好 32 字节，生成：openssl rand -base64 24
+      # 想让缺少该项时直接启动失败，把 :- 换成 :?NORA_OSS_ENCRYPTION_KEY is required
       NORA_OSS_ENCRYPTION_KEY: ${NORA_OSS_ENCRYPTION_KEY:-}
     restart: unless-stopped
     healthcheck:
@@ -26,3 +40,8 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+# 必须与 services: 顶格同级；实际卷名是 <compose 项目名>_noramusic-data，
+# 用 docker volume ls 确认。
+volumes:
+  noramusic-data:
