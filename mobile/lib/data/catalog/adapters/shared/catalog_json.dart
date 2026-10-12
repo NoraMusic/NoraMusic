@@ -183,6 +183,7 @@ Track makeTrack({
         : null,
     coverUrl: CatalogCoverParser.parse(cover, source: source),
     sourceLabel: {
+      'kw': '酷我',
       'kg': '酷狗',
       'tx': 'QQ',
       'wy': '网易',

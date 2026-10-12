@@ -195,6 +195,13 @@ class AppRouter {
                           builder: (_, _) => const PlaylistImportPage(),
                         ),
                         _page(
+                          'import/json-help',
+                          'playlistImportJsonHelp',
+                          'JSON 歌单格式',
+                          '/library/playlists',
+                          builder: (_, _) => const JsonPlaylistHelpPage(),
+                        ),
+                        _page(
                           'refresh',
                           'playlistRefresh',
                           '刷新歌单',

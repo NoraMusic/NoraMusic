@@ -249,7 +249,7 @@ class LibraryDocument {
 }
 
 /// 歌单来源：本地创建、平台收藏、外部导入，或旧版按平台前缀推断的遗留数据。
-enum PlaylistOrigin { local, collected, imported, legacyPlatform }
+enum PlaylistOrigin { local, collected, imported, jsonImported, legacyPlatform }
 
 /// 还原歌单来源集合；旧数据没有 origins 字段时按 ID 前缀推断遗留平台歌单。
 Set<PlaylistOrigin> restorePlaylistOrigins(Map<String, dynamic> json) {

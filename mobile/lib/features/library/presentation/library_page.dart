@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/services/service_support.dart';
@@ -39,6 +40,7 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/application/playlist_import.dart';
+import 'package:noramusic/features/library/application/json_playlist_import.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -66,6 +68,7 @@ final class LibraryPlaylist {
     if (platform != null) SourceChip.nameOf(platform!),
     if (origins.contains(PlaylistOrigin.collected)) '发现收藏',
     if (origins.contains(PlaylistOrigin.imported)) '平台导入',
+    if (origins.contains(PlaylistOrigin.jsonImported)) 'JSON 导入',
     if (origins.contains(PlaylistOrigin.local)) '本地创建',
     if (origins.contains(PlaylistOrigin.legacyPlatform)) '收藏/导入（旧记录）',
   ].join(' · ');
@@ -562,6 +565,44 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         _importWrites.remove(preview.localId);
       }
     });
+  }
+
+  /// 批量保存 JSON 歌单；以内容指纹去重，歌单不绑定平台同步来源。
+  Future<JsonImportSaveSummary> importJsonPlaylists(
+    List<JsonImportedPlaylist> previews,
+  ) async {
+    final before = List<LibraryPlaylist>.of(_playlists);
+    var added = 0;
+    var skipped = 0;
+    for (final preview in previews) {
+      final id = 'json:${preview.fingerprint}';
+      if (_playlists.any((item) => item.id == id)) {
+        skipped++;
+        continue;
+      }
+      _playlists.add(
+        LibraryPlaylist(
+          id: id,
+          title: preview.title,
+          tracks: preview.tracks,
+          origins: const {PlaylistOrigin.jsonImported},
+        ),
+      );
+      added++;
+    }
+    if (added > 0) {
+      state = PageContent<void>(null);
+      try {
+        await _persistence.write(LibraryPersistence.id, _document().toJson());
+      } catch (_) {
+        _playlists
+          ..clear()
+          ..addAll(before);
+        state = PageContent<void>(null);
+        rethrow;
+      }
+    }
+    return JsonImportSaveSummary(added: added, skipped: skipped);
   }
 
   /// 新建本地空白歌单；标题为空或与现有歌单重名时返回 false。
@@ -1560,6 +1601,12 @@ class PlaylistImportPage extends ConsumerStatefulWidget {
 
 /// 导入歌单页状态：管理来源选择、链接校验（可取消）与保存流程。
 class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
+  bool _jsonMode = false;
+  PlatformFile? _jsonFile;
+  JsonPlaylistImportResult? _jsonPreview;
+  bool _jsonParsing = false;
+  bool _jsonSaving = false;
+  String? _jsonMessage;
   // 链接/ID 输入框控制器
   final _controller = TextEditingController();
   // 当前选择的来源平台编码
@@ -1595,6 +1642,80 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     _preview = null;
     _saved = false;
     _message = null;
+  }
+
+  Future<void> _pickJson() async {
+    setState(() { _jsonParsing = true; _jsonMessage = null; _jsonPreview = null; });
+    try {
+      final file = await ref.read(jsonPlaylistImportProvider).pickFile();
+      if (!mounted || file == null) return;
+      final preview = await ref.read(jsonPlaylistImportProvider).parseFile(file);
+      if (mounted) setState(() { _jsonFile = file; _jsonPreview = preview; });
+    } on JsonPlaylistImportError catch (error) {
+      if (mounted) setState(() => _jsonMessage = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _jsonMessage = '读取 JSON 文件失败，请检查文件后重试');
+    } finally {
+      if (mounted) setState(() => _jsonParsing = false);
+    }
+  }
+
+  Future<void> _saveJson() async {
+    final preview = _jsonPreview;
+    if (_jsonSaving || preview == null || preview.playlists.isEmpty) return;
+    setState(() { _jsonSaving = true; _jsonMessage = null; });
+    try {
+      final result = await ref.read(libraryProvider.notifier).importJsonPlaylists(preview.playlists);
+      if (mounted) setState(() => _jsonMessage = '已新增 ${result.added} 个歌单，跳过 ${result.skipped} 个重复歌单');
+    } catch (_) {
+      if (mounted) setState(() => _jsonMessage = '保存失败，请重试');
+    } finally {
+      if (mounted) setState(() => _jsonSaving = false);
+    }
+  }
+
+  Widget _buildJson(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final preview = _jsonPreview;
+    return LibraryScaffold(
+      title: '导入 JSON 歌单',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          SegmentedButton<bool>(
+            segments: const [ButtonSegment(value: false, label: Text('平台链接')), ButtonSegment(value: true, label: Text('JSON 文件'))],
+            selected: {_jsonMode},
+            onSelectionChanged: (values) => setState(() { _jsonMode = values.first; _jsonMessage = null; }),
+          ),
+          const SizedBox(height: 18),
+          _Surface(
+            color: tokens.colors.accent.withValues(alpha: 0.08),
+            child: Row(children: [Icon(Icons.data_object, color: tokens.colors.accent), const SizedBox(width: 10), Expanded(child: Text('选择 playList_v2 格式的 JSON 文件，应用会一次预览并导入其中的全部歌单。', style: TextStyle(color: tokens.colors.accent)))]),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(onPressed: _jsonParsing || _jsonSaving ? null : _pickJson, icon: const Icon(Icons.file_open), label: Text(_jsonParsing ? '正在读取…' : (_jsonFile?.name ?? '选择 JSON 文件'))),
+          Align(alignment: Alignment.center, child: TextButton.icon(onPressed: () => context.push('/library/playlists/import/json-help'), icon: const Icon(Icons.help_outline), label: const Text('如何编写 JSON 歌单'))),
+          if (preview case final result?) ...[
+            _Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('将导入 ${result.playlists.length} 个歌单 · ${result.validTrackCount} 首有效歌曲', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              for (final playlist in result.playlists) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('• ${playlist.title}  ${playlist.tracks.length} 首')),
+              if (result.issues.isNotEmpty) ...[
+                const Divider(height: 20),
+                Text('已跳过 ${result.issues.length} 条异常歌曲', style: TextStyle(color: tokens.colors.danger, fontWeight: FontWeight.w600)),
+                for (final issue in result.issues.take(8)) Text('${issue.playlist} · 第 ${issue.index} 首：${issue.message}', style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary)),
+                if (result.issues.length > 8) Text('还有 ${result.issues.length - 8} 条异常未展开', style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary)),
+              ],
+            ])),
+            const SizedBox(height: 14),
+            NoraPrimaryButton(label: _jsonSaving ? '正在保存…' : '确认全部导入', loading: _jsonSaving, fullWidth: true, onPressed: _jsonSaving || result.playlists.isEmpty ? null : _saveJson),
+          ],
+          if (_jsonMessage != null) ...[const SizedBox(height: 14), _Notice(text: _jsonMessage!)],
+          const SizedBox(height: 14),
+          TextButton(onPressed: () => setState(() { _jsonMode = false; _jsonPreview = null; _jsonFile = null; _jsonMessage = null; }), child: const Text('返回平台链接导入')),
+        ],
+      ),
+    );
   }
 
   /// 页面销毁时取消进行中的预览请求并释放输入控制器。
@@ -1707,11 +1828,18 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    if (_jsonMode) return _buildJson(context);
     return LibraryScaffold(
       title: '导入歌单',
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
+          SegmentedButton<bool>(
+            segments: const [ButtonSegment(value: false, label: Text('平台链接')), ButtonSegment(value: true, label: Text('JSON 文件'))],
+            selected: {_jsonMode},
+            onSelectionChanged: (values) => setState(() => _jsonMode = values.first),
+          ),
+          const SizedBox(height: 16),
           // 顶部说明
           Container(
             padding: const EdgeInsets.all(14),
@@ -1868,12 +1996,12 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
             child: TextButton.icon(
               onPressed: () => showDialog<void>(
                 context: context,
-                builder: (_) => AlertDialog(
+                builder: (dialogContext) => AlertDialog(
                   title: const Text('如何获取歌单链接'),
                   content: const Text('在对应平台打开歌单，使用”分享 → 复制链接”。'),
                   actions: [
                     FilledButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(dialogContext),
                       child: const Text('知道了'),
                     ),
                   ],
@@ -4524,6 +4652,78 @@ class _FormatPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           for (final example in examples) Text(example),
+        ],
+      ),
+    );
+  }
+}
+
+/// JSON 歌单格式说明页：展示最小模板与字段规则。
+class JsonPlaylistHelpPage extends StatelessWidget {
+  const JsonPlaylistHelpPage({super.key});
+
+  static const template = '''{
+  "type": "playList_v2",
+  "data": [{
+    "id": "my-playlist",
+    "name": "我的歌单",
+    "list": [{
+      "name": "歌曲名",
+      "singer": "歌手名",
+      "source": "wy",
+      "interval": "03:45",
+      "meta": {"songId": 123456}
+    }]
+  }]
+}''';
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return LibraryScaffold(
+      title: 'JSON 歌单格式',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+        children: [
+          const Text('创建步骤', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          const Text('新建一个 UTF-8 文本文件，顶层 type 写 playList_v2，在 data 中放入一个或多个歌单。保存为 .json 后从导入页选择。'),
+          const SizedBox(height: 18),
+          const Text('最小模板', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          _Surface(
+            child: SelectableText(
+              template,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.5),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(const ClipboardData(text: template));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('模板已复制')));
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('复制模板'),
+            ),
+          ),
+          const Text('字段说明', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          _Surface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('必填：歌单 name、歌曲 name、singer、source、meta.songId。'),
+                const SizedBox(height: 6),
+                const Text('source：kw 酷我、kg 酷狗、tx QQ 音乐、wy 网易云、mg 咪咕。酷狗使用 meta.hash；咪咕还需要 meta.copyrightId。'),
+                const SizedBox(height: 6),
+                const Text('选填：id、interval、meta.albumName、meta.albumId、meta.picUrl、meta.qualitys。'),
+                const SizedBox(height: 6),
+                Text('注意：使用英文双引号；不要写注释或尾随逗号；歌曲 ID 必须来自对应平台。异常歌曲会跳过并在预览中说明。', style: TextStyle(color: tokens.colors.textSecondary)),
+              ],
+            ),
+          ),
         ],
       ),
     );
