@@ -40,4 +40,59 @@ void main() {
     expect(merged['favorites'], isEmpty);
     expect(merged['artists'], ['歌手']);
   });
+
+  test('projects listening history with a device-scoped entity id', () {
+    final first = projectSyncEntities(
+      'listening-history',
+      {
+        'entries': [
+          {
+            'track': track('1'),
+            'day': '2026-10-13',
+            'milliseconds': 120000,
+            'plays': 2,
+            'lastPlayed': '2026-10-13T08:00:00.000Z',
+          },
+        ],
+      },
+      deviceId: 'device-a',
+    );
+    final second = projectSyncEntities(
+      'listening-history',
+      {
+        'entries': [
+          {
+            'track': track('1'),
+            'day': '2026-10-13',
+            'milliseconds': 120000,
+            'plays': 2,
+            'lastPlayed': '2026-10-13T08:00:00.000Z',
+          },
+        ],
+      },
+      deviceId: 'device-b',
+    );
+
+    expect(first, hasLength(1));
+    expect(first.values.single.type, 'listening');
+    expect(first.values.single.payload['deviceId'], 'device-a');
+    expect(first.keys.single, isNot(second.keys.single));
+  });
+
+  test('requires a device id for listening history projection', () {
+    expect(
+      () => projectSyncEntities('listening-history', {
+        'entries': [
+          {
+            'track': track('1'),
+            'day': '2026-10-13',
+            'milliseconds': 1000,
+            'plays': 1,
+            'lastPlayed': '2026-10-13T08:00:00.000Z',
+          },
+        ],
+      }),
+      throwsFormatException,
+    );
+  });
 }

@@ -40,8 +40,9 @@ Map<String, dynamic>? syncTrack(Map<String, dynamic> raw) {
 
 Map<String, SyncEntity> projectSyncEntities(
   String document,
-  Map<String, dynamic> value,
-) {
+  Map<String, dynamic> value, {
+  String? deviceId,
+}) {
   final out = <String, SyncEntity>{};
   void add(String type, String id, Map<String, dynamic> payload) {
     final entity = SyncEntity(type, id, payload);
@@ -100,6 +101,26 @@ Map<String, SyncEntity> projectSyncEntities(
         'roomId': raw['roomId'],
         'name': raw['name'],
         'lastSeenAt': raw['lastSeenAt'],
+      });
+    }
+  } else if (document == 'listening-history') {
+    for (final raw in objects(value['entries'])) {
+      final track = syncTrack(Map<String, dynamic>.from(raw['track'] as Map));
+      final day = raw['day'];
+      final key = track?['key'];
+      if (track == null || day is! String || key is! String) continue;
+      if (deviceId == null || deviceId.isEmpty) {
+        throw const FormatException('Listening sync requires a device ID');
+      }
+      final owner = deviceId;
+      final id = stableId('$owner:$day/$key');
+      add('listening', id, {
+        'deviceId': owner,
+        'track': track,
+        'day': day,
+        'milliseconds': raw['milliseconds'],
+        'plays': raw['plays'],
+        'lastPlayed': raw['lastPlayed'],
       });
     }
   }

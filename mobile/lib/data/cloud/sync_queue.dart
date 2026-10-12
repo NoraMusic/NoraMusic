@@ -27,32 +27,39 @@ class CloudSyncQueue extends ChangeNotifier {
   bool _disposed = false;
   Future<void> flush() => _tail;
 
-  Future<void> _serialize(Future<void> Function() action) {
-    final work = _tail.then((_) => action());
-    _tail = work.catchError((Object _) {});
-    unawaited(work.then((_) {
+  Future<void> _serialize(Future<bool> Function() action) {
+    final work = _tail.then((_) async {
+      if (!await action()) return;
       if (!_disposed) notifyListeners();
       if (cloud.loggedIn) cloud.notifyListeners();
-    }, onError: (Object _) {}));
+    });
+    _tail = work.catchError((Object _) {});
     return work;
   }
 
   void documentChanged(String key, Map<String, dynamic> old, Map<String, dynamic> value) {
-    if (key != 'player-library' && key != 'state' && key != 'together-recents') {
+    if (key != 'player-library' &&
+        key != 'state' &&
+        key != 'together-recents' &&
+        key != 'listening-history') {
       return;
     }
     final partition = cloud.partition;
     if (partition == null) return;
     unawaited(_serialize(() async {
-      final before = projectSyncEntities(key, old);
-      final after = projectSyncEntities(key, value);
+      final device = key == 'listening-history' ? await deviceId() : null;
+      final before = projectSyncEntities(key, old, deviceId: device);
+      final after = projectSyncEntities(key, value, deviceId: device);
+      var changed = false;
       for (final entityKey in {...before.keys, ...after.keys}) {
         final entity = after[entityKey] ?? before[entityKey]!;
         if (sameSyncPayload(before[entityKey]?.payload, after[entityKey]?.payload)) continue;
         // 最近播放只保留 200 条，裁掉尾部不是用户删除历史。
         if (entity.type == 'recent' && !after.containsKey(entityKey)) continue;
         await enqueue(partition, entity, delete: !after.containsKey(entityKey));
+        changed = true;
       }
+      return changed;
     }).catchError((Object _) {}));
   }
 
@@ -70,11 +77,16 @@ class CloudSyncQueue extends ChangeNotifier {
   }
 
   Future<String> deviceId() async {
+    return _deviceIdFuture ??= _loadDeviceId();
+  }
+  Future<String>? _deviceIdFuture;
+
+  Future<String> _loadDeviceId() async {
     final meta = await cloud.store.get('sync-meta', 'default');
     final existing = meta?['deviceId'];
     if (existing is String && existing.isNotEmpty) return existing;
     final id = const Uuid().v4();
-    await cloud.store.put('sync-meta', 'default', {'deviceId': id});
+    await cloud.store.put('sync-meta', 'default', {...?meta, 'deviceId': id});
     return id;
   }
 
@@ -88,13 +100,14 @@ class CloudSyncQueue extends ChangeNotifier {
     if (partition == null) return Future.value();
     return _serialize(() async {
       final snapshot = syncTrack(trackSnapshot);
-      if (snapshot == null) return;
+      if (snapshot == null) return false;
       await cloud.store.recordEvent(
         eventId: const Uuid().v4(), eventType: eventType, trackKey: trackKey,
         trackSnapshot: snapshot, occurredAt: occurredAt, durationMs: durationMs,
         completionRatio: completionRatio, sourcePlatform: sourcePlatform,
         deviceId: deviceId, partition: partition,
       );
+      return true;
     });
   }
 
