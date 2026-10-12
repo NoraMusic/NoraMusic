@@ -10,6 +10,7 @@ import 'package:noramusic/app/library_bootstrap.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/data/cloud/sync_service.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -77,6 +78,8 @@ Future<void> _runApp(AppLogger logger) async {
           ],
           child: Consumer(
             builder: (context, ref, _) {
+              // 常驻同步器：同步不应依赖用户是否打开设置页。
+              ref.watch(syncNotifierProvider);
               ref.read(sourceManagerProvider);
               ref.watch(audioEffectsProvider);
               ref.watch(nasBackupScheduleProvider);

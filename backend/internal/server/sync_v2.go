@@ -191,6 +191,7 @@ func (s *Server) syncV2Snapshot(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer rows.Close()
 	entities := []any{}
+	tombstones := []any{}
 	var cursor int64
 	for rows.Next() {
 		var typ, id, payload string
@@ -204,9 +205,11 @@ func (s *Server) syncV2Snapshot(w http.ResponseWriter, r *http.Request) error {
 		}
 		if !deleted.Valid {
 			entities = append(entities, map[string]any{"entityType": typ, "entityId": id, "version": ver, "payload": json.RawMessage(payload)})
+		} else {
+			tombstones = append(tombstones, map[string]any{"entityType": typ, "entityId": id, "version": ver})
 		}
 	}
-	respond(w, r, 200, map[string]any{"cursor": cursor, "entities": entities, "tombstones": []any{}, "schemaVersion": 1})
+	respond(w, r, 200, map[string]any{"cursor": cursor, "entities": entities, "tombstones": tombstones, "schemaVersion": 1})
 	return nil
 }
 

@@ -28,6 +28,7 @@ class LibraryPersistence {
   static const id = 'state';
   final _documents = <String, Map<String, dynamic>>{};
   final error = ValueNotifier<String?>(null);
+  final changes = StreamController<LibraryChange>.broadcast(sync: true);
   // 所有写操作排入同一条 Future 链，保证落盘顺序与调用顺序一致。
   Future<void> _writes = Future.value();
   bool _disposed = false;
@@ -71,8 +72,10 @@ class LibraryPersistence {
       _write(key, value, optimistic: true);
 
   /// 确认式写入：仅当落盘成功后才更新内存，用于不能丢的关键数据。
-  Future<void> writeConfirmed(String key, Map<String, dynamic> value) =>
-      _write(key, value, optimistic: false);
+  Future<void> writeConfirmed(String key, Map<String, dynamic> value, {
+    VoidCallback? check,
+    bool fromSync = false,
+  }) => _write(key, value, optimistic: false, check: check, fromSync: fromSync);
 
   /// 将关联文档一次性提交，失败时内存保持不变。
   /// 校验守卫在事务内部执行，因此连接变更会导致整体回滚。
@@ -100,7 +103,11 @@ class LibraryPersistence {
           check();
         });
       }
-      _documents.addAll(snapshot);
+      for (final entry in snapshot.entries) {
+        final previous = read(entry.key);
+        _documents[entry.key] = entry.value;
+        if (!_disposed) changes.add(LibraryChange(entry.key, previous, entry.value));
+      }
     });
     _writes = operation.catchError((Object _) {});
     // 不能给一个仍可能提交的事务设超时——调用方回滚新主题文件后，
@@ -116,18 +123,33 @@ class LibraryPersistence {
     String key,
     Map<String, dynamic> value, {
     required bool optimistic,
+    VoidCallback? check,
+    bool fromSync = false,
   }) {
     if (_disposed) return Future.error(StateError('Library store closed'));
     final snapshot = Map<String, dynamic>.from(
       jsonDecode(jsonEncode(value)) as Map,
     );
-    if (optimistic || store == null) _documents[key] = snapshot;
+    final previous = read(key);
+    if (optimistic || store == null) {
+      check?.call();
+      _documents[key] = snapshot;
+      if (!fromSync) changes.add(LibraryChange(key, previous, snapshot));
+    }
     if (store == null) return Future.value();
     final operation = _writes.then((_) async {
+      check?.call();
       if (store != null) {
-        await store!.put(bucket, key, {'key': key, 'value': snapshot});
+        await store!.transaction(() async {
+          await store!.put(bucket, key, {'key': key, 'value': snapshot});
+          check?.call();
+        });
       }
-      if (!optimistic) _documents[key] = snapshot;
+      if (!optimistic) {
+        check?.call();
+        _documents[key] = snapshot;
+        if (!fromSync && !_disposed) changes.add(LibraryChange(key, previous, snapshot));
+      }
     });
     // 即使调用方超时放弃，SQLite 实际操作仍保持串行执行。
     _writes = operation.catchError((Object _) {});
@@ -166,11 +188,19 @@ class LibraryPersistence {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    unawaited(changes.close());
     error.dispose();
     unawaited(
       _writes.then((_) async => store?.close()).catchError((Object _) {}),
     );
   }
+}
+
+class LibraryChange {
+  const LibraryChange(this.key, this.previous, this.value);
+  final String key;
+  final Map<String, dynamic>? previous;
+  final Map<String, dynamic> value;
 }
 
 /// 本地库主文档：用户歌单列表与下载任务列表。
@@ -219,7 +249,7 @@ class LibraryDocument {
 }
 
 /// 歌单来源：本地创建、平台收藏、外部导入，或旧版按平台前缀推断的遗留数据。
-enum PlaylistOrigin { local, collected, imported, legacyPlatform }
+enum PlaylistOrigin { local, collected, imported, jsonImported, legacyPlatform }
 
 /// 还原歌单来源集合；旧数据没有 origins 字段时按 ID 前缀推断遗留平台歌单。
 Set<PlaylistOrigin> restorePlaylistOrigins(Map<String, dynamic> json) {
