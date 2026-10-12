@@ -457,6 +457,33 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _persistence.save(_document());
   }
 
+  /// 将另一台设备的歌单快照回灌本地，保留本机下载任务与文件路径。
+  /// 远端回灌直接写持久化层，不经过 [_persist]，避免再次产生同步操作。
+  Future<void> applyRemoteDocument(Map<String, dynamic> payload, {VoidCallback? check}) async {
+    final current = _persistence.load();
+    final document = LibraryDocument.fromJson({
+      'version': 1,
+      'playlists': payload['playlists'] as List? ?? const [],
+      'downloads': current.downloads.map((item) => item.toJson()).toList(),
+    });
+    await _persistence.writeConfirmed(
+      LibraryPersistence.id,
+      document.toJson(),
+      fromSync: true,
+      check: check,
+    );
+    if (!ref.mounted) return;
+    check?.call();
+    // 不重新恢复下载任务：运行中的下载与元数据处理必须继续使用原有状态。
+    _playlists
+      ..clear()
+      ..addAll(document.playlists.map((item) => LibraryPlaylist(
+        id: item.id, title: item.title, tracks: item.tracks,
+        coverUrl: item.coverUrl, origins: item.origins, platform: item.platform,
+      )));
+    state = const PageContent<void>(null);
+  }
+
   /// 把内存状态序列化为可持久化的曲库文档。
   LibraryDocument _document() => LibraryDocument(
     playlists: [

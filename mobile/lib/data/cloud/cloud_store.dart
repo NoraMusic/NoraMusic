@@ -10,9 +10,9 @@ class CloudStore extends GeneratedDatabase {
   CloudStore([QueryExecutor? executor])
     : super(executor ?? LazyDatabase(() async => driftDatabase(name: 'nora_cloud')));
 
-  /// 当前数据库结构版本，v2 引入同步队列。
+  /// v3 为同步队列增加服务器和账号分区。
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
   /// 表结构由手写 SQL 管理，无 Drift 生成表。
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -25,12 +25,22 @@ class CloudStore extends GeneratedDatabase {
     onCreate: (m) async {
       await _createDocuments();
       await _createSyncSchema();
+      await _createPartitionSchema();
     },
     onUpgrade: (m, from, to) async {
       if (from < 1) await _createDocuments();
       if (from < 2) await _createSyncSchema();
+      if (from < 3) await _createPartitionSchema();
     },
   );
+
+  Future<void> _createPartitionSchema() async {
+    // 旧队列没有账号信息，保留在空分区而不猜测所有者，防止上传到错误账号。
+    await customStatement("ALTER TABLE sync_outbox ADD COLUMN partition_key TEXT NOT NULL DEFAULT ''");
+    await customStatement("ALTER TABLE sync_events ADD COLUMN partition_key TEXT NOT NULL DEFAULT ''");
+    await customStatement('CREATE INDEX sync_outbox_partition ON sync_outbox(partition_key,created_at)');
+    await customStatement('CREATE INDEX sync_events_partition ON sync_events(partition_key,uploaded)');
+  }
 
   /// 建通用文档表（bucket+id 主键，value 存 JSON）。
   Future<void> _createDocuments() => customStatement(
@@ -96,23 +106,34 @@ class CloudStore extends GeneratedDatabase {
   /// 更新云同步开关（单行偏好表，upsert 语义）。
   Future<void> setSyncEnabled(bool enabled) => customStatement('INSERT INTO sync_preferences(id,enabled,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at', [enabled ? 1 : 0, DateTime.now().toUtc().millisecondsSinceEpoch]);
   /// 待上传的同步操作数量。
-  Future<int> pendingOperationCount() async => (await customSelect('SELECT COUNT(*) AS c FROM sync_outbox').getSingle()).read<int>('c');
+  Future<int> pendingOperationCount({String partition = ''}) async => (await customSelect('SELECT COUNT(*) AS c FROM sync_outbox WHERE partition_key=?', variables: [Variable(partition)]).getSingle()).read<int>('c');
   /// 待上传的播放事件数量。
-  Future<int> pendingEventCount() async => (await customSelect('SELECT COUNT(*) AS c FROM sync_events WHERE uploaded=0').getSingle()).read<int>('c');
+  Future<int> pendingEventCount({String partition = ''}) async => (await customSelect('SELECT COUNT(*) AS c FROM sync_events WHERE uploaded=0 AND partition_key=?', variables: [Variable(partition)]).getSingle()).read<int>('c');
   /// 取出已到重试时间的 outbox 操作，按入队先后排序。
-  Future<List<Map<String, dynamic>>> pendingOperations({int limit = 100}) async {
-    final rows = await customSelect('SELECT * FROM sync_outbox WHERE next_retry_at<=? ORDER BY created_at LIMIT ?', variables: [Variable(DateTime.now().toUtc().millisecondsSinceEpoch), Variable(limit)]).get();
+  Future<List<Map<String, dynamic>>> pendingOperations({int limit = 100, String partition = ''}) async {
+    final rows = await customSelect('SELECT * FROM sync_outbox WHERE partition_key=? AND next_retry_at<=? ORDER BY created_at,rowid LIMIT ?', variables: [Variable(partition), Variable(DateTime.now().toUtc().millisecondsSinceEpoch), Variable(limit)]).get();
     return rows.map((r) => r.data).toList();
   }
   /// 取出尚未上传的播放事件，按发生时间先后排序。
-  Future<List<Map<String, dynamic>>> pendingEvents({int limit = 500}) async {
-    final rows = await customSelect('SELECT * FROM sync_events WHERE uploaded=0 ORDER BY occurred_at LIMIT ?', variables: [Variable(limit)]).get();
+  Future<List<Map<String, dynamic>>> pendingEvents({int limit = 500, String partition = ''}) async {
+    final rows = await customSelect('SELECT * FROM sync_events WHERE uploaded=0 AND partition_key=? ORDER BY occurred_at LIMIT ?', variables: [Variable(partition), Variable(limit)]).get();
     return rows.map((r) => r.data).toList();
   }
   /// 把一次实体变更写入 outbox，等待后台同步上传。
-  Future<void> enqueueOperation({required String operationId, required String entityType, required String entityId, required String operation, required Map<String, dynamic> payload}) => customStatement('INSERT INTO sync_outbox(operation_id,entity_type,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?,?)', [operationId, entityType, entityId, operation, jsonEncode(payload), DateTime.now().toUtc().millisecondsSinceEpoch]);
+  Future<void> enqueueOperation({required String operationId, required String entityType, required String entityId, required String operation, required Map<String, dynamic> payload, String partition = '', bool replaceEntity = false}) async {
+    if (replaceEntity) {
+      await customStatement(
+        'DELETE FROM sync_outbox WHERE entity_type=? AND entity_id=? AND partition_key=?',
+        [entityType, entityId, partition],
+      );
+    }
+    await customStatement(
+      'INSERT INTO sync_outbox(operation_id,entity_type,entity_id,operation,payload,created_at,partition_key) VALUES(?,?,?,?,?,?,?)',
+      [operationId, entityType, entityId, operation, jsonEncode(payload), DateTime.now().toUtc().millisecondsSinceEpoch, partition],
+    );
+  }
   /// 记录一条播放事件；INSERT OR IGNORE 保证同一 eventId 不重复入队。
-  Future<void> recordEvent({required String eventId, required String eventType, required String trackKey, required Map<String, dynamic> trackSnapshot, required DateTime occurredAt, int durationMs = 0, double completionRatio = 0, String? sourcePlatform, required String deviceId}) => customStatement('INSERT OR IGNORE INTO sync_events(event_id,event_type,track_key,track_snapshot,occurred_at,duration_ms,completion_ratio,source_platform,device_id) VALUES(?,?,?,?,?,?,?,?,?)', [eventId,eventType,trackKey,jsonEncode(trackSnapshot),occurredAt.toUtc().toIso8601String(),durationMs,completionRatio,sourcePlatform,deviceId]);
+  Future<void> recordEvent({required String eventId, required String eventType, required String trackKey, required Map<String, dynamic> trackSnapshot, required DateTime occurredAt, int durationMs = 0, double completionRatio = 0, String? sourcePlatform, required String deviceId, String partition = ''}) => customStatement('INSERT OR IGNORE INTO sync_events(event_id,event_type,track_key,track_snapshot,occurred_at,duration_ms,completion_ratio,source_platform,device_id,partition_key) VALUES(?,?,?,?,?,?,?,?,?,?)', [eventId,eventType,trackKey,jsonEncode(trackSnapshot),occurredAt.toUtc().toIso8601String(),durationMs,completionRatio,sourcePlatform,deviceId,partition]);
   /// 读取增量同步游标（服务端事件位点），未设置时为 0。
   Future<int> cursor() async => (await customSelect('SELECT value FROM sync_cursor WHERE id=1').getSingleOrNull())?.read<int>('value') ?? 0;
   /// 保存增量同步游标（单行表，upsert 语义）。

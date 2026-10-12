@@ -514,15 +514,6 @@ class CloudRepository extends ChangeNotifier {
               },
       };
       await store.put('outbox:$p', op['operationId'] as String, op);
-      await store.enqueueOperation(
-        operationId: op['operationId'] as String,
-        entityType: 'playlist',
-        entityId: entity,
-        operation: delete ? 'delete' : 'upsert',
-        payload: delete
-            ? <String, dynamic>{}
-            : value,
-      );
       if (delete) {
         await store.remove('playlists:$p', entity);
       } else {
@@ -739,22 +730,28 @@ class CloudRepository extends ChangeNotifier {
   Future<Map<String, dynamic>> syncBatch(
     ServiceCall call,
     Map<String, dynamic> body,
+    {String? expectedPartition}
   ) async => object(await request(
         'POST',
         ['sync', 'batch'],
         call,
         apiVersion: 'v2',
+        expectedPartition: expectedPartition,
         body: body,
         maxBytes: 16 * 1024 * 1024,
       ));
 
   /// 拉取 v2 全量快照（含习惯等扩展实体）。
-  Future<Map<String, dynamic>> syncSnapshotV2(ServiceCall call) async =>
+  Future<Map<String, dynamic>> syncSnapshotV2(
+    ServiceCall call, {
+    String? expectedPartition,
+  }) async =>
       object(await request(
         'GET',
         ['sync', 'snapshot'],
         call,
         apiVersion: 'v2',
+        expectedPartition: expectedPartition,
         maxBytes: 16 * 1024 * 1024,
       ));
 

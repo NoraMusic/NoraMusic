@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/cloud/cloud_http.dart';
 import 'package:noramusic/data/cloud/cloud_session_client.dart';
+import 'package:noramusic/data/cloud/sync_queue.dart';
 import 'package:noramusic/data/together/room_protocol.dart';
 import 'package:noramusic/features/together/application/room_hub_providers.dart';
 import 'package:noramusic/features/together/application/room_session.dart';
@@ -406,6 +408,10 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
 
   /// 串行落盘：用 _saveTail 链排队防并发覆盖；只替换当前 partition 的记录。
   Future<void> _saveRecents(List<RecentRoomRef> refs) {
+    final previous = _allRecents
+        .where((item) => _partition != null && item.partition == _partition)
+        .map((item) => item.toJson())
+        .toList();
     _allRecents = [
       ..._allRecents.where((item) => item.partition != _partition),
       ...refs,
@@ -413,7 +419,79 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     final snapshot = List<RecentRoomRef>.of(_allRecents);
     final next = _saveTail.then((_) => _store.saveRecents(snapshot));
     _saveTail = next.catchError((Object _) {});
+    final syncRefs = snapshot
+        .where((item) => _partition != null && item.partition == _partition)
+        .toList();
+    unawaited(
+      ref
+          .read(cloudSyncQueueProvider)
+          .recentsChanged(
+            previous,
+            syncRefs.map((item) => item.toJson()).toList(),
+          )
+          .catchError((Object _) {}),
+    );
     return next;
+  }
+
+  /// 应用另一台设备同步来的最近一起听记录，不经过 [_saveRecents]，
+  /// 避免远端回灌再次生成同步操作。
+  Future<void> applyRemoteRecents(Map<String, dynamic> payload, {VoidCallback? check}) async {
+    await recentsReady;
+    if (!ref.mounted) return;
+    check?.call();
+    final partition = _partition;
+    final generation = _identityGeneration;
+    final original = List<RecentRoomRef>.of(state.recentRefs);
+    final raw = payload['refs'];
+    if (raw is! List) throw const FormatException('Invalid room recents');
+    final refs = <RecentRoomRef>[];
+    for (final item in raw) {
+      if (item is! Map) throw const FormatException('Invalid room recent');
+      final parsed = RecentRoomRef.fromJson(Map<String, dynamic>.from(item));
+      if (parsed.partition == null || parsed.partition == partition) {
+        refs.add(
+          RecentRoomRef(
+            roomId: parsed.roomId,
+            name: parsed.name,
+            accessCode: original
+                .where((item) => item.roomId == parsed.roomId)
+                .firstOrNull
+                ?.accessCode,
+            lastSeenAt: parsed.lastSeenAt,
+            partition: partition,
+          ),
+        );
+      }
+    }
+    refs.sort((a, b) => b.lastSeenAt.compareTo(a.lastSeenAt));
+    final limited = refs.take(20).toList();
+    final next = _saveTail.then((_) async {
+      check?.call();
+      if (!ref.mounted || generation != _identityGeneration ||
+          !listEquals(original, state.recentRefs)) {
+        throw const FormatException('Room recents changed during sync');
+      }
+      final all = [
+        ..._allRecents.where((item) => item.partition != partition),
+        ...limited,
+      ];
+      await _store.saveRecents(all);
+      _allRecents = all;
+    });
+    _saveTail = next.catchError((Object _) {});
+    await next;
+    if (!ref.mounted) return;
+    check?.call();
+    if (generation != _identityGeneration || !listEquals(original, state.recentRefs)) return;
+    state = RoomHubState(
+      rooms: state.rooms,
+      recentRefs: limited,
+      sessions: state.sessions,
+      currentId: state.currentId,
+      busy: state.busy,
+      storageError: state.storageError,
+    );
   }
 
   /// 后台保存；失败且身份代际未变时置 storageError，供 UI 提示重试。
