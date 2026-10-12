@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -483,8 +484,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// 用云端同步快照替换本地曲库字段，保留当前播放会话等运行态字段。
   /// 该入口只由同步器调用，不会再次写入同步队列，避免远端回灌形成循环。
   Future<void> applyRemoteLibrary(Map<String, dynamic> saved, {VoidCallback? check}) async {
-    final next = _libraryState(saved);
     final persistence = ref.read(libraryPersistenceProvider);
+    final current = persistence.read('player-library');
+    if (current != null && jsonEncode(current) == jsonEncode(saved)) {
+      check?.call();
+      return;
+    }
+    final next = _libraryState(saved);
     await persistence.writeConfirmed('player-library', saved, fromSync: true, check: check);
     if (!ref.mounted) return;
     check?.call();
