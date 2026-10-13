@@ -13,6 +13,7 @@ class AppSettings {
     this.homeSwipe = true,
     this.preloadPages = true,
     this.crossfade = true,
+    this.autoPlayOnStartup = false,
     this.autoSourceSwitchEnabled = true,
     this.skipOnPlaybackFailure = true,
     this.togetherChatNotifications = false,
@@ -43,20 +44,28 @@ class AppSettings {
   /// 切歌交叉淡入淡出。
   final bool crossfade;
 
+  /// 本机冷启动时从上次的歌曲开始播放；不随账号同步。
+  final bool autoPlayOnStartup;
+
   /// 播放、下载与投屏共用持久化的换源策略。
   final bool autoSourceSwitchEnabled;
+
   /// 播放失败时自动跳到下一首。
   final bool skipOnPlaybackFailure;
+
   /// 播放设置保存失败提示,下次保存时重置。
   final String? playbackSettingsError;
+
   /// 播放设置是否正在保存,保存期间禁用相关开关。
   final bool savingPlaybackSettings;
 
   /// 一起听房间通知：聊天默认关闭，审批默认开启。
   final bool togetherChatNotifications;
   final bool togetherApprovalNotifications;
+
   /// 通知设置保存失败提示,下次保存时重置。
   final String? notificationSettingsError;
+
   /// 通知设置是否正在保存,保存期间禁用相关开关。
   final bool savingNotificationSettings;
 
@@ -68,8 +77,10 @@ class AppSettings {
 
   /// 自动缓存播放过的歌曲。
   final bool autoCache;
+
   /// 缓存设置保存失败提示,下次保存时重置。
   final String? cacheSettingsError;
+
   /// 缓存设置是否正在保存,保存期间禁用开关。
   final bool savingCacheSettings;
 
@@ -80,6 +91,7 @@ class AppSettings {
     bool? homeSwipe,
     bool? preloadPages,
     bool? crossfade,
+    bool? autoPlayOnStartup,
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
     bool? togetherChatNotifications,
@@ -99,6 +111,7 @@ class AppSettings {
     homeSwipe: homeSwipe ?? this.homeSwipe,
     preloadPages: preloadPages ?? this.preloadPages,
     crossfade: crossfade ?? this.crossfade,
+    autoPlayOnStartup: autoPlayOnStartup ?? this.autoPlayOnStartup,
     autoSourceSwitchEnabled:
         autoSourceSwitchEnabled ?? this.autoSourceSwitchEnabled,
     skipOnPlaybackFailure: skipOnPlaybackFailure ?? this.skipOnPlaybackFailure,
@@ -124,6 +137,11 @@ class AppSettings {
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() => AppSettings(
+    autoPlayOnStartup:
+        ref
+            .read(libraryPersistenceProvider)
+            .read('playback-settings')?['autoPlayOnStartup'] ==
+        true,
     autoSourceSwitchEnabled:
         ref
             .read(libraryPersistenceProvider)
@@ -173,16 +191,23 @@ class SettingsNotifier extends Notifier<AppSettings> {
   /// 设置全局字号缩放,限制在 0.85 ~ 1.2;当前仅会话内记录偏好。
   void setFontScale(double v) =>
       state = state.copyWith(fontScale: v.clamp(0.85, 1.2));
+
   /// 开关首页左右滑动切 Tab;仅会话内记录偏好。
   void setHomeSwipe(bool v) => state = state.copyWith(homeSwipe: v);
+
   /// 开关相邻页面预加载;仅会话内记录偏好。
   void setPreloadPages(bool v) => state = state.copyWith(preloadPages: v);
+
   /// 开关切歌交叉淡入淡出;仅会话内记录偏好。
   void setCrossfade(bool v) => state = state.copyWith(crossfade: v);
+
+  Future<void> setAutoPlayOnStartup(bool v) =>
+      _savePlaybackSettings(autoPlayOnStartup: v);
 
   /// 开关自动换源,异步持久化后方可确认生效。
   Future<void> setAutoSourceSwitchEnabled(bool v) =>
       _savePlaybackSettings(autoSourceSwitchEnabled: v);
+
   /// 开关播放失败自动跳下一首,异步持久化。
   Future<void> setSkipOnPlaybackFailure(bool v) =>
       _savePlaybackSettings(skipOnPlaybackFailure: v);
@@ -197,11 +222,13 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   /// 保存播放设置分组:防重入,写入确认后才落状态,失败时提示错误。
   Future<void> _savePlaybackSettings({
+    bool? autoPlayOnStartup,
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
   }) async {
     if (state.savingPlaybackSettings) return;
     final next = state.copyWith(
+      autoPlayOnStartup: autoPlayOnStartup,
       autoSourceSwitchEnabled: autoSourceSwitchEnabled,
       skipOnPlaybackFailure: skipOnPlaybackFailure,
     );
@@ -210,12 +237,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
       await ref.read(libraryPersistenceProvider).writeConfirmed(
         'playback-settings',
         {
+          'autoPlayOnStartup': next.autoPlayOnStartup,
           'autoSourceSwitchEnabled': next.autoSourceSwitchEnabled,
           'skipOnPlaybackFailure': next.skipOnPlaybackFailure,
         },
       );
       if (ref.mounted) {
         state = state.copyWith(
+          autoPlayOnStartup: next.autoPlayOnStartup,
           autoSourceSwitchEnabled: next.autoSourceSwitchEnabled,
           skipOnPlaybackFailure: next.skipOnPlaybackFailure,
           savingPlaybackSettings: false,
@@ -282,9 +311,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   /// 设置默认搜索平台('agg' 为聚合);仅会话内记录偏好。
   void setDefaultPlatform(String v) =>
       state = state.copyWith(defaultPlatform: v);
+
   /// 设置缓存上限展示文案;仅会话内记录偏好。
   void setCacheLimitLabel(String v) =>
       state = state.copyWith(cacheLimitLabel: v);
+
   /// 开关自动缓存播放歌曲,异步持久化,保存期间防重入。
   Future<void> setAutoCache(bool v) async {
     if (state.savingCacheSettings) return;

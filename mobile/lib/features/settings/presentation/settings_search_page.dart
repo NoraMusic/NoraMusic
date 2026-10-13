@@ -87,6 +87,13 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.graphic_eq,
   ),
   SettingsSearchItem(
+    title: '打开软件自动播放',
+    group: '播放',
+    route: '/settings',
+    keywords: '启动 自动播放 队列 恢复 继续播放',
+    icon: Icons.play_circle_outline,
+  ),
+  SettingsSearchItem(
     title: '自动换源',
     group: '播放',
     route: '/settings',

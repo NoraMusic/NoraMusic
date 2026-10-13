@@ -11,6 +11,7 @@ import 'package:noramusic/data/cloud/sync_queue.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/player/application/playback_session_backup.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/application/room_hub_providers.dart';
@@ -271,6 +272,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
       } on ServiceFailure catch (error) {
         if (error.code == 'CANCELLED') rethrow;
       }
+      await ref.read(playbackSessionBackupProvider).synchronize();
       final now = DateTime.now().toUtc();
       await store.put('sync-meta', 'default',
           {'deviceId': _deviceId, 'lastSyncedAt': now.toIso8601String()});

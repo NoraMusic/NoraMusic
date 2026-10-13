@@ -22,6 +22,8 @@ class CatalogStub implements MusicCatalogRepository {
   CatalogStub(this.track);
   final Track track;
   bool emptySearch = false;
+  bool staleSearch = false;
+  bool detailsFail = false;
   int detailsCalls = 0;
   @override
   CatalogCapabilities capabilities(SourceCode source) => CatalogCapabilities(
@@ -41,12 +43,16 @@ class CatalogStub implements MusicCatalogRepository {
     pageInfo: const PageInfo(page: 1, pageSize: 50, hasMore: false),
     tracks: [
       song(track.key.sourceCode.value, 'other-id', 30),
-      if (!emptySearch) track,
+      if (!emptySearch)
+        staleSearch
+            ? song(track.key.sourceCode.value, track.key.remoteSongId, 3)
+            : track,
     ],
   );
   @override
   Future<Track> trackDetails(SongKey key, {required RequestScope scope}) async {
     detailsCalls++;
+    if (detailsFail) throw StateError('details unavailable');
     return track;
   }
 
@@ -91,7 +97,7 @@ void main() {
       },
     );
     test(
-      '$source falls back to same-ID details when search has only a different song',
+      '$source uses same-ID details when title search omits the song',
       () async {
         final catalog = CatalogStub(song(source, '1001', 240))
           ..emptySearch = true;
@@ -99,6 +105,25 @@ void main() {
             .refresh(song(source, '1001', null), scope: scope());
         expect(catalog.detailsCalls, 1);
         expect(fresh.key.remoteSongId, '1001');
+        expect(fresh.duration, const Duration(seconds: 240));
+      },
+    );
+    test('$source falls back to same-ID search when details fail', () async {
+      final catalog = CatalogStub(song(source, '1001', 240))
+        ..detailsFail = true;
+      final fresh = await RoomSongMetadata(catalog)
+          .refresh(song(source, '1001', 3), scope: scope());
+      expect(fresh.key.remoteSongId, '1001');
+      expect(fresh.duration, const Duration(seconds: 240));
+    });
+    test(
+      '$source prefers same-ID details over a stale non-zero search duration',
+      () async {
+        final catalog = CatalogStub(song(source, '1001', 240))
+          ..staleSearch = true;
+        final fresh = await RoomSongMetadata(catalog)
+            .refresh(song(source, '1001', 3), scope: scope());
+        expect(catalog.detailsCalls, 1);
         expect(fresh.duration, const Duration(seconds: 240));
       },
     );

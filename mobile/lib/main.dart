@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/app/app.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/app/library_bootstrap.dart';
+import 'package:noramusic/app/playback_session_lifecycle.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
@@ -84,10 +85,12 @@ Future<void> _runApp(AppLogger logger) async {
               ref.watch(audioEffectsProvider);
               ref.watch(nasBackupScheduleProvider);
               unawaited(ref.read(agentSpeechServiceProvider).warmUp());
-              return NoraMusicApp(
-                createContainer: () => AppContainer.create(logger: logger),
-                onStartupError: (error, _) => logger.record('startup', error),
-                enableDebugConsole: true,
+              return PlaybackSessionLifecycle(
+                child: NoraMusicApp(
+                  createContainer: () => AppContainer.create(logger: logger),
+                  onStartupError: (error, _) => logger.record('startup', error),
+                  enableDebugConsole: true,
+                ),
               );
             },
           ),

@@ -404,7 +404,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
               icon: Icons.pause_circle_outline,
             ),
             const SizedBox(height: 12),
-            const Text('同步收藏、关注、歌单、最近播放、用户设置和听歌行为。搜索原文、密码、令牌、本地文件和播放地址不会上传。'),
+            const Text('同步收藏、关注、歌单、最近播放、用户设置和听歌行为。播放队列按设备分别备份，每台设备只恢复自己的记录；启动自动播放开关仅保存在本机。搜索原文、密码、令牌、本地文件和播放地址不会上传。'),
           ],
         );
       },

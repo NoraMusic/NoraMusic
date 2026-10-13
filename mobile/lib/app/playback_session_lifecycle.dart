@@ -1,0 +1,68 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/features/player/application/playback_session_backup.dart';
+import 'package:noramusic/features/player/application/playback_session_store.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
+
+/// 冷启动恢复一次，后台落盘；回到前台只重试备份，不触发自动播放。
+class PlaybackSessionLifecycle extends ConsumerStatefulWidget {
+  const PlaybackSessionLifecycle({super.key, required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<PlaybackSessionLifecycle> createState() =>
+      _PlaybackSessionLifecycleState();
+}
+
+class _PlaybackSessionLifecycleState
+    extends ConsumerState<PlaybackSessionLifecycle>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(
+          ref.read(playerProvider.notifier).initializePlaybackSession(),
+        );
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(playbackSessionBackupProvider).schedule();
+      return;
+    }
+    ref.read(playerProvider.notifier).savePlaybackSession();
+    final logger = ref.read(appLoggerProvider);
+    unawaited(
+      ref
+          .read(playbackSessionStoreProvider)
+          .flush()
+          .catchError((Object error) => logger.record('playback.save', error)),
+    );
+    unawaited(
+      ref
+          .read(playbackSessionBackupProvider)
+          .synchronize()
+          .catchError(
+            (Object error) => logger.record('playback.backup', error),
+          ),
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
