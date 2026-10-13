@@ -15,6 +15,7 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
   /// 构造映射器；clock 可注入便于测试固定 fetchedAt。
   KwCatalogJsonMapper({DateTime Function()? clock})
     : _clock = clock ?? (() => DateTime.now().toUtc());
+
   /// 时间源，用于歌单/歌曲条目的创建与更新时间。
   final DateTime Function() _clock;
 
@@ -156,10 +157,16 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     return _map(_list(root['musiclist']), _track, total: _count(root['total']));
   }
 
-  /// 酷我歌曲详情：code=200 后 data 即单曲对象，复用搜索行的映射逻辑。
+  /// 酷我同 ID 查询返回单条 abslist；兼容已有网页详情的 data 对象。
   @override
   Track mapTrack(KwCatalogResponse response) {
     final root = _root(response);
+    if (root.containsKey('abslist')) {
+      return switch (root['abslist']) {
+        [final Map<String, dynamic> row] => _track(row),
+        _ => throw schema(),
+      };
+    }
     if ('${root['code']}' != '200' || root['data'] is! Map<String, dynamic>) {
       throw schema();
     }
@@ -210,7 +217,11 @@ final class KwCatalogJsonMapper implements KwCatalogMapper {
     final album = kwText(row['ALBUM'] ?? row['album']);
     final albumId = kwText(row['ALBUMID'] ?? row['albumid'] ?? row['albumId']);
     final artistId = kwText(row['ARTISTID'] ?? row['artistid']);
-    final seconds = num.tryParse('${row['DURATION'] ?? row['duration']}');
+    // 榜单的 duration 是榜单统计字段；歌曲总秒数在 song_duration。
+    // 搜索/普通歌单继续兼容 DURATION 和 duration。
+    final seconds = num.tryParse(
+      '${row['song_duration'] ?? row['DURATION'] ?? row['duration']}',
+    );
     final qualitys = <Map<String, dynamic>>[];
     final hints = <AudioQuality>{};
     final info = kwText(row['N_MINFO'] ?? row['MINFO'] ?? row['n_minfo']);

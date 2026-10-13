@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:noramusic/features/player/application/playback_session_backup.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -193,6 +194,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
             (result['nextCursor'] as num?)?.toInt() ?? await store.cursor());
         if (operations.length < 100 && events.length < 500) break;
       }
+      await ref.read(playbackSessionBackupProvider).synchronize();
       final now = DateTime.now().toUtc();
       await store.put('sync-meta', 'default',
           {'deviceId': _deviceId, 'lastSyncedAt': now.toIso8601String()});

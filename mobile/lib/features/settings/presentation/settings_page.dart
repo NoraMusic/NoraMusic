@@ -5,6 +5,7 @@ import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/settings/presentation/startup_playback_toggle.dart';
 import 'package:noramusic/features/agent/application/agent_settings.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 
@@ -76,6 +77,7 @@ class SettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
             child: Column(
               children: [
+                const StartupPlaybackToggle(),
                 ToggleRow(
                   title: '淡入淡出',
                   description: '切歌时平滑过渡音量',
@@ -155,9 +157,7 @@ class SettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
             child: ToggleRow(
               title: 'Agent 助手',
-              description: agent.ready
-                  ? '已配置，可在应用左侧打开'
-                  : '配置模型后，在应用左侧打开音乐助手',
+              description: agent.ready ? '已配置，可在应用左侧打开' : '配置模型后，在应用左侧打开音乐助手',
               value: agent.settings.enabled,
               enabled: !agent.saving,
               onChanged: (value) => _toggleAgent(context, ref, value),
@@ -166,7 +166,9 @@ class SettingsPage extends ConsumerWidget {
           EntryRow(
             icon: Icons.auto_awesome_outlined,
             title: 'Agent 配置',
-            subtitle: agent.ready ? '模型：${agent.settings.model}' : '设置模型地址和 API Key',
+            subtitle: agent.ready
+                ? '模型：${agent.settings.model}'
+                : '设置模型地址和 API Key',
             onTap: () => context.push('/settings/agent'),
           ),
           const SizedBox(height: 8),
@@ -199,9 +201,7 @@ class SettingsPage extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('启用 Agent？'),
-        content: const Text(
-          'Agent 会把你的输入和必要的歌曲信息发送到你配置的模型服务，并只能操作搜索、播放和本地歌单。',
-        ),
+        content: const Text('Agent 会把你的输入和必要的歌曲信息发送到你配置的模型服务，并只能操作搜索、播放和本地歌单。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -217,9 +217,8 @@ class SettingsPage extends ConsumerWidget {
     if (accepted == true && context.mounted) {
       await ref.read(agentSettingsProvider.notifier).setEnabled(true);
       if (!ref.read(agentSettingsProvider).ready && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请先完成 Agent 配置并测试连接')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('请先完成 Agent 配置并测试连接')));
       }
     }
   }

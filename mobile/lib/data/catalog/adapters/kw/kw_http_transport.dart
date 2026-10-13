@@ -21,12 +21,16 @@ final class KwHttpTransport implements KwCatalogTransport {
 
   /// 受调度与白名单约束的目录 HTTP 客户端。
   final CatalogHttpClient http;
+
   /// 平台目录缓存仓库。
   final PlatformCacheRepository cache;
+
   /// 用于写缓存前结构校验的酷我映射器。
   final KwCatalogJsonMapper mapper;
+
   /// 缓存版本，与适配器的解析逻辑版本保持一致。
-  static const adapterVersion = '2';
+  static const adapterVersion = '3';
+
   /// 允许访问的酷我域名集合，越界请求会被 HTTP 客户端拒绝。
   static const hosts = {
     'search.kuwo.cn',
@@ -41,6 +45,7 @@ final class KwHttpTransport implements KwCatalogTransport {
     'mlyric.kuwo.cn',
     'ncomment.kuwo.cn',
   };
+
   /// 所有酷我目录请求的公共请求头。
   static const headers = {
     'user-agent': 'NoraMusic/0.1',
@@ -61,8 +66,8 @@ final class KwHttpTransport implements KwCatalogTransport {
       KwCatalogEndpoint.playlistDetail ||
       KwCatalogEndpoint.playlistTracks => _playlistUri(request),
       KwCatalogEndpoint.trackDetails => Uri.https(
-        'www.kuwo.cn',
-        '/api/www/music/musicInfo',
+        'search.kuwo.cn',
+        '/r.s',
         query,
       ),
       KwCatalogEndpoint.lyrics => Uri.https('mlyric.kuwo.cn', '/mobi.s', query),

@@ -17,7 +17,20 @@ class RoomSongMetadata {
   Future<Track> refresh(Track original, {required RequestScope scope}) async {
     final capabilities = catalog.capabilities(original.key.sourceCode);
     Track? fresh;
-    if (capabilities.searchTypes.contains(SearchType.track)) {
+    // 收藏/歌单快照可能保存过错误的榜单时长。先按同 ID 获取详情，
+    // 不依赖标题搜索的排名，也不把非零的旧时长当作已校准。
+    if (capabilities.trackDetails) {
+      try {
+        final details = await catalog.trackDetails(original.key, scope: scope);
+        if (details.key == original.key &&
+            (details.duration?.inMilliseconds ?? 0) > 0) {
+          fresh = details;
+        }
+      } catch (_) {
+        // 详情接口故障时使用搜索结果兜底。
+      }
+    }
+    if (fresh == null && capabilities.searchTypes.contains(SearchType.track)) {
       try {
         final page = await catalog.search(
           SearchRequest(
@@ -29,31 +42,14 @@ class RoomSongMetadata {
           scope: scope,
         );
         fresh = page.tracks
-            .where((track) => track.key == original.key)
+            .where(
+              (track) =>
+                  track.key == original.key &&
+                  (track.duration?.inMilliseconds ?? 0) > 0,
+            )
             .firstOrNull;
       } catch (_) {
-        // 平台搜索故障时可使用同 ID 的详情接口。
-      }
-    }
-    if ((fresh?.duration?.inMilliseconds ?? 0) <= 0 ||
-        fresh?.coverUrl == null) {
-      if (capabilities.trackDetails) {
-        try {
-          final details = await catalog.trackDetails(
-            original.key,
-            scope: scope,
-          );
-          if (details.key == original.key) {
-            if ((details.duration?.inMilliseconds ?? 0) > 0 ||
-                (fresh?.duration?.inMilliseconds ?? 0) <= 0) {
-              fresh = details;
-            } else if (fresh?.coverUrl == null && details.coverUrl != null) {
-              fresh = fresh!.withCoverUrl(details.coverUrl);
-            }
-          }
-        } catch (_) {
-          // 保留搜索结果或原曲目，详情接口短暂失败不阻断点歌。
-        }
+        // 保留原曲目，目录短暂不可用不阻断点歌。
       }
     }
     // 不把旧的短时长当作成功刷新，也不按标题替换成另一首歌。

@@ -32,12 +32,16 @@ final class KwRequestProfile {
 
   /// 客户端标识（client 参数），'kt' 为网页端搜索常用值。
   final String client;
+
   /// 搜索类型（ft 参数），music 表示曲目搜索。
   final String searchType;
+
   /// 期望响应格式（rformat 参数）。
   final String responseFormat;
+
   /// 请求编码（encoding 参数）。
   final String encoding;
+
   /// 实测后追加的客户端参数，不参与编译期约定。
   final Map<String, String> extraClientParameters;
 }
@@ -78,6 +82,7 @@ final class KwPlaylistRef {
 
   /// 酷我歌单原始 id。
   final String playlistId;
+
   /// 目录类型 digest；普通歌单为 8，无 digest 的原始歌单为 null。
   final int? digest;
 }
@@ -108,6 +113,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     this.profile = const KwRequestProfile(),
     DateTime Function()? clock,
   }) : _clock = clock ?? _systemClock;
+
   /// 系统时钟：统一取 UTC 时间作为缺省 fetchedAt。
   static DateTime _systemClock() => DateTime.now().toUtc();
 
@@ -144,12 +150,16 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
 
   /// 酷我目录传输层（请求构造 + 响应获取）。
   final KwCatalogTransport transport;
+
   /// 酷我 JSON 响应到领域模型的映射器。
   final KwCatalogMapper mapper;
+
   /// 可选的发现类目录（榜单、分类、封面），未注入时相关能力关闭。
   final KwDiscoveryCatalog? discovery;
+
   /// 时间源，用于补全响应缺失的 fetchedAt。
   final DateTime Function() _clock;
+
   /// 酷我客户端公共参数集合。
   final KwRequestProfile profile;
 
@@ -157,9 +167,9 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
   @override
   final SourceCode code = SourceCode.kw;
 
-  /// 酷我解析逻辑已迭代过参数结构，缓存版本上报 '2'。
+  /// 同 ID 详情查询与歌曲时长解析的缓存版本。
   @override
-  String get adapterVersion => '2';
+  String get adapterVersion => '3';
 
   /// 能力声明：支持曲目/歌单搜索、推荐歌单、歌单曲目、详情、歌词、评论；
   /// 榜单与封面取决于是否注入 discovery。
@@ -352,7 +362,7 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
     return _page(mapper.mapPlaylistTracks(response), rules, page, response);
   }
 
-  /// 酷我歌曲详情：以 mid（歌曲 mid）查询，并校验返回条目的 key 与请求一致，
+  /// 酷我歌曲详情：用 rid 按同 ID 查询，并校验返回条目的 key 与请求一致，
   /// 防止平台串单。
   @override
   Future<Track> getTrack(SongKey key, {required RequestScope scope}) async {
@@ -364,7 +374,14 @@ final class KwCatalogAdapter implements MusicPlatformStrategy {
         requestedPage: 1,
         providerPage: 1,
         requestedSize: 1,
-        queryParameters: {'mid': key.remoteSongId},
+        queryParameters: {
+          'rid': 'MUSIC_${key.remoteSongId}',
+          'ft': profile.searchType,
+          'rformat': profile.responseFormat,
+          'encoding': profile.encoding,
+          'client': profile.client,
+          ...profile.extraClientParameters,
+        },
       ),
       scope,
     );

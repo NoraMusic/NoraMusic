@@ -20,14 +20,17 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
+import 'package:noramusic/features/player/domain/playback_session.dart';
+import 'package:noramusic/features/player/application/playback_session_store.dart';
+import 'package:noramusic/features/player/application/playback_session_backup.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/player/application/remote_playback_output.dart';
 import 'package:noramusic/features/player/application/playback_prefetch_coordinator.dart';
 import 'package:just_audio/just_audio.dart';
 
-/// 播放模式:顺序播放、列表循环、随机播放、单曲循环。
-enum PlaybackMode { sequence, listLoop, shuffle, singleLoop }
+export 'package:noramusic/features/player/domain/playback_session.dart'
+    show PlaybackMode;
 
 /// 播放器界面的不可变状态快照,承载播放队列、曲库曲目、歌词评论、进度与曲库收藏等数据。
 final class PlayerState {
@@ -64,46 +67,62 @@ final class PlayerState {
 
   /// 播放队列中当前条目(本地直放条目或曲目录入条目)。
   final PlaybackQueueItem? currentTrack;
+
   /// 当前播放的曲库标准曲目;非曲库播放(如本地文件直放)时为 null。
   final Track? catalogTrack;
+
   /// 解析后实际驱动播放的资源曲目,可能与曲库曲目来自不同音源。
   final Track? resourceTrack;
 
   /// 队列条目 id 到曲库曲目的映射,切歌时据此恢复曲目录入身份。
   final Map<String, Track> catalogTracks;
+
   /// 队列中除当前曲目外的曲库曲目列表,供投屏/预取构建后续播放序列。
   List<Track> get catalogQueue => [
     for (final item in queue)
       if (item.id != currentTrack?.id && catalogTracks[item.id] != null)
         catalogTracks[item.id]!,
   ];
+
   /// 当前播放队列。
   final List<PlaybackQueueItem> queue;
+
   /// 是否正在播放。
   final bool isPlaying;
+
   /// 是否正在解析资源或缓冲加载。
   final bool isLoading;
+
   /// 播放失败提示文案;为 null 表示无错误。
   final String? playbackError;
+
   /// 当前曲目的歌词文档。
   final LyricsDocument? lyrics;
+
   /// 歌词是否加载中。
   final bool lyricsLoading;
+
   /// 歌词加载失败提示文案。
   final String? lyricsError;
+
   /// 当前曲目的评论文档。
   final CommentsDocument? comments;
+
   /// 评论是否加载中。
   final bool commentsLoading;
+
   /// 评论加载失败提示文案。
   final String? commentsError;
+
   /// 评论当前的排序方式。
   final CommentSort commentsSort;
+
   /// 粗粒度播放进度(秒),供进度条等非精确场景使用。
   final int progress;
 
   /// 精确播放位置,供歌词等对时间线敏感的界面使用。
   final Duration? playbackPosition;
+
   /// 音频资源提供的精确总时长;为 null 时回退到曲目元数据时长。
   final Duration? playbackDuration;
 
@@ -119,20 +138,28 @@ final class PlayerState {
 
   /// 当前播放模式。
   final PlaybackMode mode;
+
   /// 播放倍速。
   final double rate;
+
   /// 播放音量(0~1)。
   final double volume;
+
   /// 已收藏曲目的 key 集合。
   final Set<String> favorites;
+
   /// 收藏曲目 id 到曲库曲目元数据的映射,保证仅收藏未播放时也能落库展示。
   final Map<String, Track> favoriteCatalogTracks;
+
   /// 已关注的歌手名集合。
   final Set<String> followedArtists;
+
   /// 已收藏的歌单/合集 id 集合。
   final Set<String> savedCollections;
+
   /// 用户自建歌单名称列表。
   final List<String> createdPlaylists;
+
   /// 最近播放曲目列表(最多 200 条)。
   final List<Track> recentTracks;
 
@@ -226,14 +253,21 @@ final class PlayerState {
 class PlayerNotifier extends Notifier<PlayerState> {
   /// 当前一起听房间 id;为 null 表示不在房间中。
   String? _roomId;
+  bool _roomSession = false;
+  bool _startupSessionHandled = false;
+
   /// 是否处于仅离线模式(只允许本地缓存文件播放)。
   bool _offlineOnly = false;
+
   /// 向房间服务端发送控制指令的回调(播放/暂停/进度等)。
   Future<void> Function(String, Duration?)? _roomControl;
+
   /// 当前投屏输出通道;为 null 表示未投屏。
   RemotePlaybackOutput? _remoteOutput;
+
   /// 房间播放期间禁止投屏接管,避免两套输出同时驱动音频。
   bool get canCast => _roomId == null;
+
   /// 是否正在通过投屏输出播放。
   bool get isRemotePlayback => _remoteOutput != null;
 
@@ -314,6 +348,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Future<void> Function(String, Duration?)? control,
   }) {
     if (_remoteOutput != null) throw StateError('请先退出投屏再加入一起听');
+    savePlaybackSession();
+    _roomSession = true;
     _ensurePrefetch().invalidate();
     _roomId = id;
     _roomControl = control;
@@ -409,24 +445,33 @@ class PlayerNotifier extends Notifier<PlayerState> {
   StreamSubscription<PlaybackEngineEvent>? _engineSubscription;
   CancellationSignal? _lyricsCancellation;
   CancellationSignal? _commentsCancellation;
+
   /// 播放代次:每次切换/停止递增,用于丢弃旧请求的异步回调结果。
   int _playGeneration = 0;
+
   /// 正在解析资源、尚未就绪的曲库播放代次;非 null 时屏蔽引擎快照回灌。
   int? _pendingCatalogGeneration;
+
   /// 已处理过 completed 事件的代次,防止引擎重复上报导致连跳两首。
   int? _completedGeneration;
+
   /// 已写入最近播放的代次,保证每首曲目只记录一次。
   int? _recordedGeneration;
+
   /// 最近一次进入失败恢复流程的代次,避免同一代次重复恢复。
   int? _failedGeneration;
+
   /// 本轮失败链中已跳过(解析失败)的队列条目 id,防止循环重试。
   final _failedQueueKeys = <String>{};
+
   /// 上一次可听播放位置,用于判断是否真正连续播放(满 1 秒才清失败链)。
   Duration? _lastAudiblePosition;
+
   /// 是否由用户主动暂停,暂停期间忽略引擎快照避免状态被"复活"。
   bool _userPaused = false;
   PlaybackPrefetchCoordinator? _prefetch;
   var _prefetchDisposeHookRegistered = false;
+
   /// 队列版本号:队列或模式变化时递增,使旧的预取计划失效。
   var _queueRevision = 0;
 
@@ -474,26 +519,124 @@ class PlayerNotifier extends Notifier<PlayerState> {
       _commentsCancellation?.cancel();
     });
     _tick();
+    listenSelf((previous, next) {
+      if (previous == null ||
+          previous.queue != next.queue ||
+          previous.currentTrack?.id != next.currentTrack?.id ||
+          previous.mode != next.mode ||
+          previous.catalogTracks != next.catalogTracks) {
+        savePlaybackSession();
+      }
+    });
     final saved = ref.read(libraryPersistenceProvider).read('player-library');
-    if (saved == null) return const PlayerState();
-    return PlayerState(
-      favorites: (saved['favorites'] as List? ?? []).cast<String>().toSet(),
-      favoriteCatalogTracks: {
-        for (final value in saved['tracks'] as List? ?? [])
-          (value['key'] as String): restoreLibraryTrack(
-            Map<String, dynamic>.from(value as Map),
+    final library = saved == null
+        ? const PlayerState()
+        : PlayerState(
+            favorites: (saved['favorites'] as List? ?? [])
+                .cast<String>()
+                .toSet(),
+            favoriteCatalogTracks: {
+              for (final value in saved['tracks'] as List? ?? [])
+                (value['key'] as String): restoreLibraryTrack(
+                  Map<String, dynamic>.from(value as Map),
+                ),
+            },
+            followedArtists: (saved['artists'] as List? ?? [])
+                .cast<String>()
+                .toSet(),
+            savedCollections: (saved['collections'] as List? ?? [])
+                .cast<String>()
+                .toSet(),
+            createdPlaylists: (saved['playlists'] as List? ?? [])
+                .cast<String>(),
+            recentTracks: [
+              for (final value in saved['recent'] as List? ?? [])
+                restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
+            ],
+          );
+    final session = ref.read(playbackSessionStoreProvider).session;
+    return session == null ? library : _restoreSession(library, session);
+  }
+
+  PlayerState _restoreSession(PlayerState base, PlaybackSession session) =>
+      base.copyWith(
+        queue: session.queue,
+        currentTrack: session.current,
+        catalogTrack: session.current?.catalogTrack,
+        catalogTracks: session.catalogTracks,
+        mode: session.mode,
+        isPlaying: false,
+        isLoading: false,
+        progress: 0,
+        playbackPosition: Duration.zero,
+      );
+
+  /// 队列变更即写入，生命周期回调只作补充，避免依赖无法保证的退出通知。
+  void savePlaybackSession() {
+    if (_roomSession || _roomId != null) return;
+    final store = ref.read(playbackSessionStoreProvider);
+    if (state.queue.isEmpty &&
+        store.session == null &&
+        _queueRevision == 0 &&
+        _playGeneration == 0) {
+      return;
+    }
+    final session = PlaybackSession(
+      queue: [
+        for (final item in state.queue)
+          PlaybackQueueItem(
+            track: item.track,
+            catalogTrack: state.catalogTracks[item.id] ?? item.catalogTrack,
           ),
-      },
-      followedArtists: (saved['artists'] as List? ?? []).cast<String>().toSet(),
-      savedCollections: (saved['collections'] as List? ?? [])
-          .cast<String>()
-          .toSet(),
-      createdPlaylists: (saved['playlists'] as List? ?? []).cast<String>(),
-      recentTracks: [
-        for (final value in saved['recent'] as List? ?? [])
-          restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
       ],
+      currentId: state.currentTrack?.id,
+      mode: state.mode,
+      updatedAt: DateTime.now().toUtc(),
     );
+    unawaited(
+      store.save(session).catchError((Object error) {
+        if (ref.mounted) {
+          ref.read(appLoggerProvider).record('playback.save', error);
+        }
+      }),
+    );
+  }
+
+  /// 每次进程启动只执行一次；远端只允许恢复本设备，且不能覆盖启动后的操作。
+  Future<void> initializePlaybackSession() async {
+    if (_startupSessionHandled) return;
+    _startupSessionHandled = true;
+    final backup = ref.read(playbackSessionBackupProvider);
+    final revision = _queueRevision;
+    final generation = _playGeneration;
+    if (revision != 0 || generation != 0) return;
+    bool untouched() =>
+        ref.mounted &&
+        _queueRevision == revision &&
+        _playGeneration == generation &&
+        !_roomSession &&
+        _roomId == null &&
+        _remoteOutput == null &&
+        !state.isPlaying &&
+        !state.isLoading;
+    if (ref.read(playbackSessionStoreProvider).session == null) {
+      try {
+        final recovered = await backup.recover();
+        if (!untouched()) return;
+        if (recovered != null) state = _restoreSession(state, recovered);
+      } catch (error) {
+        if (ref.mounted) {
+          ref.read(appLoggerProvider).record('playback.restore', error);
+        }
+      }
+    }
+    if (!untouched() ||
+        !ref.read(settingsProvider).autoPlayOnStartup ||
+        state.currentTrack == null) {
+      return;
+    }
+    // 随机模式也从关闭前的歌曲开始，后续切歌才遵循模式。
+    playQueuedTrack(state.currentTrack!.id);
   }
 
   /// 将收藏、关注、合集、自建歌单与最近播放持久化到本地曲库存储。
@@ -652,6 +795,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// 播放本地队列条目(非曲目录入),可顺带替换整个播放队列;房间模式下忽略。
   void playTrack(PlaybackQueueItem track, {List<PlaybackQueueItem>? queue}) {
     if (_roomId != null) return;
+    _roomSession = false;
     _offlineOnly = false;
     _leaveCatalogPlayback();
     _queueChanged();
@@ -687,6 +831,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         state.catalogTrack?.key == track.key) {
       return;
     }
+    if (roomId == null) _roomSession = false;
     _stopListening();
     _offlineOnly = offlineOnly;
     if (!continuingFailureChain) {
@@ -1327,6 +1472,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }) {
     if (_roomId != null) return;
     if (queue.isEmpty) return;
+    _roomSession = false;
     _leaveCatalogPlayback();
     _queueChanged();
     final start = startTrack ?? queue.first;
@@ -1343,6 +1489,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// 用曲库曲目整体替换播放队列,并解析播放第一首。
   void playLibraryQueue(List<Track> tracks) {
     if (_roomId != null || tracks.isEmpty) return;
+    _roomSession = false;
     _queueChanged();
     final items = [for (final track in tracks) _catalogQueueItem(track)];
     state = state.copyWith(
@@ -1718,6 +1865,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// 是否有一次倍速设置尚未完成,防止快速连点导致引擎 speed 调用交错。
   bool _ratePending = false;
+
   /// 设置播放倍速(仅白名单档位);投屏不支持,房间模式下忽略。
   Future<void> setRate(double rate) async {
     if (_remoteOutput != null) throw StateError('投屏暂不支持倍速');
@@ -1913,6 +2061,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_roomId != null) return;
     final track = state.queue.where((t) => t.id == id).firstOrNull;
     if (track == null) return;
+    _roomSession = false;
     final catalog = state.catalogTracks[id];
     if (catalog != null) {
       unawaited(playCatalogTrack(catalog, offlineOnly: _offlineOnly));
@@ -1935,6 +2084,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }) async {
     if (_roomId != null) return;
     if (tracks.isEmpty) return;
+    _roomSession = false;
     _queueChanged();
     final items = [for (final track in tracks) _catalogQueueItem(track)];
     state = state.copyWith(
@@ -2012,6 +2162,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 final class PlaybackEngineFailure implements Exception {
   /// 以指定提示文案创建引擎失败异常。
   const PlaybackEngineFailure(this.message);
+
   /// 面向用户的失败提示。
   final String message;
 }
