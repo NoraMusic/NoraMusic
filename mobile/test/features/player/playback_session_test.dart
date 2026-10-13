@@ -69,6 +69,53 @@ void main() {
     expect(record.queue, isEmpty);
   });
 
+  test(
+    'remote library updates preserve active playback and the saved session',
+    () async {
+      await persistence.write(
+        PlaybackSessionStore.documentId,
+        session(songs).toJson(),
+      );
+      final player = container.read(playerProvider.notifier);
+      await player.initializePlaybackSession();
+      player.playQueuedTrack(songs[1].key.toString());
+      await Future<void>.delayed(Duration.zero);
+      final before = container.read(playerProvider);
+      final saved = container.read(playbackSessionStoreProvider).session;
+      final changes = <LibraryChange>[];
+      final subscription = persistence.changes.stream.listen(changes.add);
+      final favorite = song('remote-favorite');
+      final document = <String, dynamic>{
+        'favorites': [favorite.key.toString()],
+        'tracks': [storeLibraryTrack(favorite)],
+        'artists': ['远端歌手'],
+        'collections': ['远端合集'],
+        'playlists': ['远端歌单'],
+        'recent': [storeLibraryTrack(favorite)],
+      };
+
+      await player.applyRemoteLibrary(document);
+      await player.applyRemoteLibrary(document);
+
+      final after = container.read(playerProvider);
+      expect(after.favorites, {favorite.key.toString()});
+      expect(after.followedArtists, {'远端歌手'});
+      expect(after.savedCollections, {'远端合集'});
+      expect(after.createdPlaylists, ['远端歌单']);
+      expect(after.recentTracks.single.key, favorite.key);
+      expect(after.queue, same(before.queue));
+      expect(after.currentTrack, same(before.currentTrack));
+      expect(after.catalogTracks, same(before.catalogTracks));
+      expect(after.mode, before.mode);
+      expect(after.isPlaying, isTrue);
+      expect(after.progress, before.progress);
+      expect(audio.played, hasLength(1));
+      expect(container.read(playbackSessionStoreProvider).session, same(saved));
+      expect(changes, isEmpty);
+      await subscription.cancel();
+    },
+  );
+
   for (final mode in PlaybackMode.values) {
     test('startup plays saved song once in ${mode.name} mode', () async {
       await persistence.write(

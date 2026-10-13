@@ -70,8 +70,9 @@ class FakeCloud extends CloudRepository {
   @override
   Future<Map<String, dynamic>> syncBatch(
     ServiceCall call,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    String? expectedPartition,
+  }) async {
     final accountId = account!['id'];
     batches.add(body);
     if (gate case final pending?) await pending.future;
@@ -94,7 +95,10 @@ class FakeCloud extends CloudRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> syncSnapshotV2(ServiceCall call) async {
+  Future<Map<String, dynamic>> syncSnapshotV2(
+    ServiceCall call, {
+    String? expectedPartition,
+  }) async {
     if (gate case final pending?) await pending.future;
     return {
       'entities': [

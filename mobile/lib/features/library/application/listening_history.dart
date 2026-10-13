@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
@@ -128,24 +131,22 @@ final listeningElapsedProvider = Provider<Duration Function()>((ref) {
 class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
   late ListeningRecorder _recorder;
   late LibraryPersistence _persistence;
+  List<ListeningEntry> _remoteEntries = const [];
+  String? _savedLocal;
   int? _session;
   bool _audible = false;
   String? _trackKey;
 
-  /// 启动时恢复历史条目，并每 5 秒采样一次；销毁前补采样并落盘，避免丢失尾段时长。
   @override
   List<ListeningEntry> build() {
     _persistence = ref.read(libraryPersistenceProvider);
-    final saved = _persistence.read('listening-history');
-    final entries = [
-      for (final item in saved?['entries'] as List? ?? [])
-        ListeningEntry.fromJson(Map<String, dynamic>.from(item as Map)),
-    ];
+    final entries = _parseEntries(_persistence.read('listening-history')?['entries']);
     _recorder = ListeningRecorder(
       now: DateTime.now,
       elapsed: ref.read(listeningElapsedProvider),
       entries: entries,
     );
+    _savedLocal = _signature(entries);
     final timer = Timer.periodic(const Duration(seconds: 5), (_) => _publish());
     ref.onDispose(() {
       timer.cancel();
@@ -155,7 +156,15 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
     return entries;
   }
 
-  /// 转播放器状态：会话、可听状态与曲目键均未变化时直接跳过，避免无谓重绘。
+  List<ListeningEntry> _parseEntries(Object? raw) => [
+    for (final item in raw as List? ?? const [])
+      ListeningEntry.fromJson(Map<String, dynamic>.from(item as Map)),
+  ];
+
+  String _signature(Iterable<ListeningEntry> entries) => jsonEncode([
+    for (final entry in entries) entry.toJson(),
+  ]);
+
   void update({Track? track, required int session, required bool audible}) {
     final key = track?.key.toString();
     if (_session == session && _audible == audible && _trackKey == key) return;
@@ -166,32 +175,80 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
     _publish();
   }
 
-  // 采样后若条目内容逐对象相同则不发布新状态，防止每 5 秒无意义重建 UI。
   void _publish() {
     _recorder.sample();
-    final entries = _recorder.entries;
-    if (entries.length == state.length &&
-        List.generate(
-          entries.length,
-          (i) => identical(entries[i], state[i]),
-        ).every((same) => same)) {
-      return;
-    }
-    state = entries;
+    _publishCombined();
     _save();
   }
 
-  // 异步落盘且不抛出：收听统计是尽力而为的数据，写失败不应打断播放流程。
+  void _publishCombined() {
+    final entries = <String, ListeningEntry>{};
+    for (final entry in [..._recorder.entries, ..._remoteEntries]) {
+      final key = '${entry.day}/${entry.track.key}';
+      final old = entries[key];
+      entries[key] = old == null ? entry : ListeningEntry(
+        track: entry.lastPlayed.isAfter(old.lastPlayed) ? entry.track : old.track,
+        day: entry.day,
+        milliseconds: old.milliseconds + entry.milliseconds,
+        plays: old.plays + entry.plays,
+        lastPlayed: entry.lastPlayed.isAfter(old.lastPlayed)
+            ? entry.lastPlayed : old.lastPlayed,
+      );
+    }
+    final combined = entries.values.toList();
+    if (_signature(combined) != _signature(state)) state = combined;
+  }
+
+  // 只保存本机累计值；其它设备的累计值绝不再以本机名义上传。
   void _save() {
-    unawaited(
-      _persistence
-          .write('listening-history', {
-            'entries': _recorder.entries
-                .map((entry) => entry.toJson())
-                .toList(),
-          })
-          .catchError((Object _) {}),
+    final entries = _recorder.entries;
+    final signature = _signature(entries);
+    if (_savedLocal == signature) return;
+    _savedLocal = signature;
+    unawaited(_persistence.write('listening-history', {
+      'entries': entries.map((entry) => entry.toJson()).toList(),
+    }).catchError((Object _) { _savedLocal = null; }));
+  }
+
+  /// 恢复当前账号的远端统计缓存，断网重启也可以展示已同步统计。
+  Future<void> restoreRemotePartition(String? partition) async {
+    final cached = partition == null ? null : _persistence.read(
+      'listening-history-remote:${stableId(partition)}',
     );
+    _remoteEntries = _parseEntries(cached?['entries']);
+    if (ref.mounted) _publishCombined();
+  }
+
+  /// 远端统计只参与展示；替换快照保证重复同步不会重复累加。
+  Future<void> applyRemoteEntries(
+    Iterable<Map<String, dynamic>> rawEntries, {
+    required String localDeviceId,
+    required String partition,
+    VoidCallback? check,
+  }) async {
+    final entries = <ListeningEntry>[];
+    for (final raw in rawEntries) {
+      check?.call();
+      if (raw['deviceId'] is! String) {
+        throw const FormatException('Missing listening device ID');
+      }
+      if (raw['deviceId'] == localDeviceId) continue;
+      entries.add(ListeningEntry.fromJson(raw));
+    }
+    entries.sort((a, b) {
+      final day = a.day.compareTo(b.day);
+      return day != 0 ? day : a.track.key.toString().compareTo(b.track.key.toString());
+    });
+    check?.call();
+    final value = {'entries': entries.map((entry) => entry.toJson()).toList()};
+    final key = 'listening-history-remote:${stableId(partition)}';
+    if (jsonEncode(_persistence.read(key)) != jsonEncode(value)) {
+      await _persistence.writeConfirmed(key, value, fromSync: true, check: check);
+    }
+    if (!ref.mounted) return;
+    check?.call();
+    _remoteEntries = entries;
+    _publishCombined();
   }
 }
 

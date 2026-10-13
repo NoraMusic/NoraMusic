@@ -131,7 +131,10 @@ class CatalogFeedBody extends ConsumerWidget {
                 itemBuilder: (context, index) => AnimatedGridItem(
                   index: index,
                   staggerDelay: const Duration(milliseconds: 40),
-                  child: _PlaylistTile(playlists[index]),
+                  child: _PlaylistTile(
+                    playlists[index],
+                    source: query.source,
+                  ),
                 ),
               );
             },
@@ -1061,8 +1064,9 @@ double playlistTileMainAxisExtent(BuildContext context, double width) {
 /// 推荐/榜单网格里的单个歌单卡片，含封面、标题与溢出菜单。
 class _PlaylistTile extends ConsumerStatefulWidget {
   /// 传入要展示的歌单。
-  const _PlaylistTile(this.playlist);
+  const _PlaylistTile(this.playlist, {required this.source});
   final Playlist playlist;
+  final String source;
 
   /// 卡片持有按压缩放动画状态。
   @override
@@ -1099,7 +1103,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
   /// 歌单卡片溢出菜单：播放全部 / 收藏。
   Future<void> _showActions() async {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final source = widget.playlist.sourceCode!.value;
+    final source = widget.playlist.sourceCode?.value ?? widget.source;
     final collectionId = 'catalog-playlist:$source:${widget.playlist.id}';
     await showNoraSheet(
       context,
@@ -1125,7 +1129,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                   final preview = await ref.read(
                     chartPreviewProvider(
                       SongKey(
-                        sourceCode: widget.playlist.sourceCode!,
+                        sourceCode: SourceCode(source),
                         remoteSongId: widget.playlist.id,
                       ),
                     ).future,
@@ -1170,7 +1174,7 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final source = widget.playlist.sourceCode!.value;
+    final source = widget.playlist.sourceCode?.value ?? widget.source;
     return ScaleTransition(
       scale: _scaleAnimation,
       child: Container(

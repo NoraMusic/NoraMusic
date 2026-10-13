@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/data/cloud/sync_queue.dart';
 import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/comments.dart';
@@ -529,31 +531,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
     });
     final saved = ref.read(libraryPersistenceProvider).read('player-library');
-    final library = saved == null
-        ? const PlayerState()
-        : PlayerState(
-            favorites: (saved['favorites'] as List? ?? [])
-                .cast<String>()
-                .toSet(),
-            favoriteCatalogTracks: {
-              for (final value in saved['tracks'] as List? ?? [])
-                (value['key'] as String): restoreLibraryTrack(
-                  Map<String, dynamic>.from(value as Map),
-                ),
-            },
-            followedArtists: (saved['artists'] as List? ?? [])
-                .cast<String>()
-                .toSet(),
-            savedCollections: (saved['collections'] as List? ?? [])
-                .cast<String>()
-                .toSet(),
-            createdPlaylists: (saved['playlists'] as List? ?? [])
-                .cast<String>(),
-            recentTracks: [
-              for (final value in saved['recent'] as List? ?? [])
-                restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
-            ],
-          );
+    final library = saved == null ? const PlayerState() : _libraryState(saved);
     final session = ref.read(playbackSessionStoreProvider).session;
     return session == null ? library : _restoreSession(library, session);
   }
@@ -639,9 +617,63 @@ class PlayerNotifier extends Notifier<PlayerState> {
     playQueuedTrack(state.currentTrack!.id);
   }
 
+  /// 用云端同步快照替换本地曲库字段，保留当前播放会话等运行态字段。
+  /// 该入口只由同步器调用，不会再次写入同步队列，避免远端回灌形成循环。
+  Future<void> applyRemoteLibrary(
+    Map<String, dynamic> saved, {
+    VoidCallback? check,
+  }) async {
+    final persistence = ref.read(libraryPersistenceProvider);
+    final current = persistence.read('player-library');
+    if (current != null && jsonEncode(current) == jsonEncode(saved)) {
+      check?.call();
+      return;
+    }
+    final next = _libraryState(saved);
+    await persistence.writeConfirmed(
+      'player-library',
+      saved,
+      fromSync: true,
+      check: check,
+    );
+    if (!ref.mounted) return;
+    check?.call();
+    state = state.copyWith(
+      favorites: next.favorites,
+      favoriteCatalogTracks: next.favoriteCatalogTracks,
+      followedArtists: next.followedArtists,
+      savedCollections: next.savedCollections,
+      createdPlaylists: next.createdPlaylists,
+      recentTracks: next.recentTracks,
+    );
+  }
+
+  PlayerState _libraryState(Map<String, dynamic> saved) => PlayerState(
+    favorites: (saved['favorites'] as List? ?? []).cast<String>().toSet(),
+    favoriteCatalogTracks: {
+      for (final value in saved['tracks'] as List? ?? [])
+        (value['key'] as String): restoreLibraryTrack(
+          Map<String, dynamic>.from(value as Map),
+        ),
+    },
+    followedArtists: (saved['artists'] as List? ?? []).cast<String>().toSet(),
+    savedCollections: (saved['collections'] as List? ?? [])
+        .cast<String>()
+        .toSet(),
+    createdPlaylists: (saved['playlists'] as List? ?? []).cast<String>(),
+    recentTracks: [
+      for (final value in saved['recent'] as List? ?? [])
+        restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
+    ],
+  );
+
   /// 将收藏、关注、合集、自建歌单与最近播放持久化到本地曲库存储。
-  void _saveLibrary() {
-    ref.read(libraryPersistenceProvider).savePlayer({
+  void _saveLibrary({Track? playedTrack}) {
+    final persistence = ref.read(libraryPersistenceProvider);
+    final oldTimes =
+        persistence.read('player-library')?['recentPlayedAt'] as Map? ??
+        const {};
+    final value = <String, dynamic>{
       'favorites': state.favorites.toList(),
       'tracks': state.favoriteCatalogTracks.values
           .map(storeLibraryTrack)
@@ -650,7 +682,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
       'collections': state.savedCollections.toList(),
       'playlists': state.createdPlaylists,
       'recent': state.recentTracks.map(storeLibraryTrack).toList(),
-    });
+      'recentPlayedAt': {
+        for (final track in state.recentTracks)
+          if (oldTimes.containsKey(track.key.toString()))
+            track.key.toString(): oldTimes[track.key.toString()],
+        if (playedTrack != null)
+          playedTrack.key.toString(): DateTime.now().toUtc().toIso8601String(),
+      },
+    };
+    persistence.savePlayer(value);
   }
 
   /// 秒级进度兜底定时器:仅在没有曲库引擎事件回灌的本地直放场景推进进度,
@@ -1173,7 +1213,8 @@ class PlayerNotifier extends Notifier<PlayerState> {
           ...state.recentTracks.where((item) => item.key != track.key),
         ].take(200).toList(),
       );
-      _saveLibrary();
+      _saveLibrary(playedTrack: track);
+      unawaited(_recordPlayEvent(track).catchError((Object _) {}));
     }
     if (processing == AudioProcessingState.error) {
       unawaited(
@@ -1215,6 +1256,18 @@ class PlayerNotifier extends Notifier<PlayerState> {
       playbackPosition: snapshot.updatePosition,
     );
     if (audible) _maybePrefetch();
+  }
+
+  Future<void> _recordPlayEvent(Track track) async {
+    final queue = ref.read(cloudSyncQueueProvider);
+    await queue.recordEvent(
+      eventType: 'play',
+      trackKey: track.key.toString(),
+      trackSnapshot: storeLibraryTrack(track),
+      occurredAt: DateTime.now().toUtc(),
+      sourcePlatform: track.key.sourceCode.value,
+      deviceId: await queue.deviceId(),
+    );
   }
 
   /// 退出曲库播放回到本地直放:作废预取与代次、取消歌词评论请求并停止引擎。

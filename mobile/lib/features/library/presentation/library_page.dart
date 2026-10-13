@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -458,6 +459,43 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   /// 将当前歌单与下载记录异步写入本地存储。
   void _persist() {
     _persistence.save(_document());
+  }
+
+  /// 将另一台设备的歌单快照回灌本地，保留本机下载任务与文件路径。
+  /// 远端回灌直接写持久化层，不经过 [_persist]，避免再次产生同步操作。
+  Future<void> applyRemoteDocument(Map<String, dynamic> payload, {VoidCallback? check}) async {
+    // 收藏/刷新歌单期间本地列表仍在组装或落盘，延后远端回灌，避免
+    // 用尚未包含本次操作的快照覆盖用户刚刚收藏的歌单。
+    if (_collections.isNotEmpty || _savingCollections.isNotEmpty) {
+      check?.call();
+      return;
+    }
+    final current = _persistence.load();
+    final document = LibraryDocument.fromJson({
+      'version': 1,
+      'playlists': payload['playlists'] as List? ?? const [],
+      'downloads': current.downloads.map((item) => item.toJson()).toList(),
+    });
+    if (jsonEncode(current.toJson()) == jsonEncode(document.toJson())) {
+      check?.call();
+      return;
+    }
+    await _persistence.writeConfirmed(
+      LibraryPersistence.id,
+      document.toJson(),
+      fromSync: true,
+      check: check,
+    );
+    if (!ref.mounted) return;
+    check?.call();
+    // 不重新恢复下载任务：运行中的下载与元数据处理必须继续使用原有状态。
+    _playlists
+      ..clear()
+      ..addAll(document.playlists.map((item) => LibraryPlaylist(
+        id: item.id, title: item.title, tracks: item.tracks,
+        coverUrl: item.coverUrl, origins: item.origins, platform: item.platform,
+      )));
+    state = const PageContent<void>(null);
   }
 
   /// 把内存状态序列化为可持久化的曲库文档。

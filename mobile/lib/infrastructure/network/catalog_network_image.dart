@@ -48,8 +48,8 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
   }
 
   /// 走共享缓存拉取 base64 图片体并解码为 Codec；被取消时先释放 Codec
-  /// 再抛出。失败且并非取消时失效本次写入的缓存条目，并延迟把本 key 逐出
-  /// 图片缓存，避免半成品结果被反复命中。
+  /// 再抛出。失败且并非取消时失效本次写入的缓存条目，同时保留图片加载器的
+  /// 失败结果，避免列表重建时重复请求同一张失效封面。
   Future<ui.Codec> _load(
     ImageDecoderCallback decode,
     CancellationSignal cancel,
@@ -116,7 +116,8 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
       if (storedKey != null && !cancel.isCancelled) {
         await cache.invalidate(storedKey);
       }
-      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
+      // 保留失败 completer，避免列表因每次状态刷新都重新请求同一张失效
+      // 封面而在占位图与错误图之间闪烁；下次进程或显式刷新会重新尝试。
       rethrow;
     }
   }
