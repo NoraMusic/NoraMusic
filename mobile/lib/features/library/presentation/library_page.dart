@@ -1618,6 +1618,8 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   bool _jsonParsing = false;
   bool _jsonSaving = false;
   String? _jsonMessage;
+  // JSON 导入成功后的结果文案，与失败分开展示
+  String? _jsonResult;
   // 链接/ID 输入框控制器
   final _controller = TextEditingController();
   // 当前选择的来源平台编码
@@ -1626,8 +1628,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   bool _kugouCode = false;
   // 是否正在校验/拉取预览
   bool _checking = false;
-  // 校验或保存的提示信息
+  // 校验或保存的失败信息（红色语义）
   String? _message;
+  // 需要用户补输入的中性提示（灰色语义，不占用红色告警语义）
+  String? _notice;
   // 当前预览请求的取消信号
   CancellationSignal? _cancellation;
   // 校验成功后得到的歌单预览
@@ -1653,10 +1657,16 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     _preview = null;
     _saved = false;
     _message = null;
+    _notice = null;
   }
 
   Future<void> _pickJson() async {
-    setState(() { _jsonParsing = true; _jsonMessage = null; _jsonPreview = null; });
+    setState(() {
+      _jsonParsing = true;
+      _jsonMessage = null;
+      _jsonResult = null;
+      _jsonPreview = null;
+    });
     try {
       final file = await ref.read(jsonPlaylistImportProvider).pickFile();
       if (!mounted || file == null) return;
@@ -1674,10 +1684,13 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   Future<void> _saveJson() async {
     final preview = _jsonPreview;
     if (_jsonSaving || preview == null || preview.playlists.isEmpty) return;
-    setState(() { _jsonSaving = true; _jsonMessage = null; });
+    setState(() { _jsonSaving = true; _jsonMessage = null; _jsonResult = null; });
     try {
       final result = await ref.read(libraryProvider.notifier).importJsonPlaylists(preview.playlists);
-      if (mounted) setState(() => _jsonMessage = '已新增 ${result.added} 个歌单，跳过 ${result.skipped} 个重复歌单');
+      if (mounted) {
+        setState(() => _jsonResult =
+            '已新增 ${result.added} 个歌单，跳过 ${result.skipped} 个重复歌单');
+      }
     } catch (_) {
       if (mounted) setState(() => _jsonMessage = '保存失败，请重试');
     } finally {
@@ -1685,48 +1698,113 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     }
   }
 
-  Widget _buildJson(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  /// 「JSON 文件」模式的滚动内容：标题栏、可点的选择卡、预览与结果反馈。
+  /// 主操作统一交给页面底部固定主按钮，这里不再出现第二颗主按钮。
+  List<Widget> _buildJsonItems(BuildContext context, NoraThemeTokens tokens) {
     final preview = _jsonPreview;
-    return LibraryScaffold(
-      title: '导入 JSON 歌单',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+    return [
+      // 标题栏：左标题 + 右侧轻量文字按钮，与「歌单链接 / ID」分区同构。
+      Row(
         children: [
-          SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('平台链接')), ButtonSegment(value: true, label: Text('JSON 文件'))],
-            selected: {_jsonMode},
-            onSelectionChanged: (values) => setState(() { _jsonMode = values.first; _jsonMessage = null; }),
+          Expanded(
+            child: Text(
+              '选择备份文件',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: tokens.colors.textPrimary,
+              ),
+            ),
           ),
-          const SizedBox(height: 18),
-          _Surface(
-            color: tokens.colors.accent.withValues(alpha: 0.08),
-            child: Row(children: [Icon(Icons.data_object, color: tokens.colors.accent), const SizedBox(width: 10), Expanded(child: Text('选择 playList_v2 格式的 JSON 文件，应用会一次预览并导入其中的全部歌单。', style: TextStyle(color: tokens.colors.accent)))]),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => context.push('/library/playlists/import/json-help'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                '? 格式说明',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: tokens.colors.textSecondary,
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(onPressed: _jsonParsing || _jsonSaving ? null : _pickJson, icon: const Icon(Icons.file_open), label: Text(_jsonParsing ? '正在读取…' : (_jsonFile?.name ?? '选择 JSON 文件'))),
-          Align(alignment: Alignment.center, child: TextButton.icon(onPressed: () => context.push('/library/playlists/import/json-help'), icon: const Icon(Icons.help_outline), label: const Text('如何编写 JSON 歌单'))),
-          if (preview case final result?) ...[
-            _Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('将导入 ${result.playlists.length} 个歌单 · ${result.validTrackCount} 首有效歌曲', style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              for (final playlist in result.playlists) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('• ${playlist.title}  ${playlist.tracks.length} 首')),
-              if (result.issues.isNotEmpty) ...[
-                const Divider(height: 20),
-                Text('已跳过 ${result.issues.length} 条异常歌曲', style: TextStyle(color: tokens.colors.danger, fontWeight: FontWeight.w600)),
-                for (final issue in result.issues.take(8)) Text('${issue.playlist} · 第 ${issue.index} 首：${issue.message}', style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary)),
-                if (result.issues.length > 8) Text('还有 ${result.issues.length - 8} 条异常未展开', style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary)),
-              ],
-            ])),
-            const SizedBox(height: 14),
-            NoraPrimaryButton(label: _jsonSaving ? '正在保存…' : '确认全部导入', loading: _jsonSaving, fullWidth: true, onPressed: _jsonSaving || result.playlists.isEmpty ? null : _saveJson),
-          ],
-          if (_jsonMessage != null) ...[const SizedBox(height: 14), _Notice(text: _jsonMessage!)],
-          const SizedBox(height: 14),
-          TextButton(onPressed: () => setState(() { _jsonMode = false; _jsonPreview = null; _jsonFile = null; _jsonMessage = null; }), child: const Text('返回平台链接导入')),
         ],
       ),
-    );
+      const SizedBox(height: 12),
+
+      // 选择卡本身即点击区，不再另设描边按钮，避免与底部主按钮抢焦点。
+      _JsonPickCard(
+        parsing: _jsonParsing,
+        saving: _jsonSaving,
+        fileName: _jsonFile?.name,
+        onTap: _jsonParsing || _jsonSaving ? null : _pickJson,
+      ),
+      const SizedBox(height: 10),
+      Text(
+        _jsonParsing
+            ? '正在读取文件…'
+            : '支持本应用导出的 playList_v2 备份，或含 name 与 tracks 字段的通用 JSON。',
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.5,
+          color: tokens.colors.textSecondary,
+        ),
+      ),
+
+      if (preview case final result?) ...[
+        const SizedBox(height: 18),
+        _Surface(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '将导入 ${result.playlists.length} 个歌单 · ${result.validTrackCount} 首有效歌曲',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              for (final playlist in result.playlists)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text('• ${playlist.title}  ${playlist.tracks.length} 首'),
+                ),
+              if (result.issues.isNotEmpty) ...[
+                const Divider(height: 20),
+                Text(
+                  '已跳过 ${result.issues.length} 条异常歌曲',
+                  style: TextStyle(
+                    color: tokens.colors.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                for (final issue in result.issues.take(8))
+                  Text(
+                    '${issue.playlist} · 第 ${issue.index} 首：${issue.message}',
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                  ),
+                if (result.issues.length > 8)
+                  Text(
+                    '还有 ${result.issues.length - 8} 条异常未展开',
+                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ],
+
+      // 成功与失败分开着色：成功用绿色，红色只留给真正的失败。
+      if (_jsonResult case final done?) ...[
+        const SizedBox(height: 14),
+        _FeedbackLine(text: done, tone: _FeedbackTone.success),
+      ],
+      if (_jsonMessage case final failure?) ...[
+        const SizedBox(height: 14),
+        _FeedbackLine(text: failure, tone: _FeedbackTone.failure),
+      ],
+    ];
   }
 
   /// 页面销毁时取消进行中的预览请求并释放输入控制器。
@@ -1748,7 +1826,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
       final text = data?.text?.trim() ?? '';
       setState(() {
         if (text.isEmpty) {
-          _message = '剪贴板为空，请先复制歌单链接。';
+          _notice = '剪贴板为空，请先复制歌单链接。';
         } else {
           _reset();
           _controller.text = text;
@@ -1767,7 +1845,7 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   Future<void> _check() async {
     if (_checking) return;
     if (_controller.text.trim().isEmpty) {
-      setState(() => _message = '请先粘贴分享链接或输入歌单 ID。');
+      setState(() => _notice = '请先粘贴分享链接或输入歌单 ID。');
       return;
     }
     setState(() {
@@ -1839,215 +1917,80 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    if (_jsonMode) return _buildJson(context);
     return LibraryScaffold(
       title: '导入歌单',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('平台链接')), ButtonSegment(value: true, label: Text('JSON 文件'))],
-            selected: {_jsonMode},
-            onSelectionChanged: (values) => setState(() => _jsonMode = values.first),
-          ),
-          const SizedBox(height: 16),
-          // 顶部说明
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: tokens.colors.accent.withValues(alpha: 0.08),
-              borderRadius: tokens.shape.rMd,
-              border: Border.all(
-                color: tokens.colors.accent.withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, size: 18, color: tokens.colors.accent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '选择来源平台，并填写歌单链接或 ID',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: tokens.colors.accent,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // 平台选择网格
-          _SourceGrid(
-            value: _source,
-            onChanged: (value) {
-              if (_saving) return;
-              setState(() {
-                _reset();
-                _source = value;
-              });
-            },
-          ),
-          const SizedBox(height: 24),
-
-          // 输入区域标题
-          Row(
+          ListView(
+            // 底部预留给固定的主按钮与渐隐层，避免内容被遮挡。
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
             children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: tokens.colors.accent.withValues(alpha: 0.12),
-                  borderRadius: tokens.shape.rSm,
-                ),
-                child: Icon(Icons.link, size: 16, color: tokens.colors.accent),
+              // 分段控制器：浅灰轨道 + 白色滑动胶囊
+              _ImportSegmented(
+                jsonMode: _jsonMode,
+                onChanged: (value) => setState(() {
+                  _jsonMode = value;
+                  _jsonMessage = null;
+                  _jsonResult = null;
+                }),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(height: 20),
+              // 两种模式共用同一页面骨架与同一颗底部主按钮。
+              if (_jsonMode)
+                ..._buildJsonItems(context, tokens)
+              else ...[
+              // 来源平台：标题栏 + 3×2 选择网格
+              _buildSourceHeader(tokens),
+              const SizedBox(height: 12),
+              _SourceGrid(
+                value: _source,
+                onChanged: (value) {
+                  if (_saving) return;
+                  setState(() {
+                    _reset();
+                    _source = value;
+                  });
+                },
+              ),
+              const SizedBox(height: 24),
+
+              // 歌单链接 / ID：标题栏 + 输入卡片 + 动态辅助文案
+              _buildInputHeader(context, tokens),
+              const SizedBox(height: 10),
+              _buildInputCard(tokens),
+              if (_source == 'kg')
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('输入的是酷狗分享码'),
+                  subtitle: const Text('数字歌单 ID 请关闭此项；分享码可在酷狗歌单分享中复制'),
+                  value: _kugouCode,
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() {
+                          _reset();
+                          _kugouCode = value;
+                        }),
+                ),
+              const SizedBox(height: 10),
               Text(
-                '歌单链接 / ID',
+                _helperText(),
                 style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.colors.textPrimary,
+                  fontSize: 12,
+                  height: 1.5,
+                  color: tokens.colors.textSecondary,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
 
-          // 输入框
-          Container(
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
-              borderRadius: tokens.shape.rMd,
-              border: Border.all(color: tokens.colors.hairline),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: TextField(
-              controller: _controller,
-              enabled: !_saving,
-              onChanged: (text) => setState(() {
-                _reset();
-                _source = detectPlaylistSource(text) ?? _source;
-                if (detectPlaylistSource(text) != null) _kugouCode = false;
-              }),
-              maxLines: 2,
-              style: TextStyle(fontSize: 14, color: tokens.colors.textPrimary),
-              decoration: InputDecoration(
-                hintText: '粘贴分享链接或输入歌单 ID',
-                hintStyle: TextStyle(color: tokens.colors.textSecondary),
-                filled: false,
-                contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 12, right: 8),
-                  child: Icon(
-                    Icons.link,
-                    color: tokens.colors.textSecondary,
-                    size: 20,
+              // 取消按钮
+              if (_checking)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: TextButton(
+                    onPressed: () => setState(_reset),
+                    child: const Text('取消解析'),
                   ),
                 ),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 0,
-                  minHeight: 0,
-                ),
-                suffixIcon: Container(
-                  margin: const EdgeInsets.all(6),
-                  child: FilledButton(
-                    onPressed: _saving ? null : _paste,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      minimumSize: Size.zero,
-                      backgroundColor: tokens.colors.accent,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: tokens.shape.rSm,
-                      ),
-                    ),
-                    child: const Text('粘贴', style: TextStyle(fontSize: 13)),
-                  ),
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          if (_source == 'kg')
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('输入的是酷狗分享码'),
-              subtitle: const Text('数字歌单 ID 请关闭此项；分享码可在酷狗歌单分享中复制'),
-              value: _kugouCode,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() {
-                      _reset();
-                      _kugouCode = value;
-                    }),
-            ),
-          // 格式说明
-          _FormatPanel(source: _source),
-          const SizedBox(height: 14),
-
-          // 帮助链接
-          Center(
-            child: TextButton.icon(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('如何获取歌单链接'),
-                  content: const Text('在对应平台打开歌单，使用”分享 → 复制链接”。'),
-                  actions: [
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('知道了'),
-                    ),
-                  ],
-                ),
-              ),
-              icon: Icon(
-                Icons.help_outline,
-                size: 18,
-                color: tokens.colors.accent,
-              ),
-              label: Text(
-                '如何获取歌单链接？',
-                style: TextStyle(fontSize: 13, color: tokens.colors.accent),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // 解析按钮
-          NoraPrimaryButton(
-            label: _checking ? (_stage ?? '已读取 $_count 首…') : '解析歌单',
-            loading: _checking,
-            fullWidth: true,
-            onPressed: _checking || _saving ? null : _check,
-          ),
-
-          // 取消按钮
-          if (_checking)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TextButton(
-                onPressed: () => setState(_reset),
-                child: const Text('取消解析'),
-              ),
-            ),
 
           // 预览结果
           if (_preview case final preview?) ...[
@@ -2159,70 +2102,29 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            NoraPrimaryButton(
-              label: _saved
-                  ? '已保存到音乐库'
-                  : _saving
-                  ? '正在保存…'
-                  : '确认导入',
-              icon: _saved ? Icons.check_circle : null,
-              loading: _saving,
-              fullWidth: true,
-              onPressed: _saving || _saved ? null : _save,
-            ),
           ],
 
-          // 错误消息
+          // 成功用绿色、失败用红色、需要用户补输入的用中性灰，语义不再混用。
+          if (_saved) ...[
+            const SizedBox(height: 14),
+            _FeedbackLine(
+              text: '已保存到「我的歌单」',
+              tone: _FeedbackTone.success,
+            ),
+          ],
+          if (_notice != null) ...[
+            const SizedBox(height: 12),
+            _FeedbackLine(text: _notice!, tone: _FeedbackTone.neutral),
+          ],
           if (_message != null) ...[
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: tokens.colors.danger.withValues(alpha: 0.08),
-                borderRadius: tokens.shape.rMd,
-                border: Border.all(
-                  color: tokens.colors.danger.withValues(alpha: 0.2),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: 20,
-                    color: tokens.colors.danger,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '导入未完成',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: tokens.colors.danger,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _message!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: tokens.colors.danger,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 14),
+            _FeedbackLine(
+              text: '导入未完成：${_message!}',
+              tone: _FeedbackTone.failure,
             ),
           ],
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
 
           // 底部说明
           Container(
@@ -2251,8 +2153,561 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
               ],
             ),
           ),
+              ],
+            ],
+          ),
+          _buildBottomBar(tokens),
         ],
       ),
+    );
+  }
+
+  // 平台编码 → 显示名
+  static const _sourceNames = {
+    'kw': '酷我',
+    'kg': '酷狗',
+    'tx': 'QQ音乐',
+    'wy': '网易云',
+    'mg': '咪咕',
+    'qs': '汽水',
+  };
+
+  /// 输入框下方的一行动态辅助文案，随所选平台切换。
+  String _helperText() => switch (_source) {
+    'kw' => '支持数字 ID，或公开歌单链接 / 含链接的分享文案',
+    'kg' => '支持歌单 ID、gcid 或公开分享链接；数字分享码请打开上方开关',
+    'qs' => '支持汽水官方歌单分享链接与短链',
+    _ => '支持歌单 ID，或${_sourceNames[_source]}公开歌单分享链接',
+  };
+
+  /// 「选择来源平台」标题栏：左标题 + 右侧浅灰副文案。
+  Widget _buildSourceHeader(NoraThemeTokens tokens) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            '选择来源平台',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: tokens.colors.textPrimary,
+            ),
+          ),
+        ),
+        Text(
+          '粘贴链接可自动识别',
+          style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  /// 「歌单链接 / ID」标题栏：纯文字标题 + 右侧「? 获取教程」文字按钮。
+  Widget _buildInputHeader(BuildContext context, NoraThemeTokens tokens) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            '歌单链接 / ID',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: tokens.colors.textPrimary,
+            ),
+          ),
+        ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _showTutorial(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              '? 获取教程',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: tokens.colors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 白色圆角多行输入卡片：上方输入区，底部操作条（识别徽章 / 清空 / 粘贴）。
+  Widget _buildInputCard(NoraThemeTokens tokens) {
+    final text = _controller.text;
+    final detected = detectPlaylistSource(text);
+    final showBadge = detected != null && detected == _source;
+    return Container(
+      decoration: BoxDecoration(
+        color: tokens.colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tokens.colors.hairline),
+      ),
+      child: Column(
+        children: [
+          TextField(
+            controller: _controller,
+            enabled: !_saving,
+            onChanged: (value) => setState(() {
+              _reset();
+              final source = detectPlaylistSource(value);
+              if (source != null) {
+                _source = source;
+                _kugouCode = false;
+              }
+            }),
+            minLines: 3,
+            maxLines: 4,
+            textAlignVertical: TextAlignVertical.top,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.5,
+              color: tokens.colors.textPrimary,
+            ),
+            decoration: InputDecoration(
+              hintText: '粘贴分享链接或输入歌单 ID',
+              hintStyle: TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: tokens.colors.textSecondary,
+              ),
+              filled: false,
+              isDense: true,
+              contentPadding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: showBadge
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.colors.success.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 13,
+                                  color: tokens.colors.success,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    '已自动识别：${_sourceNames[detected]}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.colors.success,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                if (text.isNotEmpty)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _saving
+                        ? null
+                        : () => setState(() {
+                            _reset();
+                            _controller.clear();
+                          }),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        '清空',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                // 粘贴：浅粉底红字的轻量次级胶囊，避免与底部主按钮抢焦点
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _saving ? null : _paste,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.colors.accent.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '粘贴',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 「如何获取歌单链接」底部教程抽屉。
+  void _showTutorial(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    const steps = [
+      '在对应音乐 App 中打开要导入的歌单',
+      '点击「分享」，选择「复制链接」',
+      '回到这里点击「粘贴」，平台会自动识别',
+    ];
+    showNoraSheet<void>(
+      context,
+      title: '如何获取歌单链接',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: tokens.colors.accent.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.colors.accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        steps[i],
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: tokens.colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              '汽水音乐请使用官方歌单分享链接或短链。',
+              style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 固定在底部安全区的唯一主按钮：两种模式共用，上方带渐隐过渡。
+  /// 无论「平台链接」还是「JSON 文件」，页面任何时刻都只有这一颗主按钮。
+  Widget _buildBottomBar(NoraThemeTokens tokens) {
+    final String label;
+    final VoidCallback? onPressed;
+    final bool loading;
+    IconData? icon;
+    if (_jsonMode) {
+      if (_jsonPreview case final preview?) {
+        label = _jsonSaving
+            ? '正在保存…'
+            : preview.playlists.isEmpty
+            ? '没有可导入的歌单'
+            : '确认全部导入';
+        onPressed = _jsonSaving || preview.playlists.isEmpty ? null : _saveJson;
+        loading = _jsonSaving;
+        icon = _jsonResult != null ? Icons.check_circle : null;
+      } else {
+        label = _jsonParsing ? '正在读取文件…' : '选择 JSON 文件';
+        onPressed = _jsonParsing || _jsonSaving ? null : _pickJson;
+        loading = _jsonParsing;
+      }
+    } else if (_preview != null) {
+      label = _saved
+          ? '已保存到音乐库'
+          : _saving
+          ? '正在保存…'
+          : '确认导入';
+      onPressed = _saving || _saved ? null : _save;
+      loading = _saving;
+      icon = _saved ? Icons.check_circle : null;
+    } else {
+      label = _checking ? (_stage ?? '已读取 $_count 首…') : '解析歌单';
+      onPressed = _checking || _saving ? null : _check;
+      loading = _checking;
+    }
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              tokens.colors.canvas.withValues(alpha: 0),
+              tokens.colors.canvas.withValues(alpha: 0.92),
+              tokens.colors.canvas,
+            ],
+            stops: const [0.0, 0.4, 1.0],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+          child: NoraPrimaryButton(
+            label: label,
+            icon: icon,
+            loading: loading,
+            fullWidth: true,
+            // 纯品牌红，不使用渐变。
+            gradientColors: [tokens.colors.accent, tokens.colors.accent],
+            onPressed: onPressed,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 导入方式分段控件：浅灰圆角轨道 + 白色悬浮滑动胶囊。
+class _ImportSegmented extends StatelessWidget {
+  const _ImportSegmented({required this.jsonMode, required this.onChanged});
+
+  /// 当前是否为「JSON 文件」模式。
+  final bool jsonMode;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    Widget label(String text, bool value) => Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(value),
+        child: Center(
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 200),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: jsonMode == value ? FontWeight.w700 : FontWeight.w500,
+              color: jsonMode == value
+                  ? tokens.colors.textPrimary
+                  : tokens.colors.textSecondary,
+            ),
+            child: Text(text),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: tokens.colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: jsonMode ? Alignment.centerRight : Alignment.centerLeft,
+            child: FractionallySizedBox(
+              widthFactor: 0.5,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tokens.colors.surface,
+                  borderRadius: BorderRadius.circular(11),
+                  boxShadow: [
+                    BoxShadow(
+                      color: tokens.colors.shadow.withValues(alpha: 0.12),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Row(children: [label('平台链接', false), label('JSON 文件', true)]),
+        ],
+      ),
+    );
+  }
+}
+
+/// JSON 文件选择卡：整张虚线卡片即点击区，选中后卡片自身转为已选状态。
+/// 不使用描边/实心按钮，避免与底部固定主按钮抢焦点。
+class _JsonPickCard extends StatelessWidget {
+  const _JsonPickCard({
+    required this.parsing,
+    required this.saving,
+    required this.fileName,
+    required this.onTap,
+  });
+
+  final bool parsing;
+  final bool saving;
+  final String? fileName;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final selected = fileName != null;
+    return Material(
+      color: selected
+          ? tokens.colors.accent.withValues(alpha: 0.05)
+          : tokens.colors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? tokens.colors.accent.withValues(alpha: 0.55)
+                  : tokens.colors.hairline,
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? tokens.colors.accent.withValues(alpha: 0.1)
+                      : tokens.colors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  parsing
+                      ? Icons.hourglass_top
+                      : (selected ? Icons.description : Icons.upload),
+                  size: 20,
+                  color: selected ? tokens.colors.accent : tokens.colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                parsing
+                    ? '正在读取文件…'
+                    : (fileName ?? '点击选择 JSON 歌单文件'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? tokens.colors.accent : tokens.colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                saving ? '正在导入，请稍候…' : '支持本应用导出的备份文件，最大 10MB',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 结果反馈的语义色调：成功绿、失败红、待补输入中性灰。
+enum _FeedbackTone { success, failure, neutral }
+
+/// 一行轻量结果反馈：小图标 + 文案，替代整块大提示卡，避免红绿语义混淆。
+class _FeedbackLine extends StatelessWidget {
+  const _FeedbackLine({required this.text, required this.tone});
+
+  final String text;
+  final _FeedbackTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<NoraThemeTokens>()!.colors;
+    final (icon, color) = switch (tone) {
+      _FeedbackTone.success => (Icons.check_circle_rounded, colors.success),
+      _FeedbackTone.failure => (Icons.error_outline, colors.danger),
+      _FeedbackTone.neutral => (Icons.info_outline, colors.textSecondary),
+    };
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              fontWeight: tone == _FeedbackTone.failure ? FontWeight.w600 : FontWeight.w500,
+              color: color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -4539,11 +4994,14 @@ class _SourceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final brand = _brands[source]!;
+    // clipBehavior 必须为 none：选中角标溢出到卡片右上外缘，默认裁剪会切掉它。
     return Stack(
+      clipBehavior: Clip.none,
       children: [
         Material(
+          // 选中态：1.5px 品牌红描边 + 极浅粉底；未选中为白卡细描边。
           color: selected
-              ? tokens.colors.surfaceVariant
+              ? tokens.colors.accent.withValues(alpha: 0.05)
               : tokens.colors.surface,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
@@ -4597,64 +5055,24 @@ class _SourceChip extends StatelessWidget {
             ),
           ),
         ),
+        // 选中角标压在卡片右上外缘，并用页面底色描边环与卡片拉开距离，
+        // 避免与平台名称挤在一起。
         if (selected)
           Positioned(
-            top: 4,
-            right: 4,
+            top: -5,
+            right: -5,
             child: Container(
-              width: 16,
-              height: 16,
+              width: 18,
+              height: 18,
               decoration: BoxDecoration(
                 color: tokens.colors.accent,
                 shape: BoxShape.circle,
+                border: Border.all(color: tokens.colors.canvas, width: 2),
               ),
-              child: const Icon(Icons.check, size: 11, color: Colors.white),
+              child: const Icon(Icons.check, size: 10, color: Colors.white),
             ),
           ),
       ],
-    );
-  }
-}
-
-/// 导入格式说明面板：按当前平台列出可接受的链接/ID 输入示例。
-class _FormatPanel extends StatelessWidget {
-  /// 创建格式说明面板，[source] 为来源平台编码。
-  const _FormatPanel({required this.source});
-  final String source;
-
-  /// 组装说明面板：平台名与对应示例列表。
-  @override
-  Widget build(BuildContext context) {
-    const names = {
-      'kw': '酷我',
-      'kg': '酷狗',
-      'tx': 'QQ音乐',
-      'wy': '网易云',
-      'mg': '咪咕',
-      'qs': '汽水',
-    };
-    final examples = switch (source) {
-      'kw' => const ['数字 ID：123456789', '链接：公开歌单链接或含链接的分享文案'],
-      'kg' => const ['歌单 ID、gcid 或公开歌单分享链接', '数字分享码：打开上方分享码开关后输入'],
-      'qs' => const ['支持汽水官方歌单分享链接与短链'],
-      _ => const ['歌单 ID：123456789', '分享链接：对应平台的公开歌单分享链接'],
-    };
-    return _Surface(
-      color: Theme.of(context)
-          .extension<NoraThemeTokens>()!
-          .colors
-          .surfaceVariant,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${names[source]} 支持的输入格式',
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          for (final example in examples) Text(example),
-        ],
-      ),
     );
   }
 }
@@ -4916,17 +5334,15 @@ class _Notice extends StatelessWidget {
   );
 }
 
-/// 通用表面容器：圆角、描边卡片底，[color] 缺省用主题表面色。
+/// 通用表面容器：圆角、描边卡片底，底色取主题表面色。
 class _Surface extends StatelessWidget {
   /// 创建表面容器，[padding] 默认四周 14。
   const _Surface({
     required this.child,
     this.padding = const EdgeInsets.all(14),
-    this.color,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color? color;
   /// 组装表面容器。
   @override
   Widget build(BuildContext context) {
@@ -4934,7 +5350,7 @@ class _Surface extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? tokens.colors.surface,
+        color: tokens.colors.surface,
         borderRadius: tokens.shape.rMd,
         border: Border.all(color: tokens.colors.hairline),
       ),

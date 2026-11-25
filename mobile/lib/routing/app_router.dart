@@ -192,19 +192,26 @@ class AppRouter {
                       AppRoutePaths.library,
                       builder: (_, _) => const UserPlaylistsPage(),
                       routes: [
+                        // 导入歌单是一次性任务页：推入根导航器，脱离底部 Tab 栏与
+                        // 其渐隐遮罩，避免二级页面出现导航栈混乱与底部按钮冲突。
                         _page(
                           'import',
                           'playlistImport',
                           '导入歌单',
                           '/library/playlists',
+                          parentNavigatorKey: rootKey,
                           builder: (_, _) => const PlaylistImportPage(),
-                        ),
-                        _page(
-                          'import/json-help',
-                          'playlistImportJsonHelp',
-                          'JSON 歌单格式',
-                          '/library/playlists',
-                          builder: (_, _) => const JsonPlaylistHelpPage(),
+                          routes: [
+                            _page(
+                              'json-help',
+                              'playlistImportJsonHelp',
+                              'JSON 歌单格式',
+                              '/library/playlists/import',
+                              parentNavigatorKey: rootKey,
+                              builder: (_, _) =>
+                                  const JsonPlaylistHelpPage(),
+                            ),
+                          ],
                         ),
                         _page(
                           'refresh',
@@ -561,6 +568,7 @@ class AppRouter {
     _IdKind? idKind,
     bool validateSource = false,
     bool modalFromBottom = false,
+    GlobalKey<NavigatorState>? parentNavigatorKey,
     required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
     Duration transitionDuration = const Duration(milliseconds: 320),
@@ -569,6 +577,7 @@ class AppRouter {
     path: path,
     name: name,
     routes: routes,
+    parentNavigatorKey: parentNavigatorKey,
     pageBuilder: (context, state) {
       final id = idParameter == null ? null : state.pathParameters[idParameter];
       final validId = switch (idKind) {
