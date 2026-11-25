@@ -20,15 +20,15 @@ class NoraPageBackdrop extends StatelessWidget {
     final tokens = NoraTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // 浅色模式:从 canvas 到略深的灰;深色模式:从深黑到略浅的黑
+    // 浅色/深色均从主题 canvas 出发，保持 Apple 极简通透底色
     final gradientColors = isDark
         ? [
-            const Color(0xFF0A0A0A),
-            const Color(0xFF1A1A1A),
+            tokens.colors.canvas,
+            Color.lerp(tokens.colors.canvas, tokens.colors.surface, 0.35)!,
           ]
         : [
             tokens.colors.canvas,
-            Color.lerp(tokens.colors.canvas, Colors.black, 0.03)!,
+            Color.lerp(tokens.colors.canvas, tokens.colors.surfaceVariant, 0.45)!,
           ];
 
     return ColoredBox(
@@ -36,12 +36,12 @@ class NoraPageBackdrop extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 径向渐变从中心向边缘扩散,营造呼吸感
+          // 柔和径向渐变从顶部中心扩散，为液态玻璃提供透射层次
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
                 center: Alignment.topCenter,
-                radius: 1.5,
+                radius: 1.45,
                 colors: gradientColors,
               ),
             ),
@@ -53,9 +53,9 @@ class NoraPageBackdrop extends StatelessWidget {
               opacity: tokens.backgroundImageOpacity,
               blur: tokens.backgroundImageBlur,
             ),
-          // 氛围光斑默认开启,降低不透明度到 0.12
+          // 氛围光斑：为上层液态玻璃卡片与悬浮底栏提供细腻的光色折射
           Opacity(
-            opacity: 0.12,
+            opacity: isDark ? 0.18 : 0.22,
             child: const AmbientBlobs(),
           ),
           child,

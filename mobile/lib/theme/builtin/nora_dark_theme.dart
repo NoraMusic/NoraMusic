@@ -21,7 +21,7 @@ class NoraDarkTheme implements AppTheme {
 
   /// 一句话描述。
   @override
-  String get description => '沉浸式深色主题,OLED 友好,活力绿色强调';
+  String get description => 'Apple 曜石深色液态玻璃主题，纯粹暗色层次与绯红强调';
 
   /// 内置来源,不可卸载。
   @override
@@ -46,40 +46,32 @@ const Map<String, dynamic> _darkSpec = {
   'name': 'Nora Dark',
   'brightness': 'dark',
 
-  // 深邃多层次暗色体系 —— OLED 友好的深色背景
+  // Apple 曜石深色液态玻璃体系 —— OLED 友好的纯粹中性暗色
   'colors': {
-    'canvas': '#0F0F23', // 深邃底色,接近纯黑但略带蓝紫调
-    'canvasElevated': '#1E1B4B', // 悬浮层(导航栏、迷你播放器) - 深紫蓝
-    'surface': '#27273B', // 卡片底 - 中性暗紫
-    'surfaceVariant': '#312E81', // 表面变体 - 饱和暗紫
-    'surfaceSunken': '#0A0A18', // 内陷区(搜索框底、chip 底) - 更深的底
-    // 分隔线 —— 深色下用细腻的亮色线
-    'hairline': '#1AFFFFFF', // 10% 白色,更细腻
-    'hairlineStrong': '#2FFFFFFF', // 18% 白色
-    // 高对比度文字层级
-    'textPrimary': '#F8FAFC', // 主文字 - 高对比度白
-    'textSecondary': '#CBD5E1', // 副文字 - 明显区分
-    'textTertiary': '#94A3B8', // 三级文字 - 中等对比度
-    'textOnAccent': '#FFFFFF', // 强调色上的文字
-    // 活力绿色强调 —— 音乐播放的视觉语言
-    'accent': '#22C55E', // 鲜活的绿色
-    'accentPress': '#16A34A', // 按下态深绿
-    'accentSubtle': '#1A22C55E', // 绿色淡底
-
-    // 状态色 —— 清晰可辨
-    'success': '#10B981',
-    'successSubtle': '#1A10B981',
+    'canvas': '#090B10',
+    'canvasElevated': '#161922',
+    'surface': '#1B1E28',
+    'surfaceVariant': '#242836',
+    'surfaceSunken': '#12151E',
+    'hairline': '#1AFFFFFF',
+    'hairlineStrong': '#2EFFFFFF',
+    'textPrimary': '#F5F7FA',
+    'textSecondary': '#A2AAB9',
+    'textTertiary': '#70788A',
+    'textOnAccent': '#FFFFFF',
+    'accent': '#FF375F',
+    'accentPress': '#E0284E',
+    'accentSubtle': '#22FF375F',
+    'success': '#22C55E',
+    'successSubtle': '#1A22C55E',
     'warning': '#F59E0B',
     'warningSubtle': '#1AF59E0B',
-    'danger': '#EF4444',
-    'dangerSubtle': '#1AEF4444',
-    'favorite': '#EF4444',
-
-    // 遮罩与阴影
-    'scrim': '#CC000000', // 深色下遮罩更厚重
-    'shadow': '#66000000', // 深色下阴影明显
-    // 功能色
-    'currentPlaying': '#22C55E', // 当前播放用绿色
+    'danger': '#FF453A',
+    'dangerSubtle': '#1AFF453A',
+    'favorite': '#FF375F',
+    'scrim': '#B8000000',
+    'shadow': '#66000000',
+    'currentPlaying': '#FF375F',
     'rankFirst': '#FBBF24',
     'rankSecond': '#94A3B8',
     'rankThird': '#FB923C',
@@ -95,28 +87,33 @@ const Map<String, dynamic> _darkSpec = {
   'glass': _lightSpecGlass,
 };
 
-/// 与浅色主题一致的排版规格,独立常量避免重复声明。
+/// 与浅色主题一致的 Apple 排版规格。
 const Map<String, dynamic> _lightSpecTypo = {
   'display': {
-    'fontSize': 28,
-    'fontWeight': 700,
-    'letterSpacing': -0.5,
-    'height': 1.2,
+    'fontSize': 32,
+    'fontWeight': 800,
+    'letterSpacing': -0.7,
+    'height': 1.15,
   },
   'title': {
     'fontSize': 22,
     'fontWeight': 700,
-    'letterSpacing': -0.2,
-    'height': 1.25,
+    'letterSpacing': -0.4,
+    'height': 1.22,
   },
-  'heading': {'fontSize': 17, 'fontWeight': 600, 'height': 1.3},
+  'heading': {
+    'fontSize': 18,
+    'fontWeight': 700,
+    'letterSpacing': -0.25,
+    'height': 1.28,
+  },
   'body': {'fontSize': 15, 'fontWeight': 500, 'height': 1.4},
   'bodyStrong': {'fontSize': 15, 'fontWeight': 600, 'height': 1.4},
-  'caption': {'fontSize': 13, 'fontWeight': 400, 'height': 1.4},
+  'caption': {'fontSize': 13, 'fontWeight': 400, 'height': 1.38},
   'label': {
     'fontSize': 11,
-    'fontWeight': 500,
-    'letterSpacing': 0.3,
+    'fontWeight': 600,
+    'letterSpacing': 0.1,
     'height': 1.2,
   },
   'numeric': {'fontSize': 13, 'fontWeight': 600, 'height': 1.2},
@@ -136,10 +133,10 @@ const Map<String, dynamic> _lightSpecSpace = {
 
 /// 与浅色主题一致的圆角规格。
 const Map<String, dynamic> _lightSpecShape = {
-  'xs': 6,
-  'sm': 10,
-  'md': 14,
-  'lg': 20,
+  'xs': 8,
+  'sm': 12,
+  'md': 18,
+  'lg': 24,
   'pill': 999,
 };
 
@@ -273,24 +270,28 @@ const Map<String, dynamic> _lightSpecComponents = {
   },
 };
 
-/// 深色主题下增强的玻璃效果规格。
+/// 深色主题下的曜石液态玻璃规格。
 const Map<String, dynamic> _lightSpecGlass = {
-  'lightBlur': 15,
-  'mediumBlur': 25,
-  'heavyBlur': 40, // 增强玻璃模糊效果
-  'lightOpacityDark': 0.7,
-  'lightOpacityLight': 0.75,
-  'mediumOpacityDark': 0.8,
-  'mediumOpacityLight': 0.88,
-  'heavyOpacityDark': 0.85,
-  'heavyOpacityLight': 0.92,
-  'borderOpacityDark': 0.15, // 增强边框可见度
-  'borderOpacityLight': 0.6,
-  'borderWidth': 0.8,
-  'shadowBlur': 28,
+  'lightBlur': 18,
+  'mediumBlur': 24,
+  'heavyBlur': 32,
+  'lightOpacityDark': 0.38,
+  'lightOpacityLight': 0.48,
+  'mediumOpacityDark': 0.48,
+  'mediumOpacityLight': 0.56,
+  'heavyOpacityDark': 0.62,
+  'heavyOpacityLight': 0.70,
+  'borderOpacityDark': 0.20,
+  'borderOpacityLight': 0.78,
+  'borderWidth': 0.85,
+  'shadowBlur': 26,
   'shadowOffsetX': 0,
   'shadowOffsetY': 10,
-  'shadowOpacityDark': 0.4,
-  'shadowOpacityLight': 0.12,
+  'shadowOpacityDark': 0.42,
+  'shadowOpacityLight': 0.10,
   'pressScale': 0.96,
+  'refractionIndex': 1.045,
+  'refractionWidth': 16.0,
+  'dispersion': 0.65,
+  'saturation': 1.12,
 };

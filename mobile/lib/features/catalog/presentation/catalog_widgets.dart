@@ -257,8 +257,8 @@ class _ChartCard extends ConsumerWidget {
   const _ChartCard(this.chart);
   final Playlist chart;
 
-  static const _posterSize = 112.0;
-  static const _previewRowHeight = 38.0;
+  static const _posterSize = 96.0;
+  static const _previewRowHeight = 33.0;
 
   static const _rankColors = [
     Color(0xFFF97316),
@@ -280,7 +280,7 @@ class _ChartCard extends ConsumerWidget {
     );
     final result = ref.watch(provider);
     final items = result.value?.items ?? const <Track>[];
-    // 刷新失败但有缓存时，在行下方给一条重试，避免挤占固定的 112px 内容区。
+    // 刷新失败但有缓存时，在行下方给一条重试，避免挤占固定的内容区。
     final staleRetry =
         result.hasError && items.isNotEmpty && result.value?.stale == true;
     return Padding(
@@ -299,7 +299,44 @@ class _ChartCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          chart.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: tokens.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '查看全部',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: tokens.colors.textSecondary,
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 16,
+                            color: tokens.colors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       SizedBox(
                         width: _posterSize,
@@ -345,11 +382,6 @@ class _ChartCard extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 18,
-                        color: tokens.colors.textSecondary,
-                      ),
                     ],
                   ),
                   if (staleRetry)
@@ -377,10 +409,46 @@ class _ChartCard extends ConsumerWidget {
   }
 }
 
-/// 榜单封面：图片 / 渐变兜底 + 底部标题与描述 + 小播放按钮。
+/// 榜单封面：有原图时保持画面完整干净（不重复叠印标题），无图或加载失败时展示渐变+标题兜底，右下角带小播放按钮。
 class _ChartPoster extends ConsumerWidget {
   const _ChartPoster({required this.chart});
   final Playlist chart;
+
+  Widget _fallback(LinearGradient gradient) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, Color(0xA6000000)],
+              stops: [0.45, 1.0],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: Text(
+              chart.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -389,7 +457,7 @@ class _ChartPoster extends ConsumerWidget {
     final gradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [tokens.colors.accent, tokens.colors.accent],
+      colors: [tokens.colors.accent, tokens.colors.accentPress],
     );
     return AspectRatio(
       aspectRatio: 1,
@@ -399,76 +467,35 @@ class _ChartPoster extends ConsumerWidget {
           fit: StackFit.expand,
           children: [
             if (coverUrl == null)
-              DecoratedBox(decoration: BoxDecoration(gradient: gradient))
+              _fallback(gradient)
             else
               Image(
                 image: catalogCover(ref, coverUrl, chart.sourceCode),
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
+                errorBuilder: (_, _, _) => _fallback(gradient),
               ),
-            // 底部压暗，保证标题可读
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xCC000000)],
-                  stops: [0.45, 1.0],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    chart.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      height: 1.25,
-                    ),
-                  ),
-                  if (chart.description?.isNotEmpty == true) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      chart.description!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.white.withValues(alpha: 0.8),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            // 右上角小播放按钮
+            // 右下角小播放角标
             Positioned(
               right: 6,
-              top: 6,
-              child: Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.22),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.5),
+              bottom: 6,
+              child: IgnorePointer(
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: const Color(0x730F121A),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.35),
+                      width: 0.75,
+                    ),
                   ),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.play_arrow,
-                  size: 15,
-                  color: Colors.white,
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 14,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
@@ -479,7 +506,7 @@ class _ChartPoster extends ConsumerWidget {
   }
 }
 
-/// 榜单卡片右侧的单首歌曲行：大号橙色排名 + 灰色音符缩略图 + 歌名/歌手 + ⋮。
+/// 榜单卡片右侧的单首歌曲行：大号橙色排名 + 缩略图 + 歌名/歌手 + ⋮。
 class _ChartTrackRow extends ConsumerWidget {
   const _ChartTrackRow({
     required this.track,
@@ -510,7 +537,7 @@ class _ChartTrackRow extends ConsumerWidget {
                 '$rank',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   fontStyle: FontStyle.italic,
                   color: rankColor,
@@ -522,14 +549,14 @@ class _ChartTrackRow extends ConsumerWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: SizedBox(
-                width: 34,
-                height: 34,
+                width: 30,
+                height: 30,
                 child: cover == null
                     ? ColoredBox(
                         color: tokens.colors.surfaceVariant,
                         child: Icon(
                           Icons.music_note,
-                          size: 17,
+                          size: 16,
                           color: tokens.colors.textSecondary,
                         ),
                       )
@@ -540,7 +567,7 @@ class _ChartTrackRow extends ConsumerWidget {
                           color: tokens.colors.surfaceVariant,
                           child: Icon(
                             Icons.music_note,
-                            size: 17,
+                            size: 16,
                             color: tokens.colors.textSecondary,
                           ),
                         ),
@@ -561,17 +588,18 @@ class _ChartTrackRow extends ConsumerWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      height: 1.0,
+                      height: 1.15,
                       color: tokens.colors.textPrimary,
                     ),
                   ),
+                  const SizedBox(height: 3),
                   Text(
                     track.artists.map((artist) => artist.name).join(', '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
-                      height: 1.0,
+                      height: 1.15,
                       color: tokens.colors.textSecondary,
                     ),
                   ),
@@ -586,12 +614,15 @@ class _ChartTrackRow extends ConsumerWidget {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => showCatalogTrackActions(context, track),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Icon(
-                  Icons.more_vert,
-                  size: 16,
-                  color: tokens.colors.textSecondary,
+              child: SizedBox(
+                width: 30,
+                height: 30,
+                child: Center(
+                  child: Icon(
+                    Icons.more_vert,
+                    size: 16,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
               ),
             ),
@@ -1050,15 +1081,12 @@ class _HeroActionButton extends StatelessWidget {
 /// 样式为 15px、行高 1.4（两行约 42px），在窄屏上会产生轻微溢出；故这里按真实文本样式
 /// 并计入文字缩放动态计算高度。
 double playlistTileMainAxisExtent(BuildContext context, double width) {
-  final style =
-      Theme.of(context).textTheme.bodyMedium ??
-      const TextStyle(fontSize: 14, height: 1.2);
-  final fontSize = style.fontSize ?? 14;
-  final lineHeight = fontSize * (style.height ?? 1.2);
+  const fontSize = 13.5;
+  const lineHeight = fontSize * 1.36;
   final titleHeight = MediaQuery.textScalerOf(context).scale(lineHeight * 2);
-  final menuHeight = 30.0;
+  const menuHeight = 30.0;
   final metadataHeight = math.max(titleHeight, menuHeight).ceilToDouble();
-  return width * 2 / 3 + 18 + metadataHeight + 1;
+  return width + 19 + metadataHeight + 4;
 }
 
 /// 推荐/榜单网格里的单个歌单卡片，含封面、标题与溢出菜单。
@@ -1177,12 +1205,10 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
     final source = widget.playlist.sourceCode?.value ?? widget.source;
     return ScaleTransition(
       scale: _scaleAnimation,
-      child: Container(
-        decoration: BoxDecoration(
-          color: tokens.colors.surface,
-          borderRadius: BorderRadius.circular(tokens.shape.md),
-          boxShadow: tokens.elevation.raised,
-        ),
+      child: GlassCard(
+        intensity: GlassIntensity.light,
+        padding: EdgeInsets.zero,
+        borderRadius: BorderRadius.circular(tokens.shape.md),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Material(
@@ -1202,10 +1228,10 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                   Stack(
                     children: [
                       AspectRatio(
-                        aspectRatio: 3 / 2,
+                        aspectRatio: 1,
                         child: _TileCover(playlist: widget.playlist),
                       ),
-                      // 增强渐变叠加效果
+                      // 仅右下角轻柔托底，保留完整封面构图
                       Positioned.fill(
                         child: DecoratedBox(
                           decoration: BoxDecoration(
@@ -1214,10 +1240,33 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.transparent,
-                                Colors.black.withValues(alpha: 0.15),
-                                Colors.black.withValues(alpha: 0.35),
+                                Colors.black.withValues(alpha: 0.20),
                               ],
-                              stops: const [0.0, 0.6, 1.0],
+                              stops: const [0.65, 1.0],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: const Color(0x730F121A),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.35),
+                                width: 0.75,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 14,
+                              color: Colors.white,
                             ),
                           ),
                         ),
@@ -1225,33 +1274,36 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                     ],
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 4, 10),
+                    padding: const EdgeInsets.fromLTRB(10, 9, 4, 10),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.playlist.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            ],
+                          child: Text(
+                            widget.playlist.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              height: 1.36,
+                              color: tokens.colors.textPrimary,
+                            ),
                           ),
                         ),
                         // 溢出菜单：长按/点击不触发进入歌单
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: _showActions,
-                          child: Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: Icon(
-                              Icons.more_vert,
-                              size: 18,
-                              color: tokens.colors.textSecondary,
+                          child: SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: Center(
+                              child: Icon(
+                                Icons.more_vert,
+                                size: 17,
+                                color: tokens.colors.textSecondary,
+                              ),
                             ),
                           ),
                         ),

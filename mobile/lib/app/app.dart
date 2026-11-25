@@ -98,6 +98,7 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
       return MaterialApp(
         title: 'NoraMusic',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const _NoraScrollBehavior(),
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
@@ -161,6 +162,7 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
     return MaterialApp.router(
       title: 'NoraMusic',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _NoraScrollBehavior(),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -554,4 +556,21 @@ class _StartupFailurePage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 全局滚动行为：关闭会隔离 BackdropFilter 合成层的 Android 拉伸越界效果，
+/// 改用纯几何位移的 iOS 风格弹性回弹物理。
+class _NoraScrollBehavior extends MaterialScrollBehavior {
+  const _NoraScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.normal);
 }

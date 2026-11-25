@@ -151,6 +151,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       resizeToAvoidBottomInset: false,
       body: NoraPageBackdrop(
         child: SafeArea(
+          bottom: false,
           child: Column(
             children: [
               // 玻璃态头部

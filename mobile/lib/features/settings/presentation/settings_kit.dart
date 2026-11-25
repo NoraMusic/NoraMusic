@@ -1,7 +1,6 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
@@ -94,7 +93,7 @@ class SubPageScaffold extends StatelessWidget {
       );
     }
     return Scaffold(
-      body: NoraPageBackdrop(child: SafeArea(child: body)),
+      body: NoraPageBackdrop(child: SafeArea(bottom: false, child: body)),
     );
   }
 }
@@ -156,62 +155,46 @@ class _SubPageTopState extends State<SubPageTop> {
                           0.0,
                         ),
                       ),
-                    child: ClipRRect(
+                    child: NoraLiquidGlassSurface(
+                      intensity: GlassIntensity.medium,
                       borderRadius: BorderRadius.circular(12),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.1)
-                                : Colors.white.withValues(alpha: 0.7),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isDark
-                                  ? Colors.white.withValues(alpha: 0.15)
-                                  : Colors.white.withValues(alpha: 0.8),
-                              width: 1,
-                            ),
-                            boxShadow: _isHovered
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.06,
-                                      ),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.04,
-                                      ),
-                                      blurRadius: 20,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ]
-                                : [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.04,
-                                      ),
-                                      blurRadius: 3,
-                                      offset: const Offset(0, 1),
-                                    ),
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.02,
-                                      ),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.arrow_back_ios_new,
-                            size: 16,
-                            color: tokens.colors.textPrimary,
-                          ),
+                      interactiveTouch: false,
+                      shadows: _isHovered
+                          ? [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.04),
+                                blurRadius: 20,
+                                offset: const Offset(0, 8),
+                              ),
+                            ]
+                          : [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.04),
+                                blurRadius: 3,
+                                offset: const Offset(0, 1),
+                              ),
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.02),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.15)
+                            : Colors.white.withValues(alpha: 0.8),
+                        width: 1,
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.arrow_back_ios_new,
+                          size: 16,
+                          color: tokens.colors.textPrimary,
                         ),
                       ),
                     ),
@@ -347,36 +330,28 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     final effectivePadding =
         widget.padding ?? EdgeInsets.all(cardTokens.padding);
 
-    // margin 与阴影必须在模糊层外侧:margin 若放在 BackdropFilter 内,
-    // 底部间距条会被模糊采样原始背景图,在卡片下缘形成一条脏色带。
-    Widget card = Container(
-      margin: widget.margin,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: shadows,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: useFrosted
-            ? BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: glass.mediumBlur,
-                  sigmaY: glass.mediumBlur,
-                ),
-                child: Container(
-                  padding: effectivePadding,
-                  decoration: BoxDecoration(
-                    color: baseColor,
-                    borderRadius: BorderRadius.circular(radius),
-                    border: Border.all(
-                      color: borderColor,
-                      width: glass.borderWidth,
-                    ),
-                  ),
-                  child: widget.child,
-                ),
-              )
-            : Container(
+    // margin 与阴影必须在玻璃层外侧。
+    Widget card = useFrosted
+        ? NoraLiquidGlassSurface(
+            intensity: GlassIntensity.medium,
+            borderRadius: BorderRadius.circular(radius),
+            margin: widget.margin,
+            padding: effectivePadding,
+            shadows: shadows,
+            tint: baseColor,
+            border: Border.all(color: borderColor, width: glass.borderWidth),
+            lite: true,
+            child: widget.child,
+          )
+        : Container(
+            margin: widget.margin,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: shadows,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: Container(
                 padding: effectivePadding,
                 decoration: BoxDecoration(
                   color: baseColor,
@@ -388,8 +363,8 @@ class _PanelCardState extends ConsumerState<PanelCard> {
                 ),
                 child: widget.child,
               ),
-      ),
-    );
+            ),
+          );
 
     // 悬浮动画
     if (widget.hoverable) {
@@ -957,87 +932,80 @@ Future<bool?> showNoraConfirmDialog(
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: ClipRRect(
+          child: NoraLiquidGlassSurface(
+            intensity: GlassIntensity.heavy,
             borderRadius: BorderRadius.circular(22),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 340),
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.black.withValues(alpha: 0.85)
-                      : tokens.colors.surface.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.1)
-                        : Colors.white.withValues(alpha: 0.2),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 40,
-                      offset: const Offset(0, 20),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 标题
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.colors.textPrimary,
-                        letterSpacing: -0.2,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    // 内容
-                    Text(
-                      message,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: tokens.colors.textSecondary,
-                        height: 1.5,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    // 按钮组
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        NoraSecondaryButton(
-                          label: cancelText,
-                          onPressed: () => Navigator.of(context).pop(false),
-                        ),
-                        const SizedBox(width: 12),
-                        NoraPrimaryButton(
-                          label: okText,
-                          onPressed: () => Navigator.of(context).pop(true),
-                          gradientColors: danger
-                              ? [
-                                  tokens.colors.danger,
-                                  Color.lerp(
-                                    tokens.colors.danger,
-                                    Colors.red,
-                                    0.3,
-                                  )!,
-                                ]
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+            constraints: const BoxConstraints(maxWidth: 340),
+            padding: const EdgeInsets.all(24),
+            tint: isDark
+                ? Colors.black.withValues(alpha: 0.78)
+                : tokens.colors.surface.withValues(alpha: 0.82),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.1)
+                  : Colors.white.withValues(alpha: 0.2),
+              width: 1,
+            ),
+            shadows: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.15),
+                blurRadius: 40,
+                offset: const Offset(0, 20),
               ),
+            ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 标题
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.colors.textPrimary,
+                    letterSpacing: -0.2,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // 内容
+                Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: tokens.colors.textSecondary,
+                    height: 1.5,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // 按钮组
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    NoraSecondaryButton(
+                      label: cancelText,
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
+                    const SizedBox(width: 12),
+                    NoraPrimaryButton(
+                      label: okText,
+                      onPressed: () => Navigator.of(context).pop(true),
+                      gradientColors: danger
+                          ? [
+                              tokens.colors.danger,
+                              Color.lerp(
+                                tokens.colors.danger,
+                                Colors.red,
+                                0.3,
+                              )!,
+                            ]
+                          : null,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

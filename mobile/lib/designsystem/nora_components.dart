@@ -13,14 +13,15 @@ class PageHead extends StatelessWidget {
   /// 可选尾部操作组件。
   final Widget? trailing;
 
-  /// 渲染标题、副标题与尾部操作。
+  /// 渲染 Apple 极简大标题、副标题与尾部操作。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 6, 2, 18),
+      padding: const EdgeInsets.fromLTRB(2, 6, 2, 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: Column(
@@ -28,20 +29,16 @@ class PageHead extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
+                  style: tokens.typo.display.copyWith(
                     color: tokens.colors.textPrimary,
-                    letterSpacing: 0.5,
                   ),
                 ),
                 if (sub != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 3),
+                    padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       sub!,
-                      style: TextStyle(
-                        fontSize: 12,
+                      style: tokens.typo.caption.copyWith(
                         fontWeight: FontWeight.w500,
                         color: tokens.colors.textSecondary,
                       ),
@@ -60,7 +57,7 @@ class PageHead extends StatelessWidget {
   }
 }
 
-/// 分节标题：左侧渐变强调条 + 文字 + 可选尾部。
+/// 分节标题：Apple 极简粗体标题 + 可选尾部。
 class SectionTitle extends StatelessWidget {
   /// 创建分节标题。
   const SectionTitle(this.text, {super.key, this.trailing});
@@ -70,31 +67,17 @@ class SectionTitle extends StatelessWidget {
   /// 可选尾部操作组件。
   final Widget? trailing;
 
-  /// 渲染强调条与标题行。
+  /// 渲染极简标题行。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Row(
       children: [
-        Container(
-          width: 4,
-          height: 16,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [tokens.colors.accent, tokens.colors.accent],
-            ),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        SizedBox(width: tokens.space.xs),
         Expanded(
           child: Text(
             text,
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
+            style: tokens.typo.title.copyWith(
+              fontSize: 20,
               color: tokens.colors.textPrimary,
             ),
           ),

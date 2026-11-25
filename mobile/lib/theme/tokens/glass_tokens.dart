@@ -25,6 +25,10 @@ class NoraGlassTokens {
     this.shadowOpacityDark = 0.3,
     this.shadowOpacityLight = 0.08,
     this.pressScale = 0.96,
+    this.refractionIndex = 1.045,
+    this.refractionWidth = 16.0,
+    this.dispersion = 0.65,
+    this.saturation = 1.12,
   });
 
   /// 轻度模糊强度。
@@ -78,6 +82,18 @@ class NoraGlassTokens {
   /// 玻璃按钮按下时的缩放比例。
   final double pressScale;
 
+  /// 液态玻璃边缘折射率（1.0 为无折射）。
+  final double refractionIndex;
+
+  /// 液态玻璃边缘折射倒角宽度（逻辑像素）。
+  final double refractionWidth;
+
+  /// 液态玻璃边缘微棱镜色散强度。
+  final double dispersion;
+
+  /// 液态玻璃透射背景色彩饱和度。
+  final double saturation;
+
   /// 标准玻璃参数。
   static const NoraGlassTokens standard = NoraGlassTokens();
 
@@ -100,6 +116,10 @@ class NoraGlassTokens {
     double? shadowOpacityDark,
     double? shadowOpacityLight,
     double? pressScale,
+    double? refractionIndex,
+    double? refractionWidth,
+    double? dispersion,
+    double? saturation,
   }) => NoraGlassTokens(
     lightBlur: lightBlur ?? this.lightBlur,
     mediumBlur: mediumBlur ?? this.mediumBlur,
@@ -118,6 +138,10 @@ class NoraGlassTokens {
     shadowOpacityDark: shadowOpacityDark ?? this.shadowOpacityDark,
     shadowOpacityLight: shadowOpacityLight ?? this.shadowOpacityLight,
     pressScale: pressScale ?? this.pressScale,
+    refractionIndex: refractionIndex ?? this.refractionIndex,
+    refractionWidth: refractionWidth ?? this.refractionWidth,
+    dispersion: dispersion ?? this.dispersion,
+    saturation: saturation ?? this.saturation,
   );
 
   /// 序列化为主题包用的映射(偏移拆分为 x/y 两个数值)。
@@ -140,6 +164,10 @@ class NoraGlassTokens {
         'shadowOpacityDark': shadowOpacityDark,
         'shadowOpacityLight': shadowOpacityLight,
         'pressScale': pressScale,
+        'refractionIndex': refractionIndex,
+        'refractionWidth': refractionWidth,
+        'dispersion': dispersion,
+        'saturation': saturation,
       };
 
   /// 从映射构造,缺失字段使用与 [standard] 相同的默认值。
@@ -164,5 +192,9 @@ class NoraGlassTokens {
         shadowOpacityDark: (json['shadowOpacityDark'] as num?)?.toDouble() ?? 0.3,
         shadowOpacityLight: (json['shadowOpacityLight'] as num?)?.toDouble() ?? 0.08,
         pressScale: (json['pressScale'] as num?)?.toDouble() ?? 0.96,
+        refractionIndex: (json['refractionIndex'] as num?)?.toDouble() ?? 1.045,
+        refractionWidth: (json['refractionWidth'] as num?)?.toDouble() ?? 16.0,
+        dispersion: (json['dispersion'] as num?)?.toDouble() ?? 0.65,
+        saturation: (json['saturation'] as num?)?.toDouble() ?? 1.12,
       );
 }

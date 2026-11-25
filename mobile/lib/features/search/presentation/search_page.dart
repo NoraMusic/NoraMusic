@@ -111,6 +111,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     return Scaffold(
       body: NoraPageBackdrop(
         child: SafeArea(
+          bottom: false,
           child: Material(
             type: MaterialType.transparency,
             child: ListView(

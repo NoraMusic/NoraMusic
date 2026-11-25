@@ -70,6 +70,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
       key: const ValueKey('route-profile'),
       body: NoraPageBackdrop(
         child: SafeArea(
+          bottom: false,
           child: Column(
             children: [
               Expanded(
@@ -88,15 +89,18 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                 valueListenable: persistence.error,
                 builder: (context, error, _) => error == null
                     ? const SizedBox.shrink()
-                    : ListTile(
-                        title: Text(error),
-                        trailing: TextButton(
-                          onPressed: () async {
-                            try {
-                              await persistence.retry();
-                            } catch (_) {}
-                          },
-                          child: const Text('重试'),
+                    : SafeArea(
+                        top: false,
+                        child: ListTile(
+                          title: Text(error),
+                          trailing: TextButton(
+                            onPressed: () async {
+                              try {
+                                await persistence.retry();
+                              } catch (_) {}
+                            },
+                            child: const Text('重试'),
+                          ),
                         ),
                       ),
               ),
@@ -183,33 +187,11 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  /// 页面标题区：「我的」大标题与副标题，右侧跳转设置页。
+  /// 页面顶部操作区：右侧跳转设置页。
   Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
     return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '我的',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: tokens.colors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '收藏、歌单与本地音乐',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: tokens.colors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
         _PressableIcon(
           icon: Icons.settings_outlined,
           onTap: () {

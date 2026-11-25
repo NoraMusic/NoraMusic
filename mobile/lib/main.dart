@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/app/app.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/app/library_bootstrap.dart';
@@ -31,6 +32,11 @@ Future<void> main() {
 Future<void> _runApp(AppLogger logger) async {
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    try {
+      await LiquidGlassShaders.ensureLoaded();
+    } catch (error) {
+      logger.record('liquid_glass', error);
+    }
     await initializeNasBackupScheduler();
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     // 边到边绘制 + 透明系统导航栏，让页面背景延伸到手势条区域，

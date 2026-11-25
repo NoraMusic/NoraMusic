@@ -33,7 +33,6 @@ import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
-import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -101,8 +100,13 @@ class AppRouter {
             _roomRoute(),
           ],
         ),
-        StatefulShellRoute.indexedStack(
+        StatefulShellRoute(
           builder: (_, _, navigationShell) => _TabShell(shell: navigationShell),
+          navigatorContainerBuilder: (context, navigationShell, children) =>
+              _AnimatedBranchContainer(
+                currentIndex: navigationShell.currentIndex,
+                children: children,
+              ),
           branches: [
             StatefulShellBranch(
               navigatorKey: discoverKey,
@@ -213,10 +217,6 @@ class AppRouter {
                           'libraryPlaylist',
                           '歌单',
                           '/library/playlists',
-                          transitionDuration: const Duration(milliseconds: 120),
-                          reverseTransitionDuration: const Duration(
-                            milliseconds: 100,
-                          ),
                           builder: (_, state) => LibraryPlaylistDetailPage(
                             playlistId: state.pathParameters['playlistId']!,
                           ),
@@ -487,6 +487,9 @@ class AppRouter {
           'player',
           '播放器',
           AppRoutePaths.discover,
+          modalFromBottom: true,
+          transitionDuration: const Duration(milliseconds: 350),
+          reverseTransitionDuration: const Duration(milliseconds: 280),
           builder: (_, _) => const PlayerPage(),
           routes: [
             _page(
@@ -556,10 +559,11 @@ class AppRouter {
     String? idParameter,
     _IdKind? idKind,
     bool validateSource = false,
+    bool modalFromBottom = false,
     required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
-    Duration transitionDuration = const Duration(milliseconds: 300),
-    Duration reverseTransitionDuration = const Duration(milliseconds: 250),
+    Duration transitionDuration = const Duration(milliseconds: 320),
+    Duration reverseTransitionDuration = const Duration(milliseconds: 260),
   }) => GoRoute(
     path: path,
     name: name,
@@ -595,37 +599,93 @@ class AppRouter {
       return CustomTransitionPage(
         key: state.pageKey,
         child: page,
-        transitionsBuilder: _slideTransition,
+        transitionsBuilder: modalFromBottom
+            ? _modalUpTransition
+            : _slideTransition,
         transitionDuration: transitionDuration,
         reverseTransitionDuration: reverseTransitionDuration,
       );
     },
   );
 
-  /// 页面转场动画：淡入叠加轻微上浮，时长可由 _page 参数覆盖。
+  static const Curve _appleOutCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  /// 页面转场动画：Apple 风格高阶缓出右入淡入，叠加下层页面细腻左移视差。
   static Widget _slideTransition(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    // 轻微上浮动画：从 Y -1.5% 到 0
-    const begin = Offset(0, NoraAnimations.pageTransitionOffsetY);
-    const end = Offset.zero;
-    const curve = NoraAnimations.easeOutCubic;
+    final enterSlide = Tween<Offset>(
+      begin: const Offset(0.18, 0.0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: animation,
+        curve: _appleOutCurve,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
 
-    final tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
-    final offsetAnimation = animation.drive(tween);
-
-    // 淡入动画
-    final fadeAnimation = CurvedAnimation(
+    final enterFade = CurvedAnimation(
       parent: animation,
-      curve: NoraAnimations.easeOut,
+      curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+      reverseCurve: Curves.easeIn,
+    );
+
+    final exitParallax = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.06, 0.0),
+    ).animate(
+      CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: _appleOutCurve,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+
+    return SlideTransition(
+      position: exitParallax,
+      child: SlideTransition(
+        position: enterSlide,
+        child: FadeTransition(opacity: enterFade, child: child),
+      ),
+    );
+  }
+
+  /// 全屏播放器模态展开转场：由底部轻微上浮配合轻缩放与淡入展开。
+  static Widget _modalUpTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: _appleOutCurve,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    final slide = Tween<Offset>(
+      begin: const Offset(0.0, 0.10),
+      end: Offset.zero,
+    ).animate(curved);
+
+    final scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
+
+    final fade = CurvedAnimation(
+      parent: animation,
+      curve: const Interval(0.0, 0.7, curve: Curves.easeOut),
+      reverseCurve: Curves.easeIn,
     );
 
     return FadeTransition(
-      opacity: fadeAnimation,
-      child: SlideTransition(position: offsetAnimation, child: child),
+      opacity: fade,
+      child: SlideTransition(
+        position: slide,
+        child: ScaleTransition(scale: scale, child: child),
+      ),
     );
   }
 
@@ -685,40 +745,169 @@ class _BottomNav extends StatelessWidget {
 
   final StatefulNavigationShell shell;
 
-  /// 构建玻璃底栏与 tab 切换、触觉反馈。
+  /// 构建玻璃底栏与弹簧滑动胶囊、tab 切换、触觉反馈。
   @override
   Widget build(BuildContext context) {
     return GlassBottomBar(
-      child: Row(
-        children: [
-          Expanded(
-            child: GlassBottomBarItem(
-              icon: Icons.explore_outlined,
-              filledIcon: Icons.explore,
-              label: '发现',
-              active: shell.currentIndex == 0,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                shell.goBranch(0);
-              },
-            ),
-          ),
-          // 原「一起听」槽位：迷你播放器，单击进全屏播放器，长按播放/暂停
-          const GlobalPlayerBar(),
-          Expanded(
-            child: GlassBottomBarItem(
-              icon: Icons.person_outline,
-              filledIcon: Icons.person,
-              label: '我的',
-              active: shell.currentIndex == 1,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                shell.goBranch(1);
-              },
-            ),
-          ),
-        ],
+      child: GlassSlidingNavRow(
+        selectedIndex: shell.currentIndex,
+        leftItem: GlassBottomBarItem(
+          icon: Icons.explore_outlined,
+          filledIcon: Icons.explore,
+          label: '发现',
+          active: shell.currentIndex == 0,
+          showActivePill: false,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            shell.goBranch(0);
+          },
+        ),
+        // 原「一起听」槽位：迷你播放器，单击进全屏播放器，长按播放/暂停
+        centerWidget: const GlobalPlayerBar(),
+        rightItem: GlassBottomBarItem(
+          icon: Icons.person_outline,
+          filledIcon: Icons.person,
+          label: '我的',
+          active: shell.currentIndex == 1,
+          showActivePill: false,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            shell.goBranch(1);
+          },
+        ),
       ),
+    );
+  }
+}
+
+/// 底部 Tab 分支丝滑切换容器：
+/// - 静止态与 `IndexedStack` 一致，仅挂载 `Offstage` 与 `TickerMode`，零额外合成开销
+/// - 切换时保持每个分支在 `Stack` 中的固定槽位顺序（不重置 Navigator 状态），
+///   对新旧分支做方向性微位移 + 交叉淡入淡出过渡。
+class _AnimatedBranchContainer extends StatefulWidget {
+  const _AnimatedBranchContainer({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_AnimatedBranchContainer> createState() =>
+      _AnimatedBranchContainerState();
+}
+
+class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
+    with SingleTickerProviderStateMixin {
+  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  late final AnimationController _controller;
+  late int _previousIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _previousIndex = widget.currentIndex;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      value: 1.0,
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() {
+            _previousIndex = widget.currentIndex;
+          });
+        }
+      });
+  }
+
+  @override
+  void didUpdateWidget(_AnimatedBranchContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentIndex != oldWidget.currentIndex) {
+      _previousIndex = oldWidget.currentIndex;
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isTransitioning =
+        _controller.isAnimating && _previousIndex != widget.currentIndex;
+    final direction = widget.currentIndex > _previousIndex ? 1.0 : -1.0;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          _buildBranch(
+            index: i,
+            child: widget.children[i],
+            isTransitioning: isTransitioning,
+            direction: direction,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBranch({
+    required int index,
+    required Widget child,
+    required bool isTransitioning,
+    required double direction,
+  }) {
+    final isCurrent = index == widget.currentIndex;
+    final isPrevious = isTransitioning && index == _previousIndex;
+    final visible = isCurrent || isPrevious;
+
+    final branch = Offstage(
+      offstage: !visible,
+      child: TickerMode(enabled: isCurrent, child: child),
+    );
+
+    if (!isTransitioning || !visible) {
+      return branch;
+    }
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, animChild) {
+        final t = _curve.transform(_controller.value);
+        final fadeT = const Interval(
+          0.0,
+          0.75,
+          curve: Curves.easeOut,
+        ).transform(_controller.value);
+
+        final double offsetX;
+        final double opacity;
+        if (isCurrent) {
+          offsetX = direction * 26.0 * (1.0 - t);
+          opacity = fadeT;
+        } else {
+          offsetX = -direction * 22.0 * t;
+          opacity = 1.0 - fadeT;
+        }
+
+        return IgnorePointer(
+          ignoring: !isCurrent,
+          child: Opacity(
+            opacity: opacity.clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: Offset(offsetX, 0),
+              child: animChild,
+            ),
+          ),
+        );
+      },
+      child: branch,
     );
   }
 }

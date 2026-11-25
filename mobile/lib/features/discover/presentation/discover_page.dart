@@ -59,6 +59,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       key: const ValueKey('route-discover'),
       body: NoraPageBackdrop(
         child: SafeArea(
+          bottom: false,
           child: RefreshIndicator(
             onRefresh: () async {
               // 下拉刷新只重建已展示过的榜单预览；未请求过的榜单不会因此发起新请求。
@@ -82,86 +83,108 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     tokens.space.xl,
                     0,
                   ),
+                  sliver: SliverToBoxAdapter(
+                    child: // 搜索栏玻璃化:胶囊形,源选择器内联裸排 + 细分隔线
+                    GlassCard(
+                      intensity: GlassIntensity.light,
+                      borderRadius: tokens.shape.rPill,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          InlineSourceSelector(
+                            value: source,
+                            onTap: () => showSourcePickerSheet(
+                              context,
+                              sources: catalogSources,
+                              current: source,
+                              onSelect: (code) => ref
+                                  .read(discoverSourceProvider.notifier)
+                                  .set(code),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const SourceSelectorDivider(),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => context.push(
+                                RouteIds.search('', sourceCode: source),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  '搜索歌曲、歌手、歌单…',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: tokens.colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.search,
+                            size: 20,
+                            color: tokens.colors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: tokens.space.md),
+                    child: PlaylistCategories(
+                      key: ValueKey(feedSource),
+                      source: feedSource,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tokens.space.xl,
+                      ),
+                      selected: _categorySource == feedSource ? _category : '',
+                      onSelected: (id) {
+                        if (ref.read(discoverSourceProvider) != source) {
+                          return;
+                        }
+                        setState(() {
+                          _categorySource = feedSource;
+                          _category = id;
+                          _expanded = false;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.space.xl,
+                    tokens.space.xl,
+                    tokens.space.xl,
+                    0,
+                  ),
                   sliver: SliverList.list(
                     children: [
-                      PageHead('发现', sub: '来听点新鲜的'),
-                      const SizedBox(height: 8),
-                      // 搜索栏玻璃化:胶囊形,源选择器内联裸排 + 细分隔线
-                      GlassCard(
-                        intensity: GlassIntensity.light,
-                        borderRadius: tokens.shape.rPill,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            InlineSourceSelector(
-                              value: source,
-                              onTap: () => showSourcePickerSheet(
-                                context,
-                                sources: catalogSources,
-                                current: source,
-                                onSelect: (code) => ref
-                                    .read(discoverSourceProvider.notifier)
-                                    .set(code),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            const SourceSelectorDivider(),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: InkWell(
-                                onTap: () => context.push(
-                                  RouteIds.search('', sourceCode: source),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  child: Text(
-                                    '搜索歌曲、歌手、歌单…',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: tokens.colors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.search,
-                              size: 20,
-                              color: tokens.colors.textSecondary,
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: tokens.space.lg),
-                      PlaylistCategories(
-                        key: ValueKey(feedSource),
-                        source: feedSource,
-                        selected: _categorySource == feedSource
-                            ? _category
-                            : '',
-                        onSelected: (id) {
-                          if (ref.read(discoverSourceProvider) != source) {
-                            return;
-                          }
-                          setState(() {
-                            _categorySource = feedSource;
-                            _category = id;
-                            _expanded = false;
-                          });
-                        },
-                      ),
-                      SizedBox(height: tokens.space.xl),
                       SectionTitle(
                         '推荐歌单',
                         trailing: TextButton(
                           onPressed: () =>
                               setState(() => _expanded = !_expanded),
+                          style: TextButton.styleFrom(
+                            foregroundColor: tokens.colors.textSecondary,
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -170,7 +193,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                                 _expanded
                                     ? Icons.expand_less
                                     : Icons.chevron_right,
-                                size: 18,
+                                size: 17,
                               ),
                             ],
                           ),
@@ -189,6 +212,16 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           onPressed: () => setState(
                             () => _chartsExpanded = !_chartsExpanded,
                           ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: tokens.colors.textSecondary,
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -197,7 +230,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                                 _chartsExpanded
                                     ? Icons.expand_less
                                     : Icons.chevron_right,
-                                size: 18,
+                                size: 17,
                               ),
                             ],
                           ),

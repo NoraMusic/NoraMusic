@@ -108,10 +108,12 @@ class PlaylistCategories extends ConsumerWidget {
     required this.source,
     required this.selected,
     required this.onSelected,
+    this.padding = EdgeInsets.zero,
   });
   final String source;
   final String selected;
   final ValueChanged<String> onSelected;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -148,10 +150,17 @@ class PlaylistCategories extends ConsumerWidget {
         ),
       ),
     );
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Row(
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => const LinearGradient(
+        colors: [Colors.white, Colors.white, Colors.transparent],
+        stops: [0.0, 0.92, 1.0],
+      ).createShader(rect),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: padding,
+        child: Row(
         children: [
           chip('', '推荐', 0),
           if (state.loading)
@@ -240,6 +249,7 @@ class PlaylistCategories extends ConsumerWidget {
             ),
         ],
       ),
+      ),
     );
   }
 }
@@ -316,16 +326,15 @@ class _CategoryPillState extends State<_CategoryPill>
             color: widget.selected
                 ? null
                 : tokens.colors.surfaceVariant.withValues(alpha: isDark ? 0.6 : 0.5),
+            border: widget.selected
+                ? null
+                : Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : tokens.colors.hairline,
+                    width: 0.6,
+                  ),
             borderRadius: tokens.shape.rPill,
-            boxShadow: widget.selected
-                ? [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.25),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
           ),
           child: Text(
             widget.name,
