@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
@@ -34,152 +34,200 @@ class SettingsPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _FakeSearchBox(),
-          const SizedBox(height: 18),
-          EntryRow(
-            icon: Icons.cloud_upload_outlined,
-            title: 'NAS 备份',
-            subtitle: '局域网音乐备份与自动备份',
-            onTap: () => context.push('/settings/nas-backup'),
+          const SizedBox(height: 14),
+          SettingsGroupCard(
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.cloud_upload_outlined,
+                colors: const [Color(0xFF0EA5E9), Color(0xFF38BDF8)],
+                title: 'NAS 备份',
+                subtitle: '局域网音乐备份与自动备份',
+                onTap: () => context.push('/settings/nas-backup'),
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          const SectionTitle('外观与主题'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.palette_outlined,
-            title: '主题设置',
-            subtitle: '当前：$activeThemeName',
-            onTap: () => context.push('/settings/theme'),
+          const SettingsSectionHeader('外观与主题'),
+          SettingsGroupCard(
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.palette_outlined,
+                title: '主题设置',
+                subtitle: '当前：$activeThemeName',
+                onTap: () => context.push('/settings/theme'),
+              ),
+              EntryRow(
+                inGroup: true,
+                icon: Icons.notifications_none_rounded,
+                colors: const [Color(0xFFF59E0B), Color(0xFFF97316)],
+                title: '通知设置',
+                subtitle: '管理推送通知',
+                onTap: () => context.push('/settings/notifications'),
+              ),
+            ],
           ),
-          EntryRow(
-            icon: Icons.notifications_outlined,
-            title: '通知设置',
-            subtitle: '管理推送通知',
-            onTap: () => context.push('/settings/notifications'),
-          ),
-          const SizedBox(height: 18),
-          const SectionTitle('播放'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.equalizer,
-            colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-            title: '最高音质',
-            subtitle: '播放与下载音质上限',
-            onTap: () => context.push('/settings/effects'),
-          ),
-          EntryRow(
-            icon: Icons.settings_input_antenna,
-            title: '音源管理',
-            subtitle: '内置平台 · 自定义源',
-            onTap: () => context.push('/settings/sources'),
-          ),
-          PanelCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-            child: Column(
-              children: [
-                const StartupPlaybackToggle(),
-                ToggleRow(
-                  title: '淡入淡出',
-                  description: '切歌时平滑过渡音量',
-                  value: settings.crossfade,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setCrossfade(v),
+          const SettingsSectionHeader('播放'),
+          SettingsGroupCard(
+            dividerIndent: 14,
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.equalizer_rounded,
+                colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
+                title: '最高音质',
+                subtitle: '播放与下载音质上限',
+                onTap: () => context.push('/settings/effects'),
+              ),
+              EntryRow(
+                inGroup: true,
+                icon: Icons.podcasts_rounded,
+                colors: const [Color(0xFF8B5CF6), Color(0xFFA855F7)],
+                title: '音源管理',
+                subtitle: '内置平台 · 自定义源',
+                onTap: () => context.push('/settings/sources'),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: StartupPlaybackToggle(),
+              ),
+              ToggleRow(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
                 ),
-                ToggleRow(
-                  title: '自动换源',
-                  description: '当前平台失败时尝试其他平台',
-                  value: settings.autoSourceSwitchEnabled,
-                  enabled: !settings.savingPlaybackSettings,
-                  onChanged: (v) => ref
-                      .read(settingsProvider.notifier)
-                      .setAutoSourceSwitchEnabled(v),
+                title: '淡入淡出',
+                description: '切歌时平滑过渡音量',
+                value: settings.crossfade,
+                onChanged: (v) =>
+                    ref.read(settingsProvider.notifier).setCrossfade(v),
+              ),
+              ToggleRow(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
                 ),
-                ToggleRow(
-                  title: '失败继续下一首',
-                  value: settings.skipOnPlaybackFailure,
-                  enabled: !settings.savingPlaybackSettings,
-                  onChanged: ref
-                      .read(settingsProvider.notifier)
-                      .setSkipOnPlaybackFailure,
+                title: '自动换源',
+                description: '当前平台失败时尝试其他平台',
+                value: settings.autoSourceSwitchEnabled,
+                enabled: !settings.savingPlaybackSettings,
+                onChanged: (v) => ref
+                    .read(settingsProvider.notifier)
+                    .setAutoSourceSwitchEnabled(v),
+              ),
+              ToggleRow(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
                 ),
-                if (settings.playbackSettingsError case final message?)
-                  NoticeBar(kind: NoticeBarKind.warn, text: message),
-              ],
+                title: '失败继续下一首',
+                value: settings.skipOnPlaybackFailure,
+                enabled: !settings.savingPlaybackSettings,
+                onChanged: ref
+                    .read(settingsProvider.notifier)
+                    .setSkipOnPlaybackFailure,
+              ),
+            ],
+          ),
+          if (settings.playbackSettingsError case final message?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: NoticeBar(kind: NoticeBarKind.warn, text: message),
             ),
+          const SettingsSectionHeader('下载与存储'),
+          SettingsGroupCard(
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.download_for_offline_outlined,
+                colors: const [Color(0xFF10B981), Color(0xFF34D399)],
+                title: '下载管理',
+                subtitle: '查看下载任务与进度',
+                onTap: () => context.push('/library/downloads'),
+              ),
+              EntryRow(
+                inGroup: true,
+                icon: Icons.pie_chart_outline_rounded,
+                colors: const [Color(0xFF06B6D4), Color(0xFF0EA5E9)],
+                title: '存储与缓存',
+                subtitle: '查看缓存占用与清理',
+                onTap: () => context.push('/settings/storage'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          const SectionTitle('下载与存储'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.download_for_offline_outlined,
-            title: '下载管理',
-            subtitle: '查看下载任务与进度',
-            onTap: () => context.push('/library/downloads'),
+          const SettingsSectionHeader('导航与交互'),
+          SettingsGroupCard(
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.tune_rounded,
+                colors: const [Color(0xFF6366F1), Color(0xFF4F46E5)],
+                title: '导航与交互',
+                subtitle: '字号 / 手势 / 预加载',
+                onTap: () => context.push('/settings/navigation'),
+              ),
+            ],
           ),
-          EntryRow(
-            icon: Icons.download_rounded,
-            title: '存储与缓存',
-            subtitle: '查看缓存占用与清理',
-            onTap: () => context.push('/settings/storage'),
+          const SettingsSectionHeader('系统'),
+          SettingsGroupCard(
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.shield_outlined,
+                colors: const [Color(0xFFF59E0B), Color(0xFFF97316)],
+                title: '权限与后台运行',
+                subtitle: '通知 / 悬浮窗 / 后台 / 存储',
+                onTap: () => context.push('/settings/permissions'),
+              ),
+              EntryRow(
+                inGroup: true,
+                icon: Icons.build_outlined,
+                colors: const [Color(0xFF64748B), Color(0xFF475569)],
+                title: '维护与诊断',
+                subtitle: '错误日志 / 数据迁移 / 诊断信息',
+                onTap: () => context.push('/settings/maintenance'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          const SectionTitle('导航与交互'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.tune,
-            colors: const [Color(0xFF64748B), Color(0xFF334155)],
-            title: '导航与交互',
-            subtitle: '字号 / 手势 / 预加载',
-            onTap: () => context.push('/settings/navigation'),
+          const SettingsSectionHeader('智能助手'),
+          SettingsGroupCard(
+            dividerIndent: 14,
+            children: [
+              ToggleRow(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                title: 'Agent 助手',
+                description: agent.ready ? '已配置，可在应用左侧打开' : '配置模型后，在应用左侧打开音乐助手',
+                value: agent.settings.enabled,
+                enabled: !agent.saving,
+                onChanged: (value) => _toggleAgent(context, ref, value),
+              ),
+              EntryRow(
+                inGroup: true,
+                icon: Icons.auto_awesome_outlined,
+                colors: const [Color(0xFFEC4899), Color(0xFFF43F5E)],
+                title: 'Agent 配置',
+                subtitle: agent.ready
+                    ? '模型：${agent.settings.model}'
+                    : '设置模型地址和 API Key',
+                onTap: () => context.push('/settings/agent'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          const SectionTitle('系统'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.shield_outlined,
-            colors: const [Color(0xFFFBBF24), Color(0xFFF97316)],
-            title: '权限与后台运行',
-            subtitle: '通知 / 悬浮窗 / 后台 / 存储',
-            onTap: () => context.push('/settings/permissions'),
-          ),
-          EntryRow(
-            icon: Icons.build_outlined,
-            colors: const [Color(0xFF94A3B8), Color(0xFF475569)],
-            title: '维护与诊断',
-            subtitle: '错误日志 / 数据迁移 / 诊断信息',
-            onTap: () => context.push('/settings/maintenance'),
-          ),
-          const SizedBox(height: 8),
-          const SectionTitle('智能助手'),
-          const SizedBox(height: 10),
-          PanelCard(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
-            child: ToggleRow(
-              title: 'Agent 助手',
-              description: agent.ready ? '已配置，可在应用左侧打开' : '配置模型后，在应用左侧打开音乐助手',
-              value: agent.settings.enabled,
-              enabled: !agent.saving,
-              onChanged: (value) => _toggleAgent(context, ref, value),
-            ),
-          ),
-          EntryRow(
-            icon: Icons.auto_awesome_outlined,
-            title: 'Agent 配置',
-            subtitle: agent.ready
-                ? '模型：${agent.settings.model}'
-                : '设置模型地址和 API Key',
-            onTap: () => context.push('/settings/agent'),
-          ),
-          const SizedBox(height: 8),
-          const SectionTitle('关于'),
-          const SizedBox(height: 10),
-          EntryRow(
-            icon: Icons.system_update_alt_outlined,
-            colors: const [Color(0xFF38BDF8), Color(0xFF2563EB)],
-            title: '关于',
-            subtitle: 'NoraMusic',
-            onTap: () => context.push('/settings/about'),
+          const SettingsSectionHeader('关于'),
+          SettingsGroupCard(
+            children: [
+              EntryRow(
+                inGroup: true,
+                icon: Icons.info_outline_rounded,
+                colors: const [Color(0xFF3B82F6), Color(0xFF2563EB)],
+                title: '关于',
+                subtitle: 'NoraMusic',
+                onTap: () => context.push('/settings/about'),
+              ),
+            ],
           ),
         ],
       ),
@@ -230,33 +278,38 @@ class _FakeSearchBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
     return Semantics(
       button: true,
       label: '搜索设置项',
-      child: InkWell(
-        onTap: () => context.push('/settings/search'),
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.light,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-          decoration: BoxDecoration(
-            color: tokens.colors.surface,
+        lite: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () => context.push('/settings/search'),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: tokens.colors.hairline),
-            boxShadow: tokens.elevation.raised,
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.search, size: 17, color: tokens.colors.textSecondary),
-              const SizedBox(width: 10),
-              Text(
-                '搜索设置项…',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: tokens.colors.textSecondary,
-                ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: tokens.colors.textTertiary,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '搜索设置项…',
+                    style: tokens.typo.body.copyWith(
+                      color: tokens.colors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

@@ -36,7 +36,8 @@ class SubPageScaffold extends StatelessWidget {
     this.trailing,
     this.backFallback = '/settings',
     this.bottomPadding = 190,
-  }) : slivers = null;
+  }) : slivers = null,
+       circularBack = false;
 
   /// Sliver 版本:顶栏之后追加 [slivers]。
   const SubPageScaffold.slivers({
@@ -46,9 +47,25 @@ class SubPageScaffold extends StatelessWidget {
     this.trailing,
     this.backFallback = '/settings',
     this.bottomPadding = 190,
-  }) : child = null;
+  }) : child = null,
+       circularBack = false;
+
+  /// 任务型二级页:页面不在底部 Tab 壳层内,因此没有悬浮导航需要避让
+  /// (底部留白收小到 40),顶栏改用 40px 白色圆形箭头返回按钮与 18px 加粗标题。
+  const SubPageScaffold.task({
+    super.key,
+    required this.title,
+    required this.child,
+    this.trailing,
+    this.backFallback = '/settings',
+    this.bottomPadding = 40,
+  }) : slivers = null,
+       circularBack = true;
 
   final String title;
+
+  /// 顶栏返回按钮样式:true 为白色圆形 + 带箭杆左箭头(任务型二级页)。
+  final bool circularBack;
 
   /// 顶栏右侧组件;缺省为 38px 占位以保证标题居中。
   final Widget? trailing;
@@ -71,6 +88,7 @@ class SubPageScaffold extends StatelessWidget {
       title: title,
       trailing: trailing,
       backFallback: backFallback,
+      circular: circularBack,
     );
     final Widget body;
     if (slivers != null) {
@@ -98,8 +116,12 @@ class SubPageScaffold extends StatelessWidget {
   }
 }
 
-/// 子页顶栏:磨玻璃圆形返回按钮 + 居中 20px w600 标题 + 右侧
-/// [trailing] 或 38px 占位。返回逻辑为 [routeBack](context, [backFallback])。
+/// 子页顶栏:返回按钮 + 居中标题 + 右侧 [trailing] 或 38px 占位。
+/// 返回逻辑为 [routeBack](context, [backFallback])。
+///
+/// 默认磨玻璃方形返回按钮 + 20px w600 标题(设置类子页);
+/// [circular] 为 true 时改用 40px 白色圆形 + 带箭杆左箭头与 18px w700 标题,
+/// 用于账号与云服务这类任务型二级页,与固定底部主按钮的页面统一。
 ///
 /// 典型位置:设置子页顶栏,通常由 [SubPageScaffold] 内嵌;Sliver 页面可单独组合。
 class SubPageTop extends StatefulWidget {
@@ -109,11 +131,15 @@ class SubPageTop extends StatefulWidget {
     required this.title,
     this.trailing,
     this.backFallback = '/settings',
+    this.circular = false,
   });
 
   final String title;
   final Widget? trailing;
   final String backFallback;
+
+  /// 白色圆形箭头返回按钮样式,见类注释。
+  final bool circular;
 
   @override
   State<SubPageTop> createState() => _SubPageTopState();
@@ -126,8 +152,8 @@ class _SubPageTopState extends State<SubPageTop> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final side = widget.circular ? 40.0 : 36.0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -145,8 +171,8 @@ class _SubPageTopState extends State<SubPageTop> {
                   child: AnimatedContainer(
                     duration: NoraAnimations.standard,
                     curve: NoraAnimations.easeOut,
-                    width: 36,
-                    height: 36,
+                    width: side,
+                    height: side,
                     transform: Matrix4.identity()
                       ..translateByVector3(
                         Vector3(
@@ -157,43 +183,18 @@ class _SubPageTopState extends State<SubPageTop> {
                       ),
                     child: NoraLiquidGlassSurface(
                       intensity: GlassIntensity.medium,
-                      borderRadius: BorderRadius.circular(12),
+                      // 任务型二级页统一用白色正圆;其余子页保持 12px 圆角方框。
+                      borderRadius: widget.circular
+                          ? BorderRadius.circular(side / 2)
+                          : BorderRadius.circular(12),
                       interactiveTouch: false,
-                      shadows: _isHovered
-                          ? [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ]
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                blurRadius: 3,
-                                offset: const Offset(0, 1),
-                              ),
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.02),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.15)
-                            : Colors.white.withValues(alpha: 0.8),
-                        width: 1,
-                      ),
                       child: Center(
                         child: Icon(
-                          Icons.arrow_back_ios_new,
-                          size: 16,
+                          // 圆形样式用带箭杆的左箭头,与玻璃方框的小尖角区分。
+                          widget.circular
+                              ? Icons.arrow_back
+                              : Icons.arrow_back_ios_new,
+                          size: widget.circular ? 20 : 16,
                           color: tokens.colors.textPrimary,
                         ),
                       ),
@@ -210,14 +211,14 @@ class _SubPageTopState extends State<SubPageTop> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
+                fontSize: widget.circular ? 18 : 20,
+                fontWeight: widget.circular ? FontWeight.w700 : FontWeight.w600,
                 color: tokens.colors.textPrimary,
                 letterSpacing: -0.3,
               ),
             ),
           ),
-          SizedBox(width: 38, child: Center(child: widget.trailing)),
+          SizedBox(width: side + 2, child: Center(child: widget.trailing)),
         ],
       ),
     );
@@ -260,7 +261,6 @@ class _PanelCardState extends ConsumerState<PanelCard> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final glass = tokens.glass;
     final cardTokens = tokens.components.card;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -270,65 +270,41 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     );
     final useFrosted = widget.frosted && frostedEnabled;
 
-    // 使用 token 的圆角
-    final radius = cardTokens.radius;
-
-    // 磨玻璃底色:使用 glass token 的透明度
-    final baseColor = useFrosted
-        ? (isDark
-              ? tokens.colors.surfaceSunken.withValues(
-                  alpha: glass.mediumOpacityDark,
-                )
-              : tokens.colors.surface.withValues(
-                  alpha: glass.mediumOpacityLight,
-                ))
-        : tokens.colors.surface;
-
-    // 边框:使用 glass token 的边框透明度
-    final borderColor = useFrosted
-        ? (isDark
-              ? Colors.white.withValues(alpha: glass.borderOpacityDark)
-              : Colors.white.withValues(alpha: glass.borderOpacityLight))
-        : tokens.colors.hairline;
-
-    // 阴影:使用 glass token 的阴影参数。
-    // 有插画背景的主题不画投影——阴影落在花哨背景上会读成一条脏灰边,
-    // 此时只保留描边来维持卡片轮廓。
+    // 收敛圆角尺度（最大 18dp），保持现代 iOS 分组卡的干练比例。
+    final radius = cardTokens.radius.clamp(12.0, 18.0);
     final hasArtworkBackground = tokens.backgroundImage != null;
-    final shadowOpacity = isDark
-        ? glass.shadowOpacityDark
-        : glass.shadowOpacityLight;
-    final shadows = hasArtworkBackground
+
+    final hoverShadows = hasArtworkBackground
         ? const <BoxShadow>[]
-        : _isHovered && widget.hoverable
-        ? [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
-              blurRadius: glass.shadowBlur * 0.33,
-              offset: Offset(0, glass.shadowOffset.dy * 0.25),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity * 2),
-              blurRadius: glass.shadowBlur * 1.33,
-              offset: Offset(0, glass.shadowOffset.dy * 1.5),
-            ),
-          ]
-        : [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity),
-              blurRadius: glass.shadowBlur * 0.125,
-              offset: Offset(0, glass.shadowOffset.dy * 0.125),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: shadowOpacity * 1.5),
-              blurRadius: glass.shadowBlur,
-              offset: glass.shadowOffset,
-            ),
-          ];
+        : (_isHovered && widget.hoverable
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.05),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.08),
+                    blurRadius: 20,
+                    offset: const Offset(0, 7),
+                  ),
+                ]
+              : null);
 
     // 内边距:使用 token 或回退到默认值
     final effectivePadding =
         widget.padding ?? EdgeInsets.all(cardTokens.padding);
+
+    final Widget innerContent = widget.onTap != null
+        ? Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(radius),
+              child: Padding(padding: effectivePadding, child: widget.child),
+            ),
+          )
+        : Padding(padding: effectivePadding, child: widget.child);
 
     // margin 与阴影必须在玻璃层外侧。
     Widget card = useFrosted
@@ -336,33 +312,33 @@ class _PanelCardState extends ConsumerState<PanelCard> {
             intensity: GlassIntensity.medium,
             borderRadius: BorderRadius.circular(radius),
             margin: widget.margin,
-            padding: effectivePadding,
-            shadows: shadows,
-            tint: baseColor,
-            border: Border.all(color: borderColor, width: glass.borderWidth),
+            padding: EdgeInsets.zero,
+            shadows: hoverShadows,
             lite: true,
-            child: widget.child,
+            child: innerContent,
           )
         : Container(
             margin: widget.margin,
             decoration: BoxDecoration(
+              color: tokens.colors.surface,
               borderRadius: BorderRadius.circular(radius),
-              boxShadow: shadows,
+              border: Border.all(color: tokens.colors.hairline, width: 0.7),
+              boxShadow: hasArtworkBackground
+                  ? const <BoxShadow>[]
+                  : (hoverShadows ??
+                        [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.20 : 0.04,
+                            ),
+                            blurRadius: 12,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
-              child: Container(
-                padding: effectivePadding,
-                decoration: BoxDecoration(
-                  color: baseColor,
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(
-                    color: borderColor,
-                    width: glass.borderWidth,
-                  ),
-                ),
-                child: widget.child,
-              ),
+              child: innerContent,
             ),
           );
 
@@ -388,17 +364,91 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     }
 
     if (widget.onTap != null) {
-      card = Semantics(
-        button: true,
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(radius),
-          child: card,
-        ),
-      );
+      card = Semantics(button: true, child: card);
     }
 
     return card;
+  }
+}
+
+/// 设置分组小标题：克制的 13px 次级粗体，与 iOS Inset Grouped 风格一致。
+class SettingsSectionHeader extends StatelessWidget {
+  /// 创建设置分组小标题。
+  const SettingsSectionHeader(this.text, {super.key, this.trailing});
+
+  /// 分组标题文案。
+  final String text;
+
+  /// 可选右侧操作组件。
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: tokens.typo.caption.copyWith(
+                fontWeight: FontWeight.w700,
+                color: tokens.colors.textSecondary,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// 设置分组容器卡片：将多个条目收拢在同一张液态玻璃卡片内，组内以细分隔线区隔。
+class SettingsGroupCard extends StatelessWidget {
+  /// 创建设置分组容器卡片。
+  const SettingsGroupCard({
+    super.key,
+    required this.children,
+    this.margin,
+    this.dividerIndent = 64,
+  });
+
+  /// 组内条目列表。
+  final List<Widget> children;
+
+  /// 卡片外边距。
+  final EdgeInsetsGeometry? margin;
+
+  /// 组内分隔线左侧缩进（默认对齐图标右侧文字起点）。
+  final double dividerIndent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return PanelCard(
+      margin: margin ?? const EdgeInsets.only(bottom: 4),
+      padding: EdgeInsets.zero,
+      hoverable: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 0.6,
+                thickness: 0.6,
+                indent: dividerIndent,
+                endIndent: 14,
+                color: tokens.colors.hairline,
+              ),
+            children[i],
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -475,7 +525,7 @@ class NoticeBar extends StatelessWidget {
   }
 }
 
-/// 开关行:14.5 w600 标题 + 11.5 text2 描述 + 右侧 Switch(accent 高亮)。
+/// 开关行:bodyStrong 标题 + caption 描述 + 右侧 Switch(accent 高亮)。
 ///
 /// 典型位置:面板卡片内的开关型设置行(如磨玻璃开关)。
 class ToggleRow extends StatelessWidget {
@@ -487,6 +537,7 @@ class ToggleRow extends StatelessWidget {
     required this.onChanged,
     this.description,
     this.enabled = true,
+    this.contentPadding = const EdgeInsets.symmetric(vertical: 10),
   });
 
   final String title;
@@ -495,11 +546,14 @@ class ToggleRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final bool enabled;
 
+  /// 行内边距，置于 [SettingsGroupCard] 内时可传水平内边距。
+  final EdgeInsetsGeometry contentPadding;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: contentPadding,
       child: Row(
         children: [
           Expanded(
@@ -508,20 +562,17 @@ class ToggleRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
+                  style: tokens.typo.bodyStrong.copyWith(
                     color: enabled
                         ? tokens.colors.textPrimary
                         : tokens.colors.textSecondary,
                   ),
                 ),
                 if (description != null) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     description!,
-                    style: TextStyle(
-                      fontSize: 11.5,
+                    style: tokens.typo.caption.copyWith(
                       color: tokens.colors.textSecondary,
                     ),
                   ),
@@ -542,10 +593,9 @@ class ToggleRow extends StatelessWidget {
   }
 }
 
-/// 功能入口行:42px [GradientIcon] + 15px w600 标题(可带 [NoraBadge])
-/// + 12px text2 副标题 + chevron_right;PanelCard 容器,悬浮右移动画。
+/// 功能入口行:36px 轻透色徽章 + 标题(可带 [NoraBadge]) + 副标题 + chevron_right。
 ///
-/// 典型位置:设置主页中进入各子页的功能入口行。
+/// 支持独立 [PanelCard] 模式与 [inGroup] 分组模式（用于 [SettingsGroupCard] 内部）。
 class EntryRow extends StatefulWidget {
   /// 构造功能入口行。
   const EntryRow({
@@ -558,9 +608,10 @@ class EntryRow extends StatefulWidget {
     this.onTap,
     this.showChevron = true,
     this.trailing,
+    this.inGroup = false,
   });
 
-  /// 渐变图标配色,缺省为 accent → accentSecondary。
+  /// 图标配色,缺省为 accent。
   final List<Color>? colors;
   final IconData icon;
   final String title;
@@ -574,6 +625,9 @@ class EntryRow extends StatefulWidget {
   /// 行尾自定义组件（如操作按钮），优先于 chevron。
   final Widget? trailing;
 
+  /// 是否嵌入 [SettingsGroupCard] 内：为 true 时不额外包一层 [PanelCard]。
+  final bool inGroup;
+
   @override
   State<EntryRow> createState() => _EntryRowState();
 }
@@ -585,6 +639,97 @@ class _EntryRowState extends State<EntryRow> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
+    final palette = widget.colors ?? [tokens.colors.accent, tokens.colors.accent];
+    final primary = palette.first;
+    final secondary = palette.last;
+
+    final rowContent = Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                primary.withValues(alpha: isDark ? 0.24 : 0.14),
+                secondary.withValues(alpha: isDark ? 0.14 : 0.08),
+              ],
+            ),
+            border: Border.all(
+              color: primary.withValues(alpha: isDark ? 0.32 : 0.20),
+              width: 0.7,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(widget.icon, size: 19, color: primary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.bodyStrong.copyWith(
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  if (widget.badge != null) ...[
+                    const SizedBox(width: 6),
+                    widget.badge!,
+                  ],
+                ],
+              ),
+              if (widget.subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  widget.subtitle!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (widget.trailing != null)
+          widget.trailing!
+        else if (widget.showChevron)
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: tokens.colors.textTertiary,
+          ),
+      ],
+    );
+
+    if (widget.inGroup) {
+      return Semantics(
+        button: widget.onTap != null,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: rowContent,
+            ),
+          ),
+        ),
+      );
+    }
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -602,65 +747,9 @@ class _EntryRowState extends State<EntryRow> {
           ),
         child: PanelCard(
           margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           onTap: widget.onTap,
-          child: Row(
-            children: [
-              GradientIcon(
-                colors:
-                    widget.colors ??
-                    [tokens.colors.accent, tokens.colors.accent],
-                child: Icon(widget.icon, size: 20, color: Colors.white),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            widget.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (widget.badge != null) ...[
-                          const SizedBox(width: 6),
-                          widget.badge!,
-                        ],
-                      ],
-                    ),
-                    if (widget.subtitle != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        widget.subtitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: tokens.colors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (widget.trailing != null)
-                widget.trailing!
-              else if (widget.showChevron)
-                Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: tokens.colors.textSecondary,
-                ),
-            ],
-          ),
+          child: rowContent,
         ),
       ),
     );

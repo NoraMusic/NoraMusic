@@ -101,6 +101,53 @@ class AppRouter {
             _roomRoute(),
           ],
         ),
+        // 账号及其三个云服务子页都是一次性任务页：整棵子树挂在根级并推入根导航器，
+        // 盖住底部悬浮 Tab 栏与其渐隐遮罩，避免二级页出现导航栈混乱。
+        // 这些路由必须留在根级而不能挂在 profile 分支下 —— go_router 要求
+        // StatefulShellBranch 的直接子路由只能使用分支自己的导航器。
+        _page(
+          '/account',
+          'account',
+          '账号',
+          AppRoutePaths.profile,
+          parentNavigatorKey: rootKey,
+          builder: (_, _) => const CloudPage(section: CloudSection.account),
+          routes: [
+            _page(
+              'profile',
+              'accountProfile',
+              '个人资料',
+              '/account',
+              parentNavigatorKey: rootKey,
+              builder: (_, _) => const CloudPage(section: CloudSection.account),
+            ),
+            _page(
+              'server',
+              'accountServer',
+              '云服务器',
+              '/account',
+              parentNavigatorKey: rootKey,
+              builder: (_, _) => const CloudPage(section: CloudSection.server),
+            ),
+            _page(
+              'sync',
+              'accountSync',
+              '云歌单与同步',
+              '/account',
+              parentNavigatorKey: rootKey,
+              builder: (_, _) =>
+                  const CloudPage(section: CloudSection.playlists),
+            ),
+            _page(
+              'backup',
+              'accountBackup',
+              '云备份',
+              '/account',
+              parentNavigatorKey: rootKey,
+              builder: (_, _) => const CloudPage(section: CloudSection.backup),
+            ),
+          ],
+        ),
         StatefulShellRoute(
           builder: (_, _, navigationShell) => _TabShell(shell: navigationShell),
           navigatorContainerBuilder: (context, navigationShell, children) =>
@@ -267,48 +314,6 @@ class AppRouter {
                           builder: (_, _) => const DownloadsCompletedPage(),
                         ),
                       ],
-                    ),
-                  ],
-                ),
-                _page(
-                  '/account',
-                  'account',
-                  '账号',
-                  AppRoutePaths.profile,
-                  builder: (_, _) =>
-                      const CloudPage(section: CloudSection.account),
-                  routes: [
-                    _page(
-                      'profile',
-                      'accountProfile',
-                      '个人资料',
-                      '/account',
-                      builder: (_, _) =>
-                          const CloudPage(section: CloudSection.account),
-                    ),
-                    _page(
-                      'server',
-                      'accountServer',
-                      '云服务器',
-                      '/account',
-                      builder: (_, _) =>
-                          const CloudPage(section: CloudSection.server),
-                    ),
-                    _page(
-                      'sync',
-                      'accountSync',
-                      '云同步',
-                      '/account',
-                      builder: (_, _) =>
-                          const CloudPage(section: CloudSection.playlists),
-                    ),
-                    _page(
-                      'backup',
-                      'accountBackup',
-                      '云备份',
-                      '/account',
-                      builder: (_, _) =>
-                          const CloudPage(section: CloudSection.backup),
                     ),
                   ],
                 ),
