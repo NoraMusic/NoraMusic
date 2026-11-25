@@ -73,11 +73,10 @@ class TrackRow extends StatelessWidget {
   /// 多选模式下点击行的选中切换回调。
   final VoidCallback? onSelectToggle;
 
-  /// 组装复选框、名次、封面、歌曲信息与尾部操作。
+  /// 组装复选框/名次、封面、歌曲信息与尾部操作。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final text = Theme.of(context).textTheme;
+    final tokens = NoraThemeTokens.of(context);
     return Semantics(
       container: true,
       selected: selectMode ? selected : isPlaying,
@@ -85,53 +84,6 @@ class TrackRow extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
         child: Row(
           children: [
-            if (selectMode) ...[
-              InkWell(
-                onTap: onSelectToggle,
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    selected
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    size: 22,
-                    color: selected
-                        ? tokens.colors.accent
-                        : tokens.colors.textSecondary.withValues(alpha: 0.6),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-            if (rank != null) ...[
-              SizedBox(
-                width: 22,
-                child: isPlaying
-                    ? Center(
-                        child: Icon(
-                          Icons.graphic_eq,
-                          color: tokens.colors.accent,
-                          size: 20,
-                        ),
-                      )
-                    : Text(
-                        '$rank',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: switch (rank) {
-                            1 => const Color(0xFFFFB800),
-                            2 => const Color(0xFFC0C0C0),
-                            3 => const Color(0xFFCD7F32),
-                            _ => tokens.colors.textPrimary.withValues(alpha: 0.5),
-                          },
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 6),
-            ],
             Expanded(
               child: InkWell(
                 onTap: selectMode ? onSelectToggle : onTap,
@@ -141,6 +93,50 @@ class TrackRow extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: verticalPadding),
                   child: Row(
                     children: [
+                      if (selectMode) ...[
+                        SizedBox(
+                          width: 28,
+                          child: Center(
+                            child: Icon(
+                              selected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 22,
+                              color: selected
+                                  ? tokens.colors.accent
+                                  : tokens.colors.textTertiary.withValues(
+                                      alpha: 0.75,
+                                    ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ] else if (rank != null) ...[
+                        SizedBox(
+                          width: 28,
+                          child: isPlaying
+                              ? Center(
+                                  child: Icon(
+                                    Icons.graphic_eq,
+                                    color: tokens.colors.accent,
+                                    size: 18,
+                                  ),
+                                )
+                              : Text(
+                                  '$rank',
+                                  textAlign: TextAlign.center,
+                                  style: tokens.typo.numeric.copyWith(
+                                    color: switch (rank) {
+                                      1 => tokens.colors.rankFirst,
+                                      2 => tokens.colors.rankSecond,
+                                      3 => tokens.colors.rankThird,
+                                      _ => tokens.colors.textTertiary,
+                                    },
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       CoverImage(
                         semanticLabel: '$title 封面',
                         size: coverSize,
@@ -159,13 +155,15 @@ class TrackRow extends StatelessWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                color: isPlaying
-                                    ? tokens.colors.accent
-                                    : tokens.colors.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style:
+                                  (isPlaying
+                                          ? tokens.typo.bodyStrong
+                                          : tokens.typo.body)
+                                      .copyWith(
+                                        color: isPlaying
+                                            ? tokens.colors.accent
+                                            : tokens.colors.textPrimary,
+                                      ),
                             ),
                             const SizedBox(height: 3),
                             Row(
@@ -175,13 +173,13 @@ class TrackRow extends StatelessWidget {
                                     artist,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: text.bodySmall?.copyWith(
+                                    style: tokens.typo.caption.copyWith(
                                       color: tokens.colors.textSecondary,
                                     ),
                                   ),
                                 ),
                                 if (source?.isNotEmpty ?? false) ...[
-                                  const SizedBox(width: 4),
+                                  const SizedBox(width: 6),
                                   _SourceTag(source: source!),
                                 ],
                               ],
@@ -193,7 +191,7 @@ class TrackRow extends StatelessWidget {
                         SizedBox(width: tokens.space.xs),
                         Text(
                           duration!,
-                          style: text.bodySmall?.copyWith(
+                          style: tokens.typo.numeric.copyWith(
                             color: tokens.colors.textSecondary,
                           ),
                         ),
@@ -253,7 +251,7 @@ class DownloadedMark extends StatelessWidget {
   /// 渲染成功色描边方块与下载完成图标。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
     return Semantics(
       label: '已下载',
       child: Tooltip(
@@ -303,16 +301,17 @@ class _SourceTag extends StatelessWidget {
   /// 渲染平台名小标签。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: tokens.colors.surfaceVariant,
         borderRadius: BorderRadius.circular(tokens.shape.sm),
+        border: Border.all(color: tokens.colors.hairline, width: 0.6),
       ),
       child: Text(
         _nameOf(source),
-        style: TextStyle(fontSize: 10, color: tokens.colors.textSecondary),
+        style: tokens.typo.label.copyWith(color: tokens.colors.textSecondary),
       ),
     );
   }

@@ -33,7 +33,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   bool _chartsExpanded = false;
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
     final source = ref.watch(discoverSourceProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
@@ -55,6 +55,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       category: _categorySource == feedSource ? _category : '',
     );
     final chartQuery = chartsQuery(feedSource);
+    ref.watch(playlistCategoriesProvider(feedSource).select((_) => null));
+    ref.watch(catalogFeedProvider(query).select((_) => null));
+    ref.watch(catalogFeedProvider(chartQuery).select((_) => null));
     return Scaffold(
       key: const ValueKey('route-discover'),
       body: NoraPageBackdrop(
@@ -74,7 +77,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
             },
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(300),
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
@@ -168,76 +171,80 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     tokens.space.xl,
                     0,
                   ),
-                  sliver: SliverList.list(
-                    children: [
-                      SectionTitle(
-                        '推荐歌单',
-                        trailing: TextButton(
-                          onPressed: () =>
-                              setState(() => _expanded = !_expanded),
-                          style: TextButton.styleFrom(
-                            foregroundColor: tokens.colors.textSecondary,
-                            textStyle: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_expanded ? '收起' : '更多'),
-                              Icon(
-                                _expanded
-                                    ? Icons.expand_less
-                                    : Icons.chevron_right,
-                                size: 17,
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SectionTitle(
+                          '推荐歌单',
+                          trailing: TextButton(
+                            onPressed: () =>
+                                setState(() => _expanded = !_expanded),
+                            style: TextButton.styleFrom(
+                              foregroundColor: tokens.colors.textSecondary,
+                              textStyle: tokens.typo.caption.copyWith(
+                                fontWeight: FontWeight.w500,
                               ),
-                            ],
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: const Size(44, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_expanded ? '收起' : '更多'),
+                                Icon(
+                                  _expanded
+                                      ? Icons.expand_less
+                                      : Icons.chevron_right,
+                                  size: 17,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      SizedBox(height: tokens.space.md),
-                      CatalogFeedBody(
-                        query: query,
-                        playlistLimit: _expanded ? null : 2,
-                        showPagination: _expanded,
-                      ),
-                      SizedBox(height: tokens.space.xxl),
-                      SectionTitle(
-                        '排行榜',
-                        trailing: TextButton(
-                          onPressed: () => setState(
-                            () => _chartsExpanded = !_chartsExpanded,
-                          ),
-                          style: TextButton.styleFrom(
-                            foregroundColor: tokens.colors.textSecondary,
-                            textStyle: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                        SizedBox(height: tokens.space.md),
+                        CatalogFeedBody(
+                          query: query,
+                          playlistLimit: _expanded ? null : 4,
+                          showPagination: _expanded,
+                          onCollapse: _expanded
+                              ? () => setState(() => _expanded = false)
+                              : null,
+                        ),
+                        SizedBox(height: tokens.space.lg),
+                        SectionTitle(
+                          '排行榜',
+                          trailing: TextButton(
+                            onPressed: () => setState(
+                              () => _chartsExpanded = !_chartsExpanded,
                             ),
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_chartsExpanded ? '收起' : '全部榜单'),
-                              Icon(
-                                _chartsExpanded
-                                    ? Icons.expand_less
-                                    : Icons.chevron_right,
-                                size: 17,
+                            style: TextButton.styleFrom(
+                              foregroundColor: tokens.colors.textSecondary,
+                              textStyle: tokens.typo.caption.copyWith(
+                                fontWeight: FontWeight.w500,
                               ),
-                            ],
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: const Size(44, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_chartsExpanded ? '收起' : '全部榜单'),
+                                Icon(
+                                  _chartsExpanded
+                                      ? Icons.expand_less
+                                      : Icons.chevron_right,
+                                  size: 17,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      SizedBox(height: tokens.space.md),
-                    ],
+                        SizedBox(height: tokens.space.md),
+                      ],
+                    ),
                   ),
                 ),
                 SliverPadding(
@@ -246,9 +253,16 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     query: chartQuery,
                     limit: _chartsExpanded ? null : 3,
                     showPagination: _chartsExpanded,
+                    onCollapse: _chartsExpanded
+                        ? () => setState(() => _chartsExpanded = false)
+                        : null,
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 148)),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: MediaQuery.paddingOf(context).bottom + tokens.space.lg,
+                  ),
+                ),
               ],
             ),
           ),

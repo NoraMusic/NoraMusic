@@ -53,7 +53,11 @@ class GlassBottomBar extends StatelessWidget {
             tokens.colors.surfaceSunken,
             0.35,
           )!.withValues(alpha: 0.74)
-        : Colors.white.withValues(alpha: 0.80);
+        : Color.lerp(
+            Colors.white,
+            tokens.colors.surfaceSunken,
+            0.48,
+          )!.withValues(alpha: 0.84);
 
     return NoraLiquidGlassSurface(
       intensity: GlassIntensity.medium,
@@ -410,6 +414,7 @@ class _ActiveNavPillSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
@@ -422,20 +427,22 @@ class _ActiveNavPillSurface extends StatelessWidget {
                   Colors.white.withValues(alpha: 0.08),
                 ]
               : [
-                  Colors.white.withValues(alpha: 0.92),
-                  Colors.white.withValues(alpha: 0.76),
+                  Colors.white.withValues(alpha: 0.98),
+                  Colors.white.withValues(alpha: 0.94),
                 ],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: isDark ? 0.10 : 0.78),
-          width: 0.6,
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : tokens.colors.hairline,
+          width: 0.7,
         ),
         boxShadow: isDark
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
-                  blurRadius: 8,
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 10,
                   offset: const Offset(0, 2),
                   blurStyle: BlurStyle.outer,
                 ),

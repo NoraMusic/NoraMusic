@@ -16,6 +16,8 @@ class TrackSelectionBar extends StatelessWidget {
     this.totalCount,
     this.onAddToPlaylist,
     this.onDelete,
+    this.showCancel = true,
+    this.margin = const EdgeInsets.only(bottom: 16),
   });
 
   /// 已选中的歌曲数量。
@@ -36,146 +38,181 @@ class TrackSelectionBar extends StatelessWidget {
   final VoidCallback onCancel;
   /// 下载按钮文案。
   final String downloadLabel;
+  /// 是否显示尾部“取消”按钮（顶部导航已提供退出入口时可关闭）。
+  final bool showCancel;
+  /// 外边距。
+  final EdgeInsetsGeometry margin;
 
-  /// 渲染全选控件、已选数量徽章与批量操作按钮。
+  /// 渲染全选控件、已选数量状态与批量操作按钮。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
     final hasSelection = selectedCount > 0;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      margin: margin,
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: tokens.colors.canvasElevated,
-        borderRadius: BorderRadius.circular(16),
+        color: tokens.colors.surface,
+        borderRadius: tokens.shape.rMd,
         border: Border.all(
-          color: tokens.colors.hairlineStrong.withValues(alpha: 0.08),
-          width: 1,
+          color: tokens.colors.hairline,
+          width: 0.8,
         ),
         boxShadow: [
           BoxShadow(
-            color: tokens.colors.shadow.withValues(alpha: 0.06),
-            blurRadius: 12,
+            color: tokens.colors.shadow.withValues(
+              alpha: tokens.brightness == Brightness.dark ? 0.18 : 0.05,
+            ),
+            blurRadius: 10,
             offset: const Offset(0, 2),
           ),
         ],
       ),
       child: Row(
         children: [
-          // 全选图标
+          // 全选图标 + 文字
           InkWell(
             onTap: onToggleAll,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(tokens.shape.sm),
             child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Icon(
-                allSelected
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                size: 22,
-                color: allSelected
-                    ? tokens.colors.accent
-                    : tokens.colors.textSecondary.withValues(alpha: 0.5),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    allSelected && hasSelection
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20,
+                    color: allSelected && hasSelection
+                        ? tokens.colors.accent
+                        : tokens.colors.textTertiary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '全选',
+                    style: tokens.typo.caption.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: tokens.colors.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
 
-          const SizedBox(width: 6),
+          Container(
+            width: 1,
+            height: 12,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            color: tokens.colors.hairlineStrong,
+          ),
 
-          // 全选文字
-          InkWell(
-            onTap: onToggleAll,
-            borderRadius: BorderRadius.circular(tokens.shape.xs),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: Text(
-                '全选',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.colors.textPrimary,
-                ),
+          // 已选数量文本（中性克制，避免与主操作按钮抢色）
+          Expanded(
+            child: Text(
+              hasSelection ? '已选 $selectedCount 首' : '未选择',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typo.caption.copyWith(
+                fontWeight: hasSelection ? FontWeight.w600 : FontWeight.w400,
+                color: hasSelection
+                    ? tokens.colors.textSecondary
+                    : tokens.colors.textTertiary,
               ),
             ),
           ),
 
           const SizedBox(width: 8),
 
-          // 已选数量徽章
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: tokens.colors.accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '已选 $selectedCount 首',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: tokens.colors.accent,
+          // 操作按钮组：未选择时保持可见但置灰，选中后高亮激活
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _BarAction(
+                icon: Icons.download_rounded,
+                label: downloadLabel,
+                color: hasSelection
+                    ? tokens.colors.textOnAccent
+                    : tokens.colors.textTertiary.withValues(alpha: 0.6),
+                background: hasSelection
+                    ? tokens.colors.accent
+                    : tokens.colors.surfaceVariant,
+                onTap: hasSelection ? onDownload : null,
               ),
-            ),
-          ),
-
-          const Spacer(),
-
-          // 操作按钮组
-          if (hasSelection)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+              if (onAddToPlaylist != null) ...[
+                const SizedBox(width: 6),
                 _BarAction(
-                  icon: Icons.download_outlined,
-                  label: downloadLabel,
-                  color: tokens.colors.accent,
-                  background: tokens.colors.accent.withValues(alpha: 0.12),
-                  onTap: onDownload,
-                ),
-                if (onDelete != null) ...[
-                  const SizedBox(width: 6),
-                  _BarAction(
-                    icon: Icons.delete_outline,
-                    label: '移除',
-                    color: tokens.colors.danger,
-                    background: tokens.colors.danger.withValues(alpha: 0.1),
-                    onTap: onDelete!,
+                  icon: Icons.playlist_add_rounded,
+                  label: '加入歌单',
+                  color: hasSelection
+                      ? tokens.colors.textPrimary
+                      : tokens.colors.textTertiary.withValues(alpha: 0.6),
+                  background: tokens.colors.surfaceVariant.withValues(
+                    alpha: hasSelection ? 1.0 : 0.65,
                   ),
-                ],
+                  onTap: hasSelection ? onAddToPlaylist : null,
+                ),
               ],
-            ),
+              if (onDelete != null) ...[
+                const SizedBox(width: 6),
+                _BarAction(
+                  icon: Icons.delete_outline_rounded,
+                  label: '移除',
+                  color: hasSelection
+                      ? tokens.colors.danger
+                      : tokens.colors.textTertiary.withValues(alpha: 0.6),
+                  background: hasSelection
+                      ? tokens.colors.dangerSubtle
+                      : tokens.colors.surfaceVariant.withValues(alpha: 0.65),
+                  onTap: hasSelection ? onDelete : null,
+                ),
+              ],
+              if (showCancel) ...[
+                const SizedBox(width: 6),
+                _BarAction(
+                  label: '取消',
+                  color: tokens.colors.textSecondary,
+                  background: tokens.colors.surfaceVariant,
+                  onTap: onCancel,
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-/// 操作栏内的横排操作按钮（图标 + 文字）。
+/// 操作栏内的横排操作按钮（可选图标 + 文字）。
 class _BarAction extends StatelessWidget {
   /// 创建操作按钮。
   const _BarAction({
-    required this.icon,
+    this.icon,
     required this.label,
     required this.color,
     required this.background,
     required this.onTap,
   });
 
-  /// 图标。
-  final IconData icon;
+  /// 可选图标。
+  final IconData? icon;
   /// 文案。
   final String label;
   /// 前景色。
   final Color color;
   /// 背景色。
   final Color background;
-  /// 点击回调。
-  final VoidCallback onTap;
+  /// 点击回调；为 null 时处于禁用态。
+  final VoidCallback? onTap;
 
   /// 渲染图标 + 文字的胶囊按钮。
   @override
   Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -188,12 +225,13 @@ class _BarAction extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 4),
+            if (icon != null) ...[
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 4),
+            ],
             Text(
               label,
-              style: TextStyle(
-                fontSize: 12,
+              style: tokens.typo.label.copyWith(
                 fontWeight: FontWeight.w600,
                 color: color,
               ),

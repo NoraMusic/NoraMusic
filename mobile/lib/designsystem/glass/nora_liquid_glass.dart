@@ -132,10 +132,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final contactShadow = showContactShadow
         ? LiquidGlassShadow(
             blur: floatingShadow
-                ? 18.0
+                ? 20.0
                 : (glass.shadowBlur * 0.25).clamp(2.0, 12.0),
             opacity: floatingShadow
-                ? (isDark ? 0.30 : 0.10)
+                ? (isDark ? 0.30 : 0.13)
                 : (isDark
                     ? (glass.shadowOpacityDark * 0.7).clamp(0.05, 0.5)
                     : (glass.shadowOpacityLight * 1.4).clamp(0.04, 0.25)),
@@ -146,6 +146,17 @@ class NoraLiquidGlassSurface extends StatelessWidget {
             insideGlass: false,
           )
         : null;
+
+    final effectiveBorder =
+        border ??
+        (isDark
+            ? null
+            : Border.all(
+                color: floatingShadow
+                    ? tokens.colors.hairlineStrong.withValues(alpha: 0.55)
+                    : tokens.colors.hairline,
+                width: floatingShadow ? 0.75 : 0.65,
+              ));
 
     final useCircularRRect = isPill || cornerRadius >= 100.0 || border != null;
     final shape = useCircularRRect
@@ -226,7 +237,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       surface = LiquidGlassBatch.exclude(child: surface);
     }
 
-    if (border != null || useExternalShadow) {
+    if (effectiveBorder != null || useExternalShadow) {
       final outerShadows = shadows
           ?.map(
             (s) => s.blurStyle == BlurStyle.normal
@@ -243,7 +254,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       surface = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: effectiveBorderRadius,
-          border: border,
+          border: effectiveBorder,
           boxShadow: outerShadows,
         ),
         child: surface,
@@ -287,7 +298,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         )!;
         return base.withValues(alpha: (opacity * 1.15).clamp(0.52, 0.82));
       }
-      return Colors.white.withValues(alpha: (opacity * 1.22).clamp(0.62, 0.88));
+      return Colors.white.withValues(alpha: (opacity * 1.20).clamp(0.72, 0.90));
     }
     if (isDark) {
       final base = Color.lerp(

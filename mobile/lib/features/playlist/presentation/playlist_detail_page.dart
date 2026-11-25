@@ -1,22 +1,24 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
-import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
-import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 歌单详情页：平台歌单走目录 feed 展示，本地歌单 ID 无法解析时降级为引导视图。
 class PlaylistDetailPage extends ConsumerStatefulWidget {
   /// 构造歌单详情页；playlistId 为歌单唯一标识。
   const PlaylistDetailPage({super.key, required this.playlistId});
+
   /// 歌单标识：平台歌单为 SongKey 格式，本地歌单属于音乐库自有 ID。
   final String playlistId;
 
@@ -24,30 +26,42 @@ class PlaylistDetailPage extends ConsumerStatefulWidget {
   ConsumerState<PlaylistDetailPage> createState() => _PlaylistDetailPageState();
 }
 
-/// 歌单详情页状态：管理滚动分页加载、多选模式与批量下载。
+/// 歌单详情页状态：管理滚动分页加载、顶栏标题显隐、多选模式与批量下载。
 class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   final _scrollController = ScrollController();
   // 分页检查已排入帧回调的标记，避免滚动监听重复触发。
   bool _checkScheduled = false;
   bool _selectMode = false;
+  bool _heroCollapsed = false;
   final Set<String> _selected = {};
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_scheduleLoadMore);
+    _scrollController.addListener(_onScroll);
   }
 
   /// 歌单 ID 变化时回到顶部并退出多选，避免残留上一歌单的滚动与选中状态。
   @override
   void didUpdateWidget(covariant PlaylistDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.playlistId != widget.playlistId &&
-        _scrollController.hasClients) {
-      _scrollController.jumpTo(0);
+    if (oldWidget.playlistId != widget.playlistId) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+      _heroCollapsed = false;
       _selectMode = false;
       _selected.clear();
     }
+  }
+
+  void _onScroll() {
+    final collapsed =
+        _scrollController.hasClients && _scrollController.offset > 180;
+    if (collapsed != _heroCollapsed) {
+      setState(() => _heroCollapsed = collapsed);
+    }
+    _scheduleLoadMore();
   }
 
   /// 长按进入多选模式并选中触发的那首歌。
@@ -55,6 +69,15 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     _selectMode = true;
     _selected.add(track.key.toString());
   });
+
+  /// 切换多选模式（供顶部栏与 Hero 按钮调用）。
+  void _toggleSelectMode() {
+    if (_selectMode) {
+      _cancelSelect();
+    } else {
+      setState(() => _selectMode = true);
+    }
+  }
 
   /// 切换单首歌的选中状态（按歌曲 key 去重）。
   void _toggleSelect(Track track) => setState(() {
@@ -128,6 +151,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
@@ -141,54 +165,216 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       // 本地歌单 ID 属于音乐库而非任何平台，解析失败时按本地歌单处理。
     }
     final selected = query;
+    CatalogFeedState? feed;
     if (selected != null) {
-      ref.watch(catalogFeedProvider(selected));
+      feed = ref.watch(catalogFeedProvider(selected));
       _scheduleLoadMore();
     }
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final coverUrl = feed?.playlist?.coverUrl;
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      body: NoraPageBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              // 玻璃态头部
-              _buildHeader(context),
-
-              // 歌单内容
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: () async {
-                    HapticFeedback.mediumImpact();
-                    if (selected != null) {
-                      await ref
-                          .read(catalogFeedProvider(selected).notifier)
-                          .refresh();
-                    }
-                  },
-                  child: selected == null
-                      ? _buildLocalPlaylistView(tokens)
-                      : _buildCatalogPlaylistView(selected, tokens),
+    return PopScope(
+      canPop: !_selectMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectMode) {
+          _cancelSelect();
+        }
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: NoraPageBackdrop(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (coverUrl != null && feed?.playlist != null)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 340,
+                child: IgnorePointer(
+                  child: ClipRect(
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (rect) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white,
+                          Colors.white,
+                          Colors.transparent,
+                        ],
+                        stops: [0.0, 0.32, 1.0],
+                      ).createShader(rect),
+                      child: Opacity(
+                        opacity: isDark ? 0.32 : 0.18,
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(
+                            sigmaX: 54,
+                            sigmaY: 54,
+                          ),
+                          child: Image(
+                            image: catalogCover(
+                              ref,
+                              coverUrl,
+                              feed!.playlist!.sourceCode,
+                            ),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  _buildHeader(
+                    context,
+                    tokens,
+                    query: selected,
+                    playlistTitle: feed?.playlist?.title,
+                    hasTracks: feed?.tracks.isNotEmpty ?? false,
+                  ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        HapticFeedback.mediumImpact();
+                        if (selected != null) {
+                          await ref
+                              .read(catalogFeedProvider(selected).notifier)
+                              .refresh();
+                        }
+                      },
+                      child: selected == null
+                          ? _buildLocalPlaylistView(tokens)
+                          : _buildCatalogPlaylistView(selected, tokens),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
+      ),
       ),
     );
   }
 
-  /// 页首返回按钮区。
-  Widget _buildHeader(BuildContext context) {
+  /// 页首返回按钮区：仅在滚过 Hero（及其下方的多选栏）后渐显标题与快捷操作，避免与页面卡片下方重复。
+  Widget _buildHeader(
+    BuildContext context,
+    NoraThemeTokens tokens, {
+    required CatalogFeedQuery? query,
+    String? playlistTitle,
+    required bool hasTracks,
+  }) {
+    final isDark = tokens.brightness == Brightness.dark;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final showCollapsedControls = _heroCollapsed && hasTracks;
+    final headerTitle = _heroCollapsed
+        ? (_selectMode
+              ? (_selected.isEmpty ? '批量选择' : '已选 ${_selected.length} 首')
+              : (playlistTitle ?? ''))
+        : '';
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: _PressableIcon(
-          icon: Icons.arrow_back,
-          onTap: () => routeBack(context, '/discover'),
+      padding: EdgeInsets.fromLTRB(
+        tokens.space.lg,
+        tokens.space.xs,
+        tokens.space.lg,
+        tokens.space.xs,
+      ),
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            _PressableIcon(
+              icon: Icons.arrow_back_ios_new_rounded,
+              semanticLabel: '返回',
+              onTap: () => routeBack(context, '/discover'),
+            ),
+            SizedBox(width: tokens.space.sm),
+            Expanded(
+              child: IgnorePointer(
+                ignoring: !_heroCollapsed,
+                child: AnimatedOpacity(
+                  duration: disableMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  opacity:
+                      (_heroCollapsed && (_selectMode || playlistTitle != null))
+                      ? 1.0
+                      : 0.0,
+                  child: Text(
+                    headerTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.typo.bodyStrong.copyWith(
+                      color: tokens.colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (showCollapsedControls) ...[
+              if (_selectMode && _selected.isNotEmpty && query != null) ...[
+                InkWell(
+                  onTap: () => unawaited(_downloadSelected(query)),
+                  borderRadius: tokens.shape.rPill,
+                  child: Container(
+                    height: 32,
+                    padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
+                    decoration: BoxDecoration(
+                      color: tokens.colors.accent,
+                      borderRadius: tokens.shape.rPill,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '下载',
+                      style: tokens.typo.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.textOnAccent,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: tokens.space.xs),
+              ],
+              InkWell(
+                onTap: _toggleSelectMode,
+                borderRadius: tokens.shape.rPill,
+                child: Container(
+                  height: 32,
+                  padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.white.withValues(alpha: 0.88),
+                    borderRadius: tokens.shape.rPill,
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : tokens.colors.hairline,
+                      width: 0.7,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    _selectMode ? '取消' : '多选',
+                    style: tokens.typo.caption.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: tokens.colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -207,7 +393,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               height: 80,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [tokens.colors.accent, tokens.colors.accent],
+                  colors: [tokens.colors.accent, tokens.colors.accentPress],
                 ),
                 shape: BoxShape.circle,
               ),
@@ -220,9 +406,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
             const SizedBox(height: 20),
             Text(
               '本地歌单',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+              style: tokens.typo.heading.copyWith(
                 color: tokens.colors.textPrimary,
               ),
             ),
@@ -230,8 +414,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
             Text(
               '请从音乐库打开本地歌单',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
+              style: tokens.typo.body.copyWith(
                 color: tokens.colors.textSecondary,
               ),
             ),
@@ -241,27 +424,29 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     );
   }
 
-  /// 平台歌单列表视图：复用目录 feed，支持长按多选、批量下载与滚动分页加载。
+  /// 平台歌单列表视图：使用 CustomScrollView 懒加载曲目，支持长按/按钮多选、批量下载与滚动分页加载。
   Widget _buildCatalogPlaylistView(
     CatalogFeedQuery query,
     NoraThemeTokens tokens,
   ) {
     final feed = ref.watch(catalogFeedProvider(query));
     final tracks = feed.tracks;
-    return ListView(
+    return CustomScrollView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
-      children: [
-        // 歌曲列表
-        CatalogFeedBody(
+      slivers: [
+        CatalogPlaylistSliverGroup(
           query: query,
           selectMode: _selectMode,
           selectedKeys: _selected,
+          onToggleSelectMode: _toggleSelectMode,
           onTrackLongPress: _enterSelect,
           onTrackSelectToggle: _toggleSelect,
+          horizontalPadding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
+          bottomPadding: MediaQuery.paddingOf(context).bottom + tokens.space.xxl,
           selectionBar: _selectMode && tracks.isNotEmpty
               ? TrackSelectionBar(
+                  margin: EdgeInsets.only(bottom: tokens.space.lg),
                   selectedCount: _selected.length,
                   allSelected: _selected.length == tracks.length,
                   onToggleAll: () => _toggleAll(query),
@@ -275,11 +460,16 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   }
 }
 
-/// 带按下缩放动效与轻触反馈的图标按钮。
+/// 带按下缩放动效与轻触反馈的圆形返回按钮（44×44 热区）。
 class _PressableIcon extends StatefulWidget {
-  const _PressableIcon({required this.icon, required this.onTap});
+  const _PressableIcon({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+  });
 
   final IconData icon;
+  final String semanticLabel;
   final VoidCallback onTap;
 
   @override
@@ -313,27 +503,51 @@ class _PressableIconState extends State<_PressableIcon>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
 
-    return GestureDetector(
-      onTapDown: (_) {
-        HapticFeedback.lightImpact();
-        _controller.forward();
-      },
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: tokens.colors.surface,
-            borderRadius: BorderRadius.circular(tokens.shape.sm),
-            border: Border.all(color: tokens.colors.hairline),
+    final pill = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.85),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : tokens.colors.hairline,
+          width: 0.7,
+        ),
+      ),
+      child: Icon(widget.icon, size: 17, color: tokens.colors.textPrimary),
+    );
+
+    return Semantics(
+      button: true,
+      label: widget.semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          HapticFeedback.lightImpact();
+          if (!disableMotion) _controller.forward();
+        },
+        onTapUp: (_) {
+          if (!disableMotion) _controller.reverse();
+        },
+        onTapCancel: () {
+          if (!disableMotion) _controller.reverse();
+        },
+        onTap: widget.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          child: Center(
+            child: disableMotion
+                ? pill
+                : ScaleTransition(scale: _scaleAnimation, child: pill),
           ),
-          child: Icon(widget.icon, size: 18, color: tokens.colors.textPrimary),
         ),
       ),
     );
