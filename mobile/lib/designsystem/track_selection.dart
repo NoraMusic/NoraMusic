@@ -52,7 +52,14 @@ class TrackSelectionBar extends StatelessWidget {
     return Container(
       margin: margin,
       constraints: const BoxConstraints(minHeight: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      // 左侧内边距与 TrackRow 的复选框列（xs 外边距 + 28 宽槽位）对齐，
+      // 保证“全选”图标与列表复选框中心在同一竖线上。
+      padding: EdgeInsets.fromLTRB(
+        tokens.space.xs - 0.8,
+        6,
+        12,
+        6,
+      ),
       decoration: BoxDecoration(
         color: tokens.colors.surface,
         borderRadius: tokens.shape.rMd,
@@ -77,20 +84,28 @@ class TrackSelectionBar extends StatelessWidget {
             onTap: onToggleAll,
             borderRadius: BorderRadius.circular(tokens.shape.sm),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    allSelected && hasSelection
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    size: 20,
-                    color: allSelected && hasSelection
-                        ? tokens.colors.accent
-                        : tokens.colors.textTertiary,
+                  // 与 TrackRow 复选框相同的 28 宽槽位与 22 图标尺寸。
+                  SizedBox(
+                    width: 28,
+                    child: Center(
+                      child: Icon(
+                        allSelected && hasSelection
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 22,
+                        color: allSelected && hasSelection
+                            ? tokens.colors.accent
+                            : tokens.colors.textTertiary.withValues(
+                                alpha: 0.75,
+                              ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Text(
                     '全选',
                     style: tokens.typo.caption.copyWith(
