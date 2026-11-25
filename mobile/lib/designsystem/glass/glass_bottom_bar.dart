@@ -157,7 +157,9 @@ class _GlassSlidingNavRowState extends State<GlassSlidingNavRow>
           totalWidth,
         );
         final rightOrigin = slotWidth + widget.centerWidth;
-        const baseHeight = 50.0;
+        // 选中胶囊比外层栏内框略小：上下 3px、左右 3px 的呼吸空间，避免贴边。
+        const baseHeight = 46.0;
+        const pillInset = 3.0;
 
         return Stack(
           alignment: Alignment.center,
@@ -180,13 +182,13 @@ class _GlassSlidingNavRowState extends State<GlassSlidingNavRow>
                   totalWidth,
                 );
                 final pillHeight = (baseHeight - verticalSquash).clamp(
-                  40.0,
+                  38.0,
                   baseHeight,
                 );
 
                 return Positioned(
-                  left: pillLeft.clamp(0.0, totalWidth),
-                  width: pillWidth,
+                  left: pillLeft.clamp(0.0, totalWidth) + pillInset,
+                  width: (pillWidth - pillInset * 2).clamp(0.0, totalWidth),
                   height: pillHeight,
                   child: child!,
                 );

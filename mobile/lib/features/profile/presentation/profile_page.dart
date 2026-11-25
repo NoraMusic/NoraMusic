@@ -143,9 +143,15 @@ class _ProfileContent extends ConsumerWidget {
     final playlists = library.playlists;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+      // 页边距与顶部间距对齐发现页（xl / sm）。
+      padding: EdgeInsets.fromLTRB(
+        tokens.space.xl,
+        tokens.space.sm,
+        tokens.space.xl,
+        120,
+      ),
       children: [
-        // 头部标题区
+        // 顶部：头像 + 用户名 + 会员标签 + 设置按钮合并同行，压缩顶部空白
         FadeTransition(
           opacity: animation,
           child: SlideTransition(
@@ -153,22 +159,15 @@ class _ProfileContent extends ConsumerWidget {
               begin: const Offset(0, 0.2),
               end: Offset.zero,
             ).animate(animation),
-            child: _buildHeader(context, tokens),
+            child: _buildProfileRow(context, tokens),
           ),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: tokens.space.lg),
 
-        // 用户卡片（登录相关，保持不动）
-        AnimatedListItem(
-          index: 0,
-          child: _buildUserCard(context, tokens, cloud),
-        ),
-        const SizedBox(height: 20),
-
-        // 音乐库（原音乐库 tab 内容,按本页视觉语言重排）
+        // 音乐库 Bento 宫格：2 列高频入口 + 3 列紧凑入口
         AnimatedListItem(
           index: 1,
-          child: _buildLibrarySection(
+          child: _buildBento(
             context,
             tokens,
             favorites: player.favorites.length,
@@ -176,7 +175,7 @@ class _ProfileContent extends ConsumerWidget {
             recentCount: player.recentTracks.length,
           ),
         ),
-        const SizedBox(height: 24),
+        SizedBox(height: tokens.space.xxl),
 
         // 我的歌单
         AnimatedListItem(
@@ -187,11 +186,88 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  /// 页面顶部操作区：右侧跳转设置页。
-  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
+  /// 顶部用户行：头像、用户名、会员标签与右侧设置齿轮同行垂直居中；点击用户区进入账号页。
+  Widget _buildProfileRow(BuildContext context, NoraThemeTokens tokens) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.lightImpact();
+              context.push('/account');
+            },
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: tokens.colors.accent,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: tokens.colors.accent.withValues(alpha: 0.35),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'N',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    'Nora User',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.colors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.colors.accent,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [
+                      BoxShadow(
+                        color: tokens.colors.accent.withValues(alpha: 0.4),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    '会员',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
         _PressableIcon(
           icon: Icons.settings_outlined,
           onTap: () {
@@ -203,171 +279,84 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  /// 账号入口卡片：点击进入账号页 /account。
-  Widget _buildUserCard(
-    BuildContext context,
-    NoraThemeTokens tokens,
-    CloudRepository cloud,
-  ) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        context.push('/account');
-      },
-      child: GlassCard(
-        intensity: GlassIntensity.medium,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              // 头像
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [tokens.colors.accent, tokens.colors.accent],
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Text(
-                    'N',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-
-              // 用户信息
-              Expanded(
-                child: Row(
-                  children: [
-                    Text(
-                      'Nora User',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.colors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [tokens.colors.accent, tokens.colors.accent],
-                        ),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        '会员',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 右侧箭头指示
-              Icon(
-                Icons.arrow_forward_ios,
-                size: 14,
-                color: tokens.colors.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 音乐库分区:五个入口统一为本页的中性列表行,仅以 12% 淡彩
-  /// 图标盒保留各功能的色相身份,不再使用原页的彩色渐变大卡。
-  Widget _buildLibrarySection(
+  /// 音乐库 Bento 宫格：第一行 2 列横向卡片（收藏/最近播放），
+  /// 第二行 3 列紧凑垂直卡片（本地/离线/一起听），计数单位统一为「首」。
+  Widget _buildBento(
     BuildContext context,
     NoraThemeTokens tokens, {
     required int favorites,
     required int localCount,
     required int recentCount,
   }) {
-    final entries = [
-      (
-        icon: Icons.favorite_rounded,
-        color: const Color(0xFFEF4444),
-        title: '我的收藏',
-        subtitle: '$favorites 首歌曲',
-        route: '/library/favorites',
-      ),
-      (
-        icon: Icons.library_music_rounded,
-        color: const Color(0xFF0EA5E9),
-        title: '本地音乐',
-        subtitle: '$localCount 首歌曲',
-        route: '/library/local',
-      ),
-      (
-        icon: Icons.history_rounded,
-        color: const Color(0xFFF97316),
-        title: '最近播放',
-        subtitle: '$recentCount 首歌曲',
-        route: '/library/recent',
-      ),
-      (
-        icon: Icons.offline_bolt_rounded,
-        color: tokens.colors.success,
-        title: '离线随身听',
-        subtitle: '已下载与播放缓存',
-        route: '/library/offline',
-      ),
-      (
-        icon: Icons.group_rounded,
-        color: const Color(0xFF8B5CF6),
-        title: '一起听',
-        subtitle: '和朋友实时同步听歌',
-        route: '/together',
-      ),
-    ];
+    void open(String route) {
+      HapticFeedback.lightImpact();
+      context.push(route);
+    }
 
-    return GlassCard(
-      intensity: GlassIntensity.light,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 4),
-          for (final entry in entries)
-            _ActionTile(
-              icon: entry.icon,
-              accent: entry.color,
-              title: entry.title,
-              subtitle: entry.subtitle,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                context.push(entry.route);
-              },
+    const gap = 10.0;
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _BentoCard(
+                icon: Icons.favorite_rounded,
+                color: const Color(0xFFEF4444),
+                title: '我的收藏',
+                subtitle: '$favorites 首',
+                onTap: () => open('/library/favorites'),
+              ),
             ),
-        ],
-      ),
+            const SizedBox(width: gap),
+            Expanded(
+              child: _BentoCard(
+                icon: Icons.history_rounded,
+                color: const Color(0xFFF97316),
+                title: '最近播放',
+                subtitle: '$recentCount 首',
+                onTap: () => open('/library/recent'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: gap),
+        Row(
+          children: [
+            Expanded(
+              child: _BentoCard(
+                vertical: true,
+                icon: Icons.library_music_rounded,
+                color: const Color(0xFF0EA5E9),
+                title: '本地音乐',
+                subtitle: '$localCount 首',
+                onTap: () => open('/library/local'),
+              ),
+            ),
+            const SizedBox(width: gap),
+            Expanded(
+              child: _BentoCard(
+                vertical: true,
+                icon: Icons.offline_bolt_rounded,
+                color: tokens.colors.success,
+                title: '离线随身听',
+                subtitle: '已缓存',
+                onTap: () => open('/library/offline'),
+              ),
+            ),
+            const SizedBox(width: gap),
+            Expanded(
+              child: _BentoCard(
+                vertical: true,
+                icon: Icons.group_rounded,
+                color: const Color(0xFF8B5CF6),
+                title: '一起听',
+                subtitle: '同步听',
+                onTap: () => open('/together'),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -381,57 +370,75 @@ class _ProfileContent extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 标题 + 灰色歌单数量；右侧「导入」为次要幽灵按钮，「+」为主操作。
         Row(
           children: [
             Expanded(
-              child: Text(
-                '我的歌单',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.colors.textPrimary,
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(
+                      '我的歌单',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.title.copyWith(
+                        fontSize: 20,
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${playlists.length}',
+                    style: tokens.typo.caption.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: tokens.colors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-            // 导入外部歌单:与分区标题平齐的幽灵按钮
+            const SizedBox(width: 8),
             _HeaderChipButton(
-              icon: Icons.upload_rounded,
-              label: '导入外部歌单',
+              icon: Icons.download_rounded,
+              label: '导入',
               onTap: () {
                 HapticFeedback.lightImpact();
                 context.push('/library/playlists/import');
               },
             ),
-            // 新建歌单:实心强调色小圆钮
             _NewPlaylistButton(
               onTap: () => showCreatePlaylistDialog(context, ref),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        PlaylistGroupCard(
-          children: [
-            for (var index = 0; index < playlists.length; index++)
-              AnimatedListItem(
-                index: index,
-                staggerDelay: const Duration(milliseconds: 50),
-                child: PlaylistRow(
-                  playlist: playlists[index],
-                  grouped: true,
-                  onTap: () => context.push(
-                    '/library/playlists/${Uri.encodeComponent(playlists[index].id)}',
+        SizedBox(height: tokens.space.md),
+        if (playlists.isNotEmpty)
+          PlaylistGroupCard(
+            children: [
+              for (var index = 0; index < playlists.length; index++)
+                AnimatedListItem(
+                  index: index,
+                  staggerDelay: const Duration(milliseconds: 50),
+                  child: PlaylistRow(
+                    playlist: playlists[index],
+                    grouped: true,
+                    onTap: () => context.push(
+                      '/library/playlists/${Uri.encodeComponent(playlists[index].id)}',
+                    ),
+                    onMore: () =>
+                        _showPlaylistActions(context, ref, playlists[index]),
                   ),
-                  onMore: () =>
-                      _showPlaylistActions(context, ref, playlists[index]),
                 ),
-              ),
-          ],
-        ),
-        if (playlists.isEmpty)
+            ],
+          )
+        else
           const InlineEmpty(
             icon: Icons.queue_music_outlined,
             title: '还没有歌单',
-            description: '点上方「导入外部歌单」从平台导入,或点「+」新建本地歌单。',
+            description: '点上方「导入」从平台导入,或点「+」新建本地歌单。',
           ),
       ],
     );
@@ -604,7 +611,9 @@ class _HeaderChipButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        // 高度与右侧 32px 圆钮一致，避免同一行内高低不齐。
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
@@ -682,8 +691,8 @@ class _NewPlaylistButtonState extends State<_NewPlaylistButton>
       child: ScaleTransition(
         scale: _scaleAnimation,
         child: Container(
-          width: 30,
-          height: 30,
+          width: 32,
+          height: 32,
           margin: const EdgeInsets.only(left: 8),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -707,122 +716,119 @@ class _NewPlaylistButtonState extends State<_NewPlaylistButton>
   }
 }
 
-/// 音乐库分区的通用列表行：淡彩图标盒 + 标题 + 副标题 + 箭头。
-class _ActionTile extends StatefulWidget {
-  const _ActionTile({
+/// Bento 宫格卡片：淡彩图标底 + 标题 + 计数；[vertical] 为 true 时为紧凑垂直排布。
+class _BentoCard extends StatefulWidget {
+  const _BentoCard({
     required this.icon,
+    required this.color,
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.accent,
+    this.vertical = false,
   });
 
   final IconData icon;
+  final Color color;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
-  /// 图标盒的淡彩色相;为 null 时使用中性底色。
-  final Color? accent;
+  /// 是否使用垂直紧凑布局（第二行 3 列）。
+  final bool vertical;
 
   @override
-  State<_ActionTile> createState() => _ActionTileState();
+  State<_BentoCard> createState() => _BentoCardState();
 }
 
-/// _ActionTile 的 State：按下时轻微缩放以提供触觉外的视觉反馈。
-class _ActionTileState extends State<_ActionTile>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+/// _BentoCard 的 State：按下时轻微缩放反馈。
+class _BentoCardState extends State<_BentoCard> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final accent = widget.accent;
+    final box = widget.vertical ? 36.0 : 40.0;
+    final iconBox = Container(
+      width: box,
+      height: box,
+      decoration: BoxDecoration(
+        color: widget.color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(
+        widget.icon,
+        size: widget.vertical ? 18 : 20,
+        color: widget.color,
+      ),
+    );
+    final title = Text(
+      widget.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: widget.vertical ? 13 : 14,
+        fontWeight: FontWeight.w600,
+        color: tokens.colors.textPrimary,
+      ),
+    );
+    final subtitle = Text(
+      widget.subtitle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: widget.vertical ? 11 : 12,
+        color: tokens.colors.textSecondary,
+      ),
+    );
 
     return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
       onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: tokens.colors.surfaceVariant.withValues(alpha: 0.3),
-                width: 0.5,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: accent != null
-                      ? accent.withValues(alpha: 0.12)
-                      : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  widget.icon,
-                  size: 20,
-                  color: accent ?? tokens.colors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.colors.textPrimary,
+      child: AnimatedScale(
+        scale: _pressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        child: GlassCard(
+          intensity: GlassIntensity.light,
+          borderRadius: tokens.shape.rMd,
+          padding: EdgeInsets.zero,
+          child: widget.vertical
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    children: [
+                      iconBox,
+                      const SizedBox(height: 8),
+                      title,
+                      const SizedBox(height: 2),
+                      subtitle,
+                    ],
+                  ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      iconBox,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            title,
+                            const SizedBox(height: 4),
+                            subtitle,
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.subtitle,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: tokens.colors.textSecondary,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.arrow_forward_ios,
-                size: 14,
-                color: tokens.colors.textSecondary,
-              ),
-            ],
-          ),
         ),
       ),
     );

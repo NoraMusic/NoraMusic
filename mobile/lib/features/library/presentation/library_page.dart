@@ -4036,35 +4036,25 @@ class PlaylistGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: tokens.shape.rLg,
-        border: Border.all(color: tokens.colors.hairline),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(
-          children: [
-            for (var index = 0; index < children.length; index++) ...[
-              if (index > 0)
-                Divider(
-                  height: 1,
-                  indent: 14,
-                  endIndent: 14,
-                  color: tokens.colors.hairline,
-                ),
-              children[index],
-            ],
+    // 与发现页/我的页其余卡片统一使用轻玻璃材质；分隔线从封面右侧（12+52+12）起，
+    // 与标题文字左缘对齐。
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: tokens.shape.rLg,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        children: [
+          for (var index = 0; index < children.length; index++) ...[
+            if (index > 0)
+              Divider(
+                height: 1,
+                indent: 76,
+                endIndent: 12,
+                color: tokens.colors.hairline,
+              ),
+            children[index],
           ],
-        ),
+        ],
       ),
     );
   }

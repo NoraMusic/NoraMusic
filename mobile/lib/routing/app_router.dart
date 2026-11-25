@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -731,9 +732,38 @@ class _TabShell extends StatelessWidget {
   Widget build(BuildContext context) {
     // 迷你播放器已融合进底部导航中央，根级推入的页面（如一起听房间）
     // 会自然盖住整个导航，无需再按路径特殊隐藏。
+    final canvas = Theme.of(context).extension<NoraThemeTokens>()!.colors.canvas;
     return Scaffold(
       extendBody: true,
-      body: shell,
+      // 底部叠一层由页面底色向上渐隐的遮罩，避免列表滚到悬浮栏下方时被生硬裁切。
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          shell,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 128,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      canvas,
+                      canvas.withValues(alpha: 0.85),
+                      canvas.withValues(alpha: 0),
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       bottomNavigationBar: SafeArea(top: false, child: _BottomNav(shell: shell)),
     );
   }
