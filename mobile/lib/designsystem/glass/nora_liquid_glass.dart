@@ -231,12 +231,16 @@ class NoraLiquidGlassSurface extends StatelessWidget {
             ),
       shadow: useNativeShaderChrome
           ? LiquidGlassShadow(
-              blur: floatingShadow ? 16 : (isNested ? 9 : 13),
+              blur: floatingShadow ? 4.5 : (isNested ? 2.5 : 3.5),
+              offset: floatingShadow
+                  ? const Offset(0, 3.5)
+                  : (isNested ? const Offset(0, 1.5) : const Offset(0, 2.2)),
               opacity: floatingShadow
-                  ? (isDark ? 0.32 : 0.20)
+                  ? (isDark ? 0.28 : 0.16)
                   : (isNested
-                        ? (isDark ? 0.20 : 0.11)
-                        : (isDark ? 0.24 : 0.14)),
+                        ? (isDark ? 0.18 : 0.09)
+                        : (isDark ? 0.22 : 0.11)),
+              insideGlass: false,
             )
           : null,
       liteGlass: isLite,
@@ -345,7 +349,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
   double _shaderBlur() => switch (intensity) {
     GlassIntensity.light => 3.2,
     GlassIntensity.medium => floatingShadow ? 4.2 : 4.5,
-    GlassIntensity.heavy => 6.8,
+    GlassIntensity.heavy => 24.0,
   };
 
   double _blurFor(NoraGlassTokens glass) => switch (intensity) {
@@ -403,10 +407,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
                       ? const Color(0x47FFFFFF)
                       : const Color(0x66FFFFFF))),
       GlassIntensity.heavy => isDark
-          ? const Color(0x78161922)
+          ? const Color(0x87161922)
           : (hasArtworkBackground
-                ? const Color(0x57FFFFFF)
-                : const Color(0x63FFFFFF)),
+                ? const Color(0x66FFFFFF)
+                : const Color(0x70FFFFFF)),
     };
   }
 }

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
-import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -105,7 +104,7 @@ class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
 
 /// 横向滚动的分类胶囊栏。按 id 去重合并分组与热门标签信息；
 /// 有热门分类时只展示热门（上限 8 个），当前选中项不在可见列表时插到最前保持可见。
-class PlaylistCategories extends ConsumerStatefulWidget {
+class PlaylistCategories extends ConsumerWidget {
   /// selected 为当前分类 id（空串表示"推荐"），onSelected 回传用户的选中结果。
   const PlaylistCategories({
     super.key,
@@ -120,38 +119,9 @@ class PlaylistCategories extends ConsumerStatefulWidget {
   final EdgeInsetsGeometry padding;
 
   @override
-  ConsumerState<PlaylistCategories> createState() => _PlaylistCategoriesState();
-}
-
-class _PlaylistCategoriesState extends ConsumerState<PlaylistCategories> {
-  final ScrollController _scrollController = ScrollController();
-  bool _showLeftFade = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_syncEdgeFade);
-  }
-
-  @override
-  void dispose() {
-    _scrollController.removeListener(_syncEdgeFade);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _syncEdgeFade() {
-    if (!_scrollController.hasClients) return;
-    final shouldShowLeft = _scrollController.offset > 4.0;
-    if (shouldShowLeft != _showLeftFade) {
-      setState(() => _showLeftFade = shouldShowLeft);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
-    final state = ref.watch(playlistCategoriesProvider(widget.source));
+    final state = ref.watch(playlistCategoriesProvider(source));
     final categories = state.categories;
     final unique = <String, PlaylistCategory>{};
     for (final category in categories) {
@@ -165,117 +135,123 @@ class _PlaylistCategoriesState extends ConsumerState<PlaylistCategories> {
     }
     final hot = unique.values.where((item) => item.hot).toList();
     final visible = (hot.isEmpty ? unique.values : hot).take(8).toList();
-    final chosen = unique[widget.selected];
-    if (chosen != null && !visible.any((item) => item.id == widget.selected)) {
-      visible.insert(0, chosen);
+    final chosen = unique[selected];
+    final candidates = <(String, String)>[('', '推荐')];
+    if (selected.isNotEmpty && chosen != null) {
+      candidates.add((chosen.id, chosen.name));
+    }
+    for (final item in visible) {
+      if (item.id.isNotEmpty && item.id != selected) {
+        candidates.add((item.id, item.name));
+      }
     }
 
-    final resolvedPadding = widget.padding.resolve(Directionality.of(context));
+    final resolvedPadding = padding.resolve(Directionality.of(context));
+    final textScaler = MediaQuery.textScalerOf(context);
+    final pillStyle = tokens.typo.caption.copyWith(fontWeight: FontWeight.w600);
+    final pillHorizontalPadding = (tokens.space.lg + 2) * 2 + 4;
 
-    Widget chip(String id, String name, int index) => AnimatedListItem(
-      index: index,
-      staggerDelay: const Duration(milliseconds: 40),
-      child: Padding(
-        padding: EdgeInsets.only(right: tokens.space.sm),
-        child: _CategoryPill(
-          name: name,
-          selected: widget.selected == id,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            widget.onSelected(id);
-          },
-        ),
+    Widget chip(String id, String name) => Padding(
+      padding: EdgeInsets.only(right: tokens.space.sm),
+      child: _CategoryPill(
+        name: name,
+        selected: selected == id,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onSelected(id);
+        },
       ),
     );
 
-    return Row(
-      children: [
-        Expanded(
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (rect) => LinearGradient(
-              colors: [
-                _showLeftFade ? Colors.transparent : Colors.white,
-                Colors.white,
-                Colors.white,
-                Colors.transparent,
-              ],
-              stops: [
-                0.0,
-                _showLeftFade ? 0.07 : 0.0,
-                0.84,
-                1.0,
-              ],
-            ).createShader(rect),
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.only(
-                left: resolvedPadding.left,
-                top: resolvedPadding.top,
-                bottom: resolvedPadding.bottom,
-                right: categories.isEmpty
-                    ? resolvedPadding.right
-                    : tokens.space.lg,
-              ),
-              child: Row(
-                children: [
-                  chip('', '推荐', 0),
-                  if (state.loading)
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-                      child: const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final buttonSpace = categories.isEmpty ? 0.0 : 44.0 + tokens.space.xs;
+        final availableWidth =
+            constraints.maxWidth -
+            resolvedPadding.left -
+            resolvedPadding.right -
+            buttonSpace;
+
+        final fitted = <(String, String)>[];
+        var usedWidth = 0.0;
+        for (final entry in candidates) {
+          final painter = TextPainter(
+            text: TextSpan(text: entry.$2, style: pillStyle),
+            maxLines: 1,
+            textDirection: Directionality.of(context),
+            textScaler: textScaler,
+          )..layout();
+          final pillWidth =
+              painter.width + pillHorizontalPadding + tokens.space.sm;
+          if (fitted.isEmpty || usedWidth + pillWidth <= availableWidth) {
+            fitted.add(entry);
+            usedWidth += pillWidth;
+          } else {
+            break;
+          }
+        }
+
+        return Padding(
+          padding: resolvedPadding,
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    if (fitted.length == 1)
+                      Flexible(child: chip(fitted.first.$1, fitted.first.$2))
+                    else
+                      for (final item in fitted) chip(item.$1, item.$2),
+                    if (state.loading)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.space.md,
+                        ),
+                        child: const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                       ),
-                    ),
-                  if (state.error != null)
-                    TextButton.icon(
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('分类加载失败，重试'),
-                      onPressed: () => ref
-                          .read(
-                            playlistCategoriesProvider(widget.source).notifier,
-                          )
-                          .refresh(),
-                    ),
-                  for (var i = 0; i < visible.length; i++)
-                    chip(visible[i].id, visible[i].name, i + 1),
-                ],
+                    if (state.error != null)
+                      TextButton.icon(
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('分类加载失败，重试'),
+                        onPressed: () => ref
+                            .read(playlistCategoriesProvider(source).notifier)
+                            .refresh(),
+                      ),
+                  ],
+                ),
               ),
-            ),
+              if (categories.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(left: tokens.space.xs),
+                  child: NoraGlassIconButton(
+                    icon: Icons.grid_view_rounded,
+                    circular: true,
+                    size: 38,
+                    minTapSize: 44,
+                    iconSize: 18,
+                    tooltip: '全部分类',
+                    semanticLabel: '全部分类',
+                    onTap: () async {
+                      HapticFeedback.lightImpact();
+                      final result = await _showPlaylistCategorySheet(
+                        context,
+                        categories: unique.values.toList(),
+                        selected: selected,
+                      );
+                      if (result != null && context.mounted) {
+                        onSelected(result);
+                      }
+                    },
+                  ),
+                ),
+            ],
           ),
-        ),
-        if (categories.isNotEmpty)
-          Padding(
-            padding: EdgeInsets.only(
-              left: tokens.space.xs,
-              right: resolvedPadding.right,
-            ),
-            child: NoraGlassIconButton(
-              icon: Icons.grid_view_rounded,
-              circular: true,
-              size: 38,
-              minTapSize: 44,
-              iconSize: 18,
-              tooltip: '全部分类',
-              semanticLabel: '全部分类',
-              onTap: () async {
-                HapticFeedback.lightImpact();
-                final result = await _showPlaylistCategorySheet(
-                  context,
-                  categories: unique.values.toList(),
-                  selected: widget.selected,
-                );
-                if (result != null && context.mounted) {
-                  widget.onSelected(result);
-                }
-              },
-            ),
-          ),
-      ],
+        );
+      },
     );
   }
 }
@@ -388,9 +364,10 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
         : _groups.where((g) => g.key == _activeGroupKey).toList();
     final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
     final tileHeight = (44.0 * textScale).clamp(44.0, 66.0);
+    final recommendBarHeight = (40.0 * textScale).clamp(40.0, 58.0);
 
     return FractionallySizedBox(
-      heightFactor: 0.84,
+      heightFactor: 0.75,
       child: Padding(
         padding: EdgeInsets.fromLTRB(8, 0, 8, bottomMargin),
         child: NoraLiquidGlassSurface(
@@ -421,7 +398,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                     ),
                   ),
                 ),
-                // 固定顶栏：标题 + 当前选中胶囊 + 关闭按钮
+                // 固定顶栏：标题 + 轻量当前状态 + 关闭按钮
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     tokens.space.xl,
@@ -442,31 +419,13 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                             ),
                             SizedBox(width: tokens.space.sm),
                             Flexible(
-                              child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: tokens.space.sm + 2,
-                                  vertical: tokens.space.xs,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.colors.accent.withValues(
-                                    alpha: isDark ? 0.20 : 0.12,
-                                  ),
-                                  borderRadius: tokens.shape.rPill,
-                                  border: Border.all(
-                                    color: tokens.colors.accent.withValues(
-                                      alpha: 0.28,
-                                    ),
-                                    width: 0.7,
-                                  ),
-                                ),
-                                child: Text(
-                                  '当前：${_selectedName ?? '推荐'}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tokens.typo.label.copyWith(
-                                    color: tokens.colors.accent,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              child: Text(
+                                '当前：${_selectedName ?? '推荐'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typo.caption.copyWith(
+                                  color: tokens.colors.textSecondary,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
@@ -476,7 +435,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                       NoraGlassIconButton(
                         tooltip: '关闭',
                         icon: Icons.close_rounded,
-                        size: 40,
+                        size: 38,
                         iconSize: tokens.heights.iconMd,
                         onTap: () => Navigator.pop(context),
                       ),
@@ -485,35 +444,34 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                 ),
               // 分组快捷筛选条
               if (_groups.length > 1)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                Padding(
                   padding: EdgeInsets.fromLTRB(
                     tokens.space.xl,
-                    0,
+                    tokens.space.xs,
                     tokens.space.xl,
                     tokens.space.md,
                   ),
-                  child: Row(
-                    children: [
-                      _GroupFilterTab(
-                        label: '全部',
-                        selected: _activeGroupKey == null,
-                        onTap: () => _selectGroup(null),
-                      ),
-                      for (final group in _groups)
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: tokens.space.sm,
+                      runSpacing: tokens.space.sm,
+                      children: [
                         _GroupFilterTab(
-                          label: group.title,
-                          selected: _activeGroupKey == group.key,
-                          onTap: () => _selectGroup(group.key),
+                          label: '全部',
+                          selected: _activeGroupKey == null,
+                          onTap: () => _selectGroup(null),
                         ),
-                    ],
+                        for (final group in _groups)
+                          _GroupFilterTab(
+                            label: group.title,
+                            selected: _activeGroupKey == group.key,
+                            onTap: () => _selectGroup(group.key),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              Divider(
-                height: 1,
-                thickness: 0.6,
-                color: tokens.colors.hairline,
-              ),
               // 响应式分类网格列表
               Expanded(
                 child: LayoutBuilder(
@@ -528,14 +486,14 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                           SliverPadding(
                             padding: EdgeInsets.fromLTRB(
                               tokens.space.xl,
-                              tokens.space.lg,
+                              tokens.space.sm,
                               tokens.space.xl,
                               0,
                             ),
                             sliver: SliverToBoxAdapter(
                               child: _DefaultRecommendBar(
                                 key: const ValueKey('category-default-recommend'),
-                                height: tileHeight,
+                                height: recommendBarHeight,
                                 selected: widget.selected.isEmpty,
                                 onTap: () => _selectCategory(''),
                               ),
@@ -546,7 +504,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                             child: Padding(
                               padding: EdgeInsets.fromLTRB(
                                 tokens.space.xl,
-                                tokens.space.xl,
+                                tokens.space.lg,
                                 tokens.space.xl,
                                 tokens.space.md,
                               ),
@@ -645,20 +603,17 @@ class _GroupFilterTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    return Padding(
-      padding: EdgeInsets.only(right: tokens.space.sm),
-      child: NoraGlassPillButton(
-        label: label,
-        selected: selected,
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.space.md + 2,
-          vertical: tokens.space.sm,
-        ),
-        textStyle: tokens.typo.caption.copyWith(
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-        ),
-        onTap: onTap,
+    return NoraGlassPillButton(
+      label: label,
+      selected: selected,
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space.md,
+        vertical: tokens.space.xs + 2,
       ),
+      textStyle: tokens.typo.caption.copyWith(
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+      ),
+      onTap: onTap,
     );
   }
 }
@@ -689,9 +644,9 @@ class _DefaultRecommendBar extends StatelessWidget {
         onTap: onTap,
         child: NoraLiquidGlassSurface(
           intensity: GlassIntensity.light,
-          borderRadius: tokens.shape.rMd,
+          borderRadius: tokens.shape.rPill,
           height: height,
-          padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
+          padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
           tint: selected
               ? tokens.colors.accent.withValues(alpha: isDark ? 0.86 : 0.88)
               : null,

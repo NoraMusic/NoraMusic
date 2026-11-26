@@ -92,6 +92,9 @@ class _AnimatedListItemState extends State<AnimatedListItem>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
+        if (_controller.isCompleted) {
+          return child!;
+        }
         return Opacity(
           opacity: _opacityAnimation.value,
           child: Transform.translate(
