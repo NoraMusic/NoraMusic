@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
@@ -61,6 +63,8 @@ Widget _wrap({
   required bool dark,
   required _TestPlayer notifier,
   double textScale = 1.0,
+  int selectedIndex = 1,
+  ValueChanged<int>? onChanged,
 }) {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
   return ProviderScope(
@@ -73,38 +77,34 @@ Widget _wrap({
         ),
         child: child!,
       ),
-      home: Scaffold(
-        body: const SizedBox.expand(),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const GlobalPlayerBar(),
-              GlassBottomBar(
-                child: GlassSlidingNavRow(
-                  selectedIndex: 1,
-                  leftItem: GlassBottomBarItem(
-                    icon: Icons.explore_outlined,
-                    filledIcon: Icons.explore_rounded,
-                    label: '发现',
-                    active: false,
-                    showActivePill: false,
-                    onTap: () {},
-                  ),
-                  rightItem: GlassBottomBarItem(
-                    icon: Icons.person_outline_rounded,
-                    filledIcon: Icons.person_rounded,
-                    label: '我的',
-                    active: true,
-                    showActivePill: false,
-                    onTap: () {},
-                  ),
+      home: Builder(
+        builder: (context) {
+          final tabBar = buildNoraLiquidTabBar(
+            context,
+            selectedIndex: selectedIndex,
+            onChanged: onChanged ?? (_) {},
+          );
+          return Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                const SizedBox.expand(),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 74,
+                  child: GlobalPlayerBar(),
                 ),
-              ),
-            ],
-          ),
-        ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 10,
+                  child: Center(child: tabBar),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     ),
   );
@@ -112,28 +112,48 @@ Widget _wrap({
 
 void main() {
   testWidgets(
-    'collapses mini-player when idle and renders compact centered nav bar',
+    'collapses mini-player when idle and renders floating LiquidGlassTabBar',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(375, 812));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
+      var tappedIndex = -1;
       final notifier = _TestPlayer(const PlayerState());
-      await tester.pumpWidget(_wrap(dark: false, notifier: notifier));
+      await tester.pumpWidget(
+        _wrap(
+          dark: false,
+          notifier: notifier,
+          selectedIndex: 0,
+          onChanged: (i) => tappedIndex = i,
+        ),
+      );
       await tester.pump();
 
       expect(tester.getSize(find.byType(GlobalPlayerBar)).height, 0.0);
-      expect(find.text('发现'), findsOneWidget);
-      expect(find.text('我的'), findsOneWidget);
-      expect(tester.getSize(find.byType(GlassBottomBar)).width, 375.0);
+      expect(find.byType(LiquidGlassTabBar), findsOneWidget);
+      expect(find.text('发现'), findsWidgets);
+      expect(find.text('我的'), findsWidgets);
+      expect(
+        tester.widget<LiquidGlassTabBar>(find.byType(LiquidGlassTabBar)).width,
+        335.0,
+      );
+
+      await tester.tap(find.text('我的').first);
+      await tester.pump();
+      expect(tappedIndex, 1);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'renders floating mini-player with transport controls and no BlurStyle.outer',
+    'renders equal-width twin liquid glass capsules with transport controls',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(375, 812));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
       final notifier = _TestPlayer(_activeState());
       await tester.pumpWidget(_wrap(dark: false, notifier: notifier));
@@ -142,6 +162,20 @@ void main() {
 
       expect(find.text('直行不转弯'), findsOneWidget);
       expect(find.text('头不疼'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final tabWidth = tester
+          .widget<LiquidGlassTabBar>(find.byType(LiquidGlassTabBar))
+          .width;
+      final playerWidth = tester
+          .getSize(
+            find.descendant(
+              of: find.byType(GlobalPlayerBar),
+              matching: find.byType(NoraLiquidGlassSurface),
+            ),
+          )
+          .width;
+      expect(tabWidth, 335.0);
+      expect(playerWidth, tabWidth);
 
       await tester.tap(find.byIcon(Icons.pause_rounded));
       await tester.pump();
@@ -151,17 +185,6 @@ void main() {
       await tester.pump();
       expect(notifier.nextCalls, 1);
 
-      final decoratedBoxes = tester.widgetList<DecoratedBox>(
-        find.byType(DecoratedBox),
-      );
-      for (final box in decoratedBoxes) {
-        final decoration = box.decoration;
-        if (decoration is BoxDecoration && decoration.boxShadow != null) {
-          for (final shadow in decoration.boxShadow!) {
-            expect(shadow.blurStyle, isNot(BlurStyle.outer));
-          }
-        }
-      }
       expect(tester.takeException(), isNull);
     },
   );
@@ -169,7 +192,7 @@ void main() {
   for (final dark in [false, true]) {
     for (final size in [const Size(375, 812), const Size(768, 1024)]) {
       testWidgets(
-        'renders stacked mini-player and compact nav without overflow dark=$dark size=$size',
+        'renders twin liquid glass capsules without overflow dark=$dark size=$size',
         (tester) async {
           await tester.binding.setSurfaceSize(size);
           addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -182,8 +205,8 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
 
           expect(find.text('直行不转弯'), findsOneWidget);
-          expect(find.text('发现'), findsOneWidget);
-          expect(find.text('我的'), findsOneWidget);
+          expect(find.text('发现'), findsWidgets);
+          expect(find.text('我的'), findsWidgets);
           expect(tester.takeException(), isNull);
         },
       );

@@ -122,12 +122,16 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         : effectiveBorderRadius.topLeft.x;
 
     final isLite = lite || _isFlutterTest;
-    final blurSigma = enableBlur ? _blurFor(glass) : 0.0;
+    final blurSigma = enableBlur
+        ? (!isLite ? _shaderBlur() : _blurFor(glass))
+        : 0.0;
     final opacity = _opacityFor(glass, isDark);
     final fillColor =
         tint ?? _defaultFillColor(tokens, isDark, opacity, isLite: isLite);
 
     final hasArtworkBackground = tokens.backgroundImage != null;
+    final useNativeShaderChrome = !isLite && border == null && shadows == null;
+
     final List<BoxShadow> activeShadows;
     if (shadows != null) {
       activeShadows = shadows!;
@@ -161,17 +165,25 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       activeShadows = const [];
     }
 
-    final shape = LiquidGlassShape.roundedRectangle(cornerRadius: cornerRadius);
+    final shape = isLite
+        ? LiquidGlassShape.roundedRectangle(cornerRadius: cornerRadius)
+        : LiquidGlassShape.continuousRoundedRectangle(
+            cornerRadius: cornerRadius,
+          );
 
     final style = LiquidGlassStyle(
       shape: shape,
       blur: blurSigma,
       color: fillColor,
-      refractionIndex: glass.refractionIndex + refractionBoost,
-      refractionWidth: glass.refractionWidth + refractionWidthBoost,
+      refractionIndex: isLite
+          ? glass.refractionIndex + refractionBoost
+          : 1.18 + refractionBoost,
+      refractionWidth: isLite
+          ? glass.refractionWidth + refractionWidthBoost
+          : 18.0 + refractionWidthBoost,
       magnification: magnification,
-      dispersion: glass.dispersion,
-      saturation: glass.saturation,
+      dispersion: isLite ? glass.dispersion : 1.1,
+      saturation: isLite ? glass.saturation : (isDark ? 1.35 : 1.85),
       specular: isLite
           ? LiquidGlassLight.specular(
               thickness: 0.85,
@@ -181,15 +193,29 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               intensity: isDark ? 0.09 : 0.20,
               color: Colors.white,
             )
-          : LiquidGlassLight.specular(
-              thickness: 2.0,
-              sharpness: 0.50,
+          : const LiquidGlassLight.specular(
+              thickness: 4.2,
+              sharpness: 0.52,
               angle: 39.0,
-              spread: 0.85,
-              intensity: isDark ? 0.55 : 0.85,
+              spread: 0.88,
+              intensity: 1.0,
             ),
-      glow: null,
-      shadow: null,
+      glow: isLite
+          ? null
+          : LiquidGlassLight.glow(
+              thickness: 8.0,
+              angle: 129.0,
+              spread: 0.50,
+              intensity: isDark ? 0.35 : 0.55,
+            ),
+      shadow: useNativeShaderChrome && (floatingShadow || !hasArtworkBackground)
+          ? LiquidGlassShadow(
+              blur: floatingShadow ? 16 : 14,
+              opacity: floatingShadow
+                  ? (isDark ? 0.32 : 0.20)
+                  : (isDark ? 0.22 : 0.11),
+            )
+          : null,
       liteGlass: isLite,
     );
 
@@ -209,15 +235,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     Widget surface = LiquidGlassLens(
       style: style,
       touch: interactiveTouch
-          ? const LiquidGlassTouch(
-              flex: LiquidGlassFlex(
-                stretch: 10,
-                squeeze: 0.6,
-                lean: 0.25,
-                holdScale: 0.015,
-                tapScale: 0.02,
-              ),
-            )
+          ? const LiquidGlassTouch(flex: LiquidGlassFlex.subtle())
           : null,
       child: content,
     );
@@ -226,23 +244,25 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       surface = LiquidGlassBatch.exclude(child: surface);
     }
 
-    surface = CustomPaint(
-      painter: activeShadows.isEmpty
-          ? null
-          : _GlassExteriorShadowPainter(
-              borderRadius: effectiveBorderRadius,
-              shadows: activeShadows,
-            ),
-      foregroundPainter: _GlassOpticalRimPainter(
-        borderRadius: effectiveBorderRadius,
-        border: border,
-        isDark: isDark,
-        floatingShadow: floatingShadow,
-        hairline: tokens.colors.hairline,
-        hairlineStrong: tokens.colors.hairlineStrong,
-      ),
-      child: surface,
-    );
+    if (!useNativeShaderChrome) {
+      surface = CustomPaint(
+        painter: activeShadows.isEmpty
+            ? null
+            : _GlassExteriorShadowPainter(
+                borderRadius: effectiveBorderRadius,
+                shadows: activeShadows,
+              ),
+        foregroundPainter: _GlassOpticalRimPainter(
+          borderRadius: effectiveBorderRadius,
+          border: border,
+          isDark: isDark,
+          floatingShadow: floatingShadow,
+          hairline: tokens.colors.hairline,
+          hairlineStrong: tokens.colors.hairlineStrong,
+        ),
+        child: surface,
+      );
+    }
 
     if (margin != null) {
       surface = Padding(padding: margin!, child: surface);
@@ -250,6 +270,12 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
     return surface;
   }
+
+  double _shaderBlur() => switch (intensity) {
+    GlassIntensity.light => 2.5,
+    GlassIntensity.medium => 3.5,
+    GlassIntensity.heavy => 5.0,
+  };
 
   double _blurFor(NoraGlassTokens glass) => switch (intensity) {
     GlassIntensity.light => glass.lightBlur,
@@ -281,17 +307,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         )!;
         return base.withValues(alpha: (opacity * 1.18).clamp(0.60, 0.82));
       }
-      return Colors.white.withValues(alpha: (opacity * 1.32).clamp(0.78, 0.88));
+      return Colors.white.withValues(alpha: (opacity * 1.15).clamp(0.64, 0.76));
     }
-    if (isDark) {
-      final base = Color.lerp(
-        tokens.colors.surfaceVariant,
-        tokens.colors.surfaceSunken,
-        0.5,
-      )!;
-      return base.withValues(alpha: (opacity * 0.82).clamp(0.28, 0.68));
-    }
-    return Colors.white.withValues(alpha: (opacity * 0.82).clamp(0.34, 0.74));
+    return isDark ? const Color(0x94161922) : const Color(0x8FFFFFFF);
   }
 }
 
@@ -419,7 +437,7 @@ class _GlassOpticalRimPainter extends CustomPainter {
     final outerPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = outerStroke
-      ..color = floatingShadow ? hairlineStrong.withValues(alpha: 0.55) : hairline;
+      ..color = floatingShadow ? hairline : hairline.withValues(alpha: 0.045);
     canvas.drawRRect(cardRRect.deflate(outerStroke / 2), outerPaint);
 
     const innerStroke = 0.85;

@@ -1,8 +1,12 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
-import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -735,64 +739,102 @@ class AppRouter {
   );
 }
 
-/// 底部 tab 脚手架：承载 shell 分支堆栈，并挂上玻璃质感的底部导航栏。
-class _TabShell extends StatelessWidget {
+/// 底部 tab 脚手架：承载 shell 分支堆栈，并挂上真 Shader 液态玻璃双层胶囊（迷你播放条 + 3D 水滴导航栏）。
+class _TabShell extends ConsumerWidget {
   const _TabShell({required this.shell});
 
   final StatefulNavigationShell shell;
 
-  /// 构建 extendBody 布局，让内容延伸到迷你播放器下方。
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      body: shell,
-      bottomNavigationBar: _BottomNav(shell: shell),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasTrack = ref.watch(
+      playerProvider.select(
+        (s) => s.currentTrack != null || s.catalogTrack != null,
+      ),
     );
-  }
-}
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mq = MediaQuery.of(context);
+    final padBottom = mq.padding.bottom;
+    final chromeClearance = hasTrack ? 134.0 : 72.0;
 
-/// 底部双层悬浮液态玻璃导航区：上方独立迷你播放条，下方居中紧凑「发现 / 我的」胶囊。
-class _BottomNav extends StatelessWidget {
-  const _BottomNav({required this.shell});
+    final paddedShell = MediaQuery(
+      data: mq.copyWith(
+        padding: mq.padding.copyWith(bottom: padBottom + chromeClearance),
+      ),
+      child: shell,
+    );
 
-  final StatefulNavigationShell shell;
+    final tabBar = buildNoraLiquidTabBar(
+      context,
+      selectedIndex: shell.currentIndex,
+      onChanged: shell.goBranch,
+    );
+    final isFlutterTest =
+        !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
-  /// 构建双层悬浮玻璃导航与播控栈。
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const GlobalPlayerBar(),
-        GlassBottomBar(
-          child: GlassSlidingNavRow(
-            selectedIndex: shell.currentIndex,
-            leftItem: GlassBottomBarItem(
-              icon: Icons.explore_outlined,
-              filledIcon: Icons.explore_rounded,
-              label: '发现',
-              active: shell.currentIndex == 0,
-              showActivePill: false,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                shell.goBranch(0);
-              },
-            ),
-            rightItem: GlassBottomBarItem(
-              icon: Icons.person_outline_rounded,
-              filledIcon: Icons.person_rounded,
-              label: '我的',
-              active: shell.currentIndex == 1,
-              showActivePill: false,
-              onTap: () {
-                HapticFeedback.lightImpact();
-                shell.goBranch(1);
-              },
+    final scrollEdge = Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: padBottom + (hasTrack ? 148.0 : 88.0),
+      child: IgnorePointer(
+        child: LiquidGlassScrollEdge(
+          edge: LiquidGlassEdge.bottom,
+          blur: isFlutterTest ? 0 : 2.0,
+          color: (isDark ? const Color(0xFF090B10) : const Color(0xFFF4F6FA))
+              .withValues(alpha: isDark ? 0.28 : 0.14),
+        ),
+      ),
+    );
+
+    final bodyWithEdge = Stack(
+      fit: StackFit.expand,
+      children: [paddedShell, scrollEdge],
+    );
+
+    final playerSlot = Positioned(
+      left: 0,
+      right: 0,
+      bottom: padBottom + 56 + 10 + 8,
+      child: const Material(
+        type: MaterialType.transparency,
+        child: GlobalPlayerBar(),
+      ),
+    );
+
+    if (!isFlutterTest && tabBar.resolveGlassPill()) {
+      return Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: tabBar.buildGlassPillBar(
+          body: bodyWithEdge,
+          chromeChild: Stack(
+            fit: StackFit.expand,
+            children: [playerSlot],
+          ),
+          bottomInset: padBottom,
+          realTimeCapture: false,
+        ),
+      );
+    }
+
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          bodyWithEdge,
+          playerSlot,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: padBottom + 10,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Center(child: tabBar),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
