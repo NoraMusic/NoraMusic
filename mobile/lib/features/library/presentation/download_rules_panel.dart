@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -137,12 +138,12 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  FilledButton(
+                  NoraPrimaryButton(
+                    label: '保存格式',
                     onPressed:
                         _error != null || _pattern.text == rules.namePattern
                         ? null
                         : () => save(rules.copyWith(namePattern: _pattern.text)),
-                    child: const Text('保存格式'),
                   ),
                 ],
               ),

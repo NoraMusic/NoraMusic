@@ -22,6 +22,7 @@ class GlassCard extends StatelessWidget {
     this.border,
     this.tint,
     this.onTap,
+    this.lite = false,
   });
 
   /// 卡片内容。
@@ -34,22 +35,25 @@ class GlassCard extends StatelessWidget {
   final BorderRadius? borderRadius;
 
   /// 内容内边距。
-  final EdgeInsets? padding;
+  final EdgeInsetsGeometry? padding;
 
   /// 卡片外边距。
-  final EdgeInsets? margin;
+  final EdgeInsetsGeometry? margin;
 
   /// 自定义阴影，缺省按 glass 令牌生成光学投影。
   final List<BoxShadow>? shadows;
 
   /// 自定义描边，缺省使用令牌高光边。
-  final Border? border;
+  final BoxBorder? border;
 
   /// 着色卡面：覆盖默认的白/深底，用于同色系入口卡片(我的收藏等)。
   final Color? tint;
 
   /// 点击回调，非空时卡片可点击并带轻柔触控形变反馈。
   final VoidCallback? onTap;
+
+  /// 是否强制关闭 Shader 并使用轻量模糊。
+  final bool lite;
 
   /// 按强度与明暗模式从令牌取光学参数，渲染液态玻璃卡片。
   @override
@@ -62,8 +66,8 @@ class GlassCard extends StatelessWidget {
       shadows: shadows,
       border: border,
       tint: tint,
-      lite: true,
-      interactiveTouch: false,
+      lite: lite,
+      interactiveTouch: onTap != null,
       child: child,
     );
 

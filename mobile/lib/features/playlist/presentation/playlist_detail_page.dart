@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
@@ -273,7 +274,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     String? playlistTitle,
     required bool hasTracks,
   }) {
-    final isDark = tokens.brightness == Brightness.dark;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
     final showCollapsedControls = _heroCollapsed && hasTracks;
     final headerTitle = _heroCollapsed
@@ -323,55 +323,20 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
             ),
             if (showCollapsedControls) ...[
               if (_selectMode && _selected.isNotEmpty && query != null) ...[
-                InkWell(
+                NoraGlassPillButton(
+                  label: '下载',
+                  height: 32,
+                  selected: true,
+                  padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
                   onTap: () => unawaited(_downloadSelected(query)),
-                  borderRadius: tokens.shape.rPill,
-                  child: Container(
-                    height: 32,
-                    padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-                    decoration: BoxDecoration(
-                      color: tokens.colors.accent,
-                      borderRadius: tokens.shape.rPill,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '下载',
-                      style: tokens.typo.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: tokens.colors.textOnAccent,
-                      ),
-                    ),
-                  ),
                 ),
                 SizedBox(width: tokens.space.xs),
               ],
-              InkWell(
+              NoraGlassPillButton(
+                label: _selectMode ? '取消' : '多选',
+                height: 32,
+                padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
                 onTap: _toggleSelectMode,
-                borderRadius: tokens.shape.rPill,
-                child: Container(
-                  height: 32,
-                  padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.10)
-                        : Colors.white.withValues(alpha: 0.88),
-                    borderRadius: tokens.shape.rPill,
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.12)
-                          : tokens.colors.hairline,
-                      width: 0.7,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    _selectMode ? '取消' : '多选',
-                    style: tokens.typo.caption.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                ),
               ),
             ],
           ],
@@ -460,8 +425,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   }
 }
 
-/// 带按下缩放动效与轻触反馈的圆形返回按钮（44×44 热区）。
-class _PressableIcon extends StatefulWidget {
+/// 液态玻璃圆形返回按钮（44×44 热区）。
+class _PressableIcon extends StatelessWidget {
   const _PressableIcon({
     required this.icon,
     required this.semanticLabel,
@@ -473,83 +438,14 @@ class _PressableIcon extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_PressableIcon> createState() => _PressableIconState();
-}
-
-/// 管理 _PressableIcon 的按下/回弹缩放动画。
-class _PressableIconState extends State<_PressableIcon>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: 0.92,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
-
-    final pill = Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.white.withValues(alpha: 0.85),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.10)
-              : tokens.colors.hairline,
-          width: 0.7,
-        ),
-      ),
-      child: Icon(widget.icon, size: 17, color: tokens.colors.textPrimary),
-    );
-
-    return Semantics(
-      button: true,
-      label: widget.semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) {
-          HapticFeedback.lightImpact();
-          if (!disableMotion) _controller.forward();
-        },
-        onTapUp: (_) {
-          if (!disableMotion) _controller.reverse();
-        },
-        onTapCancel: () {
-          if (!disableMotion) _controller.reverse();
-        },
-        onTap: widget.onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          child: Center(
-            child: disableMotion
-                ? pill
-                : ScaleTransition(scale: _scaleAnimation, child: pill),
-          ),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: 38,
+      minTapSize: 44,
+      iconSize: 17,
+      semanticLabel: semanticLabel,
+      onTap: onTap,
     );
   }
 }

@@ -158,6 +158,9 @@ ThemeData buildThemeData(NoraThemeTokens t) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: c.textPrimary,
+        backgroundColor: c.surface.withValues(
+          alpha: t.brightness == Brightness.dark ? 0.55 : 0.72,
+        ),
         minimumSize: Size(0, t.components.button.tonalHeight),
         padding: EdgeInsets.symmetric(horizontal: t.components.button.paddingH),
         textStyle: t.typo.bodyStrong,

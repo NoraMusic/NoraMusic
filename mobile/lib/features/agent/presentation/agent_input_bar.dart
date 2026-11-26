@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 输入栏 - 吸底胶囊输入框 + 语音（点击开始/再次点击停止）/发送按钮
@@ -156,28 +157,19 @@ class _SendButton extends StatelessWidget {
   /// 点击发送时的回调。
   final VoidCallback onTap;
 
-  /// 渲染圆形发送按钮，禁用时置灰且不可点击。
+  /// 渲染红宝石液态玻璃圆形发送按钮，禁用时置灰且不可点击。
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    return GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 36,
-        height: 36,
-        margin: const EdgeInsets.only(bottom: 4),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: enabled ? tokens.colors.accent : tokens.colors.surfaceVariant,
-        ),
-        child: Icon(
-          Icons.arrow_upward_rounded,
-          size: 20,
-          color: enabled
-              ? tokens.colors.textOnAccent
-              : tokens.colors.textTertiary,
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: NoraGlassIconButton(
+        icon: Icons.arrow_upward_rounded,
+        primary: enabled,
+        size: 36,
+        minTapSize: 36,
+        iconSize: 19,
+        semanticLabel: '发送',
+        onTap: enabled ? onTap : null,
       ),
     );
   }

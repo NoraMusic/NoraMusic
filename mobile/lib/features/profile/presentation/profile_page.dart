@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
@@ -517,8 +518,8 @@ class _ProfileContent extends ConsumerWidget {
   }
 }
 
-/// 可按压的圆形图标按钮：按下时轻微缩放反馈。
-class _PressableIcon extends StatefulWidget {
+/// 液态玻璃圆形图标按钮：内含软体按压形变。
+class _PressableIcon extends StatelessWidget {
   const _PressableIcon({
     required this.icon,
     required this.onTap,
@@ -528,72 +529,19 @@ class _PressableIcon extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_PressableIcon> createState() => _PressableIconState();
-}
-
-/// _PressableIcon 的 State：维护按下 / 抬起的缩放动画。
-class _PressableIconState extends State<_PressableIcon>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.92).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: isDark
-                ? tokens.colors.surfaceVariant.withValues(alpha: 0.8)
-                : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-            shape: BoxShape.circle,
-            border: isDark
-                ? Border.all(
-                    color: tokens.colors.hairline.withValues(alpha: 0.3),
-                    width: 1,
-                  )
-                : null,
-          ),
-          child: Icon(
-            widget.icon,
-            size: 22,
-            color: tokens.colors.textPrimary,
-          ),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: 42,
+      minTapSize: 44,
+      iconSize: 21,
+      semanticLabel: '设置',
+      onTap: onTap,
     );
   }
 }
 
-/// 分区标题旁的幽灵 chip 按钮:细边框 + 图标 + 文字。
+/// 分区标题旁的液态玻璃胶囊按钮：图标 + 文字。
 class _HeaderChipButton extends StatelessWidget {
   const _HeaderChipButton({
     required this.icon,
@@ -607,112 +555,36 @@ class _HeaderChipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
+    return NoraGlassPillButton(
+      icon: icon,
+      iconSize: 14,
+      label: label,
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
       onTap: onTap,
-      child: Container(
-        // 高度与右侧 32px 圆钮一致，避免同一行内高低不齐。
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: tokens.colors.hairline.withValues(alpha: isDark ? 0.6 : 1),
-            width: 0.8,
-          ),
-          color: tokens.colors.surfaceVariant.withValues(alpha: 0.35),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: tokens.colors.textSecondary),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: tokens.colors.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-/// 新建歌单的实心强调色圆钮。
-class _NewPlaylistButton extends StatefulWidget {
+/// 新建歌单的红宝石液态玻璃圆钮。
+class _NewPlaylistButton extends StatelessWidget {
   const _NewPlaylistButton({required this.onTap});
 
   final VoidCallback onTap;
 
   @override
-  State<_NewPlaylistButton> createState() => _NewPlaylistButtonState();
-}
-
-/// _NewPlaylistButton 的 State：按下缩小、抬起回弹，并触发轻震动。
-class _NewPlaylistButtonState extends State<_NewPlaylistButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.88).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
-      onTap: () {
-        HapticFeedback.lightImpact();
-        widget.onTap();
-      },
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: Container(
-          width: 32,
-          height: 32,
-          margin: const EdgeInsets.only(left: 8),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [tokens.colors.accent, tokens.colors.accent],
-            ),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: tokens.colors.accent.withValues(alpha: 0.35),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: const Icon(Icons.add, size: 17, color: Colors.white),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: NoraGlassIconButton(
+        icon: Icons.add_rounded,
+        size: 32,
+        minTapSize: 32,
+        iconSize: 18,
+        primary: true,
+        semanticLabel: '新建歌单',
+        onTap: onTap,
       ),
     );
   }

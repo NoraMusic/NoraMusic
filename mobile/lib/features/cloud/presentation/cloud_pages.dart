@@ -15,6 +15,7 @@ import 'package:noramusic/data/cloud/sync_service.dart';
 import 'package:noramusic/data/cloud/backup_repository.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/data/services/system_repository.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/download_progress_panel.dart';
@@ -340,10 +341,13 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     Duration timeout = const Duration(seconds: 30),
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
-    child: FilledButton.icon(
-      onPressed: busy ? null : () => run(fn, timeout: timeout),
-      icon: Icon(icon ?? Icons.check),
-      label: Text(label),
+    child: NoraGlassPillButton(
+      label: label,
+      icon: icon ?? Icons.check,
+      selected: true,
+      fullWidth: true,
+      height: 46,
+      onTap: busy ? null : () => run(fn, timeout: timeout),
     ),
   );
 
@@ -1973,36 +1977,12 @@ class _MiniPillAccentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final accent = tokens.colors.accent;
-    return Semantics(
-      button: true,
-      enabled: enabled,
+    return NoraGlassPillButton(
       label: label,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: tokens.shape.rPill,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: tokens.shape.rPill,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.1),
-              borderRadius: tokens.shape.rPill,
-              border: Border.all(color: accent.withValues(alpha: 0.25)),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: enabled ? accent : accent.withValues(alpha: 0.45),
-              ),
-            ),
-          ),
-        ),
-      ),
+      accentTinted: true,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      onTap: enabled ? onTap : null,
     );
   }
 }
@@ -2031,44 +2011,15 @@ class _SoftPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final accent = tokens.colors.accent;
-    final fg = enabled ? accent : accent.withValues(alpha: 0.45);
-    return Semantics(
-      button: true,
-      enabled: enabled,
+    return NoraGlassPillButton(
       label: label,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: tokens.shape.rPill,
-        child: Container(
-          height: 46,
-          width: double.infinity,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.08),
-            borderRadius: tokens.shape.rPill,
-            border: Border.all(color: accent.withValues(alpha: 0.22)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 18, color: fg),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      icon: icon,
+      iconSize: 18,
+      accentTinted: true,
+      fullWidth: true,
+      height: 46,
+      textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+      onTap: enabled ? onTap : null,
     );
   }
 }
@@ -2099,38 +2050,43 @@ class _DangerCardButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
     final color = enabled
         ? tokens.colors.danger
         : tokens.colors.danger.withValues(alpha: 0.45);
+    final radius = BorderRadius.circular(16);
     return Semantics(
       button: true,
       enabled: enabled,
       label: label,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 54,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: tokens.colors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: tokens.colors.hairlineStrong),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 20, color: color),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.light,
+        borderRadius: radius,
+        height: 54,
+        width: double.infinity,
+        lite: !enabled,
+        interactiveTouch: enabled,
+        tint: tokens.colors.danger.withValues(alpha: isDark ? 0.14 : 0.08),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            borderRadius: radius,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

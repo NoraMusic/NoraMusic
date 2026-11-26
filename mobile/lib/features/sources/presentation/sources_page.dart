@@ -438,24 +438,12 @@ class _ImportButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: onPressed == null
-            ? null
-            : LinearGradient(
-                colors: [tokens.colors.accent, tokens.colors.accent],
-              ),
-        color: onPressed == null ? tokens.colors.surfaceVariant : null,
-        borderRadius: BorderRadius.circular(tokens.shape.md),
-      ),
-      child: NoraPrimaryButton(
-        key: const ValueKey('import-source'),
-        label: '导入自定义源',
-        icon: Icons.add,
-        fullWidth: true,
-        onPressed: onPressed,
-      ),
+    return NoraPrimaryButton(
+      key: const ValueKey('import-source'),
+      label: '导入自定义源',
+      icon: Icons.add,
+      fullWidth: true,
+      onPressed: onPressed,
     );
   }
 }
@@ -864,25 +852,14 @@ class _SourceAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 17),
-      label: Text(label),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: color == null
-            ? tokens.colors.textPrimary
-            : tokens.colors.textPrimary,
-        backgroundColor: tokens.colors.surfaceVariant,
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        side: BorderSide(
-          color: (color ?? tokens.colors.textSecondary).withValues(alpha: 0.4),
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.shape.sm),
-        ),
-      ),
+    return NoraGlassPillButton(
+      label: label,
+      icon: icon,
+      iconSize: 16,
+      height: 42,
+      danger: color != null,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      onTap: onPressed,
     );
   }
 }

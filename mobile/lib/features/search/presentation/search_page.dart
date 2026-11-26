@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -120,15 +121,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 Row(
                   children: [
                     Expanded(
-                      child: Container(
+                      child: GlassCard(
+                        intensity: GlassIntensity.light,
+                        borderRadius: tokens.shape.rPill,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.colors.surface,
-                          borderRadius: tokens.shape.rPill,
-                          border: Border.all(color: tokens.colors.hairline),
                         ),
                         child: Row(
                           children: [

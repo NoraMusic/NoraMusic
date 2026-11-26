@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
@@ -136,13 +137,10 @@ class PermissionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: tokens.shape.rMd,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(color: tokens.colors.hairline),
-      ),
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
@@ -170,24 +168,12 @@ class InvitationCodeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.medium,
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            tokens.colors.accent.withValues(alpha: 0.15),
-            tokens.colors.accentSubtle.withValues(alpha: 0.15),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: tokens.shape.rLg,
-        border: Border.all(
-          color: tokens.colors.accent.withValues(alpha: 0.3),
-          width: 1.5,
-        ),
-      ),
+      borderRadius: tokens.shape.rLg,
+      tint: tokens.colors.accent.withValues(alpha: 0.14),
       child: Column(
         children: [
           // 链接图标
@@ -318,14 +304,12 @@ class DangerActionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tokens.colors.danger.withValues(alpha: 0.1),
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(color: tokens.colors.danger.withValues(alpha: 0.3)),
-      ),
+      borderRadius: tokens.shape.rMd,
+      tint: tokens.colors.danger.withValues(alpha: 0.10),
       child: Column(
         children: [
           Icon(Icons.warning_amber, size: 32, color: tokens.colors.danger),
@@ -540,14 +524,11 @@ class ApprovalRequestCard extends ConsumerWidget {
         ? null
         : catalogTrackCover(ref, track.catalogTrack!, preferResolved: true);
 
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(color: tokens.colors.hairline),
-      ),
+      borderRadius: tokens.shape.rMd,
       child: Row(
         children: [
           // 封面
@@ -640,21 +621,15 @@ class _ApprovalButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: 34,
-      child: Material(
-        color: color,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: Tooltip(
-            message: tooltip,
-            child: Icon(icon, size: 16, color: Colors.white),
-          ),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: 34,
+      minTapSize: 34,
+      iconSize: 16,
+      tint: color.withValues(alpha: 0.85),
+      color: Colors.white,
+      tooltip: tooltip,
+      onTap: onPressed,
     );
   }
 }

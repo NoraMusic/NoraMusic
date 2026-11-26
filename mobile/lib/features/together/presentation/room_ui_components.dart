@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart';
 
 /// 圆形播放控制按钮
@@ -26,35 +27,13 @@ class CirclePlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: primary
-            ? LinearGradient(
-                colors: [tokens.colors.accent, tokens.colors.accent],
-              )
-            : null,
-        color: primary ? null : tokens.colors.surfaceVariant,
-        boxShadow: primary
-            ? [
-                BoxShadow(
-                  color: tokens.colors.accent.withValues(alpha: 0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
-      ),
-      child: IconButton(
-        icon: Icon(icon, size: iconSize),
-        color: primary ? Colors.white : tokens.colors.textPrimary,
-        onPressed: onPressed,
-        tooltip: '',
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: size,
+      minTapSize: size,
+      iconSize: iconSize,
+      primary: primary,
+      onTap: onPressed,
     );
   }
 }
@@ -261,51 +240,18 @@ class _ControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final enabled = onPressed != null;
-    return Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: Material(
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        color: Colors.transparent,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          child: Ink(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: primary
-                  ? LinearGradient(
-                      colors: [tokens.colors.accent, tokens.colors.accent],
-                    )
-                  : null,
-              color: primary ? null : tokens.colors.surfaceVariant,
-              boxShadow: primary
-                  ? [
-                      BoxShadow(
-                        color: tokens.colors.accent.withValues(alpha: 0.4),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Icon(
-              icon,
-              size: iconSize,
-              color: primary ? Colors.white : tokens.colors.textPrimary,
-            ),
-          ),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: size,
+      minTapSize: size,
+      iconSize: iconSize,
+      primary: primary,
+      onTap: onPressed,
     );
   }
 }
 
-/// 收藏按钮：圆形浅底，收藏后为粉色实心。
+/// 收藏按钮：液态玻璃圆形，收藏后高亮粉色。
 class _FavoriteButton extends StatelessWidget {
   const _FavoriteButton({required this.isFavorite, required this.onTap});
 
@@ -315,24 +261,14 @@ class _FavoriteButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Material(
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      color: tokens.colors.surfaceVariant.withValues(alpha: 0.6),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(9),
-          child: Icon(
-            isFavorite ? Icons.favorite : Icons.favorite_border,
-            size: 18,
-            color: isFavorite
-                ? tokens.colors.favorite
-                : tokens.colors.textSecondary,
-          ),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: isFavorite ? Icons.favorite : Icons.favorite_border,
+      size: 36,
+      minTapSize: 36,
+      iconSize: 18,
+      color: isFavorite ? tokens.colors.favorite : tokens.colors.textSecondary,
+      semanticLabel: isFavorite ? '取消收藏' : '收藏',
+      onTap: onTap,
     );
   }
 }
@@ -736,51 +672,14 @@ class RoomGradientPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Opacity(
-      opacity: enabled ? 1 : 0.5,
-      child: Material(
-        borderRadius: BorderRadius.circular(999),
-        clipBehavior: Clip.antiAlias,
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: enabled ? onTap : null,
-          child: Ink(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [tokens.colors.accent, tokens.colors.accent],
-              ),
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: [
-                BoxShadow(
-                  color: tokens.colors.accent.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 16, color: Colors.white),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return NoraGlassPillButton(
+      label: label,
+      icon: icon,
+      iconSize: 16,
+      selected: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+      onTap: enabled ? onTap : null,
     );
   }
 }
@@ -991,20 +890,15 @@ class ApprovalButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        shape: BoxShape.circle,
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: IconButton(
-        icon: Icon(icon, size: 20),
-        color: color,
-        tooltip: tooltip,
-        onPressed: onPressed,
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: 40,
+      minTapSize: 40,
+      iconSize: 20,
+      tint: color.withValues(alpha: 0.14),
+      color: color,
+      tooltip: tooltip,
+      onTap: onPressed,
     );
   }
 }

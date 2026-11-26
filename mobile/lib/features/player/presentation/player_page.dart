@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
@@ -877,14 +878,6 @@ class _PlaybackModeNotice extends StatelessWidget {
         horizontal: tokens.space.xxl,
         vertical: tokens.space.xl,
       ),
-      border: Border.all(color: tokens.colors.accent.withValues(alpha: 0.28)),
-      shadows: [
-        BoxShadow(
-          color: tokens.colors.accent.withValues(alpha: 0.16),
-          blurRadius: tokens.space.xxl + tokens.space.md,
-          spreadRadius: 2,
-        ),
-      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -944,34 +937,23 @@ class _TopButton extends StatelessWidget {
   /// 背景是否偏暗(由 scene.foreground 或主题亮度决定),决定按钮配色。
   final bool darkBackdrop;
 
-  /// 构建圆形底色与图标;深浅底分别切换半透明黑/白底与图标颜色。
+  /// 构建液态玻璃圆形顶栏按钮;深浅底分别切换半透明黑/白底与图标颜色。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = darkBackdrop;
-    return GestureDetector(
+    final size = tokens.space.huge + tokens.space.xs + 2;
+    return NoraGlassIconButton(
+      icon: icon,
+      size: size,
+      minTapSize: size,
+      iconSize: tokens.space.xl,
+      excludeFromBatch: true,
+      tint: isDark
+          ? Colors.black.withValues(alpha: 0.28)
+          : Colors.white.withValues(alpha: 0.58),
+      color: isDark ? const Color(0xFFF7F6F3) : const Color(0xFF333333),
       onTap: onTap,
-      child: Container(
-        width: tokens.space.huge + tokens.space.xs + 2,
-        height: tokens.space.huge + tokens.space.xs + 2,
-        decoration: BoxDecoration(
-          color: isDark
-              ? Colors.black.withValues(alpha: 0.25)
-              : Colors.white.withValues(alpha: 0.55),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.1)
-                : Colors.black.withValues(alpha: 0.06),
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          icon,
-          size: tokens.space.xl,
-          color: isDark ? const Color(0xFFF7F6F3) : const Color(0xFF333333),
-        ),
-      ),
     );
   }
 }

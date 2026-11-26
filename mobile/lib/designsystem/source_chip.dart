@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 平台圆形 logo(与原型 srcLogo 一致):聚合为渐变方块格,其余为品牌色+首字。
@@ -143,20 +144,18 @@ class SourceChip extends StatelessWidget {
     };
   }
 
-  /// 渲染带底色与描边的胶囊选择入口。
+  /// 渲染带液态玻璃边缘高光与折射的胶囊选择入口。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final name = nameOf(value);
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.light,
+        isPill: true,
+        interactiveTouch: true,
         padding: const EdgeInsets.fromLTRB(5, 4, 9, 4),
-        decoration: BoxDecoration(
-          color: tokens.colors.surfaceVariant,
-          borderRadius: tokens.shape.rPill,
-          border: Border.all(color: tokens.colors.hairline),
-        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

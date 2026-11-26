@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -58,7 +59,10 @@ class NoraPageBackdrop extends StatelessWidget {
             opacity: isDark ? 0.18 : 0.22,
             child: const AmbientBlobs(),
           ),
-          child,
+          ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: LiquidGlassBatch(child: child),
+          ),
         ],
       ),
     );

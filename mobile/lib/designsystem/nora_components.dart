@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 页头：大标题 + 可选副标题与尾部操作。
@@ -152,49 +153,41 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Container(
-      width: 150,
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: BorderRadius.circular(tokens.shape.md),
       margin: EdgeInsets.only(right: tokens.space.sm),
       padding: EdgeInsets.all(tokens.space.md),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(tokens.shape.md),
-        border: Border.all(color: tokens.colors.hairline),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.colors.shadow,
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: tokens.colors.textPrimary,
+      child: SizedBox(
+        width: 150 - tokens.space.md * 2,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: tokens.colors.textPrimary,
+              ),
             ),
-          ),
-          SizedBox(height: tokens.space.xxs),
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
-          ),
-          SizedBox(height: tokens.space.xxs),
-          Text(
-            trend,
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              color: tokens.colors.accent,
+            SizedBox(height: tokens.space.xxs),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
             ),
-          ),
-        ],
+            SizedBox(height: tokens.space.xxs),
+            Text(
+              trend,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                color: tokens.colors.accent,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -228,53 +221,51 @@ class FunctionGridItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final iconColors = colors ?? [tokens.colors.accent, tokens.colors.accent];
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.shape.md),
-      child: Stack(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(8, 13, 8, 10),
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
+    return Stack(
+      children: [
+        GlassCard(
+          intensity: GlassIntensity.light,
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          padding: EdgeInsets.zero,
+          onTap: onTap,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
               borderRadius: BorderRadius.circular(tokens.shape.md),
-              border: Border.all(color: tokens.colors.hairline),
-              boxShadow: [
-                BoxShadow(
-                  color: tokens.colors.shadow,
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                GradientIcon(
-                  colors: iconColors,
-                  size: 40,
-                  radius: 13,
-                  child: icon,
-                ),
-                SizedBox(height: tokens.space.xs),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.colors.textPrimary,
+              child: SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 13, 8, 10),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      GradientIcon(
+                        colors: iconColors,
+                        size: 40,
+                        radius: 13,
+                        child: icon,
+                      ),
+                      SizedBox(height: tokens.space.xs),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-          if (badge != null)
-            Positioned(top: 7, right: 7, child: badge!),
-        ],
-      ),
+        ),
+        if (badge != null) Positioned(top: 7, right: 7, child: badge!),
+      ],
     );
   }
 }

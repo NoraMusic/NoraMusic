@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
@@ -413,30 +414,23 @@ class _TopButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
-  /// 用主题 token 渲染圆形按钮底色、描边与图标。
+  /// 用液态玻璃按钮渲染顶部圆形返回/操作按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final playerTokens = tokens.player;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: playerTokens.lyricsTopButtonSize,
-        height: playerTokens.lyricsTopButtonSize,
-        margin: EdgeInsets.symmetric(
-          horizontal: playerTokens.lyricsTopButtonMargin,
-        ),
-        decoration: BoxDecoration(
-          color: tokens.colors.surface,
-          shape: BoxShape.circle,
-          border: Border.all(color: tokens.colors.hairline),
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          icon,
-          size: playerTokens.lyricsTopButtonIconSize,
-          color: tokens.colors.textPrimary,
-        ),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: playerTokens.lyricsTopButtonMargin,
+      ),
+      child: NoraGlassIconButton(
+        icon: icon,
+        size: playerTokens.lyricsTopButtonSize,
+        minTapSize: playerTokens.lyricsTopButtonSize,
+        iconSize: playerTokens.lyricsTopButtonIconSize,
+        excludeFromBatch: true,
+        color: tokens.colors.textPrimary,
+        onTap: onTap,
       ),
     );
   }

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:vector_math/vector_math_64.dart' hide Colors;
 
-/// Nora 主按钮：渐变背景 + 悬浮阴影 + 按压动画。
+/// Nora 主按钮：Ruby Crystal 液态玻璃胶囊 + 边缘折射高光 + 软体按压形变。
 /// 所有视觉参数从 token 读取。
 class NoraPrimaryButton extends StatefulWidget {
   /// 创建主按钮。
@@ -18,12 +19,14 @@ class NoraPrimaryButton extends StatefulWidget {
 
   /// 按钮文案。
   final String label;
+
   /// 点击回调，为空表示禁用。
   final VoidCallback? onPressed;
+
   /// 可选的前置图标。
   final IconData? icon;
 
-  /// 自定义渐变色，缺省为 accent → accentSecondary。
+  /// 自定义主色调（取首色作为宝石透射底色），缺省为 accent。
   final List<Color>? gradientColors;
 
   /// 是否撑满父容器宽度。
@@ -37,150 +40,97 @@ class NoraPrimaryButton extends StatefulWidget {
   State<NoraPrimaryButton> createState() => _NoraPrimaryButtonState();
 }
 
-/// 维护按压状态,驱动按钮下沉与阴影变化。
-class _NoraPrimaryButtonState extends State<NoraPrimaryButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  bool _isPressed = false;
-
-  /// 初始化按压动画控制器。
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 100),
-      vsync: this,
-    );
-  }
-
-  /// 释放动画控制器。
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  /// 渲染渐变背景、按压阴影与加载/图标内容,并绑定触摸反馈。
+/// 维护主按钮状态。
+class _NoraPrimaryButtonState extends State<NoraPrimaryButton> {
+  /// 渲染红宝石液态玻璃胶囊与加载/图标内容,并绑定触摸反馈。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
     final enabled = widget.onPressed != null && !widget.loading;
-    final gradient = widget.gradientColors ??
-        [
-          tokens.colors.accent,
-          Color.lerp(tokens.colors.accent, tokens.colors.accent, 0.7)!,
-        ];
-
+    final baseColor = widget.gradientColors?.first ?? tokens.colors.accent;
     final buttonTokens = tokens.components.button;
+    final fg = enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary;
 
-    final content = AnimatedContainer(
-      duration: Duration(milliseconds: tokens.motion.fast.inMilliseconds),
-      curve: tokens.motion.enter,
-      padding: EdgeInsets.symmetric(
-        horizontal: buttonTokens.paddingH,
-        vertical: buttonTokens.height / 2 - buttonTokens.iconSize / 2 - 2,
-      ),
-      decoration: BoxDecoration(
-        gradient: enabled
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: gradient,
-              )
-            : null,
-        color: enabled ? null : tokens.colors.surfaceSunken,
-        borderRadius: BorderRadius.circular(tokens.shape.md),
-        boxShadow: enabled
-            ? (_isPressed
-                ? [
-                    BoxShadow(
-                      color: gradient[0].withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : [
-                    BoxShadow(
-                      color: gradient[0].withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                    BoxShadow(
-                      color: gradient[0].withValues(alpha: 0.15),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ])
-            : null,
-      ),
-      transform: Matrix4.identity()..translateByVector3(
-        Vector3(0.0, _isPressed ? tokens.motion.enterOffset : 0.0, 0.0),
-      ),
-      child: Row(
-        mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (widget.loading) ...[
-            SizedBox(
-              width: buttonTokens.iconSize - 2,
-              height: buttonTokens.iconSize - 2,
-              child: const CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
+    final tint = enabled
+        ? baseColor.withValues(alpha: isDark ? 0.80 : 0.86)
+        : tokens.colors.surfaceSunken.withValues(alpha: isDark ? 0.55 : 0.75);
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.medium,
+        isPill: true,
+        lite: !enabled,
+        interactiveTouch: enabled,
+        refractionBoost: 0.02,
+        width: widget.fullWidth ? double.infinity : null,
+        constraints: BoxConstraints(minHeight: buttonTokens.height),
+        tint: tint,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: tokens.shape.rPill,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    widget.onPressed?.call();
+                  }
+                : null,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: buttonTokens.paddingH,
+                vertical: 10,
               ),
-            ),
-            SizedBox(width: buttonTokens.iconGap),
-          ] else if (widget.icon != null) ...[
-            Icon(
-              widget.icon,
-              size: buttonTokens.iconSize - 2,
-              color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
-            ),
-            SizedBox(width: buttonTokens.iconGap),
-          ],
-          Flexible(
-            child: Text(
-              widget.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.typo.body.copyWith(
-                fontWeight: FontWeight.w600,
-                color: enabled ? tokens.colors.textOnAccent : tokens.colors.textSecondary,
-                letterSpacing: 0.3,
-                decoration: TextDecoration.none,
+              child: Row(
+                mainAxisSize:
+                    widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (widget.loading) ...[
+                    SizedBox(
+                      width: buttonTokens.iconSize - 2,
+                      height: buttonTokens.iconSize - 2,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: fg,
+                      ),
+                    ),
+                    SizedBox(width: buttonTokens.iconGap),
+                  ] else if (widget.icon != null) ...[
+                    Icon(
+                      widget.icon,
+                      size: buttonTokens.iconSize - 2,
+                      color: fg,
+                    ),
+                    SizedBox(width: buttonTokens.iconGap),
+                  ],
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                        letterSpacing: 0.3,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
-    );
-
-    if (!enabled) return content;
-
-    return GestureDetector(
-      onTapDown: (_) {
-        setState(() => _isPressed = true);
-        _controller.forward();
-      },
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        _controller.reverse();
-        widget.onPressed?.call();
-      },
-      onTapCancel: () {
-        setState(() => _isPressed = false);
-        _controller.reverse();
-      },
-      child: Semantics(
-        button: true,
-        label: widget.label,
-        child: content,
+        ),
       ),
     );
   }
 }
 
-/// Nora 次按钮：半透明底 + 柔和边框 + 悬浮动画。
+/// Nora 次按钮：晶莹液态玻璃胶囊 + 软体按压形变 + 危险态着色。
 /// 所有视觉参数从 token 读取。
 class NoraSecondaryButton extends StatefulWidget {
   /// 创建次按钮。
@@ -196,104 +146,355 @@ class NoraSecondaryButton extends StatefulWidget {
 
   /// 按钮文案。
   final String label;
+
   /// 点击回调，为空表示禁用。
   final VoidCallback? onPressed;
+
   /// 可选的前置图标。
   final IconData? icon;
+
   /// 危险样式：使用 danger 色替代 accent。
   final bool danger;
+
   /// 是否撑满父容器宽度。
   final bool fullWidth;
 
   /// 加载中：显示进度指示器并禁用点击。
   final bool loading;
 
-  /// 创建悬浮态状态。
+  /// 创建状态。
   @override
   State<NoraSecondaryButton> createState() => _NoraSecondaryButtonState();
 }
 
-/// 跟踪鼠标悬浮,驱动次按钮上浮与配色变化。
+/// 渲染液态玻璃次按钮。
 class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
-  bool _isHovered = false;
-
-  /// 渲染半透明底 + 柔和边框,悬浮时加深配色并上浮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
     final enabled = widget.onPressed != null && !widget.loading;
     final color = widget.danger ? tokens.colors.danger : tokens.colors.accent;
+    final fg = enabled ? color : tokens.colors.textTertiary;
     final buttonTokens = tokens.components.button;
 
-    return MouseRegion(
-      onEnter: enabled ? (_) => setState(() => _isHovered = true) : null,
-      onExit: enabled ? (_) => setState(() => _isHovered = false) : null,
-      child: GestureDetector(
-        onTap: enabled ? widget.onPressed : null,
-        child: AnimatedContainer(
-          duration: Duration(milliseconds: tokens.motion.normal.inMilliseconds),
-          curve: tokens.motion.enter,
-          padding: EdgeInsets.symmetric(
-            horizontal: buttonTokens.paddingH,
-            vertical: buttonTokens.height / 2 - buttonTokens.iconSize / 2 - 2,
-          ),
-          decoration: BoxDecoration(
-            color: enabled
-                ? (_isHovered
-                    ? color.withValues(alpha: 0.1)
-                    : color.withValues(alpha: 0.04))
-                : tokens.colors.surfaceSunken.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(tokens.shape.md),
-            border: Border.all(
-              color: enabled
-                  ? (_isHovered
-                      ? color.withValues(alpha: 0.5)
-                      : color.withValues(alpha: 0.3))
-                  : tokens.colors.hairline,
-              width: buttonTokens.borderWidth,
+    final tint = !enabled
+        ? tokens.colors.surfaceSunken.withValues(alpha: isDark ? 0.45 : 0.65)
+        : widget.danger
+            ? tokens.colors.danger.withValues(alpha: isDark ? 0.18 : 0.11)
+            : (isDark ? const Color(0x7A1E2332) : const Color(0x94FFFFFF));
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.light,
+        isPill: true,
+        lite: !enabled,
+        interactiveTouch: enabled,
+        width: widget.fullWidth ? double.infinity : null,
+        constraints: BoxConstraints(minHeight: buttonTokens.tonalHeight),
+        tint: tint,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: tokens.shape.rPill,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    widget.onPressed?.call();
+                  }
+                : null,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: buttonTokens.paddingH,
+                vertical: 10,
+              ),
+              child: Row(
+                mainAxisSize:
+                    widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (widget.loading) ...[
+                    SizedBox(
+                      width: buttonTokens.iconSize - 2,
+                      height: buttonTokens.iconSize - 2,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: fg,
+                      ),
+                    ),
+                    SizedBox(width: buttonTokens.iconGap),
+                  ] else if (widget.icon != null) ...[
+                    Icon(
+                      widget.icon,
+                      size: buttonTokens.iconSize - 2,
+                      color: fg,
+                    ),
+                    SizedBox(width: buttonTokens.iconGap),
+                  ],
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          transform: Matrix4.identity()
-            ..translateByVector3(Vector3(
-              0.0,
-              _isHovered && enabled ? -2.0 : 0.0,
-              0.0,
-            )),
-          child: Row(
-            mainAxisSize: widget.fullWidth ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (widget.loading) ...[
-                SizedBox(
-                  width: buttonTokens.iconSize - 2,
-                  height: buttonTokens.iconSize - 2,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: color,
+        ),
+      ),
+    );
+  }
+}
+
+/// 统一液态玻璃圆形/圆角图标按钮（返回、设置、收藏、传输控制、审批等）。
+class NoraGlassIconButton extends StatelessWidget {
+  /// 创建液态玻璃图标按钮。
+  const NoraGlassIconButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.size = 40,
+    this.iconSize = 19,
+    this.minTapSize,
+    this.color,
+    this.tint,
+    this.primary = false,
+    this.circular = true,
+    this.borderRadius,
+    this.tooltip,
+    this.semanticLabel,
+    this.excludeFromBatch = false,
+  });
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final double size;
+  final double iconSize;
+  final double? minTapSize;
+  final Color? color;
+  final Color? tint;
+  final bool primary;
+  final bool circular;
+  final BorderRadius? borderRadius;
+  final String? tooltip;
+  final String? semanticLabel;
+  final bool excludeFromBatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final enabled = onTap != null;
+
+    final resolvedTint = primary
+        ? (enabled
+            ? tokens.colors.accent.withValues(alpha: isDark ? 0.80 : 0.86)
+            : tokens.colors.surfaceSunken.withValues(alpha: isDark ? 0.55 : 0.75))
+        : tint;
+    final resolvedIconColor = color ??
+        (primary
+            ? (enabled ? tokens.colors.textOnAccent : tokens.colors.textTertiary)
+            : (enabled ? tokens.colors.textPrimary : tokens.colors.textTertiary));
+    final radius = circular
+        ? BorderRadius.circular(size / 2)
+        : (borderRadius ?? BorderRadius.circular(12));
+
+    Widget button = NoraLiquidGlassSurface(
+      intensity: GlassIntensity.light,
+      isPill: circular,
+      borderRadius: circular ? null : radius,
+      width: size,
+      height: size,
+      lite: !enabled,
+      interactiveTouch: enabled,
+      excludeFromBatch: excludeFromBatch,
+      tint: resolvedTint,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: circular ? const CircleBorder() : null,
+          borderRadius: circular ? null : radius,
+          onTap: enabled
+              ? () {
+                  HapticFeedback.lightImpact();
+                  onTap?.call();
+                }
+              : null,
+          child: Center(
+            child: Icon(icon, size: iconSize, color: resolvedIconColor),
+          ),
+        ),
+      ),
+    );
+
+    if (minTapSize != null && minTapSize! > size) {
+      button = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled
+            ? () {
+                HapticFeedback.lightImpact();
+                onTap?.call();
+              }
+            : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: minTapSize!,
+            minHeight: minTapSize!,
+          ),
+          child: Center(child: button),
+        ),
+      );
+    }
+
+    final label = semanticLabel ?? tooltip;
+    if (label != null && label.isNotEmpty) {
+      button = Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: button,
+      );
+    }
+
+    if (tooltip != null && tooltip!.isNotEmpty) {
+      button = Tooltip(message: tooltip!, child: button);
+    }
+
+    return button;
+  }
+}
+
+/// 统一液态玻璃紧凑胶囊按钮（筛选项、次级操作、分页条、微胶囊操作）。
+class NoraGlassPillButton extends StatelessWidget {
+  /// 创建液态玻璃胶囊按钮。
+  const NoraGlassPillButton({
+    super.key,
+    required this.label,
+    this.onTap,
+    this.icon,
+    this.trailingIcon,
+    this.iconSize = 16,
+    this.height,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+    this.selected = false,
+    this.accentTinted = false,
+    this.danger = false,
+    this.warn = false,
+    this.fullWidth = false,
+    this.textStyle,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final double iconSize;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final bool selected;
+  final bool accentTinted;
+  final bool danger;
+  final bool warn;
+  final bool fullWidth;
+  final TextStyle? textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final enabled = onTap != null;
+
+    final Color? resolvedTint;
+    final Color fg;
+    if (selected) {
+      resolvedTint = enabled
+          ? tokens.colors.accent.withValues(alpha: isDark ? 0.82 : 0.88)
+          : tokens.colors.surfaceSunken.withValues(alpha: isDark ? 0.55 : 0.75);
+      fg = enabled ? tokens.colors.textOnAccent : tokens.colors.textTertiary;
+    } else if (danger) {
+      resolvedTint = tokens.colors.danger.withValues(alpha: isDark ? 0.18 : 0.12);
+      fg = enabled
+          ? tokens.colors.danger
+          : tokens.colors.danger.withValues(alpha: 0.45);
+    } else if (warn) {
+      resolvedTint = tokens.colors.warning.withValues(alpha: isDark ? 0.18 : 0.12);
+      fg = enabled
+          ? tokens.colors.warning
+          : tokens.colors.warning.withValues(alpha: 0.45);
+    } else if (accentTinted) {
+      resolvedTint = tokens.colors.accent.withValues(alpha: isDark ? 0.16 : 0.10);
+      fg = enabled
+          ? tokens.colors.accent
+          : tokens.colors.accent.withValues(alpha: 0.45);
+    } else {
+      resolvedTint = null;
+      fg = enabled ? tokens.colors.textPrimary : tokens.colors.textTertiary;
+    }
+
+    final resolvedStyle = (textStyle ??
+            tokens.typo.caption.copyWith(
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            ))
+        .copyWith(color: fg, decoration: TextDecoration.none);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: enabled,
+      label: label,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.light,
+        isPill: true,
+        height: height,
+        width: fullWidth ? double.infinity : null,
+        lite: !enabled,
+        interactiveTouch: enabled,
+        tint: resolvedTint,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: tokens.shape.rPill,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onTap?.call();
+                  }
+                : null,
+            child: Padding(
+              padding: padding,
+              child: Row(
+                mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: iconSize, color: fg),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: resolvedStyle,
+                    ),
                   ),
-                ),
-                SizedBox(width: buttonTokens.iconGap),
-              ] else if (widget.icon != null) ...[
-                Icon(
-                  widget.icon,
-                  size: buttonTokens.iconSize - 2,
-                  color: enabled ? color : tokens.colors.textSecondary,
-                ),
-                SizedBox(width: buttonTokens.iconGap),
-              ],
-              Flexible(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.typo.body.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: enabled ? color : tokens.colors.textSecondary,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
+                  if (trailingIcon != null) ...[
+                    const SizedBox(width: 3),
+                    Icon(trailingIcon, size: iconSize, color: fg),
+                  ],
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

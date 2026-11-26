@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 多选模式下置于歌曲列表上方的选择栏（in-flow，不悬浮）。
@@ -49,7 +50,9 @@ class TrackSelectionBar extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final hasSelection = selectedCount > 0;
 
-    return Container(
+    return NoraLiquidGlassSurface(
+      intensity: GlassIntensity.medium,
+      borderRadius: tokens.shape.rMd,
       margin: margin,
       constraints: const BoxConstraints(minHeight: 44),
       // 左侧内边距与 TrackRow 的复选框列（xs 外边距 + 28 宽槽位）对齐，
@@ -59,23 +62,6 @@ class TrackSelectionBar extends StatelessWidget {
         6,
         12,
         6,
-      ),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(
-          color: tokens.colors.hairline,
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.colors.shadow.withValues(
-              alpha: tokens.brightness == Brightness.dark ? 0.18 : 0.05,
-            ),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -224,34 +210,41 @@ class _BarAction extends StatelessWidget {
   /// 点击回调；为 null 时处于禁用态。
   final VoidCallback? onTap;
 
-  /// 渲染图标 + 文字的胶囊按钮。
+  /// 渲染图标 + 文字的液态玻璃胶囊按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: tokens.typo.label.copyWith(
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
+    final enabled = onTap != null;
+    return NoraLiquidGlassSurface(
+      intensity: GlassIntensity.light,
+      isPill: true,
+      lite: !enabled,
+      interactiveTouch: enabled,
+      tint: background,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: tokens.shape.rPill,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: color),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: tokens.typo.label.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

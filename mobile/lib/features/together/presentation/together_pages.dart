@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
@@ -242,18 +243,11 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.login, size: 18),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: tokens.colors.textPrimary,
-                    side: BorderSide(color: tokens.colors.accent.withValues(alpha: .5)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: tokens.shape.rMd,
-                    ),
-                  ),
-                  label: const Text('加入房间'),
-                  onPressed: () {
+                child: _ActionButton(
+                  icon: Icons.login,
+                  primary: false,
+                  label: '加入房间',
+                  onTap: () {
                     HapticFeedback.mediumImpact();
                     context.push('/together/join');
                   },
@@ -397,8 +391,8 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
   }
 }
 
-/// 带按压缩放动画的图标文字按钮，用于创建/加入房间入口。
-class _ActionButton extends StatefulWidget {
+/// 液态玻璃图标文字按钮，用于创建/加入房间入口。
+class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.icon,
     required this.label,
@@ -412,97 +406,25 @@ class _ActionButton extends StatefulWidget {
   final bool primary;
 
   @override
-  State<_ActionButton> createState() => _ActionButtonState();
-}
-
-/// _ActionButton 的状态：驱动按下缩小、松开回弹的动画。
-class _ActionButtonState extends State<_ActionButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-    );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: 0.96,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) => _controller.reverse(),
-      onTapCancel: () => _controller.reverse(),
-      onTap: widget.onTap,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            gradient: widget.primary
-                ? LinearGradient(colors: [tokens.colors.accent, tokens.colors.accentSubtle])
-                : null,
-            color: widget.primary
-                ? null
-                : isDark
-                ? tokens.colors.surfaceVariant.withValues(alpha: 0.8)
-                : tokens.colors.surfaceVariant.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(12),
-            border: !widget.primary && isDark
-                ? Border.all(color: tokens.colors.hairline.withValues(alpha: 0.3), width: 1)
-                : null,
-            boxShadow: widget.primary
-                ? [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                widget.icon,
-                size: 18,
-                color: widget.primary ? Colors.white : tokens.colors.textPrimary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                widget.label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: widget.primary ? Colors.white : tokens.colors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    if (primary) {
+      return NoraPrimaryButton(
+        icon: icon,
+        label: label,
+        fullWidth: true,
+        onPressed: onTap,
+      );
+    }
+    return NoraSecondaryButton(
+      icon: icon,
+      label: label,
+      fullWidth: true,
+      onPressed: onTap,
     );
   }
 }
 
-/// 最近房间列表项卡片：展示房间名与 ID，点击进入房间。
+/// 最近房间列表项液态玻璃卡片：展示房间名与 ID，点击进入房间。
 class _RoomCard extends StatelessWidget {
   const _RoomCard({
     super.key,
@@ -519,58 +441,67 @@ class _RoomCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
-    return GestureDetector(
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: BorderRadius.circular(12),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.zero,
       onTap: () {
         HapticFeedback.lightImpact();
         onTap();
       },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: tokens.colors.surfaceVariant,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
           borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [tokens.colors.accent, tokens.colors.accentSubtle],
-                ),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.headset, size: 24, color: Colors.white),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    roomName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [tokens.colors.accent, tokens.colors.accentSubtle],
                     ),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    roomId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                  child: const Icon(Icons.headset, size: 24, color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        roomName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        roomId,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                Icon(Icons.arrow_forward_ios, size: 16, color: tokens.colors.textSecondary),
+              ],
             ),
-            Icon(Icons.arrow_forward_ios, size: 16, color: tokens.colors.textSecondary),
-          ],
+          ),
         ),
       ),
     );

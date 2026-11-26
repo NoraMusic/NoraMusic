@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -273,16 +275,6 @@ class _CatalogPaginationBar extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final pillFill = isDark
-        ? Colors.white.withValues(alpha: 0.06)
-        : Colors.white.withValues(alpha: 0.86);
-    final pillBorder = Border.all(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.09)
-          : tokens.colors.hairline,
-      width: 0.7,
-    );
 
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 0),
@@ -293,14 +285,11 @@ class _CatalogPaginationBar extends StatelessWidget {
           runSpacing: 8,
           children: [
             if (loading)
-              Container(
+              NoraLiquidGlassSurface(
+                intensity: GlassIntensity.light,
+                isPill: true,
                 height: 36,
                 padding: const EdgeInsets.symmetric(horizontal: 18),
-                decoration: BoxDecoration(
-                  color: pillFill,
-                  borderRadius: tokens.shape.rPill,
-                  border: pillBorder,
-                ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -323,68 +312,26 @@ class _CatalogPaginationBar extends StatelessWidget {
                 ),
               )
             else if (hasMore)
-              InkWell(
-                onTap: onLoadMore,
-                borderRadius: tokens.shape.rPill,
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: BoxDecoration(
-                    color: pillFill,
-                    borderRadius: tokens.shape.rPill,
-                    border: pillBorder,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '加载更多',
-                        style: tokens.typo.caption.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: tokens.colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.expand_more_rounded,
-                        size: 16,
-                        color: tokens.colors.textSecondary,
-                      ),
-                    ],
-                  ),
+              NoraGlassPillButton(
+                label: '加载更多',
+                trailingIcon: Icons.expand_more_rounded,
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                textStyle: tokens.typo.caption.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
+                onTap: onLoadMore,
               ),
             if (onCollapse != null && !loading)
-              InkWell(
-                onTap: onCollapse,
-                borderRadius: tokens.shape.rPill,
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: pillFill,
-                    borderRadius: tokens.shape.rPill,
-                    border: pillBorder,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '收起',
-                        style: tokens.typo.caption.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: tokens.colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.expand_less_rounded,
-                        size: 16,
-                        color: tokens.colors.textSecondary,
-                      ),
-                    ],
-                  ),
+              NoraGlassPillButton(
+                label: '收起',
+                trailingIcon: Icons.expand_less_rounded,
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                textStyle: tokens.typo.caption.copyWith(
+                  fontWeight: FontWeight.w500,
                 ),
+                onTap: onCollapse,
               ),
           ],
         ),
@@ -1074,30 +1021,22 @@ class _PlaylistHero extends ConsumerWidget {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Container(
+                            child: NoraLiquidGlassSurface(
+                              intensity: GlassIntensity.medium,
+                              isPill: true,
                               height: 44,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    tokens.colors.accent,
-                                    tokens.colors.accentPress,
-                                  ],
-                                ),
-                                borderRadius: tokens.shape.rPill,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: tokens.colors.accent.withValues(
-                                      alpha: isDark ? 0.28 : 0.22,
+                              lite: tracks.isEmpty,
+                              interactiveTouch: tracks.isNotEmpty,
+                              refractionBoost: 0.02,
+                              tint: tracks.isNotEmpty
+                                  ? tokens.colors.accent.withValues(
+                                      alpha: isDark ? 0.80 : 0.86,
+                                    )
+                                  : tokens.colors.surfaceSunken.withValues(
+                                      alpha: isDark ? 0.55 : 0.75,
                                     ),
-                                    blurRadius: 14,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
                               child: Material(
-                                color: Colors.transparent,
+                                type: MaterialType.transparency,
                                 child: InkWell(
                                   onTap: tracks.isEmpty
                                       ? null
@@ -1256,35 +1195,15 @@ class _HeroActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final button = Semantics(
-      button: true,
-      label: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.white.withValues(alpha: 0.88),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : tokens.colors.hairline,
-              width: 0.8,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 19, color: color ?? tokens.colors.textPrimary),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      size: 44,
+      minTapSize: 44,
+      iconSize: 19,
+      color: color ?? tokens.colors.textPrimary,
+      tooltip: tooltip,
+      onTap: onTap,
     );
-    final tip = tooltip;
-    return tip == null ? button : Tooltip(message: tip, child: button);
   }
 }
 

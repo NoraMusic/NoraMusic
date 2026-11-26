@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -147,7 +148,6 @@ class _PlaylistCategoriesState extends ConsumerState<PlaylistCategories> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
     final state = ref.watch(playlistCategoriesProvider(widget.source));
     final categories = state.categories;
     final unique = <String, PlaylistCategory>{};
@@ -251,57 +251,25 @@ class _PlaylistCategoriesState extends ConsumerState<PlaylistCategories> {
               left: tokens.space.xs,
               right: resolvedPadding.right,
             ),
-            child: Tooltip(
-              message: '全部分类',
-              child: Semantics(
-                button: true,
-                label: '全部分类',
-                child: InkWell(
-                  borderRadius: tokens.shape.rPill,
-                  onTap: () async {
-                    HapticFeedback.lightImpact();
-                    final result = await _showPlaylistCategorySheet(
-                      context,
-                      categories: unique.values.toList(),
-                      selected: widget.selected,
-                    );
-                    if (result != null && context.mounted) {
-                      widget.onSelected(result);
-                    }
-                  },
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    child: Center(
-                      child: Container(
-                        width: 40,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? tokens.colors.surfaceVariant.withValues(
-                                  alpha: 0.72,
-                                )
-                              : Colors.white.withValues(alpha: 0.88),
-                          borderRadius: tokens.shape.rPill,
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : tokens.colors.hairline,
-                            width: 0.7,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.grid_view_rounded,
-                          size: 18,
-                          color: tokens.colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            child: NoraGlassIconButton(
+              icon: Icons.grid_view_rounded,
+              circular: true,
+              size: 38,
+              minTapSize: 44,
+              iconSize: 18,
+              tooltip: '全部分类',
+              semanticLabel: '全部分类',
+              onTap: () async {
+                HapticFeedback.lightImpact();
+                final result = await _showPlaylistCategorySheet(
+                  context,
+                  categories: unique.values.toList(),
+                  selected: widget.selected,
+                );
+                if (result != null && context.mounted) {
+                  widget.onSelected(result);
+                }
+              },
             ),
           ),
       ],
@@ -952,8 +920,8 @@ class _CategoryGridTileState extends State<_CategoryGridTile>
   }
 }
 
-/// 单个分类胶囊；按下时播放缩放动效，提供触感与视觉反馈。
-class _CategoryPill extends StatefulWidget {
+/// 单个分类胶囊；使用液态玻璃胶囊并带软体按压形变。
+class _CategoryPill extends StatelessWidget {
   const _CategoryPill({
     required this.name,
     required this.selected,
@@ -965,95 +933,19 @@ class _CategoryPill extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_CategoryPill> createState() => _CategoryPillState();
-}
-
-/// 管理分类胶囊按下/抬起的缩放动画生命周期。
-class _CategoryPillState extends State<_CategoryPill>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
-
-    final pill = AnimatedContainer(
-      duration: disableMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
+    return NoraGlassPillButton(
+      label: name,
+      selected: selected,
       padding: EdgeInsets.symmetric(
         horizontal: tokens.space.lg + 2,
         vertical: tokens.space.sm + 2,
       ),
-      decoration: BoxDecoration(
-        gradient: widget.selected
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  tokens.colors.accent,
-                  tokens.colors.accentPress,
-                ],
-              )
-            : null,
-        color: widget.selected
-            ? null
-            : (isDark
-                  ? tokens.colors.surfaceVariant.withValues(alpha: 0.6)
-                  : Colors.white.withValues(alpha: 0.88)),
-        border: widget.selected
-            ? null
-            : Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : tokens.colors.hairline,
-                width: 0.7,
-              ),
-        borderRadius: tokens.shape.rPill,
+      textStyle: tokens.typo.caption.copyWith(
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       ),
-      child: Text(
-        widget.name,
-        style: tokens.typo.caption.copyWith(
-          fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
-          color: widget.selected
-              ? tokens.colors.textOnAccent
-              : tokens.colors.textPrimary,
-        ),
-      ),
-    );
-
-    return GestureDetector(
-      onTapDown: disableMotion ? null : (_) => _controller.forward(),
-      onTapUp: (_) {
-        if (!disableMotion) _controller.reverse();
-        widget.onTap();
-      },
-      onTapCancel: disableMotion ? null : () => _controller.reverse(),
-      child: disableMotion
-          ? pill
-          : ScaleTransition(scale: _scaleAnimation, child: pill),
+      onTap: onTap,
     );
   }
 }

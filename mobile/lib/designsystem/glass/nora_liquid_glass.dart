@@ -36,13 +36,14 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     this.tint,
     this.border,
     this.shadows,
-    this.lite = true,
+    this.lite = false,
     this.enableBlur = true,
     this.interactiveTouch = false,
     this.refractionBoost = 0.0,
     this.refractionWidthBoost = 0.0,
     this.magnification = 1.0,
     this.floatingShadow = false,
+    this.excludeFromBatch = false,
     this.constraints,
     this.width,
     this.height,
@@ -96,6 +97,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
   /// 是否始终在玻璃外侧绘制悬浮接触阴影（即使存在插画背景，也跳过背景采样内部）。
   final bool floatingShadow;
 
+  /// 是否强制退出外层页面批次（例如悬浮/叠放于其他玻璃之上的独立镜头）。
+  final bool excludeFromBatch;
+
   /// 可选尺寸约束，置于镜头内部以贴合内容轮廓。
   final BoxConstraints? constraints;
 
@@ -121,9 +125,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         ? (height != null ? height! / 2 : 999.0)
         : effectiveBorderRadius.topLeft.x;
 
+    final isNested = _InsideLiquidGlassScope.of(context);
     final isLite = lite || _isFlutterTest;
     final blurSigma = enableBlur
-        ? (!isLite ? _shaderBlur() : _blurFor(glass))
+        ? (!isLite ? (isNested ? 0.0 : _shaderBlur()) : _blurFor(glass))
         : 0.0;
     final opacity = _opacityFor(glass, isDark);
     final fillColor =
@@ -177,12 +182,16 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       color: fillColor,
       refractionIndex: isLite
           ? glass.refractionIndex + refractionBoost
-          : 1.18 + refractionBoost,
+          : (intensity == GlassIntensity.light ? 1.14 : 1.18) +
+              refractionBoost,
       refractionWidth: isLite
           ? glass.refractionWidth + refractionWidthBoost
-          : 18.0 + refractionWidthBoost,
+          : (intensity == GlassIntensity.light ? 14.0 : 18.0) +
+              refractionWidthBoost,
       magnification: magnification,
-      dispersion: isLite ? glass.dispersion : 1.1,
+      dispersion: isLite
+          ? glass.dispersion
+          : (intensity == GlassIntensity.light ? 0.95 : 1.10),
       saturation: isLite ? glass.saturation : (isDark ? 1.35 : 1.85),
       specular: isLite
           ? LiquidGlassLight.specular(
@@ -193,8 +202,8 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               intensity: isDark ? 0.09 : 0.20,
               color: Colors.white,
             )
-          : const LiquidGlassLight.specular(
-              thickness: 4.2,
+          : LiquidGlassLight.specular(
+              thickness: floatingShadow ? 4.2 : 3.4,
               sharpness: 0.52,
               angle: 39.0,
               spread: 0.88,
@@ -203,17 +212,18 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       glow: isLite
           ? null
           : LiquidGlassLight.glow(
-              thickness: 8.0,
+              thickness: floatingShadow ? 8.0 : 6.5,
               angle: 129.0,
               spread: 0.50,
-              intensity: isDark ? 0.35 : 0.55,
+              intensity: isDark ? 0.35 : 0.52,
             ),
-      shadow: useNativeShaderChrome && (floatingShadow || !hasArtworkBackground)
+      shadow: useNativeShaderChrome &&
+              (floatingShadow || (!hasArtworkBackground && !isNested))
           ? LiquidGlassShadow(
-              blur: floatingShadow ? 16 : 14,
+              blur: floatingShadow ? 16 : 13,
               opacity: floatingShadow
                   ? (isDark ? 0.32 : 0.20)
-                  : (isDark ? 0.22 : 0.11),
+                  : (isDark ? 0.24 : 0.14),
             )
           : null,
       liteGlass: isLite,
@@ -231,6 +241,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         child: content,
       );
     }
+    content = _InsideLiquidGlassScope(child: content);
 
     Widget surface = LiquidGlassLens(
       style: style,
@@ -240,7 +251,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       child: content,
     );
 
-    if (!isLite) {
+    if (!isLite && (floatingShadow || excludeFromBatch || isNested)) {
       surface = LiquidGlassBatch.exclude(child: surface);
     }
 
@@ -272,9 +283,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
   }
 
   double _shaderBlur() => switch (intensity) {
-    GlassIntensity.light => 2.5,
+    GlassIntensity.light => 2.6,
     GlassIntensity.medium => 3.5,
-    GlassIntensity.heavy => 5.0,
+    GlassIntensity.heavy => 5.5,
   };
 
   double _blurFor(NoraGlassTokens glass) => switch (intensity) {
@@ -309,8 +320,28 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       }
       return Colors.white.withValues(alpha: (opacity * 1.15).clamp(0.64, 0.76));
     }
-    return isDark ? const Color(0x94161922) : const Color(0x8FFFFFFF);
+    return switch (intensity) {
+      GlassIntensity.light =>
+        isDark ? const Color(0x8A171A24) : const Color(0x94FFFFFF),
+      GlassIntensity.medium => floatingShadow
+          ? (isDark ? const Color(0x94161922) : const Color(0x8FFFFFFF))
+          : (isDark ? const Color(0x90171A24) : const Color(0x99FFFFFF)),
+      GlassIntensity.heavy =>
+        isDark ? const Color(0xAD141720) : const Color(0xB3FFFFFF),
+    };
   }
+}
+
+/// 标记子树已处于液态玻璃卡片内部，使嵌套在卡片中的按钮/胶囊自动关闭二次模糊并独立采样卡片表面。
+class _InsideLiquidGlassScope extends InheritedWidget {
+  const _InsideLiquidGlassScope({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_InsideLiquidGlassScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(_InsideLiquidGlassScope oldWidget) => false;
 }
 
 /// 严格在玻璃圆角轮廓外侧绘制接触阴影与漫射投影，避免半透明玻璃内部发灰，

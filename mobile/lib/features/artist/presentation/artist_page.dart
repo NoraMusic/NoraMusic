@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
@@ -159,28 +160,28 @@ class ArtistPage extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: NoraSecondaryButton(
                       onPressed: () => ref
                           .read(playerProvider.notifier)
                           .toggleFollow(artist.name),
-                      icon: Icon(
-                        followed
-                            ? Icons.person_remove_outlined
-                            : Icons.person_add_outlined,
-                      ),
-                      label: Text(followed ? '已关注' : '关注'),
+                      icon: followed
+                          ? Icons.person_remove_outlined
+                          : Icons.person_add_outlined,
+                      label: followed ? '已关注' : '关注',
+                      fullWidth: true,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton.icon(
+                    child: NoraPrimaryButton(
                       onPressed: tracks.isEmpty
                           ? null
                           : () => ref
                                 .read(playerProvider.notifier)
                                 .playCatalogQueue(tracks),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('播放全部'),
+                      icon: Icons.play_arrow,
+                      label: '播放全部',
+                      fullWidth: true,
                     ),
                   ),
                 ],

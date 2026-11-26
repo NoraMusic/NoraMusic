@@ -187,7 +187,7 @@ class _SubPageTopState extends State<SubPageTop> {
                       borderRadius: widget.circular
                           ? BorderRadius.circular(side / 2)
                           : BorderRadius.circular(12),
-                      interactiveTouch: false,
+                      interactiveTouch: true,
                       child: Center(
                         child: Icon(
                           // 圆形样式用带箭杆的左箭头,与玻璃方框的小尖角区分。
@@ -314,7 +314,7 @@ class _PanelCardState extends ConsumerState<PanelCard> {
             margin: widget.margin,
             padding: EdgeInsets.zero,
             shadows: hoverShadows,
-            lite: true,
+            interactiveTouch: widget.onTap != null,
             child: innerContent,
           )
         : Container(
@@ -811,48 +811,17 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: active,
+    return NoraGlassPillButton(
       label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            gradient: active
-                ? LinearGradient(
-                    colors: [tokens.colors.accent, tokens.colors.accent],
-                  )
-                : null,
-            color: active ? null : tokens.colors.surfaceVariant,
-            borderRadius: tokens.shape.rPill,
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: active ? Colors.white : tokens.colors.textSecondary,
-            ),
-          ),
-        ),
-      ),
+      selected: active,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
     );
   }
 }
 
-/// 小胶囊按钮:surfaceVariant 底,11px w700 文字;
+/// 小胶囊按钮:液态玻璃微胶囊,11px w700 文字;
 /// [danger] 时 error 色文字,[warn] 时 warning 色文字。
 ///
 /// 典型位置:卡片或行尾部的小型操作按钮(如重试、清除)。
@@ -873,36 +842,13 @@ class MiniPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final fg = danger
-        ? tokens.colors.danger
-        : warn
-        ? tokens.colors.warning
-        : tokens.colors.textPrimary;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
+    return NoraGlassPillButton(
       label: label,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: tokens.shape.rPill,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: tokens.colors.surfaceVariant,
-            borderRadius: tokens.shape.rPill,
-            border: Border.all(color: tokens.colors.hairline),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: fg,
-            ),
-          ),
-        ),
-      ),
+      onTap: onPressed,
+      danger: danger,
+      warn: warn,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
     );
   }
 }
@@ -996,7 +942,6 @@ Future<bool?> showNoraConfirmDialog(
   bool danger = false,
 }) {
   final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-  final isDark = Theme.of(context).brightness == Brightness.dark;
 
   return showGeneralDialog<bool>(
     context: context,
@@ -1026,22 +971,8 @@ Future<bool?> showNoraConfirmDialog(
             borderRadius: BorderRadius.circular(22),
             constraints: const BoxConstraints(maxWidth: 340),
             padding: const EdgeInsets.all(24),
-            tint: isDark
-                ? Colors.black.withValues(alpha: 0.78)
-                : tokens.colors.surface.withValues(alpha: 0.82),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : Colors.white.withValues(alpha: 0.2),
-              width: 1,
-            ),
-            shadows: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
-                blurRadius: 40,
-                offset: const Offset(0, 20),
-              ),
-            ],
+            floatingShadow: true,
+            excludeFromBatch: true,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

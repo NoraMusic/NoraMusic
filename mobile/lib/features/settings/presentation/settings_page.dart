@@ -285,7 +285,7 @@ class _FakeSearchBox extends StatelessWidget {
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.light,
         borderRadius: BorderRadius.circular(14),
-        lite: true,
+        interactiveTouch: true,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(

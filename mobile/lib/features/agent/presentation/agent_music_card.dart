@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -32,14 +34,11 @@ class AgentMusicCard extends ConsumerWidget {
     // 优先使用来源解析后的封面：酷我可以替换过期的专辑图链接，
     // 网易云则能补上搜索结果里缺失的封面。
     final cover = catalogTrackCover(ref, track, preferResolved: true);
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: tokens.colors.hairline, width: 0.5),
-      ),
+      borderRadius: BorderRadius.circular(14),
       child: Row(
         children: [
           // 封面
@@ -100,21 +99,14 @@ class AgentMusicCard extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           // 播放按钮
-          GestureDetector(
+          NoraGlassIconButton(
+            primary: true,
+            size: 36,
+            minTapSize: 36,
+            iconSize: 20,
+            icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            semanticLabel: isPlaying ? '暂停' : '播放',
             onTap: onPlay != null ? () => onPlay!(track) : null,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tokens.colors.accent,
-              ),
-              child: Icon(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                size: 22,
-                color: tokens.colors.textOnAccent,
-              ),
-            ),
           ),
         ],
       ),

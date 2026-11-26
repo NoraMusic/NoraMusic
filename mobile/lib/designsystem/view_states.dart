@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 空状态占位：图标 + 标题 + 描述 + 可选主/次操作。
@@ -166,7 +167,7 @@ class _StateContent extends StatelessWidget {
                 ),
                 if (onAction != null) ...[
                   SizedBox(height: tokens.space.lg),
-                  FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+                  NoraPrimaryButton(label: actionLabel!, onPressed: onAction),
                 ],
                 if (onSecondaryAction != null) ...[
                   SizedBox(height: tokens.space.xs),

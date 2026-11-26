@@ -2605,27 +2605,28 @@ class _JsonPickCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final selected = fileName != null;
-    return Material(
-      color: selected
-          ? tokens.colors.accent.withValues(alpha: 0.05)
-          : tokens.colors.surface,
+    return GlassCard(
+      intensity: GlassIntensity.light,
       borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected
-                  ? tokens.colors.accent.withValues(alpha: 0.55)
-                  : tokens.colors.hairline,
+      tint: selected ? tokens.colors.accent.withValues(alpha: 0.08) : null,
+      border: selected
+          ? Border.all(
+              color: tokens.colors.accent.withValues(alpha: 0.55),
               width: 1.5,
-            ),
-          ),
-          child: Column(
+            )
+          : null,
+      padding: EdgeInsets.zero,
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+              child: Column(
             children: [
               Container(
                 width: 44,
@@ -2666,6 +2667,8 @@ class _JsonPickCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+            ),
           ),
         ),
       ),
@@ -4813,13 +4816,10 @@ class _DownloadToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: tokens.shape.rMd,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(color: tokens.colors.hairline),
-      ),
       child: Row(
         children: [
           Container(
@@ -5334,7 +5334,7 @@ class _Notice extends StatelessWidget {
   );
 }
 
-/// 通用表面容器：圆角、描边卡片底，底色取主题表面色。
+/// 通用表面容器：液态玻璃轻透卡片。
 class _Surface extends StatelessWidget {
   /// 创建表面容器，[padding] 默认四周 14。
   const _Surface({
@@ -5343,23 +5343,20 @@ class _Surface extends StatelessWidget {
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
-  /// 组装表面容器。
+  /// 组装液态玻璃表面容器。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: tokens.shape.rMd,
       padding: padding,
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(color: tokens.colors.hairline),
-      ),
       child: child,
     );
   }
 }
 
-/// 方形图标按钮：带 tooltip 的小型可点击图标容器。
+/// 方形液态玻璃图标按钮：带 tooltip 的小型可点击图标容器。
 class _IconBox extends StatelessWidget {
   /// 创建图标按钮。
   const _IconBox({
@@ -5370,27 +5367,19 @@ class _IconBox extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  /// 组装图标按钮。
+  /// 组装液态玻璃图标按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: tokens.shape.rSm,
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: tokens.colors.surface,
-            borderRadius: tokens.shape.rSm,
-            border: Border.all(color: tokens.colors.hairline),
-          ),
-          alignment: Alignment.center,
-          child: Icon(icon, size: 18, color: tokens.colors.textPrimary),
-        ),
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      tooltip: tooltip,
+      circular: false,
+      borderRadius: tokens.shape.rSm,
+      size: 38,
+      minTapSize: 38,
+      iconSize: 18,
+      onTap: onTap,
     );
   }
 }
@@ -5503,15 +5492,14 @@ class _DownloadTaskCard extends StatelessWidget {
     final statusColor = _getStatusColor(context);
     final statusIcon = _getStatusIcon();
 
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      borderRadius: tokens.shape.rMd,
       margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(color: tokens.colors.hairline),
-      ),
+      padding: EdgeInsets.zero,
+      onTap: onAction,
       child: Material(
-        color: Colors.transparent,
+        type: MaterialType.transparency,
         child: InkWell(
           borderRadius: tokens.shape.rMd,
           onTap: onAction,
