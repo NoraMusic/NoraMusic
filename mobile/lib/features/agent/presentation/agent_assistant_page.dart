@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/agent/application/agent_orchestrator.dart';
 import 'package:noramusic/features/agent/application/agent_speech_service.dart';
@@ -166,7 +168,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
   Future<void> _confirmClear() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => NoraGlassDialog(
         title: const Text('清空对话'),
         content: const Text('确定要清空当前对话记录吗？'),
         actions: [
@@ -475,15 +477,11 @@ class _SpeechProgressPanel extends StatelessWidget {
       value: percentage == null ? '已用时 $elapsed' : '已完成 $percentage',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.colors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: tokens.colors.hairline),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
-            child: Column(
+        child: GlassCard(
+          intensity: GlassIntensity.light,
+          borderRadius: BorderRadius.circular(14),
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
@@ -528,7 +526,6 @@ class _SpeechProgressPanel extends StatelessWidget {
                 ),
               ],
             ),
-          ),
         ),
       ),
     );

@@ -286,10 +286,15 @@ ThemeData buildThemeData(NoraThemeTokens t) {
     ),
 
     popupMenuTheme: PopupMenuThemeData(
-      color: c.canvasElevated,
+      color: c.canvasElevated.withValues(
+        alpha: t.brightness == Brightness.dark ? 0.90 : 0.88,
+      ),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: t.shape.rMd),
+      shape: RoundedRectangleBorder(
+        borderRadius: t.shape.rMd,
+        side: BorderSide(color: c.hairline, width: 0.8),
+      ),
       textStyle: t.typo.body.copyWith(color: c.textPrimary),
     ),
 

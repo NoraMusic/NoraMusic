@@ -23,6 +23,7 @@ class GlassCard extends StatelessWidget {
     this.tint,
     this.onTap,
     this.lite = false,
+    this.enableBlur = true,
   });
 
   /// 卡片内容。
@@ -55,6 +56,9 @@ class GlassCard extends StatelessWidget {
   /// 是否强制关闭 Shader 并使用轻量模糊。
   final bool lite;
 
+  /// 是否启用背景高斯模糊。
+  final bool enableBlur;
+
   /// 按强度与明暗模式从令牌取光学参数，渲染液态玻璃卡片。
   @override
   Widget build(BuildContext context) {
@@ -67,6 +71,7 @@ class GlassCard extends StatelessWidget {
       border: border,
       tint: tint,
       lite: lite,
+      enableBlur: enableBlur,
       interactiveTouch: onTap != null,
       child: child,
     );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
@@ -280,14 +282,10 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
+          GlassCard(
+            intensity: GlassIntensity.medium,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: tokens.colors.hairline),
-              boxShadow: tokens.elevation.raised,
-            ),
+            borderRadius: BorderRadius.circular(14),
             child: Row(
               children: [
                 Icon(
@@ -332,14 +330,12 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
           if (q.isEmpty && history.isNotEmpty) ...[
             SectionTitle(
               '搜索历史',
-              trailing: IconButton(
+              trailing: NoraGlassIconButton(
                 tooltip: '清空搜索历史',
-                icon: const Icon(Icons.delete_outline, size: 18),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                color: tokens.colors.textSecondary,
-                onPressed: _clearHistory,
+                icon: Icons.delete_outline,
+                size: 34,
+                iconSize: 18,
+                onTap: _clearHistory,
               ),
             ),
             const SizedBox(height: 4),
@@ -392,40 +388,33 @@ class _ResultRow extends StatelessWidget {
       child: Semantics(
         button: true,
         label: item.title,
-        child: InkWell(
-          onTap: onTap ?? () => context.push(item.route),
+        child: GlassCard(
+          intensity: GlassIntensity.light,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           borderRadius: BorderRadius.circular(tokens.shape.md),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
-              borderRadius: BorderRadius.circular(tokens.shape.md),
-              border: Border.all(color: tokens.colors.hairline),
-              boxShadow: tokens.elevation.raised,
-            ),
-            child: Row(
-              children: [
-                Icon(item.icon, size: 16, color: tokens.colors.textSecondary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    item.title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                ),
-                Text(
-                  item.group,
+          onTap: onTap ?? () => context.push(item.route),
+          child: Row(
+            children: [
+              Icon(item.icon, size: 16, color: tokens.colors.textSecondary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  item.title,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: tokens.colors.textSecondary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.colors.textPrimary,
                   ),
                 ),
-              ],
-            ),
+              ),
+              Text(
+                item.group,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: tokens.colors.textSecondary,
+                ),
+              ),
+            ],
           ),
         ),
       ),

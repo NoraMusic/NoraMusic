@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
@@ -247,7 +248,7 @@ class SettingsPage extends ConsumerWidget {
     }
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: const Text('启用 Agent？'),
         content: const Text('Agent 会把你的输入和必要的歌曲信息发送到你配置的模型服务，并只能操作搜索、播放和本地歌单。'),
         actions: [

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
@@ -343,7 +344,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Future<void> _clearHistory() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => NoraGlassDialog(
         title: const Text('清空搜索历史？'),
         actions: [
           TextButton(

@@ -6,8 +6,12 @@ import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
@@ -118,7 +122,7 @@ class StoragePage extends ConsumerWidget {
                         : () async {
                             final confirmed = await showDialog<bool>(
                               context: context,
-                              builder: (context) => AlertDialog(
+                              builder: (context) => NoraGlassDialog(
                                 title: const Text('清除目录与封面缓存？'),
                                 content: const Text('不会删除下载文件、歌单或音源。'),
                                 actions: [
@@ -195,25 +199,25 @@ class DriveModePage extends ConsumerWidget {
     );
 
     return Scaffold(
-      backgroundColor: tokens.colors.surface,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 顶部栏
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    onPressed: () => context.pop(),
-                    icon: Icon(
-                      Icons.close,
-                      color: tokens.colors.textPrimary,
-                      size: 28,
+      backgroundColor: Colors.transparent,
+      body: NoraPageBackdrop(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 顶部栏
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    NoraGlassIconButton(
+                      tooltip: '关闭',
+                      icon: Icons.close_rounded,
+                      size: 42,
+                      iconSize: 22,
+                      onTap: () => context.pop(),
                     ),
-                  ),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -375,7 +379,8 @@ class DriveModePage extends ConsumerWidget {
                   ],
                 ),
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -403,34 +408,19 @@ class _DrivingButton extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GestureDetector(
       onTap: onPressed,
-      child: Container(
+      child: NoraLiquidGlassSurface(
+        isPill: true,
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          gradient: gradient
-              ? LinearGradient(
-                  colors: [tokens.colors.accent, tokens.colors.accent],
-                )
-              : null,
-          color: gradient ? null : tokens.colors.surface,
-          shape: BoxShape.circle,
-          border: gradient
-              ? null
-              : Border.all(color: tokens.colors.hairline, width: 2),
-          boxShadow: gradient
-              ? [
-                  BoxShadow(
-                    color: tokens.colors.accent.withValues(alpha: 0.4),
-                    blurRadius: 30,
-                    offset: const Offset(0, 12),
-                  ),
-                ]
-              : null,
-        ),
-        child: Icon(
-          icon,
-          size: size * 0.45,
-          color: gradient ? Colors.white : tokens.colors.textPrimary,
+        intensity: GlassIntensity.medium,
+        tint: gradient ? tokens.colors.accent.withValues(alpha: 0.88) : null,
+        interactiveTouch: true,
+        child: Center(
+          child: Icon(
+            icon,
+            size: size * 0.45,
+            color: gradient ? Colors.white : tokens.colors.textPrimary,
+          ),
         ),
       ),
     );
@@ -745,13 +735,10 @@ class _MetadataSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Container(
+        GlassCard(
+          intensity: GlassIntensity.medium,
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: tokens.colors.surface,
-            borderRadius: BorderRadius.circular(tokens.shape.md),
-            border: Border.all(color: tokens.colors.hairline),
-          ),
+          borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Column(
             children: [
               for (var i = 0; i < rows.length; i++) ...[

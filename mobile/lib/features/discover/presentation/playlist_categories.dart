@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
@@ -381,9 +382,6 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
     final sheetRadius = BorderRadius.vertical(
       top: Radius.circular(tokens.shape.lg + 4),
     );
-    final sheetColor = isDark
-        ? Color.lerp(tokens.colors.canvasElevated, tokens.colors.surface, 0.55)!
-        : tokens.colors.surface;
     final visibleGroups = _activeGroupKey == null
         ? _groups
         : _groups.where((g) => g.key == _activeGroupKey).toList();
@@ -392,103 +390,96 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
 
     return FractionallySizedBox(
       heightFactor: 0.82,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: sheetColor,
-          borderRadius: sheetRadius,
-          border: Border(
-            top: BorderSide(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : tokens.colors.hairline,
-              width: 0.8,
-            ),
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: sheetRadius,
-          child: Column(
-            children: [
-              // 顶部抓手
-              Padding(
-                padding: EdgeInsets.only(
-                  top: tokens.space.sm + 2,
-                  bottom: tokens.space.xs,
-                ),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: tokens.colors.textTertiary.withValues(alpha: 0.38),
-                    borderRadius: tokens.shape.rPill,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.heavy,
+        borderRadius: sheetRadius,
+        floatingShadow: true,
+        excludeFromBatch: true,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                // 顶部抓手
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: tokens.space.sm + 2,
+                    bottom: tokens.space.xs,
+                  ),
+                  child: Container(
+                    width: 38,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.28)
+                          : tokens.colors.textTertiary.withValues(alpha: 0.35),
+                      borderRadius: tokens.shape.rPill,
+                    ),
                   ),
                 ),
-              ),
-              // 固定顶栏：标题 + 当前选中胶囊 + 关闭按钮
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  tokens.space.xl,
-                  tokens.space.xs,
-                  tokens.space.md,
-                  tokens.space.sm,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Text(
-                            '歌单分类',
-                            style: tokens.typo.title.copyWith(
-                              color: tokens.colors.textPrimary,
+                // 固定顶栏：标题 + 当前选中胶囊 + 关闭按钮
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.space.xl,
+                    tokens.space.xs,
+                    tokens.space.md,
+                    tokens.space.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Text(
+                              '歌单分类',
+                              style: tokens.typo.title.copyWith(
+                                color: tokens.colors.textPrimary,
+                              ),
                             ),
-                          ),
-                          SizedBox(width: tokens.space.sm),
-                          Flexible(
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: tokens.space.sm + 2,
-                                vertical: tokens.space.xs,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.colors.accentSubtle,
-                                borderRadius: tokens.shape.rPill,
-                              ),
-                              child: Text(
-                                '当前：${_selectedName ?? '推荐'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typo.label.copyWith(
-                                  color: tokens.colors.accent,
-                                  fontWeight: FontWeight.w600,
+                            SizedBox(width: tokens.space.sm),
+                            Flexible(
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: tokens.space.sm + 2,
+                                  vertical: tokens.space.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.colors.accent.withValues(
+                                    alpha: isDark ? 0.20 : 0.12,
+                                  ),
+                                  borderRadius: tokens.shape.rPill,
+                                  border: Border.all(
+                                    color: tokens.colors.accent.withValues(
+                                      alpha: 0.28,
+                                    ),
+                                    width: 0.7,
+                                  ),
+                                ),
+                                child: Text(
+                                  '当前：${_selectedName ?? '推荐'}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typo.label.copyWith(
+                                    color: tokens.colors.accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: '关闭',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
+                      NoraGlassIconButton(
+                        tooltip: '关闭',
+                        icon: Icons.close_rounded,
+                        size: 40,
+                        iconSize: tokens.heights.iconMd,
+                        onTap: () => Navigator.pop(context),
                       ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: isDark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : tokens.colors.surfaceVariant,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: tokens.heights.iconMd,
-                        color: tokens.colors.textSecondary,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
               // 分组快捷筛选条
               if (_groups.length > 1)
                 SingleChildScrollView(
@@ -634,6 +625,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -653,46 +645,20 @@ class _GroupFilterTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
     return Padding(
       padding: EdgeInsets.only(right: tokens.space.sm),
-      child: Semantics(
-        button: true,
-        selected: selected,
+      child: NoraGlassPillButton(
         label: label,
-        child: InkWell(
-          borderRadius: tokens.shape.rPill,
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.space.md + 2,
-              vertical: tokens.space.sm,
-            ),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? tokens.colors.accentSubtle : Colors.transparent,
-              borderRadius: tokens.shape.rPill,
-              border: Border.all(
-                color: selected
-                    ? tokens.colors.accent.withValues(alpha: 0.35)
-                    : (isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : tokens.colors.hairline),
-                width: selected ? 0.8 : 0.6,
-              ),
-            ),
-            child: Text(
-              label,
-              style: tokens.typo.caption.copyWith(
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected
-                    ? tokens.colors.accent
-                    : tokens.colors.textSecondary,
-              ),
-            ),
-          ),
+        selected: selected,
+        lite: !selected,
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space.md + 2,
+          vertical: tokens.space.sm,
         ),
+        textStyle: tokens.typo.caption.copyWith(
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        ),
+        onTap: onTap,
       ),
     );
   }
@@ -720,35 +686,17 @@ class _DefaultRecommendBar extends StatelessWidget {
       button: true,
       selected: selected,
       label: '全部推荐歌单',
-      child: InkWell(
-        borderRadius: tokens.shape.rSm,
+      child: GestureDetector(
         onTap: onTap,
-        child: Container(
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.light,
+          borderRadius: tokens.shape.rMd,
           height: height,
           padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-          decoration: BoxDecoration(
-            gradient: selected
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [tokens.colors.accent, tokens.colors.accentPress],
-                  )
-                : null,
-            color: selected
-                ? null
-                : (isDark
-                      ? Colors.white.withValues(alpha: 0.055)
-                      : tokens.colors.surfaceVariant.withValues(alpha: 0.72)),
-            borderRadius: tokens.shape.rSm,
-            border: Border.all(
-              color: selected
-                  ? Colors.white.withValues(alpha: 0.20)
-                  : (isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : tokens.colors.hairline),
-              width: selected ? 0.8 : 0.7,
-            ),
-          ),
+          tint: selected
+              ? tokens.colors.accent.withValues(alpha: isDark ? 0.86 : 0.88)
+              : null,
+          interactiveTouch: true,
           child: Row(
             children: [
               Icon(
@@ -841,30 +789,14 @@ class _CategoryGridTileState extends State<_CategoryGridTile>
     final isDark = tokens.brightness == Brightness.dark;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
 
-    final tile = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: widget.selected
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [tokens.colors.accent, tokens.colors.accentPress],
-              )
-            : null,
-        color: widget.selected
-            ? null
-            : (isDark
-                  ? Colors.white.withValues(alpha: 0.055)
-                  : tokens.colors.surfaceVariant.withValues(alpha: 0.72)),
-        borderRadius: tokens.shape.rSm,
-        border: Border.all(
-          color: widget.selected
-              ? Colors.white.withValues(alpha: 0.20)
-              : (isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : tokens.colors.hairline),
-          width: widget.selected ? 0.8 : 0.7,
-        ),
-      ),
+    final tile = NoraLiquidGlassSurface(
+      intensity: GlassIntensity.light,
+      lite: !widget.selected,
+      enableBlur: false,
+      borderRadius: tokens.shape.rMd,
+      tint: widget.selected
+          ? tokens.colors.accent.withValues(alpha: isDark ? 0.86 : 0.88)
+          : null,
       child: Center(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: tokens.space.sm),

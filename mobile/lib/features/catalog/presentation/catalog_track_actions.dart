@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -34,12 +35,12 @@ class CatalogTrackActions extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // 曲目信息卡片
-        Container(
+        GlassCard(
+          intensity: GlassIntensity.light,
+          lite: true,
+          enableBlur: false,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(tokens.shape.md),
-          ),
+          borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Row(
             children: [
               Container(
@@ -73,7 +74,10 @@ class CatalogTrackActions extends ConsumerWidget {
                       track.artists.map((artist) => artist.name).join(' / '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.colors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -84,35 +88,50 @@ class CatalogTrackActions extends ConsumerWidget {
         const SizedBox(height: 16),
 
         // 操作按钮列表
-        _Action(
-          icon: Icons.playlist_add,
-          title: '加入歌单',
-          reason: '选择一个本地歌单保存',
-          onTap: () => choosePlaylist(context, ref, track),
-        ),
-        _Action(
-          icon: Icons.play_arrow_outlined,
-          title: '下一首播放',
-          reason: '插入当前播放歌曲之后',
-          onTap: () {
-            ref.read(playerProvider.notifier).playCatalogNext(track);
-            Navigator.of(context).pop();
-          },
-        ),
-        _Action(
-          icon: Icons.queue_music,
-          title: '加入队列',
-          reason: '追加到播放队列末尾',
-          onTap: () {
-            ref.read(playerProvider.notifier).enqueueCatalogTrack(track);
-            Navigator.of(context).pop();
-          },
-        ),
-        _Action(
-          icon: Icons.download_outlined,
-          title: '下载',
-          reason: '创建用户下载任务',
-          onTap: () => unawaited(_downloadTrack(context, ref, track)),
+        GlassCard(
+          intensity: GlassIntensity.light,
+          lite: true,
+          enableBlur: false,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Action(
+                icon: Icons.playlist_add,
+                title: '加入歌单',
+                reason: '选择一个本地歌单保存',
+                onTap: () => choosePlaylist(context, ref, track),
+              ),
+              Divider(height: 1, color: tokens.colors.hairline),
+              _Action(
+                icon: Icons.play_arrow_outlined,
+                title: '下一首播放',
+                reason: '插入当前播放歌曲之后',
+                onTap: () {
+                  ref.read(playerProvider.notifier).playCatalogNext(track);
+                  Navigator.of(context).pop();
+                },
+              ),
+              Divider(height: 1, color: tokens.colors.hairline),
+              _Action(
+                icon: Icons.queue_music,
+                title: '加入队列',
+                reason: '追加到播放队列末尾',
+                onTap: () {
+                  ref.read(playerProvider.notifier).enqueueCatalogTrack(track);
+                  Navigator.of(context).pop();
+                },
+              ),
+              Divider(height: 1, color: tokens.colors.hairline),
+              _Action(
+                icon: Icons.download_outlined,
+                title: '下载',
+                reason: '创建用户下载任务',
+                onTap: () => unawaited(_downloadTrack(context, ref, track)),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -143,9 +162,10 @@ class CatalogTrackActions extends ConsumerWidget {
     Track track,
   ) async {
     final notifier = ref.read(libraryProvider.notifier);
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final selected = await showDialog<LibraryPlaylist>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: const Text('加入歌单'),
         content: notifier.playlists.isEmpty
             ? const Text('还没有本地歌单，请先创建一个。')
@@ -155,10 +175,59 @@ class CatalogTrackActions extends ConsumerWidget {
                   shrinkWrap: true,
                   children: [
                     for (final playlist in notifier.playlists)
-                      ListTile(
-                        title: Text(playlist.title),
-                        subtitle: Text('${playlist.tracks.length} 首'),
-                        onTap: () => Navigator.pop(dialogContext, playlist),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: GlassCard(
+                          intensity: GlassIntensity.light,
+                          lite: true,
+                          enableBlur: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => Navigator.pop(dialogContext, playlist),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.queue_music_rounded,
+                                size: 20,
+                                color: tokens.colors.accent,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      playlist.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: tokens.colors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${playlist.tracks.length} 首',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: tokens.colors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: tokens.colors.textTertiary,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                   ],
                 ),

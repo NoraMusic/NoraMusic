@@ -274,22 +274,20 @@ class _PanelCardState extends ConsumerState<PanelCard> {
     final radius = cardTokens.radius.clamp(12.0, 18.0);
     final hasArtworkBackground = tokens.backgroundImage != null;
 
-    final hoverShadows = hasArtworkBackground
-        ? const <BoxShadow>[]
-        : (_isHovered && widget.hoverable
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.05),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 7),
-                  ),
-                ]
-              : null);
+    final hoverShadows = !hasArtworkBackground && _isHovered && widget.hoverable
+        ? [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.08),
+              blurRadius: 20,
+              offset: const Offset(0, 7),
+            ),
+          ]
+        : null;
 
     // 内边距:使用 token 或回退到默认值
     final effectivePadding =

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// Agent 快捷操作 - 2 列纵向卡片网格，点击直接发送示例指令
@@ -46,38 +47,32 @@ class AgentQuickActionChips extends StatelessWidget {
         final action = actions[index];
         return _StaggeredItem(
           index: index,
-          child: InkWell(
-            onTap: () => onSelect(action),
+          child: GlassCard(
+            intensity: GlassIntensity.light,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: tokens.colors.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: tokens.colors.hairline, width: 1),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _icons[index % _icons.length],
-                    size: 15,
-                    color: tokens.colors.accent,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      action,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: tokens.colors.textPrimary,
-                        fontWeight: FontWeight.w500,
-                      ),
+            onTap: () => onSelect(action),
+            child: Row(
+              children: [
+                Icon(
+                  _icons[index % _icons.length],
+                  size: 15,
+                  color: tokens.colors.accent,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    action,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.colors.textPrimary,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );

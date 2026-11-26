@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/services/theme_file_source.dart';
 import 'package:noramusic/domain/services/theme_link_source.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -260,7 +261,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
     var input = '';
     final address = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: const Text('从在线链接导入'),
         content: TextField(
           autofocus: true,

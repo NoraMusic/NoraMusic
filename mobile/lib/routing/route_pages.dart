@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 
@@ -129,7 +130,7 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     try {
       leave = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => NoraGlassDialog(
           title: const Text('退出房间页面？'),
           content: const Text('将断开房间实时连接，可随时从最近房间重新进入。'),
           actions: [

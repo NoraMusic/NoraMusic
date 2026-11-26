@@ -127,15 +127,25 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
     final isNested = _InsideLiquidGlassScope.of(context);
     final isLite = lite || _isFlutterTest;
+    final hasArtworkBackground = tokens.backgroundImage != null;
     final blurSigma = enableBlur
         ? (!isLite ? (isNested ? 0.0 : _shaderBlur()) : _blurFor(glass))
         : 0.0;
     final opacity = _opacityFor(glass, isDark);
     final fillColor =
-        tint ?? _defaultFillColor(tokens, isDark, opacity, isLite: isLite);
+        tint ??
+        _defaultFillColor(
+          tokens,
+          isDark,
+          opacity,
+          isLite: isLite,
+          isNested: isNested,
+          hasArtworkBackground: hasArtworkBackground,
+        );
 
-    final hasArtworkBackground = tokens.backgroundImage != null;
-    final useNativeShaderChrome = !isLite && border == null && shadows == null;
+    final hasCustomShadows = shadows != null && shadows!.isNotEmpty;
+    final useNativeShaderChrome =
+        !isLite && border == null && !hasCustomShadows;
 
     final List<BoxShadow> activeShadows;
     if (shadows != null) {
@@ -186,8 +196,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               refractionBoost,
       refractionWidth: isLite
           ? glass.refractionWidth + refractionWidthBoost
-          : (intensity == GlassIntensity.light ? 14.0 : 18.0) +
-              refractionWidthBoost,
+          : (intensity == GlassIntensity.light
+                    ? 14.0
+                    : (intensity == GlassIntensity.heavy ? 22.0 : 18.0)) +
+                refractionWidthBoost,
       magnification: magnification,
       dispersion: isLite
           ? glass.dispersion
@@ -217,8 +229,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               spread: 0.50,
               intensity: isDark ? 0.35 : 0.52,
             ),
-      shadow: useNativeShaderChrome &&
-              (floatingShadow || (!hasArtworkBackground && !isNested))
+      shadow: useNativeShaderChrome && (floatingShadow || !isNested)
           ? LiquidGlassShadow(
               blur: floatingShadow ? 16 : 13,
               opacity: floatingShadow
@@ -283,9 +294,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
   }
 
   double _shaderBlur() => switch (intensity) {
-    GlassIntensity.light => 2.6,
-    GlassIntensity.medium => 3.5,
-    GlassIntensity.heavy => 5.5,
+    GlassIntensity.light => 3.2,
+    GlassIntensity.medium => floatingShadow ? 4.2 : 4.5,
+    GlassIntensity.heavy => 14.0,
   };
 
   double _blurFor(NoraGlassTokens glass) => switch (intensity) {
@@ -308,8 +319,15 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     bool isDark,
     double opacity, {
     required bool isLite,
+    required bool isNested,
+    required bool hasArtworkBackground,
   }) {
     if (isLite) {
+      if (isNested && !_isFlutterTest) {
+        return isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.36);
+      }
       if (isDark) {
         final base = Color.lerp(
           tokens.colors.surface,
@@ -321,13 +339,21 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       return Colors.white.withValues(alpha: (opacity * 1.15).clamp(0.64, 0.76));
     }
     return switch (intensity) {
-      GlassIntensity.light =>
-        isDark ? const Color(0x8A171A24) : const Color(0x94FFFFFF),
+      GlassIntensity.light => isDark
+          ? const Color(0x521A1E2B)
+          : (hasArtworkBackground
+                ? const Color(0x3DFFFFFF)
+                : const Color(0x59FFFFFF)),
       GlassIntensity.medium => floatingShadow
-          ? (isDark ? const Color(0x94161922) : const Color(0x8FFFFFFF))
-          : (isDark ? const Color(0x90171A24) : const Color(0x99FFFFFF)),
-      GlassIntensity.heavy =>
-        isDark ? const Color(0xAD141720) : const Color(0xB3FFFFFF),
+          ? (isDark ? const Color(0x8A161922) : const Color(0x80FFFFFF))
+          : (isDark
+                ? const Color(0x61171A24)
+                : (hasArtworkBackground
+                      ? const Color(0x47FFFFFF)
+                      : const Color(0x66FFFFFF))),
+      GlassIntensity.heavy => tokens.colors.surface.withValues(
+        alpha: isDark ? 0.76 : (hasArtworkBackground ? 0.68 : 0.74),
+      ),
     };
   }
 }

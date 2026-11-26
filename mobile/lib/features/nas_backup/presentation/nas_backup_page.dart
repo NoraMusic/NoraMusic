@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/nas_backup/application/nas_backup.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -837,7 +838,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => NoraGlassDialog(
     title: Text(_share == null ? '选择 NAS 目录' : '选择远端目录'),
     content: SizedBox(
       width: 420,

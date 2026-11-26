@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
@@ -207,15 +209,13 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     final profile = _effects.activeProfile.label;
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
-      child: Container(
-        width: double.infinity,
+      child: GlassCard(
+        intensity: GlassIntensity.medium,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: tokens.colors.surface,
-          borderRadius: BorderRadius.circular(tokens.shape.md),
-          border: Border.all(color: tokens.colors.hairline),
-        ),
-        child: Row(
+        borderRadius: BorderRadius.circular(tokens.shape.md),
+        child: SizedBox(
+          width: double.infinity,
+          child: Row(
           children: [
             Icon(
               Icons.volume_up_outlined,
@@ -248,6 +248,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
               ),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -360,14 +361,10 @@ class _Panel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => GlassCard(
+    intensity: GlassIntensity.medium,
     padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: tokens.colors.surface,
-      borderRadius: BorderRadius.circular(tokens.shape.md),
-      border: Border.all(color: tokens.colors.hairline),
-      boxShadow: tokens.elevation.raised,
-    ),
+    borderRadius: BorderRadius.circular(tokens.shape.md),
     child: child,
   );
 }
@@ -482,16 +479,16 @@ class _PressableIcon extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => NoraGlassIconButton(
     tooltip: icon == Icons.arrow_back ? '返回' : '重置临时音效',
-    onPressed: onTap,
-    icon: Icon(icon),
-    iconSize: 22,
-    constraints: BoxConstraints.tightFor(width: size, height: size),
+    onTap: onTap,
+    icon: icon,
+    size: size,
+    iconSize: 20,
   );
 }
 
-/// 预设/档案选择胶囊，选中态用强调色并带短过渡动画。
+/// 预设/档案选择胶囊，选中态用强调色并带液态玻璃质感。
 class _PresetChip extends StatelessWidget {
   const _PresetChip({
     required this.label,
@@ -505,25 +502,13 @@ class _PresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return InkWell(
+    final chip = NoraGlassPillButton(
+      label: label,
+      selected: selected,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      textStyle: const TextStyle(fontWeight: FontWeight.w600),
       onTap: onTap,
-      borderRadius: tokens.shape.rPill,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? tokens.colors.accent : tokens.colors.surfaceVariant,
-          borderRadius: tokens.shape.rPill,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : tokens.colors.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
     );
+    return onTap == null ? Opacity(opacity: 0.45, child: chip) : chip;
   }
 }

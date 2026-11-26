@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -115,10 +117,12 @@ class _CommentsBodyState extends State<_CommentsBody> {
                       color: tokens.colors.textSecondary,
                     ),
                   ),
-                IconButton(
+                NoraGlassIconButton(
                   tooltip: '刷新评论',
-                  onPressed: widget.loading ? null : widget.onRetry,
-                  icon: const Icon(Icons.refresh, size: 18),
+                  icon: Icons.refresh_rounded,
+                  size: 36,
+                  iconSize: 18,
+                  onTap: widget.loading ? null : widget.onRetry,
                 ),
               ],
             ),
@@ -168,11 +172,15 @@ class _CommentsBodyState extends State<_CommentsBody> {
 
   /// 排序切换胶囊；远程歌曲触发服务端重新拉取，本地只切换标签。
   Widget _tabChip(String label, String tab) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final active = widget.remote
         ? widget.sort == (tab == 'hot' ? CommentSort.hot : CommentSort.newest)
         : _tab == tab;
-    return GestureDetector(
+    return NoraGlassPillButton(
+      label: label,
+      selected: active,
+      lite: !active,
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       onTap: () {
         if (active) return;
         if (widget.remote) {
@@ -181,24 +189,6 @@ class _CommentsBodyState extends State<_CommentsBody> {
           setState(() => _tab = tab);
         }
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? tokens.colors.accent.withValues(alpha: 0.14) : null,
-          borderRadius: tokens.shape.rPill,
-          border: Border.all(
-            color: active ? Colors.transparent : tokens.colors.hairline,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: active ? tokens.colors.accent : tokens.colors.textSecondary,
-          ),
-        ),
-      ),
     );
   }
 
@@ -325,20 +315,21 @@ class _CommentsBodyState extends State<_CommentsBody> {
                     ),
                   ),
                   if (showReplies)
-                    Container(
-                      width: double.infinity,
+                    GlassCard(
+                      intensity: GlassIntensity.light,
+                      lite: true,
+                      enableBlur: false,
                       margin: const EdgeInsets.only(top: 10),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
                       ),
-                      decoration: BoxDecoration(
-                        color: tokens.colors.surfaceVariant,
-                        borderRadius: BorderRadius.circular(tokens.shape.sm),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                      borderRadius: BorderRadius.circular(tokens.shape.sm),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                           for (var r = 0; r < cmt.replies.length; r++)
                             Padding(
                               padding: EdgeInsets.only(top: r > 0 ? 8 : 0),
@@ -375,6 +366,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
                               ),
                             ),
                         ],
+                        ),
                       ),
                     ),
                 ],
@@ -410,7 +402,7 @@ class QueuePanel extends ConsumerWidget {
     Future<void> clear() async {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => NoraGlassDialog(
           title: const Text('清空播放队列'),
           content: const Text('将移除其他歌曲,保留当前播放歌曲和进度。'),
           actions: [
@@ -456,26 +448,11 @@ class QueuePanel extends ConsumerWidget {
                 ),
               ],
             ),
-            GestureDetector(
+            NoraGlassPillButton(
+              label: '清空',
+              danger: true,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               onTap: clear,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: tokens.colors.surfaceVariant,
-                  borderRadius: tokens.shape.rPill,
-                ),
-                child: Text(
-                  '清空',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.colors.danger,
-                  ),
-                ),
-              ),
             ),
           ],
         ),
@@ -509,28 +486,11 @@ class QueuePanel extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: GestureDetector(
-            onTap: () => _showSavePlaylistSheet(context, ref),
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                color: tokens.colors.surface,
-                borderRadius: tokens.shape.rPill,
-                border: Border.all(color: tokens.colors.hairline),
-                boxShadow: Theme.of(context).brightness == Brightness.dark
-                    ? null
-                    : tokens.elevation.raised,
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '保存为歌单',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.colors.textPrimary,
-                ),
-              ),
-            ),
+          child: NoraSecondaryButton(
+            label: '保存为歌单',
+            icon: Icons.playlist_add_rounded,
+            fullWidth: true,
+            onPressed: () => _showSavePlaylistSheet(context, ref),
           ),
         ),
       ],
@@ -559,14 +519,17 @@ class QueuePanel extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
+                child: NoraSecondaryButton(
+                  label: '取消',
+                  fullWidth: true,
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: FilledButton(
+                child: NoraPrimaryButton(
+                  label: '创建歌单',
+                  fullWidth: true,
                   onPressed: () {
                     final created = ref
                         .read(playerProvider.notifier)
@@ -582,7 +545,6 @@ class QueuePanel extends ConsumerWidget {
                       ),
                     );
                   },
-                  child: const Text('创建歌单'),
                 ),
               ),
             ],
@@ -618,114 +580,124 @@ class _QueueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 1),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: isCurrent ? tokens.colors.surface : null,
-          borderRadius: BorderRadius.circular(tokens.shape.md),
-          border: isCurrent ? Border.all(color: tokens.colors.hairline) : null,
-          boxShadow: isCurrent && !isDark ? tokens.elevation.raised : null,
+    final rowContent = Row(
+      children: [
+        SizedBox(
+          width: 18,
+          child: isCurrent
+              ? Center(
+                  child: SpectrumBars(
+                    playing: playing,
+                    color: tokens.colors.accent,
+                  ),
+                )
+              : Text(
+                  '${index + 1}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 18,
-              child: isCurrent
-                  ? Center(
-                      child: SpectrumBars(
-                        playing: playing,
-                        color: tokens.colors.accent,
-                      ),
-                    )
-                  : Text(
-                      '${index + 1}',
-                      textAlign: TextAlign.center,
+        const SizedBox(width: 10),
+        CoverImage(
+          semanticLabel: '${track.title} 封面',
+          size: 44,
+          image: cover,
+          gradientColors: track.coverGradient,
+          title: track.title,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                track.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
                         color: tokens.colors.textSecondary,
                       ),
                     ),
-            ),
-            const SizedBox(width: 10),
-            CoverImage(
-              semanticLabel: '${track.title} 封面',
-              size: 44,
-              image: cover,
-              gradientColors: track.coverGradient,
-              title: track.title,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
-                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          track.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: tokens.colors.textSecondary,
-                          ),
-                        ),
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : Colors.white.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(tokens.shape.sm),
+                    ),
+                    child: Text(
+                      SourceChip.nameOf(track.source),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: tokens.colors.textSecondary,
                       ),
-                      const SizedBox(width: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.colors.surfaceVariant,
-                          borderRadius: BorderRadius.circular(tokens.shape.sm),
-                        ),
-                        child: Text(
-                          SourceChip.nameOf(track.source),
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: tokens.colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
-            ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onRemove,
-              child: SizedBox(
-                width: 32,
-                height: 32,
-                child: Icon(
-                  Icons.close,
-                  size: 16,
-                  color: tokens.colors.textSecondary,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onRemove,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Icon(
+              Icons.close,
+              size: 16,
+              color: tokens.colors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (isCurrent) {
+      return GlassCard(
+        intensity: GlassIntensity.light,
+        lite: true,
+        enableBlur: false,
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        borderRadius: BorderRadius.circular(tokens.shape.md),
+        onTap: onTap,
+        child: rowContent,
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: rowContent,
       ),
     );
   }

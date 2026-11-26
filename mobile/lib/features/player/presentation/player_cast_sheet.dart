@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/player/application/player_cast.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -33,12 +35,12 @@ class PlayerCastSheet extends ConsumerWidget {
         const SizedBox(height: 14),
 
         // 当前曲目信息卡片
-        Container(
+        GlassCard(
+          intensity: GlassIntensity.light,
+          lite: true,
+          enableBlur: false,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(tokens.shape.md),
-          ),
+          borderRadius: BorderRadius.circular(tokens.shape.md),
           child: Row(
             children: [
               Icon(Icons.music_note, size: 20, color: tokens.colors.accent),
@@ -141,13 +143,13 @@ class PlayerCastSheet extends ConsumerWidget {
         ],
 
         for (final device in state.devices)
-          Container(
+          GlassCard(
+            intensity: GlassIntensity.light,
+            lite: true,
+            enableBlur: false,
             margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(
-              color: tokens.colors.surface,
-              borderRadius: BorderRadius.circular(tokens.shape.md),
-              border: Border.all(color: tokens.colors.hairline),
-            ),
+            padding: EdgeInsets.zero,
+            borderRadius: BorderRadius.circular(tokens.shape.md),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
@@ -179,7 +181,7 @@ class PlayerCastSheet extends ConsumerWidget {
               onTap: () async {
                 final confirmed = await showDialog<bool>(
                   context: context,
-                  builder: (context) => AlertDialog(
+                  builder: (context) => NoraGlassDialog(
                     title: const Text('发送到投屏设备？'),
                     content: Text('将「${track!.title}」的音频地址发送给 ${device.name}。'),
                     actions: [

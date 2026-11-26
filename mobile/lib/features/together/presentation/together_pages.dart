@@ -139,27 +139,13 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
         Row(
           children: [
             // 一起听已从底部导航改为推入式页面，头部提供返回入口
-            Semantics(
-              button: true,
-              label: '返回',
-              child: GestureDetector(
-                onTap: () =>
-                    context.canPop() ? context.pop() : context.go('/profile'),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: tokens.colors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: tokens.colors.hairline),
-                  ),
-                  child: Icon(
-                    Icons.arrow_back_ios_new,
-                    size: 16,
-                    color: tokens.colors.textPrimary,
-                  ),
-                ),
-              ),
+            NoraGlassIconButton(
+              tooltip: '返回',
+              icon: Icons.arrow_back_ios_new_rounded,
+              size: 38,
+              iconSize: 16,
+              onTap: () =>
+                  context.canPop() ? context.pop() : context.go('/profile'),
             ),
             const SizedBox(width: 12),
             Expanded(

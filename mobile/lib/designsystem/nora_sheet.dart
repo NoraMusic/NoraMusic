@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 全局底部弹层容器,与原型 showAppSheet 一致:
-/// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,主题感知背景。
+/// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,采用重度液态玻璃表面。
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
 /// 为空时按内容自适应高度。
 /// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
@@ -18,18 +19,19 @@ Future<T?> showNoraSheet<T>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: isDark ? tokens.colors.surface : tokens.colors.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: tokens.colors.scrim,
     builder: (sheetContext) {
       final handle = Center(
         child: Container(
-          width: 40,
-          height: 4,
+          width: 38,
+          height: 4.5,
           decoration: BoxDecoration(
-            color: tokens.colors.textSecondary.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(2),
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.28)
+                : tokens.colors.textSecondary.withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
       );
@@ -48,34 +50,251 @@ Future<T?> showNoraSheet<T>(
         ] else
           const SizedBox(height: 12),
       ];
-      if (heightFactor != null) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            child: SizedBox(
-              height: MediaQuery.sizeOf(sheetContext).height * heightFactor,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [handle, ...titleWidgets, Expanded(child: child)],
+
+      final Widget body = heightFactor != null
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: SizedBox(
+                  height: MediaQuery.sizeOf(sheetContext).height * heightFactor,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [handle, ...titleWidgets, Expanded(child: child)],
+                  ),
+                ),
               ),
-            ),
-          ),
-        );
-      }
-      return SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [handle, ...titleWidgets, child],
-            ),
-          ),
+            )
+          : SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [handle, ...titleWidgets, child],
+                  ),
+                ),
+              ),
+            );
+
+      final Widget glassSheet = NoraLiquidGlassSurface(
+        intensity: GlassIntensity.heavy,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        floatingShadow: true,
+        excludeFromBatch: true,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(
+            sheetContext,
+          ).copyWith(overscroll: false),
+          child: Material(type: MaterialType.transparency, child: body),
         ),
+      );
+
+      if (heightFactor != null) {
+        return glassSheet;
+      }
+      return Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: glassSheet,
       );
     },
   );
+}
+
+/// 统一液态玻璃模态对话框，替代不透明的 Material `AlertDialog`。
+///
+/// 使用重度液态玻璃表面、`OverflowBar` 胶囊操作按钮，并兼容传入标准
+/// `TextButton` / `FilledButton` 子节点以保持语义和交互一致性。
+class NoraGlassDialog extends StatelessWidget {
+  const NoraGlassDialog({
+    super.key,
+    this.title,
+    this.content,
+    this.actions,
+    this.insetPadding = const EdgeInsets.symmetric(
+      horizontal: 28,
+      vertical: 24,
+    ),
+    this.maxWidth = 440,
+  });
+
+  final Widget? title;
+  final Widget? content;
+  final List<Widget>? actions;
+  final EdgeInsets insetPadding;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
+    final hasActions = actions != null && actions!.isNotEmpty;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: insetPadding,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: 280, maxWidth: maxWidth),
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.heavy,
+          borderRadius: BorderRadius.circular(24),
+          floatingShadow: true,
+          excludeFromBatch: true,
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (title != null) ...[
+                    DefaultTextStyle(
+                      style: tokens.typo.heading.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.colors.textPrimary,
+                      ),
+                      child: title!,
+                    ),
+                    SizedBox(
+                      height: content != null ? 12 : (hasActions ? 18 : 0),
+                    ),
+                  ],
+                  if (content != null) ...[
+                    Flexible(
+                      child: DefaultTextStyle(
+                        style: tokens.typo.body.copyWith(
+                          fontSize: 14,
+                          height: 1.5,
+                          color: tokens.colors.textSecondary,
+                        ),
+                        child: content!,
+                      ),
+                    ),
+                    if (hasActions) const SizedBox(height: 20),
+                  ],
+                  if (hasActions)
+                    Theme(
+                      data: Theme.of(context).copyWith(
+                        textButtonTheme: TextButtonThemeData(
+                          style: TextButton.styleFrom(
+                            backgroundColor: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Colors.white.withValues(alpha: 0.46),
+                            foregroundColor: tokens.colors.textPrimary,
+                            side: BorderSide(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : tokens.colors.hairline,
+                              width: 0.8,
+                            ),
+                            minimumSize: const Size(72, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            shape: const StadiumBorder(),
+                          ),
+                        ),
+                        filledButtonTheme: FilledButtonThemeData(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: tokens.colors.accent,
+                            foregroundColor: tokens.colors.textOnAccent,
+                            minimumSize: const Size(76, 40),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            shape: const StadiumBorder(),
+                          ),
+                        ),
+                      ),
+                      child: OverflowBar(
+                        alignment: MainAxisAlignment.end,
+                        spacing: 10,
+                        overflowSpacing: 8,
+                        children: actions!,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 统一液态玻璃列表选择对话框，替代不透明的 Material `SimpleDialog`。
+class NoraGlassSimpleDialog extends StatelessWidget {
+  const NoraGlassSimpleDialog({
+    super.key,
+    this.title,
+    this.children,
+    this.insetPadding = const EdgeInsets.symmetric(
+      horizontal: 28,
+      vertical: 24,
+    ),
+  });
+
+  final Widget? title;
+  final List<Widget>? children;
+  final EdgeInsets insetPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: insetPadding,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.heavy,
+          borderRadius: BorderRadius.circular(24),
+          floatingShadow: true,
+          excludeFromBatch: true,
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (title != null) ...[
+                    DefaultTextStyle(
+                      style: tokens.typo.heading.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.colors.textPrimary,
+                      ),
+                      child: title!,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (children != null && children!.isNotEmpty)
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: children!,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

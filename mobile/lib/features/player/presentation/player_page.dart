@@ -1671,75 +1671,125 @@ class PlayerMoreSheet extends ConsumerWidget {
                   child: const Text('重试暂停'),
                 ),
             ],
-            Divider(color: tokens.colors.hairline),
-            ListTile(
-              leading: const Icon(Icons.chat_bubble_outline_rounded),
-              title: const Text('评论'),
-              enabled: sheetTrack != null,
-              onTap: sheetTrack == null
-                  ? null
-                  : () => showCommentsSheet(context, sheetTrack),
-            ),
-            ListTile(
-              leading: const Icon(Icons.equalizer_rounded),
-              title: const Text('音效'),
-              onTap: () {
-                final router = GoRouter.of(context);
-                Navigator.of(context).pop();
-                router.push('/player/effects');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.time_to_leave),
-              title: const Text('驾驶模式'),
-              onTap: () {
-                final router = GoRouter.of(context);
-                Navigator.of(context).pop();
-                router.push('/drive-mode');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.cast),
-              title: const Text('投屏播放'),
-              enabled: player.catalogTrack != null,
-              onTap: () =>
-                  showNoraSheet(context, child: const PlayerCastSheet()),
-            ),
-            ListTile(
-              leading: const Icon(Icons.favorite_border),
-              title: const Text('加入歌单'),
-              enabled: player.catalogTrack != null,
-              onTap: player.catalogTrack == null
-                  ? null
-                  : () => CatalogTrackActions.choosePlaylist(
-                      context,
-                      ref,
-                      player.catalogTrack!,
-                    ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.download_outlined),
-              title: const Text('下载'),
-              enabled: player.catalogTrack != null,
-              onTap: player.catalogTrack == null
-                  ? null
-                  : () => _chooseDownloadQuality(
-                      context,
-                      ref,
-                      player.catalogTrack!,
-                    ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('歌曲信息'),
-              onTap: () {
-                final router = GoRouter.of(context);
-                final track = player.currentTrack;
-                Navigator.of(context).pop();
-                if (track != null) {
-                  router.push('/song/${Uri.encodeComponent(track.id)}/info');
-                }
-              },
+            SizedBox(height: tokens.space.lg),
+            GlassCard(
+              intensity: GlassIntensity.light,
+              lite: true,
+              enableBlur: false,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              borderRadius: BorderRadius.circular(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.chat_bubble_outline_rounded),
+                    title: const Text('评论'),
+                    enabled: sheetTrack != null,
+                    onTap: sheetTrack == null
+                        ? null
+                        : () => showCommentsSheet(context, sheetTrack),
+                  ),
+                  Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: tokens.colors.hairline,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.equalizer_rounded),
+                    title: const Text('音效'),
+                    onTap: () {
+                      final router = GoRouter.of(context);
+                      Navigator.of(context).pop();
+                      router.push('/player/effects');
+                    },
+                  ),
+                  Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: tokens.colors.hairline,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.time_to_leave),
+                    title: const Text('驾驶模式'),
+                    onTap: () {
+                      final router = GoRouter.of(context);
+                      Navigator.of(context).pop();
+                      router.push('/drive-mode');
+                    },
+                  ),
+                  Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: tokens.colors.hairline,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.cast),
+                    title: const Text('投屏播放'),
+                    enabled: player.catalogTrack != null,
+                    onTap: () =>
+                        showNoraSheet(context, child: const PlayerCastSheet()),
+                  ),
+                  Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: tokens.colors.hairline,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.favorite_border),
+                    title: const Text('加入歌单'),
+                    enabled: player.catalogTrack != null,
+                    onTap: player.catalogTrack == null
+                        ? null
+                        : () => CatalogTrackActions.choosePlaylist(
+                            context,
+                            ref,
+                            player.catalogTrack!,
+                          ),
+                  ),
+                  Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: tokens.colors.hairline,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.download_outlined),
+                    title: const Text('下载'),
+                    enabled: player.catalogTrack != null,
+                    onTap: player.catalogTrack == null
+                        ? null
+                        : () => _chooseDownloadQuality(
+                            context,
+                            ref,
+                            player.catalogTrack!,
+                          ),
+                  ),
+                  Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: tokens.colors.hairline,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: const Text('歌曲信息'),
+                    onTap: () {
+                      final router = GoRouter.of(context);
+                      final track = player.currentTrack;
+                      Navigator.of(context).pop();
+                      if (track != null) {
+                        router.push(
+                          '/song/${Uri.encodeComponent(track.id)}/info',
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -1786,45 +1836,22 @@ class _RateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final chip = NoraGlassPillButton(
+      label: label,
+      selected: active,
+      lite: !active,
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space.md + 2,
+        vertical: tokens.space.sm,
+      ),
+      textStyle: tokens.typo.caption.copyWith(fontWeight: FontWeight.w600),
+      onTap: onTap,
+    );
     return Semantics(
       button: true,
       selected: active,
       enabled: onTap != null,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(tokens.shape.pill),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.space.md + 2,
-            vertical: tokens.space.sm,
-          ),
-          decoration: BoxDecoration(
-            gradient: active
-                ? LinearGradient(
-                    colors: [tokens.colors.accent, tokens.colors.accent],
-                  )
-                : null,
-            color: active ? null : tokens.colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(tokens.shape.pill),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            label,
-            style: tokens.typo.caption.copyWith(
-              fontWeight: FontWeight.w600,
-              color: active ? Colors.white : tokens.colors.textSecondary,
-            ),
-          ),
-        ),
-      ),
+      child: onTap == null ? Opacity(opacity: 0.45, child: chip) : chip,
     );
   }
 }
@@ -1853,7 +1880,7 @@ class _CustomSleepDialogState extends State<_CustomSleepDialog> {
 
   /// 构建输入框与操作按钮;确定时校验 1–1440 整数,通过后带结果 pop。
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => NoraGlassDialog(
     title: const Text('自定义睡眠定时'),
     content: TextField(
       controller: _text,

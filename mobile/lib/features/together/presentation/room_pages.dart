@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/data/together/room_protocol.dart' hide RoomMember;
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/together/application/room_invitation.dart';
 import 'package:noramusic/features/together/presentation/room_invite_sheet.dart';
@@ -556,8 +558,23 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                   context: context,
                   isScrollControlled: true,
                   useSafeArea: true,
-                  builder: (_) =>
-                      RoomAppearance(child: RoomInviteSheet(roomId: room.id)),
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  barrierColor: NoraThemeTokens.of(context).colors.scrim,
+                  builder: (_) => NoraLiquidGlassSurface(
+                    intensity: GlassIntensity.heavy,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(26),
+                    ),
+                    floatingShadow: true,
+                    excludeFromBatch: true,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: RoomAppearance(
+                        child: RoomInviteSheet(roomId: room.id),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               IconButton(
@@ -738,8 +755,23 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                             context: context,
                             isScrollControlled: true,
                             useSafeArea: true,
-                            builder: (_) => RoomAppearance(
-                              child: RoomSongPicker(roomId: room.id),
+                            backgroundColor: Colors.transparent,
+                            elevation: 0,
+                            barrierColor:
+                                NoraThemeTokens.of(context).colors.scrim,
+                            builder: (_) => NoraLiquidGlassSurface(
+                              intensity: GlassIntensity.heavy,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(26),
+                              ),
+                              floatingShadow: true,
+                              excludeFromBatch: true,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: RoomAppearance(
+                                  child: RoomSongPicker(roomId: room.id),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -829,8 +861,23 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                     context: context,
                                     isScrollControlled: true,
                                     useSafeArea: true,
-                                    builder: (_) => RoomAppearance(
-                                      child: RoomSongPicker(roomId: room.id),
+                                    backgroundColor: Colors.transparent,
+                                    elevation: 0,
+                                    barrierColor:
+                                        NoraThemeTokens.of(context).colors.scrim,
+                                    builder: (_) => NoraLiquidGlassSurface(
+                                      intensity: GlassIntensity.heavy,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(26),
+                                      ),
+                                      floatingShadow: true,
+                                      excludeFromBatch: true,
+                                      child: Material(
+                                        type: MaterialType.transparency,
+                                        child: RoomAppearance(
+                                          child: RoomSongPicker(roomId: room.id),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -966,42 +1013,39 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   /// 队列条目的操作弹层：按权限与位置提供上移（room.queue.move 以“前两条之后”
   /// 为插入锚点，i<2 时置空表示移到队首）与移除歌曲。
   void _showQueueItemMenu(LiveRoom room, int i) {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      builder: (_) => RoomAppearance(
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (room.canControlPlayback && i > 0)
-                ListTile(
-                  leading: const Icon(Icons.arrow_upward),
-                  title: const Text('上移'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    run(
-                      () => command('room.queue.move', {
-                        'roomItemId': room.queue[i].id,
-                        'afterItemId': i < 2 ? null : room.queue[i - 2].id,
-                      }),
-                    );
-                  },
-                ),
+    showNoraSheet<void>(
+      context,
+      child: RoomAppearance(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (room.canControlPlayback && i > 0)
               ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('移除歌曲'),
+                leading: const Icon(Icons.arrow_upward),
+                title: const Text('上移'),
                 onTap: () {
                   Navigator.pop(context);
                   run(
-                    () => command('room.queue.remove', {
+                    () => command('room.queue.move', {
                       'roomItemId': room.queue[i].id,
+                      'afterItemId': i < 2 ? null : room.queue[i - 2].id,
                     }),
                   );
                 },
               ),
-            ],
-          ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('移除歌曲'),
+              onTap: () {
+                Navigator.pop(context);
+                run(
+                  () => command('room.queue.remove', {
+                    'roomItemId': room.queue[i].id,
+                  }),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -1549,7 +1593,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
     if (candidates.isEmpty) return;
     final target = await showDialog<String>(
       context: context,
-      builder: (context) => SimpleDialog(
+      builder: (context) => NoraGlassSimpleDialog(
         title: const Text('选择新房主'),
         children: [
           for (final member in candidates)
@@ -1564,7 +1608,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
     final selected = candidates.firstWhere((member) => member.userId == target);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => NoraGlassDialog(
         title: const Text('转让房主？'),
         content: Text('确定将房主转让给${selected.name}吗？转让后你将成为普通成员。'),
         actions: [
@@ -1634,7 +1678,7 @@ class _RoomSettingsPageState extends ConsumerState<RoomSettingsPage> {
                   : () async {
                       final confirmed = await showDialog<bool>(
                         context: context,
-                        builder: (context) => AlertDialog(
+                        builder: (context) => NoraGlassDialog(
                           title: const Text('退出房间？'),
                           actions: [
                             TextButton(

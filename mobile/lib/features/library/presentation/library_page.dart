@@ -11,6 +11,7 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
@@ -1373,7 +1374,7 @@ class LibraryPage extends ConsumerWidget {
               Navigator.of(context, rootNavigator: true).pop();
               final ok = await showDialog<bool>(
                 context: context,
-                builder: (dialogContext) => AlertDialog(
+                builder: (dialogContext) => NoraGlassDialog(
                   title: const Text('删除歌单？'),
                   content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
                   actions: [
@@ -1580,7 +1581,7 @@ class UserPlaylistsPage extends ConsumerWidget {
   ) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: const Text('删除歌单？'),
         content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
         actions: [
@@ -2000,13 +2001,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
                 child: Text('已读取 ${preview.tracks.length} 首歌曲'),
               ),
             const SizedBox(height: 24),
-            Container(
+            GlassCard(
+              intensity: GlassIntensity.medium,
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: tokens.colors.surface,
-                borderRadius: tokens.shape.rMd,
-                border: Border.all(color: tokens.colors.hairline),
-              ),
+              borderRadius: tokens.shape.rMd,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -2127,12 +2125,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
           const SizedBox(height: 20),
 
           // 底部说明
-          Container(
+          GlassCard(
+            intensity: GlassIntensity.light,
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: tokens.colors.surfaceVariant,
-              borderRadius: tokens.shape.rMd,
-            ),
+            borderRadius: tokens.shape.rMd,
             child: Row(
               children: [
                 Icon(
@@ -2240,12 +2236,10 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     final text = _controller.text;
     final detected = detectPlaylistSource(text);
     final showBadge = detected != null && detected == _source;
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: tokens.colors.hairline),
-      ),
+    return GlassCard(
+      intensity: GlassIntensity.medium,
+      padding: EdgeInsets.zero,
+      borderRadius: BorderRadius.circular(14),
       child: Column(
         children: [
           TextField(
@@ -2548,13 +2542,11 @@ class _ImportSegmented extends StatelessWidget {
         ),
       ),
     );
-    return Container(
+    return NoraLiquidGlassSurface(
+      intensity: GlassIntensity.light,
+      borderRadius: BorderRadius.circular(14),
       height: 44,
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: tokens.colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(14),
-      ),
       child: Stack(
         children: [
           AnimatedAlign(
@@ -2564,18 +2556,12 @@ class _ImportSegmented extends StatelessWidget {
             child: FractionallySizedBox(
               widthFactor: 0.5,
               heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.colors.surface,
-                  borderRadius: BorderRadius.circular(11),
-                  boxShadow: [
-                    BoxShadow(
-                      color: tokens.colors.shadow.withValues(alpha: 0.12),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
+              child: NoraLiquidGlassSurface(
+                intensity: GlassIntensity.medium,
+                lite: true,
+                enableBlur: false,
+                borderRadius: BorderRadius.circular(11),
+                child: const SizedBox.expand(),
               ),
             ),
           ),
@@ -3136,7 +3122,7 @@ Future<void> _showLocalTrackActions(
             Navigator.of(context, rootNavigator: true).pop();
             final ok = await showDialog<bool>(
               context: context,
-              builder: (dialogContext) => AlertDialog(
+              builder: (dialogContext) => NoraGlassDialog(
                 title: const Text('删除本地歌曲？'),
                 content: Text('将删除「${track.title}」的本地文件，之后需要重新下载才能播放。'),
                 actions: [
@@ -3604,7 +3590,7 @@ Future<void> _confirmClearDownloads(
 }) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => NoraGlassDialog(
       title: Text(title),
       content: Text(content),
       actions: [
@@ -3809,7 +3795,7 @@ class _LibraryPlaylistDetailPageState
     if (count == 0) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: const Text('移除歌曲？'),
         content: Text('将从「${playlist.title}」移除 $count 首歌曲，不会影响收藏与本地文件。'),
         actions: [
@@ -4007,10 +3993,13 @@ class _LibraryPlaylistDetailPageState
         playlist.platform != null ||
         legacyPlaylistPlatform(playlist.id) != null;
     final syncing = ref.read(libraryProvider.notifier).collecting(playlist.id);
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: tokens.colors.surface,
-      builder: (sheetContext) => SafeArea(
+    showNoraSheet<void>(
+      context,
+      child: GlassCard(
+        intensity: GlassIntensity.light,
+        lite: true,
+        enableBlur: false,
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4023,7 +4012,7 @@ class _LibraryPlaylistDetailPageState
                 onTap: syncing
                     ? null
                     : () {
-                        Navigator.pop(sheetContext);
+                        Navigator.pop(context);
                         unawaited(_syncPlaylist(playlist));
                       },
               ),
@@ -4038,7 +4027,7 @@ class _LibraryPlaylistDetailPageState
                   style: TextStyle(color: tokens.colors.textPrimary),
                 ),
                 onTap: () {
-                  Navigator.pop(sheetContext);
+                  Navigator.pop(context);
                   _enterSelect(playlist.tracks.first.key.toString());
                 },
               ),
@@ -4049,7 +4038,7 @@ class _LibraryPlaylistDetailPageState
                 style: TextStyle(color: tokens.colors.danger),
               ),
               onTap: () {
-                Navigator.pop(sheetContext);
+                Navigator.pop(context);
                 _confirmDelete(playlist);
               },
             ),
@@ -4063,7 +4052,7 @@ class _LibraryPlaylistDetailPageState
   Future<void> _confirmDelete(LibraryPlaylist playlist) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: const Text('删除歌单？'),
         content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
         actions: [
@@ -4660,16 +4649,12 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
       return SizedBox(width: double.infinity, child: row);
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Container(
-        decoration: BoxDecoration(
-          color: tokens.colors.surface,
-          borderRadius: tokens.shape.rMd,
-          border: Border.all(color: tokens.colors.hairline),
-        ),
-        child: row,
-      ),
+    return GlassCard(
+      intensity: GlassIntensity.light,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.zero,
+      borderRadius: tokens.shape.rMd,
+      child: row,
     );
   }
 }
@@ -4998,61 +4983,49 @@ class _SourceChip extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Material(
-          // 选中态：1.5px 品牌红描边 + 极浅粉底；未选中为白卡细描边。
-          color: selected
-              ? tokens.colors.accent.withValues(alpha: 0.05)
-              : tokens.colors.surface,
+        GlassCard(
+          intensity: GlassIntensity.light,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: selected
-                      ? tokens.colors.accent
-                      : tokens.colors.hairline,
-                  width: selected ? 1.5 : 1,
+          tint: selected ? tokens.colors.accent.withValues(alpha: 0.14) : null,
+          border: selected
+              ? Border.all(color: tokens.colors.accent, width: 1.5)
+              : null,
+          onTap: onTap,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: brand.$1,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  brand.$2,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: brand.$3,
+                  ),
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: brand.$1,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      brand.$2,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: brand.$3,
-                      ),
-                    ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.colors.textPrimary,
                   ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
         // 选中角标压在卡片右上外缘，并用页面底色描边环与卡片拉开距离，
@@ -5404,7 +5377,7 @@ Future<void> showCreatePlaylistDialog(
   final controller = TextEditingController();
   final result = await showDialog<String>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => NoraGlassDialog(
       title: const Text('新建歌单'),
       content: TextField(
         controller: controller,

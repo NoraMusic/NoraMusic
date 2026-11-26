@@ -1,24 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/source_record.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 以底部弹层打开音源诊断页；不传 [record] 时展示全部音源的日志。
 Future<void> showSourceDiagnostics(
   BuildContext context, {
   SourceRecord? record,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 760),
-  builder: (context) => SizedBox(
-    height: MediaQuery.sizeOf(context).height * 0.9,
-    child: SourceDiagnosticsPage(record: record),
-  ),
-);
+}) {
+  final tokens = NoraThemeTokens.of(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: tokens.colors.scrim,
+    constraints: const BoxConstraints(maxWidth: 760),
+    builder: (context) => SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.9,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.heavy,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        floatingShadow: true,
+        excludeFromBatch: true,
+        child: SourceDiagnosticsPage(record: record),
+      ),
+    ),
+  );
+}
 
 /// 音源诊断日志页：展示脱敏后的诊断记录，支持按级别筛选、复制与清空。
 class SourceDiagnosticsPage extends ConsumerStatefulWidget {
@@ -68,7 +84,7 @@ class _SourceDiagnosticsPageState extends ConsumerState<SourceDiagnosticsPage> {
   Future<void> _clear(SourceDiagnosticsService diagnostics) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => NoraGlassDialog(
         title: const Text('清空日志？'),
         content: Text(widget.record == null ? '删除全部音源诊断记录。' : '删除该音源的诊断记录。'),
         actions: [
@@ -126,13 +142,13 @@ class _SourceDiagnosticsPageState extends ConsumerState<SourceDiagnosticsPage> {
           );
 
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      type: MaterialType.transparency,
       child: SafeArea(
         top: false,
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 4),
               child: Row(
                 children: [
                   const Expanded(
@@ -144,10 +160,11 @@ class _SourceDiagnosticsPageState extends ConsumerState<SourceDiagnosticsPage> {
                       ),
                     ),
                   ),
-                  IconButton(
+                  NoraGlassIconButton(
                     tooltip: '关闭',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
+                    icon: Icons.close_rounded,
+                    size: 40,
+                    onTap: () => Navigator.pop(context),
                   ),
                 ],
               ),

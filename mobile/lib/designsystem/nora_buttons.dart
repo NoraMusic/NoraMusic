@@ -391,6 +391,7 @@ class NoraGlassPillButton extends StatelessWidget {
     this.danger = false,
     this.warn = false,
     this.fullWidth = false,
+    this.lite = false,
     this.textStyle,
   });
 
@@ -406,6 +407,7 @@ class NoraGlassPillButton extends StatelessWidget {
   final bool danger;
   final bool warn;
   final bool fullWidth;
+  final bool lite;
   final TextStyle? textStyle;
 
   @override
@@ -457,7 +459,7 @@ class NoraGlassPillButton extends StatelessWidget {
         isPill: true,
         height: height,
         width: fullWidth ? double.infinity : null,
-        lite: !enabled,
+        lite: lite || !enabled,
         interactiveTouch: enabled,
         tint: resolvedTint,
         child: Material(

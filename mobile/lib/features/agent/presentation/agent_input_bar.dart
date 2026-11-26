@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -80,20 +81,12 @@ class _AgentInputBarState extends State<AgentInputBar> {
     final tokens = NoraTokens.of(context);
     final canSend = widget.enabled && _hasText;
 
-    return Container(
+    return NoraLiquidGlassSurface(
+      isPill: true,
+      intensity: GlassIntensity.medium,
+      floatingShadow: true,
+      excludeFromBatch: true,
       padding: const EdgeInsets.fromLTRB(16, 5, 6, 5),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: tokens.colors.hairline, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.colors.shadow.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [

@@ -492,7 +492,7 @@ class _ProfileContent extends ConsumerWidget {
               Navigator.of(context, rootNavigator: true).pop();
               final ok = await showDialog<bool>(
                 context: context,
-                builder: (dialogContext) => AlertDialog(
+                builder: (dialogContext) => NoraGlassDialog(
                   title: const Text('删除歌单？'),
                   content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
                   actions: [

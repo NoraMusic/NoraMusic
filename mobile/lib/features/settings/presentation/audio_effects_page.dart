@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
@@ -202,14 +205,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              Container(
+              GlassCard(
+                intensity: GlassIntensity.medium,
                 padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
-                decoration: BoxDecoration(
-                  color: tokens.colors.surface,
-                  borderRadius: BorderRadius.circular(tokens.shape.md),
-                  border: Border.all(color: tokens.colors.hairline),
-                  boxShadow: tokens.elevation.raised,
-                ),
+                borderRadius: BorderRadius.circular(tokens.shape.md),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -231,17 +230,13 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
               const SizedBox(height: 24),
               const SectionTitle('DSP 增强'),
               const SizedBox(height: 12),
-              Container(
+              GlassCard(
+                intensity: GlassIntensity.medium,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 4,
                 ),
-                decoration: BoxDecoration(
-                  color: tokens.colors.surface,
-                  borderRadius: BorderRadius.circular(tokens.shape.md),
-                  border: Border.all(color: tokens.colors.hairline),
-                  boxShadow: tokens.elevation.raised,
-                ),
+                borderRadius: BorderRadius.circular(tokens.shape.md),
                 child: Column(
                   children: [
                     for (var i = 0; i < _dspItems.length; i++)
@@ -282,31 +277,29 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('重置音质与音效？'),
-                          content: const Text('将恢复高品偏好、平直均衡器并关闭所有 DSP。'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('取消'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('重置'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed == true && mounted) controller.reset();
-                    },
-                    child: const Text('全部重置'),
-                  ),
+                child: NoraSecondaryButton(
+                  label: '全部重置',
+                  fullWidth: true,
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => NoraGlassDialog(
+                        title: const Text('重置音质与音效？'),
+                        content: const Text('将恢复高品偏好、平直均衡器并关闭所有 DSP。'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('取消'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('重置'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true && mounted) controller.reset();
+                  },
                 ),
               ),
               Padding(
@@ -365,60 +358,36 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
       child: Semantics(
         button: true,
         selected: active,
-        child: InkWell(
+        child: GlassCard(
+          intensity: GlassIntensity.light,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          borderRadius: BorderRadius.circular(tokens.shape.md),
+          tint: active ? tokens.colors.accent.withValues(alpha: 0.16) : null,
+          border: active
+              ? Border.all(color: tokens.colors.accent, width: 1.4)
+              : null,
           onTap: state.loadError ? null : () => controller.setQuality(quality),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            decoration: BoxDecoration(
-              gradient: active
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        tokens.colors.accent.withValues(alpha: 0.12),
-                        tokens.colors.accent.withValues(alpha: 0.05),
-                      ],
-                    )
-                  : null,
-              color: active ? null : tokens.colors.surface,
-              borderRadius: BorderRadius.circular(tokens.shape.md),
-              border: Border.all(
-                color: active ? tokens.colors.accent : tokens.colors.hairline,
-                width: 1.5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.colors.textPrimary,
+                ),
               ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: tokens.colors.accent.withValues(alpha: 0.18),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.colors.textPrimary,
-                  ),
+              const SizedBox(height: 5),
+              Text(
+                '$line1\n$line2',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: tokens.colors.textSecondary,
+                  height: 1.5,
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  '$line1\n$line2',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: tokens.colors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -428,7 +397,6 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
   /// 音色/曲风预设胶囊：名称能匹配到 AudioProfileId 枚举时按当前生效档案判断选中，
   /// 否则视为旧版曲风预设、比较预设名；仅在设备支持均衡器时可点击。
   Widget _presetChip(String name) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final state = ref.read(audioEffectsProvider);
     AudioProfileId? profile;
     for (final value in AudioProfileId.values) {
@@ -438,43 +406,18 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
         ? state.settings.preset == name
         : state.activeProfile == profile;
     final enabled = !state.loadError && state.capabilities.equalizer;
+    final chip = NoraGlassPillButton(
+      label: name,
+      selected: active,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      onTap: enabled ? () => controller.setPreset(name) : null,
+    );
     return Semantics(
       button: true,
       selected: active,
       enabled: enabled,
-      child: InkWell(
-        onTap: enabled ? () => controller.setPreset(name) : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            gradient: active
-                ? LinearGradient(
-                    colors: [tokens.colors.accent, tokens.colors.accent],
-                  )
-                : null,
-            color: active ? null : tokens.colors.surfaceVariant,
-            borderRadius: tokens.shape.rPill,
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            name,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: active ? Colors.white : tokens.colors.textSecondary,
-            ),
-          ),
-        ),
-      ),
+      child: enabled ? chip : Opacity(opacity: 0.45, child: chip),
     );
   }
 
@@ -486,14 +429,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     AudioEffectsState state,
   ) {
     final routeName = state.route?.name ?? '等待播放输出';
-    return Container(
+    return GlassCard(
+      intensity: GlassIntensity.medium,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: tokens.colors.surface,
-        borderRadius: BorderRadius.circular(tokens.shape.md),
-        border: Border.all(color: tokens.colors.hairline),
-        boxShadow: tokens.elevation.raised,
-      ),
+      borderRadius: BorderRadius.circular(tokens.shape.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -554,7 +493,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
   Future<void> _showBindingDialog(BuildContext context) async {
     final profile = await showDialog<AudioProfileId>(
       context: context,
-      builder: (context) => SimpleDialog(
+      builder: (context) => NoraGlassSimpleDialog(
         title: const Text('这个蓝牙设备用于？'),
         children: [
           for (final value in const [
@@ -592,26 +531,12 @@ class _PageTop extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          Tooltip(
-            message: '返回',
-            child: GestureDetector(
-              onTap: onBack,
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: tokens.colors.surface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tokens.colors.hairline),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.arrow_back,
-                  size: 18,
-                  color: tokens.colors.textPrimary,
-                ),
-              ),
-            ),
+          NoraGlassIconButton(
+            tooltip: '返回',
+            icon: Icons.arrow_back_ios_new_rounded,
+            size: 38,
+            iconSize: 16,
+            onTap: onBack,
           ),
           Expanded(
             child: Text(
@@ -844,17 +769,12 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return GestureDetector(
+    return GlassCard(
+      intensity: GlassIntensity.medium,
+      padding: const EdgeInsets.all(14),
+      borderRadius: BorderRadius.circular(tokens.shape.md),
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: tokens.colors.surface,
-          borderRadius: BorderRadius.circular(tokens.shape.md),
-          border: Border.all(color: tokens.colors.hairline),
-          boxShadow: tokens.elevation.raised,
-        ),
-        child: Row(
+      child: Row(
           children: [
             Container(
               width: 40,
@@ -906,7 +826,6 @@ class _EntryRow extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

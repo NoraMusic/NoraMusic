@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/domain/models/shared_track_snapshot.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -74,7 +75,8 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => NoraGlassDialog(
+    maxWidth: 480,
     title: Text(widget.playlist == null ? '新建歌单' : '编辑歌单'),
     content: SizedBox(
       width: 480,
@@ -155,7 +157,7 @@ class _TrackEditorState extends State<_TrackEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => NoraGlassDialog(
     title: const Text('歌曲信息'),
     content: SingleChildScrollView(
       child: Column(

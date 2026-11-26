@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
@@ -62,7 +63,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     var input = '';
     final address = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => NoraGlassDialog(
         title: const Text('在线导入音源'),
         content: TextField(
           autofocus: true,
@@ -119,7 +120,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final newName = result.draft?.displayName ?? '新脚本';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => NoraGlassDialog(
         title: const Text('替换同名音源'),
         content: Text(
           '已存在同名音源「$conflictName」。\n'
@@ -207,7 +208,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
   Future<void> _delete(SourceRecord record) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => NoraGlassDialog(
         title: const Text('删除音源'),
         content: Text('确定删除「${record.displayName}」？脚本文件将一并移除。'),
         actions: [

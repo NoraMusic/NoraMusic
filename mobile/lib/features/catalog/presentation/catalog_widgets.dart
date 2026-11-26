@@ -1153,7 +1153,7 @@ class _PlaylistHero extends ConsumerWidget {
     if (queueCount > 0) {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => NoraGlassDialog(
           title: const Text('替换播放队列'),
           content: Text(
             '当前队列中的 $queueCount 首歌将被替换为「${playlist.title}」的'

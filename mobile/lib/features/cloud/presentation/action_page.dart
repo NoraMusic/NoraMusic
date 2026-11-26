@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 
 /// 云服务操作页的共享状态基类：同一时刻只允许一个操作在执行。
 /// 导航离开（页面销毁）会取消传输，晚到的结果被忽略，不再回写 UI。
@@ -67,7 +68,7 @@ abstract class ActionPageState<T extends ConsumerStatefulWidget>
   Future<bool> confirm(String title, String content) async =>
       await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => NoraGlassDialog(
           title: Text(title),
           content: Text(content),
           actions: [

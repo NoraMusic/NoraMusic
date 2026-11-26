@@ -18,6 +18,7 @@ import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/designsystem/download_progress_panel.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/data/services/update_repository.dart';
 import 'package:noramusic/features/update/application/update_prompt_controller.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -384,7 +385,7 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
     final choice = await showDialog<String>(
       context: navigatorContext,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => NoraGlassDialog(
         title: Text('发现新版本 v$version'),
         content: SingleChildScrollView(
           child: Text(
@@ -434,10 +435,10 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
         barrierDismissible: false,
         builder: (dialogContext) => PopScope(
           canPop: false,
-          child: AlertDialog(
+          child: NoraGlassDialog(
             content: ValueListenableBuilder<DownloadProgress?>(
               valueListenable: progress,
-              builder: (_, value, __) => Row(
+              builder: (_, value, _) => Row(
                 children: [
                   const CircularProgressIndicator(),
                   const SizedBox(width: 20),
