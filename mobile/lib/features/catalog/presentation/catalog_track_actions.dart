@@ -37,7 +37,6 @@ class CatalogTrackActions extends ConsumerWidget {
         // 曲目信息卡片
         GlassCard(
           intensity: GlassIntensity.light,
-          lite: true,
           enableBlur: false,
           padding: const EdgeInsets.all(14),
           borderRadius: BorderRadius.circular(tokens.shape.md),
@@ -90,7 +89,6 @@ class CatalogTrackActions extends ConsumerWidget {
         // 操作按钮列表
         GlassCard(
           intensity: GlassIntensity.light,
-          lite: true,
           enableBlur: false,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           borderRadius: BorderRadius.circular(18),
@@ -165,6 +163,7 @@ class CatalogTrackActions extends ConsumerWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final selected = await showDialog<LibraryPlaylist>(
       context: context,
+      barrierColor: noraGlassBarrierColor(tokens),
       builder: (dialogContext) => NoraGlassDialog(
         title: const Text('加入歌单'),
         content: notifier.playlists.isEmpty
@@ -179,7 +178,6 @@ class CatalogTrackActions extends ConsumerWidget {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: GlassCard(
                           intensity: GlassIntensity.light,
-                          lite: true,
                           enableBlur: false,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,

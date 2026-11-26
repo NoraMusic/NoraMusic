@@ -1674,7 +1674,6 @@ class PlayerMoreSheet extends ConsumerWidget {
             SizedBox(height: tokens.space.lg),
             GlassCard(
               intensity: GlassIntensity.light,
-              lite: true,
               enableBlur: false,
               padding: const EdgeInsets.symmetric(vertical: 4),
               borderRadius: BorderRadius.circular(18),
@@ -1839,7 +1838,6 @@ class _RateChip extends StatelessWidget {
     final chip = NoraGlassPillButton(
       label: label,
       selected: active,
-      lite: !active,
       padding: EdgeInsets.symmetric(
         horizontal: tokens.space.md + 2,
         vertical: tokens.space.sm,

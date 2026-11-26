@@ -149,7 +149,6 @@ class _QualityTile extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return GlassCard(
       intensity: GlassIntensity.light,
-      lite: true,
       enableBlur: false,
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

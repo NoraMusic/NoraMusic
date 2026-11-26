@@ -37,7 +37,6 @@ class PlayerCastSheet extends ConsumerWidget {
         // 当前曲目信息卡片
         GlassCard(
           intensity: GlassIntensity.light,
-          lite: true,
           enableBlur: false,
           padding: const EdgeInsets.all(14),
           borderRadius: BorderRadius.circular(tokens.shape.md),
@@ -145,7 +144,6 @@ class PlayerCastSheet extends ConsumerWidget {
         for (final device in state.devices)
           GlassCard(
             intensity: GlassIntensity.light,
-            lite: true,
             enableBlur: false,
             margin: const EdgeInsets.only(bottom: 8),
             padding: EdgeInsets.zero,

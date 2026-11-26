@@ -1,9 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 液态玻璃弹层与弹窗的轻柔遮罩色，避免深黑遮罩把底层插画/封面压暗发灰。
+Color noraGlassBarrierColor(NoraThemeTokens tokens) =>
+    tokens.brightness == Brightness.dark
+    ? Colors.black.withValues(alpha: 0.34)
+    : Colors.black.withValues(alpha: 0.10);
+
 /// 全局底部弹层容器,与原型 showAppSheet 一致:
-/// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,采用重度液态玻璃表面。
+/// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,采用 iOS 26 四角悬浮重度液态玻璃面板。
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
 /// 为空时按内容自适应高度。
 /// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
@@ -21,8 +29,10 @@ Future<T?> showNoraSheet<T>(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    barrierColor: tokens.colors.scrim,
+    barrierColor: noraGlassBarrierColor(tokens),
     builder: (sheetContext) {
+      final media = MediaQuery.of(sheetContext);
+      final bottomMargin = math.max(media.padding.bottom, 8.0);
       final handle = Center(
         child: Container(
           width: 38,
@@ -51,13 +61,21 @@ Future<T?> showNoraSheet<T>(
           const SizedBox(height: 12),
       ];
 
-      final Widget body = heightFactor != null
+      final double? clampedHeight = heightFactor == null
+          ? null
+          : (media.size.height * heightFactor).clamp(
+              120.0,
+              math.max(120.0, media.size.height - bottomMargin - 48.0),
+            );
+
+      final Widget body = clampedHeight != null
           ? SafeArea(
               top: false,
+              bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                 child: SizedBox(
-                  height: MediaQuery.sizeOf(sheetContext).height * heightFactor,
+                  height: clampedHeight,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [handle, ...titleWidgets, Expanded(child: child)],
@@ -67,9 +85,10 @@ Future<T?> showNoraSheet<T>(
             )
           : SafeArea(
               top: false,
+              bottom: false,
               child: SingleChildScrollView(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,28 +98,28 @@ Future<T?> showNoraSheet<T>(
               ),
             );
 
-      final Widget glassSheet = NoraLiquidGlassSurface(
-        intensity: GlassIntensity.heavy,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        floatingShadow: true,
-        excludeFromBatch: true,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(
-            sheetContext,
-          ).copyWith(overscroll: false),
-          child: Material(type: MaterialType.transparency, child: body),
+      final Widget glassSheet = Padding(
+        padding: EdgeInsets.fromLTRB(
+          8,
+          0,
+          8,
+          bottomMargin + (heightFactor == null ? media.viewInsets.bottom : 0.0),
+        ),
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.heavy,
+          borderRadius: BorderRadius.circular(28),
+          floatingShadow: true,
+          excludeFromBatch: true,
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              sheetContext,
+            ).copyWith(overscroll: false),
+            child: Material(type: MaterialType.transparency, child: body),
+          ),
         ),
       );
 
-      if (heightFactor != null) {
-        return glassSheet;
-      }
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-        ),
-        child: glassSheet,
-      );
+      return glassSheet;
     },
   );
 }

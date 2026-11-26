@@ -21,16 +21,19 @@ Future<void> showSourceDiagnostics(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    barrierColor: tokens.colors.scrim,
+    barrierColor: noraGlassBarrierColor(tokens),
     constraints: const BoxConstraints(maxWidth: 760),
-    builder: (context) => SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.9,
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.heavy,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        floatingShadow: true,
-        excludeFromBatch: true,
-        child: SourceDiagnosticsPage(record: record),
+    builder: (context) => Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.88,
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.heavy,
+          borderRadius: BorderRadius.circular(28),
+          floatingShadow: true,
+          excludeFromBatch: true,
+          child: SourceDiagnosticsPage(record: record),
+        ),
       ),
     ),
   );

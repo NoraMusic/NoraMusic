@@ -178,7 +178,6 @@ class _CommentsBodyState extends State<_CommentsBody> {
     return NoraGlassPillButton(
       label: label,
       selected: active,
-      lite: !active,
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
       textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       onTap: () {
@@ -317,7 +316,6 @@ class _CommentsBodyState extends State<_CommentsBody> {
                   if (showReplies)
                     GlassCard(
                       intensity: GlassIntensity.light,
-                      lite: true,
                       enableBlur: false,
                       margin: const EdgeInsets.only(top: 10),
                       padding: const EdgeInsets.symmetric(
@@ -682,7 +680,6 @@ class _QueueRow extends StatelessWidget {
     if (isCurrent) {
       return GlassCard(
         intensity: GlassIntensity.light,
-        lite: true,
         enableBlur: false,
         margin: const EdgeInsets.symmetric(vertical: 2),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

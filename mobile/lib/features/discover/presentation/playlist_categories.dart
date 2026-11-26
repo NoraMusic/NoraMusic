@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -289,7 +291,7 @@ Future<String?> _showPlaylistCategorySheet(
     isScrollControlled: true,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
-    barrierColor: tokens.colors.scrim,
+    barrierColor: noraGlassBarrierColor(tokens),
     builder: (_) => _PlaylistCategorySheet(
       categories: categories,
       selected: selected,
@@ -379,9 +381,8 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
-    final sheetRadius = BorderRadius.vertical(
-      top: Radius.circular(tokens.shape.lg + 4),
-    );
+    final sheetRadius = BorderRadius.circular(28);
+    final bottomMargin = math.max(MediaQuery.paddingOf(context).bottom, 8.0);
     final visibleGroups = _activeGroupKey == null
         ? _groups
         : _groups.where((g) => g.key == _activeGroupKey).toList();
@@ -389,13 +390,15 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
     final tileHeight = (44.0 * textScale).clamp(44.0, 66.0);
 
     return FractionallySizedBox(
-      heightFactor: 0.82,
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.heavy,
-        borderRadius: sheetRadius,
-        floatingShadow: true,
-        excludeFromBatch: true,
-        child: ScrollConfiguration(
+      heightFactor: 0.84,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(8, 0, 8, bottomMargin),
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.heavy,
+          borderRadius: sheetRadius,
+          floatingShadow: true,
+          excludeFromBatch: true,
+          child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
           child: Material(
             type: MaterialType.transparency,
@@ -610,11 +613,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                           ),
                         ],
                         SliverToBoxAdapter(
-                          child: SizedBox(
-                            height:
-                                MediaQuery.paddingOf(context).bottom +
-                                tokens.space.xxl,
-                          ),
+                          child: SizedBox(height: tokens.space.xl),
                         ),
                       ],
                     );
@@ -625,6 +624,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
           ),
         ),
       ),
+    ),
     ),
     );
   }
@@ -650,7 +650,6 @@ class _GroupFilterTab extends StatelessWidget {
       child: NoraGlassPillButton(
         label: label,
         selected: selected,
-        lite: !selected,
         padding: EdgeInsets.symmetric(
           horizontal: tokens.space.md + 2,
           vertical: tokens.space.sm,
@@ -791,7 +790,6 @@ class _CategoryGridTileState extends State<_CategoryGridTile>
 
     final tile = NoraLiquidGlassSurface(
       intensity: GlassIntensity.light,
-      lite: !widget.selected,
       enableBlur: false,
       borderRadius: tokens.shape.rMd,
       tint: widget.selected

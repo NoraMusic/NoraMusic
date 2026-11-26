@@ -2558,7 +2558,6 @@ class _ImportSegmented extends StatelessWidget {
               heightFactor: 1,
               child: NoraLiquidGlassSurface(
                 intensity: GlassIntensity.medium,
-                lite: true,
                 enableBlur: false,
                 borderRadius: BorderRadius.circular(11),
                 child: const SizedBox.expand(),
@@ -3997,7 +3996,6 @@ class _LibraryPlaylistDetailPageState
       context,
       child: GlassCard(
         intensity: GlassIntensity.light,
-        lite: true,
         enableBlur: false,
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(

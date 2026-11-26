@@ -54,9 +54,11 @@ class NoraPageBackdrop extends StatelessWidget {
               opacity: tokens.backgroundImageOpacity,
               blur: tokens.backgroundImageBlur,
             ),
-          // 氛围光斑：为上层液态玻璃卡片与悬浮底栏提供细腻的光色折射
+          // 氛围光斑：无壁纸纯色主题提高光斑透明度，为上层液态玻璃提供细腻冷暖折射
           Opacity(
-            opacity: isDark ? 0.18 : 0.22,
+            opacity: tokens.backgroundImage == null
+                ? (isDark ? 0.48 : 0.58)
+                : (isDark ? 0.18 : 0.22),
             child: const AmbientBlobs(),
           ),
           ScrollConfiguration(

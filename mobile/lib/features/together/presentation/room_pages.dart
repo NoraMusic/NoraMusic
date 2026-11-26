@@ -560,18 +560,19 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                   useSafeArea: true,
                   backgroundColor: Colors.transparent,
                   elevation: 0,
-                  barrierColor: NoraThemeTokens.of(context).colors.scrim,
-                  builder: (_) => NoraLiquidGlassSurface(
-                    intensity: GlassIntensity.heavy,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(26),
-                    ),
-                    floatingShadow: true,
-                    excludeFromBatch: true,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: RoomAppearance(
-                        child: RoomInviteSheet(roomId: room.id),
+                  barrierColor: noraGlassBarrierColor(NoraThemeTokens.of(context)),
+                  builder: (_) => Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: NoraLiquidGlassSurface(
+                      intensity: GlassIntensity.heavy,
+                      borderRadius: BorderRadius.circular(28),
+                      floatingShadow: true,
+                      excludeFromBatch: true,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: RoomAppearance(
+                          child: RoomInviteSheet(roomId: room.id),
+                        ),
                       ),
                     ),
                   ),
@@ -757,19 +758,21 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                             useSafeArea: true,
                             backgroundColor: Colors.transparent,
                             elevation: 0,
-                            barrierColor:
-                                NoraThemeTokens.of(context).colors.scrim,
-                            builder: (_) => NoraLiquidGlassSurface(
-                              intensity: GlassIntensity.heavy,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(26),
-                              ),
-                              floatingShadow: true,
-                              excludeFromBatch: true,
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: RoomAppearance(
-                                  child: RoomSongPicker(roomId: room.id),
+                            barrierColor: noraGlassBarrierColor(
+                              NoraThemeTokens.of(context),
+                            ),
+                            builder: (_) => Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                              child: NoraLiquidGlassSurface(
+                                intensity: GlassIntensity.heavy,
+                                borderRadius: BorderRadius.circular(28),
+                                floatingShadow: true,
+                                excludeFromBatch: true,
+                                child: Material(
+                                  type: MaterialType.transparency,
+                                  child: RoomAppearance(
+                                    child: RoomSongPicker(roomId: room.id),
+                                  ),
                                 ),
                               ),
                             ),
@@ -863,19 +866,28 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                     useSafeArea: true,
                                     backgroundColor: Colors.transparent,
                                     elevation: 0,
-                                    barrierColor:
-                                        NoraThemeTokens.of(context).colors.scrim,
-                                    builder: (_) => NoraLiquidGlassSurface(
-                                      intensity: GlassIntensity.heavy,
-                                      borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(26),
+                                    barrierColor: noraGlassBarrierColor(
+                                      NoraThemeTokens.of(context),
+                                    ),
+                                    builder: (_) => Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        8,
+                                        0,
+                                        8,
+                                        8,
                                       ),
-                                      floatingShadow: true,
-                                      excludeFromBatch: true,
-                                      child: Material(
-                                        type: MaterialType.transparency,
-                                        child: RoomAppearance(
-                                          child: RoomSongPicker(roomId: room.id),
+                                      child: NoraLiquidGlassSurface(
+                                        intensity: GlassIntensity.heavy,
+                                        borderRadius: BorderRadius.circular(28),
+                                        floatingShadow: true,
+                                        excludeFromBatch: true,
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: RoomAppearance(
+                                            child: RoomSongPicker(
+                                              roomId: room.id,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),

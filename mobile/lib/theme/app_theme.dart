@@ -107,7 +107,9 @@ ThemeData buildThemeData(NoraThemeTokens t) {
       backgroundColor: c.canvasElevated,
       surfaceTintColor: Colors.transparent,
       modalBackgroundColor: c.canvasElevated,
-      modalBarrierColor: c.scrim,
+      modalBarrierColor: t.brightness == Brightness.dark
+          ? Colors.black.withValues(alpha: 0.34)
+          : Colors.black.withValues(alpha: 0.10),
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
