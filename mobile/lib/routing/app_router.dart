@@ -744,82 +744,55 @@ class _TabShell extends StatelessWidget {
   /// 构建 extendBody 布局，让内容延伸到迷你播放器下方。
   @override
   Widget build(BuildContext context) {
-    // 迷你播放器已融合进底部导航中央，根级推入的页面（如一起听房间）
-    // 会自然盖住整个导航，无需再按路径特殊隐藏。
-    final canvas = Theme.of(context).extension<NoraThemeTokens>()!.colors.canvas;
     return Scaffold(
       extendBody: true,
-      // 底部叠一层由页面底色向上渐隐的遮罩，避免列表滚到悬浮栏下方时被生硬裁切。
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          shell,
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 128,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [
-                      canvas,
-                      canvas.withValues(alpha: 0.85),
-                      canvas.withValues(alpha: 0),
-                    ],
-                    stops: const [0.0, 0.45, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(top: false, child: _BottomNav(shell: shell)),
+      body: shell,
+      bottomNavigationBar: _BottomNav(shell: shell),
     );
   }
 }
 
-/// 底部导航栏：「发现」「我的」两个 tab，中间槽位放融合进来的迷你播放器。
+/// 底部双层悬浮液态玻璃导航区：上方独立迷你播放条，下方居中紧凑「发现 / 我的」胶囊。
 class _BottomNav extends StatelessWidget {
   const _BottomNav({required this.shell});
 
   final StatefulNavigationShell shell;
 
-  /// 构建玻璃底栏与弹簧滑动胶囊、tab 切换、触觉反馈。
+  /// 构建双层悬浮玻璃导航与播控栈。
   @override
   Widget build(BuildContext context) {
-    return GlassBottomBar(
-      child: GlassSlidingNavRow(
-        selectedIndex: shell.currentIndex,
-        leftItem: GlassBottomBarItem(
-          icon: Icons.explore_outlined,
-          filledIcon: Icons.explore,
-          label: '发现',
-          active: shell.currentIndex == 0,
-          showActivePill: false,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            shell.goBranch(0);
-          },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const GlobalPlayerBar(),
+        GlassBottomBar(
+          child: GlassSlidingNavRow(
+            selectedIndex: shell.currentIndex,
+            leftItem: GlassBottomBarItem(
+              icon: Icons.explore_outlined,
+              filledIcon: Icons.explore_rounded,
+              label: '发现',
+              active: shell.currentIndex == 0,
+              showActivePill: false,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                shell.goBranch(0);
+              },
+            ),
+            rightItem: GlassBottomBarItem(
+              icon: Icons.person_outline_rounded,
+              filledIcon: Icons.person_rounded,
+              label: '我的',
+              active: shell.currentIndex == 1,
+              showActivePill: false,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                shell.goBranch(1);
+              },
+            ),
+          ),
         ),
-        // 原「一起听」槽位：迷你播放器，单击进全屏播放器，长按播放/暂停
-        centerWidget: const GlobalPlayerBar(),
-        rightItem: GlassBottomBarItem(
-          icon: Icons.person_outline,
-          filledIcon: Icons.person,
-          label: '我的',
-          active: shell.currentIndex == 1,
-          showActivePill: false,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            shell.goBranch(1);
-          },
-        ),
-      ),
+      ],
     );
   }
 }

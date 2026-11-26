@@ -384,7 +384,7 @@ class _GlassOpticalRimPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Colors.white.withValues(alpha: isDark ? 0.035 : 0.26),
+          Colors.white.withValues(alpha: isDark ? 0.02 : 0.26),
           Colors.white.withValues(alpha: 0.0),
         ],
         stops: const [0.0, 0.38],
@@ -396,15 +396,30 @@ class _GlassOpticalRimPainter extends CustomPainter {
       return;
     }
 
+    if (isDark) {
+      const stroke = 0.65;
+      final darkRimPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: floatingShadow ? 0.16 : 0.13),
+            Colors.white.withValues(alpha: 0.04),
+            Colors.white.withValues(alpha: floatingShadow ? 0.09 : 0.07),
+          ],
+          stops: const [0.0, 0.50, 1.0],
+        ).createShader(rect);
+      canvas.drawRRect(cardRRect.deflate(stroke / 2), darkRimPaint);
+      return;
+    }
+
     final outerStroke = floatingShadow ? 0.75 : 0.65;
     final outerPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = outerStroke
-      ..color = isDark
-          ? Colors.white.withValues(alpha: floatingShadow ? 0.16 : 0.11)
-          : (floatingShadow
-                ? hairlineStrong.withValues(alpha: 0.55)
-                : hairline);
+      ..color = floatingShadow ? hairlineStrong.withValues(alpha: 0.55) : hairline;
     canvas.drawRRect(cardRRect.deflate(outerStroke / 2), outerPaint);
 
     const innerStroke = 0.85;
@@ -414,20 +429,14 @@ class _GlassOpticalRimPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: isDark
-            ? [
-                Colors.white.withValues(alpha: 0.22),
-                Colors.white.withValues(alpha: 0.03),
-                Colors.white.withValues(alpha: 0.10),
-              ]
-            : [
-                Colors.white.withValues(alpha: 0.92),
-                Colors.white.withValues(alpha: 0.28),
-                Colors.white.withValues(alpha: 0.62),
-              ],
+        colors: [
+          Colors.white.withValues(alpha: 0.92),
+          Colors.white.withValues(alpha: 0.28),
+          Colors.white.withValues(alpha: 0.62),
+        ],
         stops: const [0.0, 0.52, 1.0],
       ).createShader(rect);
-    canvas.drawRRect(cardRRect.deflate(isDark ? 0.55 : 1.0), innerPaint);
+    canvas.drawRRect(cardRRect.deflate(1.0), innerPaint);
   }
 
   @override

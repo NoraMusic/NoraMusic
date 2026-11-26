@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -148,7 +150,7 @@ class _ProfileContent extends ConsumerWidget {
         tokens.space.xl,
         tokens.space.sm,
         tokens.space.xl,
-        120,
+        math.max(120.0, MediaQuery.paddingOf(context).bottom + tokens.space.lg),
       ),
       children: [
         // 顶部：头像 + 用户名 + 会员标签 + 设置按钮合并同行，压缩顶部空白

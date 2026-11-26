@@ -3,248 +3,296 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 迷你播放器：底部导航中央的圆形封面按钮。
+/// 悬浮液态玻璃迷你播放条（Apple Music iOS 26 风格），叠放于紧凑底部导航胶囊上方。
 ///
-/// 有播放会话时显示旋转封面与进度环，随会话出现/消失做缩放渐显动画；
-/// 无会话时显示音符占位。单击打开全屏播放器，长按切换播放/暂停；
-/// 暂停时封面压暗并叠加播放图标提示状态。
-class GlobalPlayerBar extends ConsumerStatefulWidget {
-  /// 创建迷你播放器;[dimension] 控制圆形封面直径。
-  const GlobalPlayerBar({super.key, this.dimension = 42});
+/// 展示圆角专辑封面、歌曲标题与歌手、播放/暂停与下一首直达按钮及底部细进度条；
+/// 支持左/右轻扫切歌，点击条身进入全屏播放器；无当前曲目时平滑收起为 0 高度。
+class GlobalPlayerBar extends ConsumerWidget {
+  /// 创建悬浮迷你播放条；[dimension] 控制封面边长（默认 40dp）。
+  const GlobalPlayerBar({super.key, this.dimension = 40});
 
-  /// 圆形封面直径；导航槽位用比原悬浮球更小的尺寸。
+  /// 专辑封面边长。
   final double dimension;
 
   @override
-  ConsumerState<GlobalPlayerBar> createState() => _GlobalPlayerBarState();
-}
-
-/// [GlobalPlayerBar] 的状态:持有封面旋转控制器,并按播放状态启停。
-class _GlobalPlayerBarState extends ConsumerState<GlobalPlayerBar>
-    with SingleTickerProviderStateMixin {
-  /// 封面无限旋转控制器,播放时启动、暂停或离开时停止。
-  late final AnimationController _rotationController;
-
-  @override
-  void initState() {
-    super.initState();
-    _rotationController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 20),
-    );
-  }
-
-  @override
-  void dispose() {
-    _rotationController.dispose();
-    super.dispose();
-  }
-
-  /// 按播放状态同步旋转动画:播放时循环旋转,暂停时停在当前角度。
-  void _syncRotation(bool playing) {
-    if (playing && !_rotationController.isAnimating) {
-      _rotationController.repeat();
-    } else if (!playing && _rotationController.isAnimating) {
-      _rotationController.stop();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playerProvider);
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
 
-    _syncRotation(state.isPlaying && hasTrack);
-
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      switchInCurve: Curves.easeOutBack,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(scale: animation, child: child),
-      ),
+    return AnimatedSize(
+      duration: disableMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
       child: hasTrack
-          ? KeyedSubtree(
-              key: const ValueKey('orb'),
-              child: _buildOrb(context, state),
-            )
-          : KeyedSubtree(
-              key: const ValueKey('orb-empty'),
-              child: _buildPlaceholder(context),
-            ),
+          ? _buildMiniPlayerBar(context, ref, state, disableMotion)
+          : const SizedBox.shrink(),
     );
   }
 
-  /// 无播放会话时的占位球:音符图标,单击仍可打开全屏播放器。
-  Widget _buildPlaceholder(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final size = widget.dimension;
-    return Semantics(
-      container: true,
-      button: true,
-      label: '打开播放器',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => context.push('/player'),
-        child: SizedBox.square(
-          dimension: size + 8,
-          child: Center(
-            child: Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tokens.colors.surfaceVariant.withValues(alpha: 0.55),
-                border: Border.all(
-                  color: Colors.white.withValues(
-                    alpha: tokens.brightness == Brightness.dark ? 0.22 : 0.80,
+  Widget _buildMiniPlayerBar(
+    BuildContext context,
+    WidgetRef ref,
+    PlayerState state,
+    bool disableMotion,
+  ) {
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final track = state.currentTrack;
+    final catalogTrack = state.catalogTrack;
+    final displayTitle = track?.title ?? catalogTrack?.title ?? '未知歌曲';
+    final displayArtist = catalogTrack != null && catalogTrack.artists.isNotEmpty
+        ? catalogTrack.artists.map((a) => a.name).join(' / ')
+        : (track?.artist ?? '');
+    final artwork = playerArtwork(
+      ref,
+      original: catalogTrack,
+      resource: state.resourceTrack,
+    );
+    final duration = state.duration;
+    final progress = duration == null || duration.inSeconds <= 0
+        ? 0.0
+        : (state.progress / duration.inSeconds).clamp(0.0, 1.0).toDouble();
+
+    final barTint = isDark
+        ? const Color(0xDC171B26)
+        : const Color(0xECFFFFFF);
+
+    return NoraLiquidGlassSurface(
+      intensity: GlassIntensity.heavy,
+      borderRadius: BorderRadius.circular(14),
+      floatingShadow: true,
+      lite: true,
+      margin: EdgeInsets.fromLTRB(
+        tokens.space.md,
+        0,
+        tokens.space.md,
+        6,
+      ),
+      padding: EdgeInsets.zero,
+      tint: barTint,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            context.push('/player');
+          },
+          onHorizontalDragEnd: (details) {
+            final velocity = details.primaryVelocity ?? 0;
+            if (velocity < -260) {
+              HapticFeedback.lightImpact();
+              ref.read(playerProvider.notifier).next();
+            } else if (velocity > 260) {
+              HapticFeedback.lightImpact();
+              ref.read(playerProvider.notifier).prev();
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: dimension,
+                        height: dimension,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: Colors.white.withValues(
+                              alpha: isDark ? 0.10 : 0.45,
+                            ),
+                            width: 0.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.28 : 0.10,
+                              ),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: CoverImage(
+                            semanticLabel: '$displayTitle 封面',
+                            size: dimension,
+                            image: artwork.image,
+                            fallbackImage: artwork.fallback,
+                            gradientColors: [
+                              tokens.colors.accent,
+                              tokens.colors.accentPress,
+                            ],
+                            title: displayTitle,
+                            borderRadius: BorderRadius.zero,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: disableMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 200),
+                          layoutBuilder: (currentChild, previousChildren) =>
+                              Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [...previousChildren, ?currentChild],
+                              ),
+                          child: Column(
+                            key: ValueKey(track?.id ?? displayTitle),
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                displayTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typo.caption.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.colors.textPrimary,
+                                ),
+                              ),
+                              if (displayArtist.isNotEmpty) ...[
+                                const SizedBox(height: 1),
+                                Text(
+                                  displayArtist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typo.label.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                    color: tokens.colors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      _MiniTransportButton(
+                        width: 40,
+                        semanticLabel: state.isPlaying ? '暂停' : '播放',
+                        onTap: state.isLoading
+                            ? null
+                            : () {
+                                HapticFeedback.lightImpact();
+                                ref.read(playerProvider.notifier).togglePlay();
+                              },
+                        child: state.isLoading
+                            ? SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: tokens.colors.accent,
+                                ),
+                              )
+                            : AnimatedSwitcher(
+                                duration: disableMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 160),
+                                child: Icon(
+                                  state.isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  key: ValueKey(state.isPlaying),
+                                  size: 26,
+                                  color: tokens.colors.textPrimary,
+                                ),
+                              ),
+                      ),
+                      _MiniTransportButton(
+                        width: 36,
+                        semanticLabel: '下一首',
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          ref.read(playerProvider.notifier).next();
+                        },
+                        child: Icon(
+                          Icons.skip_next_rounded,
+                          size: 23,
+                          color: tokens.colors.textPrimary.withValues(
+                            alpha: 0.85,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  width: 0.9,
                 ),
-              ),
-              child: Icon(
-                Icons.music_note_rounded,
-                size: size * 0.46,
-                color: tokens.colors.textSecondary,
-              ),
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 0,
+                  height: 2.0,
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: ColoredBox(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : tokens.colors.hairline,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: progress,
+                            child: ColoredBox(color: tokens.colors.accent),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
 
-  /// 有播放会话时的封面球:旋转封面 + 外层进度环,并按加载/暂停状态叠加提示层。
-  /// 单击进入全屏播放器,长按切换播放暂停。
-  Widget _buildOrb(BuildContext context, PlayerState state) {
-    final track = state.currentTrack;
-    final catalogTrack = state.catalogTrack;
-    final displayTitle = track?.title ?? catalogTrack?.title;
-    final artwork = playerArtwork(
-      ref,
-      original: catalogTrack,
-      resource: state.resourceTrack,
-    );
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final mini = tokens.components.miniPlayer;
-    final size = widget.dimension;
-    final duration = state.duration;
-    // 进度环按秒换算;时长未知或为 0 时不显示进度。
-    final progress = duration == null || duration.inSeconds <= 0
-        ? 0.0
-        : (state.progress / duration.inSeconds).clamp(0.0, 1.0).toDouble();
+/// 迷你播放条右侧的轻量播控按钮。
+class _MiniTransportButton extends StatelessWidget {
+  const _MiniTransportButton({
+    required this.width,
+    required this.semanticLabel,
+    required this.onTap,
+    required this.child,
+  });
 
+  final double width;
+  final String semanticLabel;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
     return Semantics(
-      container: true,
       button: true,
-      label: '${displayTitle ?? '当前歌曲'}，打开播放器，长按暂停或继续',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => context.push('/player'),
-        onLongPress: state.isLoading
-            ? null
-            : () {
-                HapticFeedback.lightImpact();
-                ref.read(playerProvider.notifier).togglePlay();
-              },
-        child: SizedBox.square(
-          dimension: size + 8,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: tokens.colors.shadow.withValues(alpha: 0.22),
-                      blurRadius: mini.orbShadowBlur,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: SizedBox.square(
-                  dimension: size,
-                  child: RotationTransition(
-                    turns: _rotationController,
-                    child: ClipOval(
-                      child: CoverImage(
-                        semanticLabel: displayTitle == null
-                            ? '当前歌曲封面'
-                            : '$displayTitle 封面',
-                        size: size,
-                        image: artwork.image,
-                        fallbackImage: artwork.fallback,
-                        gradientColors: [
-                          tokens.colors.accent,
-                          tokens.colors.accentPress,
-                        ],
-                        title: displayTitle ?? '♪',
-                        borderRadius: BorderRadius.zero,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                child: SizedBox.square(
-                  dimension: size + 3,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 2.0,
-                    strokeCap: StrokeCap.round,
-                    backgroundColor: tokens.brightness == Brightness.dark
-                        ? Colors.white.withValues(alpha: 0.12)
-                        : tokens.colors.hairline.withValues(alpha: 0.35),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      tokens.colors.accent,
-                    ),
-                  ),
-                ),
-              ),
-              if (state.isLoading)
-                IgnorePointer(
-                  child: SizedBox.square(
-                    dimension: size,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: tokens.colors.scrim.withValues(alpha: 0.28),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Center(
-                        child: SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              else if (!state.isPlaying)
-                IgnorePointer(
-                  child: SizedBox.square(
-                    dimension: size,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: tokens.colors.scrim.withValues(alpha: 0.32),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: Icon(
-                          Icons.play_arrow_rounded,
-                          size: size * 0.42,
-                          color: Colors.white.withValues(alpha: 0.95),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+      label: semanticLabel,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          child: SizedBox(
+            width: width,
+            height: 40,
+            child: Center(child: child),
           ),
         ),
       ),
