@@ -93,7 +93,7 @@ void main() {
 
     expect(find.text('歌单分类'), findsOneWidget);
     expect(find.text('当前：情歌'), findsOneWidget);
-    expect(find.text('全部推荐歌单'), findsOneWidget);
+    expect(find.text('全部推荐歌单'), findsNothing);
 
     await tester.tap(find.text('主题').first);
     await tester.pumpAndSettle();
@@ -112,9 +112,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, 'classic_zone');
 
-    await tester.tap(find.byTooltip('全部分类'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('category-default-recommend')));
+    // 重置入口保留在页面分类栏的“推荐”胶囊上，弹层内不再有“全部推荐歌单”。
+    await tester.tap(find.text('推荐'));
     await tester.pumpAndSettle();
     expect(picked, '');
   });

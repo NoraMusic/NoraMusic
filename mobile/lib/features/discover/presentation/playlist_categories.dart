@@ -357,25 +357,22 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
-    final sheetRadius = BorderRadius.circular(28);
-    final bottomMargin = math.max(MediaQuery.paddingOf(context).bottom, 8.0);
+    final sheetRadius = BorderRadius.vertical(top: Radius.circular(28));
+    final bottomSafeArea = math.max(MediaQuery.viewPaddingOf(context).bottom, 0.0);
     final visibleGroups = _activeGroupKey == null
         ? _groups
         : _groups.where((g) => g.key == _activeGroupKey).toList();
     final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
     final tileHeight = (44.0 * textScale).clamp(44.0, 66.0);
-    final recommendBarHeight = (40.0 * textScale).clamp(40.0, 58.0);
 
     return FractionallySizedBox(
       heightFactor: 0.75,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, bottomMargin),
-        child: NoraLiquidGlassSurface(
-          intensity: GlassIntensity.heavy,
-          borderRadius: sheetRadius,
-          floatingShadow: true,
-          excludeFromBatch: true,
-          child: ScrollConfiguration(
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.heavy,
+        borderRadius: sheetRadius,
+        floatingShadow: true,
+        excludeFromBatch: true,
+        child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
           child: Material(
             type: MaterialType.transparency,
@@ -482,23 +479,6 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                     return CustomScrollView(
                       controller: _scrollController,
                       slivers: [
-                        if (_activeGroupKey == null)
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              tokens.space.xl,
-                              tokens.space.sm,
-                              tokens.space.xl,
-                              0,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: _DefaultRecommendBar(
-                                key: const ValueKey('category-default-recommend'),
-                                height: recommendBarHeight,
-                                selected: widget.selected.isEmpty,
-                                onTap: () => _selectCategory(''),
-                              ),
-                            ),
-                          ),
                         for (final group in visibleGroups) ...[
                           SliverToBoxAdapter(
                             child: Padding(
@@ -570,8 +550,11 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                             ),
                           ),
                         ],
+                        // 底部留白叠加安全区，贴边后列表末尾内容不会被系统栏截断。
                         SliverToBoxAdapter(
-                          child: SizedBox(height: tokens.space.xl),
+                          child: SizedBox(
+                            height: tokens.space.xl + bottomSafeArea,
+                          ),
                         ),
                       ],
                     );
@@ -582,7 +565,6 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
           ),
         ),
       ),
-    ),
     ),
     );
   }
@@ -614,83 +596,6 @@ class _GroupFilterTab extends StatelessWidget {
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       ),
       onTap: onTap,
-    );
-  }
-}
-
-/// 顶部的“全部推荐歌单”快速重置入口。
-class _DefaultRecommendBar extends StatelessWidget {
-  const _DefaultRecommendBar({
-    super.key,
-    required this.height,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final double height;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '全部推荐歌单',
-      child: GestureDetector(
-        onTap: onTap,
-        child: NoraLiquidGlassSurface(
-          intensity: GlassIntensity.light,
-          borderRadius: tokens.shape.rPill,
-          height: height,
-          padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
-          tint: selected
-              ? tokens.colors.accent.withValues(alpha: isDark ? 0.86 : 0.88)
-              : null,
-          interactiveTouch: true,
-          child: Row(
-            children: [
-              Icon(
-                Icons.auto_awesome_rounded,
-                size: 16,
-                color: selected
-                    ? tokens.colors.textOnAccent
-                    : tokens.colors.accent,
-              ),
-              SizedBox(width: tokens.space.sm),
-              Expanded(
-                child: Text(
-                  '全部推荐歌单',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.typo.caption.copyWith(
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected
-                        ? tokens.colors.textOnAccent
-                        : tokens.colors.textPrimary,
-                  ),
-                ),
-              ),
-              if (selected)
-                Icon(
-                  Icons.check_rounded,
-                  size: 16,
-                  color: tokens.colors.textOnAccent,
-                )
-              else
-                Text(
-                  '默认',
-                  style: tokens.typo.label.copyWith(
-                    color: tokens.colors.textTertiary,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
