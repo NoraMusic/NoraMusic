@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/theme/tokens/glass_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -121,13 +122,25 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final effectiveBorderRadius = isPill
         ? BorderRadius.circular(tokens.shape.pill)
         : (borderRadius ?? BorderRadius.circular(tokens.shape.md));
-    // 镜头只支持统一半径。不同圆角交给 Flutter 裁剪和描边，保留直角。
+    // 顶部圆角、底部直角的贴底弹层：让着色器保留真实圆角半径并把底部圆角延展到屏幕外，
+    // 避免把 cornerRadius 降为 0 后，Impeller 的 ClipRRect 无法裁剪 BackdropFilter 导致四角漏光。
+    final isTopOnlyRounded =
+        !isPill &&
+        effectiveBorderRadius.topLeft.x > 0 &&
+        effectiveBorderRadius.topLeft == effectiveBorderRadius.topRight &&
+        effectiveBorderRadius.bottomLeft == Radius.zero &&
+        effectiveBorderRadius.bottomRight == Radius.zero;
+    final bottomOverhang =
+        isTopOnlyRounded ? effectiveBorderRadius.topLeft.x : 0.0;
+    final lensBorderRadius = isTopOnlyRounded
+        ? BorderRadius.circular(effectiveBorderRadius.topLeft.x)
+        : effectiveBorderRadius;
+    // 镜头只支持统一半径。其余非均匀圆角交给 Flutter 裁剪和描边，保留直角。
     final hasNonUniformCorners =
-        effectiveBorderRadius !=
-        BorderRadius.circular(effectiveBorderRadius.topLeft.x);
+        lensBorderRadius != BorderRadius.circular(lensBorderRadius.topLeft.x);
     final cornerRadius = isPill
         ? (height != null ? height! / 2 : 999.0)
-        : (hasNonUniformCorners ? 0.0 : effectiveBorderRadius.topLeft.x);
+        : (hasNonUniformCorners ? 0.0 : lensBorderRadius.topLeft.x);
 
     final isNested = _InsideLiquidGlassScope.of(context);
     final isLite = lite || _isFlutterTest || isNested;
@@ -264,6 +277,12 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         child: content,
       );
     }
+    if (bottomOverhang > 0) {
+      content = Padding(
+        padding: EdgeInsets.only(bottom: bottomOverhang),
+        child: content,
+      );
+    }
     if (!isLite && intensity == GlassIntensity.heavy) {
       final accent = tokens.colors.accent;
       final shifted = HSLColor.fromColor(accent)
@@ -336,11 +355,11 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         painter: activeShadows.isEmpty
             ? null
             : _GlassExteriorShadowPainter(
-                borderRadius: effectiveBorderRadius,
+                borderRadius: lensBorderRadius,
                 shadows: activeShadows,
               ),
         foregroundPainter: _GlassOpticalRimPainter(
-          borderRadius: effectiveBorderRadius,
+          borderRadius: lensBorderRadius,
           border: border,
           isDark: isDark,
           floatingShadow: floatingShadow,
@@ -349,6 +368,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         ),
         child: surface,
       );
+    }
+
+    if (bottomOverhang > 0) {
+      surface = _BottomOverhang(overhang: bottomOverhang, child: surface);
     }
 
     if (margin != null) {
@@ -591,4 +614,67 @@ class _GlassOpticalRimPainter extends CustomPainter {
       floatingShadow != oldDelegate.floatingShadow ||
       hairline != oldDelegate.hairline ||
       hairlineStrong != oldDelegate.hairlineStrong;
+}
+
+
+/// 将贴底玻璃镜头额外延展到底部屏幕外 [overhang] 像素，使顶部左右圆角由着色器原生渲染、
+/// 底部圆角自然落在可视区域之外，对外保持原始布局高度。
+class _BottomOverhang extends SingleChildRenderObjectWidget {
+  const _BottomOverhang({required this.overhang, required super.child});
+
+  final double overhang;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBottomOverhang(overhang);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderBottomOverhang).overhang = overhang;
+  }
+}
+
+class _RenderBottomOverhang extends RenderShiftedBox {
+  _RenderBottomOverhang(this._overhang) : super(null);
+
+  double _overhang;
+  double get overhang => _overhang;
+  set overhang(double value) {
+    if (value == _overhang) return;
+    _overhang = value;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _childConstraints(BoxConstraints constraints) => BoxConstraints(
+    minWidth: constraints.minWidth,
+    maxWidth: constraints.maxWidth,
+    minHeight: constraints.minHeight + _overhang,
+    maxHeight: constraints.maxHeight.isFinite
+        ? constraints.maxHeight + _overhang
+        : double.infinity,
+  );
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.smallest;
+    final size = child.getDryLayout(_childConstraints(constraints));
+    return constraints.constrain(
+      Size(size.width, math.max(0.0, size.height - _overhang)),
+    );
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(_childConstraints(constraints), parentUsesSize: true);
+    size = constraints.constrain(
+      Size(child.size.width, math.max(0.0, child.size.height - _overhang)),
+    );
+    (child.parentData! as BoxParentData).offset = Offset.zero;
+  }
 }

@@ -3731,6 +3731,8 @@ class _LibraryPlaylistDetailPageState
   bool _selectMode = false;
   // 是否已安排过一次播放链接预取，避免每次重建重复调度
   bool _urlPrefetchScheduled = false;
+  // 向下滚动超过歌单封面区后在顶栏显示歌单标题
+  bool _showHeaderTitle = false;
   // 已选中曲目的 key 集合
   final Set<String> _selected = {};
 
@@ -3842,7 +3844,8 @@ class _LibraryPlaylistDetailPageState
       });
     }
     return LibraryScaffold(
-      title: playlist == null ? '我的歌单' : null,
+      title: playlist?.title ?? '我的歌单',
+      showTitle: playlist == null || _showHeaderTitle,
       trailing: playlist == null
           ? null
           : IconButton(
@@ -3850,7 +3853,19 @@ class _LibraryPlaylistDetailPageState
               onPressed: () => _showMore(playlist),
               icon: const Icon(Icons.more_vert),
             ),
-      child: ListView(
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.depth != 0 ||
+              notification.metrics.axis != Axis.vertical) {
+            return false;
+          }
+          final next = notification.metrics.pixels > 84;
+          if (next != _showHeaderTitle) {
+            setState(() => _showHeaderTitle = next);
+          }
+          return false;
+        },
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
         children: [
           if (playlist == null)
@@ -3978,6 +3993,7 @@ class _LibraryPlaylistDetailPageState
           ],
         ],
       ),
+      ),
     );
   }
 
@@ -4089,38 +4105,47 @@ class LibraryScaffold extends StatelessWidget {
     super.key,
     required this.child,
     this.title,
+    this.showTitle = true,
     this.trailing,
   });
   final Widget child;
   final String? title;
+  final bool showTitle;
   final Widget? trailing;
 
   /// 组装页面框架；底部监听持久化错误，提供手动重试入口。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: NoraPageBackdrop(
-        child: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: (title != null || trailing != null)
-                    ? NoraScrollGlassScope(
-                        headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-                        header: Row(
-                          children: [
-                            _IconBox(
-                              icon: Icons.arrow_back_ios_new_rounded,
-                              tooltip: '返回',
-                              onTap: () => routeBack(context, '/library'),
-                            ),
-                            Expanded(
-                              child: title == null
-                                  ? const SizedBox.shrink()
-                                  : Text(
+        child: Column(
+          children: [
+            Expanded(
+              child: (title != null || trailing != null)
+                  ? NoraScrollGlassScope(
+                      headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+                      header: Row(
+                        children: [
+                          _IconBox(
+                            icon: Icons.arrow_back_ios_new_rounded,
+                            tooltip: '返回',
+                            onTap: () => routeBack(context, '/library'),
+                          ),
+                          Expanded(
+                            child: title == null
+                                ? const SizedBox.shrink()
+                                : AnimatedOpacity(
+                                    duration: disableMotion
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 180),
+                                    opacity: showTitle ? 1.0 : 0.0,
+                                    child: Text(
                                       title!,
                                       textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: tokens.colors.textPrimary,
                                         fontSize: 18,
@@ -4128,14 +4153,15 @@ class LibraryScaffold extends StatelessWidget {
                                         letterSpacing: -0.3,
                                       ),
                                     ),
-                            ),
-                            trailing ?? const SizedBox(width: 40),
-                          ],
-                        ),
-                        body: child,
-                      )
-                    : child,
-              ),
+                                  ),
+                          ),
+                          trailing ?? const SizedBox(width: 40),
+                        ],
+                      ),
+                      body: child,
+                    )
+                  : SafeArea(bottom: false, child: child),
+            ),
               Consumer(
                 builder: (context, ref, _) {
                   final persistence = ref.read(libraryPersistenceProvider);
@@ -4143,15 +4169,18 @@ class LibraryScaffold extends StatelessWidget {
                     valueListenable: persistence.error,
                     builder: (context, error, _) => error == null
                         ? const SizedBox.shrink()
-                        : ListTile(
-                            title: Text(error),
-                            trailing: TextButton(
-                              onPressed: () async {
-                                try {
-                                  await persistence.retry();
-                                } catch (_) {}
-                              },
-                              child: const Text('重试'),
+                        : SafeArea(
+                            top: false,
+                            child: ListTile(
+                              title: Text(error),
+                              trailing: TextButton(
+                                onPressed: () async {
+                                  try {
+                                    await persistence.retry();
+                                  } catch (_) {}
+                                },
+                                child: const Text('重试'),
+                              ),
                             ),
                           ),
                   );
@@ -4160,9 +4189,8 @@ class LibraryScaffold extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
+    }
 }
 
 /// 入口卡片底色:主色按比例混入当前页面底色,得到同色系的浅色卡面。

@@ -231,35 +231,32 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                   ),
                 ),
               ),
-            SafeArea(
-              bottom: false,
-              child: NoraScrollGlassScope(
-                header: _buildHeader(
-                  context,
-                  tokens,
-                  query: selected,
-                  playlistTitle: feed?.playlist?.title,
-                  hasTracks: feed?.tracks.isNotEmpty ?? false,
-                ),
-                headerPadding: EdgeInsets.fromLTRB(
-                  tokens.space.lg,
-                  tokens.space.xs,
-                  tokens.space.lg,
-                  tokens.space.xs,
-                ),
-                body: RefreshIndicator(
-                  onRefresh: () async {
-                    HapticFeedback.mediumImpact();
-                    if (selected != null) {
-                      await ref
-                          .read(catalogFeedProvider(selected).notifier)
-                          .refresh();
-                    }
-                  },
-                  child: selected == null
-                      ? _buildLocalPlaylistView(tokens)
-                      : _buildCatalogPlaylistView(selected, tokens),
-                ),
+            NoraScrollGlassScope(
+              header: _buildHeader(
+                context,
+                tokens,
+                query: selected,
+                playlistTitle: feed?.playlist?.title,
+                hasTracks: feed?.tracks.isNotEmpty ?? false,
+              ),
+              headerPadding: EdgeInsets.fromLTRB(
+                tokens.space.lg,
+                tokens.space.xs,
+                tokens.space.lg,
+                tokens.space.xs,
+              ),
+              body: RefreshIndicator(
+                onRefresh: () async {
+                  HapticFeedback.mediumImpact();
+                  if (selected != null) {
+                    await ref
+                        .read(catalogFeedProvider(selected).notifier)
+                        .refresh();
+                  }
+                },
+                child: selected == null
+                    ? _buildLocalPlaylistView(tokens)
+                    : _buildCatalogPlaylistView(selected, tokens),
               ),
             ),
           ],
