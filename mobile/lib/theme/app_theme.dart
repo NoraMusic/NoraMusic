@@ -58,6 +58,9 @@ enum AppThemeSource {
 ThemeData buildThemeData(NoraThemeTokens t) {
   final c = t.colors;
   final textTheme = _textTheme(t);
+  final transitions = NoraPageTransitionsBuilder(
+    pageEnterDuration: t.motion.pageTransition,
+  );
 
   return ThemeData(
     useMaterial3: true,
@@ -96,14 +99,14 @@ ThemeData buildThemeData(NoraThemeTokens t) {
       titleTextStyle: t.typo.heading.copyWith(color: c.textPrimary),
     ),
 
-    // 页面转场:统一走 NoraPageTransitionsBuilder(淡入 + 上浮)。
-    pageTransitionsTheme: const PageTransitionsTheme(
+    // Material 页面共用 GoRouter 的转场，并读取当前主题的入场时长。
+    pageTransitionsTheme: PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: NoraPageTransitionsBuilder(),
-        TargetPlatform.iOS: NoraPageTransitionsBuilder(),
-        TargetPlatform.macOS: NoraPageTransitionsBuilder(),
-        TargetPlatform.windows: NoraPageTransitionsBuilder(),
-        TargetPlatform.linux: NoraPageTransitionsBuilder(),
+        TargetPlatform.android: transitions,
+        TargetPlatform.iOS: transitions,
+        TargetPlatform.macOS: transitions,
+        TargetPlatform.windows: transitions,
+        TargetPlatform.linux: transitions,
       },
     ),
 

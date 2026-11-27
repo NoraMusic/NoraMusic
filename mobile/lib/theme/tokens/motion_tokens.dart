@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 全局统一动效时长规范（遵循 Apple iOS 人机交互节奏）。
+/// 全局统一动效时长规范。
 abstract final class MotionDurations {
   /// 微交互：按钮按压回弹、开关切换、小图标状态反馈（160ms）。
   static const Duration micro = Duration(milliseconds: 160);
@@ -10,20 +10,26 @@ abstract final class MotionDurations {
   /// 内容淡入与轻量切换（200ms）。
   static const Duration contentFade = Duration(milliseconds: 200);
 
-  /// 标准页面退出 / 返回（250ms）。
-  static const Duration pageExit = Duration(milliseconds: 250);
+  /// 标准页面退出 / 返回的最长时长（200ms）。
+  static const Duration pageExit = Durations.short4;
 
   /// 模态页 / 底部弹层 / 弹窗关闭（260ms）。
   static const Duration modalExit = Duration(milliseconds: 260);
 
-  /// 底部主导航 Tab 切换（260ms）。
-  static const Duration tabSwitch = Duration(milliseconds: 260);
+  /// 底部主导航 Tab 切换（150ms）。
+  static const Duration tabSwitch = Durations.short3;
 
   /// 标准页面进入 / 推入（300ms）。
   static const Duration pageEnter = Duration(milliseconds: 300);
 
   /// 模态页 / 底部弹层 / 弹窗打开（320ms）。
   static const Duration modalEnter = Duration(milliseconds: 320);
+
+  /// 全屏播放器展开（250ms）。
+  static const Duration playerEnter = Durations.medium1;
+
+  /// 全屏播放器收起或下拉取消后的复位（200ms）。
+  static const Duration playerExit = Durations.short4;
 
   /// 列表与网格交错入场间隔（20ms）。
   static const Duration stagger = Duration(milliseconds: 20);
@@ -142,8 +148,11 @@ abstract final class MotionCurves {
   /// Modal / Sheet / Dialog 收起曲线。
   static const Curve modalExit = Curves.easeInCubic;
 
-  /// Bottom Tab Fade-Through 与微滑切曲线。
+  /// Tab 淡化与内容入场曲线。
   static const Curve fadeThrough = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  /// 普通页面与全屏播放器进入、返回时的过渡曲线。
+  static const Curve routeTransition = Easing.standard;
 
   /// 内容淡入与组件切换。
   static const Curve contentFade = Curves.easeOutCubic;
@@ -167,9 +176,8 @@ class MotionTokens {
     this.pressScale = 0.98,
     this.iconPressScale = 0.94,
     this.modalScaleBegin = 0.94,
-    this.tabSlideFraction = 0.045,
-    this.parallaxFraction = 0.28,
-    this.secondaryDimAlpha = 0.08,
+    this.pageSlideFraction = 0.06,
+    this.playerScrimAlpha = 0.12,
   });
 
   /// 标准默认动效令牌。
@@ -193,14 +201,11 @@ class MotionTokens {
   /// 模态弹窗初始缩放比例。
   final double modalScaleBegin;
 
-  /// Tab 切换时水平微滑移占屏幕宽度的比例。
-  final double tabSlideFraction;
+  /// 普通页面进出时的水平位移占页面宽度的比例。
+  final double pageSlideFraction;
 
-  /// 页面推入时下层页面的视差左移比例。
-  final double parallaxFraction;
-
-  /// 页面推入时下层页面的遮罩压暗最大不透明度。
-  final double secondaryDimAlpha;
+  /// 播放器展开时背景遮罩的最大不透明度。
+  final double playerScrimAlpha;
 
   /// 从最近的 [NoraThemeTokens] 读取主题动效配置（缺省回退至 [standard]）。
   static MotionTokens of(BuildContext context) {

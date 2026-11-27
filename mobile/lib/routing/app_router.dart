@@ -1,12 +1,11 @@
 import 'dart:io' show Platform;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
-import 'package:noramusic/theme/tokens/motion_tokens.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
@@ -682,7 +681,7 @@ class AppRouter {
   );
 }
 
-/// 底部 tab 脚手架：承载 shell 分支堆栈，并挂上真 Shader 液态玻璃双层胶囊（迷你播放条 + 3D 水滴导航栏）。
+/// 承载 shell 分支堆栈、底部导航栏和迷你播放条。
 class _TabShell extends ConsumerWidget {
   const _TabShell({required this.shell});
 
@@ -697,7 +696,7 @@ class _TabShell extends ConsumerWidget {
     );
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mq = MediaQuery.of(context);
-    final padBottom = mq.padding.bottom;
+    final padBottom = mq.viewPadding.bottom;
     final chromeClearance = hasTrack ? 134.0 : 72.0;
 
     final paddedShell = MediaQuery(
@@ -791,10 +790,7 @@ class _TabShell extends ConsumerWidget {
   }
 }
 
-/// 底部 Tab 分支丝滑切换容器（Fade-Through + 轻量空间位移 + 独立 HeroControllerScope）：
-/// - 为每个分支创建并持久化独立 [HeroController]，确保分支内部与根路由的共享元素动画正常触发
-/// - 保持各分支固定槽位与滚动位置，切换时不重建页面树
-/// - 切换时采用 260ms 轻量方向滑移（±4.5% 屏宽，RTL 自动镜像）与柔和透明度过渡
+/// 保留各分支的导航栈、滚动位置和 Hero，固定绘制顺序以便淡化中途反转。
 class _AnimatedBranchContainer extends StatefulWidget {
   const _AnimatedBranchContainer({
     required this.currentIndex,
@@ -813,23 +809,26 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final List<HeroController> _heroControllers;
-  late double _fromPos;
-  late double _targetPos;
 
   @override
   void initState() {
     super.initState();
-    _fromPos = widget.currentIndex.toDouble();
-    _targetPos = _fromPos;
-    _controller = AnimationController(
+    _controller = AnimationController.unbounded(
       vsync: this,
-      duration: MotionDurations.tabSwitch,
-      value: 1.0,
+      value: widget.currentIndex.toDouble(),
     );
     _heroControllers = List<HeroController>.generate(
       widget.children.length,
       (_) => MaterialApp.createMaterialHeroController(),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = widget.currentIndex.toDouble();
+    }
   }
 
   @override
@@ -844,13 +843,15 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
       }
     }
     if (widget.currentIndex != oldWidget.currentIndex) {
-      final currentT = MotionCurves.fadeThrough.transform(_controller.value);
-      _fromPos = lerpDouble(_fromPos, _targetPos, currentT) ?? _targetPos;
-      _targetPos = widget.currentIndex.toDouble();
+      final target = widget.currentIndex.toDouble();
       if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.value = 1.0;
+        _controller.value = target;
       } else {
-        _controller.forward(from: 0.0);
+        _controller.animateTo(
+          target,
+          duration: MotionDurations.tabSwitch,
+          curve: MotionCurves.fadeThrough,
+        );
       }
     }
   }
@@ -866,16 +867,14 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
 
   @override
   Widget build(BuildContext context) {
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final dirSign = isRtl ? -1.0 : 1.0;
+    final canvas = NoraTokens.of(context).colors.canvas;
 
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final t = MotionCurves.fadeThrough.transform(_controller.value);
-        final pos = lerpDouble(_fromPos, _targetPos, t) ?? _targetPos;
-        final isAnimating = _controller.isAnimating;
+        final position = _controller.value;
+        final lower = position.floor();
+        final upper = position.ceil();
 
         return ClipRect(
           child: Stack(
@@ -884,10 +883,9 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
               for (var i = 0; i < widget.children.length; i++)
                 _buildBranch(
                   index: i,
-                  pos: pos,
-                  dirSign: dirSign,
-                  disableMotion: disableMotion,
-                  isAnimating: isAnimating,
+                  isVisible: i == lower || i == upper,
+                  opacity: i <= lower ? 1.0 : (position - lower).clamp(0.0, 1.0),
+                  canvas: canvas,
                   child: widget.children[i],
                 ),
             ],
@@ -899,33 +897,32 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
 
   Widget _buildBranch({
     required int index,
-    required double pos,
-    required double dirSign,
-    required bool disableMotion,
-    required bool isAnimating,
+    required bool isVisible,
+    required double opacity,
+    required Color canvas,
     required Widget child,
   }) {
-    final delta = index - pos;
     final isCurrent = index == widget.currentIndex;
-    final isOffscreen = delta.abs() >= 0.999 && !isCurrent;
-    final opacity = isOffscreen ? 0.0 : (1.0 - delta.abs()).clamp(0.0, 1.0);
-    final slideFraction = (isOffscreen || disableMotion)
-        ? 0.0
-        : delta * MotionTokens.standard.tabSlideFraction * dirSign;
 
     return Offstage(
-      offstage: isOffscreen,
+      offstage: !isCurrent && !isVisible,
       child: IgnorePointer(
         ignoring: !isCurrent,
-        child: TickerMode(
-          enabled: isCurrent && !isAnimating,
-          child: HeroControllerScope(
-            controller: _heroControllers[index],
-            child: Opacity(
-              opacity: opacity,
-              child: FractionalTranslation(
-                translation: Offset(slideFraction, 0.0),
-                child: RepaintBoundary(child: child),
+        child: ExcludeFocus(
+          excluding: !isCurrent,
+          child: TickerMode(
+            enabled: isCurrent,
+            child: ExcludeSemantics(
+              excluding: !isCurrent,
+              child: HeroControllerScope(
+                controller: _heroControllers[index],
+                child: Opacity(
+                  opacity: opacity,
+                  alwaysIncludeSemantics: isCurrent,
+                  child: RepaintBoundary(
+                    child: ColoredBox(color: canvas, child: child),
+                  ),
+                ),
               ),
             ),
           ),

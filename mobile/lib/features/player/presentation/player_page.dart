@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
+import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
@@ -78,14 +79,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     super.initState();
     _dismissSpringController = AnimationController(
       vsync: this,
-      duration: MotionDurations.modalExit,
+      duration: MotionDurations.playerExit,
     )..addListener(() {
         final t = MotionSpring.sheetCurve.transform(
           _dismissSpringController.value,
         );
-        setState(() {
-          _dragOffsetY = _springStartOffset * (1.0 - t);
-        });
+        _setDismissOffset(_springStartOffset * (1.0 - t));
       });
   }
 
@@ -97,12 +96,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     super.dispose();
   }
 
+  void _setDismissOffset(double offset) {
+    _dragOffsetY = offset;
+    NoraModalSheetPage.updateDismissOffset(context, offset);
+  }
+
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_showLyric) return;
     _dismissSpringController.stop();
     final next = (_dragOffsetY + details.delta.dy).clamp(0.0, 420.0);
     if (next != _dragOffsetY) {
-      setState(() => _dragOffsetY = next);
+      _setDismissOffset(next);
     }
   }
 
@@ -113,10 +117,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       routeBack(context, '/discover');
       return;
     }
-    _springStartOffset = _dragOffsetY;
-    if (_springStartOffset > 0.5) {
-      _dismissSpringController.forward(from: 0.0);
+    _restoreDismissOffset();
+  }
+
+  void _restoreDismissOffset() {
+    if (_dragOffsetY <= 0.5 || MediaQuery.disableAnimationsOf(context)) {
+      _dismissSpringController.stop();
+      _setDismissOffset(0.0);
+      return;
     }
+    _springStartOffset = _dragOffsetY;
+    _dismissSpringController.forward(from: 0.0);
   }
 
   /// 构建播放页:读取播放状态与主题 token,按场景布局(沉浸/标准)渲染
@@ -141,7 +152,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 track: state.catalogTrack!,
                 catalogTrack: state.catalogTrack,
               ));
-    if (track == null) return _emptyPlayer(context, tokens);
+    if (track == null) {
+      if (_dragOffsetY != 0.0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _dismissSpringController.stop();
+            _setDismissOffset(0.0);
+          }
+        });
+      }
+      return _emptyPlayer(context, tokens);
+    }
     final catalogTrack = state.catalogTrack;
     final artwork = playerArtwork(
       ref,
@@ -155,6 +176,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       themeScene: themeScene,
       hasArtwork: cover != null || originalCover != null,
     );
+    final useVinyl = playerTokens.vinylEnabled ||
+        scene.cover.shape == PlayerCoverShape.vinyl;
     final personalizedBackground = appearancePersonalizedBackground(tokens);
     final backgroundSpec =
         playerTokens.scene.preset == PlayerPreset.coverOnly &&
@@ -192,26 +215,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       catalogTrack?.key.toString() ?? track.id,
     );
 
-    final dragProgress = (_dragOffsetY / 360.0).clamp(0.0, 1.0);
-    final dragScale = 1.0 - (0.05 * dragProgress);
-
-    return GestureDetector(
-      onVerticalDragUpdate: _showLyric ? null : _onVerticalDragUpdate,
-      onVerticalDragEnd: _showLyric ? null : _onVerticalDragEnd,
-      onVerticalDragCancel: () {
-        if (_dragOffsetY > 0.5) {
-          _springStartOffset = _dragOffsetY;
-          _dismissSpringController.forward(from: 0.0);
-        }
-      },
-      child: Transform.translate(
-        offset: Offset(0.0, _dragOffsetY),
-        child: Transform.scale(
-          scale: dragScale,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_dragOffsetY > 1.0 ? 28.0 : 0.0),
-            child: Scaffold(
-              body: Stack(
+    final page = Scaffold(
+      body: Stack(
         children: [
           // 背景层:封面模糊 + 遮罩渐变。
           Positioned.fill(
@@ -482,17 +487,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                           )
                                         : NoraHero(
                                             tag: 'nora-active-player-artwork',
-                                            borderRadius:
-                                                (playerTokens.vinylEnabled ||
-                                                    scene.cover.shape ==
-                                                        PlayerCoverShape.vinyl)
-                                                ? BorderRadius.circular(999)
-                                                : BorderRadius.circular(
-                                                    playerTokens.coverRadius,
-                                                  ),
-                                            child: (playerTokens.vinylEnabled ||
-                                                    scene.cover.shape ==
-                                                        PlayerCoverShape.vinyl)
+                                            // 唱片和唱臂随整页移动，保持原有比例。
+                                            enabled: !useVinyl,
+                                            borderRadius: BorderRadius.circular(
+                                              playerTokens.coverRadius,
+                                            ),
+                                            child: useVinyl
                                                 ? GestureDetector(
                                                     // 黑胶整个圆盘(含封面)点击都进歌词页
                                                     onTap: () => context.push(
@@ -735,10 +735,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           ),
         ],
       ),
-            ),
-          ),
-        ),
-      ),
+    );
+    return GestureDetector(
+      onVerticalDragUpdate: _showLyric ? null : _onVerticalDragUpdate,
+      onVerticalDragEnd: _showLyric ? null : _onVerticalDragEnd,
+      onVerticalDragCancel: _showLyric ? null : _restoreDismissOffset,
+      child: page,
     );
   }
 

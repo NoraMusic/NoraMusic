@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransition;
 import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/motion_tokens.dart';
 
@@ -134,49 +133,6 @@ enum SlideDirection {
   fromLeft,
   fromBottom,
   fromTop,
-}
-
-/// 用于 go_router 的页面转场构建器
-class NoraPageTransitionsBuilder extends PageTransitionsBuilder {
-  /// 创建统一页面转场构建器。
-  const NoraPageTransitionsBuilder();
-
-  /// 模态页使用无 SaveLayer 的顺滑上推，普通页面使用原生 Cupertino 联动视差推入。
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
-
-    // 判断是否为模态页（fullscreenDialog）
-    if (route.fullscreenDialog) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: const Cubic(0.28, 0.92, 0.22, 1.0),
-        reverseCurve: NoraCurves.fastOut,
-      );
-      return SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0.0, 1.0),
-          end: Offset.zero,
-        ).animate(curved),
-        child: RepaintBoundary(child: child),
-      );
-    }
-
-    return CupertinoPageTransition(
-      primaryRouteAnimation: animation,
-      secondaryRouteAnimation: secondaryAnimation,
-      linearTransition: false,
-      child: RepaintBoundary(child: child),
-    );
-  }
 }
 
 /// Stagger 动画控制器

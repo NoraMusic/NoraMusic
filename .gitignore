@@ -6,9 +6,17 @@ build/
 
 # Local configuration file (sdk path, etc)
 local.properties
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
 
 # Log/OS Files
 *.log
+
+# Python bytecode
+__pycache__/
+*.pyc
 
 # Android Studio generated files and folders
 captures/
@@ -39,10 +47,9 @@ google-services.json
 reference-project/
 
 # NoraMusic Backend
-backend/data/*.db
-backend/data/*.db-*
+backend/data/
+admin-mfa.key
 backend/logs/
-backend/.env
 
 # Theme packages and static resources are deployment artifacts; never commit them.
 *.noratheme

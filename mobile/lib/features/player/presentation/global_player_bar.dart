@@ -26,16 +26,16 @@ class GlobalPlayerBar extends ConsumerWidget {
     final state = ref.watch(playerProvider);
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final child = hasTrack
+        ? _buildMiniPlayerCapsule(context, ref, state, disableMotion)
+        : const SizedBox.shrink();
+    if (disableMotion) return child;
 
     return AnimatedSize(
-      duration: disableMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
-      child: hasTrack
-          ? _buildMiniPlayerCapsule(context, ref, state, disableMotion)
-          : const SizedBox.shrink(),
+      child: child,
     );
   }
 
@@ -50,7 +50,8 @@ class GlobalPlayerBar extends ConsumerWidget {
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
     final displayTitle = track?.title ?? catalogTrack?.title ?? '未知歌曲';
-    final displayArtist = catalogTrack != null && catalogTrack.artists.isNotEmpty
+    final displayArtist =
+        catalogTrack != null && catalogTrack.artists.isNotEmpty
         ? catalogTrack.artists.map((a) => a.name).join(' / ')
         : (track?.artist ?? '');
     final artwork = playerArtwork(
@@ -64,7 +65,6 @@ class GlobalPlayerBar extends ConsumerWidget {
         : (state.progress / duration.inSeconds).clamp(0.0, 1.0).toDouble();
 
     final barWidth = noraFloatingCapsuleWidth(context);
-    final barTint = isDark ? const Color(0x94161922) : const Color(0x8FFFFFFF);
 
     return Align(
       alignment: Alignment.bottomCenter,
@@ -72,13 +72,12 @@ class GlobalPlayerBar extends ConsumerWidget {
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
         isPill: true,
-        lite: false,
-        interactiveTouch: true,
+        interactiveTouch: !disableMotion,
         floatingShadow: true,
         width: barWidth,
         constraints: const BoxConstraints(minHeight: 54),
         padding: EdgeInsets.zero,
-        tint: barTint,
+        tint: noraFloatingCapsuleTint(tokens),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {

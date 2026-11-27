@@ -63,6 +63,7 @@ Widget _wrap({
   required bool dark,
   required _TestPlayer notifier,
   double textScale = 1.0,
+  bool disableMotion = false,
   int selectedIndex = 1,
   ValueChanged<int>? onChanged,
 }) {
@@ -74,6 +75,7 @@ Widget _wrap({
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
+          disableAnimations: disableMotion,
         ),
         child: child!,
       ),
@@ -163,19 +165,25 @@ void main() {
       expect(find.text('直行不转弯'), findsOneWidget);
       expect(find.text('头不疼'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      final tabWidth = tester
-          .widget<LiquidGlassTabBar>(find.byType(LiquidGlassTabBar))
-          .width;
-      final playerWidth = tester
-          .getSize(
-            find.descendant(
-              of: find.byType(GlobalPlayerBar),
-              matching: find.byType(NoraLiquidGlassSurface),
-            ),
-          )
-          .width;
-      expect(tabWidth, 335.0);
-      expect(playerWidth, tabWidth);
+      final tabBar = tester.widget<LiquidGlassTabBar>(
+        find.byType(LiquidGlassTabBar),
+      );
+      final miniPlayer = find.descendant(
+        of: find.byType(GlobalPlayerBar),
+        matching: find.byType(NoraLiquidGlassSurface),
+      );
+      final miniPlayerSurface = tester.widget<NoraLiquidGlassSurface>(
+        miniPlayer,
+      );
+      expect(tabBar.width, 335.0);
+      expect(tester.getSize(miniPlayer).width, tabBar.width);
+      expect(tabBar.pillStyle.animated, isTrue);
+      expect(tabBar.effectiveBarStyle.blur, greaterThan(0.0));
+      expect(tabBar.effectiveBarStyle.color, const Color(0x8FFFFFFF));
+      expect(miniPlayerSurface.enableBlur, isTrue);
+      expect(miniPlayerSurface.lite, isFalse);
+      expect(miniPlayerSurface.interactiveTouch, isTrue);
+      expect(miniPlayerSurface.tint, tabBar.effectiveBarStyle.color);
 
       await tester.tap(find.byIcon(Icons.pause_rounded));
       await tester.pump();
@@ -192,14 +200,19 @@ void main() {
   for (final dark in [false, true]) {
     for (final size in [const Size(375, 812), const Size(768, 1024)]) {
       testWidgets(
-        'renders twin liquid glass capsules without overflow dark=$dark size=$size',
+        'keeps both glass capsules with reduced motion dark=$dark size=$size',
         (tester) async {
           await tester.binding.setSurfaceSize(size);
           addTearDown(() => tester.binding.setSurfaceSize(null));
 
           final notifier = _TestPlayer(_activeState());
           await tester.pumpWidget(
-            _wrap(dark: dark, notifier: notifier, textScale: 1.35),
+            _wrap(
+              dark: dark,
+              notifier: notifier,
+              textScale: 1.35,
+              disableMotion: true,
+            ),
           );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
@@ -207,6 +220,21 @@ void main() {
           expect(find.text('直行不转弯'), findsOneWidget);
           expect(find.text('发现'), findsWidgets);
           expect(find.text('我的'), findsWidgets);
+          final tabBar = tester.widget<LiquidGlassTabBar>(
+            find.byType(LiquidGlassTabBar),
+          );
+          final miniPlayerSurface = tester.widget<NoraLiquidGlassSurface>(
+            find.descendant(
+              of: find.byType(GlobalPlayerBar),
+              matching: find.byType(NoraLiquidGlassSurface),
+            ),
+          );
+          expect(tabBar.pillStyle.animated, isFalse);
+          expect(tabBar.effectiveBarStyle.blur, greaterThan(0.0));
+          expect(tabBar.effectiveBarStyle.color.a, lessThan(1.0));
+          expect(miniPlayerSurface.enableBlur, isTrue);
+          expect(miniPlayerSurface.interactiveTouch, isFalse);
+          expect(miniPlayerSurface.tint, tabBar.effectiveBarStyle.color);
           expect(tester.takeException(), isNull);
         },
       );

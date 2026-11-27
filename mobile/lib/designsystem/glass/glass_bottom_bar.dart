@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -12,11 +13,13 @@ double noraFloatingCapsuleWidth(BuildContext context) {
   return (screenWidth - tokens.space.xl * 2).clamp(200.0, 460.0);
 }
 
-/// 构建 Apple iOS 26 风格悬浮液态玻璃导航胶囊（真折射管线 + 3D 水滴滑块透镜）。
-///
-/// 在真机 Impeller 上启用 [LiquidGlassPillMode.impellerOnly]：切换「发现 / 我的」时，
-/// 透明水滴滑块会自动抬升、随加速度拉伸回弹、折射底栏并微微放大选中的图标与文字；
-/// 在无头测试环境自动切回静态轻量高亮，避免后台帧动画挂起测试。
+/// 底部导航与迷你播放器共用半透明的主题底色。
+Color noraFloatingCapsuleTint(NoraThemeTokens tokens) => tokens
+    .colors
+    .canvasElevated
+    .withAlpha(tokens.brightness == Brightness.dark ? 0x94 : 0x8F);
+
+/// 构建底部液态玻璃导航胶囊，按渲染能力与减弱动态效果设置启用折射滑块。
 LiquidGlassTabBar buildNoraLiquidTabBar(
   BuildContext context, {
   required int selectedIndex,
@@ -26,6 +29,9 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
   final isDark = tokens.brightness == Brightness.dark;
   final isFlutterTest =
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+  final disableMotion = MediaQuery.disableAnimationsOf(context);
+  final useGlassPill =
+      !isFlutterTest && !disableMotion && ImageFilter.isShaderFilterSupported;
   final barWidth = noraFloatingCapsuleWidth(context);
 
   return LiquidGlassTabBar(
@@ -55,16 +61,18 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
       underGlassLabelFontSize: 14.5,
       iconLabelGap: 7,
       selectedColor: tokens.colors.accent,
-      unselectedColor:
-          isDark ? tokens.colors.textSecondary : const Color(0xFF1E293B),
+      unselectedColor: isDark
+          ? tokens.colors.textSecondary
+          : const Color(0xFF1E293B),
       selectedFontWeight: FontWeight.w700,
       unselectedFontWeight: FontWeight.w600,
     ),
     pillStyle: LiquidGlassTabPillStyle(
-      mode: isFlutterTest
-          ? LiquidGlassPillMode.none
-          : LiquidGlassPillMode.impellerOnly,
-      animated: true,
+      mode: useGlassPill
+          ? LiquidGlassPillMode.impellerOnly
+          : LiquidGlassPillMode.none,
+      animated: !disableMotion,
+      animationDuration: MotionDurations.tabSwitch,
       confineToBar: true,
       width: (barWidth - 10) / 2,
       growHeight: 3,
@@ -78,34 +86,35 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
             : const Color(0x1E0F172A),
       ),
     ),
-    style: (isDark
-            ? LiquidGlassTabBar.defaultDarkStyle
-            : LiquidGlassTabBar.defaultStyle)
-        .copyWith(
-          color: isDark ? const Color(0x94161922) : const Color(0x8FFFFFFF),
-          blur: 3.5,
-          saturation: isDark ? 1.35 : 1.85,
-          refractionIndex: 1.18,
-          refractionWidth: 18,
-          dispersion: 1.1,
-          specular: const LiquidGlassLight.specular(
-            thickness: 4.2,
-            sharpness: 0.52,
-            angle: 39.0,
-            spread: 0.88,
-            intensity: 1.0,
-          ),
-          glow: LiquidGlassLight.glow(
-            thickness: 8.0,
-            angle: 129.0,
-            spread: 0.50,
-            intensity: isDark ? 0.35 : 0.55,
-          ),
-          shadow: LiquidGlassShadow(
-            blur: 16,
-            opacity: isDark ? 0.32 : 0.20,
-          ),
-          liteGlass: isFlutterTest,
-        ),
+    style:
+        (isDark
+                ? LiquidGlassTabBar.defaultDarkStyle
+                : LiquidGlassTabBar.defaultStyle)
+            .copyWith(
+              color: noraFloatingCapsuleTint(tokens),
+              blur: 3.5,
+              saturation: isDark ? 1.35 : 1.85,
+              refractionIndex: 1.18,
+              refractionWidth: 18,
+              dispersion: 1.1,
+              specular: const LiquidGlassLight.specular(
+                thickness: 4.2,
+                sharpness: 0.52,
+                angle: 39.0,
+                spread: 0.88,
+                intensity: 1.0,
+              ),
+              glow: LiquidGlassLight.glow(
+                thickness: 8.0,
+                angle: 129.0,
+                spread: 0.50,
+                intensity: isDark ? 0.35 : 0.55,
+              ),
+              shadow: LiquidGlassShadow(
+                blur: 16,
+                opacity: isDark ? 0.32 : 0.20,
+              ),
+              liteGlass: isFlutterTest,
+            ),
   );
 }
