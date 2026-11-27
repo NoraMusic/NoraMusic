@@ -1302,7 +1302,20 @@ class PlayerNotifier extends Notifier<PlayerState> {
     await _loadLyrics(track, _playGeneration, forceRefresh: true);
   }
 
-  /// 加载当前曲库曲目的评论,可指定排序;同排序加载中时跳过,forceRefresh 强制重取。
+  /// 弹层打开时复用当前曲目的非空评论，缺失或为空时向平台刷新。
+  Future<void> loadCommentsOnOpen() async {
+    final track = state.catalogTrack;
+    if (track == null || track.key.sourceCode == SourceCode.local) return;
+    final comments = state.comments;
+    if (comments != null &&
+        comments.trackKey == track.key &&
+        comments.items.isNotEmpty) {
+      return;
+    }
+    await loadComments(forceRefresh: true);
+  }
+
+  /// 加载当前曲库曲目的评论；同排序正在加载时，强制刷新可替换在途请求。
   Future<void> loadComments({
     CommentSort? sort,
     bool forceRefresh = false,
@@ -1310,7 +1323,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final track = state.catalogTrack;
     final selectedSort = sort ?? state.commentsSort;
     if (track == null ||
-        (state.commentsLoading && selectedSort == state.commentsSort)) {
+        (!forceRefresh &&
+            state.commentsLoading &&
+            selectedSort == state.commentsSort)) {
       return;
     }
     await _loadComments(

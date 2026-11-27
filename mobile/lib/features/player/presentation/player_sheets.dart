@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
@@ -16,6 +18,11 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
 /// 弹出歌曲评论弹层，数据取自播放器状态。
 void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
+  final player = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(playerProvider.notifier);
+  unawaited(player.loadCommentsOnOpen());
   showNoraSheet(
     context,
     child: Consumer(
