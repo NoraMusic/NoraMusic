@@ -126,7 +126,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         : effectiveBorderRadius.topLeft.x;
 
     final isNested = _InsideLiquidGlassScope.of(context);
-    final isLite = lite || _isFlutterTest;
+    final isLite = lite || _isFlutterTest || isNested;
     final hasArtworkBackground = tokens.backgroundImage != null;
     final blurSigma = enableBlur
         ? (!isLite ? (isNested ? 0.0 : _shaderBlur()) : _blurFor(glass))
@@ -302,10 +302,12 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         ],
       );
     }
-    if (!isLite) {
+    if (!isLite && intensity == GlassIntensity.heavy) {
       content = LiquidGlassBatch(child: content);
     }
-    content = _InsideLiquidGlassScope(child: content);
+    if (intensity != GlassIntensity.heavy) {
+      content = _InsideLiquidGlassScope(child: content);
+    }
 
     Widget surface = LiquidGlassLens(
       style: style,

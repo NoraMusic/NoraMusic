@@ -13,6 +13,7 @@ import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
+import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -132,14 +133,24 @@ class CatalogFeedBody extends ConsumerWidget {
                   mainAxisExtent: playlistTileMainAxisExtent(context, width),
                 ),
                 itemCount: playlists.length,
-                itemBuilder: (context, index) => AnimatedGridItem(
-                  index: index,
-                  staggerDelay: const Duration(milliseconds: 40),
-                  child: _PlaylistTile(
-                    playlists[index],
-                    source: query.source,
-                  ),
-                ),
+                itemBuilder: (context, index) {
+                  final pl = playlists[index];
+                  final plSource = pl.sourceCode?.value ?? query.source;
+                  final firstIndex = playlists.indexWhere(
+                    (e) =>
+                        e.id == pl.id &&
+                        (e.sourceCode?.value ?? query.source) == plSource,
+                  );
+                  return AnimatedGridItem(
+                    index: index,
+                    staggerDelay: const Duration(milliseconds: 20),
+                    child: _PlaylistTile(
+                      pl,
+                      source: query.source,
+                      heroEnabled: firstIndex == index,
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -917,21 +928,26 @@ class _PlaylistHero extends ConsumerWidget {
                       width: 0.8,
                     ),
                   ),
-                  child: CoverImage(
-                    semanticLabel: '${playlist.title} 封面',
-                    size: 120,
-                    image: playlist.coverUrl == null
-                        ? null
-                        : catalogCover(
-                            ref,
-                            playlist.coverUrl!,
-                            playlist.sourceCode,
-                          ),
-                    gradientColors: playlist.coverUrl == null
-                        ? const [Color(0xFF334155), Color(0xFF38BDF8)]
-                        : null,
-                    title: playlist.coverUrl == null ? playlist.title : null,
+                  child: NoraHero(
+                    tag:
+                        'catalog-playlist-cover:${playlist.sourceCode?.value ?? source}:${playlist.id}',
                     borderRadius: tokens.shape.rMd,
+                    child: CoverImage(
+                      semanticLabel: '${playlist.title} 封面',
+                      size: 120,
+                      image: playlist.coverUrl == null
+                          ? null
+                          : catalogCover(
+                              ref,
+                              playlist.coverUrl!,
+                              playlist.sourceCode,
+                            ),
+                      gradientColors: playlist.coverUrl == null
+                          ? const [Color(0xFF334155), Color(0xFF38BDF8)]
+                          : null,
+                      title: playlist.coverUrl == null ? playlist.title : null,
+                      borderRadius: tokens.shape.rMd,
+                    ),
                   ),
                 ),
                 SizedBox(width: tokens.space.lg),
@@ -1224,9 +1240,14 @@ double playlistTileMainAxisExtent(BuildContext context, double width) {
 /// 推荐/榜单网格里的单个歌单卡片，含封面、标题与溢出菜单。
 class _PlaylistTile extends ConsumerStatefulWidget {
   /// 传入要展示的歌单。
-  const _PlaylistTile(this.playlist, {required this.source});
+  const _PlaylistTile(
+    this.playlist, {
+    required this.source,
+    this.heroEnabled = true,
+  });
   final Playlist playlist;
   final String source;
+  final bool heroEnabled;
 
   /// 卡片持有按压缩放动画状态。
   @override
@@ -1361,7 +1382,16 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                     children: [
                       AspectRatio(
                         aspectRatio: 1,
-                        child: _TileCover(playlist: widget.playlist),
+                        child: NoraHero(
+                          tag:
+                              'catalog-playlist-cover:$source:${widget.playlist.id}',
+                          borderRadius: BorderRadius.only(
+                            topLeft: Radius.circular(tokens.shape.md),
+                            topRight: Radius.circular(tokens.shape.md),
+                          ),
+                          enabled: widget.heroEnabled,
+                          child: _TileCover(playlist: widget.playlist),
+                        ),
                       ),
                       // 仅右下角轻柔托底，保留完整封面构图
                       Positioned.fill(

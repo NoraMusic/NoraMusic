@@ -75,6 +75,11 @@ class MainActivity : AudioServiceActivity() {
     private val audioStopRequested = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        applyHighRefreshRate()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         if (!flutterEngine.plugins.has(AudioEffectsPlugin::class.java)) {
@@ -534,11 +539,39 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyHighRefreshRate()
         val file = pendingInstallFile
         if (file != null && Build.VERSION.SDK_INT >= 26 &&
             packageManager.canRequestPackageInstalls() && file.isFile) {
             pendingInstallFile = null
             launchUpdateInstaller(file)
+        }
+    }
+
+    private fun applyHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+            val current = activeDisplay.mode
+            val modes = activeDisplay.supportedModes
+            val best = modes
+                .filter {
+                    it.physicalWidth == current.physicalWidth &&
+                        it.physicalHeight == current.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: modes.maxByOrNull { it.refreshRate }
+            if (best != null && best.modeId != window.attributes.preferredDisplayModeId) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = best.modeId
+                    preferredRefreshRate = best.refreshRate
+                }
+            }
         }
     }
 

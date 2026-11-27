@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:noramusic/designsystem/animations/nora_animations.dart';
+import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/theme/tokens/color_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 

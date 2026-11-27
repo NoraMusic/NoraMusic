@@ -40,6 +40,7 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
   /// 悬浮球左上角坐标；null 时使用默认位置（左下角）
   Offset? _offset;
   bool _dragging = false;
+  bool _pressed = false;
   bool _agentPageVisible = false;
 
   /// 注册路由器监听，用于在进出 Agent 全屏页时切换悬浮球显隐。
@@ -123,11 +124,11 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
         widget.child,
         // Positioned 必须是 Stack 的直接子节点，否则命中区域与视觉位置错位
         AnimatedPositioned(
-          // 拖动时零时长动画等价直接跟手，松手后 250ms 动画吸附到边缘
+          // 拖动时零时长动画等价直接跟手，松手后采用交互物理弹簧吸附到边缘
           duration: _dragging
               ? Duration.zero
-              : const Duration(milliseconds: 250),
-          curve: Curves.easeOutCubic,
+              : MotionDurations.resolve(context, MotionDurations.pageEnter),
+          curve: MotionSpring.interactiveCurve,
           left: offset.dx,
           top: offset.dy,
           // 开关切换时淡入缩放，而不是硬切
@@ -137,50 +138,72 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
               ignoring: !ballVisible,
               child: AnimatedOpacity(
                 opacity: ballVisible ? 1.0 : 0.0,
-                duration: NoraAnimations.standard,
+                duration: MotionDurations.resolve(
+                  context,
+                  MotionDurations.contentFade,
+                ),
                 child: AnimatedScale(
                   scale: ballVisible ? 1.0 : 0.5,
-                  duration: NoraAnimations.standard,
-                  curve: NoraAnimations.easeOut,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (!settings.ready) {
-                        widget.router.push('/settings/agent');
-                      } else {
-                        widget.router.push('/agent');
-                      }
+                  duration: MotionDurations.resolve(
+                    context,
+                    MotionDurations.contentFade,
+                  ),
+                  curve: MotionCurves.modalEnter,
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) {
+                      if (!_pressed) setState(() => _pressed = true);
                     },
-                    onPanStart: (_) {
-                      setState(() => _dragging = true);
+                    onPointerUp: (_) {
+                      if (_pressed) setState(() => _pressed = false);
                     },
-                    onPanUpdate: (details) {
-                      // 必须以状态字段 _offset 为基准累加：连续手势事件到达时
-                      // build 可能尚未执行，闭包里的 offset 是过期值
-                      final base = _offset ?? offset;
-                      setState(() {
-                        _offset = _clamp(base + details.delta, size, padding);
-                      });
+                    onPointerCancel: (_) {
+                      if (_pressed) setState(() => _pressed = false);
                     },
-                    onPanEnd: (_) {
-                      // 吸附到最近的左右边缘
-                      final current = _offset ?? offset;
-                      final snapLeft =
-                          current.dx + _ballSize / 2 < size.width / 2;
-                      setState(() {
-                        _dragging = false;
-                        _offset = Offset(
-                          snapLeft
-                              ? _edgeMargin
-                              : size.width - _ballSize - _edgeMargin,
-                          current.dy,
-                        );
-                      });
-                    },
-                    onPanCancel: () => setState(() => _dragging = false),
-                    child: _AgentBall(
-                      configured: settings.ready,
-                      dragging: _dragging,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (!settings.ready) {
+                          widget.router.push('/settings/agent');
+                        } else {
+                          widget.router.push('/agent');
+                        }
+                      },
+                      onPanStart: (_) {
+                        setState(() {
+                          _dragging = true;
+                          _pressed = false;
+                        });
+                      },
+                      onPanUpdate: (details) {
+                        // 必须以状态字段 _offset 为基准累加：连续手势事件到达时
+                        // build 可能尚未执行，闭包里的 offset 是过期值
+                        final base = _offset ?? offset;
+                        setState(() {
+                          _offset = _clamp(base + details.delta, size, padding);
+                        });
+                      },
+                      onPanEnd: (_) {
+                        // 吸附到最近的左右边缘
+                        final current = _offset ?? offset;
+                        final snapLeft =
+                            current.dx + _ballSize / 2 < size.width / 2;
+                        setState(() {
+                          _dragging = false;
+                          _offset = Offset(
+                            snapLeft
+                                ? _edgeMargin
+                                : size.width - _ballSize - _edgeMargin,
+                            current.dy,
+                          );
+                        });
+                      },
+                      onPanCancel: () => setState(() => _dragging = false),
+                      child: _AgentBall(
+                        configured: settings.ready,
+                        dragging: _dragging,
+                        pressed: _pressed,
+                      ),
                     ),
                   ),
                 ),
@@ -199,12 +222,18 @@ class _AgentOverlayHostState extends ConsumerState<AgentOverlayHost> {
 /// [dragging] 时球体放大、辉光增强，给拖动明确的视觉反馈。
 class _AgentBall extends StatelessWidget {
   /// 创建悬浮球，[configured] 表示模型是否已配置完成，[dragging] 表示是否正在拖动。
-  const _AgentBall({required this.configured, required this.dragging});
+  const _AgentBall({
+    required this.configured,
+    required this.dragging,
+    this.pressed = false,
+  });
 
   /// 是否已完成 Agent 配置；未配置时显示待配置提示点。
   final bool configured;
   /// 是否处于拖动中；拖动时球体放大、辉光增强。
   final bool dragging;
+  /// 是否处于按压态；提供轻柔弹性缩放反馈。
+  final bool pressed;
 
   /// 渲染渐变球体、玻璃高光与无障碍标签。
   @override
@@ -216,9 +245,9 @@ class _AgentBall extends StatelessWidget {
       button: true,
       label: configured ? '打开 Nora Agent' : '配置 Nora Agent',
       child: AnimatedScale(
-        scale: dragging ? 1.12 : 1.0,
-        duration: NoraAnimations.fast,
-        curve: NoraAnimations.easeOut,
+        scale: dragging ? 1.10 : (pressed ? 0.93 : 1.0),
+        duration: MotionDurations.resolve(context, MotionDurations.micro),
+        curve: MotionSpring.interactiveCurve,
         child: AnimatedContainer(
           duration: NoraAnimations.standard,
           curve: NoraAnimations.easeOut,

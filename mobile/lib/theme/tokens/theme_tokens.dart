@@ -6,6 +6,8 @@ import 'glass_tokens.dart';
 import 'space_tokens.dart';
 import 'type_tokens.dart';
 
+export 'motion_tokens.dart';
+
 /// 全应用**唯一**的 `ThemeExtension`。聚合 §6 的全部 token:
 /// 颜色 + 排版 + 间距 + 形状 + 高度 + 阴影 + 动效 + 组件形态。
 ///

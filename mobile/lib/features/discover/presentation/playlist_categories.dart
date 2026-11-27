@@ -268,6 +268,7 @@ Future<String?> _showPlaylistCategorySheet(
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
     barrierColor: noraGlassBarrierColor(tokens),
+    sheetAnimationStyle: noraSheetAnimationStyle(context),
     builder: (_) => _PlaylistCategorySheet(
       categories: categories,
       selected: selected,

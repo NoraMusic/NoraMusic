@@ -1,10 +1,12 @@
 import 'dart:io' show Platform;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
+import 'package:noramusic/theme/tokens/motion_tokens.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
@@ -80,26 +82,40 @@ class AppRouter {
             fallback: AppRoutePaths.discover,
           ),
         ),
-        GoRoute(path: '/agent', builder: (_, _) => const AgentAssistantPage()),
+        _page(
+          '/agent',
+          'agent',
+          'Nora Agent',
+          AppRoutePaths.discover,
+          builder: (_, _) => const AgentAssistantPage(),
+        ),
         // 一起听已移出底部导航，作为根级推入页面，入口在「我的 → 离线随身听」下方
-        GoRoute(
-          path: AppRoutePaths.together,
-          name: 'together',
+        _page(
+          AppRoutePaths.together,
+          'together',
+          '一起听',
+          AppRoutePaths.profile,
           builder: (_, _) => const TogetherPage(),
           routes: [
-            GoRoute(
-              path: 'create',
-              name: 'roomCreate',
+            _page(
+              'create',
+              'roomCreate',
+              '创建房间',
+              AppRoutePaths.together,
               builder: (_, _) => const RoomEntryPage(create: true),
             ),
-            GoRoute(
-              path: 'join',
-              name: 'roomJoin',
+            _page(
+              'join',
+              'roomJoin',
+              '加入房间',
+              AppRoutePaths.together,
               builder: (_, _) => const RoomEntryPage(create: false),
             ),
-            GoRoute(
-              path: 'recent',
-              name: 'recentRooms',
+            _page(
+              'recent',
+              'recentRooms',
+              '最近房间',
+              AppRoutePaths.together,
               builder: (_, _) => const RecentRoomsPage(),
             ),
             _roomRoute(),
@@ -508,8 +524,6 @@ class AppRouter {
           '播放器',
           AppRoutePaths.discover,
           modalFromBottom: true,
-          transitionDuration: const Duration(milliseconds: 350),
-          reverseTransitionDuration: const Duration(milliseconds: 280),
           builder: (_, _) => const PlayerPage(),
           routes: [
             _page(
@@ -583,8 +597,6 @@ class AppRouter {
     GlobalKey<NavigatorState>? parentNavigatorKey,
     required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
-    Duration transitionDuration = const Duration(milliseconds: 260),
-    Duration reverseTransitionDuration = const Duration(milliseconds: 210),
   }) => GoRoute(
     path: path,
     name: name,
@@ -600,13 +612,14 @@ class AppRouter {
       if (!validId ||
           (validateSource &&
               !RouteIds.validSourceCode(state.uri.queryParameters['source']))) {
-        return CustomTransitionPage(
+        return NoraCupertinoPage(
           key: state.pageKey,
+          name: '$name-error',
+          title: '路由参数无效',
           child: RouteErrorPage(
             title: '路由参数无效',
             fallback: fallback ?? AppRoutePaths.discover,
           ),
-          transitionsBuilder: _slideTransition,
         );
       }
       final page = KeyedSubtree(
@@ -618,106 +631,28 @@ class AppRouter {
                 child: builder(context, state),
               ),
       );
-      return CustomTransitionPage(
+      if (modalFromBottom) {
+        return NoraModalSheetPage(
+          key: state.pageKey,
+          name: name,
+          child: page,
+        );
+      }
+      return NoraCupertinoPage(
         key: state.pageKey,
+        name: name,
+        title: title,
         child: page,
-        transitionsBuilder: modalFromBottom
-            ? _modalUpTransition
-            : _slideTransition,
-        transitionDuration: transitionDuration,
-        reverseTransitionDuration: reverseTransitionDuration,
       );
     },
   );
 
-  static const Curve _appleOutCurve = Cubic(0.32, 0.72, 0.0, 1.0);
-
-  /// 页面转场动画：纯 GPU 合成层 Cupertino 式水平推入（无 SaveLayer 透明穿透与下层重复重绘）。
-  static Widget _slideTransition(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
-
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: _appleOutCurve,
-      reverseCurve: Curves.easeInCubic,
-    );
-
-    final enterSlide = Tween<Offset>(
-      begin: const Offset(1.0, 0.0),
-      end: Offset.zero,
-    ).animate(curved);
-
-    return RepaintBoundary(
-      child: SlideTransition(
-        position: enterSlide,
-        child: AnimatedBuilder(
-          animation: curved,
-          builder: (context, inner) {
-            final shadowAlpha = (0.10 * (1.0 - (curved.value - 0.85).clamp(0.0, 0.15) / 0.15))
-                .clamp(0.0, 0.10);
-            if (curved.value >= 0.999 || curved.value <= 0.001) {
-              return inner!;
-            }
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: shadowAlpha),
-                    blurRadius: 18,
-                    offset: const Offset(-4, 0),
-                  ),
-                ],
-              ),
-              child: inner,
-            );
-          },
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  /// 全屏播放器模态展开转场：纯 GPU 合成层底部顺滑推入（无缩放重栅格化与 SaveLayer 闪烁）。
-  static Widget _modalUpTransition(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
-
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: _appleOutCurve,
-      reverseCurve: Curves.easeInCubic,
-    );
-
-    final slide = Tween<Offset>(
-      begin: const Offset(0.0, 1.0),
-      end: Offset.zero,
-    ).animate(curved);
-
-    return RepaintBoundary(
-      child: SlideTransition(
-        position: slide,
-        child: child,
-      ),
-    );
-  }
-
   /// 一起听房间路由：先校验房间 ID 合法，再进入承接重连逻辑的房间路由页。
-  static GoRoute _roomRoute() => GoRoute(
-    path: 'room/:roomId',
-    name: 'room',
+  static GoRoute _roomRoute() => _page(
+    'room/:roomId',
+    'room',
+    '一起听房间',
+    AppRoutePaths.together,
     builder: (_, state) {
       final roomId = state.pathParameters['roomId'];
       return RouteIds.validServerId(roomId)
@@ -728,9 +663,11 @@ class AppRouter {
             );
     },
     routes: [
-      GoRoute(
-        path: 'settings',
-        name: 'roomSettings',
+      _page(
+        'settings',
+        'roomSettings',
+        '房间设置',
+        AppRoutePaths.together,
         builder: (_, state) {
           final roomId = state.pathParameters['roomId'];
           return RouteIds.validServerId(roomId)
@@ -784,11 +721,18 @@ class _TabShell extends ConsumerWidget {
       bottom: 0,
       height: padBottom + (hasTrack ? 148.0 : 88.0),
       child: IgnorePointer(
-        child: LiquidGlassScrollEdge(
-          edge: LiquidGlassEdge.bottom,
-          blur: isFlutterTest ? 0 : 2.0,
-          color: (isDark ? const Color(0xFF090B10) : const Color(0xFFF4F6FA))
-              .withValues(alpha: isDark ? 0.28 : 0.14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.transparent,
+                (isDark ? const Color(0xFF090B10) : const Color(0xFFF4F6FA))
+                    .withValues(alpha: isDark ? 0.42 : 0.28),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -802,9 +746,11 @@ class _TabShell extends ConsumerWidget {
       left: 0,
       right: 0,
       bottom: padBottom + 56 + 10 + 8,
-      child: const Material(
-        type: MaterialType.transparency,
-        child: GlobalPlayerBar(),
+      child: const RepaintBoundary(
+        child: Material(
+          type: MaterialType.transparency,
+          child: GlobalPlayerBar(),
+        ),
       ),
     );
 
@@ -845,10 +791,11 @@ class _TabShell extends ConsumerWidget {
   }
 }
 
-/// 底部 Tab 分支切换容器：
-/// 保持各分支在 `Stack` 中的固定槽位与滚动状态，直接通过 `Offstage` + `TickerMode`
-/// 切换，避免全屏 `Opacity` SaveLayer 与横移在液态玻璃下产生闪烁。
-class _AnimatedBranchContainer extends StatelessWidget {
+/// 底部 Tab 分支丝滑切换容器（Fade-Through + 轻量空间位移 + 独立 HeroControllerScope）：
+/// - 为每个分支创建并持久化独立 [HeroController]，确保分支内部与根路由的共享元素动画正常触发
+/// - 保持各分支固定槽位与滚动位置，切换时不重建页面树
+/// - 切换时采用 260ms 轻量方向滑移（±4.5% 屏宽，RTL 自动镜像）与柔和透明度过渡
+class _AnimatedBranchContainer extends StatefulWidget {
   const _AnimatedBranchContainer({
     required this.currentIndex,
     required this.children,
@@ -858,22 +805,132 @@ class _AnimatedBranchContainer extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  State<_AnimatedBranchContainer> createState() =>
+      _AnimatedBranchContainerState();
+}
+
+class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final List<HeroController> _heroControllers;
+  late double _fromPos;
+  late double _targetPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _fromPos = widget.currentIndex.toDouble();
+    _targetPos = _fromPos;
+    _controller = AnimationController(
+      vsync: this,
+      duration: MotionDurations.tabSwitch,
+      value: 1.0,
+    );
+    _heroControllers = List<HeroController>.generate(
+      widget.children.length,
+      (_) => MaterialApp.createMaterialHeroController(),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedBranchContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.children.length != _heroControllers.length) {
+      while (_heroControllers.length < widget.children.length) {
+        _heroControllers.add(MaterialApp.createMaterialHeroController());
+      }
+      while (_heroControllers.length > widget.children.length) {
+        _heroControllers.removeLast().dispose();
+      }
+    }
+    if (widget.currentIndex != oldWidget.currentIndex) {
+      final currentT = MotionCurves.fadeThrough.transform(_controller.value);
+      _fromPos = lerpDouble(_fromPos, _targetPos, currentT) ?? _targetPos;
+      _targetPos = widget.currentIndex.toDouble();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1.0;
+      } else {
+        _controller.forward(from: 0.0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final heroController in _heroControllers) {
+      heroController.dispose();
+    }
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (var i = 0; i < children.length; i++)
-          Offstage(
-            offstage: i != currentIndex,
-            child: IgnorePointer(
-              ignoring: i != currentIndex,
-              child: TickerMode(
-                enabled: i == currentIndex,
-                child: children[i],
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final dirSign = isRtl ? -1.0 : 1.0;
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = MotionCurves.fadeThrough.transform(_controller.value);
+        final pos = lerpDouble(_fromPos, _targetPos, t) ?? _targetPos;
+        final isAnimating = _controller.isAnimating;
+
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (var i = 0; i < widget.children.length; i++)
+                _buildBranch(
+                  index: i,
+                  pos: pos,
+                  dirSign: dirSign,
+                  disableMotion: disableMotion,
+                  isAnimating: isAnimating,
+                  child: widget.children[i],
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBranch({
+    required int index,
+    required double pos,
+    required double dirSign,
+    required bool disableMotion,
+    required bool isAnimating,
+    required Widget child,
+  }) {
+    final delta = index - pos;
+    final isCurrent = index == widget.currentIndex;
+    final isOffscreen = delta.abs() >= 0.999 && !isCurrent;
+    final opacity = isOffscreen ? 0.0 : (1.0 - delta.abs()).clamp(0.0, 1.0);
+    final slideFraction = (isOffscreen || disableMotion)
+        ? 0.0
+        : delta * MotionTokens.standard.tabSlideFraction * dirSign;
+
+    return Offstage(
+      offstage: isOffscreen,
+      child: IgnorePointer(
+        ignoring: !isCurrent,
+        child: TickerMode(
+          enabled: isCurrent && !isAnimating,
+          child: HeroControllerScope(
+            controller: _heroControllers[index],
+            child: Opacity(
+              opacity: opacity,
+              child: FractionalTranslation(
+                translation: Offset(slideFraction, 0.0),
+                child: RepaintBoundary(child: child),
               ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

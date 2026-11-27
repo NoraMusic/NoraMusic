@@ -22,8 +22,8 @@ class GlassCard extends StatelessWidget {
     this.border,
     this.tint,
     this.onTap,
-    this.lite = false,
-    this.enableBlur = true,
+    this.lite = true,
+    this.enableBlur = false,
   });
 
   /// 卡片内容。

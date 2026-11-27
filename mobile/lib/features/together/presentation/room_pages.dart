@@ -561,6 +561,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                   backgroundColor: Colors.transparent,
                   elevation: 0,
                   barrierColor: noraGlassBarrierColor(NoraThemeTokens.of(context)),
+                  sheetAnimationStyle: noraSheetAnimationStyle(context),
                   builder: (_) => Padding(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child: NoraLiquidGlassSurface(
@@ -761,6 +762,9 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                             barrierColor: noraGlassBarrierColor(
                               NoraThemeTokens.of(context),
                             ),
+                            sheetAnimationStyle: noraSheetAnimationStyle(
+                              context,
+                            ),
                             builder: (_) => Padding(
                               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                               child: NoraLiquidGlassSurface(
@@ -869,6 +873,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                     barrierColor: noraGlassBarrierColor(
                                       NoraThemeTokens.of(context),
                                     ),
+                                    sheetAnimationStyle:
+                                        noraSheetAnimationStyle(context),
                                     builder: (_) => Padding(
                                       padding: const EdgeInsets.fromLTRB(
                                         8,

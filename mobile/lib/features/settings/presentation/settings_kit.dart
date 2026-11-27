@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
@@ -94,24 +95,27 @@ class SubPageScaffold extends StatelessWidget {
     if (slivers != null) {
       body = CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-              child: top,
-            ),
-          ),
           ...slivers!,
           SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
         ],
       );
     } else {
       body = ListView(
-        padding: EdgeInsets.fromLTRB(18, 8, 18, bottomPadding),
-        children: [top, ?child],
+        padding: EdgeInsets.fromLTRB(18, 0, 18, bottomPadding),
+        children: [?child],
       );
     }
     return Scaffold(
-      body: NoraPageBackdrop(child: SafeArea(bottom: false, child: body)),
+      body: NoraPageBackdrop(
+        child: SafeArea(
+          bottom: false,
+          child: NoraScrollGlassScope(
+            header: top,
+            headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+            body: body,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -269,6 +273,8 @@ class _PanelCardState extends ConsumerState<PanelCard> {
             margin: widget.margin,
             padding: EdgeInsets.zero,
             shadows: hoverShadows,
+            lite: true,
+            enableBlur: false,
             interactiveTouch: false,
             child: innerContent,
           )
@@ -932,18 +938,28 @@ Future<bool?> showNoraConfirmDialog(
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: 0.4),
-    transitionDuration: const Duration(milliseconds: 190),
+    transitionDuration: MotionDurations.resolve(
+      context,
+      MotionDurations.modalEnter,
+      reduced: const Duration(milliseconds: 120),
+    ),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      // 淡入 + 克制阻尼缩放动画
-      return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-        child: ScaleTransition(
-          scale: CurvedAnimation(
-            parent: animation,
-            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-          ).drive(Tween<double>(begin: 0.95, end: 1.0)),
-          child: child,
+      final disableMotion = MediaQuery.disableAnimationsOf(context);
+      final fade = FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: MotionCurves.contentFade,
         ),
+        child: child,
+      );
+      if (disableMotion) return fade;
+      return ScaleTransition(
+        scale: CurvedAnimation(
+          parent: animation,
+          curve: MotionCurves.modalEnter,
+          reverseCurve: MotionCurves.modalExit,
+        ).drive(Tween<double>(begin: 0.94, end: 1.0)),
+        child: fade,
       );
     },
     pageBuilder: (context, animation, secondaryAnimation) {

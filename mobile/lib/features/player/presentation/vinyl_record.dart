@@ -35,33 +35,35 @@ class VinylRecord extends StatelessWidget {
   /// 叠放旋转唱片与右上角唱臂。
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          // 旋转的黑胶唱片
-          _RotatingVinyl(
-            size: size,
-            playing: playing,
-            duration: rotationDuration,
-            child: child,
-          ),
-          // 精密 S 形金属唱臂装配体（固定底座 + 旋转配重/臂管/唱头）
-          if (tonearmEnabled)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: _Tonearm(
-                  playing: playing,
-                  rotationAngle: tonearmRotationAngle,
-                  progress: progress,
-                  size: size,
+    return RepaintBoundary(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            // 旋转的黑胶唱片
+            _RotatingVinyl(
+              size: size,
+              playing: playing,
+              duration: rotationDuration,
+              child: child,
+            ),
+            // 精密 S 形金属唱臂装配体（固定底座 + 旋转配重/臂管/唱头）
+            if (tonearmEnabled)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _Tonearm(
+                    playing: playing,
+                    rotationAngle: tonearmRotationAngle,
+                    progress: progress,
+                    size: size,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -138,37 +140,41 @@ class _RotatingVinylState extends State<_RotatingVinyl>
   /// 旋转盘面并把子组件缩放到中心标签区域。
   @override
   Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _controller,
-      child: Container(
-        width: widget.size,
-        height: widget.size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
-              blurRadius: 24,
-              spreadRadius: -4,
-              offset: const Offset(0, 10),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.14),
-              blurRadius: 48,
-              spreadRadius: -12,
-              offset: const Offset(0, 22),
-            ),
-          ],
-        ),
-        child: CustomPaint(
-          size: Size(widget.size, widget.size),
-          painter: _VinylPainter(),
-          foregroundPainter: const _VinylSpindlePainter(),
-          child: Center(
-            child: SizedBox(
-              width: widget.size * 0.50,
-              height: widget.size * 0.50,
-              child: widget.child,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 24,
+            spreadRadius: -4,
+            offset: const Offset(0, 10),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 48,
+            spreadRadius: -12,
+            offset: const Offset(0, 22),
+          ),
+        ],
+      ),
+      child: RotationTransition(
+        turns: _controller,
+        child: RepaintBoundary(
+          child: SizedBox(
+            width: widget.size,
+            height: widget.size,
+            child: CustomPaint(
+              size: Size(widget.size, widget.size),
+              painter: _VinylPainter(),
+              foregroundPainter: const _VinylSpindlePainter(),
+              child: Center(
+                child: SizedBox(
+                  width: widget.size * 0.50,
+                  height: widget.size * 0.50,
+                  child: widget.child,
+                ),
+              ),
             ),
           ),
         ),

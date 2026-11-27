@@ -11,7 +11,9 @@ import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
@@ -3860,20 +3862,26 @@ class _LibraryPlaylistDetailPageState
           else ...[
             Row(
               children: [
-                CoverImage(
-                  semanticLabel: '${playlist.title} 封面',
-                  size: 92,
-                  image: playlist.coverUrl == null
-                      ? null
-                      : catalogCover(
-                          ref,
-                          playlist.coverUrl!,
-                          playlist.platform == null
-                              ? null
-                              : SourceCode(playlist.platform!),
-                        ),
-                  title: playlist.title,
-                  gradientColors: libraryPlaylistGradient(playlist.title),
+                NoraHero(
+                  tag: 'library-playlist-cover:${playlist.id}',
+                  borderRadius: BorderRadius.circular(
+                    Theme.of(context).extension<NoraThemeTokens>()!.shape.sm,
+                  ),
+                  child: CoverImage(
+                    semanticLabel: '${playlist.title} 封面',
+                    size: 92,
+                    image: playlist.coverUrl == null
+                        ? null
+                        : catalogCover(
+                            ref,
+                            playlist.coverUrl!,
+                            playlist.platform == null
+                                ? null
+                                : SourceCode(playlist.platform!),
+                          ),
+                    title: playlist.title,
+                    gradientColors: libraryPlaylistGradient(playlist.title),
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -4096,35 +4104,38 @@ class LibraryScaffold extends StatelessWidget {
         child: SafeArea(
           child: Column(
             children: [
-              if (title != null || trailing != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-                  child: Row(
-                    children: [
-                      _IconBox(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        tooltip: '返回',
-                        onTap: () => routeBack(context, '/library'),
-                      ),
-                      Expanded(
-                        child: title == null
-                            ? const SizedBox.shrink()
-                            : Text(
-                                title!,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: tokens.colors.textPrimary,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                      ),
-                      trailing ?? const SizedBox(width: 40),
-                    ],
-                  ),
-                ),
-              Expanded(child: child),
+              Expanded(
+                child: (title != null || trailing != null)
+                    ? NoraScrollGlassScope(
+                        headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+                        header: Row(
+                          children: [
+                            _IconBox(
+                              icon: Icons.arrow_back_ios_new_rounded,
+                              tooltip: '返回',
+                              onTap: () => routeBack(context, '/library'),
+                            ),
+                            Expanded(
+                              child: title == null
+                                  ? const SizedBox.shrink()
+                                  : Text(
+                                      title!,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: tokens.colors.textPrimary,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.3,
+                                      ),
+                                    ),
+                            ),
+                            trailing ?? const SizedBox(width: 40),
+                          ],
+                        ),
+                        body: child,
+                      )
+                    : child,
+              ),
               Consumer(
                 builder: (context, ref, _) {
                   final persistence = ref.read(libraryPersistenceProvider);
@@ -4563,21 +4574,25 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
               : const EdgeInsets.all(10),
           child: Row(
             children: [
-              CoverImage(
-                semanticLabel: '${playlist.title} 封面',
-                size: 54,
-                image: playlist.coverUrl == null
-                    ? null
-                    : catalogCover(
-                        ref,
-                        playlist.coverUrl!,
-                        playlist.platform == null
-                            ? null
-                            : SourceCode(playlist.platform!),
-                      ),
-                title: playlist.title,
-                gradientColors: libraryPlaylistGradient(playlist.title),
+              NoraHero(
+                tag: 'library-playlist-cover:${playlist.id}',
                 borderRadius: BorderRadius.circular(12),
+                child: CoverImage(
+                  semanticLabel: '${playlist.title} 封面',
+                  size: 54,
+                  image: playlist.coverUrl == null
+                      ? null
+                      : catalogCover(
+                          ref,
+                          playlist.coverUrl!,
+                          playlist.platform == null
+                              ? null
+                              : SourceCode(playlist.platform!),
+                        ),
+                  title: playlist.title,
+                  gradientColors: libraryPlaylistGradient(playlist.title),
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
               const SizedBox(width: 12),
               // 信息区域

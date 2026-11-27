@@ -50,8 +50,10 @@ class _NoraButtonScaleState extends State<_NoraButtonScale> {
       },
       child: AnimatedScale(
         scale: _pressed && widget.enabled ? widget.pressScale : 1.0,
-        duration: Duration(milliseconds: _pressed ? 95 : 150),
-        curve: Curves.easeOutCubic,
+        duration: _pressed
+            ? const Duration(milliseconds: 95)
+            : MotionDurations.micro,
+        curve: _pressed ? MotionCurves.micro : MotionSpring.interactiveCurve,
         child: widget.child,
       ),
     );

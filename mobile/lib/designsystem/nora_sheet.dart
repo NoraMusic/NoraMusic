@@ -10,6 +10,65 @@ Color noraGlassBarrierColor(NoraThemeTokens tokens) =>
     ? Colors.black.withValues(alpha: 0.34)
     : Colors.black.withValues(alpha: 0.10);
 
+/// 统一的底部弹层展开/收起动画规格（320ms 展开 / 260ms 收起，尊重减弱动态效果）。
+AnimationStyle noraSheetAnimationStyle(BuildContext context) {
+  if (MediaQuery.disableAnimationsOf(context)) {
+    return const AnimationStyle(
+      duration: Duration(milliseconds: 120),
+      reverseDuration: Duration(milliseconds: 100),
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+  }
+  return const AnimationStyle(
+    duration: MotionDurations.modalEnter,
+    reverseDuration: MotionDurations.modalExit,
+    curve: MotionCurves.modalEnter,
+    reverseCurve: MotionCurves.modalExit,
+  );
+}
+
+/// 全局统一液态玻璃模态弹窗（320ms 轻缩放 0.94 -> 1.0 + 淡入，支持减弱动态效果）。
+Future<T?> showNoraDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  final tokens = NoraThemeTokens.of(context);
+  return showGeneralDialog<T>(
+    context: context,
+    useRootNavigator: true,
+    barrierDismissible: barrierDismissible,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: noraGlassBarrierColor(tokens),
+    transitionDuration: MotionDurations.resolve(
+      context,
+      MotionDurations.modalEnter,
+      reduced: const Duration(milliseconds: 120),
+    ),
+    pageBuilder: (dialogContext, _, _) => builder(dialogContext),
+    transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+      final disableMotion = MediaQuery.disableAnimationsOf(dialogContext);
+      final fade = FadeTransition(
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: MotionCurves.contentFade,
+        ),
+        child: child,
+      );
+      if (disableMotion) return fade;
+      return ScaleTransition(
+        scale: CurvedAnimation(
+          parent: animation,
+          curve: MotionCurves.modalEnter,
+          reverseCurve: MotionCurves.modalExit,
+        ).drive(Tween<double>(begin: 0.94, end: 1.0)),
+        child: fade,
+      );
+    },
+  );
+}
+
 /// 全局底部弹层容器,与原型 showAppSheet 一致:
 /// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,采用 iOS 26 四角悬浮重度液态玻璃面板。
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
@@ -30,12 +89,7 @@ Future<T?> showNoraSheet<T>(
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: noraGlassBarrierColor(tokens),
-    sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 260),
-      reverseDuration: Duration(milliseconds: 200),
-      curve: Cubic(0.32, 0.72, 0.0, 1.0),
-      reverseCurve: Curves.easeInCubic,
-    ),
+    sheetAnimationStyle: noraSheetAnimationStyle(context),
     builder: (sheetContext) {
       final media = MediaQuery.of(sheetContext);
       final bottomMargin = math.max(media.padding.bottom, 8.0);

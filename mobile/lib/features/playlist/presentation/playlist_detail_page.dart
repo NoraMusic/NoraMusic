@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
@@ -232,31 +233,33 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               ),
             SafeArea(
               bottom: false,
-              child: Column(
-                children: [
-                  _buildHeader(
-                    context,
-                    tokens,
-                    query: selected,
-                    playlistTitle: feed?.playlist?.title,
-                    hasTracks: feed?.tracks.isNotEmpty ?? false,
-                  ),
-                  Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () async {
-                        HapticFeedback.mediumImpact();
-                        if (selected != null) {
-                          await ref
-                              .read(catalogFeedProvider(selected).notifier)
-                              .refresh();
-                        }
-                      },
-                      child: selected == null
-                          ? _buildLocalPlaylistView(tokens)
-                          : _buildCatalogPlaylistView(selected, tokens),
-                    ),
-                  ),
-                ],
+              child: NoraScrollGlassScope(
+                header: _buildHeader(
+                  context,
+                  tokens,
+                  query: selected,
+                  playlistTitle: feed?.playlist?.title,
+                  hasTracks: feed?.tracks.isNotEmpty ?? false,
+                ),
+                headerPadding: EdgeInsets.fromLTRB(
+                  tokens.space.lg,
+                  tokens.space.xs,
+                  tokens.space.lg,
+                  tokens.space.xs,
+                ),
+                body: RefreshIndicator(
+                  onRefresh: () async {
+                    HapticFeedback.mediumImpact();
+                    if (selected != null) {
+                      await ref
+                          .read(catalogFeedProvider(selected).notifier)
+                          .refresh();
+                    }
+                  },
+                  child: selected == null
+                      ? _buildLocalPlaylistView(tokens)
+                      : _buildCatalogPlaylistView(selected, tokens),
+                ),
               ),
             ),
           ],
@@ -282,22 +285,19 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               : (playlistTitle ?? ''))
         : '';
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tokens.space.lg,
-        tokens.space.xs,
-        tokens.space.lg,
-        tokens.space.xs,
-      ),
-      child: SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            _PressableIcon(
-              icon: Icons.arrow_back_ios_new_rounded,
-              semanticLabel: '返回',
-              onTap: () => routeBack(context, '/discover'),
-            ),
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          NoraGlassIconButton(
+            icon: Icons.arrow_back_ios_new_rounded,
+            size: 40,
+            minTapSize: 44,
+            iconSize: 17,
+            tooltip: '返回',
+            semanticLabel: '返回',
+            onTap: () => routeBack(context, '/discover'),
+          ),
             SizedBox(width: tokens.space.sm),
             Expanded(
               child: IgnorePointer(
@@ -341,7 +341,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
             ],
           ],
         ),
-      ),
     );
   }
 
@@ -421,31 +420,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               : null,
         ),
       ],
-    );
-  }
-}
-
-/// 液态玻璃圆形返回按钮（44×44 热区）。
-class _PressableIcon extends StatelessWidget {
-  const _PressableIcon({
-    required this.icon,
-    required this.semanticLabel,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String semanticLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return NoraGlassIconButton(
-      icon: icon,
-      size: 38,
-      minTapSize: 44,
-      iconSize: 17,
-      semanticLabel: semanticLabel,
-      onTap: onTap,
     );
   }
 }

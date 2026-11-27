@@ -22,6 +22,7 @@ Future<void> showSourceDiagnostics(
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: noraGlassBarrierColor(tokens),
+    sheetAnimationStyle: noraSheetAnimationStyle(context),
     constraints: const BoxConstraints(maxWidth: 760),
     builder: (context) => Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),

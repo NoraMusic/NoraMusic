@@ -1,146 +1,203 @@
-import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 背景氛围光斑：3 个 320px 模糊圆，26/32/38s 交替漂移。
-/// 浅色模式下呈现柔和氛围，深色模式下形成"顶部浓蓝向下消散"的观感。
-/// 颜色从 token 的 accent 色系派生。
+/// 背景氛围光斑：3 个柔和径向渐变光斑缓慢漂移。
+/// 使用零离屏高斯模糊的 RadialGradient + 路由转场自动暂停，
+/// 避免转场期间触发全屏重绘与 SaveLayer 开销。
 class AmbientBlobs extends StatefulWidget {
-  /// 创建背景氛围光斑组件。
-  const AmbientBlobs({super.key});
+  /// 创建背景氛围光斑组件；[opacityScale] 用于在无 Opacity SaveLayer 下缩放整体强度。
+  const AmbientBlobs({super.key, this.opacityScale = 1.0});
+
+  /// 整体不透明度缩放系数（0.0–1.0）。
+  final double opacityScale;
 
   /// 创建管理光斑漂移动画的状态。
   @override
   State<AmbientBlobs> createState() => _AmbientBlobsState();
 }
 
-/// 用三个不同周期的控制器驱动光斑漂移与缩放。
+/// 单一低频控制器驱动 3 个相位错开的光斑，并在路由转场期间自动暂停。
 class _AmbientBlobsState extends State<AmbientBlobs>
-    with TickerProviderStateMixin {
-  late final AnimationController _c1;
-  late final AnimationController _c2;
-  late final AnimationController _c3;
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Animation<double>? _primaryAnim;
+  Animation<double>? _secondaryAnim;
 
-  /// 初始化并循环播放三个漂移控制器。
   @override
   void initState() {
     super.initState();
-    // 动画周期保持硬编码（视觉效果，不属于主题配置）
-    _c1 = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 26),
-    )..repeat(reverse: true);
-    _c2 = AnimationController(
+    _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 32),
-    )..repeat(reverse: true);
-    _c3 = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 38),
-    )..repeat(reverse: true);
+    );
   }
 
-  /// 释放动画控制器。
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    final nextPrimary = route?.animation;
+    final nextSecondary = route?.secondaryAnimation;
+    if (_primaryAnim != nextPrimary) {
+      _primaryAnim?.removeStatusListener(_onRouteAnimationStatus);
+      _primaryAnim = nextPrimary;
+      _primaryAnim?.addStatusListener(_onRouteAnimationStatus);
+    }
+    if (_secondaryAnim != nextSecondary) {
+      _secondaryAnim?.removeStatusListener(_onRouteAnimationStatus);
+      _secondaryAnim = nextSecondary;
+      _secondaryAnim?.addStatusListener(_onRouteAnimationStatus);
+    }
+    _syncAnimation();
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    _syncAnimation();
+  }
+
+  void _syncAnimation() {
+    if (!mounted) return;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final routeAnimating =
+        (_primaryAnim?.isAnimating ?? false) ||
+        (_secondaryAnim?.isAnimating ?? false);
+    if (disableMotion || routeAnimating) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
   @override
   void dispose() {
-    _c1.dispose();
-    _c2.dispose();
-    _c3.dispose();
+    _primaryAnim?.removeStatusListener(_onRouteAnimationStatus);
+    _secondaryAnim?.removeStatusListener(_onRouteAnimationStatus);
+    _controller.dispose();
     super.dispose();
   }
 
-  /// 从 accent 色系派生三个光斑并叠放渲染。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final isDark = tokens.brightness == Brightness.dark;
-
-    // 从 accent 色系派生光斑颜色
     final accentColor = tokens.colors.accent;
+    final hue = HSLColor.fromColor(accentColor).hue;
 
-    // 生成 3 个色调变体（主色调、偏青、偏蓝）
     final color1 = accentColor;
-    final color2 = HSLColor.fromColor(accentColor).withHue(
-      (HSLColor.fromColor(accentColor).hue + 30) % 360
-    ).toColor();
-    final color3 = HSLColor.fromColor(accentColor).withHue(
-      (HSLColor.fromColor(accentColor).hue - 20) % 360
-    ).toColor();
+    final color2 = HSLColor.fromColor(accentColor)
+        .withHue((hue + 30) % 360)
+        .toColor();
+    final color3 = HSLColor.fromColor(accentColor)
+        .withHue((hue - 20) % 360)
+        .toColor();
 
-    // 浅色模式：基础透明度 0.18，深色模式：基础透明度 + 增强效果
-    final baseOpacity = 0.18;
+    const baseOpacity = 0.18;
     final darkBoost = isDark ? 0.35 : 0.0;
-    final opacity1 = baseOpacity + 0.42 * darkBoost;
-    final opacity2 = baseOpacity + 0.42 * darkBoost;
-    final opacity3 = baseOpacity * 0.8 + 0.275 * darkBoost;
+    final scale = widget.opacityScale.clamp(0.0, 1.0);
+    final opacity1 = ((baseOpacity + 0.42 * darkBoost) * scale).clamp(0.0, 1.0);
+    final opacity2 = ((baseOpacity + 0.42 * darkBoost) * scale).clamp(0.0, 1.0);
+    final opacity3 =
+        ((baseOpacity * 0.8 + 0.275 * darkBoost) * scale).clamp(0.0, 1.0);
 
     return RepaintBoundary(
-      child: Stack(
-        children: [
-          _blob(
-            _c1,
-            color1,
-            opacity1,
-            const Offset(-80, -60),
-            const Offset(70, 50),
-            1.15,
-          ),
-          _blob(
-            _c2,
-            color2,
-            opacity2,
-            null,
-            const Offset(-60, -70),
-            1.1,
-          ),
-          _blob(
-            _c3,
-            color3,
-            opacity3,
-            const Offset(80, 320),
-            const Offset(-50, 60),
-            0.85,
-          ),
-        ],
+      child: CustomPaint(
+        size: Size.infinite,
+        isComplex: true,
+        painter: _AmbientBlobsPainter(
+          animation: _controller,
+          color1: color1,
+          color2: color2,
+          color3: color3,
+          opacity1: opacity1,
+          opacity2: opacity2,
+          opacity3: opacity3,
+        ),
       ),
     );
   }
+}
 
-  /// 构建一个随动画漂移并轻微缩放的模糊圆；base 为空时以右下为锚点。
-  Widget _blob(
-    AnimationController ctl,
-    Color color,
-    double opacity,
-    Offset? base,
-    Offset delta,
-    double scale,
-  ) {
-    return AnimatedBuilder(
-      animation: ctl,
-      builder: (context, _) {
-        final t = Curves.easeInOut.transform(ctl.value);
-        return Positioned(
-          left: base == null ? null : base.dx + delta.dx * t,
-          top: base == null ? null : base.dy + delta.dy * t,
-          right: base == null ? -80 + delta.dx * t : null,
-          bottom: base == null ? -60 + delta.dy * t : null,
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 45, sigmaY: 45),
-            child: Transform.scale(
-              scale: 1 + (scale - 1) * t,
-              child: Container(
-                width: 320,
-                height: 320,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: opacity),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+class _AmbientBlobsPainter extends CustomPainter {
+  _AmbientBlobsPainter({
+    required this.animation,
+    required this.color1,
+    required this.color2,
+    required this.color3,
+    required this.opacity1,
+    required this.opacity2,
+    required this.opacity3,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color color1;
+  final Color color2;
+  final Color color3;
+  final double opacity1;
+  final double opacity2;
+  final double opacity3;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final angle = animation.value * 2.0 * math.pi;
+    final t1 = 0.5 + 0.5 * math.sin(angle);
+    final t2 = 0.5 + 0.5 * math.cos(angle * 1.0 + 1.1);
+    final t3 = 0.5 + 0.5 * math.sin(angle * 1.0 + 2.4);
+
+    _drawBlob(
+      canvas,
+      center: Offset(80.0 + 70.0 * t1, 100.0 + 50.0 * t1),
+      radius: 250.0 * (1.0 + 0.12 * t1),
+      color: color1,
+      opacity: opacity1,
+    );
+    _drawBlob(
+      canvas,
+      center: Offset(size.width - 80.0 - 60.0 * t2, size.height - 100.0 - 70.0 * t2),
+      radius: 250.0 * (1.0 + 0.10 * t2),
+      color: color2,
+      opacity: opacity2,
+    );
+    _drawBlob(
+      canvas,
+      center: Offset(240.0 - 50.0 * t3, 480.0 + 60.0 * t3),
+      radius: 230.0 * (0.88 + 0.10 * t3),
+      color: color3,
+      opacity: opacity3,
     );
   }
+
+  void _drawBlob(
+    Canvas canvas, {
+    required Offset center,
+    required double radius,
+    required Color color,
+    required double opacity,
+  }) {
+    if (opacity <= 0.001) return;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final paint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          color.withValues(alpha: opacity),
+          color.withValues(alpha: opacity * 0.52),
+          color.withValues(alpha: opacity * 0.16),
+          color.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.36, 0.70, 1.0],
+      ).createShader(rect);
+    canvas.drawCircle(center, radius, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AmbientBlobsPainter oldDelegate) =>
+      oldDelegate.color1 != color1 ||
+      oldDelegate.color2 != color2 ||
+      oldDelegate.color3 != color3 ||
+      oldDelegate.opacity1 != opacity1 ||
+      oldDelegate.opacity2 != opacity2 ||
+      oldDelegate.opacity3 != opacity3;
 }

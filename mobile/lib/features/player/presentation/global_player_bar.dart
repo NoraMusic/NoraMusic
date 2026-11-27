@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
@@ -103,18 +104,22 @@ class GlobalPlayerBar extends ConsumerWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      ClipOval(
-                        child: CoverImage(
-                          semanticLabel: '$displayTitle 封面',
-                          size: dimension,
-                          image: artwork.image,
-                          fallbackImage: artwork.fallback,
-                          gradientColors: [
-                            tokens.colors.accent,
-                            tokens.colors.accentPress,
-                          ],
-                          title: displayTitle,
-                          borderRadius: BorderRadius.zero,
+                      NoraHero(
+                        tag: 'nora-active-player-artwork',
+                        borderRadius: BorderRadius.circular(999),
+                        child: ClipOval(
+                          child: CoverImage(
+                            semanticLabel: '$displayTitle 封面',
+                            size: dimension,
+                            image: artwork.image,
+                            fallbackImage: artwork.fallback,
+                            gradientColors: [
+                              tokens.colors.accent,
+                              tokens.colors.accentPress,
+                            ],
+                            title: displayTitle,
+                            borderRadius: BorderRadius.zero,
+                          ),
                         ),
                       ),
                       IgnorePointer(

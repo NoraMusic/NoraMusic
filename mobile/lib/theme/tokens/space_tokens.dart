@@ -1,6 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:noramusic/theme/tokens/motion_tokens.dart';
 
 /// 间距 token。取值为 4 的倍数,页面水平内边距固定 [pageH]。
 ///
@@ -375,16 +376,16 @@ class NoraElevation {
 class NoraMotion {
   /// 构造动效参数;默认即 [standard]。
   const NoraMotion({
-    this.fast = const Duration(milliseconds: 150),
-    this.normal = const Duration(milliseconds: 200),
-    this.slow = const Duration(milliseconds: 280),
-    this.pageTransition = const Duration(milliseconds: 260),
-    this.stagger = const Duration(milliseconds: 30),
-    this.enter = Curves.easeOut,
-    this.exit = Curves.easeIn,
-    this.emphasis = Curves.easeOutCubic,
+    this.fast = MotionDurations.micro,
+    this.normal = MotionDurations.contentFade,
+    this.slow = MotionDurations.modalEnter,
+    this.pageTransition = MotionDurations.pageEnter,
+    this.stagger = MotionDurations.stagger,
+    this.enter = MotionCurves.pageEnter,
+    this.exit = MotionCurves.pageExit,
+    this.emphasis = MotionCurves.modalEnter,
     this.pressScale = 0.98,
-    this.enterOffset = 4,
+    this.enterOffset = 6,
   });
 
   /// 时长的四档:快速 / 常规 / 慢速 / 页面转场。

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
@@ -53,7 +54,8 @@ class PlayerPage extends ConsumerStatefulWidget {
 
 /// 播放页状态。页面结构由后至内分层:背景氛围层(PlayerBackdrop)→ 顶栏 →
 /// 内容区(封面舞台/歌词视图 + 歌曲信息)→ 播控区(进度条 + 传输按钮)→ 播放模式浮层。
-class _PlayerPageState extends ConsumerState<PlayerPage> {
+class _PlayerPageState extends ConsumerState<PlayerPage>
+    with SingleTickerProviderStateMixin {
   /// 内容区是否显示歌词(点击封面/唱片切换)。
   bool _showLyric = false;
   /// 歌词字号档位索引(小/中/大)。
@@ -66,12 +68,55 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Timer? _modeNoticeTimer;
   /// 浮层当前展示的播放模式;为 null 表示隐藏。
   PlaybackMode? _modeNotice;
+  /// 播放器下滑关闭手势位移。
+  double _dragOffsetY = 0.0;
+  late final AnimationController _dismissSpringController;
+  double _springStartOffset = 0.0;
 
-  /// 页面销毁时取消模式浮层定时器。
+  @override
+  void initState() {
+    super.initState();
+    _dismissSpringController = AnimationController(
+      vsync: this,
+      duration: MotionDurations.modalExit,
+    )..addListener(() {
+        final t = MotionSpring.sheetCurve.transform(
+          _dismissSpringController.value,
+        );
+        setState(() {
+          _dragOffsetY = _springStartOffset * (1.0 - t);
+        });
+      });
+  }
+
+  /// 页面销毁时取消模式浮层定时器并释放回弹控制器。
   @override
   void dispose() {
     _modeNoticeTimer?.cancel();
+    _dismissSpringController.dispose();
     super.dispose();
+  }
+
+  void _onVerticalDragUpdate(DragUpdateDetails details) {
+    if (_showLyric) return;
+    _dismissSpringController.stop();
+    final next = (_dragOffsetY + details.delta.dy).clamp(0.0, 420.0);
+    if (next != _dragOffsetY) {
+      setState(() => _dragOffsetY = next);
+    }
+  }
+
+  void _onVerticalDragEnd(DragEndDetails details) {
+    if (_showLyric) return;
+    final velocity = details.primaryVelocity ?? 0.0;
+    if (_dragOffsetY >= 100.0 || velocity >= 650.0) {
+      routeBack(context, '/discover');
+      return;
+    }
+    _springStartOffset = _dragOffsetY;
+    if (_springStartOffset > 0.5) {
+      _dismissSpringController.forward(from: 0.0);
+    }
   }
 
   /// 构建播放页:读取播放状态与主题 token,按场景布局(沉浸/标准)渲染
@@ -147,8 +192,26 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       catalogTrack?.key.toString() ?? track.id,
     );
 
-    return Scaffold(
-      body: Stack(
+    final dragProgress = (_dragOffsetY / 360.0).clamp(0.0, 1.0);
+    final dragScale = 1.0 - (0.05 * dragProgress);
+
+    return GestureDetector(
+      onVerticalDragUpdate: _showLyric ? null : _onVerticalDragUpdate,
+      onVerticalDragEnd: _showLyric ? null : _onVerticalDragEnd,
+      onVerticalDragCancel: () {
+        if (_dragOffsetY > 0.5) {
+          _springStartOffset = _dragOffsetY;
+          _dismissSpringController.forward(from: 0.0);
+        }
+      },
+      child: Transform.translate(
+        offset: Offset(0.0, _dragOffsetY),
+        child: Transform.scale(
+          scale: dragScale,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_dragOffsetY > 1.0 ? 28.0 : 0.0),
+            child: Scaffold(
+              body: Stack(
         children: [
           // 背景层:封面模糊 + 遮罩渐变。
           Positioned.fill(
@@ -417,56 +480,80 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                                 .read(playerProvider.notifier)
                                                 .seekTo(f),
                                           )
-                                        : (playerTokens.vinylEnabled ||
-                                                scene.cover.shape ==
-                                                    PlayerCoverShape.vinyl)
-                                        ? GestureDetector(
-                                            // 黑胶整个圆盘(含封面)点击都进歌词页
-                                            onTap: () =>
-                                                context.push('/player/lyrics'),
-                                            child: VinylRecord(
-                                              size: vinylSize,
-                                              playing: playing,
-                                              rotationDuration: playerTokens
-                                                  .vinylRotationDuration,
-                                              tonearmEnabled:
-                                                  playerTokens.tonearmEnabled,
-                                              tonearmRotationAngle: playerTokens
-                                                  .tonearmRotationAngle,
-                                              progress: dur > 0
-                                                  ? (cur / dur).clamp(0.0, 1.0)
-                                                  : 0.0,
-                                              child: ClipOval(
-                                                child: PlayerCoverStage(
-                                                  tokens: playerTokens,
-                                                  colors: vibrantPalette,
-                                                  playing: playing,
-                                                  animate: animate,
-                                                  title: track.title,
-                                                  placeholderColors:
-                                                      track.coverGradient,
-                                                  image: cover,
-                                                  fallbackImage: originalCover,
-                                                  embeddedInVinyl: true,
-                                                  onTap: () => context.push(
-                                                    '/player/lyrics',
+                                        : NoraHero(
+                                            tag: 'nora-active-player-artwork',
+                                            borderRadius:
+                                                (playerTokens.vinylEnabled ||
+                                                    scene.cover.shape ==
+                                                        PlayerCoverShape.vinyl)
+                                                ? BorderRadius.circular(999)
+                                                : BorderRadius.circular(
+                                                    playerTokens.coverRadius,
                                                   ),
-                                                ),
-                                              ),
-                                            ),
-                                          )
-                                        : PlayerCoverStage(
-                                            tokens: playerTokens,
-                                            colors: vibrantPalette,
-                                            playing: playing,
-                                            animate: animate,
-                                            title: track.title,
-                                            placeholderColors:
-                                                track.coverGradient,
-                                            image: cover,
-                                            fallbackImage: originalCover,
-                                            onTap: () =>
-                                                context.push('/player/lyrics'),
+                                            child: (playerTokens.vinylEnabled ||
+                                                    scene.cover.shape ==
+                                                        PlayerCoverShape.vinyl)
+                                                ? GestureDetector(
+                                                    // 黑胶整个圆盘(含封面)点击都进歌词页
+                                                    onTap: () => context.push(
+                                                      '/player/lyrics',
+                                                    ),
+                                                    child: VinylRecord(
+                                                      size: vinylSize,
+                                                      playing: playing,
+                                                      rotationDuration:
+                                                          playerTokens
+                                                              .vinylRotationDuration,
+                                                      tonearmEnabled:
+                                                          playerTokens
+                                                              .tonearmEnabled,
+                                                      tonearmRotationAngle:
+                                                          playerTokens
+                                                              .tonearmRotationAngle,
+                                                      progress: dur > 0
+                                                          ? (cur / dur).clamp(
+                                                              0.0,
+                                                              1.0,
+                                                            )
+                                                          : 0.0,
+                                                      child: ClipOval(
+                                                        child: PlayerCoverStage(
+                                                          tokens: playerTokens,
+                                                          colors:
+                                                              vibrantPalette,
+                                                          playing: playing,
+                                                          animate: animate,
+                                                          title: track.title,
+                                                          placeholderColors:
+                                                              track
+                                                                  .coverGradient,
+                                                          image: cover,
+                                                          fallbackImage:
+                                                              originalCover,
+                                                          embeddedInVinyl: true,
+                                                          onTap: () =>
+                                                              context.push(
+                                                                '/player/lyrics',
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  )
+                                                : PlayerCoverStage(
+                                                    tokens: playerTokens,
+                                                    colors: vibrantPalette,
+                                                    playing: playing,
+                                                    animate: animate,
+                                                    title: track.title,
+                                                    placeholderColors:
+                                                        track.coverGradient,
+                                                    image: cover,
+                                                    fallbackImage:
+                                                        originalCover,
+                                                    onTap: () => context.push(
+                                                      '/player/lyrics',
+                                                    ),
+                                                  ),
                                           ),
                                   ),
                                 );
@@ -647,6 +734,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
             ),
           ),
         ],
+      ),
+            ),
+          ),
+        ),
       ),
     );
   }

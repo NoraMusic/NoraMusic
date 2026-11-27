@@ -1,43 +1,45 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransition;
 import 'package:flutter/material.dart';
+import 'package:noramusic/theme/tokens/motion_tokens.dart';
 
 /// NoraMusic 动画系统
 ///
-/// 统一的动画曲线、时长和转场定义
+/// 统一复用 [MotionCurves] 与 [MotionDurations]，保持全站转场与交互节奏一致。
 
-/// 动画曲线
+/// 动画曲线（委托至 [MotionCurves]）。
 abstract final class NoraCurves {
   /// 弹性曲线 - 用于交互反馈（无回弹过冲）
-  static const spring = Curves.easeOutCubic;
+  static const spring = MotionCurves.micro;
 
   /// 平滑曲线 - 用于页面转场（Apple 减速曲线）
-  static const smooth = Cubic(0.32, 0.72, 0.0, 1.0);
+  static const smooth = MotionCurves.pageEnter;
 
   /// 强调曲线 - 干脆的阻尼减速，避免橡皮筋回弹
-  static const emphasize = Cubic(0.2, 0.9, 0.2, 1.0);
+  static const emphasize = MotionCurves.modalEnter;
 
   /// 快速进入 - 用于展开与列表入场动画
-  static const fastIn = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const fastIn = MotionCurves.fadeThrough;
 
   /// 快速退出 - 用于收起与退场动画
-  static const fastOut = Curves.easeInCubic;
+  static const fastOut = MotionCurves.pageExit;
 }
 
-/// 动画时长
+/// 动画时长（委托至 [MotionDurations]）。
 abstract final class NoraDurations {
-  /// 快速 - 130ms - 用于按钮反馈
-  static const fast = Duration(milliseconds: 130);
+  /// 快速 - 160ms - 用于微交互与按钮反馈
+  static const fast = MotionDurations.micro;
 
-  /// 标准 - 200ms - 用于常规动画
-  static const normal = Duration(milliseconds: 200);
+  /// 标准 - 200ms - 用于常规内容淡入与切换
+  static const normal = MotionDurations.contentFade;
 
-  /// 慢速 - 280ms - 用于复杂转场
-  static const slow = Duration(milliseconds: 280);
+  /// 慢速 - 320ms - 用于模态展开
+  static const slow = MotionDurations.modalEnter;
 
-  /// 极快 - 90ms - 用于微交互
+  /// 极快 - 90ms - 用于轻量按压高亮
   static const ultraFast = Duration(milliseconds: 90);
 
-  /// 页面转场 - 260ms
-  static const pageTransition = Duration(milliseconds: 260);
+  /// 页面转场 - 300ms
+  static const pageTransition = MotionDurations.pageEnter;
 }
 
 /// 页面转场动画
@@ -50,17 +52,15 @@ class NoraPageTransition {
   }) {
     final offsetTween = _getOffsetTween(direction);
 
-    return RepaintBoundary(
-      child: SlideTransition(
-        position: offsetTween.animate(
-          CurvedAnimation(
-            parent: animation,
-            curve: NoraCurves.smooth,
-            reverseCurve: NoraCurves.fastOut,
-          ),
+    return SlideTransition(
+      position: offsetTween.animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: NoraCurves.smooth,
+          reverseCurve: NoraCurves.fastOut,
         ),
-        child: child,
       ),
+      child: RepaintBoundary(child: child),
     );
   }
 
@@ -141,7 +141,7 @@ class NoraPageTransitionsBuilder extends PageTransitionsBuilder {
   /// 创建统一页面转场构建器。
   const NoraPageTransitionsBuilder();
 
-  /// 模态页用缩放转场，普通页面用滑入 + 淡入。
+  /// 模态页使用无 SaveLayer 的顺滑上推，普通页面使用原生 Cupertino 联动视差推入。
   @override
   Widget buildTransitions<T>(
     PageRoute<T> route,
@@ -150,18 +150,31 @@ class NoraPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+
     // 判断是否为模态页（fullscreenDialog）
     if (route.fullscreenDialog) {
-      return NoraPageTransition.scaleTransition(
-        animation: animation,
-        child: child,
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: const Cubic(0.28, 0.92, 0.22, 1.0),
+        reverseCurve: NoraCurves.fastOut,
+      );
+      return SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.0, 1.0),
+          end: Offset.zero,
+        ).animate(curved),
+        child: RepaintBoundary(child: child),
       );
     }
 
-    // 普通页面使用 Slide + Fade
-    return NoraPageTransition.slideTransition(
-      animation: animation,
-      child: child,
+    return CupertinoPageTransition(
+      primaryRouteAnimation: animation,
+      secondaryRouteAnimation: secondaryAnimation,
+      linearTransition: false,
+      child: RepaintBoundary(child: child),
     );
   }
 }

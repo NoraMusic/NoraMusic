@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/agent/application/agent_settings.dart';
 import 'package:noramusic/features/agent/application/agent_speech_service.dart';
@@ -293,7 +294,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
             fullWidth: true,
             onPressed: () {
               Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                NoraCupertinoPageRoute<void>(
+                  pageTitle: 'Agent 能力',
                   builder: (_) => const AgentCapabilitiesPage(),
                 ),
               );
