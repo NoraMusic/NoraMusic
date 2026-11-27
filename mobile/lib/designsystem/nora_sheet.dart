@@ -30,6 +30,12 @@ Future<T?> showNoraSheet<T>(
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: noraGlassBarrierColor(tokens),
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 260),
+      reverseDuration: Duration(milliseconds: 200),
+      curve: Cubic(0.32, 0.72, 0.0, 1.0),
+      reverseCurve: Curves.easeInCubic,
+    ),
     builder: (sheetContext) {
       final media = MediaQuery.of(sheetContext);
       final bottomMargin = math.max(media.padding.bottom, 8.0);

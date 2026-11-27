@@ -20,10 +20,7 @@ class AudioEffectsPage extends ConsumerStatefulWidget {
 }
 
 /// 音效页状态：读取音效控制器并把临时设置回写到当前播放会话。
-class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
-    with SingleTickerProviderStateMixin {
-  /// 页面入场淡入动画。
-  late final AnimationController _entranceController;
+class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
   /// 音效业务状态（能力、路由、临时设置等）。
   AudioEffectsState get _effects => ref.read(audioEffectsProvider);
   /// 面板展示的生效设置：临时设置优先于全局设置。
@@ -34,23 +31,6 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
   /// 当前音频会话 id；为空表示未在播放，音效不可调。
   int? get _sessionId => _effects.sessionId;
 
-  /// 启动入场动画。
-  @override
-  void initState() {
-    super.initState();
-    _entranceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    )..forward();
-  }
-
-  /// 释放入场动画控制器。
-  @override
-  void dispose() {
-    _entranceController.dispose();
-    super.dispose();
-  }
-
   /// 监听音效状态变化并重建面板；任何设置改动都会即时应用到当前歌曲。
   @override
   Widget build(BuildContext context) {
@@ -60,27 +40,24 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage>
     return Scaffold(
       body: NoraPageBackdrop(
         child: SafeArea(
-          child: FadeTransition(
-            opacity: _entranceController,
-            child: Column(
-              children: [
-                _buildHeader(context, tokens),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-                    children: [
-                      _status(tokens),
-                      _buildRouteSummary(tokens),
-                      _buildPresets(tokens),
-                      const SizedBox(height: 24),
-                      _buildEqualizer(tokens),
-                      const SizedBox(height: 24),
-                      _buildAudioEffects(tokens),
-                    ],
-                  ),
+          child: Column(
+            children: [
+              _buildHeader(context, tokens),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+                  children: [
+                    _status(tokens),
+                    _buildRouteSummary(tokens),
+                    _buildPresets(tokens),
+                    const SizedBox(height: 24),
+                    _buildEqualizer(tokens),
+                    const SizedBox(height: 24),
+                    _buildAudioEffects(tokens),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

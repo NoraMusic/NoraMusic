@@ -31,42 +31,12 @@ final profileProvider = NotifierProvider<ProfileNotifier, PageState<void>>(
 );
 
 /// 「我的」 tab 页面：聚合账号入口、音乐库分区与我的歌单。
-class ProfilePage extends ConsumerStatefulWidget {
+class ProfilePage extends ConsumerWidget {
   /// 创建个人中心页。
   const ProfilePage({super.key});
 
   @override
-  ConsumerState<ProfilePage> createState() => _ProfilePageState();
-}
-
-/// 个人中心页的 State：负责进场时头部的淡入上移动画。
-class _ProfilePageState extends ConsumerState<ProfilePage>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _headerController;
-  late Animation<double> _headerAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _headerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-    _headerAnimation = CurvedAnimation(
-      parent: _headerController,
-      curve: Curves.easeOutCubic,
-    );
-    _headerController.forward();
-  }
-
-  @override
-  void dispose() {
-    _headerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(profileProvider);
     final persistence = ref.read(libraryPersistenceProvider);
     return Scaffold(
@@ -84,7 +54,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                   PageError(message: final message) => Center(
                     child: Text(message),
                   ),
-                  _ => _ProfileContent(animation: _headerAnimation),
+                  _ => const _ProfileContent(),
                 },
               ),
               // 与原「音乐库」页一致的持久化错误提示条
@@ -115,12 +85,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   }
 }
 
-/// 个人中心正文：监听云仓库变化，随进场动画渐次展开各分区。
+/// 个人中心正文：监听云仓库变化，依次展示各分区。
 class _ProfileContent extends ConsumerWidget {
-  /// 创建正文，[animation] 为头部进场动画。
-  const _ProfileContent({required this.animation});
-
-  final Animation<double> animation;
+  /// 创建正文。
+  const _ProfileContent();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,16 +123,7 @@ class _ProfileContent extends ConsumerWidget {
       ),
       children: [
         // 顶部：头像 + 用户名 + 会员标签 + 设置按钮合并同行，压缩顶部空白
-        FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.2),
-              end: Offset.zero,
-            ).animate(animation),
-            child: _buildProfileRow(context, tokens),
-          ),
-        ),
+        _buildProfileRow(context, tokens),
         SizedBox(height: tokens.space.lg),
 
         // 音乐库 Bento 宫格：2 列高频入口 + 3 列紧凑入口
@@ -662,8 +621,9 @@ class _BentoCardState extends State<_BentoCard> {
       onTapCancel: () => setState(() => _pressed = false),
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: _pressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 100),
+        scale: _pressed ? 0.982 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
         child: GlassCard(
           intensity: GlassIntensity.light,
           borderRadius: tokens.shape.rMd,

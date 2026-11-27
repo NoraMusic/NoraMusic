@@ -6,43 +6,43 @@ import 'package:flutter/material.dart';
 
 /// 动画曲线
 abstract final class NoraCurves {
-  /// 弹性曲线 - 用于交互反馈
+  /// 弹性曲线 - 用于交互反馈（无回弹过冲）
   static const spring = Curves.easeOutCubic;
 
-  /// 平滑曲线 - 用于页面转场
-  static const smooth = Curves.easeInOutCubic;
+  /// 平滑曲线 - 用于页面转场（Apple 减速曲线）
+  static const smooth = Cubic(0.32, 0.72, 0.0, 1.0);
 
-  /// 强调曲线 - 用于重要元素出现
-  static const emphasize = Curves.easeOutBack;
+  /// 强调曲线 - 干脆的阻尼减速，避免橡皮筋回弹
+  static const emphasize = Cubic(0.2, 0.9, 0.2, 1.0);
 
-  /// 快速进入 - 用于展开动画
-  static const fastIn = Curves.easeOutQuart;
+  /// 快速进入 - 用于展开与列表入场动画
+  static const fastIn = Cubic(0.22, 1.0, 0.36, 1.0);
 
-  /// 快速退出 - 用于收起动画
-  static const fastOut = Curves.easeInQuart;
+  /// 快速退出 - 用于收起与退场动画
+  static const fastOut = Curves.easeInCubic;
 }
 
 /// 动画时长
 abstract final class NoraDurations {
-  /// 快速 - 150ms - 用于按钮反馈
-  static const fast = Duration(milliseconds: 150);
+  /// 快速 - 130ms - 用于按钮反馈
+  static const fast = Duration(milliseconds: 130);
 
-  /// 标准 - 250ms - 用于常规动画
-  static const normal = Duration(milliseconds: 250);
+  /// 标准 - 200ms - 用于常规动画
+  static const normal = Duration(milliseconds: 200);
 
-  /// 慢速 - 400ms - 用于复杂转场
-  static const slow = Duration(milliseconds: 400);
+  /// 慢速 - 280ms - 用于复杂转场
+  static const slow = Duration(milliseconds: 280);
 
-  /// 极快 - 100ms - 用于微交互
-  static const ultraFast = Duration(milliseconds: 100);
+  /// 极快 - 90ms - 用于微交互
+  static const ultraFast = Duration(milliseconds: 90);
 
-  /// 页面转场 - 300ms
-  static const pageTransition = Duration(milliseconds: 300);
+  /// 页面转场 - 260ms
+  static const pageTransition = Duration(milliseconds: 260);
 }
 
 /// 页面转场动画
 class NoraPageTransition {
-  /// Fade + Slide 组合（用于导航页）
+  /// 纯 GPU 合成层滑入组合（无 SaveLayer 透明穿透与闪烁）
   static Widget slideTransition({
     required Animation<double> animation,
     required Widget child,
@@ -50,36 +50,42 @@ class NoraPageTransition {
   }) {
     final offsetTween = _getOffsetTween(direction);
 
-    return SlideTransition(
-      position: offsetTween.animate(
-        CurvedAnimation(
-          parent: animation,
-          curve: NoraCurves.smooth,
+    return RepaintBoundary(
+      child: SlideTransition(
+        position: offsetTween.animate(
+          CurvedAnimation(
+            parent: animation,
+            curve: NoraCurves.smooth,
+            reverseCurve: NoraCurves.fastOut,
+          ),
         ),
-      ),
-      child: FadeTransition(
-        opacity: animation,
         child: child,
       ),
     );
   }
 
-  /// Fade + Scale 组合（用于模态页）
+  /// 克制缩放 + 淡入组合（用于非玻璃模态弹窗）
   static Widget scaleTransition({
     required Animation<double> animation,
     required Widget child,
-    double scaleBegin = 0.9,
+    double scaleBegin = 0.96,
   }) {
-    return ScaleTransition(
-      scale: Tween<double>(begin: scaleBegin, end: 1.0).animate(
-        CurvedAnimation(
-          parent: animation,
-          curve: NoraCurves.emphasize,
+    return RepaintBoundary(
+      child: ScaleTransition(
+        scale: Tween<double>(begin: scaleBegin, end: 1.0).animate(
+          CurvedAnimation(
+            parent: animation,
+            curve: NoraCurves.fastIn,
+            reverseCurve: NoraCurves.fastOut,
+          ),
         ),
-      ),
-      child: FadeTransition(
-        opacity: animation,
-        child: child,
+        child: FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
+          ),
+          child: child,
+        ),
       ),
     );
   }
@@ -95,27 +101,27 @@ class NoraPageTransition {
     );
   }
 
-  /// 按滑动方向返回位移补间。
+  /// 按滑动方向返回克制的位移补间。
   static Tween<Offset> _getOffsetTween(SlideDirection direction) {
     switch (direction) {
       case SlideDirection.fromRight:
         return Tween<Offset>(
-          begin: const Offset(0.3, 0.0),
+          begin: const Offset(0.08, 0.0),
           end: Offset.zero,
         );
       case SlideDirection.fromLeft:
         return Tween<Offset>(
-          begin: const Offset(-0.3, 0.0),
+          begin: const Offset(-0.08, 0.0),
           end: Offset.zero,
         );
       case SlideDirection.fromBottom:
         return Tween<Offset>(
-          begin: const Offset(0.0, 0.3),
+          begin: const Offset(0.0, 0.06),
           end: Offset.zero,
         );
       case SlideDirection.fromTop:
         return Tween<Offset>(
-          begin: const Offset(0.0, -0.3),
+          begin: const Offset(0.0, -0.06),
           end: Offset.zero,
         );
     }

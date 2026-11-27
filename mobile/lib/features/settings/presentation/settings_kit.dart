@@ -269,7 +269,7 @@ class _PanelCardState extends ConsumerState<PanelCard> {
             margin: widget.margin,
             padding: EdgeInsets.zero,
             shadows: hoverShadows,
-            interactiveTouch: widget.onTap != null,
+            interactiveTouch: false,
             child: innerContent,
           )
         : Container(
@@ -731,6 +731,7 @@ class _EntryRowState extends State<EntryRow> {
         child: PanelCard(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          hoverable: false,
           onTap: widget.onTap,
           child: rowContent,
         ),
@@ -931,16 +932,16 @@ Future<bool?> showNoraConfirmDialog(
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: 0.4),
-    transitionDuration: const Duration(milliseconds: 250),
+    transitionDuration: const Duration(milliseconds: 190),
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      // 淡入 + 弹性缩放动画
+      // 淡入 + 克制阻尼缩放动画
       return FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
         child: ScaleTransition(
           scale: CurvedAnimation(
             parent: animation,
-            curve: Curves.easeOutBack,
-          ).drive(Tween<double>(begin: 0.9, end: 1.0)),
+            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+          ).drive(Tween<double>(begin: 0.95, end: 1.0)),
           child: child,
         ),
       );

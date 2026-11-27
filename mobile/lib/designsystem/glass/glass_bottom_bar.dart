@@ -67,11 +67,11 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
       animated: true,
       confineToBar: true,
       width: (barWidth - 10) / 2,
-      growHeight: 8,
-      growWidth: 10,
+      growHeight: 3,
+      growWidth: 4,
       refractionIndex: 1.04,
       refractionWidth: 24,
-      dispersion: 1.35,
+      dispersion: 0.85,
       rest: LiquidGlassStyle(
         color: isDark
             ? Colors.white.withValues(alpha: 0.14)

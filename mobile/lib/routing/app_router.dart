@@ -583,8 +583,8 @@ class AppRouter {
     GlobalKey<NavigatorState>? parentNavigatorKey,
     required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
-    Duration transitionDuration = const Duration(milliseconds: 320),
-    Duration reverseTransitionDuration = const Duration(milliseconds: 260),
+    Duration transitionDuration = const Duration(milliseconds: 260),
+    Duration reverseTransitionDuration = const Duration(milliseconds: 210),
   }) => GoRoute(
     path: path,
     name: name,
@@ -630,59 +630,71 @@ class AppRouter {
     },
   );
 
-  static const Curve _appleOutCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _appleOutCurve = Cubic(0.32, 0.72, 0.0, 1.0);
 
-  /// 页面转场动画：Apple 风格高阶缓出右入淡入，叠加下层页面细腻左移视差。
+  /// 页面转场动画：纯 GPU 合成层 Cupertino 式水平推入（无 SaveLayer 透明穿透与下层重复重绘）。
   static Widget _slideTransition(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final enterSlide = Tween<Offset>(
-      begin: const Offset(0.18, 0.0),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(
-        parent: animation,
-        curve: _appleOutCurve,
-        reverseCurve: Curves.easeInCubic,
-      ),
-    );
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
 
-    final enterFade = CurvedAnimation(
+    final curved = CurvedAnimation(
       parent: animation,
-      curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
-      reverseCurve: Curves.easeIn,
+      curve: _appleOutCurve,
+      reverseCurve: Curves.easeInCubic,
     );
 
-    final exitParallax = Tween<Offset>(
-      begin: Offset.zero,
-      end: const Offset(-0.06, 0.0),
-    ).animate(
-      CurvedAnimation(
-        parent: secondaryAnimation,
-        curve: _appleOutCurve,
-        reverseCurve: Curves.easeInCubic,
-      ),
-    );
+    final enterSlide = Tween<Offset>(
+      begin: const Offset(1.0, 0.0),
+      end: Offset.zero,
+    ).animate(curved);
 
-    return SlideTransition(
-      position: exitParallax,
+    return RepaintBoundary(
       child: SlideTransition(
         position: enterSlide,
-        child: FadeTransition(opacity: enterFade, child: child),
+        child: AnimatedBuilder(
+          animation: curved,
+          builder: (context, inner) {
+            final shadowAlpha = (0.10 * (1.0 - (curved.value - 0.85).clamp(0.0, 0.15) / 0.15))
+                .clamp(0.0, 0.10);
+            if (curved.value >= 0.999 || curved.value <= 0.001) {
+              return inner!;
+            }
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: shadowAlpha),
+                    blurRadius: 18,
+                    offset: const Offset(-4, 0),
+                  ),
+                ],
+              ),
+              child: inner,
+            );
+          },
+          child: child,
+        ),
       ),
     );
   }
 
-  /// 全屏播放器模态展开转场：由底部轻微上浮配合轻缩放与淡入展开。
+  /// 全屏播放器模态展开转场：纯 GPU 合成层底部顺滑推入（无缩放重栅格化与 SaveLayer 闪烁）。
   static Widget _modalUpTransition(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+
     final curved = CurvedAnimation(
       parent: animation,
       curve: _appleOutCurve,
@@ -690,23 +702,14 @@ class AppRouter {
     );
 
     final slide = Tween<Offset>(
-      begin: const Offset(0.0, 0.10),
+      begin: const Offset(0.0, 1.0),
       end: Offset.zero,
     ).animate(curved);
 
-    final scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
-
-    final fade = CurvedAnimation(
-      parent: animation,
-      curve: const Interval(0.0, 0.7, curve: Curves.easeOut),
-      reverseCurve: Curves.easeIn,
-    );
-
-    return FadeTransition(
-      opacity: fade,
+    return RepaintBoundary(
       child: SlideTransition(
         position: slide,
-        child: ScaleTransition(scale: scale, child: child),
+        child: child,
       ),
     );
   }
@@ -842,11 +845,10 @@ class _TabShell extends ConsumerWidget {
   }
 }
 
-/// 底部 Tab 分支丝滑切换容器：
-/// - 静止态与 `IndexedStack` 一致，仅挂载 `Offstage` 与 `TickerMode`，零额外合成开销
-/// - 切换时保持每个分支在 `Stack` 中的固定槽位顺序（不重置 Navigator 状态），
-///   对新旧分支做方向性微位移 + 交叉淡入淡出过渡。
-class _AnimatedBranchContainer extends StatefulWidget {
+/// 底部 Tab 分支切换容器：
+/// 保持各分支在 `Stack` 中的固定槽位与滚动状态，直接通过 `Offstage` + `TickerMode`
+/// 切换，避免全屏 `Opacity` SaveLayer 与横移在液态玻璃下产生闪烁。
+class _AnimatedBranchContainer extends StatelessWidget {
   const _AnimatedBranchContainer({
     required this.currentIndex,
     required this.children,
@@ -856,120 +858,22 @@ class _AnimatedBranchContainer extends StatefulWidget {
   final List<Widget> children;
 
   @override
-  State<_AnimatedBranchContainer> createState() =>
-      _AnimatedBranchContainerState();
-}
-
-class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
-    with SingleTickerProviderStateMixin {
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
-
-  late final AnimationController _controller;
-  late int _previousIndex;
-
-  @override
-  void initState() {
-    super.initState();
-    _previousIndex = widget.currentIndex;
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 260),
-      value: 1.0,
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed && mounted) {
-          setState(() {
-            _previousIndex = widget.currentIndex;
-          });
-        }
-      });
-  }
-
-  @override
-  void didUpdateWidget(_AnimatedBranchContainer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.currentIndex != oldWidget.currentIndex) {
-      _previousIndex = oldWidget.currentIndex;
-      _controller.forward(from: 0.0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final isTransitioning =
-        _controller.isAnimating && _previousIndex != widget.currentIndex;
-    final direction = widget.currentIndex > _previousIndex ? 1.0 : -1.0;
-
     return Stack(
       fit: StackFit.expand,
       children: [
-        for (var i = 0; i < widget.children.length; i++)
-          _buildBranch(
-            index: i,
-            child: widget.children[i],
-            isTransitioning: isTransitioning,
-            direction: direction,
-          ),
-      ],
-    );
-  }
-
-  Widget _buildBranch({
-    required int index,
-    required Widget child,
-    required bool isTransitioning,
-    required double direction,
-  }) {
-    final isCurrent = index == widget.currentIndex;
-    final isPrevious = isTransitioning && index == _previousIndex;
-    final visible = isCurrent || isPrevious;
-
-    final branch = Offstage(
-      offstage: !visible,
-      child: TickerMode(enabled: isCurrent, child: child),
-    );
-
-    if (!isTransitioning || !visible) {
-      return branch;
-    }
-
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, animChild) {
-        final t = _curve.transform(_controller.value);
-        final fadeT = const Interval(
-          0.0,
-          0.75,
-          curve: Curves.easeOut,
-        ).transform(_controller.value);
-
-        final double offsetX;
-        final double opacity;
-        if (isCurrent) {
-          offsetX = direction * 26.0 * (1.0 - t);
-          opacity = fadeT;
-        } else {
-          offsetX = -direction * 22.0 * t;
-          opacity = 1.0 - fadeT;
-        }
-
-        return IgnorePointer(
-          ignoring: !isCurrent,
-          child: Opacity(
-            opacity: opacity.clamp(0.0, 1.0),
-            child: Transform.translate(
-              offset: Offset(offsetX, 0),
-              child: animChild,
+        for (var i = 0; i < children.length; i++)
+          Offstage(
+            offstage: i != currentIndex,
+            child: IgnorePointer(
+              ignoring: i != currentIndex,
+              child: TickerMode(
+                enabled: i == currentIndex,
+                child: children[i],
+              ),
             ),
           ),
-        );
-      },
-      child: branch,
+      ],
     );
   }
 }

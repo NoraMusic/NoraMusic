@@ -146,9 +146,21 @@ class PlayerTransportControls extends StatelessWidget {
                           ),
                         )
                       : AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
+                          duration: const Duration(milliseconds: 160),
                           transitionBuilder: (child, animation) =>
-                              ScaleTransition(scale: animation, child: child),
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.82, end: 1.0)
+                                      .animate(
+                                        CurvedAnimation(
+                                          parent: animation,
+                                          curve: Curves.easeOutCubic,
+                                        ),
+                                      ),
+                                  child: child,
+                                ),
+                              ),
                           child: Icon(
                             isPlaying
                                 ? Icons.pause_rounded

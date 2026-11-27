@@ -68,10 +68,15 @@ ThemeData buildThemeData(NoraThemeTokens t) {
     cardColor: c.surface,
     dividerColor: c.hairline,
     shadowColor: c.shadow,
-    // 按下反馈统一用 accent @10% 的浅色涟漪;高光与 splash 不叠加第二层色。
-    splashColor: c.accentSubtle,
-    highlightColor: Colors.transparent,
-    splashFactory: InkSparkle.splashFactory,
+    // 统一去除 Android 亮斑火花涟漪，采用克制的 iOS 风格微弱高亮。
+    splashFactory: NoSplash.splashFactory,
+    splashColor: Colors.transparent,
+    highlightColor: c.textPrimary.withValues(
+      alpha: t.brightness == Brightness.dark ? 0.045 : 0.03,
+    ),
+    hoverColor: c.textPrimary.withValues(
+      alpha: t.brightness == Brightness.dark ? 0.03 : 0.02,
+    ),
     textTheme: textTheme,
     primaryTextTheme: textTheme,
     extensions: [t],

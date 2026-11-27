@@ -16,9 +16,9 @@ class PressableWidget extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.scaleDown = 0.96,
+    this.scaleDown = 0.98,
     this.hapticFeedback = true,
-    this.duration = NoraDurations.fast,
+    this.duration = const Duration(milliseconds: 100),
     this.curve = NoraCurves.spring,
     this.enabled = true,
   });
@@ -58,7 +58,7 @@ class _PressableWidgetState extends State<PressableWidget>
     _controller = AnimationController(
       vsync: this,
       duration: widget.duration,
-      reverseDuration: NoraDurations.normal,
+      reverseDuration: const Duration(milliseconds: 150),
     );
 
     _scaleAnimation = Tween<double>(
@@ -101,17 +101,20 @@ class _PressableWidgetState extends State<PressableWidget>
   /// 绑定手势并用缩放过渡包裹内容。
   @override
   Widget build(BuildContext context) {
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
+      onTapDown: disableMotion ? null : _handleTapDown,
+      onTapUp: disableMotion ? null : _handleTapUp,
+      onTapCancel: disableMotion ? null : _handleTapCancel,
       onTap: widget.enabled ? widget.onTap : null,
       onLongPress: widget.enabled ? widget.onLongPress : null,
       behavior: HitTestBehavior.opaque,
-      child: ScaleTransition(
-        scale: _scaleAnimation,
-        child: widget.child,
-      ),
+      child: disableMotion
+          ? widget.child
+          : ScaleTransition(
+              scale: _scaleAnimation,
+              child: widget.child,
+            ),
     );
   }
 }
@@ -123,7 +126,7 @@ class OpacityPressable extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.opacityDown = 0.6,
+    this.opacityDown = 0.78,
     this.duration = NoraDurations.ultraFast,
     this.enabled = true,
   });
@@ -214,8 +217,8 @@ class ShakeButton extends StatefulWidget {
     super.key,
     required this.child,
     required this.onPressed,
-    this.shakeDistance = 8.0,
-    this.shakeDuration = const Duration(milliseconds: 400),
+    this.shakeDistance = 4.0,
+    this.shakeDuration = const Duration(milliseconds: 280),
     this.hapticFeedback = true,
   });
 
@@ -250,16 +253,16 @@ class _ShakeButtonState extends State<ShakeButton>
       duration: widget.shakeDuration,
     );
 
-    // 抖动序列: 0 → 1 → -1 → 0.5 → -0.5 → 0
+    // 衰减抖动序列: 0 → 1.0 → -0.8 → 0.55 → -0.3 → 0
     _shakeAnimation = TweenSequence<double>([
       TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: -1.0), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: -1.0, end: 0.5), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: 0.5, end: -0.5), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: -0.5, end: 0.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: -0.8), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -0.8, end: 0.55), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.55, end: -0.3), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -0.3, end: 0.0), weight: 1),
     ]).animate(CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeInOut,
+      curve: Curves.easeOutCubic,
     ));
   }
 

@@ -40,42 +40,12 @@ String roomErrorText(String? code) => switch (code) {
 };
 
 /// 一起听入口页：提供创建/加入房间入口，并展示最近房间列表。
-class TogetherPage extends ConsumerStatefulWidget {
+class TogetherPage extends ConsumerWidget {
   /// 创建一起听入口页。
   const TogetherPage({super.key});
 
   @override
-  ConsumerState<TogetherPage> createState() => _TogetherPageState();
-}
-
-/// 入口页状态：持有页头入场动画并组装各区块。
-class _TogetherPageState extends ConsumerState<TogetherPage>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _headerController;
-  late Animation<double> _headerAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _headerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-    _headerAnimation = CurvedAnimation(
-      parent: _headerController,
-      curve: Curves.easeOutCubic,
-    );
-    _headerController.forward();
-  }
-
-  @override
-  void dispose() {
-    _headerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final hub = ref.watch(roomHubProvider);
     final loggedIn = ref.watch(roomCloudStateProvider).value?.loggedIn ?? false;
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
@@ -89,16 +59,7 @@ class _TogetherPageState extends ConsumerState<TogetherPage>
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
               children: [
                 // 页头
-                FadeTransition(
-                  opacity: _headerAnimation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.2),
-                      end: Offset.zero,
-                    ).animate(_headerAnimation),
-                    child: _buildHeader(context, tokens),
-                  ),
-                ),
+                _buildHeader(context, tokens),
                 const SizedBox(height: 20),
 
                 // 主操作面板

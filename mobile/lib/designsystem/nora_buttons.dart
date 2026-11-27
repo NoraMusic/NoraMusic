@@ -3,7 +3,62 @@ import 'package:flutter/services.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// Nora 主按钮：Ruby Crystal 液态玻璃胶囊 + 边缘折射高光 + 软体按压形变。
+/// 轻量按压缩放包装器：直接走 GPU 合成层缩放，无 SaveLayer 开销。
+class _NoraButtonScale extends StatefulWidget {
+  const _NoraButtonScale({
+    required this.enabled,
+    required this.pressScale,
+    required this.child,
+  });
+
+  final bool enabled;
+  final double pressScale;
+  final Widget child;
+
+  @override
+  State<_NoraButtonScale> createState() => _NoraButtonScaleState();
+}
+
+class _NoraButtonScaleState extends State<_NoraButtonScale> {
+  bool _pressed = false;
+
+  @override
+  void didUpdateWidget(covariant _NoraButtonScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pressed) {
+      _pressed = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    if (disableMotion) return widget.child;
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: widget.enabled
+          ? (_) {
+              if (!_pressed) setState(() => _pressed = true);
+            }
+          : null,
+      onPointerUp: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      onPointerCancel: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      child: AnimatedScale(
+        scale: _pressed && widget.enabled ? widget.pressScale : 1.0,
+        duration: Duration(milliseconds: _pressed ? 95 : 150),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Nora 主按钮：Ruby Crystal 液态玻璃胶囊 + 边缘折射高光 + 轻量按压缩放。
 /// 所有视觉参数从 token 读取。
 class NoraPrimaryButton extends StatefulWidget {
   /// 创建主按钮。
@@ -60,25 +115,32 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton> {
       button: true,
       enabled: enabled,
       label: widget.label,
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.medium,
-        isPill: true,
-        lite: !enabled,
-        interactiveTouch: enabled,
-        refractionBoost: 0.02,
-        width: widget.fullWidth ? double.infinity : null,
-        constraints: BoxConstraints(minHeight: buttonTokens.height),
-        tint: tint,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: tokens.shape.rPill,
-            onTap: enabled
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.onPressed?.call();
-                  }
-                : null,
+      child: _NoraButtonScale(
+        enabled: enabled,
+        pressScale: 0.98,
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.medium,
+          isPill: true,
+          lite: !enabled,
+          interactiveTouch: false,
+          refractionBoost: 0.02,
+          width: widget.fullWidth ? double.infinity : null,
+          constraints: BoxConstraints(minHeight: buttonTokens.height),
+          tint: tint,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              splashFactory: NoSplash.splashFactory,
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              borderRadius: tokens.shape.rPill,
+              onTap: enabled
+                  ? () {
+                      HapticFeedback.lightImpact();
+                      widget.onPressed?.call();
+                    }
+                  : null,
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: buttonTokens.paddingH,
@@ -124,6 +186,7 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -188,24 +251,31 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
       button: true,
       enabled: enabled,
       label: widget.label,
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.light,
-        isPill: true,
-        lite: !enabled,
-        interactiveTouch: enabled,
-        width: widget.fullWidth ? double.infinity : null,
-        constraints: BoxConstraints(minHeight: buttonTokens.tonalHeight),
-        tint: tint,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: tokens.shape.rPill,
-            onTap: enabled
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.onPressed?.call();
-                  }
-                : null,
+      child: _NoraButtonScale(
+        enabled: enabled,
+        pressScale: 0.98,
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.light,
+          isPill: true,
+          lite: !enabled,
+          interactiveTouch: false,
+          width: widget.fullWidth ? double.infinity : null,
+          constraints: BoxConstraints(minHeight: buttonTokens.tonalHeight),
+          tint: tint,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              splashFactory: NoSplash.splashFactory,
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              borderRadius: tokens.shape.rPill,
+              onTap: enabled
+                  ? () {
+                      HapticFeedback.lightImpact();
+                      widget.onPressed?.call();
+                    }
+                  : null,
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: buttonTokens.paddingH,
@@ -250,6 +320,7 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -309,29 +380,37 @@ class NoraGlassIconButton extends StatelessWidget {
         ? BorderRadius.circular(size / 2)
         : (borderRadius ?? BorderRadius.circular(12));
 
-    Widget button = NoraLiquidGlassSurface(
-      intensity: GlassIntensity.light,
-      isPill: circular,
-      borderRadius: circular ? null : radius,
-      width: size,
-      height: size,
-      lite: !enabled,
-      interactiveTouch: enabled,
-      excludeFromBatch: excludeFromBatch,
-      tint: resolvedTint,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          customBorder: circular ? const CircleBorder() : null,
-          borderRadius: circular ? null : radius,
-          onTap: enabled
-              ? () {
-                  HapticFeedback.lightImpact();
-                  onTap?.call();
-                }
-              : null,
-          child: Center(
-            child: Icon(icon, size: iconSize, color: resolvedIconColor),
+    Widget button = _NoraButtonScale(
+      enabled: enabled,
+      pressScale: 0.94,
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.light,
+        isPill: circular,
+        borderRadius: circular ? null : radius,
+        width: size,
+        height: size,
+        lite: !enabled,
+        interactiveTouch: false,
+        excludeFromBatch: excludeFromBatch,
+        tint: resolvedTint,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            splashFactory: NoSplash.splashFactory,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            customBorder: circular ? const CircleBorder() : null,
+            borderRadius: circular ? null : radius,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onTap?.call();
+                  }
+                : null,
+            child: Center(
+              child: Icon(icon, size: iconSize, color: resolvedIconColor),
+            ),
           ),
         ),
       ),
@@ -454,24 +533,31 @@ class NoraGlassPillButton extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       label: label,
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.light,
-        isPill: true,
-        height: height,
-        width: fullWidth ? double.infinity : null,
-        lite: lite || !enabled,
-        interactiveTouch: enabled,
-        tint: resolvedTint,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: tokens.shape.rPill,
-            onTap: enabled
-                ? () {
-                    HapticFeedback.lightImpact();
-                    onTap?.call();
-                  }
-                : null,
+      child: _NoraButtonScale(
+        enabled: enabled,
+        pressScale: 0.975,
+        child: NoraLiquidGlassSurface(
+          intensity: GlassIntensity.light,
+          isPill: true,
+          height: height,
+          width: fullWidth ? double.infinity : null,
+          lite: lite || !enabled,
+          interactiveTouch: false,
+          tint: resolvedTint,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              splashFactory: NoSplash.splashFactory,
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              borderRadius: tokens.shape.rPill,
+              onTap: enabled
+                  ? () {
+                      HapticFeedback.lightImpact();
+                      onTap?.call();
+                    }
+                  : null,
             child: Padding(
               padding: padding,
               child: Row(
@@ -498,6 +584,7 @@ class NoraGlassPillButton extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

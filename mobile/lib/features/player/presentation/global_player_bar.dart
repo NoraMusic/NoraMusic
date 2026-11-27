@@ -142,6 +142,8 @@ class GlobalPlayerBar extends ConsumerWidget {
                     duration: disableMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
                     layoutBuilder: (currentChild, previousChildren) => Stack(
                       alignment: Alignment.centerLeft,
                       children: [...previousChildren, ?currentChild],
@@ -197,7 +199,21 @@ class GlobalPlayerBar extends ConsumerWidget {
                       : AnimatedSwitcher(
                           duration: disableMotion
                               ? Duration.zero
-                              : const Duration(milliseconds: 160),
+                              : const Duration(milliseconds: 150),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.82, end: 1.0)
+                                      .animate(
+                                        CurvedAnimation(
+                                          parent: animation,
+                                          curve: Curves.easeOutCubic,
+                                        ),
+                                      ),
+                                  child: child,
+                                ),
+                              ),
                           child: Icon(
                             state.isPlaying
                                 ? Icons.pause_rounded

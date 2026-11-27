@@ -358,18 +358,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                   ),
                                 );
                                 return AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 280),
+                                  duration: const Duration(milliseconds: 220),
                                   switchInCurve: Curves.easeOutCubic,
                                   switchOutCurve: Curves.easeInCubic,
                                   transitionBuilder: (child, animation) {
-                                    final slide = Tween<Offset>(
-                                      begin: const Offset(0.08, 0),
-                                      end: Offset.zero,
+                                    final scale = Tween<double>(
+                                      begin: 0.97,
+                                      end: 1.0,
                                     ).animate(animation);
                                     return FadeTransition(
                                       opacity: animation,
-                                      child: SlideTransition(
-                                        position: slide,
+                                      child: ScaleTransition(
+                                        scale: scale,
                                         child: child,
                                       ),
                                     );
@@ -1014,7 +1014,13 @@ class _ImmersiveLyricLine extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 280),
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.centerLeft,
+          children: [...previousChildren, ?currentChild],
+        ),
         child: Text(
           value,
           key: ValueKey(value),

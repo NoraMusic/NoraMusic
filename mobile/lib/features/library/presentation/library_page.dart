@@ -4204,8 +4204,8 @@ class _GlassEntryState extends State<_GlassEntry>
     );
     _scaleAnimation = Tween<double>(
       begin: 1.0,
-      end: 0.98,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+      end: 0.985,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
   }
 
   /// 销毁时释放动画控制器。
@@ -4363,8 +4363,8 @@ class _GlassTileState extends State<_GlassTile>
     );
     _scaleAnimation = Tween<double>(
       begin: 1.0,
-      end: 0.96,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+      end: 0.982,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
   }
 
   /// 销毁时释放动画控制器。
@@ -4554,8 +4554,9 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
       onTapCancel: () => setState(() => _pressed = false),
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: _pressed ? 0.98 : 1.0,
-        duration: const Duration(milliseconds: 100),
+        scale: _pressed ? 0.985 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
         child: Padding(
           padding: widget.grouped
               ? const EdgeInsets.fromLTRB(14, 10, 8, 10)
