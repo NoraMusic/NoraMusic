@@ -57,12 +57,14 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
   Iterable<Track> tracks, {
   bool fullBleed = false,
   AnimationStyle? animationStyle,
+  PopupRoute<dynamic>? replaces,
 }) {
   return showNoraSheet<DownloadQualityChoice>(
     context,
     title: '选择下载音质',
     fullBleed: fullBleed,
     animationStyle: animationStyle,
+    replaces: replaces,
     child: _DownloadQualitySheet(tracks: tracks.toList(growable: false)),
   );
 }

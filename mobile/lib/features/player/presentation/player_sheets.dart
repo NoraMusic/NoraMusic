@@ -17,21 +17,23 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 /* ---------- 歌曲评论 ---------- */
 
 /// 弹出歌曲评论弹层，数据取自播放器状态。
-void showCommentsSheet(
+Future<void> showCommentsSheet(
   BuildContext context,
   PlaybackQueueItem track, {
   AnimationStyle? animationStyle,
+  PopupRoute<dynamic>? replaces,
 }) {
   final player = ProviderScope.containerOf(
     context,
     listen: false,
   ).read(playerProvider.notifier);
   unawaited(player.loadCommentsOnOpen());
-  showNoraSheet(
+  return showNoraSheet<void>(
     context,
     heightFactor: 0.72,
     fullBleed: true,
     animationStyle: animationStyle,
+    replaces: replaces,
     child: Consumer(
       builder: (context, ref, _) {
         final state = ref.watch(playerProvider);
@@ -500,6 +502,7 @@ void showQueueSheet(BuildContext context) {
     context,
     heightFactor: 0.72,
     fullBleed: true,
+    avoidKeyboard: false,
     child: const QueuePanel(),
   );
 }
@@ -627,8 +630,8 @@ class QueuePanel extends ConsumerWidget {
         children: [
           TextField(
             controller: controller,
-            maxLength: 30,
             autofocus: true,
+            maxLength: 30,
             decoration: const InputDecoration(
               hintText: '歌单名称(必填)',
               counterText: '',

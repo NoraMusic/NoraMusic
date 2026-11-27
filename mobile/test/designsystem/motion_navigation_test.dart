@@ -92,7 +92,10 @@ void main() {
   });
 
   group('NoraCupertinoPage & Interactive Edge Swipe', () {
-    GoRouter buildRouter({bool slideFromEdge = false}) => GoRouter(
+    GoRouter buildRouter({
+      bool slideFromEdge = false,
+      bool afterPlayerMenu = false,
+    }) => GoRouter(
       initialLocation: '/',
       routes: [
         GoRoute(
@@ -103,7 +106,10 @@ void main() {
             child: Scaffold(
               body: Center(
                 child: ElevatedButton(
-                  onPressed: () => context.push('/detail'),
+                  onPressed: () => context.push(
+                    '/detail',
+                    extra: afterPlayerMenu ? NoraPageEntry.playerMenu : null,
+                  ),
                   child: const Text('Go Detail'),
                 ),
               ),
@@ -116,6 +122,7 @@ void main() {
             key: state.pageKey,
             title: 'Detail',
             slideFromEdge: slideFromEdge,
+            fromPlayerMenu: state.extra == NoraPageEntry.playerMenu,
             child: Scaffold(
               body: Center(
                 child: ElevatedButton(
@@ -212,6 +219,36 @@ void main() {
       expect(tester.getCenter(origin), center);
       await tester.pumpAndSettle();
       expect(destination, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('player menu replacement keeps the return animation', (
+      tester,
+    ) async {
+      final router = buildRouter(slideFromEdge: true, afterPlayerMenu: true);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: buildThemeData(noraLightTokens),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final detail = find.text('Detail Screen');
+      await tester.tap(find.text('Go Detail'));
+      await tester.pump();
+      final route = ModalRoute.of(tester.element(detail))!;
+      expect(route.animation!.isCompleted, isTrue);
+      expect(route.reverseTransitionDuration, MotionDurations.pageExit);
+
+      final position = tester.getCenter(detail);
+      await tester.tap(detail);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getCenter(detail).dx, greaterThan(position.dx));
+      await tester.pumpAndSettle();
+      expect(detail, findsNothing);
       expect(tester.takeException(), isNull);
     });
 

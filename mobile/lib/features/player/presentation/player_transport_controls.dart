@@ -15,7 +15,7 @@ IconData playbackModeIcon(PlaybackMode mode) => switch (mode) {
   PlaybackMode.singleLoop => Icons.repeat_one_rounded,
 };
 
-/// 封面播放页的歌曲操作与五键播控共用的列尺寸。
+/// 歌曲操作与五键播控共用的列尺寸。
 class PlayerControlLayout {
   const PlayerControlLayout._({
     required this.buttonRowInset,
@@ -66,7 +66,7 @@ class PlayerControlLayout {
 
 /// 播放控制栏:播放模式 / 上一首 / 播放暂停 / 下一首 / 播放队列。
 ///
-/// 封面页通过 [layout] 将右侧两键与歌曲操作对齐，全屏歌词页使用主题尺寸。
+/// 封面页与歌词页通过 [layout] 将右侧两键与歌曲操作对齐。
 class PlayerTransportControls extends StatelessWidget {
   /// 创建播放控制栏;回调为空或 [enabled] 为 false 时对应按钮禁用。
   const PlayerTransportControls({
@@ -75,10 +75,10 @@ class PlayerTransportControls extends StatelessWidget {
     required this.isPlaying,
     required this.primaryColor,
     required this.secondaryColor,
+    required this.layout,
     this.darkBackdrop,
     this.isLoading = false,
     this.enabled = true,
-    this.layout,
     this.onCycleMode,
     this.onPrevious,
     this.onTogglePlay,
@@ -107,8 +107,8 @@ class PlayerTransportControls extends StatelessWidget {
   /// 背景是否偏暗；为空时跟随当前主题亮度。
   final bool? darkBackdrop;
 
-  /// 封面页的共用列尺寸。
-  final PlayerControlLayout? layout;
+  /// 底部控制区的共用列尺寸。
+  final PlayerControlLayout layout;
 
   /// 播放模式切换回调。
   final VoidCallback? onCycleMode;
@@ -129,10 +129,8 @@ class PlayerTransportControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final playerTokens = tokens.player;
-    final layout = this.layout;
-    final sideSize = layout?.sideButtonSize ?? playerTokens.sideButtonSize;
-    final sideTapSize = layout?.sideTapSize ?? 48.0;
-    final playSize = layout?.playButtonSize ?? playerTokens.playButtonSize;
+    final sideSize = layout.sideButtonSize;
+    final sideTapSize = layout.sideTapSize;
     final accent = tokens.colors.accent;
     final canSeek = enabled && !isLoading;
     final isDark = darkBackdrop ?? (tokens.brightness == Brightness.dark);
@@ -145,7 +143,7 @@ class PlayerTransportControls extends StatelessWidget {
       minTapSize: sideTapSize,
       iconSize: playerTokens.sideIconSize,
       darkBackdrop: isDark,
-      lighter: layout != null,
+      lighter: true,
       onTap: enabled ? onCycleMode : null,
     );
     final previousButton = _TransportButton(
@@ -165,8 +163,8 @@ class PlayerTransportControls extends StatelessWidget {
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
         isPill: true,
-        width: playSize,
-        height: playSize,
+        width: layout.playButtonSize,
+        height: layout.playButtonSize,
         lite: !canSeek,
         interactiveTouch: canSeek,
         excludeFromBatch: true,
@@ -252,57 +250,17 @@ class PlayerTransportControls extends StatelessWidget {
       minTapSize: sideTapSize,
       iconSize: playerTokens.sideIconSize,
       darkBackdrop: isDark,
-      lighter: layout != null,
+      lighter: true,
       onTap: enabled ? onShowQueue : null,
     );
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: layout == null
-          ? [modeButton, previousButton, playButton, nextButton, queueButton]
-          : [
-              layout.buttonPair(modeButton, previousButton),
-              playButton,
-              layout.buttonPair(nextButton, queueButton),
-            ],
-    );
-  }
-}
-
-/// 全屏歌词页底部控制区：进度条与播放控制栏。
-class PlayerControlsSection extends StatelessWidget {
-  /// 创建底部控制区;[progress] 与 [controls] 由调用方按页面主题提供。
-  const PlayerControlsSection({
-    super.key,
-    required this.progress,
-    required this.controls,
-  });
-
-  /// 进度条部件。
-  final Widget progress;
-
-  /// 播放控制栏,通常是 [PlayerTransportControls]。
-  final Widget controls;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final playerTokens = tokens.player;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tokens.space.lg,
-        tokens.space.sm,
-        tokens.space.lg,
-        playerTokens.topBarPaddingBottom + tokens.space.huge + tokens.space.xs,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          progress,
-          SizedBox(height: tokens.space.sm),
-          controls,
-        ],
-      ),
+      children: [
+        layout.buttonPair(modeButton, previousButton),
+        playButton,
+        layout.buttonPair(nextButton, queueButton),
+      ],
     );
   }
 }
@@ -372,7 +330,6 @@ class PlayerProgressBar extends StatefulWidget {
     required this.onSeek,
     this.enabled = true,
     this.darkBackdrop,
-    this.stacked = false,
   });
 
   /// 当前播放进度(秒)。
@@ -389,9 +346,6 @@ class PlayerProgressBar extends StatefulWidget {
 
   /// 背景是否偏暗；为空时跟随当前主题亮度。
   final bool? darkBackdrop;
-
-  /// 在轨道下方分列时间，轨道占满整行。
-  final bool stacked;
 
   @override
   State<PlayerProgressBar> createState() => _PlayerProgressBarState();
@@ -432,7 +386,6 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
     final canInteract = widget.enabled && widget.duration > 0;
 
     final timeStyle = tokens.typo.label.copyWith(
-      fontSize: widget.stacked ? null : 13,
       color: timeColor,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -450,7 +403,7 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
       style: timeStyle,
     );
     final track = SizedBox(
-      height: widget.stacked ? tokens.heights.touchTarget : 48,
+      height: tokens.heights.touchTarget,
       child: LayoutBuilder(
         builder: (context, cons) {
           return GestureDetector(
@@ -502,9 +455,7 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
               HapticFeedback.mediumImpact();
             },
             child: Align(
-              alignment: widget.stacked
-                  ? const Alignment(0, 0.5)
-                  : Alignment.center,
+              alignment: const Alignment(0, 0.5),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
                 height: trackHeight,
@@ -569,63 +520,13 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
       ignoring: !canInteract,
       child: Column(
         children: [
-          if (widget.stacked) ...[
-            track,
-            Row(
-              children: [
-                Expanded(child: elapsed),
-                Expanded(child: total),
-              ],
-            ),
-          ] else ...[
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeOutCubic,
-              height: _isDragging ? 30 : 0,
-              child: _isDragging
-                  ? Center(
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: tokens.space.md,
-                          vertical: tokens.space.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.colors.accent,
-                          borderRadius: BorderRadius.circular(
-                            tokens.shape.pill,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: tokens.colors.accent.withValues(
-                                alpha: 0.30,
-                              ),
-                              blurRadius: 12,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Text(
-                          _fmt(displayTime),
-                          style: tokens.typo.caption.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            Row(
-              children: [
-                elapsed,
-                SizedBox(width: tokens.space.sm),
-                Expanded(child: track),
-                SizedBox(width: tokens.space.sm),
-                total,
-              ],
-            ),
-          ],
+          track,
+          Row(
+            children: [
+              Expanded(child: elapsed),
+              Expanded(child: total),
+            ],
+          ),
         ],
       ),
     );

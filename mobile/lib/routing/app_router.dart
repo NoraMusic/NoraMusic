@@ -537,6 +537,7 @@ class AppRouter {
               'playerLyrics',
               '歌词',
               '/player',
+              slideFromEdge: true,
               builder: (_, _) => const PlayerLyricsPage(),
             ),
             _page(
@@ -646,6 +647,7 @@ class AppRouter {
         name: name,
         title: title,
         slideFromEdge: slideFromEdge,
+        fromPlayerMenu: state.extra == NoraPageEntry.playerMenu,
         child: page,
       );
     },

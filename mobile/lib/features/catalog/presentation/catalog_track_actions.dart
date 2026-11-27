@@ -159,6 +159,7 @@ class CatalogTrackActions extends ConsumerWidget {
     WidgetRef ref,
     Track track, {
     AnimationStyle? animationStyle,
+    Future<void> Function()? onSaved,
   }) async {
     final sourceRoute = animationStyle == null ? null : ModalRoute.of(context);
     if (sourceRoute?.isCurrent == false) return;
@@ -272,6 +273,10 @@ class CatalogTrackActions extends ConsumerWidget {
         SnackBar(content: Text(persistence.error.value!)),
       );
       return;
+    }
+    if (onSaved != null) {
+      await onSaved();
+      if (!context.mounted) return;
     }
     final dismissedDialog = dialogRoute;
     if (dismissedDialog != null) {

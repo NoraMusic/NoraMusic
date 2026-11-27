@@ -74,17 +74,25 @@ Future<T?> showNoraDialog<T>({
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
 /// 为空时按内容自适应高度。
 /// [fullBleed] 让面板贴合屏幕左右与底部，内容负责避让两侧和底部系统安全区。
+/// [avoidKeyboard] 控制弹层是否随键盘抬起。没有输入框的底层菜单可以固定在原位。
 /// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
-/// [waitForExit] 在退场动画完成后再返回结果，用于依次打开不同的弹层或页面。
+/// [replaces] 与新弹层在同一帧交接，保留新弹层原有的退场动画。
 Future<T?> showNoraSheet<T>(
   BuildContext context, {
   String? title,
   double? heightFactor,
   bool fullBleed = false,
+  bool avoidKeyboard = true,
   AnimationStyle? animationStyle,
-  bool waitForExit = false,
+  RouteSettings? routeSettings,
+  PopupRoute<dynamic>? replaces,
   required Widget child,
 }) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (replaces != null &&
+      (!replaces.isCurrent || replaces.navigator != navigator)) {
+    return Future<T?>.value();
+  }
   final tokens = NoraTokens.of(context);
   final isDark = tokens.brightness == Brightness.dark;
 
@@ -94,9 +102,10 @@ Future<T?> showNoraSheet<T>(
     final bottomMargin = fullBleed ? 0.0 : math.max(media.padding.bottom, 8.0);
     final sideMargin = fullBleed ? 0.0 : 8.0;
     final viewTopInset = view.padding.top / view.devicePixelRatio;
+    final keyboardInset = avoidKeyboard ? media.viewInsets.bottom : 0.0;
     final maxSheetHeight = math.max(
       180.0,
-      media.size.height - viewTopInset - 16.0 - media.viewInsets.bottom,
+      media.size.height - viewTopInset - 16.0 - keyboardInset,
     );
     final rawBottomInset = math.max(
       media.padding.bottom,
@@ -105,7 +114,7 @@ Future<T?> showNoraSheet<T>(
         view.viewPadding.bottom / view.devicePixelRatio,
       ),
     );
-    final bottomSafeInset = media.viewInsets.bottom > 0 ? 0.0 : rawBottomInset;
+    final bottomSafeInset = keyboardInset > 0 ? 0.0 : rawBottomInset;
     final bottomContentPadding = bottomSafeInset > 0
         ? bottomSafeInset + 12.0
         : 20.0;
@@ -238,7 +247,7 @@ Future<T?> showNoraSheet<T>(
         0,
         sideMargin,
         bottomMargin +
-            (fullBleed || heightFactor == null ? media.viewInsets.bottom : 0.0),
+            (fullBleed || heightFactor == null ? keyboardInset : 0.0),
       ),
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.heavy,
@@ -266,7 +275,7 @@ Future<T?> showNoraSheet<T>(
     );
   }
 
-  ModalRoute<T>? sheetRoute;
+  final motion = animationStyle ?? noraSheetAnimationStyle(context);
   final result = showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
@@ -276,19 +285,14 @@ Future<T?> showNoraSheet<T>(
     elevation: 0,
     clipBehavior: Clip.none,
     barrierColor: noraGlassBarrierColor(tokens),
-    sheetAnimationStyle: animationStyle ?? noraSheetAnimationStyle(context),
-    builder: waitForExit
-        ? (sheetContext) {
-            sheetRoute ??= ModalRoute.of<T>(sheetContext);
-            return buildSheet(sheetContext);
-          }
-        : buildSheet,
+    routeSettings: routeSettings,
+    sheetAnimationStyle: replaces == null
+        ? motion
+        : motion.copyWith(duration: Duration.zero),
+    builder: buildSheet,
   );
-  if (!waitForExit) return result;
-  return result.then((value) async {
-    await sheetRoute?.completed;
-    return value;
-  });
+  if (replaces != null) navigator.removeRoute(replaces);
+  return result;
 }
 
 /// 统一液态玻璃模态对话框，替代不透明的 Material `AlertDialog`。

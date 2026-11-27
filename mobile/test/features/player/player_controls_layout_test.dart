@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
+import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
+import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
@@ -20,13 +24,16 @@ const _artist = '测试歌手';
 const _lyric = '一行很长的歌词，一行很长的歌词，一行很长的歌词，一行很长的歌词';
 
 class _TestPlayer extends PlayerNotifier {
+  _TestPlayer(this.title);
+
+  final String title;
   final seeks = <double>[];
 
   @override
   PlayerState build() {
     final track = Track(
       key: SongKey(sourceCode: SourceCode.local, remoteSongId: 'controls'),
-      title: _title,
+      title: title,
       artists: const [ArtistRef(name: _artist)],
       sourceLabel: 'Local',
       createdAt: DateTime.utc(2026),
@@ -46,6 +53,8 @@ class _TestPlayer extends PlayerNotifier {
 
   @override
   void seekTo(double fraction) => seeks.add(fraction);
+
+  void clearLyrics() => state = state.copyWith(clearLyrics: true);
 }
 
 Future<_TestPlayer> _pumpPlayer(
@@ -53,13 +62,34 @@ Future<_TestPlayer> _pumpPlayer(
   required Size size,
   required AppTheme theme,
   required double textScale,
+  String title = _title,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   tester.view.padding = const FakeViewPadding(top: 20, bottom: 20);
   addTearDown(tester.view.reset);
 
-  final player = _TestPlayer();
+  final player = _TestPlayer(title);
+  final router = GoRouter(
+    initialLocation: '/player',
+    routes: [
+      GoRoute(
+        path: '/player',
+        pageBuilder: (context, state) =>
+            NoraModalSheetPage(key: state.pageKey, child: const PlayerPage()),
+        routes: [
+          GoRoute(
+            path: 'lyrics',
+            pageBuilder: (context, state) => NoraCupertinoPage(
+              key: state.pageKey,
+              child: const PlayerLyricsPage(),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -67,7 +97,8 @@ Future<_TestPlayer> _pumpPlayer(
         activeThemeProvider.overrideWithValue(theme),
         appearanceEffectiveThemeProvider.overrideWithValue(theme),
       ],
-      child: MaterialApp(
+      child: MaterialApp.router(
+        routerConfig: router,
         theme: theme.build(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -76,7 +107,6 @@ Future<_TestPlayer> _pumpPlayer(
           ),
           child: child!,
         ),
-        home: const PlayerPage(),
       ),
     ),
   );
@@ -156,6 +186,80 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'switching to lyrics keeps the bottom controls at ${size.width}',
+      (tester) async {
+        final title = size.width == 800 ? _title : '测试歌';
+        final player = await _pumpPlayer(
+          tester,
+          size: size,
+          theme: theme,
+          textScale: textScale,
+          title: title,
+        );
+        Finder panelOn(Type page) => find.descendant(
+          of: find.byType(page),
+          matching: find.byType(PlayerBottomControls),
+        );
+        Finder inPanel(Finder panel, Finder child) =>
+            find.descendant(of: panel, matching: child);
+        final items = [
+          find.text(_lyric),
+          find.text(title),
+          find.text(_artist),
+          _rail,
+          find.text('0:42'),
+          find.text('3:30'),
+          for (final icon in [
+            Icons.favorite_border_rounded,
+            Icons.more_horiz_rounded,
+            Icons.playlist_play_rounded,
+            Icons.skip_previous_rounded,
+            Icons.play_arrow_rounded,
+            Icons.skip_next_rounded,
+            Icons.queue_music_rounded,
+          ])
+            _glassButton(icon),
+        ];
+        List<Rect> bounds(Finder panel) => [
+          tester.getRect(panel),
+          for (final item in items) tester.getRect(inPanel(panel, item)),
+        ];
+        final coverPanel = panelOn(PlayerPage);
+        final coverBounds = bounds(coverPanel);
+        await tester.tap(inPanel(coverPanel, find.text(_lyric)));
+        await tester.pumpAndSettle();
+
+        final lyricsPanel = panelOn(PlayerLyricsPage);
+        expect(bounds(lyricsPanel), coverBounds);
+        final rail = tester.getRect(inPanel(lyricsPanel, _rail));
+        await tester.tapAt(Offset(rail.left + rail.width / 4, rail.center.dy));
+        expect(player.seeks.single, closeTo(0.25, 0.001));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        if (size.width == 320) {
+          player.clearLyrics();
+          await tester.pumpAndSettle();
+          expect(find.text('暂无歌词'), findsOneWidget);
+          final retry = find.text('重试');
+          await tester.ensureVisible(retry);
+          expect(retry.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(PlayerLyricsPage),
+            matching: find.byIcon(Icons.expand_more),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(PlayerLyricsPage), findsNothing);
+        expect(coverPanel, findsOneWidget);
+      },
+    );
   }
 
   testWidgets('the full-width rail keeps tap and drag seeking', (tester) async {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/comments.dart';
@@ -18,6 +19,15 @@ import 'package:noramusic/features/sources/application/source_manager_state.dart
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/tokens/motion_tokens.dart';
+
+class _PushObserver extends NavigatorObserver {
+  final previousRoutes = <Route<dynamic>, Route<dynamic>?>{};
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    previousRoutes[route] = previousRoute;
+  }
+}
 
 class _TestPlayer extends PlayerNotifier {
   _TestPlayer(this._initial);
@@ -211,8 +221,46 @@ void main() {
     },
   );
 
+  testWidgets('save dialog keyboard keeps the queue anchored', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(
+      _wrapHost(
+        dark: false,
+        player: _TestPlayer(_samplePlayerState()),
+        builder: (context) => Center(
+          child: FilledButton(
+            onPressed: () => showQueueSheet(context),
+            child: const Text('open_queue'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open_queue'));
+    await tester.pump();
+    await tester.pump(MotionDurations.modalEnter);
+    final queue = find.ancestor(
+      of: find.text('播放队列 '),
+      matching: _heavySheetSurface(),
+    );
+    final queueRect = tester.getRect(queue);
+    await tester.tap(find.text('保存为歌单'));
+    await tester.pump();
+    await tester.pump(MotionDurations.modalEnter);
+    expect(find.byType(TextField), findsOneWidget);
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    await tester.pump();
+    expect(tester.getRect(queue), queueRect);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'player more sheet dismisses before opening flush comments sheet with empty hot comments guidance',
+    'player menu hands off to flush comments sheet with empty hot comments guidance',
     (tester) async {
       const size = Size(375, 667);
       await tester.binding.setSurfaceSize(size);
@@ -296,7 +344,7 @@ void main() {
     },
   );
 
-  testWidgets('player action destinations wait for the menu exit', (
+  testWidgets('player destinations replace the menu after its content fades', (
     tester,
   ) async {
     const paths = {
@@ -304,8 +352,10 @@ void main() {
       '/drive-mode': 'Drive destination',
       '/song/:trackKey/info': 'Song info destination',
     };
+    final observer = _PushObserver();
     final router = GoRouter(
       initialLocation: '/player',
+      observers: [observer],
       routes: [
         GoRoute(
           path: '/player',
@@ -314,7 +364,12 @@ void main() {
         for (final entry in paths.entries)
           GoRoute(
             path: entry.key,
-            builder: (_, _) => Scaffold(body: Text(entry.value)),
+            pageBuilder: (_, state) => NoraCupertinoPage(
+              key: state.pageKey,
+              slideFromEdge: true,
+              fromPlayerMenu: state.extra == NoraPageEntry.playerMenu,
+              child: Scaffold(body: Text(entry.value)),
+            ),
           ),
       ],
     );
@@ -344,19 +399,39 @@ void main() {
     ]) {
       await tester.tap(find.text('open_more'));
       await tester.pumpAndSettle();
+      final menu = find.text('播放选项');
+      final menuRoute = ModalRoute.of(tester.element(menu))!;
       final option = find.text(label);
       await tester.ensureVisible(option);
       await tester.tap(option);
       await tester.pump();
       await tester.pump(MotionDurations.micro ~/ 2);
-      expect(find.text(destination), findsNothing, reason: label);
+      final result = find.text(destination);
+      expect(result, findsNothing, reason: label);
+      expect(menuRoute.isActive, isTrue, reason: label);
+      expect(menuRoute.animation!.isCompleted, isTrue, reason: label);
+      expect(
+        find.ancestor(
+          of: menu,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is FadeTransition &&
+                widget.opacity.value > 0 &&
+                widget.opacity.value < 1,
+          ),
+        ),
+        findsOneWidget,
+        reason: label,
+      );
       await tester.pumpAndSettle();
 
-      final result = find.text(destination);
       expect(result, findsOneWidget, reason: label);
-      expect(find.text('播放选项'), findsNothing, reason: label);
+      final destinationRoute = ModalRoute.of(tester.element(result));
+      expect(observer.previousRoutes[destinationRoute], same(menuRoute));
+      expect(menuRoute.isActive, isFalse, reason: label);
       Navigator.of(tester.element(result)).pop();
       await tester.pumpAndSettle();
+      expect(menu, findsNothing, reason: label);
     }
     expect(tester.takeException(), isNull);
   });
@@ -399,6 +474,18 @@ void main() {
     await tester.pump(MotionDurations.contentFade ~/ 2);
     expect(dialogRoute.animation!.status, AnimationStatus.reverse);
     expect(menuRoute.animation!.status, AnimationStatus.completed);
+    expect(
+      find.ancestor(
+        of: menu,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is FadeTransition &&
+              widget.opacity.value > 0 &&
+              widget.opacity.value < 1,
+        ),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpAndSettle();
 
     expect(menu, findsNothing);

@@ -2,16 +2,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_backdrop.dart';
+import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_lyrics_status.dart';
-import 'package:noramusic/features/player/presentation/player_sheets.dart';
-import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
+import 'package:noramusic/features/player/presentation/player_page.dart'
+    show showPlayerMoreSheet;
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
@@ -55,7 +55,6 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
     final progress = state.progress;
     final playbackPosition =
         state.playbackPosition ?? Duration(seconds: progress);
-    final duration = state.duration?.inSeconds ?? track.duration.inSeconds;
     final lines = lyrics?.lines ?? const <LyricLine>[];
     final translations = lyrics?.translatedLines ?? const <LyricLine>[];
     final artwork = playerArtwork(
@@ -146,6 +145,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
           );
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           Positioned.fill(
@@ -198,11 +198,17 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                       ? const Center(child: CircularProgressIndicator())
                       : state.lyricsError != null || lines.isEmpty
                       ? Center(
-                          child: PlayerLyricsStatus(
-                            message: state.lyricsError ?? '暂无歌词',
-                            onRetry: () => ref
-                                .read(playerProvider.notifier)
-                                .retryLyrics(),
+                          child: SingleChildScrollView(
+                            child: PlayerLyricsStatus(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: tokens.space.xxl,
+                                vertical: tokens.space.sm,
+                              ),
+                              message: state.lyricsError ?? '暂无歌词',
+                              onRetry: () => ref
+                                  .read(playerProvider.notifier)
+                                  .retryLyrics(),
+                            ),
                           ),
                         )
                       : CenteredLyrics(
@@ -228,23 +234,15 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                                       duration.inMicroseconds,
                                 );
                           },
-                          onSwipeBack: () => context.go('/player'),
+                          onSwipeBack: () => routeBack(context, '/player'),
                         ),
                 ),
-                _LyricsPlaybackControls(
+                PlayerBottomControls(
                   state: state,
-                  progress: progress,
-                  duration: duration,
+                  track: track,
                   darkBackdrop: darkBackdrop,
-                  onSeek: (fraction) =>
-                      ref.read(playerProvider.notifier).seekTo(fraction),
-                  onPrevious: () => ref.read(playerProvider.notifier).prev(),
-                  onNext: () => ref.read(playerProvider.notifier).next(),
-                  onTogglePlay: () =>
-                      ref.read(playerProvider.notifier).togglePlay(),
-                  onCycleMode: () =>
-                      ref.read(playerProvider.notifier).cycleMode(),
-                  onShowQueue: () => showQueueSheet(context),
+                  seekEnabled: !state.isLoading,
+                  onShowMore: () => showPlayerMoreSheet(context),
                 ),
               ],
             ),
@@ -274,69 +272,6 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
       ),
     ),
   );
-}
-
-/// 歌词页底部的播放控制区：进度条加上一组传输按钮，回调由上层注入。
-class _LyricsPlaybackControls extends StatelessWidget {
-  const _LyricsPlaybackControls({
-    required this.state,
-    required this.progress,
-    required this.duration,
-    required this.darkBackdrop,
-    required this.onSeek,
-    required this.onPrevious,
-    required this.onNext,
-    required this.onTogglePlay,
-    required this.onCycleMode,
-    required this.onShowQueue,
-  });
-
-  final PlayerState state;
-  final int progress;
-  final int duration;
-  final bool darkBackdrop;
-  final ValueChanged<double> onSeek;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final VoidCallback onTogglePlay;
-  final VoidCallback onCycleMode;
-  final VoidCallback onShowQueue;
-
-  /// 复用播放页的控制分区布局，配色按背景明暗适配。
-  @override
-  Widget build(BuildContext context) {
-    final hasTrack = state.currentTrack != null || state.catalogTrack != null;
-    final iconColor = darkBackdrop
-        ? const Color(0xFFDDE0E6)
-        : const Color(0xFF25282D);
-    final secondaryColor = darkBackdrop
-        ? const Color(0xFFB5BAC2)
-        : const Color(0xFF555A61);
-
-    return PlayerControlsSection(
-      progress: PlayerProgressBar(
-        current: progress,
-        duration: duration,
-        enabled: hasTrack && !state.isLoading,
-        darkBackdrop: darkBackdrop,
-        onSeek: onSeek,
-      ),
-      controls: PlayerTransportControls(
-        mode: state.mode,
-        isPlaying: state.isPlaying,
-        isLoading: state.isLoading,
-        enabled: hasTrack,
-        darkBackdrop: darkBackdrop,
-        primaryColor: iconColor,
-        secondaryColor: secondaryColor,
-        onCycleMode: onCycleMode,
-        onPrevious: onPrevious,
-        onTogglePlay: onTogglePlay,
-        onNext: onNext,
-        onShowQueue: onShowQueue,
-      ),
-    );
-  }
 }
 
 /// 歌词页顶部的圆形图标按钮。

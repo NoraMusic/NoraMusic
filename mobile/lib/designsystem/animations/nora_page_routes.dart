@@ -30,6 +30,11 @@ mixin _NoraRouteMotion<T> on PageRoute<T> {
   }
 }
 
+/// 播放菜单与从菜单直接打开的页面共用的路由标记。
+abstract final class NoraPageEntry {
+  static const playerMenu = 'player-menu';
+}
+
 /// 声明式路由使用的页面，支持 Flutter 的边缘滑动返回。
 class NoraCupertinoPage<T> extends Page<T> {
   const NoraCupertinoPage({
@@ -39,11 +44,13 @@ class NoraCupertinoPage<T> extends Page<T> {
     super.restorationId,
     this.title,
     this.slideFromEdge = false,
+    this.fromPlayerMenu = false,
     required this.child,
   });
 
   final String? title;
   final bool slideFromEdge;
+  final bool fromPlayerMenu;
   final Widget child;
 
   @override
@@ -51,6 +58,7 @@ class NoraCupertinoPage<T> extends Page<T> {
     settings: this,
     pageTitle: title,
     slideFromEdge: slideFromEdge,
+    fromPlayerMenu: fromPlayerMenu,
     builder: (_) => child,
   );
 }
@@ -62,6 +70,7 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
     required this.builder,
     this.pageTitle,
     this.slideFromEdge = false,
+    this.fromPlayerMenu = false,
     super.settings,
     this.maintainState = true,
     super.fullscreenDialog = false,
@@ -75,6 +84,10 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
   /// 采用 Cupertino 的整页侧滑，避免将两个页面的内容混合显示。
   final bool slideFromEdge;
 
+  /// 菜单内容已淡出，页面首帧覆盖仍在栈中的菜单。
+  final bool fromPlayerMenu;
+  PopupRoute<dynamic>? _playerMenu;
+
   @override
   final bool maintainState;
 
@@ -84,8 +97,7 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
   @override
   Color? get barrierColor => null;
 
-  @override
-  Duration get transitionDuration {
+  Duration get _themedTransitionDuration {
     if (_disableMotion) return Duration.zero;
     final context = navigator?.context;
     return context == null
@@ -94,11 +106,45 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
   }
 
   @override
+  Duration get transitionDuration =>
+      fromPlayerMenu ? Duration.zero : _themedTransitionDuration;
+
+  @override
   Duration get reverseTransitionDuration =>
-      _pageExitDuration(transitionDuration);
+      _pageExitDuration(_themedTransitionDuration);
 
   @override
   Widget buildContent(BuildContext context) => builder(context);
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    if (fromPlayerMenu &&
+        previousRoute is PopupRoute<dynamic> &&
+        previousRoute.settings.name == NoraPageEntry.playerMenu) {
+      _playerMenu = previousRoute;
+    }
+  }
+
+  @override
+  TickerFuture didPush() {
+    final transition = super.didPush();
+    if (fromPlayerMenu) {
+      transition.whenCompleteOrCancel(_removeCoveredMenu);
+    }
+    return transition;
+  }
+
+  void _removeCoveredMenu() {
+    final menu = _playerMenu;
+    _playerMenu = null;
+    if (menu != null &&
+        menu.isActive &&
+        isActive &&
+        animation?.isCompleted == true) {
+      navigator?.removeRoute(menu);
+    }
+  }
 
   @override
   Widget buildTransitions(

@@ -10,12 +10,16 @@ class PlayerLyricsStatus extends StatefulWidget {
     super.key,
     required this.message,
     required this.onRetry,
+    this.padding = const EdgeInsets.symmetric(vertical: 80, horizontal: 24),
   });
 
   /// 提示文案(如"未找到歌词"或加载失败原因)。
   final String message;
   /// 点击重试按钮时触发的重新拉取歌词回调。
   final VoidCallback onRetry;
+
+  /// 根据容纳提示的歌词视口调整留白。
+  final EdgeInsetsGeometry padding;
 
   @override
   State<PlayerLyricsStatus> createState() => _PlayerLyricsStatusState();
@@ -49,7 +53,7 @@ class _PlayerLyricsStatusState extends State<PlayerLyricsStatus>
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 80, horizontal: 24),
+      padding: widget.padding,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
