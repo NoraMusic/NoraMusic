@@ -75,11 +75,14 @@ Future<T?> showNoraDialog<T>({
 /// 为空时按内容自适应高度。
 /// [fullBleed] 让面板贴合屏幕左右与底部，内容负责避让两侧和底部系统安全区。
 /// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
+/// [waitForExit] 在退场动画完成后再返回结果，用于依次打开不同的弹层或页面。
 Future<T?> showNoraSheet<T>(
   BuildContext context, {
   String? title,
   double? heightFactor,
   bool fullBleed = false,
+  AnimationStyle? animationStyle,
+  bool waitForExit = false,
   required Widget child,
 }) {
   final tokens = NoraTokens.of(context);
@@ -263,7 +266,8 @@ Future<T?> showNoraSheet<T>(
     );
   }
 
-  return showModalBottomSheet<T>(
+  ModalRoute<T>? sheetRoute;
+  final result = showModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
@@ -271,9 +275,19 @@ Future<T?> showNoraSheet<T>(
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: noraGlassBarrierColor(tokens),
-    sheetAnimationStyle: noraSheetAnimationStyle(context),
-    builder: buildSheet,
+    sheetAnimationStyle: animationStyle ?? noraSheetAnimationStyle(context),
+    builder: waitForExit
+        ? (sheetContext) {
+            sheetRoute ??= ModalRoute.of<T>(sheetContext);
+            return buildSheet(sheetContext);
+          }
+        : buildSheet,
   );
+  if (!waitForExit) return result;
+  return result.then((value) async {
+    await sheetRoute?.completed;
+    return value;
+  });
 }
 
 /// 统一液态玻璃模态对话框，替代不透明的 Material `AlertDialog`。

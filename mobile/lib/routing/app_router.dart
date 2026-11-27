@@ -544,6 +544,7 @@ class AppRouter {
               'playerEffects',
               '音效',
               '/player',
+              slideFromEdge: true,
               builder: (_, _) => const player_effects.AudioEffectsPage(),
             ),
             _page(
@@ -566,6 +567,7 @@ class AppRouter {
           'driveMode',
           '驾驶模式',
           AppRoutePaths.discover,
+          slideFromEdge: true,
           builder: (_, _) => const DriveModePage(),
         ),
         _page(
@@ -573,6 +575,7 @@ class AppRouter {
           'songInfo',
           '歌曲信息',
           AppRoutePaths.discover,
+          slideFromEdge: true,
           idParameter: 'trackKey',
           idKind: _IdKind.catalog,
           builder: (_, state) =>
@@ -593,6 +596,7 @@ class AppRouter {
     _IdKind? idKind,
     bool validateSource = false,
     bool modalFromBottom = false,
+    bool slideFromEdge = false,
     GlobalKey<NavigatorState>? parentNavigatorKey,
     required Widget Function(BuildContext, GoRouterState) builder,
     List<RouteBase> routes = const [],
@@ -641,6 +645,7 @@ class AppRouter {
         key: state.pageKey,
         name: name,
         title: title,
+        slideFromEdge: slideFromEdge,
         child: page,
       );
     },

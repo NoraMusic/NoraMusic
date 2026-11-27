@@ -157,14 +157,16 @@ class CatalogTrackActions extends ConsumerWidget {
   static Future<void> choosePlaylist(
     BuildContext context,
     WidgetRef ref,
-    Track track,
-  ) async {
+    Track track, {
+    AnimationStyle? animationStyle,
+  }) async {
+    final sourceRoute = animationStyle == null ? null : ModalRoute.of(context);
+    if (sourceRoute?.isCurrent == false) return;
+
     final notifier = ref.read(libraryProvider.notifier);
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final selected = await showDialog<LibraryPlaylist>(
-      context: context,
-      barrierColor: noraGlassBarrierColor(tokens),
-      builder: (dialogContext) => NoraGlassDialog(
+    Widget buildDialog(BuildContext dialogContext) {
+      return NoraGlassDialog(
         title: const Text('加入歌单'),
         content: notifier.playlists.isEmpty
             ? const Text('还没有本地歌单，请先创建一个。')
@@ -236,7 +238,20 @@ class CatalogTrackActions extends ConsumerWidget {
             child: Text(notifier.playlists.isEmpty ? '知道了' : '取消'),
           ),
         ],
-      ),
+      );
+    }
+
+    ModalRoute<LibraryPlaylist>? dialogRoute;
+    final selected = await showDialog<LibraryPlaylist>(
+      context: context,
+      barrierColor: noraGlassBarrierColor(tokens),
+      animationStyle: animationStyle,
+      builder: animationStyle == null
+          ? buildDialog
+          : (dialogContext) {
+              dialogRoute ??= ModalRoute.of<LibraryPlaylist>(dialogContext);
+              return buildDialog(dialogContext);
+            },
     );
     if (!context.mounted || selected == null) return;
     final added = notifier.addTrack(selected.id, track);
@@ -257,6 +272,11 @@ class CatalogTrackActions extends ConsumerWidget {
         SnackBar(content: Text(persistence.error.value!)),
       );
       return;
+    }
+    final dismissedDialog = dialogRoute;
+    if (dismissedDialog != null) {
+      await dismissedDialog.completed;
+      if (!context.mounted || sourceRoute?.isCurrent == false) return;
     }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(

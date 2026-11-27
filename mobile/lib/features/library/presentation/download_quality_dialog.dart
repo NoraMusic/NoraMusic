@@ -56,11 +56,13 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
   BuildContext context,
   Iterable<Track> tracks, {
   bool fullBleed = false,
+  AnimationStyle? animationStyle,
 }) {
   return showNoraSheet<DownloadQualityChoice>(
     context,
     title: '选择下载音质',
     fullBleed: fullBleed,
+    animationStyle: animationStyle,
     child: _DownloadQualitySheet(tracks: tracks.toList(growable: false)),
   );
 }

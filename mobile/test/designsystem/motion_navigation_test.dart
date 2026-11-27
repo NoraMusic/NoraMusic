@@ -92,7 +92,7 @@ void main() {
   });
 
   group('NoraCupertinoPage & Interactive Edge Swipe', () {
-    GoRouter buildRouter() => GoRouter(
+    GoRouter buildRouter({bool slideFromEdge = false}) => GoRouter(
       initialLocation: '/',
       routes: [
         GoRoute(
@@ -115,6 +115,7 @@ void main() {
           pageBuilder: (context, state) => NoraCupertinoPage(
             key: state.pageKey,
             title: 'Detail',
+            slideFromEdge: slideFromEdge,
             child: Scaffold(
               body: Center(
                 child: ElevatedButton(
@@ -166,6 +167,51 @@ void main() {
       expect(tester.getCenter(home), homePosition);
       await tester.pumpAndSettle();
       expect(home, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('edge slide keeps the destination opaque during push and pop', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final router = buildRouter(slideFromEdge: true);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: buildThemeData(noraLightTokens),
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final origin = find.text('Go Detail');
+      final destination = find.text('Detail Screen');
+      final destinationFade = find.ancestor(
+        of: destination,
+        matching: find.byType(FadeTransition),
+      );
+      final center = tester.getCenter(origin);
+      await tester.tap(origin);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(destinationFade, findsNothing);
+      expect(
+        tester.getCenter(destination).dx - center.dx,
+        inExclusiveRange(24, 400),
+      );
+      expect(tester.getCenter(origin), center);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(destination), center);
+
+      await tester.tap(destination);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(destinationFade, findsNothing);
+      expect(tester.getCenter(destination).dx, greaterThan(center.dx));
+      expect(tester.getCenter(origin), center);
+      await tester.pumpAndSettle();
+      expect(destination, findsNothing);
       expect(tester.takeException(), isNull);
     });
 

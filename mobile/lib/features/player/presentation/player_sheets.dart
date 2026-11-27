@@ -17,7 +17,11 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 /* ---------- 歌曲评论 ---------- */
 
 /// 弹出歌曲评论弹层，数据取自播放器状态。
-void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
+void showCommentsSheet(
+  BuildContext context,
+  PlaybackQueueItem track, {
+  AnimationStyle? animationStyle,
+}) {
   final player = ProviderScope.containerOf(
     context,
     listen: false,
@@ -27,6 +31,7 @@ void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
     context,
     heightFactor: 0.72,
     fullBleed: true,
+    animationStyle: animationStyle,
     child: Consumer(
       builder: (context, ref, _) {
         final state = ref.watch(playerProvider);

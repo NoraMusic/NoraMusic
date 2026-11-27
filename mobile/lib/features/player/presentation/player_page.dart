@@ -843,11 +843,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     context.push('/artist/${Uri.encodeComponent('$source:$remoteId')}');
   }
 
-  /// 打开「更多」播放选项底部弹层。
-  void _showMoreSheet(BuildContext context) {
-    showNoraSheet(context, fullBleed: true, child: const PlayerMoreSheet());
-  }
-
   /// 构建对称的液态玻璃收藏与更多操作按钮。
   Widget _buildTrackActionButtons(
     BuildContext context, {
@@ -885,7 +880,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           semanticLabel: '更多选项',
           color: iconColor,
           tint: tint,
-          onTap: () => _showMoreSheet(context),
+          onTap: () => showPlayerMoreSheet(context),
         ),
       ],
     );
@@ -1333,10 +1328,40 @@ class _LyrTool extends StatelessWidget {
   }
 }
 
+typedef _PlayerMoreAction = FutureOr<void> Function(BuildContext);
+
+AnimationStyle _playerMoreSheetMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? AnimationStyle.noAnimation
+    : const AnimationStyle(
+        duration: MotionDurations.playerEnter,
+        reverseDuration: MotionDurations.micro,
+        curve: MotionCurves.routeTransition,
+        reverseCurve: MotionCurves.routeTransition,
+      );
+
+/// 打开播放选项，菜单退场后在仍处于前台的播放器上执行所选操作。
+Future<void> showPlayerMoreSheet(BuildContext context) async {
+  final playerRoute = ModalRoute.of(context);
+  if (playerRoute?.isCurrent == false) return;
+
+  final action = await showNoraSheet<_PlayerMoreAction>(
+    context,
+    fullBleed: true,
+    animationStyle: _playerMoreSheetMotion(context),
+    waitForExit: true,
+    child: const _PlayerMoreSheet(),
+  );
+  if (action == null || !context.mounted || playerRoute?.isCurrent == false) {
+    return;
+  }
+  await action(context);
+}
+
 /// 「更多」播放选项弹层:睡眠定时、倍速播放与各项歌曲操作。
-class PlayerMoreSheet extends ConsumerWidget {
+class _PlayerMoreSheet extends ConsumerWidget {
   /// 创建播放选项弹层。
-  const PlayerMoreSheet({super.key});
+  const _PlayerMoreSheet();
 
   /// 构建睡眠定时与倍速选项区,以及评论/音效/投屏/歌单/下载等操作列表。
   @override
@@ -1453,14 +1478,14 @@ class PlayerMoreSheet extends ConsumerWidget {
               enabled: sheetTrack != null,
               onTap: sheetTrack == null
                   ? null
-                  : () {
-                      final rootContext = Navigator.of(
-                        context,
-                        rootNavigator: true,
-                      ).context;
-                      Navigator.of(context).pop();
-                      showCommentsSheet(rootContext, sheetTrack);
-                    },
+                  : () => _select(
+                      context,
+                      (playerContext) => showCommentsSheet(
+                        playerContext,
+                        sheetTrack,
+                        animationStyle: _playerMoreSheetMotion(playerContext),
+                      ),
+                    ),
             ),
             Divider(
               height: 1,
@@ -1471,11 +1496,10 @@ class PlayerMoreSheet extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.equalizer_rounded),
               title: const Text('音效'),
-              onTap: () {
-                final router = GoRouter.of(context);
-                Navigator.of(context).pop();
-                router.push('/player/effects');
-              },
+              onTap: () => _select(
+                context,
+                (playerContext) => playerContext.push<void>('/player/effects'),
+              ),
             ),
             Divider(
               height: 1,
@@ -1486,11 +1510,10 @@ class PlayerMoreSheet extends ConsumerWidget {
             ListTile(
               leading: const Icon(Icons.time_to_leave),
               title: const Text('驾驶模式'),
-              onTap: () {
-                final router = GoRouter.of(context);
-                Navigator.of(context).pop();
-                router.push('/drive-mode');
-              },
+              onTap: () => _select(
+                context,
+                (playerContext) => playerContext.push<void>('/drive-mode'),
+              ),
             ),
             Divider(
               height: 1,
@@ -1502,18 +1525,15 @@ class PlayerMoreSheet extends ConsumerWidget {
               leading: const Icon(Icons.cast),
               title: const Text('投屏播放'),
               enabled: player.catalogTrack != null,
-              onTap: () {
-                final rootContext = Navigator.of(
-                  context,
-                  rootNavigator: true,
-                ).context;
-                Navigator.of(context).pop();
-                showNoraSheet(
-                  rootContext,
+              onTap: () => _select(
+                context,
+                (playerContext) => showNoraSheet<void>(
+                  playerContext,
                   fullBleed: true,
+                  animationStyle: _playerMoreSheetMotion(playerContext),
                   child: const PlayerCastSheet(),
-                );
-              },
+                ),
+              ),
             ),
             Divider(
               height: 1,
@@ -1531,6 +1551,13 @@ class PlayerMoreSheet extends ConsumerWidget {
                       context,
                       ref,
                       player.catalogTrack!,
+                      animationStyle: MediaQuery.disableAnimationsOf(context)
+                          ? AnimationStyle.noAnimation
+                          : const AnimationStyle(
+                              duration: MotionDurations.contentFade,
+                              curve: MotionCurves.routeTransition,
+                              reverseCurve: MotionCurves.routeTransition,
+                            ),
                     ),
             ),
             Divider(
@@ -1545,10 +1572,12 @@ class PlayerMoreSheet extends ConsumerWidget {
               enabled: player.catalogTrack != null,
               onTap: player.catalogTrack == null
                   ? null
-                  : () => _chooseDownloadQuality(
+                  : () => _select(
                       context,
-                      ref,
-                      player.catalogTrack!,
+                      (playerContext) => _chooseDownloadQuality(
+                        playerContext,
+                        player.catalogTrack!,
+                      ),
                     ),
             ),
             Divider(
@@ -1561,32 +1590,41 @@ class PlayerMoreSheet extends ConsumerWidget {
               leading: const Icon(Icons.info_outline),
               title: const Text('歌曲信息'),
               onTap: () {
-                final router = GoRouter.of(context);
                 final track = player.currentTrack;
-                Navigator.of(context).pop();
-                if (track != null) {
-                  router.push('/song/${Uri.encodeComponent(track.id)}/info');
-                }
+                _select(
+                  context,
+                  track == null
+                      ? null
+                      : (playerContext) => playerContext.push<void>(
+                          '/song/${Uri.encodeComponent(track.id)}/info',
+                        ),
+                );
               },
             ),
           ],
         );
   }
 
+  static void _select(BuildContext context, _PlayerMoreAction? action) {
+    if (ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop<_PlayerMoreAction>(context, action);
+    }
+  }
+
   /// 选择下载音质后创建下载任务并 toast 提示,成功后关闭弹层。
   static Future<void> _chooseDownloadQuality(
     BuildContext context,
-    WidgetRef ref,
     Track track,
   ) async {
     final rootContext = Navigator.of(context, rootNavigator: true).context;
-    final library = ref.read(libraryProvider.notifier);
+    final library = ProviderScope.containerOf(context, listen: false)
+        .read(libraryProvider.notifier);
     final messenger = ScaffoldMessenger.maybeOf(rootContext);
-    Navigator.of(context).pop();
     final choice = await chooseDownloadQuality(
       rootContext,
       [track],
       fullBleed: true,
+      animationStyle: _playerMoreSheetMotion(context),
     );
     if (!rootContext.mounted || choice == null) return;
     final created = library.createDownloadTask(track, quality: choice.quality);

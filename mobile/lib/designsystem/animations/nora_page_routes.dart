@@ -38,16 +38,19 @@ class NoraCupertinoPage<T> extends Page<T> {
     super.arguments,
     super.restorationId,
     this.title,
+    this.slideFromEdge = false,
     required this.child,
   });
 
   final String? title;
+  final bool slideFromEdge;
   final Widget child;
 
   @override
   Route<T> createRoute(BuildContext context) => NoraCupertinoPageRoute<T>(
     settings: this,
     pageTitle: title,
+    slideFromEdge: slideFromEdge,
     builder: (_) => child,
   );
 }
@@ -58,6 +61,7 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
   NoraCupertinoPageRoute({
     required this.builder,
     this.pageTitle,
+    this.slideFromEdge = false,
     super.settings,
     this.maintainState = true,
     super.fullscreenDialog = false,
@@ -67,6 +71,9 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
 
   final WidgetBuilder builder;
   final String? pageTitle;
+
+  /// 采用 Cupertino 的整页侧滑，避免将两个页面的内容混合显示。
+  final bool slideFromEdge;
 
   @override
   final bool maintainState;
@@ -99,13 +106,24 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _transitions.buildTransitions<T>(
-    this,
-    context,
-    animation,
-    secondaryAnimation,
-    child,
-  );
+  ) {
+    if (slideFromEdge && !MediaQuery.disableAnimationsOf(context)) {
+      return CupertinoRouteTransitionMixin.buildPageTransitions<T>(
+        this,
+        context,
+        animation,
+        kAlwaysDismissedAnimation,
+        RepaintBoundary(child: child),
+      );
+    }
+    return _transitions.buildTransitions<T>(
+      this,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
 }
 
 /// 从底部展开的全屏页面，供播放器下拉时露出原页面。

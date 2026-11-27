@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
-import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
+import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/sources/application/source_manager_state.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/tokens/motion_tokens.dart';
 
 class _TestPlayer extends PlayerNotifier {
   _TestPlayer(this._initial);
@@ -77,18 +81,21 @@ Widget _wrapHost({
   required _TestPlayer player,
   required Widget Function(BuildContext context) builder,
   EdgeInsets padding = EdgeInsets.zero,
+  bool disableMotion = false,
 }) {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
   return ProviderScope(
-    overrides: [
-      playerProvider.overrideWith(() => player),
-    ],
+    overrides: [playerProvider.overrideWith(() => player)],
     child: MaterialApp(
       theme: ThemeData(brightness: tokens.brightness, extensions: [tokens]),
       builder: (context, child) {
         final media = MediaQuery.of(context);
         return MediaQuery(
-          data: media.copyWith(padding: padding, viewPadding: padding),
+          data: media.copyWith(
+            padding: padding,
+            viewPadding: padding,
+            disableAnimations: disableMotion,
+          ),
           child: child!,
         );
       },
@@ -101,6 +108,13 @@ Finder _heavySheetSurface() => find.byWidgetPredicate(
   (widget) =>
       widget is NoraLiquidGlassSurface &&
       widget.intensity == GlassIntensity.heavy,
+);
+
+Widget _openMoreButton(BuildContext context) => Center(
+  child: FilledButton(
+    onPressed: () => showPlayerMoreSheet(context),
+    child: const Text('open_more'),
+  ),
 );
 
 void main() {
@@ -199,20 +213,17 @@ void main() {
           dark: false,
           player: player,
           padding: const EdgeInsets.only(top: 20, bottom: 16),
-          builder: (context) => Center(
-            child: FilledButton(
-              onPressed: () => showNoraSheet(
-                context,
-                fullBleed: true,
-                child: const PlayerMoreSheet(),
-              ),
-              child: const Text('open_more'),
-            ),
-          ),
+          builder: _openMoreButton,
         ),
       );
 
       await tester.tap(find.text('open_more'));
+      await tester.pump();
+      await tester.pump(MotionDurations.playerEnter ~/ 2);
+      expect(
+        tester.getRect(_heavySheetSurface()).bottom,
+        greaterThan(size.height),
+      );
       await tester.pumpAndSettle();
 
       final moreSurfaceFinder = _heavySheetSurface();
@@ -231,6 +242,9 @@ void main() {
       expect(find.text('播放选项'), findsOneWidget);
 
       await tester.tap(find.text('评论'));
+      await tester.pump();
+      await tester.pump(MotionDurations.micro ~/ 2);
+      expect(find.text('歌曲评论'), findsNothing);
       await tester.pumpAndSettle();
 
       expect(find.text('播放选项'), findsNothing);
@@ -259,4 +273,139 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('player action destinations wait for the menu exit', (
+    tester,
+  ) async {
+    const paths = {
+      '/player/effects': 'Effects destination',
+      '/drive-mode': 'Drive destination',
+      '/song/:trackKey/info': 'Song info destination',
+    };
+    final router = GoRouter(
+      initialLocation: '/player',
+      routes: [
+        GoRoute(
+          path: '/player',
+          builder: (context, _) => Scaffold(body: _openMoreButton(context)),
+        ),
+        for (final entry in paths.entries)
+          GoRoute(
+            path: entry.key,
+            builder: (_, _) => Scaffold(body: Text(entry.value)),
+          ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          playerProvider.overrideWith(() => _TestPlayer(_samplePlayerState())),
+          sourceManagerProvider.overrideWithBuild(
+            (_, _) => const SourceManagerState(),
+          ),
+        ],
+        child: MaterialApp.router(
+          theme: ThemeData(extensions: [noraLightTokens]),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final (label, destination) in const [
+      ('音效', 'Effects destination'),
+      ('驾驶模式', 'Drive destination'),
+      ('投屏播放', '扫描设备'),
+      ('下载', '选择下载音质'),
+      ('歌曲信息', 'Song info destination'),
+    ]) {
+      await tester.tap(find.text('open_more'));
+      await tester.pumpAndSettle();
+      final option = find.text(label);
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pump();
+      await tester.pump(MotionDurations.micro ~/ 2);
+      expect(find.text(destination), findsNothing, reason: label);
+      await tester.pumpAndSettle();
+
+      final result = find.text(destination);
+      expect(result, findsOneWidget, reason: label);
+      expect(find.text('播放选项'), findsNothing, reason: label);
+      Navigator.of(tester.element(result)).pop();
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('playlist dialog cancels back to the menu and exits before it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapHost(
+        dark: true,
+        player: _TestPlayer(_samplePlayerState()),
+        builder: _openMoreButton,
+      ),
+    );
+    final open = find.text('open_more');
+    final container = ProviderScope.containerOf(tester.element(open));
+    final library = container.read(libraryProvider.notifier);
+    const playlistTitle = '转场测试歌单';
+    expect(library.createPlaylist(playlistTitle), isTrue);
+
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final menu = find.text('播放选项');
+    final menuRoute = ModalRoute.of(tester.element(menu))!;
+    final add = find.text('加入歌单');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(menuRoute.isCurrent, isTrue);
+    expect(library.playlists.single.tracks, isEmpty);
+
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    final playlist = find.text(playlistTitle);
+    final dialogRoute = ModalRoute.of(tester.element(playlist))!;
+    await tester.tap(playlist);
+    await tester.pump();
+    await tester.pump(MotionDurations.contentFade ~/ 2);
+    expect(dialogRoute.animation!.status, AnimationStatus.reverse);
+    expect(menuRoute.animation!.status, AnimationStatus.completed);
+    await tester.pumpAndSettle();
+
+    expect(menu, findsNothing);
+    expect(library.playlists.single.tracks, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduced motion removes travel across the comment handoff', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapHost(
+        dark: false,
+        player: _TestPlayer(_samplePlayerState()),
+        builder: _openMoreButton,
+        disableMotion: true,
+      ),
+    );
+    await tester.tap(find.text('open_more'));
+    await tester.pump();
+    final menuRoute = ModalRoute.of(tester.element(find.text('播放选项')))!;
+    expect(menuRoute.transitionDuration, Duration.zero);
+    expect(menuRoute.reverseTransitionDuration, Duration.zero);
+
+    await tester.ensureVisible(find.text('评论'));
+    await tester.tap(find.text('评论'));
+    await tester.pumpAndSettle();
+    final comments = ModalRoute.of(tester.element(find.text('歌曲评论')))!;
+    expect(comments.transitionDuration, Duration.zero);
+    expect(find.text('播放选项'), findsNothing);
+  });
 }
