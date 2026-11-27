@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/comments.dart';
@@ -178,6 +179,16 @@ void main() {
         expect(rect.right, scenario.size.width);
         expect(rect.bottom, scenario.size.height);
 
+        final lensFinder = find
+            .descendant(
+              of: surfaceFinder,
+              matching: find.byType(LiquidGlassLens),
+            )
+            .first;
+        final lens = tester.widget<LiquidGlassLens>(lensFinder);
+        expect(lens.style.shape?.cornerRadius, 28.0);
+        expect(tester.getRect(lensFinder).bottom, scenario.size.height + 28.0);
+
         expect(find.text('播放队列 '), findsOneWidget);
         expect(find.text('清空'), findsOneWidget);
 
@@ -259,6 +270,17 @@ void main() {
       expect(commentsRect.left, 0.0);
       expect(commentsRect.right, size.width);
       expect(commentsRect.bottom, size.height);
+      final commentsLensFinder = find
+          .descendant(
+            of: surfaces,
+            matching: find.byType(LiquidGlassLens),
+          )
+          .first;
+      expect(
+        tester.widget<LiquidGlassLens>(commentsLensFinder).style.shape?.cornerRadius,
+        28.0,
+      );
+      expect(tester.getRect(commentsLensFinder).bottom, size.height + 28.0);
       expect(commentsRect.height, greaterThanOrEqualTo(432.0));
       expect(commentsRect.height, lessThanOrEqualTo(size.height * 0.75));
 

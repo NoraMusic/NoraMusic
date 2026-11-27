@@ -64,6 +64,10 @@ class _NoraScrollGlassScopeState extends State<NoraScrollGlassScope> {
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final effectiveHeaderPadding = widget.headerPadding.add(
+      EdgeInsets.only(top: topInset),
+    );
 
     return Column(
       children: [
@@ -71,7 +75,7 @@ class _NoraScrollGlassScopeState extends State<NoraScrollGlassScope> {
           valueListenable: _fraction,
           builder: (context, fraction, child) {
             if (fraction <= 0.005) {
-              return Padding(padding: widget.headerPadding, child: child);
+              return Padding(padding: effectiveHeaderPadding, child: child);
             }
             final tintColor = (isDark
                     ? const Color(0xFF141822)
@@ -89,7 +93,7 @@ class _NoraScrollGlassScopeState extends State<NoraScrollGlassScope> {
                   bottom: BorderSide(color: borderColor, width: 0.6),
                 ),
               ),
-              child: Padding(padding: widget.headerPadding, child: child),
+              child: Padding(padding: effectiveHeaderPadding, child: child),
             );
 
             if (!_isFlutterTest && sigma > 0.5) {

@@ -267,6 +267,7 @@ Future<String?> _showPlaylistCategorySheet(
     isScrollControlled: true,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
+    clipBehavior: Clip.none,
     barrierColor: noraGlassBarrierColor(tokens),
     sheetAnimationStyle: noraSheetAnimationStyle(context),
     builder: (_) => _PlaylistCategorySheet(

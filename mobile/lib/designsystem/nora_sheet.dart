@@ -274,6 +274,7 @@ Future<T?> showNoraSheet<T>(
     constraints: fullBleed ? const BoxConstraints(minWidth: double.infinity) : null,
     backgroundColor: Colors.transparent,
     elevation: 0,
+    clipBehavior: Clip.none,
     barrierColor: noraGlassBarrierColor(tokens),
     sheetAnimationStyle: animationStyle ?? noraSheetAnimationStyle(context),
     builder: waitForExit
