@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/features/player/presentation/vinyl_record.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -22,6 +23,7 @@ class PlayerCoverStage extends StatefulWidget {
     this.image,
     this.fallbackImage,
     this.onTap,
+    this.embeddedInVinyl = false,
   });
 
   /// 播放场景 token，决定封面形状、尺寸、光晕与动画开关。
@@ -44,6 +46,8 @@ class PlayerCoverStage extends StatefulWidget {
   final ImageProvider? fallbackImage;
   /// 点击封面的回调，通常用于切换播放页视图。
   final VoidCallback? onTap;
+  /// 是否已嵌套在外层 [VinylRecord] 的中心标签槽中；为 true 时只渲染纯净封面，避免双层黑胶嵌套。
+  final bool embeddedInVinyl;
 
   /// 创建封面舞台的状态。
   @override
@@ -145,6 +149,12 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
   Widget build(BuildContext context) {
     final t = widget.tokens;
     final size = t.coverSize;
+    if (widget.embeddedInVinyl) {
+      return GestureDetector(
+        onTap: widget.onTap,
+        child: _image(size, BorderRadius.circular(size / 2)),
+      );
+    }
     Widget cover = _buildCover(context);
     if (_cover.spin && _cover.shape != PlayerCoverShape.vinyl) {
       cover = RotationTransition(turns: _spin, child: cover);
@@ -261,38 +271,19 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     );
 
     if (_cover.shape == PlayerCoverShape.vinyl) {
-      // 给唱针和歌曲信息留出空间，黑胶使用舞台尺寸的 70%。
-      final vinylSize = size * 0.70;
-      final label = vinylSize * 0.62;
-      final disc = Container(
+      final vinylSize = size * 0.86;
+      return KeyedSubtree(
         key: const ValueKey('player-cover-vinyl'),
-        width: vinylSize,
-        height: vinylSize,
-        decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [shadow]),
-        child: CustomPaint(
-          painter: const _VinylPainter(),
-          child: Center(
-            child: ClipOval(child: _image(label, BorderRadius.zero)),
+        child: VinylRecord(
+          size: vinylSize,
+          playing: widget.playing,
+          rotationDuration: _cover.spinDuration,
+          tonearmEnabled: t.tonearmEnabled,
+          tonearmRotationAngle: t.tonearmRotationAngle,
+          child: ClipOval(
+            child: _image(vinylSize * 0.50, BorderRadius.zero),
           ),
         ),
-      );
-      return Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          RotationTransition(turns: _spin, child: disc),
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _needle,
-              builder: (context, child) => CustomPaint(
-                painter: _TonearmPainter(
-                  progress: _needle.value,
-                  vinylSize: vinylSize,
-                ),
-              ),
-            ),
-          ),
-        ],
       );
     }
 
@@ -323,97 +314,4 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
       borderRadius: radius,
     );
   }
-}
-
-/// 唱针臂只随播放状态抬落，不随黑胶唱片旋转。
-class _TonearmPainter extends CustomPainter {
-  /// [progress] 为唱针落位进度：0 抬起停靠、1 落到沟槽。
-  const _TonearmPainter({required this.progress, required this.vinylSize});
-
-  final double progress;
-  final double vinylSize;
-
-  /// 绘制臂杆、支点与唱头；唱针位置由抬起点向落点插值。
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = vinylSize / 2;
-    final pivot = center + Offset(radius * 0.97, -radius * 1.00);
-    // 抬起时停在唱片外；落下时压在黑胶外圈沟槽，避开中间封面。
-    final lifted = center + Offset(radius * 0.82, -radius * 1.12);
-    final landed = center + Offset(radius * 0.75, -radius * 0.50);
-    final head = Offset.lerp(lifted, landed, progress)!;
-
-    final arm = Paint()
-      ..color = const Color(0xFFE5E7EB)
-      ..strokeWidth = size.width * 0.018
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(pivot, head, arm);
-
-    final pivotPaint = Paint()..color = const Color(0xFF69717C);
-    canvas.drawCircle(pivot, size.width * 0.035, pivotPaint);
-    canvas.drawCircle(
-      pivot,
-      size.width * 0.014,
-      Paint()..color = const Color(0xFF1F2937),
-    );
-
-    final headPaint = Paint()..color = const Color(0xFF4B5563);
-    canvas.drawCircle(head, size.width * 0.027, headPaint);
-    canvas.drawCircle(
-      head,
-      size.width * 0.010,
-      Paint()..color = const Color(0xFF111827),
-    );
-  }
-
-  /// 落位进度或唱片尺寸变化时才重绘。
-  @override
-  bool shouldRepaint(_TonearmPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.vinylSize != vinylSize;
-}
-
-/// 黑胶唱片:深色盘面 + 细纹路 + 一道反光。
-class _VinylPainter extends CustomPainter {
-  /// 盘面外观固定，无外部参数。
-  const _VinylPainter();
-
-  /// 绘制深色盘面、同心沟槽与扫掠反光。
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2;
-    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF111114));
-
-    final groove = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.6
-      ..color = const Color(0x22FFFFFF);
-    for (var r = radius * 0.66; r < radius * 0.97; r += radius * 0.035) {
-      canvas.drawCircle(center, r, groove);
-    }
-
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = const SweepGradient(
-          colors: [
-            Color(0x00FFFFFF),
-            Color(0x18FFFFFF),
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-            Color(0x18FFFFFF),
-            Color(0x00FFFFFF),
-          ],
-          stops: [0, 0.12, 0.25, 0.5, 0.62, 0.75],
-        ).createShader(rect),
-    );
-  }
-
-  /// 外观固定，永不重绘。
-  @override
-  bool shouldRepaint(_VinylPainter oldDelegate) => false;
 }

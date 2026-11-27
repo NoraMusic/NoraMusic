@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:noramusic/designsystem/animations/pressable_widget.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 播放模式对应的图标,封面页与歌词页共用。
 IconData playbackModeIcon(PlaybackMode mode) => switch (mode) {
-  PlaybackMode.sequence => Icons.repeat_one_rounded,
+  PlaybackMode.sequence => Icons.playlist_play_rounded,
   PlaybackMode.listLoop => Icons.repeat_rounded,
   PlaybackMode.shuffle => Icons.shuffle_rounded,
   PlaybackMode.singleLoop => Icons.repeat_one_rounded,
@@ -27,6 +28,7 @@ class PlayerTransportControls extends StatelessWidget {
     required this.isPlaying,
     required this.primaryColor,
     required this.secondaryColor,
+    this.darkBackdrop,
     this.isLoading = false,
     this.enabled = true,
     this.onCycleMode,
@@ -52,6 +54,9 @@ class PlayerTransportControls extends StatelessWidget {
   /// 次控件颜色(播放模式/播放队列)。
   final Color secondaryColor;
 
+  /// 背景是否偏暗；为空时跟随当前主题亮度。
+  final bool? darkBackdrop;
+
   /// 播放模式切换回调。
   final VoidCallback? onCycleMode;
   /// 上一首回调。
@@ -69,6 +74,7 @@ class PlayerTransportControls extends StatelessWidget {
     final playerTokens = tokens.player;
     final accent = tokens.colors.accent;
     final canSeek = enabled && !isLoading;
+    final isDark = darkBackdrop ?? (tokens.brightness == Brightness.dark);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -79,6 +85,7 @@ class PlayerTransportControls extends StatelessWidget {
           color: secondaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,
+          darkBackdrop: isDark,
           onTap: enabled ? onCycleMode : null,
         ),
         _TransportButton(
@@ -87,60 +94,73 @@ class PlayerTransportControls extends StatelessWidget {
           color: primaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,
+          darkBackdrop: isDark,
           onTap: canSeek ? onPrevious : null,
         ),
-        PressableWidget(
+        Semantics(
+          button: true,
           enabled: canSeek,
-          onTap: canSeek
-              ? () {
-                  HapticFeedback.mediumImpact();
-                  onTogglePlay?.call();
-                }
-              : null,
-          child: Container(
+          label: isPlaying ? '暂停' : '播放',
+          child: NoraLiquidGlassSurface(
+            intensity: GlassIntensity.medium,
+            isPill: true,
             width: playerTokens.playButtonSize,
             height: playerTokens.playButtonSize,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(accent, Colors.white, 0.08)!,
-                  Color.lerp(accent, Colors.black, 0.1)!,
-                ],
+            lite: !canSeek,
+            interactiveTouch: canSeek,
+            excludeFromBatch: true,
+            refractionBoost: 0.03,
+            tint: canSeek
+                ? accent.withValues(alpha: isDark ? 0.84 : 0.90)
+                : tokens.colors.surfaceSunken.withValues(alpha: 0.55),
+            shadows: [
+              BoxShadow(
+                color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: accent.withValues(
-                    alpha: playerTokens.playButtonShadowOpacity,
-                  ),
-                  blurRadius: playerTokens.playButtonShadowBlur,
-                  offset: Offset(0, playerTokens.playButtonShadowOffsetY),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.08),
+                blurRadius: 5,
+                offset: const Offset(0, 2),
+              ),
+            ],
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: canSeek
+                    ? () {
+                        HapticFeedback.mediumImpact();
+                        onTogglePlay?.call();
+                      }
+                    : null,
+                child: Center(
+                  child: isLoading
+                      ? SizedBox(
+                          width: playerTokens.playIconSize - 4,
+                          height: playerTokens.playIconSize - 4,
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            valueColor: AlwaysStoppedAnimation(Colors.white),
+                          ),
+                        )
+                      : AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          transitionBuilder: (child, animation) =>
+                              ScaleTransition(scale: animation, child: child),
+                          child: Icon(
+                            isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            key: ValueKey(isPlaying),
+                            size: playerTokens.playIconSize,
+                            color: Colors.white,
+                          ),
+                        ),
                 ),
-              ],
+              ),
             ),
-            alignment: Alignment.center,
-            child: isLoading
-                ? SizedBox(
-                    width: playerTokens.playIconSize - 4,
-                    height: playerTokens.playIconSize - 4,
-                    child: const CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation(Colors.white),
-                    ),
-                  )
-                : AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: Icon(
-                      isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      key: ValueKey(isPlaying),
-                      size: playerTokens.playIconSize,
-                      color: Colors.white,
-                    ),
-                  ),
           ),
         ),
         _TransportButton(
@@ -149,6 +169,7 @@ class PlayerTransportControls extends StatelessWidget {
           color: primaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,
+          darkBackdrop: isDark,
           onTap: canSeek ? onNext : null,
         ),
         _TransportButton(
@@ -157,6 +178,7 @@ class PlayerTransportControls extends StatelessWidget {
           color: secondaryColor,
           size: playerTokens.sideButtonSize,
           iconSize: playerTokens.sideIconSize,
+          darkBackdrop: isDark,
           onTap: enabled ? onShowQueue : null,
         ),
       ],
@@ -205,7 +227,7 @@ class PlayerControlsSection extends StatelessWidget {
   }
 }
 
-/// 控制栏两侧的图标按钮:统一处理尺寸、颜色、禁用态与无障碍标签。
+/// 控制栏两侧的液态玻璃图标按钮:统一处理尺寸、颜色、禁用态与无障碍标签。
 class _TransportButton extends StatelessWidget {
   /// 创建侧按钮;[onTap] 为空即表示禁用(图标降透明度)。
   const _TransportButton({
@@ -214,6 +236,7 @@ class _TransportButton extends StatelessWidget {
     required this.color,
     required this.size,
     required this.iconSize,
+    required this.darkBackdrop,
     required this.onTap,
   });
 
@@ -222,25 +245,267 @@ class _TransportButton extends StatelessWidget {
   final Color color;
   final double size;
   final double iconSize;
+  final bool darkBackdrop;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: PressableWidget(
-        enabled: onTap != null,
-        onTap: onTap,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Icon(
-            icon,
-            size: iconSize,
-            color: onTap == null ? color.withValues(alpha: 0.38) : color,
+    return NoraGlassIconButton(
+      icon: icon,
+      size: size,
+      minTapSize: 48,
+      iconSize: iconSize,
+      excludeFromBatch: true,
+      tooltip: tooltip,
+      semanticLabel: tooltip,
+      tint: darkBackdrop
+          ? Colors.white.withValues(alpha: 0.10)
+          : Colors.white.withValues(alpha: 0.50),
+      color: onTap == null ? color.withValues(alpha: 0.38) : color,
+      onTap: onTap,
+    );
+  }
+}
+
+/// 播放页与歌词页共用的统一进度条:
+/// 胶囊轨道 + 实心红宝石白边滑块 + 拖动时间气泡 + 等宽数字时间戳。
+class PlayerProgressBar extends StatefulWidget {
+  /// 创建统一进度条。
+  const PlayerProgressBar({
+    super.key,
+    required this.current,
+    required this.duration,
+    required this.onSeek,
+    this.enabled = true,
+    this.darkBackdrop,
+  });
+
+  /// 当前播放进度(秒)。
+  final int current;
+
+  /// 全曲时长(秒)。
+  final int duration;
+
+  /// 松手后的 seek 回调,参数为目标进度比例(0–1)。
+  final ValueChanged<double> onSeek;
+
+  /// 是否允许拖拽/点按 seek。
+  final bool enabled;
+
+  /// 背景是否偏暗；为空时跟随当前主题亮度。
+  final bool? darkBackdrop;
+
+  @override
+  State<PlayerProgressBar> createState() => _PlayerProgressBarState();
+}
+
+class _PlayerProgressBarState extends State<PlayerProgressBar> {
+  bool _isDragging = false;
+  double? _dragProgress;
+
+  String _fmt(int sec) {
+    final safe = sec < 0 ? 0 : sec;
+    final m = safe ~/ 60;
+    final s = safe % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark =
+        widget.darkBackdrop ?? (tokens.brightness == Brightness.dark);
+    final currentProgress =
+        _dragProgress ??
+        (widget.duration <= 0
+            ? 0.0
+            : (widget.current / widget.duration).clamp(0.0, 1.0));
+    final displayTime = _isDragging
+        ? (widget.duration * currentProgress).round()
+        : widget.current;
+    final timeColor = isDark
+        ? const Color(0xFFD4D6DB)
+        : tokens.colors.textSecondary;
+    final inactiveTrack = isDark
+        ? Colors.white.withValues(alpha: 0.20)
+        : Colors.black.withValues(alpha: 0.12);
+    final thumbDiameter = _isDragging ? 14.0 : 10.0;
+    final trackHeight = _isDragging ? 6.0 : 4.0;
+    final canInteract = widget.enabled && widget.duration > 0;
+
+    return IgnorePointer(
+      ignoring: !canInteract,
+      child: Column(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOutCubic,
+            height: _isDragging ? 30 : 0,
+            child: _isDragging
+                ? Center(
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tokens.space.md,
+                        vertical: tokens.space.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.colors.accent,
+                        borderRadius: BorderRadius.circular(tokens.shape.pill),
+                        boxShadow: [
+                          BoxShadow(
+                            color: tokens.colors.accent.withValues(alpha: 0.30),
+                            blurRadius: 12,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        _fmt(displayTime),
+                        style: tokens.typo.caption.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
-        ),
+          Row(
+            children: [
+              Text(
+                _fmt(displayTime),
+                style: tokens.typo.label.copyWith(
+                  fontSize: 13,
+                  color: timeColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              SizedBox(width: tokens.space.sm),
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: LayoutBuilder(
+                    builder: (context, cons) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) {
+                          final progress = (d.localPosition.dx / cons.maxWidth)
+                              .clamp(0.0, 1.0);
+                          setState(() {
+                            _isDragging = true;
+                            _dragProgress = progress;
+                          });
+                          HapticFeedback.lightImpact();
+                        },
+                        onTapUp: (d) {
+                          final progress = _dragProgress ?? 0.0;
+                          widget.onSeek(progress);
+                          setState(() {
+                            _isDragging = false;
+                            _dragProgress = null;
+                          });
+                          HapticFeedback.mediumImpact();
+                        },
+                        onTapCancel: () {
+                          setState(() {
+                            _isDragging = false;
+                            _dragProgress = null;
+                          });
+                        },
+                        onHorizontalDragStart: (d) {
+                          setState(() => _isDragging = true);
+                          HapticFeedback.lightImpact();
+                        },
+                        onHorizontalDragUpdate: (d) {
+                          final progress = (d.localPosition.dx / cons.maxWidth)
+                              .clamp(0.0, 1.0);
+                          setState(() => _dragProgress = progress);
+                        },
+                        onHorizontalDragEnd: (d) {
+                          final progress = _dragProgress ?? 0.0;
+                          widget.onSeek(progress);
+                          setState(() {
+                            _isDragging = false;
+                            _dragProgress = null;
+                          });
+                          HapticFeedback.mediumImpact();
+                        },
+                        child: Center(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            height: trackHeight,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: inactiveTrack,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                                FractionallySizedBox(
+                                  widthFactor: currentProgress,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: tokens.colors.accent,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left:
+                                      (cons.maxWidth * currentProgress -
+                                              thumbDiameter / 2)
+                                          .clamp(
+                                            0.0,
+                                            (cons.maxWidth - thumbDiameter)
+                                                .clamp(0.0, double.infinity),
+                                          ),
+                                  top: (trackHeight - thumbDiameter) / 2,
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    key: const ValueKey('progress-thumb'),
+                                    width: thumbDiameter,
+                                    height: thumbDiameter,
+                                    decoration: BoxDecoration(
+                                      color: tokens.colors.accent,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 2.0,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0x2E000000),
+                                          blurRadius: 4,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              SizedBox(width: tokens.space.sm),
+              Text(
+                widget.duration > 0 ? _fmt(widget.duration) : '--:--',
+                style: tokens.typo.label.copyWith(
+                  fontSize: 13,
+                  color: timeColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

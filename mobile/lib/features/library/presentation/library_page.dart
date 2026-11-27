@@ -15,6 +15,8 @@ import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/features/settings/presentation/settings_kit.dart'
+    show NoticeBar;
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
@@ -3506,15 +3508,15 @@ class DownloadsPage extends ConsumerWidget {
                     parallel: controller.downloadParallel,
                     onParallelChanged: controller.setDownloadParallel,
                   ),
-                  const SizedBox(height: 16),
-                  const _Notice(
+                  const SizedBox(height: 14),
+                  const NoticeBar(
                     text: '播放缓存与用户下载分开管理，不会出现在下载列表。只有明确点击下载才会创建任务。',
                   ),
                 ],
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 190)),
+          const SliverToBoxAdapter(child: SizedBox(height: 48)),
         ],
       ),
     );
@@ -4096,11 +4098,11 @@ class LibraryScaffold extends StatelessWidget {
             children: [
               if (title != null || trailing != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
                   child: Row(
                     children: [
                       _IconBox(
-                        icon: Icons.arrow_back,
+                        icon: Icons.arrow_back_ios_new_rounded,
                         tooltip: '返回',
                         onTap: () => routeBack(context, '/library'),
                       ),
@@ -4112,12 +4114,13 @@ class LibraryScaffold extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: tokens.colors.textPrimary,
-                                  fontSize: 15,
+                                  fontSize: 18,
                                   fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
                                 ),
                               ),
                       ),
-                      trailing ?? const SizedBox(width: 38),
+                      trailing ?? const SizedBox(width: 40),
                     ],
                   ),
                 ),
@@ -4483,18 +4486,20 @@ class PlaylistGroupCard extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     // 与发现页/我的页其余卡片统一使用轻玻璃材质；分隔线从封面右侧（12+52+12）起，
     // 与标题文字左缘对齐。
+    final radius = tokens.components.card.radius.clamp(16.0, 20.0);
     return GlassCard(
       intensity: GlassIntensity.light,
-      borderRadius: tokens.shape.rLg,
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      borderRadius: BorderRadius.circular(radius),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         children: [
           for (var index = 0; index < children.length; index++) ...[
             if (index > 0)
               Divider(
-                height: 1,
-                indent: 76,
-                endIndent: 12,
+                height: 0.6,
+                thickness: 0.6,
+                indent: 80,
+                endIndent: 16,
                 color: tokens.colors.hairline,
               ),
             children[index],
@@ -4553,13 +4558,13 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
         duration: const Duration(milliseconds: 100),
         child: Padding(
           padding: widget.grouped
-              ? const EdgeInsets.fromLTRB(12, 9, 8, 9)
+              ? const EdgeInsets.fromLTRB(14, 10, 8, 10)
               : const EdgeInsets.all(10),
           child: Row(
             children: [
               CoverImage(
                 semanticLabel: '${playlist.title} 封面',
-                size: 52,
+                size: 54,
                 image: playlist.coverUrl == null
                     ? null
                     : catalogCover(
@@ -4571,7 +4576,7 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
                       ),
                 title: playlist.title,
                 gradientColors: libraryPlaylistGradient(playlist.title),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
               ),
               const SizedBox(width: 12),
               // 信息区域
@@ -4585,7 +4590,7 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: tokens.colors.textPrimary,
                       ),
@@ -4613,9 +4618,9 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
                   tooltip: '更多操作',
                   onPressed: widget.onMore,
                   icon: Icon(
-                    Icons.more_vert,
+                    Icons.more_horiz_rounded,
                     size: 20,
-                    color: tokens.colors.textSecondary,
+                    color: tokens.colors.textTertiary,
                   ),
                 )
               else if (widget.onDelete != null)
@@ -4669,12 +4674,16 @@ class _OriginChip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (label.isEmpty) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final isDark = tokens.brightness == Brightness.dark;
     return Flexible(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
         decoration: BoxDecoration(
-          color: tokens.colors.surfaceVariant,
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.045),
           borderRadius: tokens.shape.rPill,
+          border: Border.all(color: tokens.colors.hairline, width: 0.6),
         ),
         child: Text(
           label,
@@ -5341,15 +5350,13 @@ class _IconBox extends StatelessWidget {
   /// 组装液态玻璃图标按钮。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return NoraGlassIconButton(
       icon: icon,
       tooltip: tooltip,
-      circular: false,
-      borderRadius: tokens.shape.rSm,
-      size: 38,
-      minTapSize: 38,
-      iconSize: 18,
+      circular: true,
+      size: 40,
+      minTapSize: 44,
+      iconSize: 17,
       onTap: onTap,
     );
   }

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/download_progress.dart'
     show formatDownloadBytes;
-import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
@@ -131,113 +130,72 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('字体来源'),
-          const SizedBox(height: 10),
-          PanelCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                _sourceTile(
-                  context,
-                  title: '跟随主题',
-                  subtitle: '使用当前主题指定的字体',
-                  selected: settings.fontMode == AppearanceFontMode.theme,
-                  onTap: () => controller.setFontMode(AppearanceFontMode.theme),
-                ),
-                _hairline(context),
-                _sourceTile(
-                  context,
-                  title: '自定义字体',
-                  subtitle: settings.font?.name ?? '选择服务器字体或导入本地字体',
-                  selected: settings.fontMode == AppearanceFontMode.custom,
-                  onTap: () =>
-                      controller.setFontMode(AppearanceFontMode.custom),
-                ),
-              ],
-            ),
+          const SettingsSectionHeader('字体来源'),
+          SettingsGroupCard(
+            dividerIndent: 16,
+            margin: EdgeInsets.zero,
+            children: [
+              _sourceTile(
+                context,
+                title: '跟随主题',
+                subtitle: '使用当前主题指定的字体',
+                selected: settings.fontMode == AppearanceFontMode.theme,
+                onTap: () => controller.setFontMode(AppearanceFontMode.theme),
+              ),
+              _sourceTile(
+                context,
+                title: '自定义字体',
+                subtitle: settings.font?.name ?? '选择服务器字体或导入本地字体',
+                selected: settings.fontMode == AppearanceFontMode.custom,
+                onTap: () => controller.setFontMode(AppearanceFontMode.custom),
+              ),
+            ],
           ),
           if (localFonts.isNotEmpty) ...[
-            const SizedBox(height: 22),
-            const SectionTitle('本地字体'),
-            const SizedBox(height: 10),
-            PanelCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  for (var i = 0; i < localFonts.length; i++) ...[
-                    if (i > 0) _hairline(context),
-                    _fontTile(
-                      context,
-                      title: localFonts[i].name,
-                      subtitle: '${localFonts[i].family} · 本地字体',
-                      selected: settings.font?.id == localFonts[i].id,
-                      status: '已导入',
-                      statusColor: tokens.colors.accent,
-                      trailingIcon: Icons.delete_outline,
-                      trailingLabel: '删除本地字体',
-                      onTap: settings.loading
-                          ? null
-                          : () => controller.selectLocalFont(localFonts[i]),
-                      onTrailing: settings.loading
-                          ? null
-                          : () => _uninstallLocalFont(localFonts[i]),
-                    ),
-                  ],
-                ],
-              ),
+            const SettingsSectionHeader('本地字体'),
+            SettingsGroupCard(
+              dividerIndent: 16,
+              margin: EdgeInsets.zero,
+              children: [
+                for (var i = 0; i < localFonts.length; i++)
+                  _fontTile(
+                    context,
+                    title: localFonts[i].name,
+                    subtitle: '${localFonts[i].family} · 本地字体',
+                    selected: settings.font?.id == localFonts[i].id,
+                    status: '已导入',
+                    statusColor: tokens.colors.accent,
+                    trailingIcon: Icons.delete_outline_rounded,
+                    trailingLabel: '删除本地字体',
+                    onTap: settings.loading
+                        ? null
+                        : () => controller.selectLocalFont(localFonts[i]),
+                    onTrailing: settings.loading
+                        ? null
+                        : () => _uninstallLocalFont(localFonts[i]),
+                  ),
+              ],
             ),
           ],
-          const SizedBox(height: 22),
-          SectionTitle(
+          SettingsSectionHeader(
             '服务器字体',
-            trailing: Semantics(
-              button: true,
-              label: '从本地导入 TTF / OTF 字体',
-              child: InkWell(
-                onTap: settings.loading ? null : controller.importLocalFont,
-                borderRadius: tokens.shape.rPill,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tokens.colors.accent.withValues(alpha: 0.08),
-                    borderRadius: tokens.shape.rPill,
-                    border: Border.all(
-                      color: tokens.colors.accent.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.folder_open_outlined,
-                        size: 14,
-                        color: tokens.colors.accent,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '导入本地字体',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.colors.accent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            trailing: NoraGlassPillButton(
+              label: '导入本地字体',
+              icon: Icons.folder_open_outlined,
+              iconSize: 14,
+              lite: true,
+              accentTinted: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              onTap: settings.loading ? null : controller.importLocalFont,
             ),
           ),
-          const SizedBox(height: 10),
           PanelCard(
             padding: EdgeInsets.zero,
+            hoverable: false,
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
                       Icon(
@@ -260,7 +218,7 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
                             hintText: '搜索字体名称、字体族或格式',
                             hintStyle: TextStyle(
                               fontSize: 14,
-                              color: tokens.colors.textSecondary,
+                              color: tokens.colors.textTertiary,
                             ),
                             filled: false,
                             border: InputBorder.none,
@@ -322,17 +280,19 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
                     _fontTile(
                       context,
                       title: serverFonts[i].name,
-                      subtitle:
-                          '${serverFonts[i].family} · ${serverFonts[i].format.toUpperCase()} · '
-                          '${formatDownloadBytes(serverFonts[i].sizeBytes)}',
+                      subtitle: serverFonts[i].family.trim() ==
+                              serverFonts[i].name.trim()
+                          ? '${serverFonts[i].format.toUpperCase()} · '
+                                '${formatDownloadBytes(serverFonts[i].sizeBytes)}'
+                          : '${serverFonts[i].family} · '
+                                '${serverFonts[i].format.toUpperCase()} · '
+                                '${formatDownloadBytes(serverFonts[i].sizeBytes)}',
                       selected: settings.font?.id == serverFonts[i].id,
-                      status: serverFonts[i].downloaded ? '已下载' : '未下载',
-                      statusColor: serverFonts[i].downloaded
-                          ? tokens.colors.accent
-                          : tokens.colors.textSecondary,
+                      status: serverFonts[i].downloaded ? '已下载' : null,
+                      statusColor: tokens.colors.accent,
                       trailingIcon: serverFonts[i].downloaded
-                          ? Icons.delete_outline
-                          : Icons.download_outlined,
+                          ? Icons.delete_outline_rounded
+                          : Icons.arrow_downward_rounded,
                       trailingLabel: serverFonts[i].downloaded
                           ? '卸载字体'
                           : '下载字体',
@@ -367,13 +327,13 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
     );
   }
 
-  /// 字体条目行:标题/副标题 + 状态胶囊 + 选中标记 + 尾部操作按钮(下载或卸载)。
+  /// 字体条目行:标题/副标题 + 可选状态胶囊 + 选中标记 + 尾部操作按钮(下载或卸载)。
   Widget _fontTile(
     BuildContext context, {
     required String title,
     required String subtitle,
     required bool selected,
-    required String status,
+    required String? status,
     required Color statusColor,
     required IconData trailingIcon,
     required String trailingLabel,
@@ -385,79 +345,86 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
       button: true,
       selected: selected,
       label: title,
-      child: InkWell(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          color: selected
-              ? tokens.colors.accent.withValues(alpha: 0.06)
-              : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.colors.textPrimary,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: tokens.colors.textSecondary,
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.colors.textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.1),
-                  borderRadius: tokens.shape.rPill,
-                ),
-                child: Text(
-                  status,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: statusColor,
+                    ],
                   ),
                 ),
-              ),
-              if (selected) ...[
+                if (status != null) ...[
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.1),
+                      borderRadius: tokens.shape.rPill,
+                    ),
+                    child: Text(
+                      status,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                ],
+                if (selected) ...[
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.check_circle,
+                    size: 18,
+                    color: tokens.colors.accent,
+                  ),
+                ],
                 const SizedBox(width: 6),
-                Icon(Icons.check_circle, size: 18, color: tokens.colors.accent),
-              ],
-              const SizedBox(width: 4),
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: IconButton(
-                  tooltip: trailingLabel,
-                  onPressed: onTrailing,
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 18,
-                  color: tokens.colors.textSecondary,
-                  icon: Icon(trailingIcon),
+                SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: IconButton(
+                    tooltip: trailingLabel,
+                    onPressed: onTrailing,
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    color: tokens.colors.textSecondary,
+                    icon: Icon(trailingIcon),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -477,65 +444,63 @@ class _FontAppearancePageState extends ConsumerState<FontAppearancePage> {
       button: true,
       selected: selected,
       label: title,
-      child: InkWell(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          color: selected
-              ? tokens.colors.accent.withValues(alpha: 0.06)
-              : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.colors.textPrimary,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.textPrimary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: tokens.colors.textSecondary,
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.colors.textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Icon(
-                selected ? Icons.check_circle : Icons.circle_outlined,
-                size: 20,
-                color: selected
-                    ? tokens.colors.accent
-                    : tokens.colors.textTertiary,
-              ),
-            ],
+                const SizedBox(width: 10),
+                Icon(
+                  selected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 20,
+                  color: selected
+                      ? tokens.colors.accent
+                      : tokens.colors.textTertiary,
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// 面板卡片内的细分隔线,左右各留 14 缩进。
+  /// 面板卡片内的细分隔线,左右各留 16 缩进。
   Widget _hairline(BuildContext context) {
     final tokens = NoraTokens.of(context);
     return Divider(
-      height: 1,
-      thickness: 1,
-      indent: 14,
-      endIndent: 14,
+      height: 0.6,
+      thickness: 0.6,
+      indent: 16,
+      endIndent: 16,
       color: tokens.colors.hairline,
     );
   }
@@ -569,61 +534,34 @@ class PlaybackAppearancePage extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('播放页外观'),
-          const SizedBox(height: 10),
-          PanelCard(
-            padding: EdgeInsets.zero,
-            child: RadioGroup<AppearancePlaybackMode>(
-              groupValue: settings.playbackMode,
-              onChanged: (next) {
-                if (next != null) controller.setPlaybackMode(next);
-              },
-              child: Column(
-                children: [
-                  _modeTile(
-                    '跟随主题',
-                    '使用当前主题的播放器场景',
-                    AppearancePlaybackMode.theme,
-                  ),
-                  _modeTile(
-                    '沉浸模式',
-                    '封面融入背景，歌词突出显示',
-                    AppearancePlaybackMode.immersive,
-                  ),
-                  _modeTile(
-                    '黑胶模式',
-                    '使用黑胶唱片封面和旋转效果',
-                    AppearancePlaybackMode.vinyl,
-                  ),
-                  _modeTile(
-                    '封面渐变',
-                    '清晰展示歌曲封面，边缘渐隐融入背景',
-                    AppearancePlaybackMode.coverFocus,
-                  ),
-                  _modeTile(
-                    '纯封面',
-                    '播放页和歌词页使用清晰封面背景，无封面时跟随主题',
-                    AppearancePlaybackMode.coverOnly,
-                  ),
-                ],
-              ),
-            ),
+          const SettingsSectionHeader('播放页外观'),
+          SettingsGroupCard(
+            dividerIndent: 16,
+            margin: EdgeInsets.zero,
+            children: [
+              for (final (title, subtitle, value) in const [
+                ('跟随主题', '使用当前主题的播放器场景', AppearancePlaybackMode.theme),
+                ('沉浸模式', '封面融入背景，歌词突出显示', AppearancePlaybackMode.immersive),
+                ('黑胶模式', '使用黑胶唱片封面和旋转效果', AppearancePlaybackMode.vinyl),
+                ('封面渐变', '清晰展示歌曲封面，边缘渐隐融入背景', AppearancePlaybackMode.coverFocus),
+                (
+                  '纯封面',
+                  '播放页和歌词页使用清晰封面背景，无封面时跟随主题',
+                  AppearancePlaybackMode.coverOnly,
+                ),
+              ])
+                _AppearanceChoiceRow(
+                  title: title,
+                  subtitle: subtitle,
+                  selected: settings.playbackMode == value,
+                  onTap: () => controller.setPlaybackMode(value),
+                ),
+            ],
           ),
         ],
       ),
     );
   }
-
-  /// 播放模式单选项行,供外层 RadioGroup 使用。
-  Widget _modeTile(
-    String title,
-    String subtitle,
-    AppearancePlaybackMode value,
-  ) => RadioListTile<AppearancePlaybackMode>(
-    value: value,
-    title: Text(title),
-    subtitle: Text(subtitle),
-  );
 }
 
 /// 背景图片设置页:切换跟随主题或自定义背景,支持导入图片、预览与移除。
@@ -642,30 +580,28 @@ class BackgroundAppearancePage extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('页面背景'),
-          const SizedBox(height: 10),
-          PanelCard(
-            padding: EdgeInsets.zero,
-            child: RadioGroup<AppearanceBackgroundMode>(
-              groupValue: settings.backgroundMode,
-              onChanged: (value) {
-                if (value != null) controller.setBackgroundMode(value);
-              },
-              child: Column(
-                children: [
-                  const RadioListTile<AppearanceBackgroundMode>(
-                    value: AppearanceBackgroundMode.theme,
-                    title: Text('跟随主题'),
-                    subtitle: Text('使用当前主题的背景图片'),
-                  ),
-                  const RadioListTile<AppearanceBackgroundMode>(
-                    value: AppearanceBackgroundMode.custom,
-                    title: Text('自定义背景'),
-                    subtitle: Text('支持 JPG、JPEG 和动态 WebP'),
-                  ),
-                ],
+          const SettingsSectionHeader('页面背景'),
+          SettingsGroupCard(
+            dividerIndent: 16,
+            margin: EdgeInsets.zero,
+            children: [
+              _AppearanceChoiceRow(
+                title: '跟随主题',
+                subtitle: '使用当前主题的背景图片',
+                selected: settings.backgroundMode == AppearanceBackgroundMode.theme,
+                onTap: () =>
+                    controller.setBackgroundMode(AppearanceBackgroundMode.theme),
               ),
-            ),
+              _AppearanceChoiceRow(
+                title: '自定义背景',
+                subtitle: '支持 JPG、JPEG 和动态 WebP',
+                selected:
+                    settings.backgroundMode == AppearanceBackgroundMode.custom,
+                onTap: () => controller.setBackgroundMode(
+                  AppearanceBackgroundMode.custom,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Padding(
@@ -718,6 +654,72 @@ class BackgroundAppearancePage extends ConsumerWidget {
             NoticeBar(kind: NoticeBarKind.warn, text: settings.error!),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 外观子页共用的单选行：与 [SettingsGroupCard] 配合使用，保持无底色高亮的干净勾选态。
+class _AppearanceChoiceRow extends StatelessWidget {
+  const _AppearanceChoiceRow({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: tokens.typo.bodyStrong.copyWith(
+                          color: tokens.colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: tokens.typo.caption.copyWith(
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  selected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 20,
+                  color: selected
+                      ? tokens.colors.accent
+                      : tokens.colors.textTertiary,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

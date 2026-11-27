@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
@@ -48,6 +49,7 @@ class CenteredLyrics extends StatefulWidget {
     this.translations = const [],
     this.style = const PlayerLyricsSpec(),
     this.offset = Duration.zero,
+    this.darkBackdrop,
     this.onTap,
     this.onSeek,
     this.onSwipeBack,
@@ -67,6 +69,8 @@ class CenteredLyrics extends StatefulWidget {
   final double fontSize;
   /// 歌词整体时间偏移，点击 seek 时会加回。
   final Duration offset;
+  /// 背景是否偏暗；为空时跟随当前主题亮度。
+  final bool? darkBackdrop;
   /// 未提供 [onSeek] 时的整行点击回调。
   final VoidCallback? onTap;
   /// 点击歌词行跳转到对应时间点。
@@ -216,7 +220,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                   },
             child: ShaderMask(
               shaderCallback: (Rect bounds) {
-                final fadeEdge = widget.style.fadeEdge;
+                final fadeEdge = widget.style.fadeEdge.clamp(0.06, 0.14);
                 return LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -257,6 +261,9 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                         fontSize: widget.fontSize,
                         style: widget.style,
                         animate: animate,
+                        darkBackdrop:
+                            widget.darkBackdrop ??
+                            (tokens.brightness == Brightness.dark),
                         tokens: tokens,
                         onTap: widget.onSeek != null
                             ? () {
@@ -290,6 +297,7 @@ class _LyricLineWidget extends StatefulWidget {
     required this.fontSize,
     required this.style,
     required this.animate,
+    required this.darkBackdrop,
     required this.tokens,
     this.translation,
     this.onTap,
@@ -303,6 +311,7 @@ class _LyricLineWidget extends StatefulWidget {
   final double fontSize;
   final PlayerLyricsSpec style;
   final bool animate;
+  final bool darkBackdrop;
   final NoraThemeTokens tokens;
   final VoidCallback? onTap;
 
@@ -352,30 +361,35 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
         ? const Duration(milliseconds: 300)
         : Duration.zero;
 
-    final shadows = !active
+    final shadows = (!active || !widget.darkBackdrop)
         ? null
         : switch (style.highlight) {
             PlayerLyricsHighlight.solid => null,
             PlayerLyricsHighlight.glow => [
               Shadow(
-                color: colors.accent.withValues(alpha: 0.8),
-                blurRadius: 18,
-              ),
-              Shadow(
-                color: colors.accent.withValues(alpha: 0.4),
-                blurRadius: 36,
+                color: colors.accent.withValues(alpha: 0.48),
+                blurRadius: 14,
               ),
             ],
             PlayerLyricsHighlight.gradient => [
               Shadow(
-                color: colors.accent.withValues(alpha: 0.5),
-                blurRadius: 28,
+                color: colors.accent.withValues(alpha: 0.35),
+                blurRadius: 18,
               ),
             ],
           };
     final activeColor = style.highlight == PlayerLyricsHighlight.gradient
         ? colors.textPrimary
         : colors.accent;
+    final minFloor = switch (widget.distance) {
+      1 => 0.58,
+      2 => 0.44,
+      _ => 0.30,
+    };
+    final effectiveOpacity = math.max(opacity, minFloor);
+    final inactiveInk = widget.darkBackdrop
+        ? const Color(0xFFE6E9F0)
+        : Color.lerp(colors.textPrimary, colors.textSecondary, 0.45)!;
 
     Widget text = Text(widget.line.text, textAlign: align);
     if (active && style.highlight == PlayerLyricsHighlight.gradient) {
@@ -410,7 +424,7 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
             fontWeight: active ? FontWeight.w800 : FontWeight.w400,
             color: active
                 ? activeColor
-                : colors.textSecondary.withValues(alpha: opacity),
+                : inactiveInk.withValues(alpha: effectiveOpacity),
             height: style.lineHeight,
             decoration: TextDecoration.none,
             fontFamily: NoraThemeTokens.of(context).fontFamily,
@@ -429,8 +443,8 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
                 height: 1.4,
                 decoration: TextDecoration.none,
                 fontFamily: NoraThemeTokens.of(context).fontFamily,
-                color: colors.textSecondary.withValues(
-                  alpha: active ? 0.85 : opacity * 0.8,
+                color: inactiveInk.withValues(
+                  alpha: active ? 0.85 : effectiveOpacity * 0.85,
                 ),
               ),
             ),
@@ -438,10 +452,10 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
       ],
     );
 
-    // 非当前行按距离模糊,上限 3 以控制开销。
+    // 非当前行按距离轻度虚化，上限 0.85 避免中远行糊成一团。
     final sigma = active
         ? 0.0
-        : (style.blurInactive * widget.distance).clamp(0.0, 3.0);
+        : (style.blurInactive * 0.35 * widget.distance).clamp(0.0, 0.85);
     if (sigma > 0) {
       content = ImageFiltered(
         imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),

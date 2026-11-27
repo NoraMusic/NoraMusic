@@ -71,13 +71,10 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SectionTitle('外观模式'),
-            const SizedBox(height: 10),
+            const SettingsSectionHeader('外观模式'),
             _ThemeModeSelector(),
 
-            const SizedBox(height: 22),
-            const SectionTitle('当前主题'),
-            const SizedBox(height: 10),
+            const SettingsSectionHeader('当前主题'),
             _ActiveThemeCard(theme: themeState.active),
 
             if (themeState.error != null) ...[
@@ -85,9 +82,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
               NoticeBar(kind: NoticeBarKind.warn, text: themeState.error!),
             ],
 
-            const SizedBox(height: 22),
-            const SectionTitle('导入主题'),
-            const SizedBox(height: 10),
+            const SettingsSectionHeader('导入主题'),
             _ThemeImportCard(
               importing: _importing,
               error: _importError,
@@ -95,42 +90,45 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
               onLink: _installFromLink,
             ),
 
-            const SizedBox(height: 22),
-            const SectionTitle('个性化'),
-            const SizedBox(height: 10),
-            EntryRow(
-              icon: Icons.font_download_outlined,
-              title: '字体设置',
-              subtitle: appearance.fontMode == AppearanceFontMode.theme
-                  ? '跟随主题'
-                  : '自定义：${appearance.font?.name ?? '加载中'}',
-              onTap: () => context.push('/settings/theme/font'),
-            ),
-            EntryRow(
-              icon: Icons.album_outlined,
-              title: '播放模式',
-              subtitle: switch (appearance.playbackMode) {
-                AppearancePlaybackMode.theme => '跟随主题',
-                AppearancePlaybackMode.immersive => '沉浸模式',
-                AppearancePlaybackMode.vinyl => '黑胶模式',
-                AppearancePlaybackMode.coverFocus => '封面渐变',
-                AppearancePlaybackMode.coverOnly => '纯封面',
-              },
-              onTap: () => context.push('/settings/theme/playback'),
-            ),
-            EntryRow(
-              icon: Icons.wallpaper_outlined,
-              title: '背景图片',
-              subtitle:
-                  appearance.backgroundMode == AppearanceBackgroundMode.theme
-                  ? '跟随主题'
-                  : '自定义背景',
-              onTap: () => context.push('/settings/theme/background'),
+            const SettingsSectionHeader('个性化'),
+            SettingsGroupCard(
+              children: [
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.font_download_outlined,
+                  title: '字体设置',
+                  subtitle: appearance.fontMode == AppearanceFontMode.theme
+                      ? '跟随主题'
+                      : '自定义：${appearance.font?.name ?? '加载中'}',
+                  onTap: () => context.push('/settings/theme/font'),
+                ),
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.album_outlined,
+                  title: '播放模式',
+                  subtitle: switch (appearance.playbackMode) {
+                    AppearancePlaybackMode.theme => '跟随主题',
+                    AppearancePlaybackMode.immersive => '沉浸模式',
+                    AppearancePlaybackMode.vinyl => '黑胶模式',
+                    AppearancePlaybackMode.coverFocus => '封面渐变',
+                    AppearancePlaybackMode.coverOnly => '纯封面',
+                  },
+                  onTap: () => context.push('/settings/theme/playback'),
+                ),
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.wallpaper_outlined,
+                  title: '背景图片',
+                  subtitle:
+                      appearance.backgroundMode == AppearanceBackgroundMode.theme
+                      ? '跟随主题'
+                      : '自定义背景',
+                  onTap: () => context.push('/settings/theme/background'),
+                ),
+              ],
             ),
 
-            const SizedBox(height: 22),
-            const SectionTitle('在线主题商店'),
-            const SizedBox(height: 10),
+            const SettingsSectionHeader('在线主题商店'),
 
             // 在线主题商店入口
             PanelCard(
@@ -153,8 +151,7 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
               ),
             ),
 
-            const SizedBox(height: 22),
-            SectionTitle(
+            SettingsSectionHeader(
               '已安装主题',
               trailing: installed.isEmpty
                   ? null
@@ -163,7 +160,6 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                       style: t.typo.numeric.copyWith(color: c.textTertiary),
                     ),
             ),
-            const SizedBox(height: 10),
             if (storeState.isCheckingUpdates) ...[
               const LinearProgressIndicator(minHeight: 2),
               const SizedBox(height: 8),
@@ -200,18 +196,20 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                 ),
 
             // 磨玻璃效果开关
-            Padding(
-              padding: EdgeInsets.only(top: t.space.md),
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('磨玻璃效果', style: t.typo.body),
-                subtitle: Text(
-                  '半透明卡片与背景模糊，关闭可提升低端设备性能',
-                  style: t.typo.caption.copyWith(color: c.textTertiary),
+            const SizedBox(height: 14),
+            SettingsGroupCard(
+              children: [
+                ToggleRow(
+                  title: '磨玻璃效果',
+                  description: '半透明卡片与背景模糊，关闭可提升低端设备性能',
+                  value: settings.frostedGlass,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  onChanged: ref.read(settingsProvider.notifier).setFrostedGlass,
                 ),
-                value: settings.frostedGlass,
-                onChanged: ref.read(settingsProvider.notifier).setFrostedGlass,
-              ),
+              ],
             ),
 
             const SizedBox(height: 22),
@@ -680,15 +678,22 @@ String _sourceLabel(AppThemeSource source) => switch (source) {
   AppThemeSource.onlineLink => '在线链接',
 };
 
-/// 主题模式选择器 —— 浅色/深色/跟随系统
+/// 主题模式选择器 —— Apple iOS 分段滑动轨道（浅色 / 深色 / 跟随系统）
 class _ThemeModeSelector extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = NoraTokens.of(context);
     final c = t.colors;
+    final isDark = t.brightness == Brightness.dark;
     final currentMode = ref.watch(themeModeControllerProvider);
+    const segments = [
+      (ThemeMode.system, '跟随系统', Icons.brightness_auto_rounded),
+      (ThemeMode.light, '浅色', Icons.light_mode_rounded),
+      (ThemeMode.dark, '深色', Icons.dark_mode_rounded),
+    ];
 
     return PanelCard(
+      hoverable: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -697,35 +702,32 @@ class _ThemeModeSelector extends ConsumerWidget {
             style: t.typo.caption.copyWith(color: c.textSecondary),
           ),
           const SizedBox(height: 12),
-          SegmentedButton<ThemeMode>(
-            selected: {currentMode},
-            onSelectionChanged: (Set<ThemeMode> selection) {
-              final mode = selection.first;
-              ref.read(themeModeControllerProvider.notifier).setMode(mode);
-            },
-            segments: const [
-              ButtonSegment(
-                value: ThemeMode.system,
-                label: Text('跟随系统'),
-                icon: Icon(Icons.brightness_auto_rounded),
-              ),
-              ButtonSegment(
-                value: ThemeMode.light,
-                label: Text('浅色'),
-                icon: Icon(Icons.light_mode_rounded),
-              ),
-              ButtonSegment(
-                value: ThemeMode.dark,
-                label: Text('深色'),
-                icon: Icon(Icons.dark_mode_rounded),
-              ),
-            ],
-            style: ButtonStyle(
-              visualDensity: VisualDensity.compact,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.07)
+                  : Colors.black.withValues(alpha: 0.045),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Row(
+              children: [
+                for (final (mode, label, icon) in segments)
+                  Expanded(
+                    child: _ModeSegment(
+                      label: label,
+                      icon: icon,
+                      selected: currentMode == mode,
+                      isDark: isDark,
+                      onTap: () => ref
+                          .read(themeModeControllerProvider.notifier)
+                          .setMode(mode),
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             currentMode == ThemeMode.system
                 ? '跟随系统深浅色设置自动切换'
@@ -735,6 +737,83 @@ class _ThemeModeSelector extends ConsumerWidget {
             style: t.typo.caption.copyWith(color: c.textTertiary),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ModeSegment extends StatelessWidget {
+  const _ModeSegment({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final c = t.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected
+                ? (isDark ? c.surfaceVariant : Colors.white)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(9.5),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, 1.5),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected ? c.accent : c.textSecondary,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? c.textPrimary : c.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

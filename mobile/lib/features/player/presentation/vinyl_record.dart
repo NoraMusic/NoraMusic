@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -48,16 +49,16 @@ class VinylRecord extends StatelessWidget {
             duration: rotationDuration,
             child: child,
           ),
-          // 唱臂装饰
+          // 精密 S 形金属唱臂装配体（固定底座 + 旋转配重/臂管/唱头）
           if (tonearmEnabled)
-            Positioned(
-              top: size * 0.08,
-              right: size * 0.05,
-              child: _Tonearm(
-                playing: playing,
-                rotationAngle: tonearmRotationAngle,
-                progress: progress,
-                size: size,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: _Tonearm(
+                  playing: playing,
+                  rotationAngle: tonearmRotationAngle,
+                  progress: progress,
+                  size: size,
+                ),
               ),
             ),
         ],
@@ -90,7 +91,14 @@ class _RotatingVinylState extends State<_RotatingVinyl>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
 
-  /// 创建旋转控制器，初始即在播放则直接循环。
+  /// 创建旋转控制器，初始即在播放且允许动画时直接循环。
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  /// 创建旋转控制器。
   @override
   void initState() {
     super.initState();
@@ -98,8 +106,15 @@ class _RotatingVinylState extends State<_RotatingVinyl>
       vsync: this,
       duration: Duration(milliseconds: widget.duration),
     );
-    if (widget.playing) {
+  }
+
+  void _syncAnimation() {
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    final run = widget.playing && animate;
+    if (run && !_controller.isAnimating) {
       _controller.repeat();
+    } else if (!run && _controller.isAnimating) {
+      _controller.stop();
     }
   }
 
@@ -107,16 +122,10 @@ class _RotatingVinylState extends State<_RotatingVinyl>
   @override
   void didUpdateWidget(_RotatingVinyl old) {
     super.didUpdateWidget(old);
-    if (widget.playing != old.playing) {
-      if (widget.playing) {
-        _controller.repeat();
-      } else {
-        _controller.stop();
-      }
-    }
     if (widget.duration != old.duration) {
       _controller.duration = Duration(milliseconds: widget.duration);
     }
+    _syncAnimation();
   }
 
   /// 释放旋转控制器。
@@ -154,6 +163,7 @@ class _RotatingVinylState extends State<_RotatingVinyl>
         child: CustomPaint(
           size: Size(widget.size, widget.size),
           painter: _VinylPainter(),
+          foregroundPainter: const _VinylSpindlePainter(),
           child: Center(
             child: SizedBox(
               width: widget.size * 0.50,
@@ -264,20 +274,54 @@ class _VinylPainter extends CustomPainter {
       ..strokeWidth = 1.0
       ..color = Colors.white.withValues(alpha: 0.1);
     canvas.drawCircle(center, coverRadius + 0.5, coverEdgePaint);
-
-    // 6. 中心圆孔
-    final holePaint = Paint()
-      ..color = const Color(0xFF000000)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, radius * 0.045, holePaint);
-    final holeRingPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
-      ..color = Colors.white.withValues(alpha: 0.16);
-    canvas.drawCircle(center, radius * 0.045, holeRingPaint);
   }
 
   /// 纹理为固定几何绘制，永不重绘。
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 盖在圆形封面之上的黑胶标签内圈、金属套环与中心轴孔。
+class _VinylSpindlePainter extends CustomPainter {
+  const _VinylSpindlePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+
+    // 封面内圈压纹描边
+    final labelRingPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = Colors.black.withValues(alpha: 0.22);
+    canvas.drawCircle(center, radius * 0.50, labelRingPaint);
+
+    // 中心金属套环
+    final collarPaint = Paint()
+      ..color = const Color(0xFF1E2026)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, radius * 0.068, collarPaint);
+
+    final collarRimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = Colors.white.withValues(alpha: 0.22);
+    canvas.drawCircle(center, radius * 0.068, collarRimPaint);
+
+    // 中心轴孔
+    final holePaint = Paint()
+      ..color = const Color(0xFF0B0C0F)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, radius * 0.038, holePaint);
+
+    final holeInnerRing = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = Colors.white.withValues(alpha: 0.16);
+    canvas.drawCircle(center, radius * 0.038, holeInnerRing);
+  }
+
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
@@ -306,240 +350,562 @@ class _Tonearm extends StatefulWidget {
   State<_Tonearm> createState() => _TonearmState();
 }
 
-/// 唱臂状态：按播放进度计算落位角，并在播放时叠加轻微振动。
-class _TonearmState extends State<_Tonearm>
-    with SingleTickerProviderStateMixin {
+/// 唱臂状态：驱动唱臂抬落摆动（_cueController）与播放时的微弱循迹振动。
+class _TonearmState extends State<_Tonearm> with TickerProviderStateMixin {
+  late AnimationController _cueController;
+  late Animation<double> _cueAnimation;
   late AnimationController _vibrateController;
   late Animation<double> _vibrateAnimation;
 
-  /// 初始化小幅抖动的振动序列，播放中循环。
   @override
   void initState() {
     super.initState();
+    _cueController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+      value: widget.playing ? 1.0 : 0.0,
+    );
+    _cueAnimation = CurvedAnimation(
+      parent: _cueController,
+      curve: Curves.easeInOutCubic,
+    );
     _vibrateController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 120),
+      duration: const Duration(milliseconds: 140),
     );
     _vibrateAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 0.4), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: 0.4, end: -0.3), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: -0.3, end: 0.2), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: 0.2, end: 0.0), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 0.18), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.18, end: -0.14), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: -0.14, end: 0.10), weight: 1),
+      TweenSequenceItem(tween: Tween(begin: 0.10, end: 0.0), weight: 1),
     ]).animate(CurvedAnimation(
       parent: _vibrateController,
       curve: Curves.easeInOut,
     ));
+  }
 
-    if (widget.playing) {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimations();
+  }
+
+  void _syncAnimations() {
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    if (animate) {
+      if (widget.playing) {
+        _cueController.forward();
+      } else {
+        _cueController.reverse();
+      }
+    } else {
+      _cueController.value = widget.playing ? 1.0 : 0.0;
+    }
+
+    final runVibrate = widget.playing && animate;
+    if (runVibrate && !_vibrateController.isAnimating) {
       _vibrateController.repeat();
+    } else if (!runVibrate && _vibrateController.isAnimating) {
+      _vibrateController.stop();
+      _vibrateController.value = 0;
     }
   }
 
-  /// 播放/暂停切换时启停振动；暂停后归零避免残留偏移。
+  /// 播放/暂停切换时启停落针与振动；暂停后归零避免残留偏移。
   @override
   void didUpdateWidget(_Tonearm old) {
     super.didUpdateWidget(old);
     if (widget.playing != old.playing) {
-      if (widget.playing) {
-        _vibrateController.repeat();
-      } else {
-        _vibrateController.stop();
-        _vibrateController.value = 0;
-      }
+      _syncAnimations();
     }
   }
 
-  /// 释放振动控制器。
+  /// 释放动画控制器。
   @override
   void dispose() {
+    _cueController.dispose();
     _vibrateController.dispose();
     super.dispose();
   }
 
-  /// 计算唱臂目标角并叠加振动偏移，用 600ms 缓动过渡落位过程。
+  /// 计算唱臂目标角、抬落高度与微振动，交给 [_TonearmPainter] 统一绘制。
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _vibrateAnimation,
-      builder: (context, child) {
-        // 唱针位置计算
-        // 暂停态：停靠在右上角外侧（顺时针）
-        // 播放态：落在黑胶沟槽区域（逆时针或顺时针都可以）
+      animation: Listenable.merge([_cueAnimation, _vibrateAnimation]),
+      builder: (context, _) {
+        // 唱臂摆角（以右上角支点为中心，正值为顺时针向内摆动）：
+        // 暂停态 -15°：稳妥停靠在唱片右外侧固定搁架上；
+        // 播放态 0° ~ +14°：从外圈沟槽切向落针并随进度滑向内圈，始终避开中心封面。
+        const parkedAngle = -15.0;
+        const playingOuterAngle = 0.0;
+        const playingInnerAngle = 14.0;
 
-        const parkedAngle = 25.0;  // 暂停：顺时针25°（右上角外侧）
-        const playingOuterAngle = -20.0;  // 播放外圈：逆时针20°
-        const playingInnerAngle = -10.0;  // 播放内圈：逆时针10°
+        final progressAngle =
+            playingOuterAngle +
+            (playingInnerAngle - playingOuterAngle) *
+                widget.progress.clamp(0.0, 1.0);
+        final cue = _cueAnimation.value;
+        final vibrateOffset = widget.playing ? _vibrateAnimation.value : 0.0;
+        final currentAngleDeg =
+            lerpDouble(parkedAngle, progressAngle, cue)! + vibrateOffset;
 
-        // 根据播放进度在外圈到内圈之间插值
-        final progressAngle = playingOuterAngle +
-            (playingInnerAngle - playingOuterAngle) * widget.progress;
-
-        // 暂停时显示停靠位置，播放时显示进度位置
-        final displayAngle = widget.playing ? progressAngle : parkedAngle;
-
-        // 调试输出
-        debugPrint('🎵 Tonearm: playing=${widget.playing}, progress=${widget.progress.toStringAsFixed(2)}, '
-                   'progressAngle=${progressAngle.toStringAsFixed(1)}, displayAngle=${displayAngle.toStringAsFixed(1)}');
-
-        // 转换为turns单位
-        final baseTurns = displayAngle / 360.0;
-        final vibrateTurns = widget.playing ? _vibrateAnimation.value / 360 : 0.0;
-
-        return AnimatedRotation(
-          turns: baseTurns,
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOutCubic,
-          alignment: const Alignment(0.72, -0.92),
-          child: Transform.rotate(
-            angle: vibrateTurns * 2 * 3.14159,
-            alignment: const Alignment(0.72, -0.92),
-            child: child,
+        return CustomPaint(
+          size: Size.square(widget.size),
+          painter: _TonearmPainter(
+            angleRadians: currentAngleDeg * math.pi / 180.0,
+            liftProgress: cue,
           ),
         );
       },
-      child: CustomPaint(
-        size: Size(widget.size * 0.22, widget.size * 0.35),
-        painter: _TonearmPainter(),
-      ),
     );
   }
 }
 
-/// 唱臂绘制 - 金属渐变臂杆、支点轴结构与唱头
+/// 精密 Hi-Fi S 形金属唱臂画笔：
+/// 固定底座 + 搁架、动态投影、后置配重锤与刻度环、S 形拉丝铝臂管、
+/// 锁紧套环、异形唱头壳 + 银色指托 + 红色唱针指示、万向节轴承桥。
 class _TonearmPainter extends CustomPainter {
-  /// 按投影、臂杆、高光、唱头、唱针、支点轴的顺序绘制金属唱臂。
+  const _TonearmPainter({
+    required this.angleRadians,
+    required this.liftProgress,
+  });
+
+  /// 唱臂绕支点旋转角（弧度，正值为顺时针向内）。
+  final double angleRadians;
+
+  /// 落针进度（0 = 抬起停靠，1 = 落入沟槽），驱动投影高度与间距。
+  final double liftProgress;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final pivot = Offset(size.width * 0.82, size.height * 0.08);
-    final head = Offset(size.width * 0.15, size.height * 0.85);
-    final control = Offset(size.width * 0.52, size.height * 0.42);
+    final u = size.width;
+    final s = u / 290.0;
+    final pivot = Offset(u * 0.93, u * 0.09);
 
-    Path armPath() => Path()
-      ..moveTo(pivot.dx, pivot.dy)
-      ..quadraticBezierTo(control.dx, control.dy, head.dx, head.dy);
-
-    // 1. 唱臂投影
-    final shadowPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.black.withValues(alpha: 0.3)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-    canvas.save();
-    canvas.translate(1.5, 3);
-    canvas.drawPath(armPath(), shadowPaint);
-    canvas.restore();
-
-    // 2. 唱臂主体 - 银色金属渐变
-    final armPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.0
-      ..strokeCap = StrokeCap.round
-      ..shader = LinearGradient(
-        colors: const [
-          Color(0xFFE9EBEF),
-          Color(0xFFB4B9C2),
-          Color(0xFFD8DCE2),
-          Color(0xFF8D939E),
-        ],
-        stops: const [0.0, 0.4, 0.75, 1.0],
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawPath(armPath(), armPaint);
-
-    // 3. 唱臂上缘高光
-    final highlightPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.white.withValues(alpha: 0.38);
-    canvas.save();
-    canvas.translate(-0.6, -0.6);
-    canvas.drawPath(armPath(), highlightPaint);
-    canvas.restore();
-
-    // 4. 唱头基座 - 沿臂杆末端角度倾斜的金属壳
-    final armAngle = math.atan2(head.dy - control.dy, head.dx - control.dx);
-    canvas.save();
-    canvas.translate(head.dx, head.dy);
-    canvas.rotate(armAngle);
-
-    final shellRect = Rect.fromCenter(
-      center: Offset.zero,
-      width: 16,
-      height: 9,
-    );
-    final shellPaint = Paint()
-      ..shader = LinearGradient(
-        colors: const [Color(0xFF4A4E56), Color(0xFF26292F)],
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ).createShader(shellRect);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(shellRect, const Radius.circular(3)),
-      shellPaint,
-    );
-    final shellEdgePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
-      ..color = Colors.white.withValues(alpha: 0.18);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(shellRect, const Radius.circular(3)),
-      shellEdgePaint,
-    );
-
-    // 5. 唱针 - 唱头下方细针尖
-    final stylusPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFF1B1D21);
-    canvas.drawLine(
-      Offset(-shellRect.width / 2 + 2.5, -shellRect.height / 2 + 0.5),
-      Offset(-shellRect.width / 2 - 2, -shellRect.height / 2 - 9),
-      stylusPaint,
-    );
-    final stylusTipPaint = Paint()
-      ..color = const Color(0xFFB9BFC9)
-      ..style = PaintingStyle.fill;
+    // ------------------------------------------------------------------
+    // Layer A: 固定唱臂底座与搁架（不随唱臂旋转）
+    // ------------------------------------------------------------------
     canvas.drawCircle(
-      Offset(-shellRect.width / 2 - 2, -shellRect.height / 2 - 9),
-      1.1,
-      stylusTipPaint,
+      pivot + Offset(0, 4 * s),
+      20.5 * s,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.34)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 7 * s),
+    );
+
+    final baseRect = Rect.fromCircle(center: pivot, radius: 20.5 * s);
+    canvas.drawCircle(
+      pivot,
+      20.5 * s,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF3B4049), Color(0xFF1B1E24)],
+        ).createShader(baseRect),
+    );
+    canvas.drawCircle(
+      pivot,
+      20.0 * s,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0 * s
+        ..color = Colors.white.withValues(alpha: 0.24),
+    );
+
+    canvas.drawCircle(
+      pivot,
+      14.8 * s,
+      Paint()..color = const Color(0xFF13151A),
+    );
+    canvas.drawCircle(
+      pivot,
+      13.0 * s,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4 * s
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFDCE1EA), Color(0xFF6C7380)],
+        ).createShader(Rect.fromCircle(center: pivot, radius: 13.0 * s)),
+    );
+
+    // 停靠搁架（位于 -15° 停靠路径上）
+    const parkedRad = -15.0 * math.pi / 180.0;
+    canvas.save();
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(parkedRad);
+    final restPos = Offset(-0.011 * u, 0.27 * u);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: restPos, width: 7.5 * s, height: 4.5 * s),
+        Radius.circular(1.5 * s),
+      ),
+      Paint()..color = const Color(0xFF282C34),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: restPos + Offset(3.0 * s, 0),
+          width: 2.2 * s,
+          height: 5.5 * s,
+        ),
+        Radius.circular(1.0 * s),
+      ),
+      Paint()..color = const Color(0xFFB8C0CC),
     );
     canvas.restore();
 
-    // 6. 支点轴结构 - 底座圆盘 + 轴承 + 轴心
-    final basePaint = Paint()
-      ..shader = RadialGradient(
-        colors: const [Color(0xFF565C66), Color(0xFF2E3238)],
-      ).createShader(Rect.fromCircle(center: pivot, radius: 12));
-    canvas.drawCircle(pivot, 12, basePaint);
+    // ------------------------------------------------------------------
+    // 几何路径与角度定义（以 pivot 为局部原点）
+    // ------------------------------------------------------------------
+    final cwEnd = Offset(0.026 * u, -0.092 * u);
+    final collarPos = Offset(-0.025 * u, 0.544 * u);
+    final c1 = Offset(-0.048 * u, 0.175 * u);
+    final c2 = Offset(0.042 * u, 0.390 * u);
 
-    final baseRingPaint = Paint()
+    Path sCurvePath() => Path()
+      ..moveTo(0, 0)
+      ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, collarPos.dx, collarPos.dy);
+
+    final cwAngle = math.atan2(cwEnd.dy, cwEnd.dx) + math.pi / 2;
+    final armEndAngle =
+        math.atan2(collarPos.dy - c2.dy, collarPos.dx - c2.dx) - math.pi / 2;
+
+    Path headshellPath() => Path()
+      ..moveTo(-3.8 * s, 3.8 * s)
+      ..lineTo(3.8 * s, 3.8 * s)
+      ..quadraticBezierTo(5.6 * s, 8.5 * s, 5.6 * s, 14.5 * s)
+      ..lineTo(5.0 * s, 19.5 * s)
+      ..quadraticBezierTo(4.2 * s, 23.0 * s, 3.4 * s, 23.5 * s)
+      ..lineTo(-3.4 * s, 23.5 * s)
+      ..quadraticBezierTo(-4.2 * s, 23.0 * s, -5.0 * s, 19.5 * s)
+      ..lineTo(-5.6 * s, 14.5 * s)
+      ..quadraticBezierTo(-5.6 * s, 8.5 * s, -3.8 * s, 3.8 * s)
+      ..close();
+
+    // ------------------------------------------------------------------
+    // Layer B: 动态 3D 悬空投影（随抬落高度插值）
+    // ------------------------------------------------------------------
+    final shadowOffset = Offset.lerp(
+      Offset(4.5 * s, 8.5 * s),
+      Offset(2.2 * s, 4.2 * s),
+      liftProgress,
+    )!;
+    final shadowBlur = lerpDouble(5.2, 2.8, liftProgress)! * s;
+    final shadowAlpha = lerpDouble(0.26, 0.36, liftProgress)!;
+    final shadowMask = MaskFilter.blur(BlurStyle.normal, shadowBlur);
+
+    canvas.save();
+    canvas.translate(pivot.dx + shadowOffset.dx, pivot.dy + shadowOffset.dy);
+    canvas.rotate(angleRadians);
+
+    canvas.drawLine(
+      Offset.zero,
+      cwEnd,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.0 * s
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.black.withValues(alpha: shadowAlpha)
+        ..maskFilter = shadowMask,
+    );
+    canvas.save();
+    canvas.rotate(cwAngle);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(0, -0.060 * u),
+          width: 15.2 * s,
+          height: 17.5 * s,
+        ),
+        Radius.circular(3.2 * s),
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: shadowAlpha)
+        ..maskFilter = shadowMask,
+    );
+    canvas.restore();
+
+    canvas.drawPath(
+      sCurvePath(),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.2 * s
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.black.withValues(alpha: shadowAlpha)
+        ..maskFilter = shadowMask,
+    );
+
+    canvas.save();
+    canvas.translate(collarPos.dx, collarPos.dy);
+    canvas.rotate(armEndAngle);
+    canvas.drawPath(
+      headshellPath(),
+      Paint()
+        ..color = Colors.black.withValues(alpha: shadowAlpha)
+        ..maskFilter = shadowMask,
+    );
+    canvas.restore();
+    canvas.restore();
+
+    // ------------------------------------------------------------------
+    // Layer C~F: 旋转唱臂主体装配体
+    // ------------------------------------------------------------------
+    canvas.save();
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(angleRadians);
+
+    // Layer C: 后置配重轴与滚花配重锤 + 刻度环
+    canvas.drawLine(
+      Offset.zero,
+      cwEnd,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.4 * s
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFFB4BCC8),
+    );
+    canvas.save();
+    canvas.rotate(cwAngle);
+    final cwRect = Rect.fromCenter(
+      center: Offset(0, -0.060 * u),
+      width: 15.2 * s,
+      height: 17.5 * s,
+    );
+    final cwRRect = RRect.fromRectAndRadius(cwRect, Radius.circular(3.2 * s));
+    canvas.drawRRect(
+      cwRRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0xFF23262D),
+            Color(0xFF585F6C),
+            Color(0xFF2B2F38),
+            Color(0xFF16181D),
+          ],
+          stops: [0.0, 0.34, 0.68, 1.0],
+        ).createShader(cwRect),
+    );
+    final scaleRingRect = Rect.fromCenter(
+      center: Offset(0, -0.060 * u + 6.4 * s),
+      width: 15.4 * s,
+      height: 2.6 * s,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(scaleRingRect, Radius.circular(1.0 * s)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF8C94A2), Color(0xFFEEF2F7), Color(0xFF8C94A2)],
+        ).createShader(scaleRingRect),
+    );
+    canvas.drawRRect(
+      cwRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8 * s
+        ..color = Colors.white.withValues(alpha: 0.24),
+    );
+    canvas.restore();
+
+    // Layer D: 经典 S 形拉丝铝管（外暗边 + 银色金属芯 + 顶部镜面高光脊线）
+    final armBounds = Rect.fromPoints(
+      Offset(-0.08 * u, 0),
+      Offset(0.08 * u, 0.56 * u),
+    );
+    canvas.drawPath(
+      sCurvePath(),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.2 * s
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFF4C525E),
+    );
+    canvas.drawPath(
+      sCurvePath(),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.0 * s
+        ..strokeCap = StrokeCap.round
+        ..shader = const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            Color(0xFFE6E9F0),
+            Color(0xFFB5BCC8),
+            Color(0xFFEEF1F6),
+            Color(0xFF929AA8),
+          ],
+          stops: [0.0, 0.35, 0.68, 1.0],
+        ).createShader(armBounds),
+    );
+    canvas.save();
+    canvas.translate(-0.65 * s, -0.25 * s);
+    canvas.drawPath(
+      sCurvePath(),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.05 * s
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.78),
+    );
+    canvas.restore();
+
+    // Layer E: 锁紧套环 + 弧形指托 + 异形偏置唱头壳
+    canvas.save();
+    canvas.translate(collarPos.dx, collarPos.dy);
+    canvas.rotate(armEndAngle);
+
+    // 锁紧套环螺母
+    final collarRect = Rect.fromCenter(
+      center: Offset(0, 1.5 * s),
+      width: 7.4 * s,
+      height: 5.2 * s,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(collarRect, Radius.circular(1.5 * s)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF7E8592), Color(0xFFF2F5FA), Color(0xFF7E8592)],
+        ).createShader(collarRect),
+    );
+
+    // 外侧弧形银色指托（向唱片外侧伸出）
+    final liftPath = Path()
+      ..moveTo(4.8 * s, 9.0 * s)
+      ..quadraticBezierTo(9.2 * s, 9.5 * s, 10.5 * s, 6.2 * s);
+    canvas.drawPath(
+      liftPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * s
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFFE4E8F0),
+    );
+
+    // 阳极氧化枪灰色唱头壳主体
+    final shell = headshellPath();
+    final shellBounds = shell.getBounds();
+    canvas.drawPath(
+      shell,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF424752), Color(0xFF1E2128)],
+        ).createShader(shellBounds),
+    );
+    canvas.drawPath(
+      shell,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85 * s
+        ..color = Colors.white.withValues(alpha: 0.22),
+    );
+
+    // 唱头壳顶部两条平行安装槽
+    final slotPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
-      ..color = Colors.white.withValues(alpha: 0.22);
-    canvas.drawCircle(pivot, 11.5, baseRingPaint);
+      ..strokeWidth = 1.0 * s
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.black.withValues(alpha: 0.45);
+    canvas.drawLine(Offset(-2.0 * s, 9.5 * s), Offset(-2.0 * s, 15.5 * s), slotPaint);
+    canvas.drawLine(Offset(2.0 * s, 9.5 * s), Offset(2.0 * s, 15.5 * s), slotPaint);
 
-    final bearingPaint = Paint()
-      ..shader = RadialGradient(
-        colors: const [Color(0xFFD5D9E0), Color(0xFF7A808B)],
-        stops: const [0.0, 1.0],
-      ).createShader(Rect.fromCircle(center: pivot, radius: 6.5));
-    canvas.drawCircle(pivot, 6.5, bearingPaint);
+    // 前缘微细绯红唱针落位指示条
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(0, 21.8 * s),
+          width: 3.2 * s,
+          height: 1.4 * s,
+        ),
+        Radius.circular(0.7 * s),
+      ),
+      Paint()..color = const Color(0xFFFA2D48),
+    );
+    canvas.restore();
 
-    final spindlePaint = Paint()..color = const Color(0xFF2A2D33);
-    canvas.drawCircle(pivot, 2.5, spindlePaint);
+    // Layer F: 万向节轴承桥（位于支点最上层）
+    canvas.drawCircle(
+      Offset.zero,
+      9.6 * s,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF353A44), Color(0xFF1D2026)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: 9.6 * s)),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      9.4 * s,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8 * s
+        ..color = Colors.white.withValues(alpha: 0.22),
+    );
 
-    final pivotGlintPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.5)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(pivot + const Offset(-1.8, -1.8), 1.1, pivotGlintPaint);
+    // 两侧对称耳轴销
+    final pinPaint = Paint()..color = const Color(0xFFC4CBD6);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(-9.2 * s, 0),
+          width: 3.2 * s,
+          height: 2.2 * s,
+        ),
+        Radius.circular(0.8 * s),
+      ),
+      pinPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(9.2 * s, 0),
+          width: 3.2 * s,
+          height: 2.2 * s,
+        ),
+        Radius.circular(0.8 * s),
+      ),
+      pinPaint,
+    );
+
+    // 拉丝银中心轴承盖与精密轴心
+    canvas.drawCircle(
+      Offset.zero,
+      5.4 * s,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFF4F6FA), Color(0xFF8B92A0)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: 5.4 * s)),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      1.8 * s,
+      Paint()..color = const Color(0xFF1E2128),
+    );
+    canvas.drawCircle(
+      Offset(-1.6 * s, -1.6 * s),
+      0.95 * s,
+      Paint()..color = Colors.white.withValues(alpha: 0.65),
+    );
+
+    canvas.restore();
   }
 
-  /// 纹理为固定几何绘制，永不重绘。
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_TonearmPainter oldDelegate) =>
+      oldDelegate.angleRadians != angleRadians ||
+      oldDelegate.liftProgress != liftProgress;
 }

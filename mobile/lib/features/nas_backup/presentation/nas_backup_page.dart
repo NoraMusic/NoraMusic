@@ -35,6 +35,8 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
   String _remoteShare = '';
   /// 目录浏览器进行中，用于禁用其它操作并显示加载态。
   bool _browsing = false;
+  /// 是否隐藏密码明文。
+  bool _obscurePassword = true;
 
   /// 首帧回调里对已保存配置自动做一次连接检查，用户一进页面即可看到连接状态。
   @override
@@ -260,153 +262,159 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
         _browsing;
     final configured = state.config.configured;
     final tokens = NoraTokens.of(context);
-    return SubPageScaffold(
+    return SubPageScaffold.task(
       title: 'NAS 备份',
+      bottomPadding: 48,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NoticeBar(
+          const NoticeBar(
             icon: Icons.info_outline,
             text: '只上传下载目录中的音乐和独立歌词。相同内容会跳过，内容变化会保留旧版本后再同步。',
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 6),
           if (configured && !_editing)
             _connectionRecord(state, busy)
           else
             _connectionEditor(busy),
-          const SizedBox(height: 18),
-          const SectionTitle('自动备份'),
-          const SizedBox(height: 8),
-          PanelCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Column(
-              children: [
-                ToggleRow(
-                  title: '局域网自动备份',
-                  description: configured
-                      ? '连接到 NAS 后按所选周期运行增量备份'
-                      : '先保存并测试 NAS 配置',
-                  value: state.config.autoBackup,
-                  enabled: configured && !_editing && !busy,
-                  onChanged: (value) async {
-                    final next = state.config.copyWith(autoBackup: value);
-                    await ref
-                        .read(nasBackupProvider.notifier)
-                        .save(next, _password.text);
-                  },
+          const SettingsSectionHeader('自动备份'),
+          SettingsGroupCard(
+            dividerIndent: 16,
+            margin: EdgeInsets.zero,
+            children: [
+              ToggleRow(
+                title: '局域网自动备份',
+                description: configured
+                    ? '连接到 NAS 后按所选周期运行增量备份'
+                    : '先保存并测试 NAS 配置',
+                value: state.config.autoBackup,
+                enabled: configured && !_editing && !busy,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
                 ),
-                if (state.config.autoBackup) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '备份周期',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
+                onChanged: (value) async {
+                  final next = state.config.copyWith(autoBackup: value);
+                  await ref
+                      .read(nasBackupProvider.notifier)
+                      .save(next, _password.text);
+                },
+              ),
+              if (state.config.autoBackup)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '备份周期',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: configured && !_editing && !busy
+                              ? tokens.colors.textPrimary
+                              : tokens.colors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '系统会在满足网络和充电条件后的下一个周期执行，时间可能受系统调度影响',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ChipSelector<NasBackupInterval>(
+                        options: [
+                          for (final interval in NasBackupInterval.values)
+                            (interval, interval.label),
+                        ],
+                        selected: state.config.backupInterval,
+                        enabled: configured && !_editing && !busy,
+                        onChanged: (interval) async {
+                          await ref
+                              .read(nasBackupProvider.notifier)
+                              .save(
+                                state.config.copyWith(backupInterval: interval),
+                                _password.text,
+                              );
+                        },
+                      ),
+                      if (state.config.backupInterval ==
+                          NasBackupInterval.daily)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          leading: Icon(
+                            Icons.schedule_outlined,
                             color: configured && !_editing && !busy
-                                ? tokens.colors.textPrimary
+                                ? tokens.colors.accent
                                 : tokens.colors.textSecondary,
                           ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '系统会在满足网络和充电条件后的下一个周期执行，时间可能受系统调度影响',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: tokens.colors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        ChipSelector<NasBackupInterval>(
-                          options: [
-                            for (final interval in NasBackupInterval.values)
-                              (interval, interval.label),
-                          ],
-                          selected: state.config.backupInterval,
-                          enabled: configured && !_editing && !busy,
-                          onChanged: (interval) async {
-                            await ref
-                                .read(nasBackupProvider.notifier)
-                                .save(
-                                  state.config.copyWith(
-                                    backupInterval: interval,
-                                  ),
-                                  _password.text,
-                                );
-                          },
-                        ),
-                        if (state.config.backupInterval ==
-                            NasBackupInterval.daily)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            leading: Icon(
-                              Icons.schedule_outlined,
-                              color: configured && !_editing && !busy
-                                  ? tokens.colors.accent
-                                  : tokens.colors.textSecondary,
-                            ),
-                            title: const Text('每天执行时间'),
-                            subtitle: const Text('系统会尽量在这个时间附近开始备份'),
-                            trailing: TextButton(
-                              onPressed: configured && !_editing && !busy
-                                  ? _pickDailyBackupTime
-                                  : null,
-                              child: Text(
-                                _formatBackupTime(
-                                  context,
-                                  state.config.dailyBackupHour,
-                                  state.config.dailyBackupMinute,
-                                ),
-                              ),
-                            ),
-                            onTap: configured && !_editing && !busy
+                          title: const Text('每天执行时间'),
+                          subtitle: const Text('系统会尽量在这个时间附近开始备份'),
+                          trailing: TextButton(
+                            onPressed: configured && !_editing && !busy
                                 ? _pickDailyBackupTime
                                 : null,
+                            child: Text(
+                              _formatBackupTime(
+                                context,
+                                state.config.dailyBackupHour,
+                                state.config.dailyBackupMinute,
+                              ),
+                            ),
                           ),
-                      ],
-                    ),
+                          onTap: configured && !_editing && !busy
+                              ? _pickDailyBackupTime
+                              : null,
+                        ),
+                    ],
                   ),
-                ],
-                ToggleRow(
-                  title: '仅充电时运行',
-                  description: '避免大文件备份消耗电量',
-                  value: state.config.requireCharging,
-                  enabled: configured && !_editing && !busy,
-                  onChanged: (value) async {
-                    await ref
-                        .read(nasBackupProvider.notifier)
-                        .save(
-                          state.config.copyWith(requireCharging: value),
-                          _password.text,
-                        );
-                  },
                 ),
-                ToggleRow(
-                  title: '仅 Wi-Fi / 不限流量网络',
-                  description: '实际执行前仍会验证 NAS 是否在当前局域网可达',
-                  value: state.config.requireUnmetered,
-                  enabled: configured && !_editing && !busy,
-                  onChanged: (value) async {
-                    await ref
-                        .read(nasBackupProvider.notifier)
-                        .save(
-                          state.config.copyWith(requireUnmetered: value),
-                          _password.text,
-                        );
-                  },
+              ToggleRow(
+                title: '仅充电时运行',
+                description: '避免大文件备份消耗电量',
+                value: state.config.requireCharging,
+                enabled: configured && !_editing && !busy,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
                 ),
-              ],
-            ),
+                onChanged: (value) async {
+                  await ref
+                      .read(nasBackupProvider.notifier)
+                      .save(
+                        state.config.copyWith(requireCharging: value),
+                        _password.text,
+                      );
+                },
+              ),
+              ToggleRow(
+                title: '仅 Wi-Fi / 不限流量网络',
+                description: '实际执行前仍会验证 NAS 是否在当前局域网可达',
+                value: state.config.requireUnmetered,
+                enabled: configured && !_editing && !busy,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                onChanged: (value) async {
+                  await ref
+                      .read(nasBackupProvider.notifier)
+                      .save(
+                        state.config.copyWith(requireUnmetered: value),
+                        _password.text,
+                      );
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 18),
-          const SectionTitle('立即备份'),
-          const SizedBox(height: 8),
+          const SettingsSectionHeader('立即备份'),
           PanelCard(
             padding: const EdgeInsets.all(14),
+            hoverable: false,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -438,18 +446,49 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
                         ref.read(nasBackupProvider.notifier).cancel(),
                   ),
                 ] else ...[
-                  Text(_statusText(state)),
-                  if (state.lastSuccessAt != null)
-                    Text('最近成功：${state.lastSuccessAt!.toLocal()}'),
+                  Row(
+                    children: [
+                      StatusDot(
+                        color: !configured
+                            ? tokens.colors.textTertiary
+                            : state.status == NasBackupStatus.failed
+                            ? tokens.colors.danger
+                            : state.connectionStatus ==
+                                  NasConnectionStatus.connected
+                            ? tokens.colors.success
+                            : tokens.colors.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _statusText(state),
+                          style: tokens.typo.bodyStrong.copyWith(
+                            color: tokens.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (state.lastSuccessAt != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '最近成功：${state.lastSuccessAt!.toLocal()}',
+                      style: tokens.typo.caption.copyWith(
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                  ],
                   if (state.filesSkipped > 0)
                     Text('已跳过 ${state.filesSkipped} 个远端已有文件'),
                   if (state.filesVersioned > 0)
                     Text('已保留 ${state.filesVersioned} 个远端旧版本'),
-                  if (state.lastError != null)
+                  if (state.lastError != null) ...[
+                    const SizedBox(height: 4),
                     Text(
                       state.lastError!,
                       style: TextStyle(color: tokens.colors.danger),
                     ),
+                  ],
                   const SizedBox(height: 12),
                 ],
                 NoraPrimaryButton(
@@ -473,126 +512,220 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     );
   }
 
-  /// 关闭自动纠错，避免 NAS 地址、共享名等技术文本被输入法改写。
-  Widget _field(
-    TextEditingController controller,
-    String label,
-    String hint, {
+  /// iOS Inset-Grouped 表单单行：固定 92px 左侧标签 + 12px 间距 + 无框透明输入区，所有行严格竖直对齐。
+  Widget _groupedInputRow({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
     TextInputType? keyboard,
-  }) => TextField(
-    controller: controller,
-    keyboardType: keyboard,
-    autocorrect: false,
-    decoration: InputDecoration(labelText: label, hintText: hint),
-  );
-
-  /// 新增/编辑 NAS 连接的表单；远端目录只读，必须通过目录浏览器选定。
-  Widget _connectionEditor(bool busy) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SectionTitle(_editing ? '编辑 NAS 连接' : '添加 NAS 连接'),
-      const SizedBox(height: 8),
-      PanelCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
+    bool obscureText = false,
+    Widget? trailing,
+  }) {
+    final tokens = NoraTokens.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 50),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
           children: [
-            _field(_host, '地址', '例如 192.168.1.20', keyboard: TextInputType.url),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _field(
-                    _port,
-                    '端口',
-                    '445',
-                    keyboard: TextInputType.number,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: _field(_user, '用户名', 'NAS 用户名')),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _field(_domain, '域（可选）', 'WORKGROUP'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _password,
-              obscureText: true,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: '密码',
-                hintText: '密码只保存在本机安全存储',
-              ),
-            ),
-            const SizedBox(height: 10),
-            _field(_share, '共享名称（仅标题）', '例如：家庭音乐 NAS'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _root,
-              readOnly: true,
-              decoration: InputDecoration(
-                labelText: '远端目录',
-                hintText: '连接后选择 NAS 中的目录',
-                prefixIcon: const Icon(Icons.folder_outlined),
-                suffixIcon: IconButton(
-                  tooltip: '选择 NAS 目录',
-                  onPressed: busy ? null : _pickRemoteDirectory,
-                  icon: _browsing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.folder_open_outlined),
+            SizedBox(
+              width: 92,
+              child: Text(
+                label,
+                style: tokens.typo.body.copyWith(
+                  color: tokens.colors.textPrimary,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
-            if (_remoteShare.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '已选择 SMB 共享：$_remoteShare · 备份文件直接写入此目录',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: NoraTokens.of(context).colors.textSecondary,
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                keyboardType: keyboard,
+                obscureText: obscureText,
+                autocorrect: false,
+                style: tokens.typo.body.copyWith(
+                  color: tokens.colors.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: tokens.typo.body.copyWith(
+                    color: tokens.colors.textTertiary,
                   ),
+                  filled: false,
+                  isCollapsed: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                 ),
               ),
-            ],
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: NoraSecondaryButton(
-                    label: '测试连接',
-                    icon: Icons.network_check,
-                    onPressed: busy ? null : _test,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: NoraPrimaryButton(
-                    label: '保存连接',
-                    icon: Icons.save_outlined,
-                    onPressed: busy ? null : _save,
-                  ),
-                ),
-              ],
             ),
-            if (_editing) ...[
-              const SizedBox(height: 8),
-              NoraSecondaryButton(
-                label: '取消编辑',
-                fullWidth: true,
-                onPressed: busy ? null : () => setState(() => _editing = false),
-              ),
-            ],
+            if (trailing != null) ...[const SizedBox(width: 8), trailing],
           ],
         ),
       ),
-    ],
-  );
+    );
+  }
+
+  /// 与表单行严格对齐的整行可点击远端目录选择器。
+  Widget _remoteDirectoryRow(bool busy) {
+    final tokens = NoraTokens.of(context);
+    final hasShare = _remoteShare.trim().isNotEmpty;
+    final displayPath = _root.text.trim().isEmpty ? '共享根目录' : _root.text.trim();
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: busy ? null : _pickRemoteDirectory,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 92,
+                  child: Text(
+                    '远端目录',
+                    style: tokens.typo.body.copyWith(
+                      color: tokens.colors.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      hasShare ? '$_remoteShare / $displayPath' : '点击选择共享目录',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.body.copyWith(
+                        color: hasShare
+                            ? tokens.colors.textPrimary
+                            : tokens.colors.textTertiary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (_browsing)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: tokens.colors.textTertiary,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 新增/编辑 NAS 连接的表单；采用单张分组液态玻璃表格 + 底部并排操作按钮。
+  Widget _connectionEditor(bool busy) {
+    final tokens = NoraTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSectionHeader(_editing ? '编辑 NAS 连接' : '添加 NAS 连接'),
+        SettingsGroupCard(
+          dividerIndent: 16,
+          margin: EdgeInsets.zero,
+          children: [
+            _groupedInputRow(
+              controller: _host,
+              label: '服务器地址',
+              hint: '192.168.1.20 或 nas.local',
+              keyboard: TextInputType.url,
+            ),
+            _groupedInputRow(
+              controller: _port,
+              label: '端口',
+              hint: '445',
+              keyboard: TextInputType.number,
+            ),
+            _groupedInputRow(
+              controller: _user,
+              label: '用户名',
+              hint: 'SMB 登录账号',
+            ),
+            _groupedInputRow(
+              controller: _password,
+              label: '密码',
+              hint: '仅保存在本机安全存储',
+              obscureText: _obscurePassword,
+              trailing: IconButton(
+                tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 18,
+                  color: tokens.colors.textTertiary,
+                ),
+              ),
+            ),
+            _groupedInputRow(
+              controller: _domain,
+              label: '域 / 工作组',
+              hint: '可选，默认留空',
+            ),
+            _groupedInputRow(
+              controller: _share,
+              label: '连接备注',
+              hint: '可选，如：家庭音乐 NAS',
+            ),
+            _remoteDirectoryRow(busy),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: NoraSecondaryButton(
+                label: '测试连接',
+                icon: Icons.network_check,
+                onPressed: busy ? null : _test,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: NoraPrimaryButton(
+                label: '保存连接',
+                icon: Icons.save_outlined,
+                onPressed: busy ? null : _save,
+              ),
+            ),
+          ],
+        ),
+        if (_editing) ...[
+          const SizedBox(height: 8),
+          NoraSecondaryButton(
+            label: '取消编辑',
+            fullWidth: true,
+            onPressed: busy ? null : () => setState(() => _editing = false),
+          ),
+        ],
+      ],
+    );
+  }
 
   /// 已保存连接的摘要卡片：连接状态、检查时间与“重新检查”入口。
   Widget _connectionRecord(NasBackupState state, bool busy) {
@@ -615,10 +748,10 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('已保存的 NAS'),
-        const SizedBox(height: 8),
+        const SettingsSectionHeader('已保存的 NAS'),
         PanelCard(
           padding: const EdgeInsets.all(14),
+          hoverable: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

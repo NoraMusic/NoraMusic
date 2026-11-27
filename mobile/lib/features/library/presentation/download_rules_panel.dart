@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
-import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -71,17 +70,22 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
         : null;
     void save(DownloadRules value) =>
         ref.read(downloadRulesProvider.notifier).update(value);
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final isDirty = _pattern.text != rules.namePattern;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionTitle('下载文件名格式'),
+        const SettingsSectionHeader('下载文件名格式'),
         PanelCard(
+          hoverable: false,
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final (token, label) in const [
                     ('%t', '歌名'),
@@ -91,9 +95,14 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                     ('%q', '音质'),
                     ('%d', '日期'),
                   ])
-                    ActionChip(
-                      label: Text('$token $label'),
-                      onPressed: () {
+                    NoraGlassPillButton(
+                      label: '$token $label',
+                      lite: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      onTap: () {
                         final selection = _pattern.selection;
                         final index = selection.isValid
                             ? selection.start
@@ -113,17 +122,50 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _pattern,
-                onChanged: _edit,
-                decoration: InputDecoration(
-                  hintText: '例如：%t - %s',
-                  errorText: _error,
-                  isDense: true,
+              const SizedBox(height: 14),
+              Container(
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : Colors.black.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _error != null
+                        ? tokens.colors.danger
+                        : tokens.colors.hairline,
+                    width: 0.8,
+                  ),
+                ),
+                child: TextField(
+                  controller: _pattern,
+                  onChanged: _edit,
+                  style: tokens.typo.body.copyWith(
+                    color: tokens.colors.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: '例如：%t - %s',
+                    filled: false,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
+              if (_error != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _error!,
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.danger,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -132,16 +174,21 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                       preview == null
                           ? '预览不可用'
                           : '预览：$preview（扩展名以实际音频为准）',
-                      style: TextStyle(
-                        color: Theme.of(context).extension<NoraThemeTokens>()!.colors.textSecondary,
+                      style: tokens.typo.caption.copyWith(
+                        color: tokens.colors.textSecondary,
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  NoraPrimaryButton(
-                    label: '保存格式',
-                    onPressed:
-                        _error != null || _pattern.text == rules.namePattern
+                  NoraGlassPillButton(
+                    label: isDirty ? '保存格式' : '已保存',
+                    selected: isDirty && _error == null,
+                    lite: !isDirty,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    onTap: _error != null || !isDirty
                         ? null
                         : () => save(rules.copyWith(namePattern: _pattern.text)),
                   ),
@@ -150,89 +197,98 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
             ],
           ),
         ),
-        const SizedBox(height: 18),
-        const SectionTitle('下载标签写入'),
-        PanelCard(
-          child: Column(
-            children: [
-              ToggleRow(
-                title: '基础信息',
-                description: '歌曲标题、艺人与专辑',
-                value: rules.basic,
-                onChanged: (value) => save(rules.copyWith(basic: value)),
+        const SettingsSectionHeader('下载标签写入'),
+        SettingsGroupCard(
+          dividerIndent: 16,
+          margin: EdgeInsets.zero,
+          children: [
+            ToggleRow(
+              title: '基础信息',
+              description: '歌曲标题、艺人与专辑',
+              value: rules.basic,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
               ),
-              ToggleRow(
-                title: '封面',
-                description: '将封面嵌入音频文件',
-                value: rules.cover,
-                onChanged: (value) => save(rules.copyWith(cover: value)),
+              onChanged: (value) => save(rules.copyWith(basic: value)),
+            ),
+            ToggleRow(
+              title: '封面',
+              description: '将封面嵌入音频文件',
+              value: rules.cover,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
               ),
-              ToggleRow(
-                title: '歌词信息',
-                description: '将歌词写入音频标签',
-                value: rules.lyrics,
-                onChanged: (value) => save(rules.copyWith(lyrics: value)),
+              onChanged: (value) => save(rules.copyWith(cover: value)),
+            ),
+            ToggleRow(
+              title: '歌词信息',
+              description: '将歌词写入音频标签',
+              value: rules.lyrics,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
               ),
-              ToggleRow(
-                title: '单独下载歌词文件',
-                description: '保存同名 LRC 文件',
-                value: rules.separateLrc,
-                onChanged: (value) => save(rules.copyWith(separateLrc: value)),
+              onChanged: (value) => save(rules.copyWith(lyrics: value)),
+            ),
+            ToggleRow(
+              title: '单独下载歌词文件',
+              description: '保存同名 LRC 文件',
+              value: rules.separateLrc,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
               ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '歌词格式',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(
-                      context,
-                    ).extension<NoraThemeTokens>()!.colors.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ChipSelector(
-                  options: const [
-                    ('标准LRC歌词', '标准LRC歌词'),
-                    ('逐字歌词', '逐字歌词'),
-                  ],
-                  selected: rules.lyricFormat,
-                  onChanged: (value) =>
-                      save(rules.copyWith(lyricFormat: value)),
-                ),
-              ),
-              if (rules.lyricFormat == '逐字歌词')
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '来源没有逐字歌词时，保存标准 LRC 歌词',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(
-                          context,
-                        ).extension<NoraThemeTokens>()!.colors.textSecondary,
-                      ),
+              onChanged: (value) => save(rules.copyWith(separateLrc: value)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '歌词格式',
+                    style: tokens.typo.bodyStrong.copyWith(
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
-                ),
-            ],
-          ),
+                  const SizedBox(height: 10),
+                  ChipSelector(
+                    options: const [
+                      ('标准LRC歌词', '标准LRC歌词'),
+                      ('逐字歌词', '逐字歌词'),
+                    ],
+                    selected: rules.lyricFormat,
+                    onChanged: (value) =>
+                        save(rules.copyWith(lyricFormat: value)),
+                  ),
+                  if (rules.lyricFormat == '逐字歌词')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        '来源没有逐字歌词时，保存标准 LRC 歌词',
+                        style: tokens.typo.caption.copyWith(
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
-        if (state.saving) const LinearProgressIndicator(),
+        if (state.saving) ...[
+          const SizedBox(height: 10),
+          const LinearProgressIndicator(),
+        ],
         if (state.error != null)
           TextButton.icon(
             onPressed: () => ref.read(downloadRulesProvider.notifier).retry(),
             icon: const Icon(Icons.refresh),
             label: Text(state.error!),
           ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
       ],
     );
   }

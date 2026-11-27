@@ -124,7 +124,7 @@ class SubPageScaffold extends StatelessWidget {
 /// 用于账号与云服务这类任务型二级页,与固定底部主按钮的页面统一。
 ///
 /// 典型位置:设置子页顶栏,通常由 [SubPageScaffold] 内嵌;Sliver 页面可单独组合。
-class SubPageTop extends StatefulWidget {
+class SubPageTop extends StatelessWidget {
   /// 构造子页顶栏。
   const SubPageTop({
     super.key,
@@ -142,83 +142,40 @@ class SubPageTop extends StatefulWidget {
   final bool circular;
 
   @override
-  State<SubPageTop> createState() => _SubPageTopState();
-}
-
-/// [SubPageTop] 的状态,仅跟踪返回按钮的悬浮高亮。
-class _SubPageTopState extends State<SubPageTop> {
-  bool _isHovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-
-    final side = widget.circular ? 40.0 : 36.0;
+    const side = 40.0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          Semantics(
-            button: true,
-            label: '返回',
-            child: Tooltip(
-              message: '返回',
-              child: MouseRegion(
-                onEnter: (_) => setState(() => _isHovered = true),
-                onExit: (_) => setState(() => _isHovered = false),
-                child: GestureDetector(
-                  onTap: () => routeBack(context, widget.backFallback),
-                  child: AnimatedContainer(
-                    duration: NoraAnimations.standard,
-                    curve: NoraAnimations.easeOut,
-                    width: side,
-                    height: side,
-                    transform: Matrix4.identity()
-                      ..translateByVector3(
-                        Vector3(
-                          0.0,
-                          _isHovered ? NoraAnimations.hoverLiftSmall : 0.0,
-                          0.0,
-                        ),
-                      ),
-                    child: NoraLiquidGlassSurface(
-                      intensity: GlassIntensity.medium,
-                      // 任务型二级页统一用白色正圆;其余子页保持 12px 圆角方框。
-                      borderRadius: widget.circular
-                          ? BorderRadius.circular(side / 2)
-                          : BorderRadius.circular(12),
-                      interactiveTouch: true,
-                      child: Center(
-                        child: Icon(
-                          // 圆形样式用带箭杆的左箭头,与玻璃方框的小尖角区分。
-                          widget.circular
-                              ? Icons.arrow_back
-                              : Icons.arrow_back_ios_new,
-                          size: widget.circular ? 20 : 16,
-                          color: tokens.colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          NoraGlassIconButton(
+            icon: circular
+                ? Icons.arrow_back
+                : Icons.arrow_back_ios_new_rounded,
+            size: side,
+            minTapSize: 44,
+            iconSize: circular ? 19 : 17,
+            tooltip: '返回',
+            semanticLabel: '返回',
+            color: tokens.colors.textPrimary,
+            onTap: () => routeBack(context, backFallback),
           ),
           Expanded(
             child: Text(
-              widget.title,
+              title,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: widget.circular ? 18 : 20,
-                fontWeight: widget.circular ? FontWeight.w700 : FontWeight.w600,
+                fontSize: circular ? 18 : 20,
+                fontWeight: circular ? FontWeight.w700 : FontWeight.w600,
                 color: tokens.colors.textPrimary,
                 letterSpacing: -0.3,
               ),
             ),
           ),
-          SizedBox(width: side + 2, child: Center(child: widget.trailing)),
+          SizedBox(width: side, child: Center(child: trailing)),
         ],
       ),
     );
@@ -486,39 +443,67 @@ class NoticeBar extends StatelessWidget {
       NoticeBarKind.warn => Icons.warning_amber_rounded,
       NoticeBarKind.ok => Icons.check_circle_outline,
     };
-    final content = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon ?? defaultIcon, size: 16, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 13,
-                color: tokens.colors.textPrimary,
-                height: 1.4,
-              ),
+    final isDark = tokens.brightness == Brightness.dark;
+    final radius = tokens.components.card.radius.clamp(12.0, 18.0);
+    final Color? tint = switch (kind) {
+      NoticeBarKind.info => null,
+      NoticeBarKind.warn => color.withValues(alpha: isDark ? 0.14 : 0.08),
+      NoticeBarKind.ok => color.withValues(alpha: isDark ? 0.14 : 0.08),
+    };
+    final inner = Row(
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color.withValues(alpha: isDark ? 0.20 : 0.12),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon ?? defaultIcon, size: 15, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              color: tokens.colors.textSecondary,
+              height: 1.4,
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-        ],
-      ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+      ],
     );
-    if (onTap == null) return content;
-    return Semantics(
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: content,
-      ),
+    return NoraLiquidGlassSurface(
+      intensity: GlassIntensity.light,
+      borderRadius: BorderRadius.circular(radius),
+      tint: tint,
+      interactiveTouch: onTap != null,
+      padding: EdgeInsets.zero,
+      child: onTap == null
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: inner,
+            )
+          : Semantics(
+              button: true,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(radius),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    child: inner,
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }
@@ -563,7 +548,7 @@ class ToggleRow extends StatelessWidget {
                   style: tokens.typo.bodyStrong.copyWith(
                     color: enabled
                         ? tokens.colors.textPrimary
-                        : tokens.colors.textSecondary,
+                        : tokens.colors.textTertiary,
                   ),
                 ),
                 if (description != null) ...[
@@ -571,7 +556,9 @@ class ToggleRow extends StatelessWidget {
                   Text(
                     description!,
                     style: tokens.typo.caption.copyWith(
-                      color: tokens.colors.textSecondary,
+                      color: enabled
+                          ? tokens.colors.textSecondary
+                          : tokens.colors.textTertiary,
                     ),
                   ),
                 ],
@@ -582,8 +569,6 @@ class ToggleRow extends StatelessWidget {
           Switch(
             value: value,
             onChanged: enabled ? onChanged : null,
-            activeThumbColor: Colors.white,
-            activeTrackColor: tokens.colors.accent,
           ),
         ],
       ),

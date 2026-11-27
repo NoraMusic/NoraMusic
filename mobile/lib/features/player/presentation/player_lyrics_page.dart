@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -67,13 +69,20 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
       hasArtwork: artwork.image != null || artwork.fallback != null,
     );
     final lyricsStyle = backgroundScene.lyrics;
-    final fade = lyricsStyle.fadeEdge;
     final palette = playerPalette(ref, artwork.image, track.coverGradient);
     final personalizedBackground = appearancePersonalizedBackground(tokens);
-    // 歌词页遮罩:径向渐变,圆心较深地混入封面主色、向外压深,
-    // 衬托歌词文字;无取色时回退为主题 token 的线性明暗遮罩。
-    // 主题包自带背景图(mode == image)时不混封面色——背景已由主题
-    // 决定,再叠加歌曲取色会污染主题画面。
+    final darkBackdrop = switch (backgroundScene.foreground) {
+      PlayerForeground.light => true,
+      PlayerForeground.dark => false,
+      PlayerForeground.auto => isDark,
+    };
+    final vibrantPalette = vibrantPlayerPalette(
+      palette,
+      tokens.colors.accent,
+      isDark: darkBackdrop,
+    );
+    // 歌词页遮罩:主题包自带背景图(mode == image)时强制足够模糊 + 磨砂遮罩,
+    // 防止背景人物/纹饰抢夺歌词视线;其余模式使用高通透度的封面取色径向光晕。
     final backgroundSpec =
         ((playerTokens.scene.preset == PlayerPreset.coverFocus ||
                     playerTokens.scene.preset == PlayerPreset.coverOnly) &&
@@ -82,31 +91,58 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
             : backgroundScene.lyricsBackground ?? backgroundScene.background;
     final hasThemeImage = backgroundSpec.mode == PlayerBackgroundMode.image &&
         backgroundSpec.backgroundImage != null;
-    final overlayStart = Color(
-      isDark
-          ? playerTokens.lyricsDarkOverlayStart
-          : playerTokens.lyricsLightOverlayStart,
-    );
-    final overlayEnd = Color(
-      isDark
-          ? playerTokens.lyricsDarkOverlayEnd
-          : playerTokens.lyricsLightOverlayEnd,
-    );
-    final Gradient overlay = palette.isEmpty || hasThemeImage
+    final effectiveSpec = hasThemeImage
+        ? PlayerBackgroundSpec(
+            mode: backgroundSpec.mode,
+            flow: backgroundSpec.flow,
+            flowDuration: backgroundSpec.flowDuration,
+            colors: backgroundSpec.colors,
+            backgroundImage: backgroundSpec.backgroundImage,
+            imageBlur: math.max(backgroundSpec.imageBlur, 26.0),
+          )
+        : backgroundSpec;
+    final Gradient overlay = hasThemeImage
         ? LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [overlayStart, overlayEnd],
+            colors: darkBackdrop
+                ? const [Color(0xBD090B10), Color(0xDB090B10)]
+                : [
+                    tokens.colors.canvas.withValues(alpha: 0.72),
+                    tokens.colors.canvas.withValues(alpha: 0.86),
+                  ],
           )
         : RadialGradient(
             center: const Alignment(0, -0.2),
             radius: 1.3,
-            stops: const [0.0, 0.6, 1.0],
-            colors: [
-              Color.lerp(overlayStart, palette.first, 0.5)!,
-              Color.lerp(overlayEnd, palette.first, 0.28)!,
-              Color.lerp(overlayEnd, palette.first, 0.15)!,
-            ],
+            stops: const [0.0, 0.55, 1.0],
+            colors: darkBackdrop
+                ? [
+                    Color.lerp(
+                      Color(playerTokens.darkBackgroundBase),
+                      vibrantPalette.first,
+                      0.45,
+                    )!.withValues(alpha: 0.66),
+                    Color(playerTokens.darkBackgroundBase).withValues(
+                      alpha: 0.76,
+                    ),
+                    Color(playerTokens.darkBackgroundBase).withValues(
+                      alpha: 0.84,
+                    ),
+                  ]
+                : [
+                    Color.lerp(
+                      Color(playerTokens.lightBackgroundBase),
+                      vibrantPalette.first,
+                      0.42,
+                    )!.withValues(alpha: 0.56),
+                    Color(playerTokens.lightBackgroundBase).withValues(
+                      alpha: 0.68,
+                    ),
+                    Color(playerTokens.lightBackgroundBase).withValues(
+                      alpha: 0.76,
+                    ),
+                  ],
           );
 
     return Scaffold(
@@ -114,8 +150,8 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
         children: [
           Positioned.fill(
             child: PlayerBackdrop(
-              spec: backgroundSpec,
-              colors: palette,
+              spec: effectiveSpec,
+              colors: vibrantPalette,
               overlay: overlay,
               blur: playerTokens.lyricsBackgroundBlur,
               imageOpacity: tokens.backgroundImageOpacity,
@@ -135,6 +171,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                     children: [
                       _TopButton(
                         icon: Icons.expand_more,
+                        darkBackdrop: darkBackdrop,
                         onTap: () => routeBack(context, '/player'),
                       ),
                       Text(
@@ -142,11 +179,14 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                         style: tokens.typo.body.copyWith(
                           fontSize: playerTokens.lyricsTitleFontSize,
                           fontWeight: FontWeight.w700,
-                          color: tokens.colors.textPrimary,
+                          color: darkBackdrop
+                              ? const Color(0xFFF7F6F3)
+                              : tokens.colors.textPrimary,
                         ),
                       ),
                       _TopButton(
                         icon: Icons.text_fields,
+                        darkBackdrop: darkBackdrop,
                         onTap: () =>
                             setState(() => _fontIndex = (_fontIndex + 1) % 3),
                       ),
@@ -154,60 +194,48 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                   ),
                 ),
                 Expanded(
-                  child: ShaderMask(
-                    shaderCallback: (rect) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: const [
-                        Colors.transparent,
-                        Colors.white,
-                        Colors.white,
-                        Colors.transparent,
-                      ],
-                      stops: [0, fade, 1 - fade, 1],
-                    ).createShader(rect),
-                    child: state.lyricsLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : state.lyricsError != null || lines.isEmpty
-                        ? Center(
-                            child: PlayerLyricsStatus(
-                              message: state.lyricsError ?? '暂无歌词',
-                              onRetry: () => ref
-                                  .read(playerProvider.notifier)
-                                  .retryLyrics(),
-                            ),
-                          )
-                        : CenteredLyrics(
-                            lines: lines,
-                            translations: translations,
-                            style: lyricsStyle,
-                            position: playbackPosition,
-                            fontSize: _fontIndex == 0
-                                ? playerTokens.lyricsFontSizeSmall
-                                : _fontIndex == 1
-                                ? playerTokens.lyricsFontSizeMedium
-                                : playerTokens.lyricsFontSizeLarge,
-                            onSeek: (position) {
-                              final duration = state.duration;
-                              if (duration == null ||
-                                  duration <= Duration.zero) {
-                                return;
-                              }
-                              ref
-                                  .read(playerProvider.notifier)
-                                  .seekTo(
-                                    position.inMicroseconds /
-                                        duration.inMicroseconds,
-                                  );
-                            },
-                            onSwipeBack: () => context.go('/player'),
+                  child: state.lyricsLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : state.lyricsError != null || lines.isEmpty
+                      ? Center(
+                          child: PlayerLyricsStatus(
+                            message: state.lyricsError ?? '暂无歌词',
+                            onRetry: () => ref
+                                .read(playerProvider.notifier)
+                                .retryLyrics(),
                           ),
-                  ),
+                        )
+                      : CenteredLyrics(
+                          lines: lines,
+                          translations: translations,
+                          style: lyricsStyle,
+                          darkBackdrop: darkBackdrop,
+                          position: playbackPosition,
+                          fontSize: _fontIndex == 0
+                              ? playerTokens.lyricsFontSizeSmall
+                              : _fontIndex == 1
+                              ? playerTokens.lyricsFontSizeMedium
+                              : playerTokens.lyricsFontSizeLarge,
+                          onSeek: (position) {
+                            final duration = state.duration;
+                            if (duration == null || duration <= Duration.zero) {
+                              return;
+                            }
+                            ref
+                                .read(playerProvider.notifier)
+                                .seekTo(
+                                  position.inMicroseconds /
+                                      duration.inMicroseconds,
+                                );
+                          },
+                          onSwipeBack: () => context.go('/player'),
+                        ),
                 ),
                 _LyricsPlaybackControls(
                   state: state,
                   progress: progress,
                   duration: duration,
+                  darkBackdrop: darkBackdrop,
                   onSeek: (fraction) =>
                       ref.read(playerProvider.notifier).seekTo(fraction),
                   onPrevious: () => ref.read(playerProvider.notifier).prev(),
@@ -254,6 +282,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
     required this.state,
     required this.progress,
     required this.duration,
+    required this.darkBackdrop,
     required this.onSeek,
     required this.onPrevious,
     required this.onNext,
@@ -265,6 +294,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
   final PlayerState state;
   final int progress;
   final int duration;
+  final bool darkBackdrop;
   final ValueChanged<double> onSeek;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
@@ -272,23 +302,23 @@ class _LyricsPlaybackControls extends StatelessWidget {
   final VoidCallback onCycleMode;
   final VoidCallback onShowQueue;
 
-  /// 复用播放页的控制分区布局，配色按明暗模式取固定值。
+  /// 复用播放页的控制分区布局，配色按背景明暗适配。
   @override
   Widget build(BuildContext context) {
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconColor = isDark
+    final iconColor = darkBackdrop
         ? const Color(0xFFDDE0E6)
         : const Color(0xFF25282D);
-    final secondaryColor = isDark
+    final secondaryColor = darkBackdrop
         ? const Color(0xFFB5BAC2)
         : const Color(0xFF555A61);
 
     return PlayerControlsSection(
-      progress: _LyricsProgressBar(
+      progress: PlayerProgressBar(
         current: progress,
         duration: duration,
         enabled: hasTrack && !state.isLoading,
+        darkBackdrop: darkBackdrop,
         onSeek: onSeek,
       ),
       controls: PlayerTransportControls(
@@ -296,6 +326,7 @@ class _LyricsPlaybackControls extends StatelessWidget {
         isPlaying: state.isPlaying,
         isLoading: state.isLoading,
         enabled: hasTrack,
+        darkBackdrop: darkBackdrop,
         primaryColor: iconColor,
         secondaryColor: secondaryColor,
         onCycleMode: onCycleMode,
@@ -308,111 +339,17 @@ class _LyricsPlaybackControls extends StatelessWidget {
   }
 }
 
-/// 歌词页专用的可拖动进度条，带两侧时间文本。
-class _LyricsProgressBar extends StatefulWidget {
-  const _LyricsProgressBar({
-    required this.current,
-    required this.duration,
-    required this.enabled,
-    required this.onSeek,
-  });
-
-  final int current;
-  final int duration;
-  final bool enabled;
-  final ValueChanged<double> onSeek;
-
-  /// 创建进度条状态。
-  @override
-  State<_LyricsProgressBar> createState() => _LyricsProgressBarState();
-}
-
-/// 进度条状态：拖拽期间用本地值渲染，松手后才真正 seek。
-class _LyricsProgressBarState extends State<_LyricsProgressBar> {
-  /// 拖拽中的临时进度；为 null 表示未拖拽，回落到播放器进度。
-  double? _dragValue;
-
-  /// 拖拽中显示临时进度与对应时间，松手 seek 后清空临时值。
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final value =
-        _dragValue ??
-        (widget.duration <= 0
-            ? 0.0
-            : (widget.current / widget.duration).clamp(0.0, 1.0));
-    final current = ((widget.duration * value).round()).clamp(
-      0,
-      widget.duration,
-    );
-
-    return Row(
-      children: [
-        Text(
-          _formatTime(current),
-          style: tokens.typo.label.copyWith(
-            fontSize: 12,
-            color: tokens.colors.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        SizedBox(width: tokens.space.xs),
-        Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-              activeTrackColor: tokens.colors.accent,
-              inactiveTrackColor: tokens.colors.hairlineStrong.withValues(
-                alpha: 0.28,
-              ),
-              thumbColor: tokens.colors.accent,
-              overlayColor: tokens.colors.accent.withValues(alpha: 0.14),
-            ),
-            child: Slider(
-              value: value,
-              min: 0,
-              max: 1,
-              onChanged: widget.enabled
-                  ? (next) => setState(() => _dragValue = next)
-                  : null,
-              onChangeEnd: widget.enabled
-                  ? (next) {
-                      widget.onSeek(next);
-                      setState(() => _dragValue = null);
-                    }
-                  : null,
-            ),
-          ),
-        ),
-        SizedBox(width: tokens.space.xs),
-        Text(
-          widget.duration > 0 ? _formatTime(widget.duration) : '--:--',
-          style: tokens.typo.label.copyWith(
-            fontSize: 12,
-            color: tokens.colors.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 秒数格式化为 m:ss 时间文本。
-String _formatTime(int seconds) {
-  final minutes = seconds ~/ 60;
-  final remainder = seconds % 60;
-  return '$minutes:${remainder.toString().padLeft(2, '0')}';
-}
-
 /// 歌词页顶部的圆形图标按钮。
 class _TopButton extends StatelessWidget {
-  const _TopButton({required this.icon, required this.onTap});
+  const _TopButton({
+    required this.icon,
+    required this.onTap,
+    this.darkBackdrop = false,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
+  final bool darkBackdrop;
 
   /// 用液态玻璃按钮渲染顶部圆形返回/操作按钮。
   @override
@@ -429,7 +366,10 @@ class _TopButton extends StatelessWidget {
         minTapSize: playerTokens.lyricsTopButtonSize,
         iconSize: playerTokens.lyricsTopButtonIconSize,
         excludeFromBatch: true,
-        color: tokens.colors.textPrimary,
+        tint: darkBackdrop
+            ? Colors.black.withValues(alpha: 0.28)
+            : Colors.white.withValues(alpha: 0.58),
+        color: darkBackdrop ? const Color(0xFFF7F6F3) : tokens.colors.textPrimary,
         onTap: onTap,
       ),
     );

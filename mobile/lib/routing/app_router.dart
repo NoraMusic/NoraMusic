@@ -308,6 +308,7 @@ class AppRouter {
                       'downloads',
                       '下载管理',
                       AppRoutePaths.library,
+                      parentNavigatorKey: rootKey,
                       builder: (_, _) => const DownloadsPage(),
                       routes: [
                         _page(
@@ -315,6 +316,7 @@ class AppRouter {
                           'downloadsCompleted',
                           '已完成下载',
                           '/library/downloads',
+                          parentNavigatorKey: rootKey,
                           builder: (_, _) => const DownloadsCompletedPage(),
                         ),
                       ],
@@ -423,6 +425,7 @@ class AppRouter {
                       'nasBackup',
                       'NAS 备份',
                       '/settings',
+                      parentNavigatorKey: rootKey,
                       builder: (_, _) => const NasBackupPage(),
                     ),
                     _page(

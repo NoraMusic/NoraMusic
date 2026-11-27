@@ -188,23 +188,37 @@ ThemeData buildThemeData(NoraThemeTokens t) {
       ),
     ),
 
-    // 开关:激活态用 accent,拇指恒为白。
+    // 开关:激活态用 accent,拇指恒为白;禁用态柔化色彩避免仍呈高亮状态。
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? Colors.white
-            : c.surface,
-      ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? c.accent
-            : c.surfaceSunken,
-      ),
-      trackOutlineColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? Colors.transparent
-            : c.hairlineStrong,
-      ),
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        final selected = states.contains(WidgetState.selected);
+        if (disabled) {
+          if (selected) {
+            return Colors.white.withValues(
+              alpha: t.brightness == Brightness.dark ? 0.48 : 0.88,
+            );
+          }
+          return c.surface.withValues(alpha: 0.80);
+        }
+        return selected ? Colors.white : c.surface;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        final selected = states.contains(WidgetState.selected);
+        if (disabled) {
+          return selected
+              ? c.accent.withValues(alpha: 0.28)
+              : c.surfaceSunken.withValues(alpha: 0.65);
+        }
+        return selected ? c.accent : c.surfaceSunken;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        final selected = states.contains(WidgetState.selected);
+        if (selected) return Colors.transparent;
+        return disabled ? c.hairline : c.hairlineStrong;
+      }),
       trackOutlineWidth: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? 0 : 1,
       ),
@@ -235,7 +249,9 @@ ThemeData buildThemeData(NoraThemeTokens t) {
 
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: c.surfaceSunken,
+      fillColor: t.brightness == Brightness.dark
+          ? Colors.white.withValues(alpha: 0.07)
+          : c.surface.withValues(alpha: 0.62),
       isDense: true,
       contentPadding: EdgeInsets.symmetric(
         horizontal: t.components.input.paddingH,
@@ -253,8 +269,8 @@ ThemeData buildThemeData(NoraThemeTokens t) {
       focusedBorder: OutlineInputBorder(
         borderRadius: t.shape.rSm,
         borderSide: BorderSide(
-          color: c.accent,
-          width: t.components.input.focusedBorderWidth,
+          color: c.accent.withValues(alpha: 0.55),
+          width: 1.0,
         ),
       ),
     ),

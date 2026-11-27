@@ -6,6 +6,27 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/theme/tokens/player_scene_tokens.dart';
 
+/// 提升封面取色在播放页/歌词页背景中的饱和度与明度层次，
+/// 避免灰暗封面直接压出死板的“水泥灰”底色。
+List<Color> vibrantPlayerPalette(
+  List<Color> palette,
+  Color accent, {
+  required bool isDark,
+}) {
+  if (palette.isEmpty) return [accent, accent];
+  return palette.map((c) {
+    var hsl = HSLColor.fromColor(c);
+    if (hsl.saturation < 0.14) {
+      hsl = HSLColor.fromColor(Color.lerp(c, accent, 0.26)!);
+    }
+    final sat = (hsl.saturation * 1.32).clamp(0.20, 0.78);
+    final light = isDark
+        ? hsl.lightness.clamp(0.16, 0.42)
+        : hsl.lightness.clamp(0.52, 0.80);
+    return hsl.withSaturation(sat).withLightness(light).toColor();
+  }).toList();
+}
+
 /// 播放页与歌词页共用的背景层,按 [PlayerBackgroundSpec.mode] 渲染。
 ///
 /// [colors] 是封面取色(取色失败时由调用方回退到曲目的占位渐变);
@@ -46,15 +67,19 @@ class PlayerBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final gradient = _SoftGradient(colors: colors);
     final themeColors = spec.colors.map(Color.new).toList();
     final Widget base = switch (spec.mode) {
       PlayerBackgroundMode.coverBlur => ImageFiltered(
         imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: FallbackImage(
-          image: image,
-          fallbackImage: fallbackImage,
-          placeholder: gradient,
+        child: Transform.scale(
+          scale: 1.16,
+          child: FallbackImage(
+            image: image,
+            fallbackImage: fallbackImage,
+            placeholder: gradient,
+          ),
         ),
       ),
       PlayerBackgroundMode.coverFocus => _FocusCover(
@@ -73,12 +98,14 @@ class PlayerBackdrop extends StatelessWidget {
         flow: spec.flow,
         period: Duration(milliseconds: spec.flowDuration),
         animate: animate,
+        isDark: isDark,
       ),
       PlayerBackgroundMode.themeGradient => _FlowGradient(
         colors: themeColors.isEmpty ? colors : themeColors,
         flow: spec.flow,
         period: Duration(milliseconds: spec.flowDuration),
         animate: animate,
+        isDark: isDark,
       ),
       PlayerBackgroundMode.image => _ThemeImage(
         path: spec.backgroundImage,
@@ -163,6 +190,7 @@ class _FocusCover extends StatelessWidget {
         // 遮罩挂在封面方块(而非全屏)上:渐隐带相对封面自身定位,
         // 封面边缘处不透明度恰好归零,与底层之间不会产生切割线。
         Align(
+          alignment: const Alignment(0, -0.32),
           child: AspectRatio(
             aspectRatio: 1,
             child: ShaderMask(
@@ -176,7 +204,7 @@ class _FocusCover extends StatelessWidget {
                   Colors.white,
                   Colors.transparent,
                 ],
-                stops: [0.0, 0.18, 0.7, 1.0],
+                stops: [0.0, 0.06, 0.74, 1.0],
               ).createShader(rect),
               child: cover(fit: BoxFit.fitWidth),
             ),
@@ -195,12 +223,14 @@ class _FlowGradient extends StatefulWidget {
     required this.flow,
     required this.period,
     required this.animate,
+    required this.isDark,
   });
 
   final List<Color> colors;
   final bool flow;
   final Duration period;
   final bool animate;
+  final bool isDark;
 
   @override
   State<_FlowGradient> createState() => _FlowGradientState();
@@ -246,19 +276,27 @@ class _FlowGradientState extends State<_FlowGradient>
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _FlowPainter(colors: widget.colors, progress: _controller),
+    painter: _FlowPainter(
+      colors: widget.colors,
+      progress: _controller,
+      isDark: widget.isDark,
+    ),
     child: const SizedBox.expand(),
   );
 }
 
-/// 绘制深色底 + 若干随时间漂移的径向光斑,颜色取自封面取色或主题色。
+/// 绘制深/浅底 + 若干随时间漂移的径向光斑,颜色取自封面取色或主题色。
 class _FlowPainter extends CustomPainter {
   /// 创建光斑画笔;[progress] 同时作为重绘信号。
-  _FlowPainter({required this.colors, required this.progress})
-    : super(repaint: progress);
+  _FlowPainter({
+    required this.colors,
+    required this.progress,
+    required this.isDark,
+  }) : super(repaint: progress);
 
   final List<Color> colors;
   final Animation<double> progress;
+  final bool isDark;
 
   // 每团光斑的基准位置(相对坐标)与漂移半径。
   static const _anchors = [
@@ -269,14 +307,17 @@ class _FlowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // 先用压暗的主色铺满整块画布,保证前景文字可读。
     final base = colors.first;
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = Color.lerp(base, Colors.black, 0.35)!,
+      Paint()
+        ..color = isDark
+            ? Color.lerp(base, const Color(0xFF080A10), 0.45)!
+            : Color.lerp(base, Colors.white, 0.74)!,
     );
     final t = progress.value * 2 * math.pi;
     final radius = size.longestSide * 0.7;
+    final blobAlpha = isDark ? 0.78 : 0.55;
     // 每团光斑相位错开,沿椭圆轨迹缓慢漂移,颜色按索引循环取色。
     for (var i = 0; i < _anchors.length; i++) {
       final (x, y, drift) = _anchors[i];
@@ -291,15 +332,19 @@ class _FlowPainter extends CustomPainter {
         radius,
         Paint()
           ..shader = RadialGradient(
-            colors: [color.withValues(alpha: 0.85), color.withValues(alpha: 0)],
+            colors: [
+              color.withValues(alpha: blobAlpha),
+              color.withValues(alpha: 0),
+            ],
           ).createShader(Rect.fromCircle(center: center, radius: radius)),
       );
     }
   }
 
-  /// 仅配色变化时才重建画笔;漂移本身由 progress 触发的 repaint 驱动。
+  /// 仅配色或明暗变化时才重建画笔;漂移本身由 progress 触发的 repaint 驱动。
   @override
-  bool shouldRepaint(_FlowPainter oldDelegate) => oldDelegate.colors != colors;
+  bool shouldRepaint(_FlowPainter oldDelegate) =>
+      oldDelegate.colors != colors || oldDelegate.isDark != isDark;
 }
 
 /// 主题包里的播放页背景图。安装后路径为 `file://` 绝对路径。
