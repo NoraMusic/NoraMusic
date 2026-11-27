@@ -23,6 +23,10 @@ class _TestPlayer extends PlayerNotifier {
   @override
   PlayerState build() => _initial;
 
+  void updatePlayback(PlayerState playback) {
+    state = playback;
+  }
+
   @override
   void togglePlay() {
     toggleCalls += 1;
@@ -40,9 +44,9 @@ class _TestPlayer extends PlayerNotifier {
   }
 }
 
-PlayerState _activeState() {
+PlayerState _activeState({String trackId = 't1'}) {
   final track = Track(
-    key: SongKey(sourceCode: SourceCode.kw, remoteSongId: 't1'),
+    key: SongKey(sourceCode: SourceCode.kw, remoteSongId: trackId),
     title: '直行不转弯',
     artists: const [ArtistRef(name: '头不疼')],
     duration: const Duration(minutes: 4),
@@ -197,6 +201,70 @@ void main() {
     },
   );
 
+  testWidgets('rotates artwork and interpolates only normal playback updates', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(812, 375));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final initial = _activeState();
+    final notifier = _TestPlayer(initial);
+    await tester.pumpWidget(_wrap(dark: true, notifier: notifier));
+    final bar = find.byType(GlobalPlayerBar);
+    final rotation = find.descendant(
+      of: bar,
+      matching: find.byType(RotationTransition),
+    );
+    final ring = find.descendant(
+      of: bar,
+      matching: find.byType(CircularProgressIndicator),
+    );
+    double turns() => tester.widget<RotationTransition>(rotation).turns.value;
+    double progress() => tester.widget<CircularProgressIndicator>(ring).value!;
+
+    final initialTurns = turns();
+    final updated = initial.copyWith(
+      playbackPosition: const Duration(milliseconds: 72200),
+    );
+    notifier.updatePlayback(updated);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(turns(), greaterThan(initialTurns));
+    expect(progress(), closeTo(72.1 / 240, 0.000001));
+
+    notifier.updatePlayback(updated.copyWith(isPlaying: false));
+    await tester.pump();
+    final pausedTurns = turns();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(turns(), pausedTurns);
+    expect(progress(), closeTo(72.2 / 240, 0.000001));
+
+    notifier.updatePlayback(updated);
+    await tester.pump();
+    expect(turns(), pausedTurns);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(turns(), greaterThan(pausedTurns));
+
+    final seek = updated.copyWith(
+      playbackPosition: const Duration(seconds: 90),
+    );
+    notifier.updatePlayback(seek);
+    await tester.pump();
+    expect(progress(), 90 / 240);
+
+    notifier.updatePlayback(seek.copyWith(isLoading: true));
+    await tester.pump();
+    final bufferingTurns = turns();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(turns(), bufferingTurns);
+
+    notifier.updatePlayback(_activeState(trackId: 't2').copyWith(progress: 0));
+    await tester.pump();
+    expect(turns(), 0.0);
+    expect(progress(), 0.0);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final dark in [false, true]) {
     for (final size in [const Size(375, 812), const Size(768, 1024)]) {
       testWidgets(
@@ -235,6 +303,27 @@ void main() {
           expect(miniPlayerSurface.enableBlur, isTrue);
           expect(miniPlayerSurface.interactiveTouch, isFalse);
           expect(miniPlayerSurface.tint, tabBar.effectiveBarStyle.color);
+          expect(
+            find.descendant(
+              of: find.byType(GlobalPlayerBar),
+              matching: find.byType(RotationTransition),
+            ),
+            findsNothing,
+          );
+          notifier.updatePlayback(
+            _activeState().copyWith(
+              playbackPosition: const Duration(milliseconds: 72200),
+            ),
+          );
+          await tester.pump();
+          expect(
+            tester
+                .widget<CircularProgressIndicator>(
+                  find.byType(CircularProgressIndicator),
+                )
+                .value,
+            closeTo(72.2 / 240, 0.000001),
+          );
           expect(tester.takeException(), isNull);
         },
       );

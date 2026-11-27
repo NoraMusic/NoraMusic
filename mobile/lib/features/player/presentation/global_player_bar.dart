@@ -45,8 +45,7 @@ class GlobalPlayerBar extends ConsumerWidget {
     PlayerState state,
     bool disableMotion,
   ) {
-    final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
+    final tokens = NoraTokens.of(context);
     final track = state.currentTrack;
     final catalogTrack = state.catalogTrack;
     final displayTitle = track?.title ?? catalogTrack?.title ?? '未知歌曲';
@@ -59,11 +58,6 @@ class GlobalPlayerBar extends ConsumerWidget {
       original: catalogTrack,
       resource: state.resourceTrack,
     );
-    final duration = state.duration;
-    final progress = duration == null || duration.inSeconds <= 0
-        ? 0.0
-        : (state.progress / duration.inSeconds).clamp(0.0, 1.0).toDouble();
-
     final barWidth = noraFloatingCapsuleWidth(context);
 
     return Align(
@@ -98,46 +92,32 @@ class GlobalPlayerBar extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(7, 6, 10, 6),
             child: Row(
               children: [
-                SizedBox.square(
-                  dimension: 42,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      NoraHero(
-                        tag: 'nora-active-player-artwork',
-                        borderRadius: BorderRadius.circular(999),
-                        child: ClipOval(
-                          child: CoverImage(
-                            semanticLabel: '$displayTitle 封面',
-                            size: dimension,
-                            image: artwork.image,
-                            fallbackImage: artwork.fallback,
-                            gradientColors: [
-                              tokens.colors.accent,
-                              tokens.colors.accentPress,
-                            ],
-                            title: displayTitle,
-                            borderRadius: BorderRadius.zero,
-                          ),
-                        ),
-                      ),
-                      IgnorePointer(
-                        child: SizedBox.square(
-                          dimension: 41,
-                          child: CircularProgressIndicator(
-                            value: progress,
-                            strokeWidth: 2.0,
-                            strokeCap: StrokeCap.round,
-                            backgroundColor: isDark
-                                ? Colors.white.withValues(alpha: 0.12)
-                                : Colors.black.withValues(alpha: 0.07),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              tokens.colors.accent,
-                            ),
-                          ),
-                        ),
-                      ),
+                _MiniPlayerArtwork(
+                  key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
+                  position:
+                      state.playbackPosition ??
+                      Duration(seconds: state.progress),
+                  duration: state.duration,
+                  rate: catalogTrack == null ? 1.0 : state.rate,
+                  animate:
+                      !disableMotion &&
+                      state.isPlaying &&
+                      !state.isLoading &&
+                      state.playbackError == null,
+                  spinPeriod: Duration(
+                    milliseconds: tokens.player.scene.cover.spinDuration,
+                  ),
+                  cover: CoverImage(
+                    semanticLabel: '$displayTitle 封面',
+                    size: dimension,
+                    image: artwork.image,
+                    fallbackImage: artwork.fallback,
+                    gradientColors: [
+                      tokens.colors.accent,
+                      tokens.colors.accentPress,
                     ],
+                    title: displayTitle,
+                    borderRadius: BorderRadius.zero,
                   ),
                 ),
                 const SizedBox(width: 11),
@@ -245,6 +225,136 @@ class GlobalPlayerBar extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MiniPlayerArtwork extends StatefulWidget {
+  const _MiniPlayerArtwork({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.rate,
+    required this.animate,
+    required this.spinPeriod,
+    required this.cover,
+  });
+
+  final Duration position;
+  final Duration? duration;
+  final double rate;
+  final bool animate;
+  final Duration spinPeriod;
+  final Widget cover;
+
+  double get progress {
+    final total = duration;
+    if (total == null) return 0;
+    return (position.inMicroseconds / total.inMicroseconds).clamp(0.0, 1.0);
+  }
+
+  @override
+  State<_MiniPlayerArtwork> createState() => _MiniPlayerArtworkState();
+}
+
+class _MiniPlayerArtworkState extends State<_MiniPlayerArtwork>
+    with TickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(vsync: this);
+  late final AnimationController _progress = AnimationController(
+    vsync: this,
+    value: widget.progress,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) _spin.repeat(period: widget.spinPeriod);
+  }
+
+  @override
+  void didUpdateWidget(_MiniPlayerArtwork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.animate) {
+      if (_spin.isAnimating) _spin.stop();
+    } else if (!_spin.isAnimating ||
+        widget.spinPeriod != oldWidget.spinPeriod) {
+      _spin.repeat(period: widget.spinPeriod);
+    }
+
+    if (widget.position == oldWidget.position &&
+        widget.duration == oldWidget.duration &&
+        widget.animate == oldWidget.animate) {
+      return;
+    }
+
+    final target = widget.progress;
+    final delta = widget.position - oldWidget.position;
+    final sampleInterval = Duration(
+      microseconds: (delta.inMicroseconds / widget.rate).round(),
+    );
+    // 正常播放在相邻位置之间逐帧插值，兼容本地直放每秒一次的更新。
+    // 切歌、暂停、缓冲和明显的进度跳转直接使用最新位置。
+    if (widget.animate &&
+        oldWidget.animate &&
+        widget.duration == oldWidget.duration &&
+        target > _progress.value &&
+        sampleInterval > Duration.zero &&
+        sampleInterval <= const Duration(milliseconds: 1100)) {
+      _progress.animateTo(target, duration: sampleInterval);
+    } else {
+      _progress.value = target;
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return SizedBox.square(
+      dimension: 42,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          NoraHero(
+            tag: 'nora-active-player-artwork',
+            borderRadius: BorderRadius.circular(999),
+            child: ClipOval(
+              child: RepaintBoundary(
+                child: reduceMotion
+                    ? widget.cover
+                    : RotationTransition(turns: _spin, child: widget.cover),
+              ),
+            ),
+          ),
+          IgnorePointer(
+            child: SizedBox.square(
+              dimension: 41,
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _progress,
+                  builder: (context, child) => CircularProgressIndicator(
+                    value: _progress.value,
+                    strokeWidth:
+                        tokens.components.miniPlayer.orbProgressThickness,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor: tokens.brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.black.withValues(alpha: 0.07),
+                    color: tokens.colors.accent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

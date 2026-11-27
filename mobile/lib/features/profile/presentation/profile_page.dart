@@ -332,7 +332,7 @@ class _ProfileContent extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 标题 + 灰色歌单数量；右侧「导入」为次要幽灵按钮，「+」为主操作。
+        // 标题和歌单数量，右侧为导入与新建入口。
         Row(
           children: [
             Expanded(
@@ -519,6 +519,8 @@ class _HeaderChipButton extends StatelessWidget {
       iconSize: 14,
       label: label,
       height: 32,
+      lite: true,
+      enableBlur: false,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
       onTap: onTap,

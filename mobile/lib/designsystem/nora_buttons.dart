@@ -473,6 +473,7 @@ class NoraGlassPillButton extends StatelessWidget {
     this.warn = false,
     this.fullWidth = false,
     this.lite = false,
+    this.enableBlur = true,
     this.textStyle,
   });
 
@@ -489,6 +490,10 @@ class NoraGlassPillButton extends StatelessWidget {
   final bool warn;
   final bool fullWidth;
   final bool lite;
+
+  /// 是否模糊背景，关闭时可与页面中的轻玻璃卡片共用材质。
+  final bool enableBlur;
+
   final TextStyle? textStyle;
 
   @override
@@ -544,6 +549,7 @@ class NoraGlassPillButton extends StatelessWidget {
           height: height,
           width: fullWidth ? double.infinity : null,
           lite: lite || !enabled,
+          enableBlur: enableBlur,
           interactiveTouch: false,
           tint: resolvedTint,
           child: Material(

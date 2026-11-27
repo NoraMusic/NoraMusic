@@ -28,6 +28,7 @@ import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
+import 'package:noramusic/theme/tokens/space_tokens.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
@@ -199,6 +200,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       playerTokens.lyricsFontSizeLarge,
     ];
     final immersive = scene.layout == PlayerPageLayout.immersive;
+    final alignTrackActions = immersive || useVinyl;
+    final contentRightPadding = alignTrackActions
+        ? playerTokens.topBarPaddingH
+        : 0.0;
     // 前景(文字/图标)明暗:scene.foreground 可覆盖主题亮度,
     // 用于浅色主题下深色遮罩 + 白字的沉浸播放页。
     final darkBackdrop = switch (scene.foreground) {
@@ -246,7 +251,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     padding: EdgeInsets.fromLTRB(
                       playerTokens.topBarPaddingH,
                       playerTokens.topBarPaddingTop,
-                      playerTokens.topBarPaddingH,
+                      alignTrackActions ? 0 : playerTokens.topBarPaddingH,
                       0,
                     ),
                     child: Column(
@@ -266,8 +271,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             ),
                           )
                         else
-                          SizedBox(
+                          Container(
                             height: playerTokens.topBarHeight,
+                            padding: EdgeInsets.only(right: contentRightPadding),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
@@ -329,8 +335,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                               behavior: HitTestBehavior.opaque,
                               onTap: () => context.push('/player/lyrics'),
                               child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: tokens.space.xl,
+                                padding: EdgeInsets.only(
+                                  left: tokens.space.xl,
+                                  right:
+                                      playerTokens.topBarPaddingH +
+                                      tokens.space.xl,
                                 ),
                                 child: Align(
                                   alignment: Alignment.bottomLeft,
@@ -353,8 +362,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           ),
                           SizedBox(height: tokens.space.lg),
                           Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: tokens.space.xl,
+                            // 操作按钮与底部播控区共用右边距。
+                            padding: EdgeInsets.only(
+                              left: tokens.space.xl,
+                              right: tokens.space.lg,
                             ),
                             child: Row(
                               children: [
@@ -418,14 +429,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                           Expanded(
                             child: LayoutBuilder(
                               builder: (context, cons) {
+                                final coverWidth = math.max(
+                                  0.0,
+                                  cons.maxWidth - contentRightPadding,
+                                );
                                 final vinylSize = math.min(
                                   playerTokens.vinylSize,
                                   math.min(
                                     cons.maxHeight * 0.92,
-                                    cons.maxWidth * 0.78,
+                                    coverWidth * 0.78,
                                   ),
                                 );
-                                return AnimatedSwitcher(
+                                final coverStage = AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 220),
                                   switchInCurve: Curves.easeOutCubic,
                                   switchOutCurve: Curves.easeInCubic,
@@ -557,11 +572,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                           ),
                                   ),
                                 );
+                                return Padding(
+                                  padding: EdgeInsets.only(
+                                    right: contentRightPadding,
+                                  ),
+                                  child: coverStage,
+                                );
                               },
                             ),
                           ),
                           SizedBox(height: tokens.space.lg),
-                          // 标题区左对齐,与进度条同一左右边距;
+                          // 黑胶布局的操作按钮与底部播控区共用右边距；
                           // 歌名上方实时展示当前歌词(无歌词时占位避免跳动),
                           // 收藏(描边圆形)与更多按钮与歌名首行起平。
                           Padding(
@@ -571,8 +592,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                SizedBox(
+                                Container(
                                   height: 22,
+                                  padding: EdgeInsets.only(
+                                    right: contentRightPadding,
+                                  ),
                                   child: Align(
                                     alignment: Alignment.centerLeft,
                                     child: _ImmersiveLyricLine(
@@ -659,7 +683,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                         ],
                         if (state.playbackError != null)
                           Padding(
-                            padding: EdgeInsets.only(top: tokens.space.sm),
+                            padding: EdgeInsets.only(
+                              top: tokens.space.sm,
+                              right: contentRightPadding,
+                            ),
                             child: Text(
                               state.playbackError!,
                               maxLines: 2,
@@ -800,7 +827,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   /// 打开「更多」播放选项底部弹层。
   void _showMoreSheet(BuildContext context) {
-    showNoraSheet(context, child: const PlayerMoreSheet());
+    showNoraSheet(context, fullBleed: true, child: const PlayerMoreSheet());
   }
 
   /// 构建对称的液态玻璃收藏与更多操作按钮。
@@ -1296,7 +1323,11 @@ class PlayerMoreSheet extends ConsumerWidget {
   /// 构建睡眠定时与倍速选项区,以及评论/音效/投屏/歌单/下载等操作列表。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
+    // 保留原有的内容对齐，背景由弹层统一绘制。
+    final contentInsets = EdgeInsets.symmetric(
+      horizontal: NoraSpace.standard.xxl + tokens.space.xs,
+    );
     final player = ref.watch(playerProvider);
     final rate = player.rate;
     final options = ref.watch(playbackOptionsProvider);
@@ -1310,13 +1341,9 @@ class PlayerMoreSheet extends ConsumerWidget {
                 catalogTrack: player.catalogTrack,
               ));
     return SafeArea(
+      top: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tokens.space.xs,
-          tokens.space.xs,
-          tokens.space.xs,
-          0,
-        ),
+        padding: contentInsets.copyWith(bottom: tokens.space.xs),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1409,124 +1436,111 @@ class PlayerMoreSheet extends ConsumerWidget {
                   child: const Text('重试暂停'),
                 ),
             ],
-            SizedBox(height: tokens.space.lg),
-            GlassCard(
-              intensity: GlassIntensity.light,
-              enableBlur: false,
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              borderRadius: BorderRadius.circular(18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.chat_bubble_outline_rounded),
-                    title: const Text('评论'),
-                    enabled: sheetTrack != null,
-                    onTap: sheetTrack == null
-                        ? null
-                        : () => showCommentsSheet(context, sheetTrack),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: tokens.colors.hairline,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.equalizer_rounded),
-                    title: const Text('音效'),
-                    onTap: () {
-                      final router = GoRouter.of(context);
-                      Navigator.of(context).pop();
-                      router.push('/player/effects');
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: tokens.colors.hairline,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.time_to_leave),
-                    title: const Text('驾驶模式'),
-                    onTap: () {
-                      final router = GoRouter.of(context);
-                      Navigator.of(context).pop();
-                      router.push('/drive-mode');
-                    },
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: tokens.colors.hairline,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.cast),
-                    title: const Text('投屏播放'),
-                    enabled: player.catalogTrack != null,
-                    onTap: () =>
-                        showNoraSheet(context, child: const PlayerCastSheet()),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: tokens.colors.hairline,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.favorite_border),
-                    title: const Text('加入歌单'),
-                    enabled: player.catalogTrack != null,
-                    onTap: player.catalogTrack == null
-                        ? null
-                        : () => CatalogTrackActions.choosePlaylist(
-                            context,
-                            ref,
-                            player.catalogTrack!,
-                          ),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: tokens.colors.hairline,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.download_outlined),
-                    title: const Text('下载'),
-                    enabled: player.catalogTrack != null,
-                    onTap: player.catalogTrack == null
-                        ? null
-                        : () => _chooseDownloadQuality(
-                            context,
-                            ref,
-                            player.catalogTrack!,
-                          ),
-                  ),
-                  Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: tokens.colors.hairline,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.info_outline),
-                    title: const Text('歌曲信息'),
-                    onTap: () {
-                      final router = GoRouter.of(context);
-                      final track = player.currentTrack;
-                      Navigator.of(context).pop();
-                      if (track != null) {
-                        router.push(
-                          '/song/${Uri.encodeComponent(track.id)}/info',
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
+            SizedBox(height: tokens.space.lg + tokens.space.xs),
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline_rounded),
+              title: const Text('评论'),
+              enabled: sheetTrack != null,
+              onTap: sheetTrack == null
+                  ? null
+                  : () => showCommentsSheet(context, sheetTrack),
+            ),
+            Divider(
+              height: 1,
+              indent: 52,
+              endIndent: 16,
+              color: tokens.colors.hairline,
+            ),
+            ListTile(
+              leading: const Icon(Icons.equalizer_rounded),
+              title: const Text('音效'),
+              onTap: () {
+                final router = GoRouter.of(context);
+                Navigator.of(context).pop();
+                router.push('/player/effects');
+              },
+            ),
+            Divider(
+              height: 1,
+              indent: 52,
+              endIndent: 16,
+              color: tokens.colors.hairline,
+            ),
+            ListTile(
+              leading: const Icon(Icons.time_to_leave),
+              title: const Text('驾驶模式'),
+              onTap: () {
+                final router = GoRouter.of(context);
+                Navigator.of(context).pop();
+                router.push('/drive-mode');
+              },
+            ),
+            Divider(
+              height: 1,
+              indent: 52,
+              endIndent: 16,
+              color: tokens.colors.hairline,
+            ),
+            ListTile(
+              leading: const Icon(Icons.cast),
+              title: const Text('投屏播放'),
+              enabled: player.catalogTrack != null,
+              onTap: () =>
+                  showNoraSheet(context, child: const PlayerCastSheet()),
+            ),
+            Divider(
+              height: 1,
+              indent: 52,
+              endIndent: 16,
+              color: tokens.colors.hairline,
+            ),
+            ListTile(
+              leading: const Icon(Icons.favorite_border),
+              title: const Text('加入歌单'),
+              enabled: player.catalogTrack != null,
+              onTap: player.catalogTrack == null
+                  ? null
+                  : () => CatalogTrackActions.choosePlaylist(
+                      context,
+                      ref,
+                      player.catalogTrack!,
+                    ),
+            ),
+            Divider(
+              height: 1,
+              indent: 52,
+              endIndent: 16,
+              color: tokens.colors.hairline,
+            ),
+            ListTile(
+              leading: const Icon(Icons.download_outlined),
+              title: const Text('下载'),
+              enabled: player.catalogTrack != null,
+              onTap: player.catalogTrack == null
+                  ? null
+                  : () => _chooseDownloadQuality(
+                      context,
+                      ref,
+                      player.catalogTrack!,
+                    ),
+            ),
+            Divider(
+              height: 1,
+              indent: 52,
+              endIndent: 16,
+              color: tokens.colors.hairline,
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('歌曲信息'),
+              onTap: () {
+                final router = GoRouter.of(context);
+                final track = player.currentTrack;
+                Navigator.of(context).pop();
+                if (track != null) {
+                  router.push('/song/${Uri.encodeComponent(track.id)}/info');
+                }
+              },
             ),
           ],
         ),

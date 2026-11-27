@@ -114,16 +114,20 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
     final glass = tokens.glass;
     final isDark = tokens.brightness == Brightness.dark;
 
     final effectiveBorderRadius = isPill
         ? BorderRadius.circular(tokens.shape.pill)
         : (borderRadius ?? BorderRadius.circular(tokens.shape.md));
+    // 镜头只支持统一半径。不同圆角交给 Flutter 裁剪和描边，保留直角。
+    final hasNonUniformCorners =
+        effectiveBorderRadius !=
+        BorderRadius.circular(effectiveBorderRadius.topLeft.x);
     final cornerRadius = isPill
         ? (height != null ? height! / 2 : 999.0)
-        : effectiveBorderRadius.topLeft.x;
+        : (hasNonUniformCorners ? 0.0 : effectiveBorderRadius.topLeft.x);
 
     final isNested = _InsideLiquidGlassScope.of(context);
     final isLite = lite || _isFlutterTest || isNested;
@@ -145,7 +149,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
     final hasCustomShadows = shadows != null && shadows!.isNotEmpty;
     final useNativeShaderChrome =
-        !isLite && border == null && !hasCustomShadows;
+        !isLite && !hasNonUniformCorners && border == null && !hasCustomShadows;
 
     final List<BoxShadow> activeShadows;
     if (shadows != null) {
@@ -205,7 +209,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
           ? glass.dispersion
           : (intensity == GlassIntensity.light ? 0.95 : 1.10),
       saturation: isLite ? glass.saturation : (isDark ? 1.35 : 1.85),
-      specular: isLite
+      specular: hasNonUniformCorners
+          ? const LiquidGlassLight.specular(thickness: 0)
+          : isLite
           ? LiquidGlassLight.specular(
               thickness: 0.85,
               sharpness: 0.70,
@@ -221,7 +227,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               spread: 0.88,
               intensity: 1.0,
             ),
-      glow: isLite
+      glow: isLite || hasNonUniformCorners
           ? null
           : LiquidGlassLight.glow(
               thickness: floatingShadow ? 8.0 : 6.5,
@@ -316,6 +322,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
           : null,
       child: content,
     );
+
+    if (hasNonUniformCorners) {
+      surface = ClipRRect(borderRadius: effectiveBorderRadius, child: surface);
+    }
 
     if (!isLite && (floatingShadow || excludeFromBatch)) {
       surface = LiquidGlassBatch.exclude(child: surface);

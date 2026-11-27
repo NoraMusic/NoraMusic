@@ -70,45 +70,46 @@ Future<T?> showNoraDialog<T>({
 }
 
 /// 全局底部弹层容器,与原型 showAppSheet 一致:
-/// 抓手 + 可选标题 + 可滚动内容,覆盖悬浮导航条,采用 iOS 26 四角悬浮重度液态玻璃面板。
+/// 抓手 + 可选标题 + 可滚动内容，默认采用四角悬浮的重度液态玻璃面板。
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
 /// 为空时按内容自适应高度。
+/// [fullBleed] 让面板贴合屏幕左右与底部，内容负责避让两侧和底部系统安全区。
 /// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
 Future<T?> showNoraSheet<T>(
   BuildContext context, {
   String? title,
   double? heightFactor,
+  bool fullBleed = false,
   required Widget child,
 }) {
-  final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  final tokens = NoraTokens.of(context);
   final isDark = tokens.brightness == Brightness.dark;
-  return showModalBottomSheet<T>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    barrierColor: noraGlassBarrierColor(tokens),
-    sheetAnimationStyle: noraSheetAnimationStyle(context),
-    builder: (sheetContext) {
-      final media = MediaQuery.of(sheetContext);
-      final bottomMargin = math.max(media.padding.bottom, 8.0);
-      final handle = Center(
-        child: Container(
-          width: 38,
-          height: 4.5,
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.28)
-                : tokens.colors.textSecondary.withValues(alpha: 0.28),
-            borderRadius: BorderRadius.circular(999),
-          ),
+
+  Widget buildSheet(BuildContext sheetContext) {
+    final media = MediaQuery.of(sheetContext);
+    final bottomMargin = fullBleed ? 0.0 : math.max(media.padding.bottom, 8.0);
+    final sideMargin = fullBleed ? 0.0 : 8.0;
+    final bodyPadding = fullBleed
+        ? EdgeInsets.only(top: tokens.space.sm + tokens.space.xxs)
+        : const EdgeInsets.fromLTRB(16, 10, 16, 14);
+    final handle = Center(
+      child: Container(
+        width: 38,
+        height: 4.5,
+        decoration: BoxDecoration(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.28)
+              : tokens.colors.textSecondary.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(999),
         ),
-      );
-      final titleWidgets = [
-        if (title != null) ...[
-          const SizedBox(height: 14),
-          Text(
+      ),
+    );
+    final titleWidgets = [
+      if (title != null) ...[
+        const SizedBox(height: 14),
+        Padding(
+          padding: fullBleed ? tokens.space.pageInsets : EdgeInsets.zero,
+          child: Text(
             title,
             style: TextStyle(
               fontSize: 16,
@@ -116,71 +117,95 @@ Future<T?> showNoraSheet<T>(
               color: tokens.colors.textPrimary,
             ),
           ),
-          const SizedBox(height: 6),
-        ] else
-          const SizedBox(height: 12),
-      ];
-
-      final double? clampedHeight = heightFactor == null
-          ? null
-          : (media.size.height * heightFactor).clamp(
-              120.0,
-              math.max(120.0, media.size.height - bottomMargin - 48.0),
-            );
-
-      final Widget body = clampedHeight != null
-          ? SafeArea(
-              top: false,
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                child: SizedBox(
-                  height: clampedHeight,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [handle, ...titleWidgets, Expanded(child: child)],
-                  ),
-                ),
-              ),
-            )
-          : SafeArea(
-              top: false,
-              bottom: false,
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [handle, ...titleWidgets, child],
-                  ),
-                ),
-              ),
-            );
-
-      final Widget glassSheet = Padding(
-        padding: EdgeInsets.fromLTRB(
-          8,
-          0,
-          8,
-          bottomMargin + (heightFactor == null ? media.viewInsets.bottom : 0.0),
         ),
-        child: NoraLiquidGlassSurface(
-          intensity: GlassIntensity.heavy,
-          borderRadius: BorderRadius.circular(28),
-          floatingShadow: true,
-          excludeFromBatch: true,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              sheetContext,
-            ).copyWith(overscroll: false),
-            child: Material(type: MaterialType.transparency, child: body),
+        const SizedBox(height: 6),
+      ] else
+        SizedBox(height: fullBleed ? tokens.space.xxl : 12),
+    ];
+
+    final double? clampedHeight = heightFactor == null
+        ? null
+        : (media.size.height * heightFactor).clamp(
+            120.0,
+            math.max(120.0, media.size.height - bottomMargin - 48.0),
+          );
+
+    final Widget body = clampedHeight != null
+        ? Padding(
+            padding: bodyPadding,
+            child: SizedBox(
+              height: clampedHeight,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  handle,
+                  ...titleWidgets,
+                  Expanded(child: child),
+                ],
+              ),
+            ),
+          )
+        : SingleChildScrollView(
+            child: Padding(
+              padding: bodyPadding,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [handle, ...titleWidgets, child],
+              ),
+            ),
+          );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        sideMargin,
+        0,
+        sideMargin,
+        bottomMargin + (heightFactor == null ? media.viewInsets.bottom : 0.0),
+      ),
+      child: NoraLiquidGlassSurface(
+        intensity: GlassIntensity.heavy,
+        borderRadius: fullBleed
+            ? BorderRadius.vertical(
+                top: Radius.circular(tokens.components.sheet.radius),
+              )
+            : BorderRadius.circular(28),
+        floatingShadow: true,
+        excludeFromBatch: true,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(sheetContext)
+              .copyWith(overscroll: false),
+          child: Material(
+            type: MaterialType.transparency,
+            child: SafeArea(
+              left: !fullBleed,
+              top: fullBleed,
+              right: !fullBleed,
+              bottom: false,
+              child: body,
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
-      return glassSheet;
-    },
+  return showModalBottomSheet<T>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    constraints: fullBleed ? const BoxConstraints() : null,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: noraGlassBarrierColor(tokens),
+    sheetAnimationStyle: noraSheetAnimationStyle(context),
+    // ModalBottomSheetRoute 移除了顶部 inset，从当前视图恢复它，仅在玻璃内避让。
+    builder: fullBleed
+        ? (sheetContext) => MediaQuery.fromView(
+            view: View.of(sheetContext),
+            child: Builder(builder: buildSheet),
+          )
+        : buildSheet,
   );
 }
 

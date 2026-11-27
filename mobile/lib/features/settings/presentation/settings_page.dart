@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
@@ -34,7 +33,7 @@ class SettingsPage extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _FakeSearchBox(),
+          const _SettingsSearchButton(),
           const SizedBox(height: 14),
           SettingsGroupCard(
             children: [
@@ -273,44 +272,44 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-/// 假搜索框:点击进入设置搜索页。
-class _FakeSearchBox extends StatelessWidget {
-  const _FakeSearchBox();
+/// 点击进入设置搜索页。
+class _SettingsSearchButton extends StatelessWidget {
+  const _SettingsSearchButton();
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    return Semantics(
-      button: true,
-      label: '搜索设置项',
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.light,
-        borderRadius: BorderRadius.circular(14),
-        interactiveTouch: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: () => context.push('/settings/search'),
-            borderRadius: BorderRadius.circular(14),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.search_rounded,
-                    size: 18,
-                    color: tokens.colors.textTertiary,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '搜索设置项…',
-                    style: tokens.typo.body.copyWith(
-                      color: tokens.colors.textSecondary,
-                    ),
-                  ),
-                ],
+    final tokens = NoraTokens.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+      child: PanelCard(
+        hoverable: false,
+        onTap: () => context.push('/settings/search'),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space.lg,
+          vertical: tokens.space.md,
+        ),
+        child: Semantics(
+          label: '搜索设置项',
+          excludeSemantics: true,
+          child: Row(
+            children: [
+              Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: tokens.colors.textSecondary,
               ),
-            ),
+              SizedBox(width: tokens.space.sm),
+              Expanded(
+                child: Text(
+                  '搜索设置项…',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.typo.body.copyWith(
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
