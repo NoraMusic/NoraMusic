@@ -1,4 +1,7 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +9,7 @@ import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -543,8 +547,10 @@ void main() {
     });
   });
 
-  group('NoraHero & NoraScrollGlassScope', () {
-    testWidgets('NoraHero flies cleanly between list and detail routes', (tester) async {
+  group('NoraHero & ImmersiveGlassAppBar', () {
+    testWidgets('NoraHero flies cleanly between list and detail routes', (
+      tester,
+    ) async {
       final router = GoRouter(
         initialLocation: '/',
         routes: [
@@ -603,27 +609,165 @@ void main() {
       expect(find.byType(NoraHero), findsOneWidget);
     });
 
-    testWidgets('NoraScrollGlassScope activates frosted bar surface on scroll', (tester) async {
+    testWidgets('immersive glass follows the first 40 dp of scrolling', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.padding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.reset);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      const rowKey = ValueKey('first-row');
+
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(extensions: [noraLightTokens]),
           home: Scaffold(
-            body: NoraScrollGlassScope(
-              header: const SizedBox(height: 44, child: Text('Header')),
-              body: ListView.builder(
+            body: ImmersiveGlassAppBar(
+              header: const Text('Header'),
+              bodyBuilder: (topPadding) => ListView.builder(
+                controller: controller,
+                padding: EdgeInsets.only(top: topPadding),
                 itemCount: 40,
-                itemBuilder: (_, i) => SizedBox(height: 50, child: Text('Row $i')),
+                itemBuilder: (_, i) => SizedBox(
+                  key: i == 0 ? rowKey : null,
+                  height: 50,
+                  child: Text('Row $i'),
+                ),
               ),
             ),
           ),
         ),
       );
-      await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -120));
+      const toolbarBottom = 24 + kToolbarHeight;
+      final surface = find.byType(BackdropFilter);
+      expect(surface, findsNothing);
+      expect(tester.getTopLeft(find.byType(ListView)).dy, 0);
+      expect(tester.getTopLeft(find.byKey(rowKey)).dy, toolbarBottom + 8);
+
+      void checkGlass(double sigma, double tintOpacity, double borderOpacity) {
+        final filter = tester.widget<BackdropFilter>(surface);
+        final decoration =
+            (filter.child! as DecoratedBox).decoration as BoxDecoration;
+        final border = (decoration.border! as Border).bottom;
+        expect(filter.filter, ImageFilter.blur(sigmaX: sigma, sigmaY: sigma));
+        expect(decoration.color!.a, closeTo(tintOpacity, 1e-6));
+        expect(border.width, 0.5);
+        expect(border.color.a, closeTo(borderOpacity, 1e-6));
+      }
+
+      controller.jumpTo(20);
+      await tester.pump();
+      expect(tester.getTopLeft(find.byKey(rowKey)).dy, toolbarBottom - 12);
+      expect(tester.getBottomLeft(surface).dy, toolbarBottom);
+      checkGlass(10, 0.36, 0.03);
+
+      controller.jumpTo(72);
+      await tester.pump();
+      checkGlass(20, 0.72, 0.06);
+
+      controller.jumpTo(0);
+      await tester.pump();
+      expect(surface, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('glass toolbar fits long titles with large text in dark mode', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.padding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.reset);
+      final controller = ScrollController(initialScrollOffset: 20);
+      addTearDown(controller.dispose);
+      const title = '经典回响｜音乐没有辜负8090后，收藏的歌单标题很长';
+      var backCount = 0;
+      var actionCount = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: Brightness.dark,
+            extensions: [noraDarkTokens],
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: ImmersiveGlassAppBar(
+              header: NoraGlassToolbar(
+                title: title,
+                onBack: () => backCount++,
+                trailing: NoraGlassIconButton(
+                  icon: Icons.more_vert,
+                  tooltip: '更多操作',
+                  minTapSize: kMinInteractiveDimension,
+                  onTap: () => actionCount++,
+                ),
+              ),
+              bodyBuilder: (topPadding) => ListView(
+                controller: controller,
+                padding: EdgeInsets.only(top: topPadding),
+                children: const [SizedBox(height: 1200)],
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pump();
 
-      expect(find.text('Header'), findsOneWidget);
+      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+      );
+      expect(region.value.statusBarColor, Colors.transparent);
+      expect(region.value.statusBarIconBrightness, Brightness.light);
+
+      final halfBlur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
+      final glass = tester.widget<BackdropFilter>(
+        find.byWidgetPredicate(
+          (widget) => widget is BackdropFilter && widget.filter == halfBlur,
+        ),
+      );
+      final decoration =
+          (glass.child! as DecoratedBox).decoration as BoxDecoration;
+      expect(
+        decoration.color,
+        noraDarkTokens.colors.canvasElevated.withValues(alpha: 0.36),
+      );
+
+      final titleFinder = find.text(title);
+      expect(
+        find.ancestor(of: titleFinder, matching: find.byType(ShaderMask)),
+        findsOneWidget,
+      );
+      expect(tester.widget<Text>(titleFinder).maxLines, 1);
+      expect(tester.widget<Text>(titleFinder).overflow, TextOverflow.fade);
+      final back = find.byTooltip('返回');
+      final actions = find.byTooltip('更多操作');
+      expect(tester.getSize(back), const Size.square(kMinInteractiveDimension));
+      expect(
+        tester.getSize(actions),
+        const Size.square(kMinInteractiveDimension),
+      );
+
+      for (final size in [const Size(375, 812), const Size(812, 375)]) {
+        tester.view.physicalSize = size;
+        await tester.pump();
+        final titleRect = tester.getRect(titleFinder);
+        expect(titleRect.left, greaterThan(tester.getRect(back).right));
+        expect(titleRect.right, lessThan(tester.getRect(actions).left));
+        expect(titleRect.top, greaterThan(24));
+      }
+      await tester.tap(back);
+      await tester.tap(actions);
+      expect(backCount, 1);
+      expect(actionCount, 1);
       expect(tester.takeException(), isNull);
     });
   });

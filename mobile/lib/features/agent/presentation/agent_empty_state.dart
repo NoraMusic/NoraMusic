@@ -8,7 +8,13 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 通过示例快捷指令引导用户发起第一轮对话。
 class AgentEmptyState extends StatelessWidget {
   /// 创建空状态组件；[onQuickAction] 在点击快捷指令时直接发送该指令。
-  const AgentEmptyState({super.key, required this.onQuickAction});
+  const AgentEmptyState({
+    super.key,
+    required this.onQuickAction,
+    required this.topPadding,
+  });
+
+  final double topPadding;
 
   /// 选中快捷指令后直接发送指令文本的回调。
   final void Function(String) onQuickAction;
@@ -28,7 +34,7 @@ class AgentEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+      padding: EdgeInsets.fromLTRB(24, topPadding + 48, 24, 24),
       child: Column(
         children: [
           // 品牌区：渐变光环 + sparkle 图标

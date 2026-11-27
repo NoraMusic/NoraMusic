@@ -435,7 +435,7 @@ class NoraGlassIconButton extends StatelessWidget {
             minWidth: minTapSize!,
             minHeight: minTapSize!,
           ),
-          child: Center(child: button),
+          child: Center(widthFactor: 1, heightFactor: 1, child: button),
         ),
       );
     }

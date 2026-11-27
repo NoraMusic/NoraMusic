@@ -857,12 +857,7 @@ class CatalogPlaylistSliverGroup extends ConsumerWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding.left,
-            8,
-            horizontalPadding.right,
-            0,
-          ),
+          padding: horizontalPadding,
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

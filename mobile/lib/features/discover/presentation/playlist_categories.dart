@@ -102,8 +102,8 @@ class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
   }
 }
 
-/// 横向滚动的分类胶囊栏。按 id 去重合并分组与热门标签信息；
-/// 有热门分类时只展示热门（上限 8 个），当前选中项不在可见列表时插到最前保持可见。
+/// 发现页分类胶囊栏。按 id 去重合并分组与热门标签信息；
+/// 有热门分类时只取热门（上限 8 个），按分类数据的原有顺序展示。
 class PlaylistCategories extends ConsumerWidget {
   /// selected 为当前分类 id（空串表示"推荐"），onSelected 回传用户的选中结果。
   const PlaylistCategories({
@@ -134,17 +134,12 @@ class PlaylistCategories extends ConsumerWidget {
       );
     }
     final hot = unique.values.where((item) => item.hot).toList();
-    final visible = (hot.isEmpty ? unique.values : hot).take(8).toList();
-    final chosen = unique[selected];
-    final candidates = <(String, String)>[('', '推荐')];
-    if (selected.isNotEmpty && chosen != null) {
-      candidates.add((chosen.id, chosen.name));
-    }
-    for (final item in visible) {
-      if (item.id.isNotEmpty && item.id != selected) {
-        candidates.add((item.id, item.name));
-      }
-    }
+    final visible = (hot.isEmpty ? unique.values : hot).take(8);
+    final candidates = <(String, String)>[
+      ('', '推荐'),
+      for (final item in visible)
+        if (item.id.isNotEmpty) (item.id, item.name),
+    ];
 
     final resolvedPadding = padding.resolve(Directionality.of(context));
     final textScaler = MediaQuery.textScalerOf(context);

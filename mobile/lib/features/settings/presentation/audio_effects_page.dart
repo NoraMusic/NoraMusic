@@ -108,7 +108,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
       trailing: NoraGlassIconButton(
         icon: Icons.restart_alt_rounded,
         size: 40,
-        minTapSize: 44,
+        minTapSize: kMinInteractiveDimension,
         iconSize: 19,
         tooltip: '全部重置',
         semanticLabel: '全部重置',

@@ -1139,7 +1139,7 @@ class LibraryPage extends ConsumerWidget {
     final playlists = ref.watch(libraryProvider.notifier).playlists;
     final tokens = NoraTokens.of(context);
 
-    return LibraryScaffold(
+    return LibraryScaffold.root(
       key: const ValueKey('route-library'),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
@@ -1480,8 +1480,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     ];
     return LibraryScaffold(
       title: '我的收藏',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         children: [
           _SummaryCard(
             value: '${tracks.length}',
@@ -1549,13 +1549,14 @@ class UserPlaylistsPage extends ConsumerWidget {
     final playlists = ref.watch(libraryProvider.notifier).playlists;
     return LibraryScaffold(
       title: '我的歌单',
-      trailing: _IconBox(
+      trailing: NoraGlassIconButton(
         icon: Icons.add,
         tooltip: '新建歌单',
+        minTapSize: kMinInteractiveDimension,
         onTap: () => showCreatePlaylistDialog(context, ref),
       ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         children: [
           if (playlists.isEmpty)
             const InlineEmpty(
@@ -1924,12 +1925,12 @@ class _PlaylistImportPageState extends ConsumerState<PlaylistImportPage> {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return LibraryScaffold(
       title: '导入歌单',
-      child: Stack(
+      bodyBuilder: (topPadding) => Stack(
         fit: StackFit.expand,
         children: [
           ListView(
             // 底部预留给固定的主按钮与渐隐层，避免内容被遮挡。
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 140),
+            padding: EdgeInsets.fromLTRB(20, topPadding, 20, 140),
             children: [
               // 分段控制器：浅灰轨道 + 白色滑动胶囊
               _ImportSegmented(
@@ -2718,8 +2719,8 @@ class PlaylistRefreshPage extends ConsumerWidget {
     return LibraryScaffold(
       title: '检查更新',
       trailing: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         children: [
           _Notice(text: playlists.isEmpty ? '暂无平台歌单可供比较' : '正在对比本地歌单与平台最新版本'),
           Row(
@@ -2797,8 +2798,8 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
     final loading = offline.isLoading;
     return LibraryScaffold(
       title: '离线随身听',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         children: [
           GlassCard(
             intensity: GlassIntensity.light,
@@ -2968,8 +2969,8 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
     }).toList();
     return LibraryScaffold(
       title: '本地音乐',
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView.builder(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         itemCount: files.length + 1,
         itemBuilder: (context, index) {
           if (index > 0) {
@@ -3266,8 +3267,8 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return LibraryScaffold(
       title: '最近播放',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         children: [
           // 听歌统计指标行
           Row(
@@ -3409,8 +3410,9 @@ class DownloadsPage extends ConsumerWidget {
 
     return LibraryScaffold(
       title: '下载管理',
-      child: CustomScrollView(
+      bodyBuilder: (topPadding) => CustomScrollView(
         slivers: [
+          SliverToBoxAdapter(child: SizedBox(height: topPadding)),
           if (tasks.isEmpty)
             const SliverToBoxAdapter(
               child: InlineEmpty(
@@ -3546,16 +3548,13 @@ class DownloadsCompletedPage extends ConsumerWidget {
           ? null
           : Builder(
               builder: (context) {
-                final tokens = Theme.of(
-                  context,
-                ).extension<NoraThemeTokens>()!;
-                return IconButton(
+                final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+                return NoraGlassIconButton(
                   tooltip: '清空已完成记录',
-                  icon: Icon(
-                    Icons.delete_sweep_outlined,
-                    color: tokens.colors.danger,
-                  ),
-                  onPressed: () => _confirmClearDownloads(
+                  icon: Icons.delete_sweep_outlined,
+                  color: tokens.colors.danger,
+                  minTapSize: kMinInteractiveDimension,
+                  onTap: () => _confirmClearDownloads(
                     context,
                     controller,
                     title: '清空已完成记录？',
@@ -3565,14 +3564,19 @@ class DownloadsCompletedPage extends ConsumerWidget {
                 );
               },
             ),
-      child: completed.isEmpty
-          ? const InlineEmpty(
-              icon: Icons.download_done_outlined,
-              title: '暂无已完成下载',
-              description: '下载完成的歌曲会出现在这里。',
+      bodyBuilder: (topPadding) => completed.isEmpty
+          ? ListView(
+              padding: EdgeInsets.only(top: topPadding),
+              children: const [
+                InlineEmpty(
+                  icon: Icons.download_done_outlined,
+                  title: '暂无已完成下载',
+                  description: '下载完成的歌曲会出现在这里。',
+                ),
+              ],
             )
           : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+              padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
               itemCount: completed.length,
               itemBuilder: (context, index) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -3848,12 +3852,13 @@ class _LibraryPlaylistDetailPageState
       showTitle: playlist == null || _showHeaderTitle,
       trailing: playlist == null
           ? null
-          : IconButton(
+          : NoraGlassIconButton(
               tooltip: '更多操作',
-              onPressed: () => _showMore(playlist),
-              icon: const Icon(Icons.more_vert),
+              onTap: () => _showMore(playlist),
+              icon: Icons.more_vert,
+              minTapSize: kMinInteractiveDimension,
             ),
-      child: NotificationListener<ScrollNotification>(
+      bodyBuilder: (topPadding) => NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification.depth != 0 ||
               notification.metrics.axis != Axis.vertical) {
@@ -3866,133 +3871,133 @@ class _LibraryPlaylistDetailPageState
           return false;
         },
         child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
-        children: [
-          if (playlist == null)
-            const InlineEmpty(
-              icon: Icons.error_outline,
-              title: '歌单不存在',
-              description: '这个本地歌单可能已被删除。',
-            )
-          else ...[
-            Row(
-              children: [
-                NoraHero(
-                  tag: 'library-playlist-cover:${playlist.id}',
-                  borderRadius: BorderRadius.circular(
-                    Theme.of(context).extension<NoraThemeTokens>()!.shape.sm,
-                  ),
-                  child: CoverImage(
-                    semanticLabel: '${playlist.title} 封面',
-                    size: 92,
-                    image: playlist.coverUrl == null
-                        ? null
-                        : catalogCover(
-                            ref,
-                            playlist.coverUrl!,
-                            playlist.platform == null
-                                ? null
-                                : SourceCode(playlist.platform!),
-                          ),
-                    title: playlist.title,
-                    gradientColors: libraryPlaylistGradient(playlist.title),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    '${playlist.title}\n${playlist.tracks.length} 首 · ${playlist.originLabel}',
-                    style: const TextStyle(fontSize: 14, height: 1.6),
-                  ),
-                ),
-              ],
-            ),
-            if (playlist.tracks.any(isUnavailableImport))
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: Text('未匹配歌曲保留原始信息，暂不可播放。'),
-              ),
-            if (controller.collectionError(playlist.id) case final error?)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _Notice(text: error),
-              ),
-            const SizedBox(height: 18),
-            NoraPrimaryButton(
-              label: '播放全部',
-              icon: Icons.play_arrow,
-              fullWidth: true,
-              onPressed: tracks.isEmpty
-                  ? null
-                  : () => ref
-                        .read(playerProvider.notifier)
-                        .playCatalogQueue(
-                          tracks.where((t) => !isUnavailableImport(t)).toList(),
-                        ),
-            ),
-            const SizedBox(height: 14),
-            // 多选操作栏：长按歌曲后出现在「播放全部」下方
-            if (_selectMode && tracks.isNotEmpty)
-              TrackSelectionBar(
-                selectedCount: _selected.length,
-                allSelected: _selected.length == tracks.length,
-                onToggleAll: () => _toggleAll(tracks),
-                onDownload: () => unawaited(_downloadSelected(tracks)),
-                onDelete: () => _removeSelected(playlist),
-                onCancel: _cancelSelect,
-              ),
-            if (tracks.isEmpty)
+          padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
+          children: [
+            if (playlist == null)
               const InlineEmpty(
-                icon: Icons.music_note_outlined,
-                title: '歌单还是空的',
-                description: '可以从播放器或收藏中加入歌曲。',
+                icon: Icons.error_outline,
+                title: '歌单不存在',
+                description: '这个本地歌单可能已被删除。',
               )
-            else
-              for (var index = 0; index < tracks.length; index++)
-                Consumer(
-                  builder: (context, rowRef, _) {
-                    final track = tracks[index];
-                    final cover = catalogTrackCover(rowRef, track);
-                    return TrackRow(
-                      key: ValueKey('playlist-${playlist.id}-${track.key}'),
-                      title: track.title,
-                      artist:
-                          '${track.artists.map((artist) => artist.name).join(' / ')}'
-                          '${isUnavailableImport(track) ? ' · 未匹配，暂不可播放' : ''}',
-                      album: isUnavailableImport(track)
-                          ? '未匹配 · 暂不可播放'
-                          : track.album?.title,
-                      source:
-                          track.importSource?.value ??
-                          track.key.sourceCode.value,
-                      rank: index + 1,
-                      isDownloaded: rowRef
-                          .read(libraryProvider.notifier)
-                          .isDownloaded(track),
-                      cover: cover,
-                      selectMode: _selectMode,
-                      selected: _selected.contains(track.key.toString()),
-                      onLongPress: () => _enterSelect(track.key.toString()),
-                      onSelectToggle: () => _toggleSelect(track.key.toString()),
-                      onTap: isUnavailableImport(track)
+            else ...[
+              Row(
+                children: [
+                  NoraHero(
+                    tag: 'library-playlist-cover:${playlist.id}',
+                    borderRadius: BorderRadius.circular(
+                      Theme.of(context).extension<NoraThemeTokens>()!.shape.sm,
+                    ),
+                    child: CoverImage(
+                      semanticLabel: '${playlist.title} 封面',
+                      size: 92,
+                      image: playlist.coverUrl == null
                           ? null
-                          : () => ref
-                                .read(playerProvider.notifier)
-                                .playCatalogQueue(
-                                  tracks
-                                      .where((t) => !isUnavailableImport(t))
-                                      .toList(),
-                                  startTrack: track,
-                                ),
-                      onMore: isUnavailableImport(track)
-                          ? null
-                          : () => showCatalogTrackActions(context, track),
-                    );
-                  },
+                          : catalogCover(
+                              ref,
+                              playlist.coverUrl!,
+                              playlist.platform == null
+                                  ? null
+                                  : SourceCode(playlist.platform!),
+                            ),
+                      title: playlist.title,
+                      gradientColors: libraryPlaylistGradient(playlist.title),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      '${playlist.title}\n${playlist.tracks.length} 首 · ${playlist.originLabel}',
+                      style: const TextStyle(fontSize: 14, height: 1.6),
+                    ),
+                  ),
+                ],
+              ),
+              if (playlist.tracks.any(isUnavailableImport))
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text('未匹配歌曲保留原始信息，暂不可播放。'),
                 ),
+              if (controller.collectionError(playlist.id) case final error?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: _Notice(text: error),
+                ),
+              const SizedBox(height: 18),
+              NoraPrimaryButton(
+                label: '播放全部',
+                icon: Icons.play_arrow,
+                fullWidth: true,
+                onPressed: tracks.isEmpty
+                    ? null
+                    : () => ref
+                          .read(playerProvider.notifier)
+                          .playCatalogQueue(
+                            tracks.where((t) => !isUnavailableImport(t)).toList(),
+                          ),
+              ),
+              const SizedBox(height: 14),
+              // 多选操作栏：长按歌曲后出现在「播放全部」下方
+              if (_selectMode && tracks.isNotEmpty)
+                TrackSelectionBar(
+                  selectedCount: _selected.length,
+                  allSelected: _selected.length == tracks.length,
+                  onToggleAll: () => _toggleAll(tracks),
+                  onDownload: () => unawaited(_downloadSelected(tracks)),
+                  onDelete: () => _removeSelected(playlist),
+                  onCancel: _cancelSelect,
+                ),
+              if (tracks.isEmpty)
+                const InlineEmpty(
+                  icon: Icons.music_note_outlined,
+                  title: '歌单还是空的',
+                  description: '可以从播放器或收藏中加入歌曲。',
+                )
+              else
+                for (var index = 0; index < tracks.length; index++)
+                  Consumer(
+                    builder: (context, rowRef, _) {
+                      final track = tracks[index];
+                      final cover = catalogTrackCover(rowRef, track);
+                      return TrackRow(
+                        key: ValueKey('playlist-${playlist.id}-${track.key}'),
+                        title: track.title,
+                        artist:
+                            '${track.artists.map((artist) => artist.name).join(' / ')}'
+                            '${isUnavailableImport(track) ? ' · 未匹配，暂不可播放' : ''}',
+                        album: isUnavailableImport(track)
+                            ? '未匹配 · 暂不可播放'
+                            : track.album?.title,
+                        source:
+                            track.importSource?.value ??
+                            track.key.sourceCode.value,
+                        rank: index + 1,
+                        isDownloaded: rowRef
+                            .read(libraryProvider.notifier)
+                            .isDownloaded(track),
+                        cover: cover,
+                        selectMode: _selectMode,
+                        selected: _selected.contains(track.key.toString()),
+                        onLongPress: () => _enterSelect(track.key.toString()),
+                        onSelectToggle: () => _toggleSelect(track.key.toString()),
+                        onTap: isUnavailableImport(track)
+                            ? null
+                            : () => ref
+                                  .read(playerProvider.notifier)
+                                  .playCatalogQueue(
+                                    tracks
+                                        .where((t) => !isUnavailableImport(t))
+                                        .toList(),
+                                    startTrack: track,
+                                  ),
+                        onMore: isUnavailableImport(track)
+                            ? null
+                            : () => showCatalogTrackActions(context, track),
+                      );
+                    },
+                  ),
+            ],
           ],
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -4098,99 +4103,76 @@ class _LibraryPlaylistDetailPageState
   }
 }
 
-/// 曲库系列页面共用的脚手架：背景、返回/标题栏与曲库持久化错误提示条。
+/// 曲库页面共用背景与持久化错误提示。子页的顶栏叠在滚动内容上方。
 class LibraryScaffold extends StatelessWidget {
-  /// 创建曲库脚手架；[title] 为空时仅显示返回按钮，[trailing] 为右上角操作位。
   const LibraryScaffold({
     super.key,
-    required this.child,
-    this.title,
+    required this.title,
+    required Widget Function(double) this.bodyBuilder,
     this.showTitle = true,
     this.trailing,
-  });
-  final Widget child;
+  }) : child = null;
+
+  const LibraryScaffold.root({super.key, required Widget this.child})
+    : title = null,
+      showTitle = false,
+      trailing = null,
+      bodyBuilder = null;
+
   final String? title;
   final bool showTitle;
   final Widget? trailing;
+  final Widget? child;
+  final Widget Function(double topPadding)? bodyBuilder;
 
-  /// 组装页面框架；底部监听持久化错误，提供手动重试入口。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: NoraPageBackdrop(
         child: Column(
           children: [
             Expanded(
-              child: (title != null || trailing != null)
-                  ? NoraScrollGlassScope(
-                      headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-                      header: Row(
-                        children: [
-                          _IconBox(
-                            icon: Icons.arrow_back_ios_new_rounded,
-                            tooltip: '返回',
-                            onTap: () => routeBack(context, '/library'),
-                          ),
-                          Expanded(
-                            child: title == null
-                                ? const SizedBox.shrink()
-                                : AnimatedOpacity(
-                                    duration: disableMotion
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 180),
-                                    opacity: showTitle ? 1.0 : 0.0,
-                                    child: Text(
-                                      title!,
-                                      textAlign: TextAlign.center,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: tokens.colors.textPrimary,
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.3,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                          trailing ?? const SizedBox(width: 40),
-                        ],
+              child: bodyBuilder == null
+                  ? SafeArea(bottom: false, child: child!)
+                  : ImmersiveGlassAppBar(
+                      header: NoraGlassToolbar(
+                        title: title,
+                        showTitle: showTitle,
+                        trailing: trailing,
+                        onBack: () => routeBack(context, '/library'),
                       ),
-                      body: child,
-                    )
-                  : SafeArea(bottom: false, child: child),
+                      bodyBuilder: bodyBuilder!,
+                    ),
             ),
-              Consumer(
-                builder: (context, ref, _) {
-                  final persistence = ref.read(libraryPersistenceProvider);
-                  return ValueListenableBuilder<String?>(
-                    valueListenable: persistence.error,
-                    builder: (context, error, _) => error == null
-                        ? const SizedBox.shrink()
-                        : SafeArea(
-                            top: false,
-                            child: ListTile(
-                              title: Text(error),
-                              trailing: TextButton(
-                                onPressed: () async {
-                                  try {
-                                    await persistence.retry();
-                                  } catch (_) {}
-                                },
-                                child: const Text('重试'),
-                              ),
+            Consumer(
+              builder: (context, ref, _) {
+                final persistence = ref.read(libraryPersistenceProvider);
+                return ValueListenableBuilder<String?>(
+                  valueListenable: persistence.error,
+                  builder: (context, error, _) => error == null
+                      ? const SizedBox.shrink()
+                      : SafeArea(
+                          top: false,
+                          child: ListTile(
+                            title: Text(error),
+                            trailing: TextButton(
+                              onPressed: () async {
+                                try {
+                                  await persistence.retry();
+                                } catch (_) {}
+                              },
+                              child: const Text('重试'),
                             ),
                           ),
-                  );
-                },
-              ),
-            ],
-          ),
+                        ),
+                );
+              },
+            ),
+          ],
         ),
-      );
-    }
+      ),
+    );
+  }
 }
 
 /// 入口卡片底色:主色按比例混入当前页面底色,得到同色系的浅色卡面。
@@ -5125,8 +5107,8 @@ class JsonPlaylistHelpPage extends StatelessWidget {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     return LibraryScaffold(
       title: 'JSON 歌单格式',
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 190),
+      bodyBuilder: (topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
         children: [
           const Text('创建步骤', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
@@ -5376,32 +5358,6 @@ class _Surface extends StatelessWidget {
       borderRadius: tokens.shape.rMd,
       padding: padding,
       child: child,
-    );
-  }
-}
-
-/// 方形液态玻璃图标按钮：带 tooltip 的小型可点击图标容器。
-class _IconBox extends StatelessWidget {
-  /// 创建图标按钮。
-  const _IconBox({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-  /// 组装液态玻璃图标按钮。
-  @override
-  Widget build(BuildContext context) {
-    return NoraGlassIconButton(
-      icon: icon,
-      tooltip: tooltip,
-      circular: true,
-      size: 40,
-      minTapSize: 44,
-      iconSize: 17,
-      onTap: onTap,
     );
   }
 }

@@ -49,6 +49,7 @@ class CenteredLyrics extends StatefulWidget {
     this.translations = const [],
     this.style = const PlayerLyricsSpec(),
     this.offset = Duration.zero,
+    this.topPadding = 0,
     this.darkBackdrop,
     this.onTap,
     this.onSeek,
@@ -69,6 +70,10 @@ class CenteredLyrics extends StatefulWidget {
   final double fontSize;
   /// 歌词整体时间偏移，点击 seek 时会加回。
   final Duration offset;
+
+  /// 全屏歌词的覆盖顶栏高度，自动跟随仍居中于可阅读区域。
+  final double topPadding;
+
   /// 背景是否偏暗；为空时跟随当前主题亮度。
   final bool? darkBackdrop;
   /// 未提供 [onSeek] 时的整行点击回调。
@@ -133,11 +138,17 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
       final target = _active.currentContext?.findRenderObject();
       if (target == null || !target.attached) return;
       final reduced = MediaQuery.disableAnimationsOf(context);
+      final alignmentExtent =
+          _scroll.position.viewportDimension -
+          (target is RenderBox ? target.size.height : 0);
+      final alignment = alignmentExtent > 0
+          ? (0.5 + widget.topPadding / (2 * alignmentExtent)).clamp(0.5, 1.0)
+          : 0.5;
       // Position.ensureVisible 只滚动本视口，不会影响祖先页面。
       unawaited(
         _scroll.position.ensureVisible(
           target,
-          alignment: 0.5,
+          alignment: alignment,
           duration: reduced ? Duration.zero : const Duration(milliseconds: 400),
           curve: Curves.easeInOutCubic,
         ),
@@ -192,6 +203,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         final geometry = (
           constraints.maxWidth,
           constraints.maxHeight,
+          widget.topPadding,
           widget.fontSize,
           MediaQuery.textScalerOf(context),
           widget.style,
@@ -207,6 +219,8 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
           _scheduleCenter();
           if (geometryChanged) _scheduleSettleCenter();
         }
+        final height = constraints.maxHeight;
+        final center = (height + widget.topPadding.clamp(0.0, height)) / 2;
         return NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
           child: GestureDetector(
@@ -242,9 +256,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
               child: SingleChildScrollView(
                 key: const ValueKey('lyrics-viewport'),
                 controller: _scroll,
-                padding: EdgeInsets.symmetric(
-                  vertical: constraints.maxHeight / 2,
-                ),
+                padding: EdgeInsets.only(top: center, bottom: height - center),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

@@ -186,82 +186,81 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         body: NoraPageBackdrop(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (coverUrl != null && feed?.playlist != null)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 340,
-                child: IgnorePointer(
-                  child: ClipRect(
-                    child: ShaderMask(
-                      blendMode: BlendMode.dstIn,
-                      shaderCallback: (rect) => const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.white,
-                          Colors.white,
-                          Colors.transparent,
-                        ],
-                        stops: [0.0, 0.32, 1.0],
-                      ).createShader(rect),
-                      child: Opacity(
-                        opacity: isDark ? 0.32 : 0.18,
-                        child: ImageFiltered(
-                          imageFilter: ImageFilter.blur(
-                            sigmaX: 54,
-                            sigmaY: 54,
-                          ),
-                          child: Image(
-                            image: catalogCover(
-                              ref,
-                              coverUrl,
-                              feed!.playlist!.sourceCode,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (coverUrl != null && feed?.playlist != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 340,
+                  child: IgnorePointer(
+                    child: ClipRect(
+                      child: ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (rect) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                          stops: [0.0, 0.32, 1.0],
+                        ).createShader(rect),
+                        child: Opacity(
+                          opacity: isDark ? 0.32 : 0.18,
+                          child: ImageFiltered(
+                            imageFilter: ImageFilter.blur(
+                              sigmaX: 54,
+                              sigmaY: 54,
                             ),
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            child: Image(
+                              image: catalogCover(
+                                ref,
+                                coverUrl,
+                                feed!.playlist!.sourceCode,
+                              ),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+              ImmersiveGlassAppBar(
+                header: _buildHeader(
+                  context,
+                  tokens,
+                  query: selected,
+                  playlistTitle: feed?.playlist?.title,
+                  hasTracks: feed?.tracks.isNotEmpty ?? false,
+                ),
+                bodyBuilder: (topPadding) => RefreshIndicator(
+                  edgeOffset: topPadding,
+                  onRefresh: () async {
+                    HapticFeedback.mediumImpact();
+                    if (selected != null) {
+                      await ref
+                          .read(catalogFeedProvider(selected).notifier)
+                          .refresh();
+                    }
+                  },
+                  child: selected == null
+                      ? Padding(
+                          padding: EdgeInsets.only(top: topPadding),
+                          child: _buildLocalPlaylistView(tokens),
+                        )
+                      : _buildCatalogPlaylistView(selected, tokens, topPadding),
+                ),
               ),
-            NoraScrollGlassScope(
-              header: _buildHeader(
-                context,
-                tokens,
-                query: selected,
-                playlistTitle: feed?.playlist?.title,
-                hasTracks: feed?.tracks.isNotEmpty ?? false,
-              ),
-              headerPadding: EdgeInsets.fromLTRB(
-                tokens.space.lg,
-                tokens.space.xs,
-                tokens.space.lg,
-                tokens.space.xs,
-              ),
-              body: RefreshIndicator(
-                onRefresh: () async {
-                  HapticFeedback.mediumImpact();
-                  if (selected != null) {
-                    await ref
-                        .read(catalogFeedProvider(selected).notifier)
-                        .refresh();
-                  }
-                },
-                child: selected == null
-                    ? _buildLocalPlaylistView(tokens)
-                    : _buildCatalogPlaylistView(selected, tokens),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -274,70 +273,36 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
     String? playlistTitle,
     required bool hasTracks,
   }) {
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final showCollapsedControls = _heroCollapsed && hasTracks;
-    final headerTitle = _heroCollapsed
-        ? (_selectMode
-              ? (_selected.isEmpty ? '批量选择' : '已选 ${_selected.length} 首')
-              : (playlistTitle ?? ''))
-        : '';
+    final headerTitle = _selectMode
+        ? (_selected.isEmpty ? '批量选择' : '已选 ${_selected.length} 首')
+        : playlistTitle;
 
-    return SizedBox(
-      height: 44,
-      child: Row(
-        children: [
-          NoraGlassIconButton(
-            icon: Icons.arrow_back_ios_new_rounded,
-            size: 40,
-            minTapSize: 44,
-            iconSize: 17,
-            tooltip: '返回',
-            semanticLabel: '返回',
-            onTap: () => routeBack(context, '/discover'),
-          ),
-            SizedBox(width: tokens.space.sm),
-            Expanded(
-              child: IgnorePointer(
-                ignoring: !_heroCollapsed,
-                child: AnimatedOpacity(
-                  duration: disableMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  opacity:
-                      (_heroCollapsed && (_selectMode || playlistTitle != null))
-                      ? 1.0
-                      : 0.0,
-                  child: Text(
-                    headerTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.typo.bodyStrong.copyWith(
-                      color: tokens.colors.textPrimary,
-                    ),
+    return NoraGlassToolbar(
+      title: _heroCollapsed ? headerTitle : '',
+      showTitle: _heroCollapsed,
+      onBack: () => routeBack(context, '/discover'),
+      trailing: _heroCollapsed && hasTracks
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: tokens.space.xs,
+              children: [
+                if (_selectMode && _selected.isNotEmpty && query != null)
+                  NoraGlassPillButton(
+                    label: '下载',
+                    height: kMinInteractiveDimension,
+                    selected: true,
+                    padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
+                    onTap: () => unawaited(_downloadSelected(query)),
                   ),
-                ),
-              ),
-            ),
-            if (showCollapsedControls) ...[
-              if (_selectMode && _selected.isNotEmpty && query != null) ...[
                 NoraGlassPillButton(
-                  label: '下载',
-                  height: 32,
-                  selected: true,
+                  label: _selectMode ? '取消' : '多选',
+                  height: kMinInteractiveDimension,
                   padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-                  onTap: () => unawaited(_downloadSelected(query)),
+                  onTap: _toggleSelectMode,
                 ),
-                SizedBox(width: tokens.space.xs),
               ],
-              NoraGlassPillButton(
-                label: _selectMode ? '取消' : '多选',
-                height: 32,
-                padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-                onTap: _toggleSelectMode,
-              ),
-            ],
-          ],
-        ),
+            )
+          : null,
     );
   }
 
@@ -389,6 +354,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   Widget _buildCatalogPlaylistView(
     CatalogFeedQuery query,
     NoraThemeTokens tokens,
+    double topPadding,
   ) {
     final feed = ref.watch(catalogFeedProvider(query));
     final tracks = feed.tracks;
@@ -396,6 +362,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: topPadding)),
         CatalogPlaylistSliverGroup(
           query: query,
           selectMode: _selectMode,
@@ -404,7 +371,8 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           onTrackLongPress: _enterSelect,
           onTrackSelectToggle: _toggleSelect,
           horizontalPadding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
-          bottomPadding: MediaQuery.paddingOf(context).bottom + tokens.space.xxl,
+          bottomPadding:
+              MediaQuery.paddingOf(context).bottom + tokens.space.xxl,
           selectionBar: _selectMode && tracks.isNotEmpty
               ? TrackSelectionBar(
                   margin: EdgeInsets.only(bottom: tokens.space.lg),

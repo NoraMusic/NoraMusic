@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/features/together/application/room_hub_providers.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart';
+import 'package:noramusic/routing/route_pages.dart' show routeBack;
 
 /// 服务端错误码 → 可展示文案。
 String roomErrorText(String? code) => switch (code) {
@@ -54,13 +57,27 @@ class TogetherPage extends ConsumerWidget {
       child: Scaffold(
         key: const ValueKey('route-together'),
         body: NoraPageBackdrop(
-          child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+          child: ImmersiveGlassAppBar(
+            header: NoraGlassToolbar(
+              title: '一起听',
+              trailing: NoraBadge('Beta', kind: NoraBadgeKind.dev),
+              onBack: () => routeBack(context, '/profile'),
+            ),
+            bodyBuilder: (topPadding) => ListView(
+              padding: EdgeInsets.fromLTRB(
+                tokens.space.pageH,
+                topPadding,
+                tokens.space.pageH,
+                40 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
-                // 页头
-                _buildHeader(context, tokens),
-                const SizedBox(height: 20),
+                Text(
+                  '和朋友实时同步听歌',
+                  style: tokens.typo.body.copyWith(
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+                SizedBox(height: tokens.space.xl),
 
                 // 主操作面板
                 AnimatedListItem(
@@ -89,61 +106,6 @@ class TogetherPage extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-
-  /// 页头：返回入口、标题与 Beta 标识。
-  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            // 一起听已从底部导航改为推入式页面，头部提供返回入口
-            NoraGlassIconButton(
-              tooltip: '返回',
-              icon: Icons.arrow_back_ios_new_rounded,
-              size: 38,
-              iconSize: 16,
-              onTap: () =>
-                  context.canPop() ? context.pop() : context.go('/profile'),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '一起听',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: tokens.colors.textPrimary,
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [tokens.colors.accent, tokens.colors.accentSubtle],
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                'Beta',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '和朋友实时同步听歌',
-          style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
-        ),
-      ],
     );
   }
 

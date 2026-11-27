@@ -100,11 +100,12 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
     return SubPageScaffold(
       key: const ValueKey('route-themeStore'),
       title: '主题商店',
-      trailing: IconButton(
+      trailing: NoraGlassIconButton(
         key: const ValueKey('theme-store-refresh'),
         tooltip: '刷新主题',
-        onPressed: _refreshThemes,
-        icon: const Icon(Icons.refresh),
+        onTap: _refreshThemes,
+        icon: Icons.refresh,
+        minTapSize: kMinInteractiveDimension,
       ),
       child: Material(
         type: MaterialType.transparency,

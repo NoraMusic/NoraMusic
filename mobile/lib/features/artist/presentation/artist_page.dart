@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
@@ -29,68 +30,81 @@ class ArtistPage extends ConsumerWidget {
     final artist = state.entity is Artist ? state.entity! as Artist : null;
     return Scaffold(
       body: NoraPageBackdrop(
-        child: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: () => ref
-                .read(catalogDetailProvider((key: key, pageSize: 30)).notifier)
-                .refresh(),
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(child: _header(context, tokens, '歌手')),
-                if (state.loading && !state.hasContent)
-                  const SliverFillRemaining(
-                    child: Center(child: CircularProgressIndicator()),
+        child: ImmersiveGlassAppBar(
+          header: _toolbar(context),
+          bodyBuilder: (topPadding) => SafeArea(
+            top: false,
+            child: RefreshIndicator(
+              edgeOffset: topPadding,
+              onRefresh: () => ref
+                  .read(
+                    catalogDetailProvider((key: key, pageSize: 30)).notifier,
                   )
-                else if (state.error != null && !state.hasContent)
-                  SliverFillRemaining(
-                    child: _errorBody(tokens, state.error!.message),
-                  )
-                else ...[
-                  SliverToBoxAdapter(
-                    child: _profile(context, ref, tokens, artist, state.tracks),
-                  ),
-                  SliverToBoxAdapter(child: _sectionTitle(tokens, '热门歌曲')),
-                  if (state.tracks.isEmpty)
-                    SliverFillRemaining(child: _emptyBody(tokens, '暂无该歌手的歌曲'))
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      sliver: SliverList.builder(
-                        itemCount: state.tracks.length,
-                        itemBuilder: (context, index) => _TrackTile(
-                          track: state.tracks[index],
-                          index: index + 1,
-                          onTap: () => ref
-                              .read(playerProvider.notifier)
-                              .playCatalogQueue(
-                                state.tracks,
-                                startTrack: state.tracks[index],
-                              ),
-                        ),
-                      ),
-                    ),
-                  if (state.pageInfo?.hasMore == true)
+                  .refresh(),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(child: SizedBox(height: topPadding)),
+                  if (state.loading && !state.hasContent)
+                    const SliverFillRemaining(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (state.error != null && !state.hasContent)
+                    SliverFillRemaining(
+                      child: _errorBody(tokens, state.error!.message),
+                    )
+                  else ...[
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: OutlinedButton(
-                          onPressed: state.loadingMore
-                              ? null
-                              : () => ref
-                                    .read(
-                                      catalogDetailProvider((
-                                        key: key,
-                                        pageSize: 30,
-                                      )).notifier,
-                                    )
-                                    .loadMore(),
-                          child: Text(state.loadingMore ? '加载中…' : '加载更多'),
-                        ),
+                      child: _profile(
+                        context,
+                        ref,
+                        tokens,
+                        artist,
+                        state.tracks,
                       ),
                     ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                    SliverToBoxAdapter(child: _sectionTitle(tokens, '热门歌曲')),
+                    if (state.tracks.isEmpty)
+                      SliverFillRemaining(child: _emptyBody(tokens, '暂无该歌手的歌曲'))
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        sliver: SliverList.builder(
+                          itemCount: state.tracks.length,
+                          itemBuilder: (context, index) => _TrackTile(
+                            track: state.tracks[index],
+                            index: index + 1,
+                            onTap: () => ref
+                                .read(playerProvider.notifier)
+                                .playCatalogQueue(
+                                  state.tracks,
+                                  startTrack: state.tracks[index],
+                                ),
+                          ),
+                        ),
+                      ),
+                    if (state.pageInfo?.hasMore == true)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: OutlinedButton(
+                            onPressed: state.loadingMore
+                                ? null
+                                : () => ref
+                                      .read(
+                                        catalogDetailProvider((
+                                          key: key,
+                                          pageSize: 30,
+                                        )).notifier,
+                                      )
+                                      .loadMore(),
+                            child: Text(state.loadingMore ? '加载中…' : '加载更多'),
+                          ),
+                        ),
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -193,32 +207,10 @@ class ArtistPage extends ConsumerWidget {
     );
   }
 
-  /// 顶部导航栏：带返回发现页的按钮和可定制标题。
-  Widget _header(BuildContext context, NoraThemeTokens tokens, String title) =>
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: GlassCard(
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: () => routeBack(context, '/discover'),
-                icon: const Icon(Icons.arrow_back),
-              ),
-              Expanded(
-                child: Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: tokens.colors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 48),
-            ],
-          ),
-        ),
-      );
+  Widget _toolbar(BuildContext context) => NoraGlassToolbar(
+    title: '歌手',
+    onBack: () => routeBack(context, '/discover'),
+  );
 
   /// 区块标题（如「热门歌曲」）。
   Widget _sectionTitle(NoraThemeTokens tokens, String title) => Padding(
@@ -237,12 +229,11 @@ class ArtistPage extends ConsumerWidget {
   Widget _error(BuildContext context, NoraThemeTokens tokens, String message) =>
       Scaffold(
         body: NoraPageBackdrop(
-          child: SafeArea(
-            child: Column(
-              children: [
-                _header(context, tokens, '歌手'),
-                Expanded(child: _errorBody(tokens, message)),
-              ],
+          child: ImmersiveGlassAppBar(
+            header: _toolbar(context),
+            bodyBuilder: (topPadding) => Padding(
+              padding: EdgeInsets.only(top: topPadding),
+              child: _errorBody(tokens, message),
             ),
           ),
         ),

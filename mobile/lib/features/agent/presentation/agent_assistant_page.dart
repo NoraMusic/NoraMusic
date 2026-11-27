@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/routing/route_pages.dart' show routeBack;
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -212,169 +215,158 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: tokens.colors.canvas,
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            const NoraAvatar(size: 30),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Nora Agent',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.colors.textPrimary,
-                  ),
-                ),
-                Text(
-                  '你的 AI 音乐助手',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: tokens.colors.textTertiary,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_sweep_outlined),
+      body: ImmersiveGlassAppBar(
+        toolbarHeight: NoraGlassToolbar.heightOf(context, hasSubtitle: true),
+        header: NoraGlassToolbar(
+          title: 'Nora Agent',
+          subtitle: '你的 AI 音乐助手',
+          titleLeading: const NoraAvatar(size: 30),
+          centerTitle: false,
+          onBack: () => routeBack(context, '/discover'),
+          trailing: NoraGlassIconButton(
+            icon: Icons.delete_sweep_outlined,
             tooltip: '清空对话',
-            onPressed: _confirmClear,
+            minTapSize: kMinInteractiveDimension,
+            onTap: _confirmClear,
           ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          // 顶部环境光渐变
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 240,
-            child: IgnorePointer(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      tokens.colors.accent.withValues(alpha: 0.05),
-                      tokens.colors.accent.withValues(alpha: 0),
-                    ],
+        ),
+        bodyBuilder: (topPadding) => Stack(
+          children: [
+            // 顶部环境光渐变
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 240,
+              child: IgnorePointer(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        tokens.colors.accent.withValues(alpha: 0.05),
+                        tokens.colors.accent.withValues(alpha: 0),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          // 消息流
-          Positioned.fill(
-            child: session.messages.isEmpty && session.error == null
-                ? AgentEmptyState(onQuickAction: _send)
-                : ListView.builder(
-                    controller: _scrollController,
-                    // 底部为吸底输入栏 + 迷你播放器预留空间
-                    // 同时在输入栏上方为语音识别进度面板留出位置，
-                    // 保证 ASR 进行中时最后一条消息仍然可见。
-                    padding: EdgeInsets.fromLTRB(0, 4, 0, 132 + inputBottom),
-                    itemCount:
-                        session.messages.length +
-                        (session.error != null ? 1 : 0) +
-                        (session.running ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      // 错误消息
-                      if (session.error != null &&
-                          index == session.messages.length) {
-                        return _buildError(session.error!, tokens);
-                      }
+            // 消息流
+            Positioned.fill(
+              child: session.messages.isEmpty && session.error == null
+                  ? AgentEmptyState(
+                      topPadding: topPadding,
+                      onQuickAction: _send,
+                    )
+                  : ListView.builder(
+                      controller: _scrollController,
+                      // 底部为吸底输入栏 + 迷你播放器预留空间
+                      // 同时在输入栏上方为语音识别进度面板留出位置，
+                      // 保证 ASR 进行中时最后一条消息仍然可见。
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        topPadding,
+                        0,
+                        132 + inputBottom,
+                      ),
+                      itemCount:
+                          session.messages.length +
+                          (session.error != null ? 1 : 0) +
+                          (session.running ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        // 错误消息
+                        if (session.error != null &&
+                            index == session.messages.length) {
+                          return _buildError(session.error!, tokens);
+                        }
 
-                      // 加载指示器（AI 正在回复）
-                      if (session.running && index == session.messages.length) {
-                        return _buildTypingIndicator(tokens);
-                      }
+                        // 加载指示器（AI 正在回复）
+                        if (session.running &&
+                            index == session.messages.length) {
+                          return _buildTypingIndicator(tokens);
+                        }
 
-                      final message = session.messages[index];
-                      final isStreaming =
-                          session.running &&
-                          index == session.messages.length - 1 &&
-                          message.role == AgentMessageRole.assistant;
+                        final message = session.messages[index];
+                        final isStreaming =
+                            session.running &&
+                            index == session.messages.length - 1 &&
+                            message.role == AgentMessageRole.assistant;
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          AgentMessageBubble(
-                            message: message,
-                            isStreaming: isStreaming,
-                          ),
-                          if (message.candidates.isNotEmpty)
-                            AgentMusicCardList(
-                              tracks: message.candidates
-                                  .map((c) => c.track)
-                                  .toList(),
-                              onPlay: _playTrack,
-                              onPlayAll: _playAllTracks,
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AgentMessageBubble(
+                              message: message,
+                              isStreaming: isStreaming,
                             ),
-                        ],
+                            if (message.candidates.isNotEmpty)
+                              AgentMusicCardList(
+                                tracks: message.candidates
+                                    .map((c) => c.track)
+                                    .toList(),
+                                onPlay: _playTrack,
+                                onPlayAll: _playAllTracks,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+            // 吸底输入栏 + 上方渐变过渡带
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ValueListenableBuilder<AgentSpeechProgress>(
+                    valueListenable: speech.progress,
+                    builder: (context, progress, _) {
+                      if (!progress.active) return const SizedBox.shrink();
+                      return _SpeechProgressPanel(
+                        progress: progress,
+                        tokens: tokens,
                       );
                     },
                   ),
-          ),
-          // 吸底输入栏 + 上方渐变过渡带
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ValueListenableBuilder<AgentSpeechProgress>(
-                  valueListenable: speech.progress,
-                  builder: (context, progress, _) {
-                    if (!progress.active) return const SizedBox.shrink();
-                    return _SpeechProgressPanel(
-                      progress: progress,
-                      tokens: tokens,
-                    );
-                  },
-                ),
-                IgnorePointer(
-                  child: Container(
-                    height: 24,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          tokens.colors.canvas.withValues(alpha: 0),
-                          tokens.colors.canvas,
-                        ],
+                  IgnorePointer(
+                    child: Container(
+                      height: 24,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            tokens.colors.canvas.withValues(alpha: 0),
+                            tokens.colors.canvas,
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Container(
-                  color: tokens.colors.canvas,
-                  padding: EdgeInsets.only(bottom: inputBottom),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: AgentInputBar(
-                      controller: _inputController,
-                      onSend: _send,
-                      onVoiceStart: _startVoiceRecording,
-                      onVoiceStop: _stopVoiceRecording,
-                      enabled: !session.running && !_voiceActionInFlight,
-                      isRecording: _isRecording,
+                  Container(
+                    color: tokens.colors.canvas,
+                    padding: EdgeInsets.only(bottom: inputBottom),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: AgentInputBar(
+                        controller: _inputController,
+                        onSend: _send,
+                        onVoiceStart: _startVoiceRecording,
+                        onVoiceStop: _stopVoiceRecording,
+                        enabled: !session.running && !_voiceActionInFlight,
+                        isRecording: _isRecording,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

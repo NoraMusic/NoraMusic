@@ -1,45 +1,48 @@
-import 'dart:io' show Platform;
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 滚动感知液态玻璃顶栏容器（Apple iOS Scroll-Edge Frosted App Bar）：
-/// - 静止在顶部（scrollOffset <= 0）时完全透明且不挂载 `BackdropFilter`，零空闲 GPU 开销
-/// - 向下滚动时通过 `ValueNotifier<double>` 局部平滑过渡磨砂模糊、半透明底色与底部发丝线，
-///   不触发整页 `setState` 重建
-class NoraScrollGlassScope extends StatefulWidget {
-  /// 创建带滚动感知液态玻璃顶栏的页面容器。
-  const NoraScrollGlassScope({
+/// 把固定顶栏叠在页面的滚动视图之上，状态栏区域也参与背景采样。
+class ImmersiveGlassAppBar extends StatefulWidget {
+  const ImmersiveGlassAppBar({
     super.key,
     required this.header,
-    required this.body,
-    this.headerPadding = const EdgeInsets.fromLTRB(18, 8, 18, 0),
-    this.fadeDistance = 24.0,
+    required this.bodyBuilder,
+    this.toolbarHeight,
+    this.backdropBrightness,
+    this.tint,
   });
 
-  /// 固定在顶部的顶栏内容。
   final Widget header;
 
-  /// 可滚动的页面主体（需包含垂直 Scrollable）。
-  final Widget body;
+  /// 将传入的顶部留白放进滚动视图的 padding 或首个 sliver。
+  final Widget Function(double topPadding) bodyBuilder;
 
-  /// 顶栏内边距。
-  final EdgeInsetsGeometry headerPadding;
+  /// 自定义工具栏的高度，不含状态栏。
+  final double? toolbarHeight;
 
-  /// 从全透明过渡到完整磨砂材质所需的滚动距离（逻辑像素）。
-  final double fadeDistance;
+  /// 播放场景可指定和全局主题不同的背景亮度及玻璃底色。
+  final Brightness? backdropBrightness;
+  final Color? tint;
 
   @override
-  State<NoraScrollGlassScope> createState() => _NoraScrollGlassScopeState();
+  State<ImmersiveGlassAppBar> createState() => _ImmersiveGlassAppBarState();
 }
 
-class _NoraScrollGlassScopeState extends State<NoraScrollGlassScope> {
-  final ValueNotifier<double> _fraction = ValueNotifier<double>(0.0);
+class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
+  static const _fadeDistance = 40.0;
+  static const _maxBlur = 20.0;
+  final _fraction = ValueNotifier(0.0);
 
-  static final bool _isFlutterTest =
-      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+  void _updateGlass(int depth, ScrollMetrics metrics) {
+    if (depth == 0 && metrics.axis == Axis.vertical) {
+      _fraction.value = (metrics.pixels / _fadeDistance).clamp(0.0, 1.0);
+    }
+  }
 
   @override
   void dispose() {
@@ -47,74 +50,264 @@ class _NoraScrollGlassScopeState extends State<NoraScrollGlassScope> {
     super.dispose();
   }
 
-  bool _onScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
-      return false;
-    }
-    final next = (notification.metrics.pixels / widget.fadeDistance)
-        .clamp(0.0, 1.0)
-        .toDouble();
-    if ((next - _fraction.value).abs() > 0.01) {
-      _fraction.value = next;
-    }
-    return false;
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final isDark =
+        (widget.backdropBrightness ?? tokens.brightness) == Brightness.dark;
+    final statusStyle = isDark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final toolbarHeight =
+        widget.toolbarHeight ?? NoraGlassToolbar.heightOf(context);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        SafeArea(
+          top: false,
+          bottom: false,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) {
+              _updateGlass(notification.depth, notification.metrics);
+              return false;
+            },
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                _updateGlass(notification.depth, notification.metrics);
+                return false;
+              },
+              child: widget.bodyBuilder(
+                topInset + toolbarHeight + tokens.space.sm,
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: topInset + toolbarHeight,
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarBrightness: statusStyle.statusBarBrightness,
+              statusBarIconBrightness: statusStyle.statusBarIconBrightness,
+              systemStatusBarContrastEnforced: false,
+            ),
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ValueListenableBuilder<double>(
+                    valueListenable: _fraction,
+                    builder: (context, fraction, _) {
+                      if (fraction == 0) return const SizedBox.expand();
+
+                      final sigma = _maxBlur * fraction;
+                      final tint = (widget.tint ?? tokens.colors.canvasElevated)
+                          .withValues(alpha: 0.72 * fraction);
+                      final hairline = tokens.colors.hairline.withValues(
+                        alpha: 0.06 * fraction,
+                      );
+
+                      return ClipRect(
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: sigma,
+                            sigmaY: sigma,
+                          ),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tint,
+                              border: Border(
+                                bottom: BorderSide(color: hairline, width: 0.5),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(top: topInset),
+                    child: SafeArea(
+                      top: false,
+                      bottom: false,
+                      minimum: tokens.space.pageInsets,
+                      child: widget.header,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 统一返回按钮、单行标题和操作位。标题会避让两侧实际占用的宽度。
+class NoraGlassToolbar extends StatelessWidget {
+  const NoraGlassToolbar({
+    super.key,
+    required this.onBack,
+    this.title,
+    this.showTitle = true,
+    this.trailing,
+    this.centerTitle = true,
+    this.backIcon = Icons.arrow_back_ios_new_rounded,
+    this.subtitle,
+    this.titleLeading,
+  });
+
+  final VoidCallback onBack;
+  final String? title;
+  final bool showTitle;
+  final Widget? trailing;
+  final bool centerTitle;
+  final IconData backIcon;
+  final String? subtitle;
+  final Widget? titleLeading;
+
+  /// 标准工具栏至少为 kToolbarHeight，给放大的文字保留完整高度。
+  static double heightOf(BuildContext context, {bool hasSubtitle = false}) {
+    final tokens = NoraTokens.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double lineHeight(TextStyle style) =>
+        scaler.scale(style.fontSize!) * (style.height ?? 1.25);
+
+    return math.max(
+      kToolbarHeight,
+      lineHeight(tokens.typo.title) +
+          (hasSubtitle ? lineHeight(tokens.typo.caption) : 0) +
+          tokens.space.sm,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final topInset = MediaQuery.paddingOf(context).top;
-    final effectiveHeaderPadding = widget.headerPadding.add(
-      EdgeInsets.only(top: topInset),
+    final tokens = NoraTokens.of(context);
+    Widget? middle;
+    if (title != null) {
+      middle = NoraGlassTitle(title!, style: tokens.typo.title);
+      if (subtitle != null) {
+        middle = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: centerTitle
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            middle,
+            Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.fade,
+              softWrap: false,
+              style: tokens.typo.caption.copyWith(
+                color: tokens.colors.textSecondary,
+              ),
+            ),
+          ],
+        );
+      }
+      if (titleLeading != null) {
+        middle = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            titleLeading!,
+            SizedBox(width: tokens.space.sm),
+            Flexible(child: middle),
+          ],
+        );
+      }
+      middle = AnimatedOpacity(
+        opacity: showTitle ? 1 : 0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : tokens.motion.fast,
+        child: middle,
+      );
+    }
+
+    return NavigationToolbar(
+      centerMiddle: centerTitle,
+      middleSpacing: tokens.space.sm,
+      leading: Center(
+        widthFactor: 1,
+        child: NoraGlassIconButton(
+          icon: backIcon,
+          tooltip: '返回',
+          minTapSize: kMinInteractiveDimension,
+          onTap: onBack,
+        ),
+      ),
+      middle: middle,
+      trailing: trailing,
+    );
+  }
+}
+
+/// 标题放不下时只在文字区内渐隐，保留完整的无障碍名称。
+class NoraGlassTitle extends StatelessWidget {
+  const NoraGlassTitle(this.title, {super.key, this.style});
+
+  final String title;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final titleStyle = (style ?? tokens.typo.title).copyWith(
+      color: style?.color ?? tokens.colors.textPrimary,
+    );
+    final label = Semantics(
+      header: true,
+      child: Text(
+        title,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.fade,
+        style: titleStyle,
+      ),
     );
 
-    return Column(
-      children: [
-        ValueListenableBuilder<double>(
-          valueListenable: _fraction,
-          builder: (context, fraction, child) {
-            if (fraction <= 0.005) {
-              return Padding(padding: effectiveHeaderPadding, child: child);
-            }
-            final tintColor = (isDark
-                    ? const Color(0xFF141822)
-                    : const Color(0xFFFFFFFF))
-                .withValues(alpha: (isDark ? 0.62 : 0.72) * fraction);
-            final borderColor = tokens.colors.hairline.withValues(
-              alpha: tokens.colors.hairline.a * fraction,
-            );
-            final sigma = 16.0 * fraction;
-
-            Widget bar = DecoratedBox(
-              decoration: BoxDecoration(
-                color: tintColor,
-                border: Border(
-                  bottom: BorderSide(color: borderColor, width: 0.6),
-                ),
-              ),
-              child: Padding(padding: effectiveHeaderPadding, child: child),
-            );
-
-            if (!_isFlutterTest && sigma > 0.5) {
-              bar = ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                  child: bar,
-                ),
-              );
-            }
-            return bar;
-          },
-          child: widget.header,
-        ),
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _onScrollNotification,
-            child: widget.body,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: title,
+            style: DefaultTextStyle.of(context).style.merge(titleStyle),
           ),
-        ),
-      ],
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        )..layout();
+        final overflows = painter.width > constraints.maxWidth;
+        painter.dispose();
+        if (!overflows) return label;
+
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) {
+            final fade = math.min(0.2, tokens.space.sm / bounds.width);
+            return LinearGradient(
+              colors: const [
+                Colors.transparent,
+                Colors.white,
+                Colors.white,
+                Colors.transparent,
+              ],
+              stops: [0, fade, 1 - fade, 1],
+            ).createShader(bounds);
+          },
+          child: label,
+        );
+      },
     );
   }
 }

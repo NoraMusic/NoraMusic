@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -38,8 +39,10 @@ Widget _wrap({
   required String selected,
   required ValueChanged<String> onSelected,
   double textScale = 1.0,
+  bool disableAnimations = false,
 }) {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
+  var currentSelection = selected;
   return ProviderScope(
     overrides: [
       musicCatalogRepositoryProvider.overrideWithValue(
@@ -54,16 +57,22 @@ Widget _wrap({
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
+          disableAnimations: disableAnimations,
         ),
         child: child!,
       ),
       home: Scaffold(
         body: SafeArea(
-          child: PlaylistCategories(
-            source: 'kw',
-            selected: selected,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            onSelected: onSelected,
+          child: StatefulBuilder(
+            builder: (context, setState) => PlaylistCategories(
+              source: 'kw',
+              selected: currentSelection,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              onSelected: (id) {
+                setState(() => currentSelection = id);
+                onSelected(id);
+              },
+            ),
           ),
         ),
       ),
@@ -72,6 +81,52 @@ Widget _wrap({
 }
 
 void main() {
+  testWidgets('category selection keeps the top pills in source order', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(812, 375));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? picked;
+
+    await tester.pumpWidget(
+      _wrap(
+        dark: false,
+        selected: '',
+        textScale: 1.35,
+        disableAnimations: true,
+        onSelected: (id) => picked = id,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final topPills = find.descendant(
+      of: find.byType(PlaylistCategories),
+      matching: find.byType(NoraGlassPillButton),
+    );
+    void expectPills(List<String> selectedLabels) {
+      final pills = tester.widgetList<NoraGlassPillButton>(topPills);
+      expect(pills.map((pill) => pill.label), ['推荐', '经典老歌专区', '短视频', '情歌']);
+      expect(
+        pills.where((pill) => pill.selected).map((pill) => pill.label),
+        selectedLabels,
+      );
+    }
+
+    expectPills(['推荐']);
+
+    await tester.tap(find.text('短视频'));
+    await tester.pumpAndSettle();
+    expect(picked, 'short_video');
+    expectPills(['短视频']);
+
+    await tester.tap(find.byTooltip('全部分类'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cat-专区-dj_zone')));
+    await tester.pumpAndSettle();
+    expect(picked, 'dj_zone');
+    expectPills([]);
+  });
+
   testWidgets('opens category sheet, filters by group, selects and resets', (
     tester,
   ) async {

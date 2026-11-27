@@ -545,41 +545,37 @@ class SongInfoPage extends ConsumerWidget {
       body: PlayerCompanionBackdrop(
         overrideImage: coverImage,
         overrideGradientColors: value?.track.coverGradient,
-        child: SafeArea(
-          bottom: false,
-          child: NoraScrollGlassScope(
-            header: const SubPageTop(
-              title: '歌曲信息',
-              backFallback: '/player',
-              circular: true,
+        child: ImmersiveGlassAppBar(
+          header: NoraGlassToolbar(
+            title: '歌曲信息',
+            backIcon: Icons.arrow_back,
+            onBack: () => routeBack(context, '/player'),
+          ),
+          bodyBuilder: (topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              topPadding,
+              20,
+              MediaQuery.paddingOf(context).bottom + 32,
             ),
-            headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-            body: ListView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                MediaQuery.paddingOf(context).bottom + 32,
-              ),
-              children: [
-                metadata.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.only(top: 120),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (error, _) => _MetadataError(
-                    missing: error is SongMetadataMissing,
-                    onRetry: () => ref.invalidate(songMetadataProvider(trackKey)),
-                  ),
-                  data: (data) => _SongMetadataBody(
-                    metadata: data,
-                    onPlay: () => ref
-                        .read(playerProvider.notifier)
-                        .playQueuedTrack(data.track.id),
-                  ),
+            children: [
+              metadata.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.only(top: 120),
+                  child: Center(child: CircularProgressIndicator()),
                 ),
-              ],
-            ),
+                error: (error, _) => _MetadataError(
+                  missing: error is SongMetadataMissing,
+                  onRetry: () => ref.invalidate(songMetadataProvider(trackKey)),
+                ),
+                data: (data) => _SongMetadataBody(
+                  metadata: data,
+                  onPlay: () => ref
+                      .read(playerProvider.notifier)
+                      .playQueuedTrack(data.track.id),
+                ),
+              ),
+            ],
           ),
         ),
       ),

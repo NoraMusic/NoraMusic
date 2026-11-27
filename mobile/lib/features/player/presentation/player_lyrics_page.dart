@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
@@ -161,90 +162,107 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                   state.isPlaying && !MediaQuery.disableAnimationsOf(context),
             ),
           ),
-          SafeArea(
-            child: Column(
-              children: [
-                SizedBox(
-                  height: playerTokens.lyricsTopBarHeight,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _TopButton(
-                        icon: Icons.expand_more,
-                        darkBackdrop: darkBackdrop,
-                        onTap: () => routeBack(context, '/player'),
-                      ),
-                      Text(
-                        catalogTrack?.title ?? track.title,
-                        style: tokens.typo.body.copyWith(
-                          fontSize: playerTokens.lyricsTitleFontSize,
-                          fontWeight: FontWeight.w700,
-                          color: darkBackdrop
-                              ? const Color(0xFFF7F6F3)
-                              : tokens.colors.textPrimary,
-                        ),
-                      ),
-                      _TopButton(
-                        icon: Icons.text_fields,
-                        darkBackdrop: darkBackdrop,
-                        onTap: () =>
-                            setState(() => _fontIndex = (_fontIndex + 1) % 3),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: state.lyricsLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : state.lyricsError != null || lines.isEmpty
-                      ? Center(
-                          child: SingleChildScrollView(
-                            child: PlayerLyricsStatus(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: tokens.space.xxl,
-                                vertical: tokens.space.sm,
-                              ),
-                              message: state.lyricsError ?? '暂无歌词',
-                              onRetry: () => ref
-                                  .read(playerProvider.notifier)
-                                  .retryLyrics(),
-                            ),
-                          ),
-                        )
-                      : CenteredLyrics(
-                          lines: lines,
-                          translations: translations,
-                          style: lyricsStyle,
-                          darkBackdrop: darkBackdrop,
-                          position: playbackPosition,
-                          fontSize: _fontIndex == 0
-                              ? playerTokens.lyricsFontSizeSmall
-                              : _fontIndex == 1
-                              ? playerTokens.lyricsFontSizeMedium
-                              : playerTokens.lyricsFontSizeLarge,
-                          onSeek: (position) {
-                            final duration = state.duration;
-                            if (duration == null || duration <= Duration.zero) {
-                              return;
-                            }
-                            ref
-                                .read(playerProvider.notifier)
-                                .seekTo(
-                                  position.inMicroseconds /
-                                      duration.inMicroseconds,
-                                );
-                          },
-                          onSwipeBack: () => routeBack(context, '/player'),
-                        ),
-                ),
-                PlayerBottomControls(
-                  state: state,
-                  track: track,
+          ImmersiveGlassAppBar(
+            backdropBrightness: darkBackdrop
+                ? Brightness.dark
+                : Brightness.light,
+            tint: Color(
+              darkBackdrop
+                  ? playerTokens.darkBackgroundBase
+                  : playerTokens.lightBackgroundBase,
+            ),
+            header: NavigationToolbar(
+              middleSpacing: tokens.space.sm,
+              leading: Center(
+                widthFactor: 1,
+                child: _TopButton(
+                  icon: Icons.expand_more,
+                  tooltip: '返回',
                   darkBackdrop: darkBackdrop,
-                  seekEnabled: !state.isLoading,
-                  onShowMore: () => showPlayerMoreSheet(context),
+                  onTap: () => routeBack(context, '/player'),
                 ),
-              ],
+              ),
+              middle: NoraGlassTitle(
+                catalogTrack?.title ?? track.title,
+                style: tokens.typo.bodyStrong.copyWith(
+                  fontSize: playerTokens.lyricsTitleFontSize,
+                  color: darkBackdrop
+                      ? const Color(0xFFF7F6F3)
+                      : tokens.colors.textPrimary,
+                ),
+              ),
+              trailing: _TopButton(
+                icon: Icons.text_fields,
+                tooltip: '切换歌词字号',
+                darkBackdrop: darkBackdrop,
+                onTap: () => setState(() => _fontIndex = (_fontIndex + 1) % 3),
+              ),
+            ),
+            bodyBuilder: (topPadding) => SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  Expanded(
+                    child:
+                        state.lyricsLoading ||
+                            state.lyricsError != null ||
+                            lines.isEmpty
+                        ? Padding(
+                            padding: EdgeInsets.only(top: topPadding),
+                            child: Center(
+                              child: SingleChildScrollView(
+                                child: state.lyricsLoading
+                                    ? const CircularProgressIndicator()
+                                    : PlayerLyricsStatus(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: tokens.space.xxl,
+                                          vertical: tokens.space.sm,
+                                        ),
+                                        message: state.lyricsError ?? '暂无歌词',
+                                        onRetry: () => ref
+                                            .read(playerProvider.notifier)
+                                            .retryLyrics(),
+                                      ),
+                              ),
+                            ),
+                          )
+                        : CenteredLyrics(
+                            lines: lines,
+                            topPadding: topPadding,
+                            translations: translations,
+                            style: lyricsStyle,
+                            darkBackdrop: darkBackdrop,
+                            position: playbackPosition,
+                            fontSize: _fontIndex == 0
+                                ? playerTokens.lyricsFontSizeSmall
+                                : _fontIndex == 1
+                                ? playerTokens.lyricsFontSizeMedium
+                                : playerTokens.lyricsFontSizeLarge,
+                            onSeek: (position) {
+                              final duration = state.duration;
+                              if (duration == null ||
+                                  duration <= Duration.zero) {
+                                return;
+                              }
+                              ref
+                                  .read(playerProvider.notifier)
+                                  .seekTo(
+                                    position.inMicroseconds /
+                                        duration.inMicroseconds,
+                                  );
+                            },
+                            onSwipeBack: () => routeBack(context, '/player'),
+                          ),
+                  ),
+                  PlayerBottomControls(
+                    state: state,
+                    track: track,
+                    darkBackdrop: darkBackdrop,
+                    seekEnabled: !state.isLoading,
+                    onShowMore: () => showPlayerMoreSheet(context),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -278,11 +296,13 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
 class _TopButton extends StatelessWidget {
   const _TopButton({
     required this.icon,
+    required this.tooltip,
     required this.onTap,
     this.darkBackdrop = false,
   });
 
   final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
   final bool darkBackdrop;
 
@@ -291,22 +311,18 @@ class _TopButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final playerTokens = tokens.player;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: playerTokens.lyricsTopButtonMargin,
-      ),
-      child: NoraGlassIconButton(
-        icon: icon,
-        size: playerTokens.lyricsTopButtonSize,
-        minTapSize: playerTokens.lyricsTopButtonSize,
-        iconSize: playerTokens.lyricsTopButtonIconSize,
-        excludeFromBatch: true,
-        tint: darkBackdrop
-            ? Colors.black.withValues(alpha: 0.28)
-            : Colors.white.withValues(alpha: 0.58),
-        color: darkBackdrop ? const Color(0xFFF7F6F3) : tokens.colors.textPrimary,
-        onTap: onTap,
-      ),
+    return NoraGlassIconButton(
+      icon: icon,
+      tooltip: tooltip,
+      size: playerTokens.lyricsTopButtonSize,
+      minTapSize: kMinInteractiveDimension,
+      iconSize: playerTokens.lyricsTopButtonIconSize,
+      excludeFromBatch: true,
+      tint: darkBackdrop
+          ? Colors.black.withValues(alpha: 0.28)
+          : Colors.white.withValues(alpha: 0.58),
+      color: darkBackdrop ? const Color(0xFFF7F6F3) : tokens.colors.textPrimary,
+      onTap: onTap,
     );
   }
 }

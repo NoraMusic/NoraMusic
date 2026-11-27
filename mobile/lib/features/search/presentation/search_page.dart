@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
@@ -141,18 +143,29 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final query = searchQuery(source, _submitted, _type);
     final input = _controller.text.trim();
 
+    final bodyStyle = tokens.typo.body;
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(bodyStyle.fontSize!) *
+        (bodyStyle.height ?? 1.4);
+    final inputHeight = math.max(kToolbarHeight, lineHeight + tokens.space.xxl);
+    final segmentHeight = math.max(kMinInteractiveDimension, lineHeight);
+    final showsSegments = _pageState == SearchPageState.result;
+
     return Scaffold(
       body: NoraPageBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: Material(
-            type: MaterialType.transparency,
-            child: NoraScrollGlassScope(
-              headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
-              header: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
+        child: Material(
+          type: MaterialType.transparency,
+          child: ImmersiveGlassAppBar(
+            toolbarHeight:
+                inputHeight +
+                (showsSegments
+                    ? segmentHeight + tokens.space.sm + tokens.space.xs * 2
+                    : 0),
+            header: Column(
+              children: [
+                SizedBox(
+                  height: inputHeight,
+                  child: Row(
                     children: [
                       Expanded(
                         child: NoraLiquidGlassSurface(
@@ -262,7 +275,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             horizontal: 8,
                             vertical: 6,
                           ),
-                          minimumSize: const Size(0, 36),
+                          minimumSize: const Size(0, kMinInteractiveDimension),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           textStyle: tokens.typo.body,
                         ),
@@ -270,50 +283,45 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       ),
                     ],
                   ),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: _pageState == SearchPageState.result
-                        ? Padding(
-                            padding: const EdgeInsets.only(top: 10, bottom: 2),
-                            child: _SearchTypeSegmentedBar(
-                              selected: _type,
-                              onChanged: (next) {
-                                if (next != _type) {
-                                  setState(() => _type = next);
-                                }
-                              },
-                            ),
-                          )
-                        : const SizedBox.shrink(),
+                ),
+                if (showsSegments)
+                  Padding(
+                    padding: EdgeInsets.only(top: tokens.space.sm),
+                    child: _SearchTypeSegmentedBar(
+                      height: segmentHeight,
+                      selected: _type,
+                      onChanged: (next) {
+                        if (next != _type) {
+                          setState(() => _type = next);
+                        }
+                      },
+                    ),
                   ),
-                ],
-              ),
-              body: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 148),
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    child: switch (_pageState) {
-                      SearchPageState.initial => KeyedSubtree(
-                        key: const ValueKey('search-pane-initial'),
-                        child: _buildInitialPane(tokens, history),
-                      ),
-                      SearchPageState.suggest => KeyedSubtree(
-                        key: const ValueKey('search-pane-suggest'),
-                        child: _buildSuggestionPane(tokens, input, history),
-                      ),
-                      SearchPageState.result => KeyedSubtree(
-                        key: const ValueKey('search-pane-result'),
-                        child: _buildResultPane(query),
-                      ),
-                    },
-                  ),
-                ],
-              ),
+              ],
+            ),
+            bodyBuilder: (topPadding) => ListView(
+              padding: EdgeInsets.fromLTRB(18, topPadding, 18, 148),
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: switch (_pageState) {
+                    SearchPageState.initial => KeyedSubtree(
+                      key: const ValueKey('search-pane-initial'),
+                      child: _buildInitialPane(tokens, history),
+                    ),
+                    SearchPageState.suggest => KeyedSubtree(
+                      key: const ValueKey('search-pane-suggest'),
+                      child: _buildSuggestionPane(tokens, input, history),
+                    ),
+                    SearchPageState.result => KeyedSubtree(
+                      key: const ValueKey('search-pane-result'),
+                      child: _buildResultPane(query),
+                    ),
+                  },
+                ),
+              ],
             ),
           ),
         ),
@@ -784,10 +792,12 @@ class _HighlightedSuggestionText extends StatelessWidget {
 /// 结果态置顶液态玻璃分段切换器（单曲 / 歌手 / 歌单）。
 class _SearchTypeSegmentedBar extends StatelessWidget {
   const _SearchTypeSegmentedBar({
+    required this.height,
     required this.selected,
     required this.onChanged,
   });
 
+  final double height;
   final SearchType selected;
   final ValueChanged<SearchType> onChanged;
 
@@ -808,12 +818,12 @@ class _SearchTypeSegmentedBar extends StatelessWidget {
       isPill: true,
       lite: true,
       enableBlur: false,
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(tokens.space.xs),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final segmentWidth = constraints.maxWidth / _items.length;
           return SizedBox(
-            height: 36,
+            height: height,
             child: Stack(
               children: [
                 AnimatedPositioned(

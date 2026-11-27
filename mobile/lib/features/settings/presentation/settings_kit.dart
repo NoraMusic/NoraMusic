@@ -14,20 +14,14 @@ import 'package:vector_math/vector_math_64.dart' hide Colors;
 /// 设置/账号域共享组件套件,还原 prototype/android-prototype 深色风格。
 /// 全部颜色取自 [NoraThemeTokens],明暗主题通用。
 ///
-/// 包含:子页脚手架 [SubPageScaffold]/[SubPageTop]、面板卡片 [PanelCard]、
+/// 包含:子页脚手架 [SubPageScaffold]、面板卡片 [PanelCard]、
 /// 提示条 [NoticeBar]、开关行 [ToggleRow]、入口行 [EntryRow]、
 /// 胶囊选择器 [ChipSelector]、小胶囊按钮 [MiniPillButton]、滑杆 [NoraSlider]、
 /// 确认弹窗 [showNoraConfirmDialog]、状态点 [StatusDot]、进度条 [ProgressLine]。
 
-/// 设置/账号域子页脚手架:渐变背景 + SafeArea + 顶栏(圆形返回按钮 + 居中标题)。
+/// 设置/账号域子页脚手架：渐变背景与沉浸式玻璃顶栏。
 ///
-/// 默认以 ListView 承载内容,padding 为 fromLTRB(18, 8, 18, 190),
-/// 190 的底部留白用于避开悬浮导航条/迷你播放器。
-/// 传 [slivers] 则改用 CustomScrollView(顶栏自动作为首个 sliver),
-/// 供需要 Sliver 布局的页面使用；需要完全自定义滚动的页面可直接组合基础组件。
-/// 可直接使用 [SubPageTop]。
-///
-/// 典型位置:所有设置子页(外观、账号、同步等)的最外层页面组件。
+/// 内容可用 ListView 或 CustomScrollView，底部留白避开悬浮导航和迷你播放器。
 class SubPageScaffold extends StatelessWidget {
   /// ListView 版本构造:页面内容放在 [child]。
   const SubPageScaffold({
@@ -51,8 +45,7 @@ class SubPageScaffold extends StatelessWidget {
   }) : child = null,
        circularBack = false;
 
-  /// 任务型二级页:页面不在底部 Tab 壳层内,因此没有悬浮导航需要避让
-  /// (底部留白收小到 40),顶栏改用 40px 白色圆形箭头返回按钮与 18px 加粗标题。
+  /// 根导航器上的任务页使用较小的底部留白和带箭杆的返回图标。
   const SubPageScaffold.task({
     super.key,
     required this.title,
@@ -65,10 +58,10 @@ class SubPageScaffold extends StatelessWidget {
 
   final String title;
 
-  /// 顶栏返回按钮样式:true 为白色圆形 + 带箭杆左箭头(任务型二级页)。
+  /// 是否使用任务页的带箭杆返回图标。
   final bool circularBack;
 
-  /// 顶栏右侧组件;缺省为 38px 占位以保证标题居中。
+  /// 顶栏右侧操作。
   final Widget? trailing;
 
   /// 无法 pop 时的回退路径,见 [routeBack]。
@@ -85,102 +78,36 @@ class SubPageScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = SubPageTop(
-      title: title,
-      trailing: trailing,
-      backFallback: backFallback,
-      circular: circularBack,
-    );
-    final Widget body;
-    if (slivers != null) {
-      body = CustomScrollView(
-        slivers: [
-          ...slivers!,
-          SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
-        ],
-      );
-    } else {
-      body = ListView(
-        padding: EdgeInsets.fromLTRB(18, 0, 18, bottomPadding),
-        children: [?child],
-      );
-    }
+    final horizontal = NoraTokens.of(context).space.pageH;
     return Scaffold(
       body: NoraPageBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: NoraScrollGlassScope(
-            header: top,
-            headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-            body: body,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 子页顶栏:返回按钮 + 居中标题 + 右侧 [trailing] 或 38px 占位。
-/// 返回逻辑为 [routeBack](context, [backFallback])。
-///
-/// 默认磨玻璃方形返回按钮 + 20px w600 标题(设置类子页);
-/// [circular] 为 true 时改用 40px 白色圆形 + 带箭杆左箭头与 18px w700 标题,
-/// 用于账号与云服务这类任务型二级页,与固定底部主按钮的页面统一。
-///
-/// 典型位置:设置子页顶栏,通常由 [SubPageScaffold] 内嵌;Sliver 页面可单独组合。
-class SubPageTop extends StatelessWidget {
-  /// 构造子页顶栏。
-  const SubPageTop({
-    super.key,
-    required this.title,
-    this.trailing,
-    this.backFallback = '/settings',
-    this.circular = false,
-  });
-
-  final String title;
-  final Widget? trailing;
-  final String backFallback;
-
-  /// 白色圆形箭头返回按钮样式,见类注释。
-  final bool circular;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    const side = 40.0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          NoraGlassIconButton(
-            icon: circular
+        child: ImmersiveGlassAppBar(
+          header: NoraGlassToolbar(
+            title: title,
+            trailing: trailing,
+            backIcon: circularBack
                 ? Icons.arrow_back
                 : Icons.arrow_back_ios_new_rounded,
-            size: side,
-            minTapSize: 44,
-            iconSize: circular ? 19 : 17,
-            tooltip: '返回',
-            semanticLabel: '返回',
-            color: tokens.colors.textPrimary,
-            onTap: () => routeBack(context, backFallback),
+            onBack: () => routeBack(context, backFallback),
           ),
-          Expanded(
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: circular ? 18 : 20,
-                fontWeight: circular ? FontWeight.w700 : FontWeight.w600,
-                color: tokens.colors.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-          ),
-          SizedBox(width: side, child: Center(child: trailing)),
-        ],
+          bodyBuilder: (topPadding) => slivers != null
+              ? CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(child: SizedBox(height: topPadding)),
+                    ...slivers!,
+                    SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
+                  ],
+                )
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontal,
+                    topPadding,
+                    horizontal,
+                    bottomPadding,
+                  ),
+                  children: [?child],
+                ),
+        ),
       ),
     );
   }

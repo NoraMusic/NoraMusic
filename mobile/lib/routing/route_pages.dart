@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
@@ -166,27 +168,30 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
     final session = id == null ? null : hub.session(id);
     if (session == null) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('一起听'),
-          leading: IconButton(
-            tooltip: '返回',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => routeBack(context, '/together'),
+        body: NoraPageBackdrop(
+          child: ImmersiveGlassAppBar(
+            header: NoraGlassToolbar(
+              title: '一起听',
+              onBack: () => routeBack(context, '/together'),
+            ),
+            bodyBuilder: (topPadding) => Padding(
+              padding: EdgeInsets.only(top: topPadding),
+              child: Center(
+                child: _unknownError == null
+                    ? const CircularProgressIndicator()
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('房间不可用：请先登录或重新加入'),
+                          TextButton(
+                            onPressed: () => context.push('/together/join'),
+                            child: const Text('加入房间'),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
           ),
-        ),
-        body: Center(
-          child: _unknownError == null
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('房间不可用：请先登录或重新加入'),
-                    TextButton(
-                      onPressed: () => context.push('/together/join'),
-                      child: const Text('加入房间'),
-                    ),
-                  ],
-                ),
         ),
       );
     }

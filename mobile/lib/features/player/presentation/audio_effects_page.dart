@@ -40,28 +40,34 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
 
     return Scaffold(
       body: PlayerCompanionBackdrop(
-        child: SafeArea(
-          bottom: false,
-          child: NoraScrollGlassScope(
-            header: _buildHeader(context, tokens),
-            headerPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            body: ListView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                MediaQuery.paddingOf(context).bottom + 36,
-              ),
-              children: [
-                _status(tokens),
-                _buildRouteSummary(tokens),
-                _buildPresets(tokens),
-                const SizedBox(height: 24),
-                _buildEqualizer(tokens),
-                const SizedBox(height: 24),
-                _buildAudioEffects(tokens),
-              ],
+        child: ImmersiveGlassAppBar(
+          header: NoraGlassToolbar(
+            title: '当前歌曲音效',
+            backIcon: Icons.arrow_back,
+            onBack: () => routeBack(context, '/player'),
+            trailing: NoraGlassIconButton(
+              icon: Icons.refresh,
+              tooltip: '重置临时音效',
+              minTapSize: kMinInteractiveDimension,
+              onTap: _resetAll,
             ),
+          ),
+          bodyBuilder: (topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              topPadding,
+              20,
+              MediaQuery.paddingOf(context).bottom + 36,
+            ),
+            children: [
+              _status(tokens),
+              _buildRouteSummary(tokens),
+              _buildPresets(tokens),
+              const SizedBox(height: 24),
+              _buildEqualizer(tokens),
+              const SizedBox(height: 24),
+              _buildAudioEffects(tokens),
+            ],
           ),
         ),
       ),
@@ -102,31 +108,6 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
           ],
         ),
       ),
-    );
-  }
-
-  /// 页面标题栏：返回按钮、标题与全部重置按钮。
-  Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
-    return Row(
-      children: [
-        _PressableIcon(
-          icon: Icons.arrow_back,
-          size: 40,
-          onTap: () => routeBack(context, '/player'),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            '当前歌曲音效',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: tokens.colors.textPrimary,
-            ),
-          ),
-        ),
-        _PressableIcon(icon: Icons.refresh, size: 40, onTap: _resetAll),
-      ],
     );
   }
 
@@ -454,28 +435,6 @@ class _EqSlider extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-/// 音效页头部的图标按钮，带语义化 tooltip。
-class _PressableIcon extends StatelessWidget {
-  const _PressableIcon({
-    required this.icon,
-    required this.size,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final double size;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => NoraGlassIconButton(
-    tooltip: icon == Icons.arrow_back ? '返回' : '重置临时音效',
-    onTap: onTap,
-    icon: icon,
-    size: size,
-    iconSize: 20,
   );
 }
 
