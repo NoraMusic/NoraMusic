@@ -487,6 +487,43 @@ final chartPreviewProvider = FutureProvider.autoDispose
       }
     });
 
+/// 一键播放歌单/榜单时的曲目加载入口：单次拉取前 50 首有效曲目并按 key 去重。
+final playlistPlaybackLoaderProvider =
+    Provider<Future<List<Track>> Function(SourceCode source, String remoteId)>(
+      (ref) {
+        return (source, remoteId) async {
+          final repository = ref.read(musicCatalogRepositoryProvider);
+          final cancellation = CancellationSignal();
+          final scope = RequestScope(
+            requestId: 'playlist-play-${source.value}-$remoteId',
+            generation: 0,
+            deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+            cancellation: cancellation,
+          );
+          try {
+            final page = await RequestLifetime(scope).wait(
+              repository.playlistTracks(
+                CatalogEntityKey(
+                  source: source,
+                  remoteId: remoteId,
+                  kind: CatalogEntityKind.playlist,
+                ),
+                PageRequest(page: 1, pageSize: 50),
+                scope: scope,
+              ),
+            );
+            final seen = <String>{};
+            return [
+              for (final track in page.items)
+                if (seen.add(track.key.toString())) track,
+            ];
+          } finally {
+            cancellation.cancel();
+          }
+        };
+      },
+    );
+
 /// 曲目的补充封面来源：平台不支持独立封面时直接返回空；否则等内容帧渲染结束后才发起
 /// 封面请求（优先级 metadata），把带宽和首屏留给列表本身。
 final catalogTrackCoverProvider = FutureProvider.autoDispose

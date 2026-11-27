@@ -1,17 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
+import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
-import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
@@ -188,7 +190,8 @@ class DriveModePage extends ConsumerWidget {
   const DriveModePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
     final track = state.currentTrack;
     final playing = state.isPlaying;
@@ -200,187 +203,278 @@ class DriveModePage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: NoraPageBackdrop(
+      body: PlayerCompanionBackdrop(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 顶部栏
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: LayoutBuilder(
+            builder: (context, viewport) {
+              final compactHeight = viewport.maxHeight < 520;
+              return Padding(
+                padding: EdgeInsets.all(compactHeight ? 14 : 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    NoraGlassIconButton(
-                      tooltip: '关闭',
-                      icon: Icons.close_rounded,
-                      size: 42,
-                      iconSize: 22,
-                      onTap: () => context.pop(),
-                    ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.colors.accent.withValues(alpha: 0.15),
-                      borderRadius: tokens.shape.rPill,
-                      border: Border.all(
-                        color: tokens.colors.accent.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    // 顶部栏
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Icon(
-                          Icons.time_to_leave,
-                          size: 18,
-                          color: tokens.colors.accent,
+                        NoraGlassIconButton(
+                          tooltip: '关闭',
+                          icon: Icons.close_rounded,
+                          size: 42,
+                          iconSize: 22,
+                          onTap: () => routeBack(context, '/player'),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '驾驶模式',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.colors.accent,
+                        PlayerGlassPanel(
+                          isPill: true,
+                          floatingShadow: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          tint: tokens.colors.accent.withValues(
+                            alpha: isDark ? 0.24 : 0.16,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.time_to_leave,
+                                size: 18,
+                                color: tokens.colors.accent,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '驾驶模式',
+                                style: tokens.typo.body.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.colors.accent,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 42),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
 
-              const Spacer(),
+                    SizedBox(height: compactHeight ? 10 : 16),
 
-              // 封面和曲目信息
-              if (track != null) ...[
-                Center(
-                  child: Container(
-                    width: 220,
-                    height: 220,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: track.coverGradient,
-                      ),
-                      borderRadius: tokens.shape.rLg,
-                      boxShadow: [
-                        BoxShadow(
-                          color: track.coverGradient[0].withValues(alpha: 0.4),
-                          blurRadius: 40,
-                          offset: const Offset(0, 20),
-                        ),
-                      ],
-                    ),
-                    child: CoverImage(
-                      semanticLabel: '${track.title} 封面',
-                      size: 220,
-                      image: artwork.image,
-                      fallbackImage: artwork.fallback,
-                      borderRadius: tokens.shape.rLg,
-                      gradientColors: track.coverGradient,
-                      title: track.title,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Text(
-                  track.title,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                    color: tokens.colors.textPrimary,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  track.artist,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 18,
-                    color: tokens.colors.textSecondary,
-                  ),
-                ),
-              ] else
-                const Expanded(child: Center(child: Text('暂无播放'))),
-
-              const Spacer(),
-
-              // 大按钮控制区
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // 上一首
-                  _DrivingButton(
-                    icon: Icons.skip_previous,
-                    onPressed: () => ref.read(playerProvider.notifier).prev(),
-                    size: 72,
-                  ),
-                  const SizedBox(width: 24),
-                  // 播放/暂停
-                  _DrivingButton(
-                    icon: playing ? Icons.pause : Icons.play_arrow,
-                    onPressed: () =>
-                        ref.read(playerProvider.notifier).togglePlay(),
-                    size: 96,
-                    gradient: true,
-                  ),
-                  const SizedBox(width: 24),
-                  // 下一首
-                  _DrivingButton(
-                    icon: Icons.skip_next,
-                    onPressed: () => ref.read(playerProvider.notifier).next(),
-                    size: 72,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 40),
-
-              // 提示信息
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: tokens.colors.warning.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(tokens.shape.md),
-                  border: Border.all(
-                    color: tokens.colors.warning.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 20,
-                      color: tokens.colors.warning,
-                    ),
-                    const SizedBox(width: 12),
+                    // 封面和曲目信息
                     Expanded(
-                      child: Text(
-                        '专注驾驶，注意安全',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.colors.warning,
+                      child: track == null
+                          ? const Center(child: Text('暂无播放'))
+                          : LayoutBuilder(
+                              builder: (context, constraints) {
+                                final isWideCompact =
+                                    constraints.maxHeight < 210 &&
+                                    constraints.maxWidth > 420;
+                                final coverSize = isWideCompact
+                                    ? (constraints.maxHeight * 0.80).clamp(
+                                        72.0,
+                                        140.0,
+                                      )
+                                    : (constraints.maxHeight * 0.50).clamp(
+                                        96.0,
+                                        220.0,
+                                      );
+                                final coverBox = Container(
+                                  width: coverSize,
+                                  height: coverSize,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: track.coverGradient,
+                                    ),
+                                    borderRadius: tokens.shape.rLg,
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: isDark ? 0.18 : 0.55,
+                                      ),
+                                      width: 1,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: track.coverGradient[0]
+                                            .withValues(alpha: 0.36),
+                                        blurRadius: 36,
+                                        offset: const Offset(0, 16),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: tokens.shape.rLg,
+                                    child: CoverImage(
+                                      semanticLabel: '${track.title} 封面',
+                                      size: coverSize,
+                                      image: artwork.image,
+                                      fallbackImage: artwork.fallback,
+                                      borderRadius: tokens.shape.rLg,
+                                      gradientColors: track.coverGradient,
+                                      title: track.title,
+                                    ),
+                                  ),
+                                );
+                                if (isWideCompact) {
+                                  return Center(
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        coverBox,
+                                        const SizedBox(width: 24),
+                                        Flexible(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                track.title,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: tokens.typo.title
+                                                    .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: tokens
+                                                          .colors
+                                                          .textPrimary,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                track.artist,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: tokens.typo.body
+                                                    .copyWith(
+                                                      color: tokens
+                                                          .colors
+                                                          .textSecondary,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }
+                                final gap = math.min(
+                                  28.0,
+                                  constraints.maxHeight * 0.08,
+                                );
+                                return Center(
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        coverBox,
+                                        SizedBox(height: gap),
+                                        Text(
+                                          track.title,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tokens.typo.display.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            color: tokens.colors.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          track.artist,
+                                          textAlign: TextAlign.center,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tokens.typo.heading.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                            color: tokens.colors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+
+                    SizedBox(height: compactHeight ? 12 : 20),
+
+                    // 大按钮控制区
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // 上一首
+                        _DrivingButton(
+                          icon: Icons.skip_previous_rounded,
+                          onPressed: () =>
+                              ref.read(playerProvider.notifier).prev(),
+                          size: compactHeight ? 58 : 72,
                         ),
+                        const SizedBox(width: 24),
+                        // 播放/暂停
+                        _DrivingButton(
+                          icon: playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          onPressed: () =>
+                              ref.read(playerProvider.notifier).togglePlay(),
+                          size: compactHeight ? 74 : 96,
+                          gradient: true,
+                        ),
+                        const SizedBox(width: 24),
+                        // 下一首
+                        _DrivingButton(
+                          icon: Icons.skip_next_rounded,
+                          onPressed: () =>
+                              ref.read(playerProvider.notifier).next(),
+                          size: compactHeight ? 58 : 72,
+                        ),
+                      ],
+                    ),
+
+                    SizedBox(height: compactHeight ? 12 : 32),
+
+                    // 提示信息
+                    PlayerGlassPanel(
+                      floatingShadow: true,
+                      borderRadius: BorderRadius.circular(tokens.shape.lg),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: compactHeight ? 10 : 14,
+                      ),
+                      tint: tokens.colors.warning.withValues(
+                        alpha: isDark ? 0.20 : 0.14,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 20,
+                            color: tokens.colors.warning,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              '专注驾驶，注意安全',
+                              style: tokens.typo.body.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.colors.warning,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -405,7 +499,8 @@ class _DrivingButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
     return GestureDetector(
       onTap: onPressed,
       child: NoraLiquidGlassSurface(
@@ -413,7 +508,13 @@ class _DrivingButton extends StatelessWidget {
         width: size,
         height: size,
         intensity: GlassIntensity.medium,
-        tint: gradient ? tokens.colors.accent.withValues(alpha: 0.88) : null,
+        lite: false,
+        enableBlur: true,
+        floatingShadow: true,
+        refractionBoost: gradient ? 0.03 : 0.02,
+        tint: gradient
+            ? tokens.colors.accent.withValues(alpha: 0.88)
+            : (isDark ? const Color(0x6B161A26) : const Color(0x66FFFFFF)),
         interactiveTouch: true,
         child: Center(
           child: Icon(
@@ -436,22 +537,50 @@ class SongInfoPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final metadata = ref.watch(songMetadataProvider(trackKey));
-    return SubPageScaffold(
-      title: '歌曲信息',
-      backFallback: '/discover',
-      child: metadata.when(
-        loading: () => const Padding(
-          padding: EdgeInsets.only(top: 120),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-        error: (error, _) => _MetadataError(
-          missing: error is SongMetadataMissing,
-          onRetry: () => ref.invalidate(songMetadataProvider(trackKey)),
-        ),
-        data: (value) => _SongMetadataBody(
-          metadata: value,
-          onPlay: () =>
-              ref.read(playerProvider.notifier).playQueuedTrack(value.track.id),
+    final value = metadata.asData?.value;
+    final coverImage = value == null
+        ? null
+        : catalogTrackCover(ref, value.catalog);
+    return Scaffold(
+      body: PlayerCompanionBackdrop(
+        overrideImage: coverImage,
+        overrideGradientColors: value?.track.coverGradient,
+        child: SafeArea(
+          bottom: false,
+          child: NoraScrollGlassScope(
+            header: const SubPageTop(
+              title: '歌曲信息',
+              backFallback: '/player',
+              circular: true,
+            ),
+            headerPadding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+            body: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                MediaQuery.paddingOf(context).bottom + 32,
+              ),
+              children: [
+                metadata.when(
+                  loading: () => const Padding(
+                    padding: EdgeInsets.only(top: 120),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                  error: (error, _) => _MetadataError(
+                    missing: error is SongMetadataMissing,
+                    onRetry: () => ref.invalidate(songMetadataProvider(trackKey)),
+                  ),
+                  data: (data) => _SongMetadataBody(
+                    metadata: data,
+                    onPlay: () => ref
+                        .read(playerProvider.notifier)
+                        .playQueuedTrack(data.track.id),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -583,45 +712,49 @@ class _SongMetadataBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            CoverImage(
-              semanticLabel: '${track.title} 封面',
-              size: 72,
-              title: track.title,
-              gradientColors: track.coverGradient,
-              image: catalogTrackCover(ref, catalog),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    track.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    track.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: tokens.colors.textSecondary,
-                    ),
-                  ),
-                ],
+        PlayerGlassPanel(
+          padding: const EdgeInsets.all(14),
+          borderRadius: BorderRadius.circular(22),
+          child: Row(
+            children: [
+              CoverImage(
+                semanticLabel: '${track.title} 封面',
+                size: 72,
+                title: track.title,
+                gradientColors: track.coverGradient,
+                image: catalogTrackCover(ref, catalog),
+                borderRadius: BorderRadius.circular(14),
               ),
-            ),
-          ],
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 20),
         _MetadataSection(
@@ -735,14 +868,18 @@ class _MetadataSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        GlassCard(
-          intensity: GlassIntensity.medium,
+        PlayerGlassPanel(
           padding: const EdgeInsets.all(16),
-          borderRadius: BorderRadius.circular(tokens.shape.md),
+          borderRadius: BorderRadius.circular(22),
           child: Column(
             children: [
               for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) const SizedBox(height: 12),
+                if (i > 0)
+                  Divider(
+                    height: 20,
+                    thickness: 0.6,
+                    color: tokens.colors.hairline,
+                  ),
                 rows[i],
               ],
             ],
@@ -828,8 +965,12 @@ class _InfoRow extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: tokens.colors.accent.withValues(alpha: 0.1),
+            color: tokens.colors.accent.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(tokens.shape.sm),
+            border: Border.all(
+              color: tokens.colors.accent.withValues(alpha: 0.22),
+              width: 0.6,
+            ),
           ),
           child: Icon(icon, size: 20, color: tokens.colors.accent),
         ),

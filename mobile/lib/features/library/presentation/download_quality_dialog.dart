@@ -54,11 +54,13 @@ List<AudioQuality> downloadQualityOptions({
 /// 弹出下载音质选择底部面板；返回所选音质，null 表示用户取消。
 Future<DownloadQualityChoice?> chooseDownloadQuality(
   BuildContext context,
-  Iterable<Track> tracks,
-) {
+  Iterable<Track> tracks, {
+  bool fullBleed = false,
+}) {
   return showNoraSheet<DownloadQualityChoice>(
     context,
     title: '选择下载音质',
+    fullBleed: fullBleed,
     child: _DownloadQualitySheet(tracks: tracks.toList(growable: false)),
   );
 }

@@ -54,16 +54,12 @@ class PlayerCoverStage extends StatefulWidget {
   State<PlayerCoverStage> createState() => _PlayerCoverStageState();
 }
 
-/// 封面舞台状态：持有光晕、呼吸、旋转、唱针四个动画控制器。
+/// 封面舞台状态：持有光晕、呼吸与旋转三个动画控制器。
 class _PlayerCoverStageState extends State<PlayerCoverStage>
     with TickerProviderStateMixin {
   late final AnimationController _halo = AnimationController(vsync: this);
   late final AnimationController _breath = AnimationController(vsync: this);
   late final AnimationController _spin = AnimationController(vsync: this);
-  late final AnimationController _needle = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 460),
-  );
 
   /// 初始化后立即按当前状态同步一次动画。
   @override
@@ -106,15 +102,6 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
       Duration(milliseconds: _cover.spinDuration),
       run && _cover.spin,
     );
-    if (_cover.shape == PlayerCoverShape.vinyl && widget.animate) {
-      if (widget.playing) {
-        _needle.forward();
-      } else {
-        _needle.reverse();
-      }
-    } else {
-      _needle.value = widget.playing ? 1 : 0;
-    }
   }
 
   /// 按需启停,周期变化时从当前进度继续。停止时保持在当前帧,
@@ -140,7 +127,6 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     _halo.dispose();
     _breath.dispose();
     _spin.dispose();
-    _needle.dispose();
     super.dispose();
   }
 
@@ -150,9 +136,18 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
     final t = widget.tokens;
     final size = t.coverSize;
     if (widget.embeddedInVinyl) {
-      return GestureDetector(
-        onTap: widget.onTap,
-        child: _image(size, BorderRadius.circular(size / 2)),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final slotSize = constraints.biggest.shortestSide.isFinite &&
+                  constraints.biggest.shortestSide > 0
+              ? constraints.biggest.shortestSide
+              : size * VinylRecord.labelSizeFactor;
+          final image = _image(slotSize, BorderRadius.circular(slotSize / 2));
+          if (widget.onTap == null) {
+            return image;
+          }
+          return GestureDetector(onTap: widget.onTap, child: image);
+        },
       );
     }
     Widget cover = _buildCover(context);
@@ -280,8 +275,12 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
           rotationDuration: _cover.spinDuration,
           tonearmEnabled: t.tonearmEnabled,
           tonearmRotationAngle: t.tonearmRotationAngle,
+          haloColors: widget.colors,
           child: ClipOval(
-            child: _image(vinylSize * 0.50, BorderRadius.zero),
+            child: _image(
+              vinylSize * VinylRecord.labelSizeFactor,
+              BorderRadius.zero,
+            ),
           ),
         ),
       );

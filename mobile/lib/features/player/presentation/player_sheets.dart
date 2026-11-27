@@ -25,6 +25,8 @@ void showCommentsSheet(BuildContext context, PlaybackQueueItem track) {
   unawaited(player.loadCommentsOnOpen());
   showNoraSheet(
     context,
+    heightFactor: 0.72,
+    fullBleed: true,
     child: Consumer(
       builder: (context, ref, _) {
         final state = ref.watch(playerProvider);
@@ -84,8 +86,10 @@ class _CommentsBodyState extends State<_CommentsBody> {
   /// 按 加载/错误/空态/列表 四态渲染评论内容。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
     final list = widget.comments?.items ?? const <CommentItem>[];
+    final hasMoreInNewest =
+        widget.sort == CommentSort.hot && (widget.comments?.total ?? 0) > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -93,8 +97,7 @@ class _CommentsBodyState extends State<_CommentsBody> {
           padding: const EdgeInsets.only(bottom: 6),
           child: Text(
             '歌曲评论',
-            style: TextStyle(
-              fontSize: 17,
+            style: tokens.typo.heading.copyWith(
               fontWeight: FontWeight.w700,
               color: tokens.colors.textPrimary,
             ),
@@ -104,26 +107,31 @@ class _CommentsBodyState extends State<_CommentsBody> {
           padding: const EdgeInsets.only(left: 2, right: 2, bottom: 14),
           child: Text(
             widget.track.title,
-            style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.typo.caption.copyWith(
+              color: tokens.colors.textSecondary,
+            ),
           ),
         ),
         if (widget.remote)
           Padding(
-            padding: const EdgeInsets.only(bottom: 2),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Row(
               children: [
                 _tabChip('热门', 'hot'),
                 const SizedBox(width: 10),
                 _tabChip('最新', 'new'),
                 const Spacer(),
-                if (widget.comments != null)
+                if (widget.comments != null) ...[
                   Text(
                     '共 ${widget.comments!.total} 条',
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: tokens.typo.label.copyWith(
                       color: tokens.colors.textSecondary,
                     ),
                   ),
+                  const SizedBox(width: 8),
+                ],
                 NoraGlassIconButton(
                   tooltip: '刷新评论',
                   icon: Icons.refresh_rounded,
@@ -134,45 +142,66 @@ class _CommentsBodyState extends State<_CommentsBody> {
               ],
             ),
           ),
-        if (widget.loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 56),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        if (widget.error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 56),
-            child: Center(
-              child: Column(
-                children: [
-                  Text(
-                    widget.error!,
-                    style: TextStyle(color: tokens.colors.textSecondary),
+        Expanded(
+          child: widget.loading
+              ? const Center(child: CircularProgressIndicator())
+              : widget.error != null
+              ? Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 34,
+                          color: tokens.colors.textTertiary,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          widget.error!,
+                          textAlign: TextAlign.center,
+                          style: tokens.typo.caption.copyWith(
+                            color: tokens.colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: widget.onRetry,
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: const Text('重试'),
+                        ),
+                      ],
+                    ),
                   ),
-                  TextButton.icon(
-                    onPressed: widget.onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (widget.remote && !widget.loading && widget.error == null)
-          if (list.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 56),
-              child: Center(
-                child: Text(
-                  '暂无评论',
-                  style: TextStyle(color: tokens.colors.textSecondary),
+                )
+              : !widget.remote
+              ? const _CommentsEmptyPlaceholder(
+                  icon: Icons.music_note_outlined,
+                  title: '本地歌曲暂无评论',
+                  subtitle: '在线音源播放的歌曲可查看评论',
+                )
+              : list.isEmpty
+              ? (hasMoreInNewest
+                    ? _CommentsEmptyPlaceholder(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        title: '暂无热门评论',
+                        subtitle: '该歌曲共有 ${widget.comments!.total} 条评论',
+                        actionLabel: '查看最新评论',
+                        onAction: () => widget.onSort(CommentSort.newest),
+                      )
+                    : const _CommentsEmptyPlaceholder(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        title: '暂无评论',
+                        subtitle: '这首歌还没有收到评论',
+                      ))
+              : ListView.builder(
+                  padding: EdgeInsets.zero,
+                  itemCount: list.length,
+                  itemBuilder: (context, i) =>
+                      _commentRow(list[i], i, i == list.length - 1),
                 ),
-              ),
-            )
-          else ...[
-            for (var i = 0; i < list.length; i++)
-              _commentRow(list[i], i, i == list.length - 1),
-          ],
+        ),
       ],
     );
   }
@@ -384,11 +413,90 @@ class _CommentsBodyState extends State<_CommentsBody> {
   }
 }
 
+/// 评论空态占位：居中柔和图标 + 主副文案 + 可选快捷切换按钮。
+class _CommentsEmptyPlaceholder extends StatelessWidget {
+  const _CommentsEmptyPlaceholder({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tokens.colors.textPrimary.withValues(
+                  alpha: isDark ? 0.08 : 0.05,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: 22, color: tokens.colors.textTertiary),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: tokens.typo.bodyStrong.copyWith(
+                color: tokens.colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: tokens.typo.label.copyWith(
+                color: tokens.colors.textTertiary,
+              ),
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 14),
+              NoraGlassPillButton(
+                label: actionLabel!,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 7,
+                ),
+                textStyle: tokens.typo.caption.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+                onTap: onAction,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /* ---------- 播放队列 ---------- */
 
 /// 弹出播放队列弹层，内容复用 QueuePanel。
 void showQueueSheet(BuildContext context) {
-  showNoraSheet(context, heightFactor: 0.72, child: const QueuePanel());
+  showNoraSheet(
+    context,
+    heightFactor: 0.72,
+    fullBleed: true,
+    child: const QueuePanel(),
+  );
 }
 
 /// 播放队列内容,弹层与 /player/queue 页面共用,与原型队列弹层一致。
@@ -508,6 +616,7 @@ class QueuePanel extends ConsumerWidget {
     showNoraSheet(
       context,
       title: '新建歌单',
+      fullBleed: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

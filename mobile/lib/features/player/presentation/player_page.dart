@@ -28,7 +28,6 @@ import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
-import 'package:noramusic/theme/tokens/space_tokens.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/theme/theme_controller.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
@@ -437,7 +436,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                   playerTokens.vinylSize,
                                   math.min(
                                     cons.maxHeight * 0.92,
-                                    coverWidth * 0.78,
+                                    coverWidth * 0.85,
                                   ),
                                 );
                                 final coverStage = AnimatedSwitcher(
@@ -508,10 +507,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                               playerTokens.coverRadius,
                                             ),
                                             child: useVinyl
-                                                ? GestureDetector(
-                                                    // 黑胶整个圆盘(含封面)点击都进歌词页
-                                                    onTap: () => context.push(
-                                                      '/player/lyrics',
+                                                ? Transform.translate(
+                                                    offset: Offset(
+                                                      playerTokens.tonearmEnabled
+                                                          ? -vinylSize * 0.018
+                                                          : 0.0,
+                                                      0.0,
                                                     ),
                                                     child: VinylRecord(
                                                       size: vinylSize,
@@ -531,6 +532,27 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                                               1.0,
                                                             )
                                                           : 0.0,
+                                                      haloColors:
+                                                          vibrantPalette,
+                                                      trackKey:
+                                                          catalogTrack?.key
+                                                              .toString() ??
+                                                          track.id,
+                                                      onTap: () => context.push(
+                                                        '/player/lyrics',
+                                                      ),
+                                                      onNext: () => ref
+                                                          .read(
+                                                            playerProvider
+                                                                .notifier,
+                                                          )
+                                                          .next(),
+                                                      onPrevious: () => ref
+                                                          .read(
+                                                            playerProvider
+                                                                .notifier,
+                                                          )
+                                                          .prev(),
                                                       child: ClipOval(
                                                         child: PlayerCoverStage(
                                                           tokens: playerTokens,
@@ -546,10 +568,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                                           fallbackImage:
                                                               originalCover,
                                                           embeddedInVinyl: true,
-                                                          onTap: () =>
-                                                              context.push(
-                                                                '/player/lyrics',
-                                                              ),
                                                         ),
                                                       ),
                                                     ),
@@ -1324,10 +1342,6 @@ class PlayerMoreSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraTokens.of(context);
-    // 保留原有的内容对齐，背景由弹层统一绘制。
-    final contentInsets = EdgeInsets.symmetric(
-      horizontal: NoraSpace.standard.xxl + tokens.space.xs,
-    );
     final player = ref.watch(playerProvider);
     final rate = player.rate;
     final options = ref.watch(playbackOptionsProvider);
@@ -1340,14 +1354,10 @@ class PlayerMoreSheet extends ConsumerWidget {
                 track: player.catalogTrack!,
                 catalogTrack: player.catalogTrack,
               ));
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: contentInsets.copyWith(bottom: tokens.space.xs),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
             Text(
               '播放选项',
               style: tokens.typo.heading.copyWith(
@@ -1443,7 +1453,14 @@ class PlayerMoreSheet extends ConsumerWidget {
               enabled: sheetTrack != null,
               onTap: sheetTrack == null
                   ? null
-                  : () => showCommentsSheet(context, sheetTrack),
+                  : () {
+                      final rootContext = Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      ).context;
+                      Navigator.of(context).pop();
+                      showCommentsSheet(rootContext, sheetTrack);
+                    },
             ),
             Divider(
               height: 1,
@@ -1485,8 +1502,18 @@ class PlayerMoreSheet extends ConsumerWidget {
               leading: const Icon(Icons.cast),
               title: const Text('投屏播放'),
               enabled: player.catalogTrack != null,
-              onTap: () =>
-                  showNoraSheet(context, child: const PlayerCastSheet()),
+              onTap: () {
+                final rootContext = Navigator.of(
+                  context,
+                  rootNavigator: true,
+                ).context;
+                Navigator.of(context).pop();
+                showNoraSheet(
+                  rootContext,
+                  fullBleed: true,
+                  child: const PlayerCastSheet(),
+                );
+              },
             ),
             Divider(
               height: 1,
@@ -1543,9 +1570,7 @@ class PlayerMoreSheet extends ConsumerWidget {
               },
             ),
           ],
-        ),
-      ),
-    );
+        );
   }
 
   /// 选择下载音质后创建下载任务并 toast 提示,成功后关闭弹层。
@@ -1554,16 +1579,20 @@ class PlayerMoreSheet extends ConsumerWidget {
     WidgetRef ref,
     Track track,
   ) async {
-    final choice = await chooseDownloadQuality(context, [track]);
-    if (!context.mounted || choice == null) return;
-    final created = ref
-        .read(libraryProvider.notifier)
-        .createDownloadTask(track, quality: choice.quality);
-    if (!context.mounted) return;
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    final library = ref.read(libraryProvider.notifier);
+    final messenger = ScaffoldMessenger.maybeOf(rootContext);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')));
+    final choice = await chooseDownloadQuality(
+      rootContext,
+      [track],
+      fullBleed: true,
+    );
+    if (!rootContext.mounted || choice == null) return;
+    final created = library.createDownloadTask(track, quality: choice.quality);
+    messenger?.showSnackBar(
+      SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
+    );
   }
 }
 

@@ -87,11 +87,25 @@ Future<T?> showNoraSheet<T>(
 
   Widget buildSheet(BuildContext sheetContext) {
     final media = MediaQuery.of(sheetContext);
+    final view = View.of(sheetContext);
     final bottomMargin = fullBleed ? 0.0 : math.max(media.padding.bottom, 8.0);
     final sideMargin = fullBleed ? 0.0 : 8.0;
-    final bodyPadding = fullBleed
-        ? EdgeInsets.only(top: tokens.space.sm + tokens.space.xxs)
-        : const EdgeInsets.fromLTRB(16, 10, 16, 14);
+    final viewTopInset = view.padding.top / view.devicePixelRatio;
+    final maxSheetHeight = math.max(
+      180.0,
+      media.size.height - viewTopInset - 16.0 - media.viewInsets.bottom,
+    );
+    final rawBottomInset = math.max(
+      media.padding.bottom,
+      math.max(
+        media.viewPadding.bottom,
+        view.viewPadding.bottom / view.devicePixelRatio,
+      ),
+    );
+    final bottomSafeInset = media.viewInsets.bottom > 0 ? 0.0 : rawBottomInset;
+    final bottomContentPadding = bottomSafeInset > 0
+        ? bottomSafeInset + 12.0
+        : 20.0;
     final handle = Center(
       child: Container(
         width: 38,
@@ -107,68 +121,127 @@ Future<T?> showNoraSheet<T>(
     final titleWidgets = [
       if (title != null) ...[
         const SizedBox(height: 14),
-        Padding(
-          padding: fullBleed ? tokens.space.pageInsets : EdgeInsets.zero,
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: tokens.colors.textPrimary,
-            ),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: tokens.colors.textPrimary,
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: fullBleed ? 8 : 6),
       ] else
-        SizedBox(height: fullBleed ? tokens.space.xxl : 12),
+        const SizedBox(height: 12),
     ];
 
     final double? clampedHeight = heightFactor == null
         ? null
         : (media.size.height * heightFactor).clamp(
-            120.0,
-            math.max(120.0, media.size.height - bottomMargin - 48.0),
+            fullBleed ? 180.0 : 120.0,
+            fullBleed
+                ? maxSheetHeight
+                : math.max(120.0, media.size.height - bottomMargin - 48.0),
           );
 
-    final Widget body = clampedHeight != null
-        ? Padding(
-            padding: bodyPadding,
-            child: SizedBox(
-              height: clampedHeight,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  handle,
-                  ...titleWidgets,
-                  Expanded(child: child),
-                ],
-              ),
+    final Widget body;
+    if (fullBleed) {
+      if (clampedHeight != null) {
+        body = SizedBox(
+          height: clampedHeight,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.space.pageH,
+              10,
+              tokens.space.pageH,
+              bottomContentPadding,
             ),
-          )
-        : SingleChildScrollView(
-            child: Padding(
-              padding: bodyPadding,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [handle, ...titleWidgets, child],
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                handle,
+                ...titleWidgets,
+                Expanded(child: child),
+              ],
             ),
-          );
+          ),
+        );
+      } else {
+        body = ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxSheetHeight),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  tokens.space.pageH,
+                  10,
+                  tokens.space.pageH,
+                  0,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [handle, ...titleWidgets],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.space.pageH,
+                    0,
+                    tokens.space.pageH,
+                    bottomContentPadding,
+                  ),
+                  child: child,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    } else {
+      const floatingPadding = EdgeInsets.fromLTRB(16, 10, 16, 14);
+      body = clampedHeight != null
+          ? Padding(
+              padding: floatingPadding,
+              child: SizedBox(
+                height: clampedHeight,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    handle,
+                    ...titleWidgets,
+                    Expanded(child: child),
+                  ],
+                ),
+              ),
+            )
+          : SingleChildScrollView(
+              child: Padding(
+                padding: floatingPadding,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [handle, ...titleWidgets, child],
+                ),
+              ),
+            );
+    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
         sideMargin,
         0,
         sideMargin,
-        bottomMargin + (heightFactor == null ? media.viewInsets.bottom : 0.0),
+        bottomMargin +
+            (fullBleed || heightFactor == null ? media.viewInsets.bottom : 0.0),
       ),
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.heavy,
+        width: fullBleed ? double.infinity : null,
         borderRadius: fullBleed
-            ? BorderRadius.vertical(
-                top: Radius.circular(tokens.components.sheet.radius),
-              )
+            ? const BorderRadius.vertical(top: Radius.circular(28))
             : BorderRadius.circular(28),
         floatingShadow: true,
         excludeFromBatch: true,
@@ -178,9 +251,9 @@ Future<T?> showNoraSheet<T>(
           child: Material(
             type: MaterialType.transparency,
             child: SafeArea(
-              left: !fullBleed,
-              top: fullBleed,
-              right: !fullBleed,
+              left: true,
+              top: false,
+              right: true,
               bottom: false,
               child: body,
             ),
@@ -194,18 +267,12 @@ Future<T?> showNoraSheet<T>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    constraints: fullBleed ? const BoxConstraints() : null,
+    constraints: fullBleed ? const BoxConstraints(minWidth: double.infinity) : null,
     backgroundColor: Colors.transparent,
     elevation: 0,
     barrierColor: noraGlassBarrierColor(tokens),
     sheetAnimationStyle: noraSheetAnimationStyle(context),
-    // ModalBottomSheetRoute 移除了顶部 inset，从当前视图恢复它，仅在玻璃内避让。
-    builder: fullBleed
-        ? (sheetContext) => MediaQuery.fromView(
-            view: View.of(sheetContext),
-            child: Builder(builder: buildSheet),
-          )
-        : buildSheet,
+    builder: buildSheet,
   );
 }
 

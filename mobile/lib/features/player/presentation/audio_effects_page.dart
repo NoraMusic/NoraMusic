@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/glass/glass_card.dart';
-import 'package:noramusic/designsystem/nora_backdrop.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
+import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
@@ -38,26 +39,29 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
     return Scaffold(
-      body: NoraPageBackdrop(
+      body: PlayerCompanionBackdrop(
         child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(context, tokens),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-                  children: [
-                    _status(tokens),
-                    _buildRouteSummary(tokens),
-                    _buildPresets(tokens),
-                    const SizedBox(height: 24),
-                    _buildEqualizer(tokens),
-                    const SizedBox(height: 24),
-                    _buildAudioEffects(tokens),
-                  ],
-                ),
+          bottom: false,
+          child: NoraScrollGlassScope(
+            header: _buildHeader(context, tokens),
+            headerPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            body: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                MediaQuery.paddingOf(context).bottom + 36,
               ),
-            ],
+              children: [
+                _status(tokens),
+                _buildRouteSummary(tokens),
+                _buildPresets(tokens),
+                const SizedBox(height: 24),
+                _buildEqualizer(tokens),
+                const SizedBox(height: 24),
+                _buildAudioEffects(tokens),
+              ],
+            ),
           ),
         ),
       ),
@@ -103,29 +107,26 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
 
   /// 页面标题栏：返回按钮、标题与全部重置按钮。
   Widget _buildHeader(BuildContext context, NoraThemeTokens tokens) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          _PressableIcon(
-            icon: Icons.arrow_back,
-            size: 40,
-            onTap: () => Navigator.pop(context),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              '当前歌曲音效',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: tokens.colors.textPrimary,
-              ),
+    return Row(
+      children: [
+        _PressableIcon(
+          icon: Icons.arrow_back,
+          size: 40,
+          onTap: () => routeBack(context, '/player'),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            '当前歌曲音效',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: tokens.colors.textPrimary,
             ),
           ),
-          _PressableIcon(icon: Icons.refresh, size: 40, onTap: _resetAll),
-        ],
-      ),
+        ),
+        _PressableIcon(icon: Icons.refresh, size: 40, onTap: _resetAll),
+      ],
     );
   }
 
@@ -186,46 +187,58 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     final profile = _effects.activeProfile.label;
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
-      child: GlassCard(
-        intensity: GlassIntensity.medium,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        borderRadius: BorderRadius.circular(tokens.shape.md),
+      child: PlayerGlassPanel(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        borderRadius: BorderRadius.circular(20),
         child: SizedBox(
           width: double.infinity,
           child: Row(
-          children: [
-            Icon(
-              Icons.volume_up_outlined,
-              size: 19,
-              color: tokens.colors.accent,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('当前输出：$output'),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${_effects.profileSource} · $profile',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: tokens.colors.textSecondary,
-                    ),
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: tokens.colors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(tokens.shape.sm),
+                  border: Border.all(
+                    color: tokens.colors.accent.withValues(alpha: 0.24),
+                    width: 0.7,
                   ),
-                  if (route?.isRemote == true)
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.volume_up_outlined,
+                  size: 19,
+                  color: tokens.colors.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('当前输出：$output'),
+                    const SizedBox(height: 3),
                     Text(
-                      '由远程设备处理',
+                      '${_effects.profileSource} · $profile',
                       style: TextStyle(
                         fontSize: 12,
                         color: tokens.colors.textSecondary,
                       ),
                     ),
-                ],
+                    if (route?.isRemote == true)
+                      Text(
+                        '由远程设备处理',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -278,6 +291,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
             enabled: _sessionId != null && _capabilities.equalizer,
             onChanged: (value) => _update(_settings.copyWith(bass: value)),
           ),
+          Divider(height: 12, thickness: 0.6, color: tokens.colors.hairline),
           _EffectRow(
             title: '环绕混响',
             description: '模拟厅堂空间感',
@@ -285,6 +299,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
             enabled: _sessionId != null && _capabilities.reverb,
             onChanged: (value) => _update(_settings.copyWith(reverb: value)),
           ),
+          Divider(height: 12, thickness: 0.6, color: tokens.colors.hairline),
           _EffectRow(
             title: '动态压缩',
             description: '减小强弱音之间的响度差',
@@ -338,10 +353,9 @@ class _Panel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => GlassCard(
-    intensity: GlassIntensity.medium,
+  Widget build(BuildContext context) => PlayerGlassPanel(
     padding: const EdgeInsets.all(20),
-    borderRadius: BorderRadius.circular(tokens.shape.md),
+    borderRadius: BorderRadius.circular(22),
     child: child,
   );
 }
