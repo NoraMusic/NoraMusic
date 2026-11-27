@@ -347,6 +347,7 @@ class NoraGlassIconButton extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.excludeFromBatch = false,
+    this.shadows,
   });
 
   final IconData icon;
@@ -362,6 +363,7 @@ class NoraGlassIconButton extends StatelessWidget {
   final String? tooltip;
   final String? semanticLabel;
   final bool excludeFromBatch;
+  final List<BoxShadow>? shadows;
 
   @override
   Widget build(BuildContext context) {
@@ -395,6 +397,7 @@ class NoraGlassIconButton extends StatelessWidget {
         interactiveTouch: false,
         excludeFromBatch: excludeFromBatch,
         tint: resolvedTint,
+        shadows: shadows,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
