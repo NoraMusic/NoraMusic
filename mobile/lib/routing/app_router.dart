@@ -563,6 +563,7 @@ class AppRouter {
                 title: '音频输出设备',
                 capability: '系统音频路由',
                 backFallback: '/player',
+                useFixedHeader: true,
                 description: '当前播放使用系统默认音频输出。',
                 details: '外接设备枚举、切换和试听尚未接入，页面不会伪造设备或播放结果。',
               ),

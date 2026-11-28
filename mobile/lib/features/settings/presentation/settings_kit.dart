@@ -138,6 +138,62 @@ class SubPageScaffold extends StatelessWidget {
   }
 }
 
+/// 固定子页标题栏，使用圆形返回按钮和居中标题。
+class SubPageTop extends StatelessWidget {
+  const SubPageTop({
+    super.key,
+    required this.title,
+    required this.backFallback,
+    this.trailing,
+    this.circular = false,
+  });
+
+  final String title;
+  final String backFallback;
+  final Widget? trailing;
+  final bool circular;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    const buttonSize = 40.0;
+    return Padding(
+      padding: EdgeInsets.only(bottom: tokens.space.md),
+      child: Row(
+        children: [
+          NoraGlassIconButton(
+            icon: circular ? Icons.arrow_back : Icons.arrow_back_ios_new_rounded,
+            size: buttonSize,
+            minTapSize: 44,
+            iconSize: circular ? 19 : 17,
+            tooltip: '返回',
+            color: tokens.colors.textPrimary,
+            onTap: () => routeBack(context, backFallback),
+          ),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: circular ? 18 : 20,
+                  fontWeight: circular ? FontWeight.w700 : FontWeight.w600,
+                  color: tokens.colors.textPrimary,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: buttonSize, child: Center(child: trailing)),
+        ],
+      ),
+    );
+  }
+}
+
 /// 面板卡片:磨玻璃效果 + 多层阴影 + 悬浮动画。
 ///
 /// [frosted] 启用磨玻璃(半透明底 + 背景模糊),默认 true,会自动响应全局设置。

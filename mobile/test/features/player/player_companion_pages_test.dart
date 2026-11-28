@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
@@ -10,15 +11,20 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/player/presentation/player_backdrop.dart';
+import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
 import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/song_metadata.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/infrastructure/audio/audio_effect_gateway.dart';
 import 'package:noramusic/infrastructure/audio/audio_route_gateway.dart';
+import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/theme_controller.dart';
 
 class _TestPlayer extends PlayerNotifier {
   _TestPlayer(this._initial);
@@ -94,28 +100,38 @@ SongMetadata _sampleSongMetadata(PlayerState state) {
 Widget _wrapPage({
   required bool dark,
   required double textScale,
-  required Widget child,
+  Widget? child,
+  GoRouter? router,
 }) {
-  final tokens = dark ? noraDarkTokens : noraLightTokens;
+  final appTheme = dark ? const NoraDarkTheme() : const NoraLightTheme();
+  final tokens = appTheme.tokens;
+  final theme = ThemeData(brightness: tokens.brightness, extensions: [tokens]);
   final state = _samplePlayerState();
+  Widget applyMediaQuery(BuildContext context, Widget? child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(textScale),
+      disableAnimations: true,
+    ),
+    child: child!,
+  );
+
   return ProviderScope(
     overrides: [
       playerProvider.overrideWith(() => _TestPlayer(state)),
       audioEffectsProvider.overrideWith(_TestAudioEffectsController.new),
+      activeThemeProvider.overrideWithValue(appTheme),
+      appearanceEffectiveThemeProvider.overrideWithValue(appTheme),
       songMetadataProvider.overrideWith(
         (ref, key) async => _sampleSongMetadata(state),
       ),
     ],
-    child: MaterialApp(
-      theme: ThemeData(brightness: tokens.brightness, extensions: [tokens]),
-      builder: (context, inner) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
-        child: inner!,
-      ),
-      home: child,
-    ),
+    child: router == null
+        ? MaterialApp(theme: theme, builder: applyMediaQuery, home: child)
+        : MaterialApp.router(
+            theme: theme,
+            builder: applyMediaQuery,
+            routerConfig: router,
+          ),
   );
 }
 
@@ -127,11 +143,13 @@ void main() {
   ];
 
   testWidgets(
-    'AudioEffectsPage uses PlayerCompanionBackdrop and true glass panels without overflow',
+    'AudioEffectsPage keeps its header transparent above the scrolling panels',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.reset);
       for (final config in viewConfigs) {
-        await tester.binding.setSurfaceSize(config.size);
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        tester.view.physicalSize = config.size;
 
         await tester.pumpWidget(
           _wrapPage(
@@ -146,12 +164,33 @@ void main() {
         expect(find.byType(PlayerCompanionBackdrop), findsOneWidget);
         expect(find.byType(PlayerBackdrop), findsOneWidget);
         expect(find.byType(LiquidGlassBatch), findsWidgets);
-        expect(find.byType(PlayerGlassPanel), findsAtLeastNWidgets(2));
+        expect(find.byType(PlayerGlassPanel), findsWidgets);
 
-        await tester.scrollUntilVisible(find.text('低音增强'), 200);
+        final title = find.text('当前歌曲音效');
+        final titleBounds = tester.getRect(title);
+        final list = find.byType(ListView);
+        final listTop = tester.getTopLeft(list).dy;
+        final frostedHeader = find.ancestor(
+          of: title,
+          matching: find.byType(BackdropFilter),
+        );
+        expect(titleBounds.center.dx, closeTo(config.size.width / 2, 0.001));
+        expect(titleBounds.top, greaterThan(24));
+        expect(listTop, greaterThan(titleBounds.bottom));
+        expect(frostedHeader, findsNothing);
+
+        final scrollable = find.descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(scrollable).position;
+        position.jumpTo(position.maxScrollExtent);
         await tester.pump();
-        expect(find.byType(PlayerGlassPanel), findsAtLeastNWidgets(2));
         expect(find.text('低音增强'), findsOneWidget);
+        expect(tester.getRect(title), titleBounds);
+        expect(tester.getTopLeft(list).dy, listTop);
+        expect(frostedHeader, findsNothing);
+        expect(find.byTooltip('重置临时音效').hitTestable(), findsOneWidget);
 
         final panels = tester.widgetList<NoraLiquidGlassSurface>(
           find.descendant(
@@ -159,11 +198,16 @@ void main() {
             matching: find.byType(NoraLiquidGlassSurface),
           ),
         );
+        expect(panels, isNotEmpty);
         for (final surface in panels) {
           expect(surface.lite, isFalse);
           expect(surface.enableBlur, isTrue);
         }
+        position.jumpTo(0);
+        await tester.pump();
+        expect(frostedHeader, findsNothing);
         expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
       }
     },
   );
@@ -230,6 +274,10 @@ void main() {
         expect(find.byType(PlayerGlassPanel), findsNWidgets(5));
         expect(find.text('基本信息'), findsOneWidget);
         expect(find.text('音频参数'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.byType(ListView)).dy,
+          greaterThan(tester.getBottomLeft(find.text('歌曲信息')).dy),
+        );
 
         final panels = tester.widgetList<NoraLiquidGlassSurface>(
           find.descendant(
@@ -245,4 +293,67 @@ void main() {
       }
     },
   );
+
+  testWidgets('opens player companion pages from playback options', (
+    tester,
+  ) async {
+    final router = AppRouter.create(initialLocation: '/player');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _wrapPage(dark: false, textScale: 1.0, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    final more = find.descendant(
+      of: find.byType(PlayerBottomControls),
+      matching: find.byIcon(Icons.more_horiz_rounded),
+    );
+    for (final (label, page, back) in [
+      ('音效', AudioEffectsPage, '返回'),
+      ('驾驶模式', DriveModePage, '关闭'),
+      ('歌曲信息', SongInfoPage, '返回'),
+    ]) {
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final action = find.text(label);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(page), findsOneWidget);
+      expect(find.byType(PlayerCompanionBackdrop), findsOneWidget);
+      expect(find.text('播放选项'), findsNothing);
+
+      await tester.tap(find.byTooltip(back));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerPage), findsOneWidget);
+    }
+  });
+
+  testWidgets('player output route places its title above the status list', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+    final router = AppRouter.create(initialLocation: '/player/output');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _wrapPage(dark: true, textScale: 1.4, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    final title = tester.getRect(find.text('音频输出设备'));
+    expect(title.top, greaterThan(24));
+    expect(
+      tester.getTopLeft(find.byType(ListView)).dy,
+      greaterThan(title.bottom),
+    );
+    expect(find.text('当前播放使用系统默认音频输出。'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerPage), findsOneWidget);
+  });
 }

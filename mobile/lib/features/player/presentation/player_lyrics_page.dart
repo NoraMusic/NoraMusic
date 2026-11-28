@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
+import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart'
+    show NoraGlassTitle;
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
@@ -38,7 +40,7 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
   /// 组装背景层、歌词遮罩、顶栏、居中歌词与底部播放控制。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
     final playerTokens = tokens.player;
     final isDark = tokens.brightness == Brightness.dark;
     final state = ref.watch(playerProvider);
@@ -145,6 +147,20 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                   ],
           );
 
+    final titleStyle = tokens.typo.body.copyWith(
+      fontSize: playerTokens.lyricsTitleFontSize,
+      fontWeight: FontWeight.w700,
+      color: darkBackdrop ? const Color(0xFFF7F6F3) : tokens.colors.textPrimary,
+    );
+    final titleHeight =
+        MediaQuery.textScalerOf(context)
+            .scale(playerTokens.lyricsTitleFontSize) *
+        (titleStyle.height ?? 1.25);
+    final toolbarHeight = math.max(
+      math.max(playerTokens.lyricsTopBarHeight, titleHeight),
+      math.max(kMinInteractiveDimension, playerTokens.lyricsTopButtonSize),
+    );
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: Stack(
@@ -162,73 +178,73 @@ class _PlayerLyricsPageState extends ConsumerState<PlayerLyricsPage> {
                   state.isPlaying && !MediaQuery.disableAnimationsOf(context),
             ),
           ),
-          ImmersiveGlassAppBar(
-            backdropBrightness: darkBackdrop
-                ? Brightness.dark
-                : Brightness.light,
-            tint: Color(
-              darkBackdrop
-                  ? playerTokens.darkBackgroundBase
-                  : playerTokens.lightBackgroundBase,
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarBrightness: darkBackdrop
+                  ? Brightness.dark
+                  : Brightness.light,
+              statusBarIconBrightness: darkBackdrop
+                  ? Brightness.light
+                  : Brightness.dark,
+              systemStatusBarContrastEnforced: false,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarContrastEnforced: false,
             ),
-            header: NavigationToolbar(
-              middleSpacing: tokens.space.sm,
-              leading: Center(
-                widthFactor: 1,
-                child: _TopButton(
-                  icon: Icons.expand_more,
-                  tooltip: '返回',
-                  darkBackdrop: darkBackdrop,
-                  onTap: () => routeBack(context, '/player'),
-                ),
-              ),
-              middle: NoraGlassTitle(
-                catalogTrack?.title ?? track.title,
-                style: tokens.typo.bodyStrong.copyWith(
-                  fontSize: playerTokens.lyricsTitleFontSize,
-                  color: darkBackdrop
-                      ? const Color(0xFFF7F6F3)
-                      : tokens.colors.textPrimary,
-                ),
-              ),
-              trailing: _TopButton(
-                icon: Icons.text_fields,
-                tooltip: '切换歌词字号',
-                darkBackdrop: darkBackdrop,
-                onTap: () => setState(() => _fontIndex = (_fontIndex + 1) % 3),
-              ),
-            ),
-            bodyBuilder: (topPadding) => SafeArea(
-              top: false,
+            child: SafeArea(
               child: Column(
                 children: [
+                  SizedBox(
+                    height: toolbarHeight,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: playerTokens.lyricsTopButtonMargin,
+                      ),
+                      child: NavigationToolbar(
+                        middleSpacing: tokens.space.sm,
+                        leading: Center(
+                          widthFactor: 1,
+                          child: _TopButton(
+                            icon: Icons.expand_more,
+                            tooltip: '返回',
+                            darkBackdrop: darkBackdrop,
+                            onTap: () => routeBack(context, '/player'),
+                          ),
+                        ),
+                        middle: NoraGlassTitle(
+                          catalogTrack?.title ?? track.title,
+                          style: titleStyle,
+                        ),
+                        trailing: _TopButton(
+                          icon: Icons.text_fields,
+                          tooltip: '切换歌词字号',
+                          darkBackdrop: darkBackdrop,
+                          onTap: () =>
+                              setState(() => _fontIndex = (_fontIndex + 1) % 3),
+                        ),
+                      ),
+                    ),
+                  ),
                   Expanded(
-                    child:
-                        state.lyricsLoading ||
-                            state.lyricsError != null ||
-                            lines.isEmpty
-                        ? Padding(
-                            padding: EdgeInsets.only(top: topPadding),
-                            child: Center(
-                              child: SingleChildScrollView(
-                                child: state.lyricsLoading
-                                    ? const CircularProgressIndicator()
-                                    : PlayerLyricsStatus(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: tokens.space.xxl,
-                                          vertical: tokens.space.sm,
-                                        ),
-                                        message: state.lyricsError ?? '暂无歌词',
-                                        onRetry: () => ref
-                                            .read(playerProvider.notifier)
-                                            .retryLyrics(),
-                                      ),
+                    child: state.lyricsLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : state.lyricsError != null || lines.isEmpty
+                        ? Center(
+                            child: SingleChildScrollView(
+                              child: PlayerLyricsStatus(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: tokens.space.xxl,
+                                  vertical: tokens.space.sm,
+                                ),
+                                message: state.lyricsError ?? '暂无歌词',
+                                onRetry: () => ref
+                                    .read(playerProvider.notifier)
+                                    .retryLyrics(),
                               ),
                             ),
                           )
                         : CenteredLyrics(
                             lines: lines,
-                            topPadding: topPadding,
                             translations: translations,
                             style: lyricsStyle,
                             darkBackdrop: darkBackdrop,

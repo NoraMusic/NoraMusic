@@ -478,6 +478,7 @@ class NoraGlassPillButton extends StatelessWidget {
     this.lite = false,
     this.enableBlur = true,
     this.textStyle,
+    this.fitLabel = false,
   });
 
   final String label;
@@ -498,6 +499,9 @@ class NoraGlassPillButton extends StatelessWidget {
   final bool enableBlur;
 
   final TextStyle? textStyle;
+
+  /// 在固定尺寸胶囊内按可用空间缩放单行标签。
+  final bool fitLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -537,6 +541,13 @@ class NoraGlassPillButton extends StatelessWidget {
               fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
             ))
         .copyWith(color: fg, decoration: TextDecoration.none);
+    final text = Text(
+      label,
+      maxLines: 1,
+      softWrap: fitLabel ? false : null,
+      overflow: TextOverflow.ellipsis,
+      style: resolvedStyle,
+    );
 
     return Semantics(
       button: true,
@@ -580,12 +591,9 @@ class NoraGlassPillButton extends StatelessWidget {
                     const SizedBox(width: 5),
                   ],
                   Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: resolvedStyle,
-                    ),
+                    child: fitLabel
+                        ? FittedBox(fit: BoxFit.scaleDown, child: text)
+                        : text,
                   ),
                   if (trailingIcon != null) ...[
                     const SizedBox(width: 3),

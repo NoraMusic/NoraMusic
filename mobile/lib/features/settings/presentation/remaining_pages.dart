@@ -8,10 +8,10 @@ import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/nora_fixed_header_layout.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -536,6 +536,7 @@ class SongInfoPage extends ConsumerWidget {
   final String trackKey;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
     final metadata = ref.watch(songMetadataProvider(trackKey));
     final value = metadata.asData?.value;
     final coverImage = value == null
@@ -545,18 +546,16 @@ class SongInfoPage extends ConsumerWidget {
       body: PlayerCompanionBackdrop(
         overrideImage: coverImage,
         overrideGradientColors: value?.track.coverGradient,
-        child: ImmersiveGlassAppBar(
-          header: NoraGlassToolbar(
+        child: NoraFixedHeaderLayout(
+          header: const SubPageTop(
             title: '歌曲信息',
-            backIcon: Icons.arrow_back,
-            onBack: () => routeBack(context, '/player'),
+            backFallback: '/player',
+            circular: true,
           ),
-          bodyBuilder: (topPadding) => ListView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              topPadding,
-              20,
-              MediaQuery.paddingOf(context).bottom + 32,
+          body: ListView(
+            padding: tokens.space.pageInsets.copyWith(
+              top: tokens.space.sm,
+              bottom: MediaQuery.paddingOf(context).bottom + tokens.space.huge,
             ),
             children: [
               metadata.when(

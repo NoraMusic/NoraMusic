@@ -58,6 +58,10 @@ class NoraTypeTokens {
   final TextStyle label;
   final TextStyle numeric;
 
+  /// 紧凑工具栏的居中标题，沿用区块标题的字体与行高。
+  TextStyle get toolbarTitle =>
+      heading.copyWith(fontSize: 18, fontWeight: FontWeight.w600);
+
   /// 默认浅色主题的排版规格(§6.3)。
   static const NoraTypeTokens light = NoraTypeTokens(
     display: TextStyle(

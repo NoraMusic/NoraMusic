@@ -231,7 +231,21 @@ void main() {
         await tester.tap(inPanel(coverPanel, find.text(_lyric)));
         await tester.pumpAndSettle();
 
+        final lyricsPage = find.byType(PlayerLyricsPage);
         final lyricsPanel = panelOn(PlayerLyricsPage);
+        final toolbar = find.descendant(
+          of: lyricsPage,
+          matching: find.byType(NavigationToolbar),
+        );
+        final lyricsViewport = find.descendant(
+          of: lyricsPage,
+          matching: find.byKey(const ValueKey('lyrics-viewport')),
+        );
+        expect(tester.getTopLeft(toolbar).dy, 20);
+        expect(
+          tester.getTopLeft(lyricsViewport).dy,
+          tester.getBottomLeft(toolbar).dy,
+        );
         expect(bounds(lyricsPanel), coverBounds);
         final rail = tester.getRect(inPanel(lyricsPanel, _rail));
         await tester.tapAt(Offset(rail.left + rail.width / 4, rail.center.dy));
@@ -251,7 +265,7 @@ void main() {
 
         await tester.tap(
           find.descendant(
-            of: find.byType(PlayerLyricsPage),
+            of: lyricsPage,
             matching: find.byIcon(Icons.expand_more),
           ),
         );

@@ -129,6 +129,7 @@ class PlayerGlassPanel extends StatelessWidget {
     this.padding,
     this.margin,
     this.borderRadius,
+    this.border,
     this.tint,
     this.isPill = false,
     this.floatingShadow = false,
@@ -141,6 +142,7 @@ class PlayerGlassPanel extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final BorderRadius? borderRadius;
+  final BoxBorder? border;
   final Color? tint;
   final bool isPill;
   final bool floatingShadow;
@@ -206,6 +208,7 @@ class PlayerGlassPanel extends StatelessWidget {
       borderRadius: effectiveRadius,
       isPill: isPill,
       margin: margin,
+      border: border,
       padding: EdgeInsets.zero,
       tint: effectiveTint,
       lite: false,
