@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
+import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
@@ -57,6 +58,8 @@ enum _IdKind { catalog, playlist }
 class AppRouter {
   /// 纯静态工具类，不允许实例化。
   const AppRouter._();
+
+  static const _playlistRouteName = 'playlist';
 
   /// 创建 [GoRouter]：根级推入页 + 发现/我的两个状态保持分支，可指定初始位置与根导航 key。
   static GoRouter create({
@@ -168,7 +171,10 @@ class AppRouter {
           ],
         ),
         StatefulShellRoute(
-          builder: (_, _, navigationShell) => _TabShell(shell: navigationShell),
+          builder: (_, state, navigationShell) => _TabShell(
+            shell: navigationShell,
+            usePlaylistGrid: state.topRoute?.name == _playlistRouteName,
+          ),
           navigatorContainerBuilder: (context, navigationShell, children) =>
               _AnimatedBranchContainer(
                 currentIndex: navigationShell.currentIndex,
@@ -217,7 +223,7 @@ class AppRouter {
                 ),
                 _page(
                   '/playlist/:playlistId',
-                  'playlist',
+                  _playlistRouteName,
                   '歌单',
                   AppRoutePaths.discover,
                   idParameter: 'playlistId',
@@ -690,9 +696,10 @@ class AppRouter {
 
 /// 承载 shell 分支堆栈、底部导航栏和迷你播放条。
 class _TabShell extends ConsumerWidget {
-  const _TabShell({required this.shell});
+  const _TabShell({required this.shell, required this.usePlaylistGrid});
 
   final StatefulNavigationShell shell;
+  final bool usePlaylistGrid;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -705,6 +712,10 @@ class _TabShell extends ConsumerWidget {
     final mq = MediaQuery.of(context);
     final padBottom = mq.viewPadding.bottom;
     final chromeClearance = hasTrack ? 134.0 : 72.0;
+    final chromeInsets = usePlaylistGrid
+        ? NoraPlaylistDetailTokens.pageInsets +
+              EdgeInsets.only(left: mq.padding.left, right: mq.padding.right)
+        : null;
 
     final paddedShell = MediaQuery(
       data: mq.copyWith(
@@ -717,6 +728,7 @@ class _TabShell extends ConsumerWidget {
       context,
       selectedIndex: shell.currentIndex,
       onChanged: shell.goBranch,
+      horizontalInsets: chromeInsets,
     );
     final isFlutterTest =
         !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -749,13 +761,13 @@ class _TabShell extends ConsumerWidget {
     );
 
     final playerSlot = Positioned(
-      left: 0,
-      right: 0,
+      left: chromeInsets?.left ?? 0,
+      right: chromeInsets?.right ?? 0,
       bottom: padBottom + 56 + 10 + 8,
-      child: const RepaintBoundary(
+      child: RepaintBoundary(
         child: Material(
           type: MaterialType.transparency,
-          child: GlobalPlayerBar(),
+          child: GlobalPlayerBar(fillWidth: usePlaylistGrid),
         ),
       ),
     );
@@ -783,8 +795,8 @@ class _TabShell extends ConsumerWidget {
           bodyWithEdge,
           playerSlot,
           Positioned(
-            left: 0,
-            right: 0,
+            left: chromeInsets?.left ?? 0,
+            right: chromeInsets?.right ?? 0,
             bottom: padBottom + 10,
             child: Material(
               type: MaterialType.transparency,

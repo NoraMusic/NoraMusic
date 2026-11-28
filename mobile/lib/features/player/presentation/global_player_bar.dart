@@ -16,10 +16,17 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 中间歌名与歌手，右侧播放/暂停与下一首；支持左右滑动切歌，无曲目时平滑收起。
 class GlobalPlayerBar extends ConsumerWidget {
   /// 创建悬浮液态玻璃迷你播放胶囊；[dimension] 控制圆形封面直径（默认 38dp）。
-  const GlobalPlayerBar({super.key, this.dimension = 38});
+  const GlobalPlayerBar({
+    super.key,
+    this.dimension = 38,
+    this.fillWidth = false,
+  });
 
   /// 圆形专辑封面直径。
   final double dimension;
+
+  /// 使用父级给定的宽度，以便播放器与页面内容对齐。
+  final bool fillWidth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,7 +65,9 @@ class GlobalPlayerBar extends ConsumerWidget {
       original: catalogTrack,
       resource: state.resourceTrack,
     );
-    final barWidth = noraFloatingCapsuleWidth(context);
+    final barWidth = fillWidth
+        ? double.infinity
+        : noraFloatingCapsuleWidth(context);
 
     return Align(
       alignment: Alignment.bottomCenter,

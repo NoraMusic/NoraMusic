@@ -1,6 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+
+/// 歌单操作栏与歌曲行共用的圆形选中标记。
+class TrackSelectionCircle extends StatelessWidget {
+  const TrackSelectionCircle({super.key, required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NoraTokens.of(context).colors;
+    return SizedBox.square(
+      dimension: NoraPlaylistDetailTokens.selectionSize,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected ? NoraPlaylistDetailTokens.accent : colors.surface,
+          border: selected
+              ? null
+              : Border.all(color: colors.textTertiary, width: 1.75),
+        ),
+        child: selected
+            ? Icon(Icons.check_rounded, size: 12, color: colors.textOnAccent)
+            : null,
+      ),
+    );
+  }
+}
 
 /// 多选模式下置于歌曲列表上方的选择栏（in-flow，不悬浮）。
 /// 提供全选、已选计数、批量操作与退出多选。

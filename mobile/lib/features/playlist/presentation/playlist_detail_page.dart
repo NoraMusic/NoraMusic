@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
@@ -14,6 +15,7 @@ import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 歌单详情页：平台歌单走目录 feed 展示，本地歌单 ID 无法解析时降级为引导视图。
@@ -172,7 +174,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       feed = ref.watch(catalogFeedProvider(selected));
       _scheduleLoadMore();
     }
-    final tokens = NoraThemeTokens.of(context);
+    final tokens = NoraTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
     final coverUrl = feed?.playlist?.coverUrl;
 
@@ -233,6 +235,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                   ),
                 ),
               ImmersiveGlassAppBar(
+                toolbarInsets: NoraPlaylistDetailTokens.pageInsets,
                 header: _buildHeader(
                   context,
                   tokens,
@@ -278,6 +281,7 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
         : playlistTitle;
 
     return NoraGlassToolbar(
+      backButtonSize: NoraPlaylistDetailTokens.actionHeight,
       title: _heroCollapsed ? headerTitle : '',
       showTitle: _heroCollapsed,
       onBack: () => routeBack(context, '/discover'),
@@ -370,12 +374,10 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
           onToggleSelectMode: _toggleSelectMode,
           onTrackLongPress: _enterSelect,
           onTrackSelectToggle: _toggleSelect,
-          horizontalPadding: EdgeInsets.symmetric(horizontal: tokens.space.xl),
           bottomPadding:
               MediaQuery.paddingOf(context).bottom + tokens.space.xxl,
           selectionBar: _selectMode && tracks.isNotEmpty
-              ? TrackSelectionBar(
-                  margin: EdgeInsets.only(bottom: tokens.space.lg),
+              ? _PlaylistSelectionBar(
                   selectedCount: _selected.length,
                   allSelected: _selected.length == tracks.length,
                   onToggleAll: () => _toggleAll(query),
@@ -385,6 +387,149 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
               : null,
         ),
       ],
+    );
+  }
+}
+
+class _PlaylistSelectionBar extends StatelessWidget {
+  const _PlaylistSelectionBar({
+    required this.selectedCount,
+    required this.allSelected,
+    required this.onToggleAll,
+    required this.onDownload,
+    required this.onCancel,
+  });
+
+  final int selectedCount;
+  final bool allSelected;
+  final VoidCallback onToggleAll;
+  final VoidCallback onDownload;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final colors = tokens.colors;
+    final hasSelection = selectedCount > 0;
+    final actionStyle = TextButton.styleFrom(
+      fixedSize: const Size.fromHeight(
+        NoraPlaylistDetailTokens.compactControlSize,
+      ),
+      minimumSize: const Size(kMinInteractiveDimension, 0),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
+      padding: const EdgeInsets.symmetric(
+        horizontal: NoraPlaylistDetailTokens.gap,
+      ),
+      shape: const StadiumBorder(),
+      textStyle: tokens.typo.label.merge(
+        NoraPlaylistDetailTokens.batchActionStyle,
+      ),
+    );
+    final labels = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: tokens.space.sm,
+      runSpacing: tokens.space.xxs,
+      children: [
+        Text(
+          '全选',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tokens.typo.caption
+              .merge(NoraPlaylistDetailTokens.selectAllStyle)
+              .copyWith(color: colors.textPrimary),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: hasSelection
+                  ? NoraPlaylistDetailTokens.accent.withValues(alpha: 0.12)
+                  : colors.surfaceVariant,
+              borderRadius: tokens.shape.rPill,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space.sm,
+                vertical: tokens.space.xxs,
+              ),
+              child: Text(
+                hasSelection ? '已选 $selectedCount 首' : '未选择',
+                style: tokens.typo.label.copyWith(
+                  color: hasSelection
+                      ? NoraPlaylistDetailTokens.accent
+                      : colors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return NoraLiquidGlassSurface(
+      isPill: true,
+      height: NoraPlaylistDetailTokens.actionHeight,
+      padding: const EdgeInsets.symmetric(
+        horizontal: NoraPlaylistDetailTokens.selectionInset,
+      ),
+      child: Row(
+        spacing: tokens.space.xs,
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: NoraPlaylistDetailTokens.actionHeight,
+              child: Semantics(
+                checked: allSelected,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: onToggleAll,
+                    borderRadius: tokens.shape.rPill,
+                    child: Row(
+                      spacing: tokens.space.sm,
+                      children: [
+                        TrackSelectionCircle(selected: allSelected),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) => FittedBox(
+                              alignment: Alignment.centerLeft,
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(
+                                width: constraints.maxWidth,
+                                child: labels,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          FilledButton(
+            onPressed: hasSelection ? onDownload : null,
+            style: actionStyle.merge(
+              FilledButton.styleFrom(
+                backgroundColor: NoraPlaylistDetailTokens.accent,
+                foregroundColor: colors.textOnAccent,
+                disabledBackgroundColor: colors.surfaceVariant,
+                disabledForegroundColor: colors.textTertiary,
+              ),
+            ),
+            child: const Text('下载'),
+          ),
+          TextButton(
+            onPressed: onCancel,
+            style: actionStyle.copyWith(
+              foregroundColor: WidgetStatePropertyAll(colors.textSecondary),
+            ),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
     );
   }
 }

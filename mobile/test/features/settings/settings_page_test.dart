@@ -1,24 +1,61 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
+import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 
-Widget _wrap({required bool dark, double textScale = 1.0}) {
-  final tokens = dark ? noraDarkTokens : noraLightTokens;
-  return ProviderScope(
-    child: MaterialApp(
-      theme: ThemeData(brightness: tokens.brightness, extensions: [tokens]),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
-        child: child!,
+class _TestPlayer extends PlayerNotifier {
+  @override
+  PlayerState build() => PlayerState(
+    currentTrack: PlaybackQueueItem(
+      track: Track(
+        key: SongKey(sourceCode: SourceCode.local, remoteSongId: 'test-track'),
+        title: '测试歌曲',
+        artists: const [ArtistRef(name: '测试歌手')],
+        sourceLabel: '本地',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
       ),
-      home: const SettingsPage(),
     ),
+  );
+}
+
+Widget _wrap({required bool dark, double textScale = 1.0, GoRouter? router}) {
+  final tokens = dark ? noraDarkTokens : noraLightTokens;
+  final theme = ThemeData(brightness: tokens.brightness, extensions: [tokens]);
+  Widget applyTextScale(BuildContext context, Widget? child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(textScale),
+      disableAnimations: router != null,
+    ),
+    child: child!,
+  );
+
+  return ProviderScope(
+    overrides: [
+      if (router != null) playerProvider.overrideWith(_TestPlayer.new),
+    ],
+    child: router == null
+        ? MaterialApp(
+            theme: theme,
+            builder: applyTextScale,
+            home: const SettingsPage(),
+          )
+        : MaterialApp.router(
+            theme: theme,
+            builder: applyTextScale,
+            routerConfig: router,
+          ),
   );
 }
 
@@ -57,6 +94,98 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('aligns grouped rows and clears the floating bottom bars', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.reset);
+
+    final router = AppRouter.create(initialLocation: '/settings');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _wrap(dark: false, textScale: 1.35, router: router),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final cards = find.byType(SettingsGroupCard);
+    final toggles = find.byType(ToggleRow);
+    final sections = find.byType(SettingsSectionHeader);
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(SettingsPage)),
+    ).read(settingsProvider.notifier);
+
+    expect(toggles, findsNWidgets(5));
+    for (final frosted in [true, false]) {
+      settings.setFrostedGlass(frosted);
+      await tester.pump();
+
+      final cardLabels = find.descendant(
+        of: cards,
+        matching: find.byType(Text),
+      );
+      for (final label in tester.widgetList<Text>(cardLabels)) {
+        expect(tester.getTopLeft(find.byWidget(label)).dx, 84);
+      }
+
+      for (final card in tester.widgetList<SettingsGroupCard>(cards)) {
+        final dividers = find.descendant(
+          of: find.byWidget(card),
+          matching: find.byType(Divider),
+        );
+        expect(dividers, findsNWidgets(card.children.length - 1));
+        for (final divider in tester.widgetList<Divider>(dividers)) {
+          expect(divider.height, 0.5);
+          expect(divider.thickness, 0.5);
+          expect(
+            tester.getTopLeft(find.byWidget(divider)).dx + divider.indent!,
+            84,
+          );
+        }
+      }
+
+      for (final toggle in tester.widgetList<ToggleRow>(toggles)) {
+        expect(toggle.icon, isNotNull);
+        final row = find.byWidget(toggle);
+        final control = find.descendant(of: row, matching: find.byType(Switch));
+        expect(tester.getCenter(control).dy, tester.getCenter(row).dy);
+      }
+
+      final heading = find.descendant(
+        of: sections.first,
+        matching: find.text('外观与主题'),
+      );
+      final headingOrigin = tester.getTopLeft(heading);
+      expect(headingOrigin.dx, 20);
+      expect(headingOrigin.dy - tester.getBottomLeft(cards.first).dy, 18);
+    }
+
+    Future<void> checkLastCard() async {
+      final scroll = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(SettingsPage),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pump();
+
+      final playerTop = tester.getTopLeft(find.byType(GlobalPlayerBar)).dy;
+      expect(tester.getBottomLeft(cards.last).dy, lessThanOrEqualTo(playerTop));
+      expect(find.text('NoraMusic').hitTestable(), findsOneWidget);
+    }
+
+    await checkLastCard();
+    expect(tester.getBottomLeft(cards.last).dy, closeTo(812 - 24 - 148, 0.01));
+    await tester.pumpWidget(_wrap(dark: false, textScale: 2, router: router));
+    await checkLastCard();
+    expect(tester.takeException(), isNull);
+  });
 
   for (final dark in [false, true]) {
     for (final size in [const Size(375, 812), const Size(768, 1024)]) {

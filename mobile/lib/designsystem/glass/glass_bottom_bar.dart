@@ -24,6 +24,7 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
   BuildContext context, {
   required int selectedIndex,
   required ValueChanged<int> onChanged,
+  EdgeInsets? horizontalInsets,
 }) {
   final tokens = NoraThemeTokens.of(context);
   final isDark = tokens.brightness == Brightness.dark;
@@ -32,12 +33,14 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
   final disableMotion = MediaQuery.disableAnimationsOf(context);
   final useGlassPill =
       !isFlutterTest && !disableMotion && ImageFilter.isShaderFilterSupported;
-  final barWidth = noraFloatingCapsuleWidth(context);
+  final barWidth = horizontalInsets == null
+      ? noraFloatingCapsuleWidth(context)
+      : MediaQuery.sizeOf(context).width - horizontalInsets.horizontal;
 
   return LiquidGlassTabBar(
     width: barWidth,
     height: 56,
-    margin: const EdgeInsets.only(bottom: 10),
+    margin: (horizontalInsets ?? EdgeInsets.zero).copyWith(bottom: 10),
     itemPadding: 4,
     selectedIndex: selectedIndex,
     onChanged: onChanged,

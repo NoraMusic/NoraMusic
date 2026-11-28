@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,11 +27,23 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final agent = ref.watch(agentSettingsProvider);
+    final tokens = NoraTokens.of(context);
+    final colors = tokens.colors;
+    final media = MediaQuery.of(context);
+    // TabShell 的 padding.bottom 已包含悬浮栏高度，大字号时为播放器的两行文字追加空间。
+    final bottomPadding = math.max(
+      media.viewPadding.bottom + SettingsTokens.bottomChromeClearance,
+      media.padding.bottom +
+          _scaledLineHeightIncrease(media.textScaler, tokens.typo.caption) +
+          _scaledLineHeightIncrease(media.textScaler, tokens.typo.label),
+    );
     // 只读名字,用来给入口行做副标题 —— 让用户不进子页也知道当前用的是哪套。
     final activeThemeName = ref.watch(activeThemeProvider).name;
     return SubPageScaffold(
       title: '设置',
       backFallback: backFallback,
+      horizontalPadding: SettingsTokens.pagePadding,
+      bottomPadding: bottomPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -69,7 +83,6 @@ class SettingsPage extends ConsumerWidget {
           ),
           const SettingsSectionHeader('播放'),
           SettingsGroupCard(
-            dividerIndent: 14,
             children: [
               EntryRow(
                 inGroup: true,
@@ -82,20 +95,15 @@ class SettingsPage extends ConsumerWidget {
               EntryRow(
                 inGroup: true,
                 icon: Icons.podcasts_rounded,
-                colors: const [Color(0xFF8B5CF6), Color(0xFFA855F7)],
+                colors: SettingsTokens.violetIconColors,
                 title: '音源管理',
                 subtitle: '内置平台 · 自定义源',
                 onTap: () => context.push('/settings/sources'),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14),
-                child: StartupPlaybackToggle(),
-              ),
+              const StartupPlaybackToggle(),
               ToggleRow(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
+                icon: Icons.graphic_eq_rounded,
+                colors: SettingsTokens.indigoIconColors,
                 title: '淡入淡出',
                 description: '切歌时平滑过渡音量',
                 value: settings.crossfade,
@@ -103,10 +111,8 @@ class SettingsPage extends ConsumerWidget {
                     ref.read(settingsProvider.notifier).setCrossfade(v),
               ),
               ToggleRow(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
+                icon: Icons.sync_rounded,
+                colors: [colors.warning],
                 title: '自动换源',
                 description: '当前平台失败时尝试其他平台',
                 value: settings.autoSourceSwitchEnabled,
@@ -116,10 +122,8 @@ class SettingsPage extends ConsumerWidget {
                     .setAutoSourceSwitchEnabled(v),
               ),
               ToggleRow(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
+                icon: Icons.skip_next_rounded,
+                colors: [colors.accent],
                 title: '失败继续下一首',
                 value: settings.skipOnPlaybackFailure,
                 enabled: !settings.savingPlaybackSettings,
@@ -161,7 +165,7 @@ class SettingsPage extends ConsumerWidget {
               EntryRow(
                 inGroup: true,
                 icon: Icons.tune_rounded,
-                colors: const [Color(0xFF6366F1), Color(0xFF4F46E5)],
+                colors: SettingsTokens.indigoIconColors,
                 title: '导航与交互',
                 subtitle: '字号 / 手势 / 预加载',
                 onTap: () => context.push('/settings/navigation'),
@@ -191,13 +195,10 @@ class SettingsPage extends ConsumerWidget {
           ),
           const SettingsSectionHeader('智能助手'),
           SettingsGroupCard(
-            dividerIndent: 14,
             children: [
               ToggleRow(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
+                icon: Icons.smart_toy_outlined,
+                colors: SettingsTokens.violetIconColors,
                 title: 'Agent 助手',
                 description: agent.ready ? '已配置，可在应用左侧打开' : '配置模型后，在应用左侧打开音乐助手',
                 value: agent.settings.enabled,
@@ -232,6 +233,11 @@ class SettingsPage extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  static double _scaledLineHeightIncrease(TextScaler scaler, TextStyle style) {
+    final fontSize = style.fontSize ?? 0.0;
+    return (scaler.scale(fontSize) - fontSize) * (style.height ?? 1.0);
   }
 
   /// 切换 Agent 助手:关闭直接生效;开启前先弹窗说明数据外发范围,
@@ -283,6 +289,8 @@ class _SettingsSearchButton extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
       child: PanelCard(
         hoverable: false,
+        borderRadius: SettingsTokens.cardRadius,
+        insetBorder: false,
         onTap: () => context.push('/settings/search'),
         padding: EdgeInsets.symmetric(
           horizontal: tokens.space.lg,

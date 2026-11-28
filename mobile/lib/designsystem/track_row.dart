@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/track_selection.dart';
+import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 标准歌曲列表行：封面、标题/歌手、来源与时长等元信息。
@@ -27,6 +29,7 @@ class TrackRow extends StatelessWidget {
     this.selected = false,
     this.onLongPress,
     this.onSelectToggle,
+    this.playlistLayout = false,
   });
 
   /// 歌曲标题。
@@ -62,8 +65,12 @@ class TrackRow extends StatelessWidget {
   /// 行的上下内边距。
   final double verticalPadding;
 
+  /// 使用歌单详情页的名次、勾选框及更多操作布局。
+  final bool playlistLayout;
+
   /// 多选模式：为 true 时行首显示复选框，点击整行切换选中而非播放。
   final bool selectMode;
+
   /// 多选模式下当前行是否被选中。
   final bool selected;
 
@@ -76,12 +83,39 @@ class TrackRow extends StatelessWidget {
   /// 组装复选框/名次、封面、歌曲信息与尾部操作。
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
+    final tokens = NoraTokens.of(context);
+    final leadingGap = playlistLayout ? NoraPlaylistDetailTokens.gap : 8.0;
+    final usesSelectionCircle = playlistLayout && selectMode;
+    Widget? rankLabel;
+    if (rank != null && !selectMode) {
+      rankLabel = isPlaying
+          ? Icon(Icons.graphic_eq, color: tokens.colors.accent, size: 18)
+          : Text(
+              '$rank',
+              textAlign: TextAlign.center,
+              style: tokens.typo.numeric.copyWith(
+                color: switch (rank) {
+                  1 => tokens.colors.rankFirst,
+                  2 => tokens.colors.rankSecond,
+                  3 => tokens.colors.rankThird,
+                  _ => tokens.colors.textTertiary,
+                },
+              ),
+            );
+    }
+
     return Semantics(
       container: true,
-      selected: selectMode ? selected : isPlaying,
+      checked: usesSelectionCircle ? selected : null,
+      selected: usesSelectionCircle
+          ? null
+          : (selectMode ? selected : isPlaying),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
+        padding: playlistLayout
+            ? EdgeInsets.only(
+                left: selectMode ? NoraPlaylistDetailTokens.selectionInset : 0,
+              )
+            : EdgeInsets.symmetric(horizontal: tokens.space.xs),
         child: Row(
           children: [
             Expanded(
@@ -94,48 +128,38 @@ class TrackRow extends StatelessWidget {
                   child: Row(
                     children: [
                       if (selectMode) ...[
-                        SizedBox(
-                          width: 28,
-                          child: Center(
-                            child: Icon(
-                              selected
-                                  ? Icons.check_circle_rounded
-                                  : Icons.radio_button_unchecked_rounded,
-                              size: 22,
-                              color: selected
-                                  ? tokens.colors.accent
-                                  : tokens.colors.textTertiary.withValues(
-                                      alpha: 0.75,
-                                    ),
+                        if (usesSelectionCircle)
+                          TrackSelectionCircle(selected: selected)
+                        else
+                          SizedBox(
+                            width: 28,
+                            child: Center(
+                              child: Icon(
+                                selected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                size: 22,
+                                color: selected
+                                    ? tokens.colors.accent
+                                    : tokens.colors.textTertiary.withValues(
+                                        alpha: 0.75,
+                                      ),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                      ] else if (rank != null) ...[
+                        SizedBox(width: leadingGap),
+                      ] else if (rankLabel != null) ...[
                         SizedBox(
-                          width: 28,
-                          child: isPlaying
-                              ? Center(
-                                  child: Icon(
-                                    Icons.graphic_eq,
-                                    color: tokens.colors.accent,
-                                    size: 18,
-                                  ),
-                                )
-                              : Text(
-                                  '$rank',
-                                  textAlign: TextAlign.center,
-                                  style: tokens.typo.numeric.copyWith(
-                                    color: switch (rank) {
-                                      1 => tokens.colors.rankFirst,
-                                      2 => tokens.colors.rankSecond,
-                                      3 => tokens.colors.rankThird,
-                                      _ => tokens.colors.textTertiary,
-                                    },
-                                  ),
-                                ),
+                          width: playlistLayout
+                              ? NoraPlaylistDetailTokens.trackRankWidth
+                              : 28,
+                          child: Center(
+                            child: playlistLayout
+                                ? FittedBox(fit: BoxFit.scaleDown, child: rankLabel)
+                                : rankLabel,
+                          ),
                         ),
-                        const SizedBox(width: 8),
+                        SizedBox(width: leadingGap),
                       ],
                       CoverImage(
                         semanticLabel: '$title 封面',
@@ -145,7 +169,11 @@ class TrackRow extends StatelessWidget {
                         title: title,
                         borderRadius: BorderRadius.circular(coverRadius),
                       ),
-                      SizedBox(width: tokens.space.md),
+                      SizedBox(
+                        width: playlistLayout
+                            ? NoraPlaylistDetailTokens.gap
+                            : tokens.space.md,
+                      ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,7 +237,9 @@ class TrackRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (onMore != null && !selectMode)
+            if (onMore != null && !selectMode && playlistLayout)
+              _TrackMoreButton(label: '$title 更多操作', onTap: onMore!)
+            else if (onMore != null && !selectMode)
               Tooltip(
                 message: '$title 更多操作',
                 child: GestureDetector(
@@ -231,6 +261,52 @@ class TrackRow extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackMoreButton extends StatelessWidget {
+  const _TrackMoreButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    return Tooltip(
+      message: label,
+      child: SizedBox.square(
+        dimension: kMinInteractiveDimension,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: tokens.shape.rPill,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Ink(
+                width: NoraPlaylistDetailTokens.compactControlSize,
+                height: NoraPlaylistDetailTokens.compactControlSize,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? NoraPlaylistDetailTokens.moreFillDark
+                      : NoraPlaylistDetailTokens.moreFillLight,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.more_vert_rounded,
+                  size: NoraPlaylistDetailTokens.moreIconSize,
+                  color: isDark
+                      ? tokens.colors.textSecondary
+                      : NoraPlaylistDetailTokens.moreIconLight,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

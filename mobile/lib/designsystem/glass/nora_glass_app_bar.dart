@@ -15,6 +15,7 @@ class ImmersiveGlassAppBar extends StatefulWidget {
     this.toolbarHeight,
     this.backdropBrightness,
     this.tint,
+    this.toolbarInsets,
   });
 
   final Widget header;
@@ -28,6 +29,9 @@ class ImmersiveGlassAppBar extends StatefulWidget {
   /// 播放场景可指定和全局主题不同的背景亮度及玻璃底色。
   final Brightness? backdropBrightness;
   final Color? tint;
+
+  /// 工具栏在系统安全区内的额外缩进，用于与滚动内容对齐。
+  final EdgeInsets? toolbarInsets;
 
   @override
   State<ImmersiveGlassAppBar> createState() => _ImmersiveGlassAppBarState();
@@ -61,6 +65,7 @@ class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
     final topInset = MediaQuery.paddingOf(context).top;
     final toolbarHeight =
         widget.toolbarHeight ?? NoraGlassToolbar.heightOf(context);
+    final toolbarInsets = widget.toolbarInsets;
 
     return Stack(
       fit: StackFit.expand,
@@ -136,8 +141,15 @@ class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
                     child: SafeArea(
                       top: false,
                       bottom: false,
-                      minimum: tokens.space.pageInsets,
-                      child: widget.header,
+                      minimum: toolbarInsets == null
+                          ? tokens.space.pageInsets
+                          : EdgeInsets.zero,
+                      child: toolbarInsets == null
+                          ? widget.header
+                          : Padding(
+                              padding: toolbarInsets,
+                              child: widget.header,
+                            ),
                     ),
                   ),
                 ],
@@ -160,6 +172,7 @@ class NoraGlassToolbar extends StatelessWidget {
     this.trailing,
     this.centerTitle = true,
     this.backIcon = Icons.arrow_back_ios_new_rounded,
+    this.backButtonSize = 40,
     this.subtitle,
     this.titleLeading,
   });
@@ -170,6 +183,7 @@ class NoraGlassToolbar extends StatelessWidget {
   final Widget? trailing;
   final bool centerTitle;
   final IconData backIcon;
+  final double backButtonSize;
   final String? subtitle;
   final Widget? titleLeading;
 
@@ -240,6 +254,7 @@ class NoraGlassToolbar extends StatelessWidget {
         widthFactor: 1,
         child: NoraGlassIconButton(
           icon: backIcon,
+          size: backButtonSize,
           tooltip: '返回',
           minTapSize: kMinInteractiveDimension,
           onTap: onBack,
