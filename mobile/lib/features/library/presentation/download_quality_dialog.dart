@@ -87,7 +87,8 @@ final class _DownloadQualitySheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    if (isIOS) {
+    if (isIOS &&
+        tracks.every((track) => track.key.sourceCode == SourceCode.demo)) {
       return _QualityTile(
         icon: Icons.high_quality_outlined,
         color: tokens.colors.accent,

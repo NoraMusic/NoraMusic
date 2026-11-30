@@ -38,6 +38,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     this.loadSelection,
     this.saveSelection,
     this.handshakeParser = const SourceHandshakeParser(),
+    this.serializeResolutions = false,
     SourceDiagnosticsService? diagnostics,
     MonotonicClock? clock,
   }) : diagnostics = diagnostics ?? SourceDiagnosticsService(),
@@ -54,6 +55,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   final Future<Map<String, dynamic>?> Function()? loadSelection;
   final Future<void> Function(Map<String, dynamic>)? saveSelection;
   final SourceHandshakeParser handshakeParser;
+  final bool serializeResolutions;
   final MonotonicClock clock;
   final RuntimeRequestRegistry registry;
   final RuntimeConcurrencyGate gate;
@@ -68,6 +70,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   Future<void>? _starting;
   Future<void>? _handshake;
   Future<void>? _runtimeRecovery;
+  Future<void> _resolutionTail = Future<void>.value();
   ActiveSourceState? _recoveryFrom;
   int _sourceIntent = 0;
   int? _recoveryIntent;
@@ -740,6 +743,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     final elapsed = Stopwatch()..start();
     String? diagnosticScriptId;
     int? diagnosticGeneration;
+    Completer<void>? releaseResolution;
     try {
       operation.check();
       // 启动过程可能顺带激活上次选择，因此要等 start 完成后再捕获意图快照。
@@ -754,6 +758,14 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         details: '平台：${platform.value}\n音质：$quality',
       );
       final startedIntent = _sourceIntent;
+      if (serializeResolutions) {
+        // iOS 的 QuickJS 宿主一次只结算一条请求，避免并行任务互相抢占。
+        final previous = _resolutionTail;
+        final released = Completer<void>();
+        _resolutionTail = previous.then((_) => released.future);
+        releaseResolution = released;
+        await operation.wait(previous);
+      }
       if (_state.active.isTransitioning && _runtimeRecovery != null) {
         await operation.wait(_runtimeRecovery!);
       }
@@ -805,6 +817,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       );
       rethrow;
     } finally {
+      releaseResolution?.complete();
       if (call == null) operation.cancellation.cancel();
     }
   }
@@ -899,7 +912,12 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       );
     } finally {
       if (!settled) {
-        unawaited(_cancelNative(requestId, generation));
+        final cleanup = _cancelNative(requestId, generation);
+        if (serializeResolutions) {
+          await cleanup;
+        } else {
+          unawaited(cleanup);
+        }
       }
       registry.cancel(requestId, RuntimeRequestChannel.host);
       gate.releaseResolution(requestId);

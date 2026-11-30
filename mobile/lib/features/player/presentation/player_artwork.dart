@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
-import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/player/application/cover_palette.dart';
@@ -34,31 +34,37 @@ PlayerArtwork playerArtwork(
   required Track? original,
   required Track? resource,
 }) {
-  final coverTrack = resource ?? original;
+  final isLocal = original?.key.sourceCode == SourceCode.local;
+  final downloaded = isIOS && isLocal
+      ? ref.watch(
+          localMusicProvider.select(
+            (state) => state.files
+                .where((file) => file.track.key == original?.key)
+                .firstOrNull
+                ?.sourceTrack,
+          ),
+        )
+      : null;
+  final coverTrack = downloaded ?? resource ?? original;
   final localTags = original != null
       ? ref.watch(localEmbeddedTagsProvider(original.key))
       : null;
-  final tags = localTags?.asData?.value;
-  final embeddedArtwork = tags?.artwork;
-  final usableEmbeddedArtwork =
-      embeddedArtwork != null &&
-      hasCoverMinimumDimension(
-        embeddedArtwork,
-        minimum: minimumEmbeddedCoverDimension,
-      );
+  final embedded = localCover(localTags?.asData?.value?.artwork);
   final waitingForLocalTags = localTags?.isLoading == true;
   // 目录曲目也可能已经有下载完成的本地文件。只有合法的内嵌图片才具有
   // 决定性;空标签或被拒绝的标签要继续使用与直接播放相同的、已解析出
   // 的目录封面。
   final localOnly =
-      original?.key.sourceCode == SourceCode.local || usableEmbeddedArtwork;
+      embedded != null || (isLocal && (!isIOS || waitingForLocalTags));
   final resolvedUri = localOnly || coverTrack == null
       ? null
       : catalogTrackCoverUriFromProvider(ref, coverTrack, preferResolved: true);
   final resolved = resolvedUri == null
       ? null
       : catalogCover(ref, resolvedUri, coverTrack!.key.sourceCode);
-  final fallbackTrack = original?.coverUrl != null ? original : coverTrack;
+  final fallbackTrack = downloaded?.coverUrl != null
+      ? downloaded
+      : (original?.coverUrl != null ? original : coverTrack);
   ImageProvider? fallback;
   if (!localOnly && fallbackTrack?.coverUrl != null && !waitingForLocalTags) {
     fallback = catalogCover(
@@ -80,10 +86,5 @@ PlayerArtwork playerArtwork(
           .catchError((Object _) {}),
     );
   }
-  return (
-    image: usableEmbeddedArtwork
-        ? MemoryImage(embeddedArtwork)
-        : resolved ?? fallback,
-    fallback: fallback,
-  );
+  return (image: embedded ?? resolved ?? fallback, fallback: fallback);
 }

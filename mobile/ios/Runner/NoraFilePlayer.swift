@@ -7,6 +7,7 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
   private enum SettingsError: Error { case invalidEqualizer }
   private final class Graph {
     let engine = AVAudioEngine()
+    let route = AVAudioSession.sharedInstance().currentRoute
     let player = AVAudioPlayerNode()
     let converter = AVAudioMixerNode()
     let equalizer = AVAudioUnitEQ(numberOfBands: 10)
@@ -163,9 +164,10 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     graph.player.scheduleSegment(
       file, startingFrame: position, frameCount: AVAudioFrameCount(file.length - position),
       at: nil, completionCallbackType: .dataPlayedBack
-    ) { [weak self] _ in
-      DispatchQueue.main.async { [weak self] in
-        guard let self, self.scheduleId == currentSchedule else { return }
+    ) { [weak self, weak graph] _ in
+      DispatchQueue.main.async { [weak self, weak graph] in
+        guard let self, let graph, self.scheduleId == currentSchedule,
+              graph.engine.isRunning else { return }
         self.position = self.file?.length ?? 0
         self.completed = true
         self.stopGraph()
@@ -174,12 +176,17 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     }
     graph.player.play()
     observer = NotificationCenter.default.addObserver(
-      forName: .AVAudioEngineConfigurationChange, object: graph.engine, queue: .main
+      forName: .AVAudioEngineConfigurationChange, object: graph.engine, queue: nil
     ) { [weak self, weak graph] _ in
-      guard let self, let graph, graph === self.graph else { return }
-      self.updatePosition()
-      self.stopGraph()
-      self.publish()
+      // Tear down the old graph outside AVAudioEngine's notification callback.
+      DispatchQueue.main.async { [weak self, weak graph] in
+        guard let self, let graph, graph === self.graph, let file = self.file else { return }
+        self.updatePosition()
+        self.position = min(self.position, file.length - 1)
+        let routeLost = NoraAudioSessionEvents.didLosePrivateOutput(from: graph.route)
+        self.stopGraph()
+        self.publish(event: routeLost ? "routeLost" : "configurationChanged")
+      }
     }
     let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
       self?.updatePosition()
@@ -242,9 +249,11 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     ]
   }
 
-  private func publish() {
+  private func publish(event: String? = nil) {
     revision += 1
-    sink?(snapshot())
+    var state = snapshot()
+    state["event"] = event
+    sink?(state)
   }
 
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)

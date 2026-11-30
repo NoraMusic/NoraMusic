@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -12,7 +13,6 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
-import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/offline_library.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart'
@@ -583,17 +583,13 @@ class _OfflineTrackRow extends ConsumerWidget {
     final tags = file == null
         ? null
         : ref.watch(localAudioTagsProvider(file)).value ?? file.tags;
-    final artwork = tags?.artwork;
+    final coverTrack = isIOS ? file?.sourceTrack ?? track : track;
     final cover =
-        artwork != null &&
-            hasCoverMinimumDimension(
-              artwork,
-              minimum: minimumEmbeddedCoverDimension,
-            )
-        ? MemoryImage(artwork)
-        : track.key.sourceCode == SourceCode.local
-        ? null
-        : catalogTrackCover(ref, track);
+        localCover(tags?.artwork) ??
+        (coverTrack.key.sourceCode == SourceCode.local &&
+                (!isIOS || coverTrack.coverUrl == null)
+            ? null
+            : catalogTrackCover(ref, coverTrack));
     return TrackRow(
       title: track.title,
       artist: track.artists.map((artist) => artist.name).join(' / '),

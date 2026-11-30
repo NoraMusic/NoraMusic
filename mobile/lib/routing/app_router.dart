@@ -16,6 +16,7 @@ import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/library/presentation/offline_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_queue_page.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart'
@@ -907,6 +908,8 @@ class _IosTabShell extends ConsumerWidget {
           playing: state.isPlaying,
           loading: state.isLoading,
           hasNext: state.queue.length > 1,
+          original: state.catalogTrack,
+          resource: state.resourceTrack,
         ),
       ),
     );
@@ -917,6 +920,8 @@ class _IosTabShell extends ConsumerWidget {
     final tabHeight = math.max(54.0, scaledLabel * 1.35 + tokens.space.xl);
     final playerHeight = math.max(58.0, 2 * scaledLabel + tokens.space.xl);
     final gap = tokens.space.sm;
+    final mini = tokens.components.miniPlayer;
+    final coverLeading = tokens.space.md;
     final bottom = media.viewPadding.bottom + gap;
     final hasTrack = player.title != null;
     final tabClearance = hideTabBar ? 0.0 : tabHeight + gap;
@@ -955,25 +960,69 @@ class _IosTabShell extends ConsumerWidget {
                     child: SizedBox(
                       width: noraFloatingCapsuleWidth(context),
                       height: playerHeight,
-                      child: IosChrome(
-                        key: const ValueKey('ios-player-chrome'),
-                        data: {
-                          'mode': 'player',
-                          'title': player.title,
-                          'artist': player.artist,
-                          'playing': player.playing,
-                          'loading': player.loading,
-                          'hasNext': player.hasNext,
-                        },
-                        onAction: (action) {
-                          switch (action) {
-                            case 'player':
-                              context.push('/player');
-                            case 'toggle':
-                              ref.read(playerProvider.notifier).togglePlay();
-                            case 'next':
-                              ref.read(playerProvider.notifier).next();
-                          }
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final artwork = playerArtwork(
+                            ref,
+                            original: player.original,
+                            resource: player.resource,
+                          );
+                          return Consumer(
+                            builder: (context, ref, _) {
+                              final playback = ref.watch(
+                                playerProvider.select(
+                                  (state) => (
+                                    trackId:
+                                        state.currentTrack?.id ??
+                                        state.catalogTrack?.key.toString(),
+                                    positionMs:
+                                        state
+                                            .playbackPosition
+                                            ?.inMilliseconds ??
+                                        state.progress * 1000,
+                                    durationMs:
+                                        state.duration?.inMilliseconds ?? 0,
+                                    rate: state.catalogTrack == null
+                                        ? 1.0
+                                        : state.rate,
+                                    moving:
+                                        state.isPlaying &&
+                                        !state.isLoading &&
+                                        state.playbackError == null,
+                                  ),
+                                ),
+                              );
+                              return IosChrome(
+                                key: const ValueKey('ios-player-chrome'),
+                                artwork: artwork.image,
+                                fallbackArtwork: artwork.fallback,
+                                playback: playback,
+                                data: {
+                                  'mode': 'player',
+                                  'title': player.title,
+                                  'artist': player.artist,
+                                  'playing': player.playing,
+                                  'loading': player.loading,
+                                  'hasNext': player.hasNext,
+                                  'coverLeading': coverLeading,
+                                  'coverSize': mini.coverSize,
+                                  'coverGap': mini.gap,
+                                },
+                                onAction: (action) {
+                                  switch (action) {
+                                    case 'player':
+                                      context.push('/player');
+                                    case 'toggle':
+                                      ref
+                                          .read(playerProvider.notifier)
+                                          .togglePlay();
+                                    case 'next':
+                                      ref.read(playerProvider.notifier).next();
+                                  }
+                                },
+                              );
+                            },
+                          );
                         },
                       ),
                     ),

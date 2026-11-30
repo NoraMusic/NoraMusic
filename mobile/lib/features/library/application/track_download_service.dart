@@ -20,17 +20,18 @@ import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
-import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:path/path.dart' as p;
 
 /// 加载歌曲详情的函数签名。
 typedef DownloadTrackLoader = Future<Track> Function(Track, RequestScope);
+
 /// 为曲目解析可播放资源 URL 的函数签名，可指定期望清晰度上限。
 typedef DownloadUrlResolver = Future<ResolvedTrackUrl> Function(
   Track, {
   AudioQuality? preferred,
+  CancellationSignal? cancellation,
 });
 
 /// 显式下载服务的契约：把曲目音频完整落盘为本地资产。
@@ -62,27 +63,39 @@ final class TrackDownloadResult {
 /// 下载服务的全局 provider，装配目录仓库、解析器、输出目录与来源切换协调器。
 final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
   final demoResolver = isIOS ? ref.watch(demoPlaybackResolverProvider) : null;
+  final coordinator = ref.watch(sourceSwitchCoordinatorProvider);
   final service = FileTrackDownloadService(
     loadTrack: (track, scope) => ref
         .read(musicCatalogRepositoryProvider)
         .trackDetails(track.key, scope: scope),
-    resolveUrl: (track, {preferred}) =>
-        demoResolver?.resolve(track, preferred: preferred) ??
-        ref.read(trackResolverProvider).reResolve(track, preferred: preferred),
+    resolveUrl: (track, {preferred, cancellation}) {
+      if (demoResolver != null && track.key.sourceCode == SourceCode.demo) {
+        return demoResolver.resolve(
+          track,
+          preferred: preferred,
+          cancellation: cancellation,
+        );
+      }
+      return coordinator.resolver.reResolve(
+        track,
+        preferred: preferred,
+        cancellation: cancellation,
+      );
+    },
     directory: ref.watch(localAudioDirectoriesProvider).downloads,
-    coordinator: isIOS ? null : ref.watch(sourceSwitchCoordinatorProvider),
+    coordinator: coordinator,
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
-    // 演示下载读取原始样例，避免依赖已试听或已存在的播放缓存。
-    audioCache: isIOS ? null : ref.watch(audioFileCacheProvider),
+    audioCache: ref.watch(audioFileCacheProvider),
   );
   ref.onDispose(service.dispose);
   return service;
 });
 
-bool canDownloadTrack(Track track) =>
-    track.key.sourceCode != SourceCode.local &&
-    (!isIOS ||
-        (iosMockCatalogEnabled && track.key.sourceCode == SourceCode.demo));
+bool canDownloadTrack(Track track) {
+  final source = track.key.sourceCode;
+  return source != SourceCode.local &&
+      (!isIOS || source != SourceCode.demo || iosMockCatalogEnabled);
+}
 
 /// 显式下载到私有资产目录发布文件，只复用经过独立验证的播放缓存条目。
 /// 完成的资产不持久化任何 URL 和平台凭据。
@@ -133,10 +146,13 @@ class FileTrackDownloadService implements TrackDownloadService {
     // 播放清晰度与显式下载刻意互不影响：下载从请求的清晰度开始，
     // 调用方选择自动模式时则取来源声明的最高清晰度。
     final ceiling = quality ?? AudioQuality.hires;
-    final cached = await _fromCache(track, call, rules, createdAt, ceiling);
-    if (cached != null) return cached;
+    final isDemo = track.key.sourceCode == SourceCode.demo;
+    if (!isDemo) {
+      final cached = await _fromCache(track, call, rules, createdAt, ceiling);
+      if (cached != null) return cached;
+    }
     final coordinator = this.coordinator;
-    if (coordinator == null) {
+    if (coordinator == null || isDemo) {
       return _downloadDirect(
         track,
         call,
@@ -177,6 +193,7 @@ class FileTrackDownloadService implements TrackDownloadService {
                 createdAt: createdAt,
                 onProgress: onProgress,
                 resource: resource,
+                cancellation: scope.cancellation,
               ),
             );
           } finally {
@@ -299,6 +316,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     DateTime? createdAt,
     required void Function(int received, int total) onProgress,
     required ResolvedTrackResource resource,
+    required CancellationSignal cancellation,
   }) async {
     var current = resource;
     while (true) {
@@ -334,7 +352,11 @@ class FileTrackDownloadService implements TrackDownloadService {
         );
         if (lower == null) rethrow;
         final resolved = await call.wait(
-          resolveUrl(current.resourceTrack, preferred: lower),
+          resolveUrl(
+            current.resourceTrack,
+            preferred: lower,
+            cancellation: cancellation,
+          ),
         );
         if (TrackResolver.qualityRank(resolved.quality) >=
             TrackResolver.qualityRank(current.resolvedUrl.quality)) {
@@ -462,6 +484,7 @@ class FileTrackDownloadService implements TrackDownloadService {
             resolveUrl(
               playable,
               preferred: quality,
+              cancellation: cancellation,
             ).timeout(const Duration(seconds: 20)),
           );
       call.check();

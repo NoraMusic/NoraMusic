@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
@@ -68,6 +69,7 @@ final class SourceManagerController extends Notifier<SourceManagerState> {
       onlineSource: ref.watch(onlineScriptSourceProvider),
       fileStore: ref.watch(scriptFileStoreProvider),
       diagnostics: ref.watch(sourceDiagnosticsProvider),
+      serializeResolutions: isIOS,
     );
     notifier.onState = (next) => state = next;
     manager = notifier;

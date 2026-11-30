@@ -1,16 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/features/library/application/cover_artwork.dart'
+    show downloadedCoverPath;
+import 'package:noramusic/features/library/application/local_music.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   final key = SongKey(sourceCode: SourceCode.kw, remoteSongId: '1001');
   final lyrics = LyricsDocument(
     trackKey: key,
@@ -142,6 +149,56 @@ void main() {
     expect(outcome.pendingReason, isNull);
     expect(writer.cover, orderedEquals(<int>[8, 9, 10]));
   });
+
+  test(
+    'saves, reads and removes artwork for a download without a tag writer',
+    () async {
+      final file = await audioFixture();
+      final audio = await file.readAsBytes();
+      final repository = LocalMusicRepository(
+        LocalAudioDirectories(
+          downloads: () async => file.parent,
+          cache: () async => file.parent,
+        ),
+      );
+      final cancellation = CancellationSignal();
+      addTearDown(cancellation.cancel);
+      final local = (await repository.scan(cancellation)).single;
+      expect((await repository.readTags(local))?.artwork, isNull);
+
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder)
+          .drawColor(const ui.Color(0xff106896), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final cover = picture.toImageSync(64, 64);
+      final bytes = (await cover.toByteData(format: ui.ImageByteFormat.png))!
+          .buffer
+          .asUint8List();
+      cover.dispose();
+      picture.dispose();
+      final service = FileDownloadMetadataService(
+        loadDetails: (value, _) async => value,
+        loadLyrics: (_, _) async => lyrics,
+        loadCover: (_, _) async => bytes,
+        writer: null,
+      );
+      final call = ServiceCall();
+      addTearDown(call.finish);
+      final outcome = await service.process(
+        track(),
+        file.path,
+        const DownloadRules(),
+        call,
+      );
+      expect(outcome.pendingReason, isNull);
+      expect(await file.readAsBytes(), orderedEquals(audio));
+      repository.invalidate();
+      expect((await repository.readTags(local))?.artwork, orderedEquals(bytes));
+
+      await repository.delete(local);
+      expect(await File(downloadedCoverPath(file.path)).exists(), isFalse);
+    },
+  );
 
   test('accepts the 700px cover used by the direct playback route', () {
     final png = Uint8List(24)

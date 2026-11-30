@@ -45,14 +45,7 @@ final class NoraAudioSessionEvents: NSObject, FlutterStreamHandler {
         let previous = notice.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
           as? AVAudioSessionRouteDescription
       else { return nil }
-      let privatePorts: Set<AVAudioSession.Port> = [
-        .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay,
-      ]
-      let current = AVAudioSession.sharedInstance().currentRoute.outputs
-      let leftPrivateRoute = previous.outputs.contains { port in
-        privatePorts.contains(port.portType) && !current.contains { $0.uid == port.uid }
-      }
-      return leftPrivateRoute ? "routeLost" : nil
+      return Self.didLosePrivateOutput(from: previous) ? "routeLost" : nil
     }
     observe(AVAudioSession.mediaServicesWereResetNotification) { _ in "reset" }
     return nil
@@ -61,6 +54,16 @@ final class NoraAudioSessionEvents: NSObject, FlutterStreamHandler {
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     stop()
     return nil
+  }
+
+  static func didLosePrivateOutput(from previous: AVAudioSessionRouteDescription) -> Bool {
+    let privatePorts: Set<AVAudioSession.Port> = [
+      .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay,
+    ]
+    let current = AVAudioSession.sharedInstance().currentRoute.outputs
+    return previous.outputs.contains { port in
+      privatePorts.contains(port.portType) && !current.contains { $0.uid == port.uid }
+    }
   }
 
   private func observe(

@@ -99,6 +99,9 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
   final catalog = ref.watch(musicCatalogRepositoryProvider);
   final cache = ref.watch(platformCacheRepositoryProvider);
   final scheduler = ref.watch(platformRequestSchedulerProvider);
+  final minimumCoverDimension = isIOS
+      ? minimumIosLocalCoverDimension
+      : minimumEmbeddedCoverDimension;
   return FileDownloadMetadataService(
     loadDetails: (track, scope) =>
         catalog.trackDetails(track.key, scope: scope),
@@ -125,7 +128,10 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
           final snapshot = await cache.get(
             identity,
             scope: scope,
-            validate: (body) => decodeDownloadCover(body),
+            validate: (body) => decodeDownloadCover(
+              body,
+              minimumDimension: minimumCoverDimension,
+            ),
             load: (conditional, shared) async {
               final client = CatalogHttpClient(
                 scheduler: scheduler,
@@ -151,7 +157,10 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
           );
           final entry = snapshot.entry;
           if (entry == null) continue;
-          return decodeDownloadCover(entry.body);
+          return decodeDownloadCover(
+            entry.body,
+            minimumDimension: minimumCoverDimension,
+          );
         } catch (_) {
           if (scope.isCancelled) rethrow;
         }
@@ -201,10 +210,9 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     if (!rules.needsMetadata) return const MetadataOutcome();
     final writer = this.writer;
     if (writer == null) {
-      // iOS keeps catalog metadata in the download record and timed lyrics beside the audio.
+      // iOS keeps catalog metadata in the record, with artwork and timed lyrics beside the audio.
       rules = rules.copyWith(
         basic: false,
-        cover: false,
         lyrics: false,
         separateLrc: rules.lyrics || rules.separateLrc,
         lyricFormat: '标准LRC歌词',
@@ -276,7 +284,9 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
             loadCover(track, coverScope).timeout(const Duration(seconds: 25)),
           );
         }
-        if (cover == null || cover.isEmpty || cover.length > 5 * 1024 * 1024) {
+        if (cover == null ||
+            cover.isEmpty ||
+            cover.length > maximumDownloadCoverBytes) {
           cover = null;
           missing.add('封面');
         }
@@ -366,6 +376,25 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
         }
       }
     }
+    if (writer == null && cover != null) {
+      final target = File(downloadedCoverPath(path));
+      final temp = File(
+        '${target.path}.part-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      try {
+        await temp.writeAsBytes(cover, flush: true);
+        final audioExists = await source.exists();
+        call.check();
+        if (audioExists) {
+          await temp.rename(target.path);
+          if (!await source.exists()) await target.delete();
+        }
+      } on FileSystemException {
+        missing.add('封面文件');
+      } finally {
+        if (await temp.exists()) await temp.delete();
+      }
+    }
     if (rules.separateLrc && lrc != null) {
       final target = File(p.setExtension(path, '.lrc'));
       final temp = File(
@@ -417,12 +446,15 @@ String encodeLrc(LyricsDocument lyrics) {
 
 /// 复用缓存图片前先做校验，让不达标的旧缩略图被驱逐重取，
 /// 而不是永远作为一张不可用的“新鲜”封面留着。
-Uint8List decodeDownloadCover(String body) {
+Uint8List decodeDownloadCover(
+  String body, {
+  int minimumDimension = minimumEmbeddedCoverDimension,
+}) {
   final bytes = base64Decode(body);
   if (!isDownloadCoverBytes(bytes) ||
       !hasCoverMinimumDimension(
         bytes,
-        minimum: minimumEmbeddedCoverDimension,
+        minimum: minimumDimension,
       )) {
     throw const FormatException('Download cover is below the minimum size');
   }
@@ -494,6 +526,6 @@ bool isDownloadCoverBytes(Uint8List bytes) {
       bytes[1] == 0x50 &&
       bytes[2] == 0x4e &&
       bytes[3] == 0x47;
-  return bytes.length <= 5 * 1024 * 1024 &&
+  return bytes.length <= maximumDownloadCoverBytes &&
       (jpeg || png || isWebpCoverBytes(bytes));
 }

@@ -1019,6 +1019,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       }),
       _player.errorStream.listen((error) {
         if (!_trackLoaded || _usesIosFilePlayer) return;
+        if (_manageIosSession) {
+          _diagnostic(
+            'iOS 流媒体播放出错',
+            details: 'code=${error.code}; positionMs=${_position.inMilliseconds}',
+          );
+        }
         _playbackError = '音频加载失败（${error.code}），请重试或更换音源';
         _emitState(
           playbackState.value.copyWith(
@@ -1034,6 +1040,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           _position = state.position;
           if (_trackLoaded) _updateMediaDuration(state.duration);
           _onPlayerState(state.player);
+          switch (state.event) {
+            case 'configurationChanged':
+              unawaited(_recoverIosFilePlayback(state.operation));
+            case 'routeLost' when _wantsIosPlayback:
+              unawaited(_handleSessionEvent('routeLost'));
+          }
         }),
     ]);
   }
@@ -1199,8 +1211,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   int _playIntent = 0;
   int? _interruptedOperation;
   bool _wantsIosPlayback = false;
+  Stopwatch? _iosFileRestart;
 
   Future<void> _handleSessionEvent(String event) async {
+    _diagnostic(
+      'iOS 音频会话变化',
+      details: 'event=$event; positionMs=${_position.inMilliseconds}',
+    );
     try {
       switch (event) {
         case 'interrupted':
@@ -1230,6 +1247,38 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
+  Future<void> _recoverIosFilePlayback(int operation) async {
+    _diagnostic(
+      'iOS 本地音频输出配置变化',
+      details: 'positionMs=${_position.inMilliseconds}',
+    );
+    final intent = _playIntent;
+    // Allow the audio-session channel to deliver a concurrent suspension or route loss.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (operation != _operation ||
+        intent != _playIntent ||
+        !_trackLoaded ||
+        !_wantsIosPlayback ||
+        _interruptedOperation != null) {
+      return;
+    }
+    // Avoid a restart loop if the output keeps changing before audio can resume.
+    final lastRestart = _iosFileRestart;
+    if (lastRestart == null || lastRestart.elapsed >= const Duration(seconds: 1)) {
+      _iosFileRestart = Stopwatch()..start();
+      try {
+        await _activateAndPlay(operation);
+        return;
+      } catch (_) {
+        if (operation != _operation || _playIntent != intent + 1) return;
+      }
+    }
+    _wantsIosPlayback = false;
+    _diagnostic('iOS 本地音频恢复失败');
+    _playbackError = '音频输出发生变化，请重试';
+    _publishState();
+  }
+
   Future<void> _activateAndPlay(int operation) async {
     final session = _iosSession;
     final intent = ++_playIntent;
@@ -1240,13 +1289,21 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         if (operation != _operation || intent != _playIntent) return;
         if (!activated) throw StateError('iOS audio session unavailable');
       } catch (_) {
-        if (intent == _playIntent) _wantsIosPlayback = false;
+        if (operation != _operation || intent != _playIntent) return;
+        _wantsIosPlayback = false;
         rethrow;
       }
     }
     unawaited(
       (_usesIosFilePlayer ? _iosFilePlayer!.play() : _player.play()).catchError((Object error) {
         if (operation != _operation || intent != _playIntent) return;
+        if (_manageIosSession) {
+          _wantsIosPlayback = false;
+          _diagnostic(
+            'iOS 音频引擎启动失败',
+            details: 'engine=${_usesIosFilePlayer ? 'file' : 'stream'}',
+          );
+        }
         _playbackError = error is PlayerException
             ? '音频播放失败（${error.code}），请重试'
             : '音频播放失败，请重试';
@@ -1287,6 +1344,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     final operation = ++_operation;
     _interruptedOperation = null;
     _wantsIosPlayback = false;
+    _iosFileRestart = null;
     _originalKey = (originalTrack ?? track).key;
     _playbackGeneration = generation;
     _resolutionCancellation?.cancel();
@@ -1439,7 +1497,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         duration ??= await _player
             .setAudioSource(source, preload: preload)
             .timeout(const Duration(seconds: 15));
-        _diagnostic('setAudioSource 结束', details: 'result=success');
+        _diagnostic(
+          'setAudioSource 结束',
+          details: _manageIosSession
+              ? 'result=success; engine=${_usesIosFilePlayer ? 'file' : 'stream'}'
+              : 'result=success',
+        );
       } catch (error) {
         _diagnostic('setAudioSource 结束', details: 'result=failure');
         if (operation != _operation ||
@@ -1533,6 +1596,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     if (!_trackLoaded) return;
     final operation = _operation;
     _interruptedOperation = null;
+    _iosFileRestart = null;
     try {
       await _activateAndPlay(operation);
     } catch (_) {

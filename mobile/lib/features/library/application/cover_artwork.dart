@@ -6,6 +6,13 @@ import 'dart:typed_data';
 /// 若按 800x800 拒绝，就会导致下载的文件丢失封面，而直接播放却能显示。
 const minimumEmbeddedCoverDimension = 500;
 
+/// iOS can also show the original artwork from files with smaller embedded images.
+const minimumIosLocalCoverDimension = 48;
+const maximumDownloadCoverBytes = 5 * 1024 * 1024;
+
+/// Keep downloaded artwork separate for files that do not have a tag writer.
+String downloadedCoverPath(String audioPath) => '$audioPath.cover';
+
 /// 判断内嵌封面的像素尺寸是否满足播放器要求。
 ///
 /// 这里刻意只解析文件头：播放时必须同步决定使用哪个 [ImageProvider]，

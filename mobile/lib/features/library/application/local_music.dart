@@ -11,6 +11,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
+import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -468,7 +469,7 @@ final class LocalMusicRepository {
     });
   }
 
-  /// 删除托管的本地音频文件及其同名 LRC 边车文件，并移除可丢弃的索引条目。
+  /// 删除托管的本地音频文件及配套的歌词和封面，并移除可丢弃的索引条目。
   Future<void> delete(LocalAudioFile file) async {
     final managed = await _managedFile(file);
     if (await managed.exists()) {
@@ -477,6 +478,10 @@ final class LocalMusicRepository {
     final sidecar = File(p.setExtension(managed.path, '.lrc'));
     if (await sidecar.exists()) {
       await sidecar.delete();
+    }
+    if (file.origin == LocalAudioOrigin.download) {
+      final cover = File(downloadedCoverPath(managed.path));
+      if (await cover.exists()) await cover.delete();
     }
     _index.remove(file.path);
     _tagReads.removeWhere((key, _) => key.$1 == file.path);
@@ -490,14 +495,58 @@ final class LocalMusicRepository {
 
   // 清单里已带封面时无需重复读取原生标签；读取失败则回退到已有的摘要标签。
   Future<LocalAudioTags?> _readTags(LocalAudioFile file) async {
-    if (file.tags?.artwork != null) return file.tags;
+    var embedded = file.tags;
     try {
       await _managedFile(file);
-      return await tags
-          .read(File(file.path))
-          .timeout(const Duration(seconds: 5));
     } catch (_) {
-      return file.tags;
+      return embedded;
+    }
+    if (embedded?.artwork == null) {
+      try {
+        embedded =
+            await tags.read(File(file.path)).timeout(const Duration(seconds: 5)) ??
+            embedded;
+      } catch (_) {
+        // Keep the scan summary when the platform cannot read the full tags.
+      }
+    }
+    if (file.origin != LocalAudioOrigin.download) return embedded;
+    final cover = await _readDownloadedCover(file.path);
+    if (cover == null) return embedded;
+    return LocalAudioTags(
+      title: embedded?.title ?? file.tags?.title,
+      artist: embedded?.artist ?? file.tags?.artist,
+      album: embedded?.album ?? file.tags?.album,
+      lyrics: embedded?.lyrics,
+      header: embedded?.header,
+      artwork: cover,
+    );
+  }
+
+  Future<Uint8List?> _readDownloadedCover(String audioPath) async {
+    final path = downloadedCoverPath(audioPath);
+    try {
+      if (await FileSystemEntity.type(path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
+      final file = await _managedPath(path, downloadsOnly: true);
+      final handle = await file.open();
+      try {
+        final size = await handle.length();
+        if (size <= 0 || size > maximumDownloadCoverBytes) return null;
+        final bytes = await handle.read(size);
+        return hasCoverMinimumDimension(
+          bytes,
+          minimum: minimumIosLocalCoverDimension,
+        )
+            ? bytes
+            : null;
+      } finally {
+        await handle.close();
+      }
+    } on FileSystemException {
+      return null;
     }
   }
 

@@ -9,6 +9,7 @@ typedef IosFileState = ({
   PlayerState player,
   Duration duration,
   Duration position,
+  String? event,
 });
 
 /// Bridges local PCM playback to the shared audio handler and its media session.
@@ -98,6 +99,7 @@ final class IosFilePlayer {
       }),
       duration: Duration(microseconds: event['duration'] as int),
       position: Duration(microseconds: event['position'] as int),
+      event: event['event'] as String?,
     );
     _changes.add(_state);
   }

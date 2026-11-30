@@ -960,6 +960,8 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       // 标签是在音频发布之后才写入的。若本地音乐页正好在那个时间窗完成扫描，
       // 其标签/封面 provider 可能仍持有未写标签的旧文件。此处主动刷新已加载的
       // 库存，让本地播放立即用上内嵌的高清封面。
+      ref.read(localMusicRepositoryProvider).invalidate();
+      ref.invalidate(localAudioTagsProvider);
       ref.invalidate(localEmbeddedTagsProvider);
       final localState = ref.read(localMusicProvider);
       if (localState.scanned) {
@@ -2893,12 +2895,14 @@ class _LocalTrackRow extends ConsumerWidget {
   final ValueChanged<Track>? onTap;
   final VoidCallback onMore;
 
-  /// 组装本地歌曲行：读取内嵌标签，达到尺寸门槛时使用内嵌封面。
+  /// 组装本地歌曲行，优先显示保存在设备上的封面。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tags =
         ref.watch(localAudioTagsProvider(file)).asData?.value ?? file.tags;
-    final embeddedArtwork = tags?.artwork;
+    final cover =
+        localCover(tags?.artwork) ??
+        (isIOS ? catalogTrackCover(ref, file.sourceTrack ?? track) : null);
     return TrackRow(
       title: track.title,
       artist:
@@ -2908,14 +2912,7 @@ class _LocalTrackRow extends ConsumerWidget {
       source: '已下载',
       rank: rank,
       isDownloaded: true,
-      cover:
-          embeddedArtwork != null &&
-              hasCoverMinimumDimension(
-                embeddedArtwork,
-                minimum: minimumEmbeddedCoverDimension,
-              )
-          ? MemoryImage(embeddedArtwork)
-          : null,
+      cover: cover,
       isPlaying: isPlaying,
       onTap: onTap == null ? null : () => onTap!(track),
       onMore: onMore,

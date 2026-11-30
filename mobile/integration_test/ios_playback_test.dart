@@ -12,9 +12,12 @@ import 'package:noramusic/data/cloud/backup_repository.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/designsystem/glass/ios_chrome.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
+import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
+import 'package:noramusic/features/library/application/download_metadata.dart';
+import 'package:noramusic/features/library/application/download_rules.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -80,7 +83,8 @@ void main() {
     await tester.tap(find.text('网易').hitTestable());
     await _until(
       tester,
-      () => sourcePicker.evaluate().length == 1 &&
+      () =>
+          sourcePicker.evaluate().length == 1 &&
           tester.widget<InlineSourceSelector>(sourcePicker).value == 'wy',
       'search source changed',
     );
@@ -301,6 +305,9 @@ void main() {
         () => find.text('下载管理').evaluate().isNotEmpty,
         'download manager',
       );
+      container
+          .read(downloadRulesProvider.notifier)
+          .update(const DownloadRules(cover: false));
       expect(library.createDownloadTask(track), isTrue);
       bool showsProgress() => find
           .byWidgetPredicate(
@@ -350,8 +357,61 @@ void main() {
         File(downloaded.path!).uri,
       );
 
+      final recorder = PictureRecorder();
+      Canvas(recorder)
+        ..drawColor(const Color(0xff166ea1), BlendMode.src)
+        ..drawRect(
+          const Rect.fromLTWH(64, 0, 64, 128),
+          Paint()..color = const Color(0xffffda6e),
+        );
+      final picture = recorder.endRecording();
+      final cover = picture.toImageSync(128, 128);
+      final bytes = (await cover.toByteData(format: ImageByteFormat.png))!
+          .buffer
+          .asUint8List();
+      cover.dispose();
+      picture.dispose();
+      final call = ServiceCall();
+      try {
+        final outcome =
+            await FileDownloadMetadataService(
+              loadDetails: (track, _) async => track,
+              loadLyrics: (_, _) async => null,
+              loadCover: (_, _) async => bytes,
+              writer: null,
+            ).process(
+              track,
+              downloaded.path!,
+              const DownloadRules(basic: false, lyrics: false),
+              call,
+            );
+        expect(outcome.pendingReason, isNull);
+      } finally {
+        call.finish();
+      }
+      container.read(localMusicRepositoryProvider).invalidate();
+      container.invalidate(localAudioTagsProvider);
+      container.invalidate(localEmbeddedTagsProvider);
+
+      final rowWithArtwork = find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is TrackRow &&
+                widget.title == track.title &&
+                widget.cover is MemoryImage,
+          )
+          .hitTestable();
+      router.go('/library/local');
+      await _until(
+        tester,
+        () => rowWithArtwork.evaluate().isNotEmpty,
+        'cover in local music',
+      );
+
       router.go('/library/offline');
-      final onlyDownloads = find.widgetWithText(TextButton, '已下载').hitTestable();
+      final onlyDownloads = find
+          .widgetWithText(TextButton, '已下载')
+          .hitTestable();
       await _until(
         tester,
         () => onlyDownloads.evaluate().isNotEmpty,
@@ -361,8 +421,10 @@ void main() {
       final localTrack = find.text(track.title).hitTestable();
       await _until(
         tester,
-        () => localTrack.evaluate().isNotEmpty,
-        'downloaded song in offline library',
+        () =>
+            localTrack.evaluate().isNotEmpty &&
+            rowWithArtwork.evaluate().isNotEmpty,
+        'downloaded song and cover in offline library',
       );
       await tester.tap(localTrack.first);
       await _until(tester, () {
@@ -387,6 +449,43 @@ void main() {
       } finally {
         cancellation.cancel();
       }
+
+      final miniPlayer = find.byKey(const ValueKey('ios-player-chrome'));
+      await _until(
+        tester,
+        () =>
+            miniPlayer.evaluate().length == 1 &&
+            tester.widget<IosChrome>(miniPlayer).artwork is MemoryImage,
+        'downloaded artwork in the native mini player',
+      );
+      IosChromePlayback miniPlayback() =>
+          tester.widget<IosChrome>(miniPlayer).playback!;
+      final start = miniPlayback().positionMs;
+      await _until(tester, () {
+        final sample = miniPlayback();
+        return sample.moving &&
+            sample.durationMs == 24000 &&
+            sample.positionMs >= start + 1400;
+      }, 'advancing native mini player timeline');
+
+      await player.pause();
+      await _until(tester, () => !miniPlayback().moving, 'mini player pauses');
+      final paused = miniPlayback().positionMs;
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(miniPlayback().positionMs, paused);
+      await player.seekPosition(const Duration(seconds: 16));
+      await _until(
+        tester,
+        () => miniPlayback().positionMs == 16000 && !miniPlayback().moving,
+        'mini player snaps to the paused seek position',
+      );
+      await tester.pump(const Duration(milliseconds: 450));
+      await player.resume();
+      await _until(
+        tester,
+        () => miniPlayback().moving && miniPlayback().positionMs > 16250,
+        'mini player resumes from the new position',
+      );
 
       router.push('/player/effects');
       final vocal = find.text('人声').hitTestable();

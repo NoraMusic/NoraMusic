@@ -96,15 +96,22 @@ final class NoraPlatform: NSObject, FlutterPlugin {
       }
     }
     if includeArtwork {
-      if let item = AVMetadataItem.metadataItems(from: common, filteredByIdentifier: .commonIdentifierArtwork).first,
-        let data = try? await item.load(.dataValue), data.count <= 8 * 1024 * 1024
-      {
-        output["artwork"] = FlutterStandardTypedData(bytes: data)
+      let id3 = (try? await asset.loadMetadata(for: .id3Metadata)) ?? []
+      var pictures = AVMetadataItem.metadataItems(
+        from: common, filteredByIdentifier: .commonIdentifierArtwork
+      ) + AVMetadataItem.metadataItems(from: id3, filteredByIdentifier: .id3MetadataAttachedPicture)
+      if pictures.isEmpty, let items = try? await asset.loadMetadata(for: .iTunesMetadata) {
+        pictures = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: .iTunesMetadataCoverArt)
       }
-      if let items = try? await asset.loadMetadata(for: .id3Metadata),
-        let item = AVMetadataItem.metadataItems(
-          from: items, filteredByIdentifier: .id3MetadataUnsynchronizedLyric
-        ).first,
+      for picture in pictures {
+        if let data = try? await picture.load(.dataValue), !data.isEmpty, data.count <= 8 * 1024 * 1024 {
+          output["artwork"] = FlutterStandardTypedData(bytes: data)
+          break
+        }
+      }
+      if let item = AVMetadataItem.metadataItems(
+        from: id3, filteredByIdentifier: .id3MetadataUnsynchronizedLyric
+      ).first,
         let lyrics = try? await item.load(.stringValue), lyrics.utf8.count <= 2 * 1024 * 1024
       {
         output["lyrics"] = lyrics

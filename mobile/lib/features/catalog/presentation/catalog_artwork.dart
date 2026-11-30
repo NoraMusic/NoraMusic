@@ -1,12 +1,30 @@
+import 'dart:typed_data';
+
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
+import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
+
+/// Display embedded or saved local artwork at its available resolution.
+ImageProvider? localCover(Uint8List? bytes) {
+  if (bytes == null ||
+      !hasCoverMinimumDimension(
+        bytes,
+        minimum: isIOS
+            ? minimumIosLocalCoverDimension
+            : minimumEmbeddedCoverDimension,
+      )) {
+    return null;
+  }
+  return MemoryImage(bytes);
+}
 
 /// 把封面地址解析为带平台调度与缓存的网络图片 provider；解析失败时回退原始地址。
 ImageProvider catalogCover(WidgetRef ref, Uri url, SourceCode? source) {
