@@ -33,6 +33,8 @@ Future<T?> showNoraDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
+  AnimationStyle? animationStyle,
+  double initialScale = 0.94,
 }) {
   final tokens = NoraThemeTokens.of(context);
   return showGeneralDialog<T>(
@@ -41,11 +43,13 @@ Future<T?> showNoraDialog<T>({
     barrierDismissible: barrierDismissible,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: noraGlassBarrierColor(tokens),
-    transitionDuration: MotionDurations.resolve(
-      context,
-      MotionDurations.modalEnter,
-      reduced: const Duration(milliseconds: 120),
-    ),
+    transitionDuration:
+        animationStyle?.duration ??
+        MotionDurations.resolve(
+          context,
+          MotionDurations.modalEnter,
+          reduced: const Duration(milliseconds: 120),
+        ),
     pageBuilder: (dialogContext, _, _) => builder(dialogContext),
     transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
       final disableMotion = MediaQuery.disableAnimationsOf(dialogContext);
@@ -60,9 +64,9 @@ Future<T?> showNoraDialog<T>({
       return ScaleTransition(
         scale: CurvedAnimation(
           parent: animation,
-          curve: MotionCurves.modalEnter,
-          reverseCurve: MotionCurves.modalExit,
-        ).drive(Tween<double>(begin: 0.94, end: 1.0)),
+          curve: animationStyle?.curve ?? MotionCurves.modalEnter,
+          reverseCurve: animationStyle?.reverseCurve ?? MotionCurves.modalExit,
+        ).drive(Tween<double>(begin: initialScale, end: 1.0)),
         child: fade,
       );
     },

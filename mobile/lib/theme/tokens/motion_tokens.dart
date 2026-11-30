@@ -28,6 +28,21 @@ abstract final class MotionDurations {
   /// 全屏播放器展开（250ms）。
   static const Duration playerEnter = Durations.medium1;
 
+  /// 播放选项面板的弹簧入场时长（约 380ms）。
+  static const Duration playerOptionsEnter = Duration(milliseconds: 380);
+
+  /// 播放选项与同容器子页之间的高度、景深和内容转场。
+  static const Duration playerOptionsTransition = Duration(milliseconds: 360);
+
+  /// 从播放选项打开歌单选择弹窗。
+  static const Duration playerPlaylistDialog = Duration(milliseconds: 280);
+
+  /// 播放选项后的音效和歌曲信息页。
+  static const Duration playerMenuPush = Duration(milliseconds: 350);
+
+  /// 播放选项后的驾驶模式。
+  static const Duration playerDriveTransition = Duration(milliseconds: 380);
+
   /// 播放器内唱片与歌词的点击切换（350ms）。
   static const Duration playerContentSwitch = Duration(milliseconds: 350);
 

@@ -693,7 +693,14 @@ class AppRouter {
         name: name,
         title: title,
         slideFromEdge: slideFromEdge,
-        fromPlayerMenu: state.extra == NoraPageEntry.playerMenu,
+        playerMenuTransition: state.extra != NoraPageEntry.playerMenu
+            ? null
+            : switch (name) {
+                'playerEffects' ||
+                'songInfo' => NoraPlayerMenuTransition.parallax,
+                'driveMode' => NoraPlayerMenuTransition.drive,
+                _ => null,
+              },
         child: page,
       );
     },

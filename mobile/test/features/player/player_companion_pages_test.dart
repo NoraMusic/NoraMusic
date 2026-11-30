@@ -308,13 +308,15 @@ void main() {
       of: find.byType(PlayerBottomControls),
       matching: find.byIcon(Icons.more_horiz_rounded),
     );
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final menu = find.text('播放选项');
+    final menuRoute = ModalRoute.of(tester.element(menu));
     for (final (label, page, back) in [
       ('音效', AudioEffectsPage, '返回'),
       ('驾驶模式', DriveModePage, '关闭'),
       ('歌曲信息', SongInfoPage, '返回'),
     ]) {
-      await tester.tap(more);
-      await tester.pumpAndSettle();
       final action = find.text(label);
       await tester.ensureVisible(action);
       await tester.tap(action);
@@ -327,6 +329,7 @@ void main() {
       await tester.tap(find.byTooltip(back));
       await tester.pumpAndSettle();
       expect(find.byType(PlayerPage), findsOneWidget);
+      expect(ModalRoute.of(tester.element(menu)), same(menuRoute));
     }
   });
 

@@ -33,7 +33,11 @@ mixin _NoraRouteMotion<T> on PageRoute<T> {
 /// 播放菜单与从菜单直接打开的页面共用的路由标记。
 abstract final class NoraPageEntry {
   static const playerMenu = 'player-menu';
+  static const playerMenuParallax = -0.22;
 }
+
+/// 从播放选项进入的全屏页面所用的转场。
+enum NoraPlayerMenuTransition { parallax, drive }
 
 /// 声明式路由使用的页面，支持 Flutter 的边缘滑动返回。
 class NoraCupertinoPage<T> extends Page<T> {
@@ -44,13 +48,13 @@ class NoraCupertinoPage<T> extends Page<T> {
     super.restorationId,
     this.title,
     this.slideFromEdge = false,
-    this.fromPlayerMenu = false,
+    this.playerMenuTransition,
     required this.child,
   });
 
   final String? title;
   final bool slideFromEdge;
-  final bool fromPlayerMenu;
+  final NoraPlayerMenuTransition? playerMenuTransition;
   final Widget child;
 
   @override
@@ -58,7 +62,7 @@ class NoraCupertinoPage<T> extends Page<T> {
     settings: this,
     pageTitle: title,
     slideFromEdge: slideFromEdge,
-    fromPlayerMenu: fromPlayerMenu,
+    playerMenuTransition: playerMenuTransition,
     builder: (_) => child,
   );
 }
@@ -70,7 +74,7 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
     required this.builder,
     this.pageTitle,
     this.slideFromEdge = false,
-    this.fromPlayerMenu = false,
+    this.playerMenuTransition,
     super.settings,
     this.maintainState = true,
     super.fullscreenDialog = false,
@@ -84,9 +88,7 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
   /// 采用 Cupertino 的整页侧滑，避免将两个页面的内容混合显示。
   final bool slideFromEdge;
 
-  /// 菜单内容已淡出，页面首帧覆盖仍在栈中的菜单。
-  final bool fromPlayerMenu;
-  PopupRoute<dynamic>? _playerMenu;
+  final NoraPlayerMenuTransition? playerMenuTransition;
 
   @override
   final bool maintainState;
@@ -106,45 +108,28 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
   }
 
   @override
-  Duration get transitionDuration =>
-      fromPlayerMenu ? Duration.zero : _themedTransitionDuration;
+  Duration get transitionDuration => _disableMotion
+      ? Duration.zero
+      : switch (playerMenuTransition) {
+          NoraPlayerMenuTransition.parallax => MotionDurations.playerMenuPush,
+          NoraPlayerMenuTransition.drive =>
+            MotionDurations.playerDriveTransition,
+          null => _themedTransitionDuration,
+        };
 
   @override
-  Duration get reverseTransitionDuration =>
-      _pageExitDuration(_themedTransitionDuration);
+  Duration get reverseTransitionDuration => playerMenuTransition == null
+      ? _pageExitDuration(_themedTransitionDuration)
+      : transitionDuration;
 
   @override
   Widget buildContent(BuildContext context) => builder(context);
 
   @override
-  void didChangePrevious(Route<dynamic>? previousRoute) {
-    super.didChangePrevious(previousRoute);
-    if (fromPlayerMenu &&
-        previousRoute is PopupRoute<dynamic> &&
-        previousRoute.settings.name == NoraPageEntry.playerMenu) {
-      _playerMenu = previousRoute;
-    }
-  }
-
-  @override
-  TickerFuture didPush() {
-    final transition = super.didPush();
-    if (fromPlayerMenu) {
-      transition.whenCompleteOrCancel(_removeCoveredMenu);
-    }
-    return transition;
-  }
-
-  void _removeCoveredMenu() {
-    final menu = _playerMenu;
-    _playerMenu = null;
-    if (menu != null &&
-        menu.isActive &&
-        isActive &&
-        animation?.isCompleted == true) {
-      navigator?.removeRoute(menu);
-    }
-  }
+  bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) =>
+      (playerMenuTransition == NoraPlayerMenuTransition.parallax &&
+          previousRoute.settings.name == NoraPageEntry.playerMenu) ||
+      super.canTransitionFrom(previousRoute);
 
   @override
   Widget buildTransitions(
@@ -153,6 +138,43 @@ class NoraCupertinoPageRoute<T> extends PageRoute<T>
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    final menuTransition = playerMenuTransition;
+    if (menuTransition != null) {
+      if (MediaQuery.disableAnimationsOf(context)) return child;
+      // 复用 Cupertino 的边缘返回识别，将页面位移交给本路由的动画。
+      return CupertinoRouteTransitionMixin.buildPageTransitions<T>(
+        this,
+        context,
+        kAlwaysCompleteAnimation,
+        kAlwaysDismissedAnimation,
+        ValueListenableBuilder<bool>(
+          valueListenable: navigator!.userGestureInProgressNotifier,
+          child: RepaintBoundary(child: child),
+          builder: (context, dragging, child) {
+            final progress = dragging
+                ? animation
+                : animation.drive(CurveTween(curve: Curves.easeOutCubic));
+            if (menuTransition == NoraPlayerMenuTransition.parallax) {
+              return SlideTransition(
+                position: progress.drive(
+                  Tween<Offset>(begin: const Offset(1.0, 0), end: Offset.zero),
+                ),
+                child: child,
+              );
+            }
+            return SlideTransition(
+              position: progress.drive(
+                Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero),
+              ),
+              child: ScaleTransition(
+                scale: progress.drive(Tween<double>(begin: 0.95, end: 1.0)),
+                child: FadeTransition(opacity: progress, child: child),
+              ),
+            );
+          },
+        ),
+      );
+    }
     if (slideFromEdge && !MediaQuery.disableAnimationsOf(context)) {
       return CupertinoRouteTransitionMixin.buildPageTransitions<T>(
         this,

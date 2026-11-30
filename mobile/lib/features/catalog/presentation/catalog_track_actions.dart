@@ -166,12 +166,8 @@ class CatalogTrackActions extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     Track track, {
-    AnimationStyle? animationStyle,
-    Future<void> Function()? onSaved,
+    bool fromPlayerOptions = false,
   }) async {
-    final sourceRoute = animationStyle == null ? null : ModalRoute.of(context);
-    if (sourceRoute?.isCurrent == false) return;
-
     final notifier = ref.read(libraryProvider.notifier);
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     Widget buildDialog(BuildContext dialogContext) {
@@ -250,18 +246,35 @@ class CatalogTrackActions extends ConsumerWidget {
       );
     }
 
+    final themes = fromPlayerOptions
+        ? InheritedTheme.capture(
+            from: context,
+            to: Navigator.of(context, rootNavigator: true).context,
+          )
+        : null;
     ModalRoute<LibraryPlaylist>? dialogRoute;
-    final selected = await showDialog<LibraryPlaylist>(
-      context: context,
-      barrierColor: noraGlassBarrierColor(tokens),
-      animationStyle: animationStyle,
-      builder: animationStyle == null
-          ? buildDialog
-          : (dialogContext) {
+    final selected = fromPlayerOptions
+        ? await showNoraDialog<LibraryPlaylist>(
+            context: context,
+            initialScale: 0.88,
+            animationStyle: MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : const AnimationStyle(
+                    duration: MotionDurations.playerPlaylistDialog,
+                    curve: Curves.easeOutBack,
+                    reverseCurve: Curves.easeOutCubic,
+                  ),
+            builder: (dialogContext) {
               dialogRoute ??= ModalRoute.of<LibraryPlaylist>(dialogContext);
-              return buildDialog(dialogContext);
+              return themes!.wrap(SafeArea(child: buildDialog(dialogContext)));
             },
-    );
+          )
+        : await showDialog<LibraryPlaylist>(
+            context: context,
+            barrierColor: noraGlassBarrierColor(tokens),
+            builder: buildDialog,
+          );
+    await dialogRoute?.completed;
     if (!context.mounted || selected == null) return;
     final added = notifier.addTrack(selected.id, track);
     final persistence = ref.read(libraryPersistenceProvider);
@@ -282,16 +295,7 @@ class CatalogTrackActions extends ConsumerWidget {
       );
       return;
     }
-    if (onSaved != null) {
-      await onSaved();
-      if (!context.mounted) return;
-    }
-    final dismissedDialog = dialogRoute;
-    if (dismissedDialog != null) {
-      await dismissedDialog.completed;
-      if (!context.mounted || sourceRoute?.isCurrent == false) return;
-    }
-    Navigator.of(context).pop();
+    if (!fromPlayerOptions) Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(added ? '已加入「${selected.title}」' : '歌曲已在歌单中')),
     );

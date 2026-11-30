@@ -34,26 +34,33 @@ Future<void> showCommentsSheet(
     fullBleed: true,
     animationStyle: animationStyle,
     replaces: replaces,
-    child: Consumer(
-      builder: (context, ref, _) {
-        final state = ref.watch(playerProvider);
-        return _CommentsBody(
-          key: ValueKey(state.currentTrack?.id ?? track.id),
-          track: state.currentTrack ?? track,
-          comments: state.comments,
-          remote: state.catalogTrack != null,
-          loading: state.commentsLoading,
-          error: state.commentsError,
-          sort: state.commentsSort,
-          onSort: (sort) =>
-              ref.read(playerProvider.notifier).loadComments(sort: sort),
-          onRetry: () => ref
-              .read(playerProvider.notifier)
-              .loadComments(forceRefresh: true),
-        );
-      },
-    ),
+    child: PlayerCommentsContent(track: track),
   );
+}
+
+/// 可嵌入播放选项弹层的原有评论内容。
+class PlayerCommentsContent extends ConsumerWidget {
+  const PlayerCommentsContent({super.key, required this.track});
+
+  final PlaybackQueueItem track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(playerProvider);
+    return _CommentsBody(
+      key: ValueKey(state.currentTrack?.id ?? track.id),
+      track: state.currentTrack ?? track,
+      comments: state.comments,
+      remote: state.catalogTrack != null,
+      loading: state.commentsLoading,
+      error: state.commentsError,
+      sort: state.commentsSort,
+      onSort: (sort) =>
+          ref.read(playerProvider.notifier).loadComments(sort: sort),
+      onRetry: () =>
+          ref.read(playerProvider.notifier).loadComments(forceRefresh: true),
+    );
+  }
 }
 
 /// 评论弹层主体：远程歌曲走服务端排序与刷新，本地歌曲仅做展示。
@@ -102,11 +109,15 @@ class _CommentsBodyState extends State<_CommentsBody> {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            '歌曲评论',
-            style: tokens.typo.heading.copyWith(
-              fontWeight: FontWeight.w700,
-              color: tokens.colors.textPrimary,
+          child: Semantics(
+            header: true,
+            namesRoute: true,
+            child: Text(
+              '歌曲评论',
+              style: tokens.typo.heading.copyWith(
+                fontWeight: FontWeight.w700,
+                color: tokens.colors.textPrimary,
+              ),
             ),
           ),
         ),

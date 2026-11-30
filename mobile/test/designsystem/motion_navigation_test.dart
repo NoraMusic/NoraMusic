@@ -40,24 +40,29 @@ void main() {
       expect(MotionDurations.micro, const Duration(milliseconds: 160));
     });
 
-    test('MotionSpringCurve presets have valid 0->1 bounds without wild overshoot', () {
-      for (final curve in const [
-        MotionSpring.interactiveCurve,
-        MotionSpring.navigationCurve,
-        MotionSpring.sheetCurve,
-        MotionSpring.gentleCurve,
-      ]) {
-        expect(curve.transform(0.0), closeTo(0.0, 1e-4));
-        expect(curve.transform(1.0), closeTo(1.0, 1e-4));
-        for (var i = 1; i < 10; i++) {
-          final v = curve.transform(i / 10.0);
-          expect(v, greaterThan(0.0));
-          expect(v, lessThanOrEqualTo(1.02));
+    test(
+      'MotionSpringCurve presets have valid 0->1 bounds without wild overshoot',
+      () {
+        for (final curve in const [
+          MotionSpring.interactiveCurve,
+          MotionSpring.navigationCurve,
+          MotionSpring.sheetCurve,
+          MotionSpring.gentleCurve,
+        ]) {
+          expect(curve.transform(0.0), closeTo(0.0, 1e-4));
+          expect(curve.transform(1.0), closeTo(1.0, 1e-4));
+          for (var i = 1; i < 10; i++) {
+            final v = curve.transform(i / 10.0);
+            expect(v, greaterThan(0.0));
+            expect(v, lessThanOrEqualTo(1.02));
+          }
         }
-      }
-    });
+      },
+    );
 
-    testWidgets('MotionDurations.resolve respects disableAnimations', (tester) async {
+    testWidgets('MotionDurations.resolve respects disableAnimations', (
+      tester,
+    ) async {
       late Duration resolvedNormal;
       late Duration resolvedReduced;
 
@@ -126,7 +131,9 @@ void main() {
             key: state.pageKey,
             title: 'Detail',
             slideFromEdge: slideFromEdge,
-            fromPlayerMenu: state.extra == NoraPageEntry.playerMenu,
+            playerMenuTransition: state.extra == NoraPageEntry.playerMenu
+                ? NoraPlayerMenuTransition.parallax
+                : null,
             child: Scaffold(
               body: Center(
                 child: ElevatedButton(
@@ -226,9 +233,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('player menu replacement keeps the return animation', (
-      tester,
-    ) async {
+    testWidgets('player menu push animates in both directions', (tester) async {
       final router = buildRouter(slideFromEdge: true, afterPlayerMenu: true);
       addTearDown(router.dispose);
       await tester.pumpWidget(
@@ -242,11 +247,16 @@ void main() {
       final detail = find.text('Detail Screen');
       await tester.tap(find.text('Go Detail'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
       final route = ModalRoute.of(tester.element(detail))!;
-      expect(route.animation!.isCompleted, isTrue);
-      expect(route.reverseTransitionDuration, MotionDurations.pageExit);
+      expect(route.animation!.isCompleted, isFalse);
+      expect(route.transitionDuration, MotionDurations.playerMenuPush);
+      expect(route.reverseTransitionDuration, MotionDurations.playerMenuPush);
+      final start = tester.getCenter(detail);
+      await tester.pumpAndSettle();
 
       final position = tester.getCenter(detail);
+      expect(start.dx, greaterThan(position.dx));
       await tester.tap(detail);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
@@ -365,7 +375,9 @@ void main() {
   });
 
   group('Tab navigation', () {
-    testWidgets('keeps the bottom bars anchored while the IME opens', (tester) async {
+    testWidgets('keeps the bottom bars anchored while the IME opens', (
+      tester,
+    ) async {
       final router = _branchRouter(useProductionChrome: true);
       final keyboard = ValueNotifier(false);
       addTearDown(router.dispose);
@@ -564,11 +576,7 @@ void main() {
                   child: NoraHero(
                     tag: 'cover-1',
                     borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      width: 56,
-                      height: 56,
-                      color: Colors.red,
-                    ),
+                    child: Container(width: 56, height: 56, color: Colors.red),
                   ),
                 ),
               ),
@@ -582,11 +590,7 @@ void main() {
                 body: NoraHero(
                   tag: 'cover-1',
                   borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    width: 140,
-                    height: 140,
-                    color: Colors.red,
-                  ),
+                  child: Container(width: 140, height: 140, color: Colors.red),
                 ),
               ),
             ),
@@ -785,22 +789,24 @@ GoRouter _branchRouter({bool useProductionChrome = false}) {
     routes: [
       StatefulShellRoute(
         navigatorContainerBuilder: productionShell.navigatorContainerBuilder,
-        builder: useProductionChrome ? productionShell.builder : (context, state, shell) => Scaffold(
-          body: shell,
-          bottomNavigationBar: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: () => shell.goBranch(0),
-                child: const Text('Discover tab'),
+        builder: useProductionChrome
+            ? productionShell.builder
+            : (context, state, shell) => Scaffold(
+                body: shell,
+                bottomNavigationBar: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => shell.goBranch(0),
+                      child: const Text('Discover tab'),
+                    ),
+                    TextButton(
+                      onPressed: () => shell.goBranch(1),
+                      child: const Text('Profile tab'),
+                    ),
+                  ],
+                ),
               ),
-              TextButton(
-                onPressed: () => shell.goBranch(1),
-                child: const Text('Profile tab'),
-              ),
-            ],
-          ),
-        ),
         branches: [
           StatefulShellBranch(
             routes: [

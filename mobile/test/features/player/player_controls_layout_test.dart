@@ -18,6 +18,7 @@ import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/theme_controller.dart';
+import 'package:noramusic/theme/tokens/motion_tokens.dart';
 
 const _title = '一首用来验证长标题渐隐与按钮对齐的歌曲（带有很长的现场演出版名称和额外曲目信息）';
 const _artist = '测试歌手';
@@ -539,6 +540,158 @@ void main() {
     expect(_lyricsViewport, findsOneWidget);
     expect(find.byType(PlayerPage), findsOneWidget);
     expect(_bottomControls, findsOneWidget);
+  });
+
+  testWidgets('options keep the player depth in sync with a finger drag', (
+    tester,
+  ) async {
+    await _pumpPlayer(
+      tester,
+      size: const Size(390, 844),
+      theme: const NoraLightTheme(),
+      textScale: 1,
+      disableAnimations: false,
+    );
+    await tester.pumpAndSettle();
+    final fullWidth = tester.getRect(_bottomControls).width;
+    final menu = find.text('播放选项');
+    final glass = find.ancestor(
+      of: menu,
+      matching: find.byType(BackdropFilter),
+    );
+    double playerScale() => tester.getRect(_bottomControls).width / fullWidth;
+
+    await tester.tap(find.byTooltip('更多选项'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    final route = ModalRoute.of(tester.element(menu))!;
+    expect(playerScale(), closeTo(1 - 0.06 * route.animation!.value, 0.0001));
+    await tester.pumpAndSettle();
+    expect(playerScale(), closeTo(0.94, 0.0001));
+    final settled = tester.getRect(glass);
+    final handle = Offset(settled.center.dx, settled.top + 16);
+
+    final shortPull = await tester.startGesture(handle);
+    await shortPull.moveBy(const Offset(0, 24));
+    await shortPull.moveBy(const Offset(0, 60));
+    await tester.pump();
+    final dragged = tester.getRect(glass);
+    expect(dragged.top, greaterThan(settled.top));
+    expect(
+      playerScale(),
+      closeTo(
+        0.94 + 0.06 * (dragged.top - settled.top) / settled.height,
+        0.0001,
+      ),
+    );
+    await shortPull.up();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(glass), settled);
+    expect(playerScale(), closeTo(0.94, 0.0001));
+
+    final longPull = await tester.startGesture(handle);
+    await longPull.moveBy(const Offset(0, 24));
+    await longPull.moveBy(Offset(0, settled.height * 0.3));
+    await longPull.up();
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(playerScale(), 1.0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('comments restore player depth and back shrinks it again', (
+    tester,
+  ) async {
+    await _pumpPlayer(
+      tester,
+      size: const Size(812, 375),
+      theme: const NoraDarkTheme(),
+      textScale: 2,
+      disableAnimations: false,
+    );
+    await tester.pumpAndSettle();
+    final fullWidth = tester.getRect(_bottomControls).width;
+    double playerScale() => tester.getRect(_bottomControls).width / fullWidth;
+    await tester.tap(find.byTooltip('更多选项'));
+    await tester.pumpAndSettle();
+    expect(playerScale(), closeTo(0.94, 0.0001));
+
+    final comments = find.text('评论');
+    await tester.ensureVisible(comments);
+    await tester.tap(comments);
+    final sample = MotionDurations.playerOptionsTransition ~/ 3;
+    final progress = Curves.easeOutCubic.transform(1 / 3);
+    await tester.pump();
+    await tester.pump(sample);
+    expect(playerScale(), closeTo(0.94 + 0.06 * progress, 0.0001));
+    await tester.pumpAndSettle();
+    expect(find.text('歌曲评论'), findsOneWidget);
+    expect(playerScale(), 1.0);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(sample);
+    expect(playerScale(), closeTo(1.0 - 0.06 * progress, 0.0001));
+    await tester.pumpAndSettle();
+    expect(find.text('播放选项'), findsOneWidget);
+    expect(playerScale(), closeTo(0.94, 0.0001));
+    expect(comments.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('options scroll to the top before dragging the glass panel', (
+    tester,
+  ) async {
+    await _pumpPlayer(
+      tester,
+      size: const Size(812, 375),
+      theme: const NoraDarkTheme(),
+      textScale: 2,
+    );
+    await tester.pumpAndSettle();
+    final fullPage = tester.getRect(_bottomControls);
+    await tester.tap(find.byTooltip('更多选项'));
+    await tester.pumpAndSettle();
+    final menu = find.text('播放选项');
+    final glass = find.ancestor(
+      of: menu,
+      matching: find.byType(BackdropFilter),
+    );
+    final scrollView = find.ancestor(
+      of: menu,
+      matching: find.byType(SingleChildScrollView),
+    );
+    final position = tester
+        .widget<SingleChildScrollView>(scrollView)
+        .controller!
+        .position;
+    final settled = tester.getRect(glass);
+    expect(tester.getRect(_bottomControls), fullPage);
+    position.jumpTo(120);
+    await tester.pumpAndSettle();
+
+    final drag = await tester.startGesture(
+      tester.getTopLeft(scrollView) + const Offset(200, 28),
+    );
+    await drag.moveBy(const Offset(0, 24));
+    await drag.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(position.pixels, inExclusiveRange(0.0, 120.0));
+    expect(tester.getRect(glass), settled);
+    await drag.moveBy(Offset(0, position.pixels + 40));
+    await tester.pump();
+    expect(position.pixels, 0.0);
+    expect(tester.getRect(glass).top, greaterThan(settled.top));
+    await drag.moveBy(const Offset(0, -80));
+    await tester.pump();
+    expect(tester.getRect(glass), settled);
+    expect(position.pixels, greaterThan(0.0));
+    await drag.up();
+
+    await tester.tapAt(Offset(settled.center.dx, settled.top / 2));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the full-width rail keeps tap and drag seeking', (tester) async {

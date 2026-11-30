@@ -221,9 +221,7 @@ void main() {
     },
   );
 
-  testWidgets('save dialog keyboard keeps the queue anchored', (
-    tester,
-  ) async {
+  testWidgets('save dialog keyboard keeps the queue anchored', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(tester.view.resetViewInsets);
@@ -260,11 +258,12 @@ void main() {
   });
 
   testWidgets(
-    'player menu hands off to flush comments sheet with empty hot comments guidance',
+    'player menu morphs its glass and slides between options and comments',
     (tester) async {
       const size = Size(375, 667);
-      await tester.binding.setSurfaceSize(size);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
 
       final player = _TestPlayer(_samplePlayerState());
       await tester.pumpWidget(
@@ -278,61 +277,61 @@ void main() {
 
       await tester.tap(find.text('open_more'));
       await tester.pump();
-      await tester.pump(MotionDurations.playerEnter ~/ 2);
-      expect(
-        tester.getRect(_heavySheetSurface()).bottom,
-        greaterThan(size.height),
+      await tester.pump(MotionDurations.playerOptionsEnter ~/ 2);
+      final moreSurface = find.ancestor(
+        of: find.text('播放选项'),
+        matching: find.byType(BackdropFilter),
       );
+      expect(tester.getRect(moreSurface).bottom, greaterThan(size.height));
       await tester.pumpAndSettle();
 
-      final moreSurfaceFinder = _heavySheetSurface();
-      expect(moreSurfaceFinder, findsOneWidget);
-      final moreSurface = tester.widget<NoraLiquidGlassSurface>(
-        moreSurfaceFinder,
+      final moreClip = find.ancestor(
+        of: moreSurface,
+        matching: find.byType(ClipRRect),
       );
       expect(
-        moreSurface.borderRadius,
+        tester.widget<ClipRRect>(moreClip).borderRadius,
         const BorderRadius.vertical(top: Radius.circular(28)),
       );
-      final moreRect = tester.getRect(moreSurfaceFinder);
+      final moreRect = tester.getRect(moreSurface);
+      final glass = tester.element(moreSurface);
+      final menu = find.text('播放选项');
+      final comments = find.text('歌曲评论');
+      final menuRoute = ModalRoute.of(tester.element(menu));
+      final titleLeft = tester.getTopLeft(menu).dx;
       expect(moreRect.left, 0.0);
       expect(moreRect.right, size.width);
       expect(moreRect.bottom, size.height);
-      expect(find.text('播放选项'), findsOneWidget);
+      expect(moreRect.height, closeTo(size.height * 0.92, 0.01));
 
       await tester.tap(find.text('评论'));
       await tester.pump();
-      await tester.pump(MotionDurations.micro ~/ 2);
-      expect(find.text('歌曲评论'), findsNothing);
+      await tester.pump(MotionDurations.playerOptionsTransition ~/ 3);
+      final midRect = tester.getRect(moreSurface);
+      final commentsSurface = find.ancestor(
+        of: comments,
+        matching: find.byType(BackdropFilter),
+      );
+      expect(tester.element(moreSurface), same(glass));
+      expect(tester.element(commentsSurface), same(glass));
+      expect(ModalRoute.of(tester.element(comments)), same(menuRoute));
+      expect(midRect.bottom, size.height);
+      expect(
+        midRect.height,
+        inExclusiveRange(size.height * 0.72, moreRect.height),
+      );
+      expect(tester.getTopLeft(menu).dx, lessThan(titleLeft));
+      expect(tester.getTopLeft(comments).dx, greaterThan(titleLeft));
       await tester.pumpAndSettle();
 
-      expect(find.text('播放选项'), findsNothing);
-      final surfaces = _heavySheetSurface();
-      expect(surfaces, findsOneWidget);
-      final commentsSurface = tester.widget<NoraLiquidGlassSurface>(surfaces);
-      expect(
-        commentsSurface.borderRadius,
-        const BorderRadius.vertical(top: Radius.circular(28)),
-      );
-      final commentsRect = tester.getRect(surfaces);
+      expect(menu, findsNothing);
+      expect(tester.element(commentsSurface), same(glass));
+      final commentsRect = tester.getRect(commentsSurface);
       expect(commentsRect.left, 0.0);
       expect(commentsRect.right, size.width);
       expect(commentsRect.bottom, size.height);
-      final commentsLensFinder = find
-          .descendant(
-            of: surfaces,
-            matching: find.byType(LiquidGlassLens),
-          )
-          .first;
-      expect(
-        tester.widget<LiquidGlassLens>(commentsLensFinder).style.shape?.cornerRadius,
-        28.0,
-      );
-      expect(tester.getRect(commentsLensFinder).bottom, size.height + 28.0);
-      expect(commentsRect.height, greaterThanOrEqualTo(432.0));
-      expect(commentsRect.height, lessThanOrEqualTo(size.height * 0.75));
+      expect(commentsRect.height, closeTo(size.height * 0.72, 0.01));
 
-      expect(find.text('歌曲评论'), findsOneWidget);
       expect(find.text('共 91 条'), findsOneWidget);
       expect(find.text('暂无热门评论'), findsOneWidget);
       expect(find.text('查看最新评论'), findsOneWidget);
@@ -340,13 +339,41 @@ void main() {
       await tester.tap(find.text('查看最新评论'));
       await tester.pump();
       expect(player.requestedCommentSorts, [CommentSort.newest]);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(MotionDurations.playerOptionsTransition ~/ 3);
+      expect(tester.getTopLeft(comments).dx, greaterThan(titleLeft));
+      expect(tester.getTopLeft(menu).dx, lessThan(titleLeft));
+      await tester.pumpAndSettle();
+      expect(comments, findsNothing);
+      expect(tester.element(moreSurface), same(glass));
+      expect(tester.getRect(moreSurface), moreRect);
+      expect(ModalRoute.of(tester.element(menu)), same(menuRoute));
+
+      await tester.tap(find.text('评论'));
+      await tester.pumpAndSettle();
+      final pull = await tester.startGesture(
+        Offset(commentsRect.center.dx, commentsRect.top + 16),
+      );
+      await pull.moveBy(const Offset(0, 24));
+      await pull.moveBy(Offset(0, commentsRect.height * 0.4));
+      await pull.up();
+      await tester.pumpAndSettle();
+      expect(comments, findsNothing);
+      expect(menu, findsNothing);
+      expect(menuRoute!.isActive, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('player destinations replace the menu after its content fades', (
+  testWidgets('compact panes and full-screen destinations return to one menu', (
     tester,
   ) async {
+    const size = Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
     const paths = {
       '/player/effects': 'Effects destination',
       '/drive-mode': 'Drive destination',
@@ -367,7 +394,9 @@ void main() {
             pageBuilder: (_, state) => NoraCupertinoPage(
               key: state.pageKey,
               slideFromEdge: true,
-              fromPlayerMenu: state.extra == NoraPageEntry.playerMenu,
+              playerMenuTransition: entry.key == '/drive-mode'
+                  ? NoraPlayerMenuTransition.drive
+                  : NoraPlayerMenuTransition.parallax,
               child: Scaffold(body: Text(entry.value)),
             ),
           ),
@@ -390,53 +419,77 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    for (final (label, destination) in const [
-      ('音效', 'Effects destination'),
-      ('驾驶模式', 'Drive destination'),
-      ('投屏播放', '扫描设备'),
-      ('下载', '选择下载音质'),
-      ('歌曲信息', 'Song info destination'),
+    await tester.tap(find.text('open_more'));
+    await tester.pumpAndSettle();
+    final menu = find.text('播放选项');
+    final menuRoute = ModalRoute.of(tester.element(menu))!;
+    final stage = find.ancestor(
+      of: menu,
+      matching: find.byType(BackdropFilter),
+    );
+    final glass = tester.element(stage);
+    final menuRect = tester.getRect(stage);
+
+    for (final (label, destination, heightFactor) in const [
+      ('投屏播放', '扫描设备', 0.31),
+      ('下载', '选择下载音质', 0.23),
+      ('音效', 'Effects destination', null),
+      ('歌曲信息', 'Song info destination', null),
+      ('驾驶模式', 'Drive destination', null),
     ]) {
-      await tester.tap(find.text('open_more'));
-      await tester.pumpAndSettle();
-      final menu = find.text('播放选项');
-      final menuRoute = ModalRoute.of(tester.element(menu))!;
       final option = find.text(label);
       await tester.ensureVisible(option);
       await tester.tap(option);
       await tester.pump();
       await tester.pump(MotionDurations.micro ~/ 2);
       final result = find.text(destination);
-      expect(result, findsNothing, reason: label);
+      expect(result, findsOneWidget, reason: label);
       expect(menuRoute.isActive, isTrue, reason: label);
       expect(menuRoute.animation!.isCompleted, isTrue, reason: label);
-      expect(
-        find.ancestor(
-          of: menu,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is FadeTransition &&
-                widget.opacity.value > 0 &&
-                widget.opacity.value < 1,
-          ),
-        ),
-        findsOneWidget,
-        reason: label,
-      );
-      await tester.pumpAndSettle();
-
-      expect(result, findsOneWidget, reason: label);
       final destinationRoute = ModalRoute.of(tester.element(result));
-      expect(observer.previousRoutes[destinationRoute], same(menuRoute));
-      expect(menuRoute.isActive, isFalse, reason: label);
-      Navigator.of(tester.element(result)).pop();
+      if (heightFactor != null) {
+        final surface = find.ancestor(
+          of: result,
+          matching: find.byType(BackdropFilter),
+        );
+        expect(tester.element(surface), same(glass));
+        expect(destinationRoute, same(menuRoute));
+        expect(tester.getRect(surface).bottom, closeTo(size.height, 0.01));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(surface).height,
+          closeTo(size.height * heightFactor, 0.01),
+        );
+      } else {
+        expect(observer.previousRoutes[destinationRoute], same(menuRoute));
+        if (label == '驾驶模式') {
+          expect(
+            destinationRoute!.transitionDuration,
+            MotionDurations.playerDriveTransition,
+          );
+          expect(tester.getRect(stage), menuRect);
+          expect(tester.getTopLeft(result).dy, greaterThan(0));
+        } else {
+          expect(
+            destinationRoute!.transitionDuration,
+            MotionDurations.playerMenuPush,
+          );
+          expect(tester.getRect(stage).left, lessThan(menuRect.left));
+          expect(tester.getTopLeft(result).dx, greaterThan(0));
+        }
+        await tester.pumpAndSettle();
+      }
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(menu, findsNothing, reason: label);
+      expect(result, findsNothing, reason: label);
+      expect(menuRoute.isCurrent, isTrue, reason: label);
+      expect(tester.element(stage), same(glass));
+      expect(tester.getRect(stage), menuRect);
     }
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('playlist dialog cancels back to the menu and exits before it', (
+  testWidgets('playlist dialog scales over the menu and preserves it on save', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -459,8 +512,20 @@ void main() {
     final add = find.text('加入歌单');
     await tester.ensureVisible(add);
     await tester.tap(add);
+    await tester.pump();
+    final cancel = find.text('取消');
+    final route = ModalRoute.of(tester.element(cancel))!;
+    expect(route.transitionDuration, MotionDurations.playerPlaylistDialog);
+    final dialogScale = find.ancestor(
+      of: cancel,
+      matching: find.byType(ScaleTransition),
+    );
+    expect(
+      tester.widget<ScaleTransition>(dialogScale).scale.value,
+      closeTo(0.88, 0.01),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('取消'));
+    await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(menuRoute.isCurrent, isTrue);
     expect(library.playlists.single.tracks, isEmpty);
@@ -471,50 +536,47 @@ void main() {
     final dialogRoute = ModalRoute.of(tester.element(playlist))!;
     await tester.tap(playlist);
     await tester.pump();
-    await tester.pump(MotionDurations.contentFade ~/ 2);
+    await tester.pump(MotionDurations.playerPlaylistDialog ~/ 2);
     expect(dialogRoute.animation!.status, AnimationStatus.reverse);
     expect(menuRoute.animation!.status, AnimationStatus.completed);
-    expect(
-      find.ancestor(
-        of: menu,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is FadeTransition &&
-              widget.opacity.value > 0 &&
-              widget.opacity.value < 1,
-        ),
-      ),
-      findsOneWidget,
-    );
     await tester.pumpAndSettle();
 
-    expect(menu, findsNothing);
+    expect(menu, findsOneWidget);
+    expect(menuRoute.isCurrent, isTrue);
     expect(library.playlists.single.tracks, hasLength(1));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('reduced motion removes travel across the comment handoff', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrapHost(
-        dark: false,
-        player: _TestPlayer(_samplePlayerState()),
-        builder: _openMoreButton,
-        disableMotion: true,
-      ),
-    );
-    await tester.tap(find.text('open_more'));
-    await tester.pump();
-    final menuRoute = ModalRoute.of(tester.element(find.text('播放选项')))!;
-    expect(menuRoute.transitionDuration, Duration.zero);
-    expect(menuRoute.reverseTransitionDuration, Duration.zero);
+  testWidgets(
+    'reduced motion switches pages immediately and the scrim closes both',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrapHost(
+          dark: false,
+          player: _TestPlayer(_samplePlayerState()),
+          builder: _openMoreButton,
+          disableMotion: true,
+        ),
+      );
+      await tester.tap(find.text('open_more'));
+      await tester.pump();
+      final menuRoute = ModalRoute.of(tester.element(find.text('播放选项')))!;
+      expect(menuRoute.transitionDuration, Duration.zero);
+      expect(menuRoute.reverseTransitionDuration, Duration.zero);
 
-    await tester.ensureVisible(find.text('评论'));
-    await tester.tap(find.text('评论'));
-    await tester.pumpAndSettle();
-    final comments = ModalRoute.of(tester.element(find.text('歌曲评论')))!;
-    expect(comments.transitionDuration, Duration.zero);
-    expect(find.text('播放选项'), findsNothing);
-  });
+      await tester.ensureVisible(find.text('评论'));
+      await tester.tap(find.text('评论'));
+      await tester.pump();
+      final comments = ModalRoute.of(tester.element(find.text('歌曲评论')))!;
+      expect(comments, same(menuRoute));
+      await tester.pumpAndSettle();
+      expect(find.text('播放选项'), findsNothing);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('歌曲评论'), findsNothing);
+      expect(find.text('播放选项'), findsNothing);
+      expect(menuRoute.isActive, isFalse);
+    },
+  );
 }

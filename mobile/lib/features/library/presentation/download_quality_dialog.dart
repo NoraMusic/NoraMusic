@@ -63,9 +63,8 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
 }) {
   final candidates = tracks.where(canDownloadTrack).toList(growable: false);
   if (candidates.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('所选曲目没有可下载的音源')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('所选曲目没有可下载的音源')));
     return Future.value();
   }
   return showNoraSheet<DownloadQualityChoice>(
@@ -74,15 +73,25 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
     fullBleed: fullBleed,
     animationStyle: animationStyle,
     replaces: replaces,
-    child: _DownloadQualitySheet(tracks: candidates),
+    child: Builder(
+      builder: (context) => DownloadQualityContent(
+        tracks: candidates,
+        onSelected: (choice) => Navigator.pop(context, choice),
+      ),
+    ),
   );
 }
 
 /// 音质选择面板内容：列出"自动"（默认推荐）与音源声明支持的各音质选项。
-final class _DownloadQualitySheet extends ConsumerWidget {
-  const _DownloadQualitySheet({required this.tracks});
+final class DownloadQualityContent extends ConsumerWidget {
+  const DownloadQualityContent({
+    super.key,
+    required this.tracks,
+    required this.onSelected,
+  });
 
   final List<Track> tracks;
+  final ValueChanged<DownloadQualityChoice> onSelected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,7 +103,7 @@ final class _DownloadQualitySheet extends ConsumerWidget {
         color: tokens.colors.accent,
         title: '试听音频 WAV',
         subtitle: tracks.length == 1 ? '保存到离线随身听' : '下载 ${tracks.length} 首试听曲目',
-        onTap: () => Navigator.pop(context, const DownloadQualityChoice(null)),
+        onTap: () => onSelected(const DownloadQualityChoice(null)),
       );
     }
     final active = ref.watch(sourceManagerProvider).active;
@@ -132,10 +141,7 @@ final class _DownloadQualitySheet extends ConsumerWidget {
               : '自动 · ${downloadQualityLabel(highest)}',
           subtitle: '从音源最高品质开始，不支持时逐级降级',
           trailing: _RecommendBadge(color: tokens.colors.accent),
-          onTap: () => Navigator.pop(
-            context,
-            const DownloadQualityChoice(null),
-          ),
+          onTap: () => onSelected(const DownloadQualityChoice(null)),
         ),
         for (final quality in options)
           _QualityTile(
@@ -143,8 +149,7 @@ final class _DownloadQualitySheet extends ConsumerWidget {
             color: tokens.colors.textSecondary,
             title: downloadQualityLabel(quality),
             subtitle: _downloadQualityDescription(quality),
-            onTap: () =>
-                Navigator.pop(context, DownloadQualityChoice(quality)),
+            onTap: () => onSelected(DownloadQualityChoice(quality)),
           ),
       ],
     );

@@ -20,6 +20,26 @@ enum GlassIntensity {
   heavy,
 }
 
+/// 被更大的毛玻璃覆盖时，子树内的玻璃控件可跳过独立的背景采样。
+class NoraGlassBackdropScope extends InheritedWidget {
+  const NoraGlassBackdropScope({
+    super.key,
+    required this.enabled,
+    required super.child,
+  });
+
+  final bool enabled;
+
+  static bool enabledOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NoraGlassBackdropScope>()
+          ?.enabled ??
+      true;
+
+  @override
+  bool updateShouldNotify(NoraGlassBackdropScope oldWidget) =>
+      oldWidget.enabled != enabled;
+}
+
 /// 统一液态玻璃表面原语：封装 `liquid_glass_easy` 的 [LiquidGlassLens]。
 ///
 /// 所有视觉与光学参数均从 [NoraThemeTokens.glass] 读取，对外保持一致的
@@ -143,9 +163,10 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         : (hasNonUniformCorners ? 0.0 : lensBorderRadius.topLeft.x);
 
     final isNested = _InsideLiquidGlassScope.of(context);
-    final isLite = lite || _isFlutterTest || isNested;
+    final backdropEnabled = NoraGlassBackdropScope.enabledOf(context);
+    final isLite = lite || _isFlutterTest || isNested || !backdropEnabled;
     final hasArtworkBackground = tokens.backgroundImage != null;
-    final blurSigma = enableBlur
+    final blurSigma = enableBlur && backdropEnabled
         ? (!isLite ? (isNested ? 0.0 : _shaderBlur()) : _blurFor(glass))
         : 0.0;
     final opacity = _opacityFor(glass, isDark);
