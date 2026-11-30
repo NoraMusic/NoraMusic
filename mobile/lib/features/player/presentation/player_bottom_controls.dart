@@ -11,7 +11,7 @@ import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 封面页与全屏歌词页共用的底部控制区。
+/// 播放器内封面与歌词切换时固定的底部控制区。
 class PlayerBottomControls extends ConsumerWidget {
   const PlayerBottomControls({
     super.key,
@@ -20,6 +20,7 @@ class PlayerBottomControls extends ConsumerWidget {
     required this.darkBackdrop,
     required this.onShowMore,
     this.onOpenLyrics,
+    this.lyricPreviewTransition,
     this.onModeChanged,
     this.seekEnabled = true,
   });
@@ -29,6 +30,7 @@ class PlayerBottomControls extends ConsumerWidget {
   final bool darkBackdrop;
   final VoidCallback onShowMore;
   final VoidCallback? onOpenLyrics;
+  final Widget Function(Widget preview)? lyricPreviewTransition;
   final ValueChanged<PlaybackMode>? onModeChanged;
   final bool seekEnabled;
 
@@ -43,8 +45,9 @@ class PlayerBottomControls extends ConsumerWidget {
     final duration = state.duration?.inSeconds ?? 0;
     final lyric = _activeLyricText(
       state.lyrics?.lines ?? const <LyricLine>[],
-      Duration(seconds: state.progress),
+      state.playbackPosition ?? Duration(seconds: state.progress),
     );
+    final playbackError = state.playbackError;
 
     return LayoutBuilder(
       builder: (layoutContext, constraints) {
@@ -65,6 +68,14 @@ class PlayerBottomControls extends ConsumerWidget {
         final artistStyle = compactHeight
             ? tokens.typo.caption
             : tokens.typo.body;
+        final preview = _PlayerLyricPreview(
+          text: lyric,
+          style: tokens.typo.caption.copyWith(
+            color: secondaryText,
+            fontWeight: FontWeight.w500,
+          ),
+          onTap: onOpenLyrics,
+        );
 
         return Padding(
           padding: EdgeInsets.fromLTRB(
@@ -85,14 +96,7 @@ class PlayerBottomControls extends ConsumerWidget {
                 padding: contentPadding,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: _PlayerLyricPreview(
-                    text: lyric,
-                    style: tokens.typo.caption.copyWith(
-                      color: secondaryText,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    onTap: onOpenLyrics,
-                  ),
+                  child: lyricPreviewTransition?.call(preview) ?? preview,
                 ),
               ),
               SizedBox(
@@ -144,11 +148,11 @@ class PlayerBottomControls extends ConsumerWidget {
                   ),
                 ],
               ),
-              if (state.playbackError != null)
+              if (playbackError != null)
                 Padding(
                   padding: contentPadding.copyWith(top: tokens.space.sm),
                   child: Text(
-                    state.playbackError!,
+                    playbackError,
                     maxLines: 2,
                     textAlign: TextAlign.center,
                     style: tokens.typo.caption.copyWith(
@@ -277,7 +281,7 @@ String? _activeLyricText(List<LyricLine> lines, Duration position) {
   return text;
 }
 
-/// 播放页单行歌词预览，点击进入全屏歌词页。
+/// 播放页单行歌词预览，点击切换到歌词视图。
 class _PlayerLyricPreview extends StatelessWidget {
   const _PlayerLyricPreview({
     required this.text,

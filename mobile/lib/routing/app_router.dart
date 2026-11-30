@@ -13,7 +13,6 @@ import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
-import 'package:noramusic/features/player/presentation/player_lyrics_page.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_queue_page.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart'
@@ -529,7 +528,13 @@ class AppRouter {
           '播放器',
           AppRoutePaths.discover,
           modalFromBottom: true,
-          builder: (_, _) => const PlayerPage(),
+          builder: (_, state) {
+            final showLyrics = state.uri.queryParameters['view'] == 'lyrics';
+            return PlayerPage(
+              key: ValueKey(showLyrics),
+              initiallyShowsLyrics: showLyrics,
+            );
+          },
           routes: [
             _page(
               'queue',
@@ -538,13 +543,10 @@ class AppRouter {
               '/player',
               builder: (_, _) => const PlayerQueuePage(),
             ),
-            _page(
-              'lyrics',
-              'playerLyrics',
-              '歌词',
-              '/player',
-              slideFromEdge: true,
-              builder: (_, _) => const PlayerLyricsPage(),
+            GoRoute(
+              path: 'lyrics',
+              name: 'playerLyrics',
+              redirect: (_, _) => '/player?view=lyrics',
             ),
             _page(
               'effects',

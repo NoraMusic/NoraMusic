@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
@@ -23,6 +24,7 @@ class SearchPage extends ConsumerStatefulWidget {
 
   /// 进入页面时已提交的查询词，非空则直接展示结果态。
   final String? initialQuery;
+
   /// 进入页面时指定的搜索来源平台，优先于全局 searchSourceProvider。
   final String? initialSource;
 
@@ -137,194 +139,291 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
     final source = _initialSource ?? ref.watch<String>(searchSourceProvider);
     final history = ref.watch(searchHistoryProvider);
-    final query = searchQuery(source, _submitted, _type);
     final input = _controller.text.trim();
+    final microDuration = MotionDurations.resolve(context, tokens.motion.fast);
+    final paneDuration = MotionDurations.resolve(context, tokens.motion.normal);
 
     final bodyStyle = tokens.typo.body;
     final lineHeight =
         MediaQuery.textScalerOf(context).scale(bodyStyle.fontSize!) *
         (bodyStyle.height ?? 1.4);
     final inputHeight = math.max(kToolbarHeight, lineHeight + tokens.space.xxl);
-    final segmentHeight = math.max(kMinInteractiveDimension, lineHeight);
+    final segmentHeight = math.max(
+      _SearchTypeSegmentedBar.compactHeight,
+      lineHeight + tokens.space.sm + tokens.space.xs * 2,
+    );
+    final segmentTapHeight = math.max(
+      segmentHeight,
+      math.max(kMinInteractiveDimension, tokens.heights.touchTarget),
+    );
+    final segmentSpacing = EdgeInsets.symmetric(vertical: tokens.space.xs);
+    final segmentExtent = segmentTapHeight + segmentSpacing.vertical;
     final showsSegments = _pageState == SearchPageState.result;
+    final searchBar = SizedBox(
+      height: inputHeight,
+      child: _buildSearchBar(tokens, source, microDuration),
+    );
+    final segments = _interactiveWhen(
+      showsSegments,
+      Padding(
+        padding: segmentSpacing,
+        child: _SearchTypeSegmentedBar(
+          visualHeight: segmentHeight,
+          tapHeight: segmentTapHeight,
+          selected: _type,
+          onChanged: (next) {
+            if (next != _type) setState(() => _type = next);
+          },
+        ),
+      ),
+    );
+    final pane = switch (_pageState) {
+      SearchPageState.initial => KeyedSubtree(
+        key: const ValueKey('search-pane-initial'),
+        child: _buildInitialPane(tokens, history),
+      ),
+      SearchPageState.suggest => KeyedSubtree(
+        key: const ValueKey('search-pane-suggest'),
+        child: _buildSuggestionPane(tokens, input, history),
+      ),
+      SearchPageState.result => KeyedSubtree(
+        key: const ValueKey('search-pane-result'),
+        child: CatalogFeedBody(query: searchQuery(source, _submitted, _type)),
+      ),
+    };
 
     return Scaffold(
       body: NoraPageBackdrop(
         child: Material(
           type: MaterialType.transparency,
-          child: ImmersiveGlassAppBar(
-            toolbarHeight:
-                inputHeight +
-                (showsSegments
-                    ? segmentHeight + tokens.space.sm + tokens.space.xs * 2
-                    : 0),
-            header: Column(
-              children: [
-                SizedBox(
-                  height: inputHeight,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: NoraLiquidGlassSurface(
-                          intensity: GlassIntensity.medium,
-                          isPill: true,
-                          interactiveTouch: true,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          border: _focusNode.hasFocus
-                              ? Border.all(
-                                  color: tokens.colors.accent.withValues(
-                                    alpha: isDark ? 0.55 : 0.45,
-                                  ),
-                                  width: 1.15,
-                                )
-                              : null,
-                          child: Row(
-                            children: [
-                              InlineSourceSelector(
-                                value: source,
-                                onTap: () => showSourcePickerSheet(
-                                  context,
-                                  sources: catalogSources,
-                                  current: source,
-                                  onSelect: (code) {
-                                    setState(() => _initialSource = null);
-                                    ref
-                                        .read(searchSourceProvider.notifier)
-                                        .set(code);
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const SourceSelectorDivider(),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: TextField(
-                                  controller: _controller,
-                                  focusNode: _focusNode,
-                                  autofocus:
-                                      _pageState != SearchPageState.result,
-                                  textInputAction: TextInputAction.search,
-                                  style: tokens.typo.body,
-                                  decoration: InputDecoration(
-                                    hintText: '搜索歌曲、歌手、歌单…',
-                                    hintStyle: tokens.typo.body.copyWith(
-                                      color: tokens.colors.textTertiary,
-                                    ),
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 8,
-                                    ),
-                                  ),
-                                  onSubmitted: _submit,
-                                ),
-                              ),
-                              if (_controller.text.isNotEmpty)
-                                IconButton(
-                                  tooltip: '清空输入',
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    size: 18,
-                                    color: tokens.colors.textTertiary,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 32,
-                                    minHeight: 32,
-                                  ),
-                                  onPressed: _clearInput,
-                                ),
-                              IconButton(
-                                tooltip: '搜索',
-                                icon: Icon(
-                                  Icons.search_rounded,
-                                  size: 20,
-                                  color: input.isNotEmpty
-                                      ? tokens.colors.accent
-                                      : tokens.colors.textSecondary,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 36,
-                                  minHeight: 36,
-                                ),
-                                onPressed: () => _submit(_controller.text),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: () => routeBack(context, '/discover'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: tokens.colors.textSecondary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          minimumSize: const Size(0, kMinInteractiveDimension),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: tokens.typo.body,
-                        ),
-                        child: const Text('取消'),
-                      ),
-                    ],
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: showsSegments ? 1.0 : 0.0),
+            duration: paneDuration,
+            curve: MotionCurves.contentFade,
+            child: paneDuration == Duration.zero
+                ? pane
+                : AnimatedSwitcher(
+                    duration: paneDuration,
+                    reverseDuration: microDuration,
+                    switchInCurve: MotionCurves.fadeThrough,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: _transitionPane,
+                    layoutBuilder: _layoutPanes,
+                    child: pane,
                   ),
-                ),
-                if (showsSegments)
-                  Padding(
-                    padding: EdgeInsets.only(top: tokens.space.sm),
-                    child: _SearchTypeSegmentedBar(
-                      height: segmentHeight,
-                      selected: _type,
-                      onChanged: (next) {
-                        if (next != _type) {
-                          setState(() => _type = next);
-                        }
-                      },
+            builder: (context, reveal, content) => ImmersiveGlassAppBar(
+              // 用同一进度更新顶栏和列表顶部间距，避免两者在过渡中错位。
+              toolbarHeight: inputHeight + segmentExtent * reveal,
+              header: Column(
+                children: [
+                  searchBar,
+                  if (reveal > 0)
+                    ClipRect(
+                      clipBehavior: reveal < 1 ? Clip.hardEdge : Clip.none,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: reveal,
+                        child: Opacity(opacity: reveal, child: segments),
+                      ),
                     ),
-                  ),
-              ],
-            ),
-            bodyBuilder: (topPadding) => ListView(
-              padding: EdgeInsets.fromLTRB(18, topPadding, 18, 148),
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: switch (_pageState) {
-                    SearchPageState.initial => KeyedSubtree(
-                      key: const ValueKey('search-pane-initial'),
-                      child: _buildInitialPane(tokens, history),
-                    ),
-                    SearchPageState.suggest => KeyedSubtree(
-                      key: const ValueKey('search-pane-suggest'),
-                      child: _buildSuggestionPane(tokens, input, history),
-                    ),
-                    SearchPageState.result => KeyedSubtree(
-                      key: const ValueKey('search-pane-result'),
-                      child: _buildResultPane(query),
-                    ),
-                  },
-                ),
-              ],
+                ],
+              ),
+              bodyBuilder: (topPadding) => ListView(
+                padding: EdgeInsets.fromLTRB(18, topPadding, 18, 148),
+                children: [content!],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSearchBar(
+    NoraThemeTokens tokens,
+    String source,
+    Duration duration,
+  ) {
+    final hasText = _controller.text.isNotEmpty;
+    final focusAlpha = tokens.brightness == Brightness.dark ? 0.55 : 0.45;
+    final hasQuery = _controller.text.trim().isNotEmpty;
+    return Row(
+      children: [
+        Expanded(
+          // 焦点描边单独绘制，保留同一个玻璃镜头和输入框。
+          child: AnimatedContainer(
+            duration: duration,
+            curve: MotionCurves.micro,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: tokens.shape.rPill,
+              border: Border.all(
+                color: tokens.colors.accent.withValues(
+                  alpha: _focusNode.hasFocus ? focusAlpha : 0,
+                ),
+                width: 1.15,
+              ),
+            ),
+            child: NoraLiquidGlassSurface(
+              intensity: GlassIntensity.medium,
+              isPill: true,
+              interactiveTouch: duration != Duration.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              child: Row(
+                children: [
+                  InlineSourceSelector(
+                    value: source,
+                    onTap: () => showSourcePickerSheet(
+                      context,
+                      sources: catalogSources,
+                      current: source,
+                      onSelect: (code) {
+                        setState(() => _initialSource = null);
+                        ref.read(searchSourceProvider.notifier).set(code);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const SourceSelectorDivider(),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      autofocus: _pageState != SearchPageState.result,
+                      textInputAction: TextInputAction.search,
+                      style: tokens.typo.body,
+                      decoration: InputDecoration(
+                        hintText: '搜索歌曲、歌手、歌单…',
+                        hintStyle: tokens.typo.body.copyWith(
+                          color: tokens.colors.textTertiary,
+                        ),
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
+                        ),
+                      ),
+                      onSubmitted: _submit,
+                    ),
+                  ),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: hasText ? 1.0 : 0.0),
+                    duration: duration,
+                    curve: MotionCurves.micro,
+                    child: _interactiveWhen(
+                      hasText,
+                      IconButton(
+                        tooltip: '清空输入',
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: tokens.colors.textTertiary,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: _clearInput,
+                      ),
+                    ),
+                    builder: (context, reveal, child) => reveal == 0
+                        ? const SizedBox.shrink()
+                        : ClipRect(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              widthFactor: reveal,
+                              child: Opacity(opacity: reveal, child: child),
+                            ),
+                          ),
+                  ),
+                  IconButton(
+                    tooltip: '搜索',
+                    icon: TweenAnimationBuilder<Color?>(
+                      tween: ColorTween(
+                        end: hasQuery
+                            ? tokens.colors.accent
+                            : tokens.colors.textSecondary,
+                      ),
+                      duration: duration,
+                      curve: MotionCurves.micro,
+                      builder: (context, color, _) =>
+                          Icon(Icons.search_rounded, size: 20, color: color),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: () => _submit(_controller.text),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          onPressed: () => routeBack(context, '/discover'),
+          style: TextButton.styleFrom(
+            foregroundColor: tokens.colors.textSecondary,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            minimumSize: const Size(0, kMinInteractiveDimension),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: tokens.typo.body,
+          ),
+          child: const Text('取消'),
+        ),
+      ],
+    );
+  }
+
+  static Widget _transitionPane(Widget child, Animation<double> animation) {
+    return FadeTransition(
+      opacity: animation,
+      child: AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(
+            0,
+            NoraTokens.of(context).motion.enterOffset * (1 - animation.value),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  static Widget _layoutPanes(Widget? current, List<Widget> outgoing) {
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        for (final pane in [...outgoing, ?current])
+          _interactiveWhen(
+            identical(pane, current),
+            HeroMode(enabled: identical(pane, current), child: pane),
+            key: pane.key,
+          ),
+      ],
+    );
+  }
+
+  static Widget _interactiveWhen(bool active, Widget child, {Key? key}) {
+    return IgnorePointer(
+      key: key,
+      ignoring: !active,
+      child: ExcludeFocus(
+        excluding: !active,
+        child: ExcludeSemantics(excluding: !active, child: child),
       ),
     );
   }
@@ -377,8 +476,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           ),
           const SizedBox(height: 22),
         ],
-        NoraLiquidGlassSurface(
-          intensity: GlassIntensity.medium,
+        // 使用共享轻量玻璃，避免卡片淡入淡出时折射背景闪黑。
+        GlassCard(
           borderRadius: tokens.shape.rLg,
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
           child: Column(
@@ -469,8 +568,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     List<String> history,
   ) {
     final suggestions = searchSuggestions(input, history);
-    return NoraLiquidGlassSurface(
-      intensity: GlassIntensity.medium,
+    return GlassCard(
       borderRadius: tokens.shape.rLg,
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -544,11 +642,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     SearchSuggestionKind.hot => Icons.local_fire_department_rounded,
     SearchSuggestionKind.history => Icons.history_rounded,
   };
-
-  /// 结果态面板：目录 feed 结果列表（分段切换已置顶于玻璃顶栏）。
-  Widget _buildResultPane(CatalogFeedQuery query) {
-    return CatalogFeedBody(query: query);
-  }
 
   /// 弹确认对话框后清空搜索历史，防误删；对话框返回时页面可能已销毁，需检查 mounted。
   Future<void> _clearHistory() async {
@@ -789,15 +882,19 @@ class _HighlightedSuggestionText extends StatelessWidget {
   }
 }
 
-/// 结果态置顶液态玻璃分段切换器（单曲 / 歌手 / 歌单）。
+/// 搜索结果的分段切换器（单曲 / 歌手 / 歌单）。
 class _SearchTypeSegmentedBar extends StatelessWidget {
   const _SearchTypeSegmentedBar({
-    required this.height,
+    required this.visualHeight,
+    required this.tapHeight,
     required this.selected,
     required this.onChanged,
   });
 
-  final double height;
+  static const double compactHeight = 40;
+
+  final double visualHeight;
+  final double tapHeight;
   final SearchType selected;
   final ValueChanged<SearchType> onChanged;
 
@@ -812,73 +909,102 @@ class _SearchTypeSegmentedBar extends StatelessWidget {
     final tokens = NoraTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
     final selectedIndex = _items.indexWhere((item) => item.$1 == selected);
+    final inset = tokens.space.xs;
+    final verticalInset = (tapHeight - visualHeight) / 2;
+    final radius = tokens.shape.rPill;
+    final selectedSurface = isDark
+        ? tokens.colors.surface
+        : tokens.colors.canvasElevated;
+    final selectedText = isDark
+        ? tokens.colors.accent
+        : tokens.colors.accentPress;
 
-    return NoraLiquidGlassSurface(
-      intensity: GlassIntensity.light,
-      isPill: true,
-      lite: true,
-      enableBlur: false,
-      padding: EdgeInsets.all(tokens.space.xs),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final segmentWidth = constraints.maxWidth / _items.length;
-          return SizedBox(
-            height: height,
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  left: selectedIndex * segmentWidth,
-                  top: 0,
-                  bottom: 0,
-                  width: segmentWidth,
-                  child: NoraLiquidGlassSurface(
-                    intensity: GlassIntensity.light,
-                    isPill: true,
-                    lite: true,
-                    enableBlur: false,
-                    tint: tokens.colors.canvasElevated.withValues(
-                      alpha: isDark ? 0.85 : 0.94,
-                    ),
-                    child: const SizedBox.expand(),
+    return SizedBox(
+      height: tapHeight,
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: verticalInset),
+            child: DecoratedBox(
+              key: const ValueKey('search-segment-track'),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                color: isDark
+                    ? tokens.colors.surfaceSunken.withValues(alpha: 0.8)
+                    : tokens.colors.shadow.withValues(alpha: 0.05),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: inset,
+              vertical: verticalInset + inset,
+            ),
+            child: AnimatedAlign(
+              duration: MotionDurations.resolve(context, tokens.motion.normal),
+              curve: MotionCurves.contentFade,
+              alignment: AlignmentDirectional(
+                2 * selectedIndex / (_items.length - 1) - 1,
+                0,
+              ),
+              child: FractionallySizedBox(
+                widthFactor: 1 / _items.length,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  key: const ValueKey('search-segment-thumb'),
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    color: selectedSurface.withValues(alpha: 1),
+                    boxShadow: [
+                      BoxShadow(
+                        color: tokens.colors.shadow.withValues(alpha: 0.06),
+                        offset: Offset(0, tokens.space.xxs),
+                        blurRadius: tokens.space.xs + tokens.space.xxs,
+                      ),
+                    ],
                   ),
                 ),
-                Row(
-                  children: [
-                    for (final (type, label) in _items)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: type == selected,
-                          label: label,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onChanged(type),
-                            child: Center(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typo.body.copyWith(
-                                  color: type == selected
-                                      ? tokens.colors.accent
-                                      : tokens.colors.textSecondary,
-                                  fontWeight: type == selected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                ),
-                              ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (type, label) in _items)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: type == selected,
+                      label: label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(type),
+                        child: Center(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tokens.typo.body.copyWith(
+                              color: type == selected
+                                  ? selectedText
+                                  : tokens.colors.textSecondary,
+                              fontWeight: type == selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
                             ),
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                  ),
               ],
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }

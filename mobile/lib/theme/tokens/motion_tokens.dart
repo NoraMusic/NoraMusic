@@ -28,6 +28,9 @@ abstract final class MotionDurations {
   /// 全屏播放器展开（250ms）。
   static const Duration playerEnter = Durations.medium1;
 
+  /// 播放器内唱片与歌词的点击切换（350ms）。
+  static const Duration playerContentSwitch = Duration(milliseconds: 350);
+
   /// 全屏播放器收起或下拉取消后的复位（200ms）。
   static const Duration playerExit = Durations.short4;
 

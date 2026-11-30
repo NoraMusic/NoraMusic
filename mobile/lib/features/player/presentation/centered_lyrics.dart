@@ -37,7 +37,7 @@ List<String?> matchTranslations(
   return result;
 }
 
-/// 居中滚动歌词列表，播放页小卡与全屏歌词页两处共用。
+/// 播放器内的居中滚动歌词列表。
 /// 自动跟随滚动以实测行高为准，包含换行后的当前行文字。
 class CenteredLyrics extends StatefulWidget {
   /// 创建居中歌词列表；[offset] 用于校准歌词时间轴。
@@ -50,9 +50,7 @@ class CenteredLyrics extends StatefulWidget {
     this.style = const PlayerLyricsSpec(),
     this.offset = Duration.zero,
     this.darkBackdrop,
-    this.onTap,
     this.onSeek,
-    this.onSwipeBack,
   });
 
   /// 按时间排序的原文歌词行。
@@ -71,12 +69,9 @@ class CenteredLyrics extends StatefulWidget {
   final Duration offset;
   /// 背景是否偏暗；为空时跟随当前主题亮度。
   final bool? darkBackdrop;
-  /// 未提供 [onSeek] 时的整行点击回调。
-  final VoidCallback? onTap;
+
   /// 点击歌词行跳转到对应时间点。
   final void Function(Duration)? onSeek;
-  /// 向右滑动返回播放页的回调。
-  final VoidCallback? onSwipeBack;
 
   /// 创建居中歌词状态。
   @override
@@ -124,7 +119,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
   }
 
   /// 帧末把当前歌词行滚动到视口中央；手动浏览或已有排队任务时跳过。
-  void _scheduleCenter() {
+  void _scheduleCenter({bool immediate = false}) {
     if (_scheduled || _manual) return;
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -138,7 +133,9 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         _scroll.position.ensureVisible(
           target,
           alignment: 0.5,
-          duration: reduced ? Duration.zero : const Duration(milliseconds: 400),
+          duration: immediate || reduced
+              ? Duration.zero
+              : const Duration(milliseconds: 400),
           curve: Curves.easeInOutCubic,
         ),
       );
@@ -203,79 +200,65 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         // 几何变化后行高动画未结束，还要补一次稳定后居中。
         final layout = (index, geometry);
         if (_layout != layout) {
+          final firstLayout = _layout == null;
           _layout = layout;
-          _scheduleCenter();
-          if (geometryChanged) _scheduleSettleCenter();
+          _scheduleCenter(immediate: firstLayout);
+          if (geometryChanged && !firstLayout) _scheduleSettleCenter();
         }
         return NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragEnd: widget.onSwipeBack == null
-                ? null
-                : (details) {
-                    if ((details.primaryVelocity ?? 0) > 300) {
-                      widget.onSwipeBack!();
-                    }
-                  },
-            child: ShaderMask(
-              shaderCallback: (Rect bounds) {
-                final fadeEdge = widget.style.fadeEdge.clamp(0.06, 0.14);
-                return LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: const [
-                    Colors.transparent,
-                    Colors.white,
-                    Colors.white,
-                    Colors.transparent,
-                  ],
-                  stops: [
-                    0.0,
-                    fadeEdge,
-                    1.0 - fadeEdge,
-                    1.0,
-                  ],
-                ).createShader(bounds);
-              },
-              blendMode: BlendMode.dstIn,
-              child: SingleChildScrollView(
-                key: const ValueKey('lyrics-viewport'),
-                controller: _scroll,
-                padding: EdgeInsets.symmetric(
-                  vertical: constraints.maxHeight / 2,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < widget.lines.length; i++)
-                      _LyricLineWidget(
-                        key: ValueKey('lyric-line-$i'),
-                        lineKey: i == index ? _active : null,
-                        line: widget.lines[i],
-                        translation: widget.style.showTranslation
-                            ? translated[i]
-                            : null,
-                        isActive: i == index,
-                        distance: (i - index).abs(),
-                        fontSize: widget.fontSize,
-                        style: widget.style,
-                        animate: animate,
-                        darkBackdrop:
-                            widget.darkBackdrop ??
-                            (tokens.brightness == Brightness.dark),
-                        tokens: tokens,
-                        onTap: widget.onSeek != null
-                            ? () {
-                                HapticFeedback.lightImpact();
-                                widget.onSeek!(
-                                  widget.lines[i].start + widget.offset,
-                                );
-                              }
-                            : widget.onTap,
-                      ),
-                  ],
-                ),
+          child: ShaderMask(
+            shaderCallback: (Rect bounds) {
+              final fadeEdge = widget.style.fadeEdge.clamp(0.06, 0.14);
+              return LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: const [
+                  Colors.transparent,
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+                stops: [0.0, fadeEdge, 1.0 - fadeEdge, 1.0],
+              ).createShader(bounds);
+            },
+            blendMode: BlendMode.dstIn,
+            child: SingleChildScrollView(
+              key: const ValueKey('lyrics-viewport'),
+              controller: _scroll,
+              padding: EdgeInsets.symmetric(
+                vertical: constraints.maxHeight / 2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < widget.lines.length; i++)
+                    _LyricLineWidget(
+                      key: ValueKey('lyric-line-$i'),
+                      lineKey: i == index ? _active : null,
+                      line: widget.lines[i],
+                      translation: widget.style.showTranslation
+                          ? translated[i]
+                          : null,
+                      isActive: i == index,
+                      distance: (i - index).abs(),
+                      fontSize: widget.fontSize,
+                      style: widget.style,
+                      animate: animate,
+                      darkBackdrop:
+                          widget.darkBackdrop ??
+                          (tokens.brightness == Brightness.dark),
+                      tokens: tokens,
+                      onTap: widget.onSeek != null
+                          ? () {
+                              HapticFeedback.lightImpact();
+                              widget.onSeek!(
+                                widget.lines[i].start + widget.offset,
+                              );
+                            }
+                          : null,
+                    ),
+                ],
               ),
             ),
           ),
@@ -472,7 +455,12 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
       child: ScaleTransition(
         scale: _scaleAnimation,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.tokens.space.xs,
+            vertical: MediaQuery.sizeOf(context).height < 480
+                ? widget.tokens.space.xs
+                : widget.tokens.space.md,
+          ),
           child: content,
         ),
       ),

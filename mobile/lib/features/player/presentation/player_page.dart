@@ -36,6 +36,35 @@ import 'package:noramusic/features/player/presentation/vinyl_record.dart';
 /// 可选播放倍速列表(顶栏倍速循环与播放选项表共用)。
 const _rateOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
+const _coverPage = 0;
+const _lyricsPage = 1;
+
+double _pageProgress(PageController controller) {
+  final initialPage = controller.initialPage.toDouble();
+  final page = controller.hasClients
+      ? controller.page ?? initialPage
+      : initialPage;
+  return page.clamp(0.0, 1.0);
+}
+
+double _pageOpacity(double distanceFromCenter) =>
+    (1.0 - distanceFromCenter.abs() * 1.45).clamp(0.0, 1.0);
+
+Widget _fadePageContent(
+  Widget child, {
+  required double opacity,
+  required bool active,
+}) => IgnorePointer(
+  ignoring: !active,
+  child: ExcludeFocus(
+    excluding: !active,
+    child: ExcludeSemantics(
+      excluding: !active,
+      child: Opacity(opacity: opacity, child: child),
+    ),
+  ),
+);
+
 /// 播放模式的中文展示名。
 String _playbackModeLabel(PlaybackMode mode) => switch (mode) {
   PlaybackMode.sequence => '顺序播放',
@@ -47,7 +76,10 @@ String _playbackModeLabel(PlaybackMode mode) => switch (mode) {
 /// 播放主页面:展示当前曲目的封面/歌词、进度与播控,支持沉浸与标准两种布局。
 class PlayerPage extends ConsumerStatefulWidget {
   /// 创建播放主页面。
-  const PlayerPage({super.key});
+  const PlayerPage({super.key, this.initiallyShowsLyrics = false});
+
+  /// 从歌词深链接进入时，直接定位到同一播放器的歌词视图。
+  final bool initiallyShowsLyrics;
 
   /// 创建 [_PlayerPageState]。
   @override
@@ -57,18 +89,17 @@ class PlayerPage extends ConsumerStatefulWidget {
 /// 播放页状态。页面由背景、顶栏、封面或歌词舞台、底部控制区与播放模式浮层组成。
 class _PlayerPageState extends ConsumerState<PlayerPage>
     with SingleTickerProviderStateMixin {
-  /// 内容区是否显示歌词(点击封面/唱片切换)。
-  bool _showLyric = false;
+  late final PageController _contentController;
+
   /// 歌词字号档位索引(小/中/大)。
   int _lyricFontIndex = 1;
-  /// 是否展开歌词时间校正工具条。
-  bool _calibrating = false;
-  /// 歌词全局校正偏移(秒)。
-  double _lyricOffsetSeconds = 0;
+
   /// 播放模式浮层的自动隐藏定时器。
   Timer? _modeNoticeTimer;
+
   /// 浮层当前展示的播放模式;为 null 表示隐藏。
   PlaybackMode? _modeNotice;
+
   /// 播放器下滑关闭手势位移。
   double _dragOffsetY = 0.0;
   late final AnimationController _dismissSpringController;
@@ -77,23 +108,55 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   @override
   void initState() {
     super.initState();
-    _dismissSpringController = AnimationController(
-      vsync: this,
-      duration: MotionDurations.playerExit,
-    )..addListener(() {
-        final t = MotionSpring.sheetCurve.transform(
-          _dismissSpringController.value,
-        );
-        _setDismissOffset(_springStartOffset * (1.0 - t));
-      });
+    _dismissSpringController =
+        AnimationController(vsync: this, duration: MotionDurations.playerExit)
+          ..addListener(() {
+            final t = MotionSpring.sheetCurve.transform(
+              _dismissSpringController.value,
+            );
+            _setDismissOffset(_springStartOffset * (1.0 - t));
+          });
+    _contentController = PageController(
+      initialPage: widget.initiallyShowsLyrics ? _lyricsPage : _coverPage,
+      keepPage: false,
+    )..addListener(_onContentScroll);
   }
 
-  /// 页面销毁时取消模式浮层定时器并释放回弹控制器。
   @override
   void dispose() {
     _modeNoticeTimer?.cancel();
+    _contentController.dispose();
     _dismissSpringController.dispose();
     super.dispose();
+  }
+
+  void _showPage(int page) {
+    if (!_contentController.hasClients) return;
+    final duration = MotionDurations.resolve(
+      context,
+      MotionDurations.playerContentSwitch,
+    );
+    if (duration == Duration.zero) {
+      _contentController.jumpToPage(page);
+    } else {
+      unawaited(
+        _contentController.animateToPage(
+          page,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  void _openLyrics() => _showPage(_lyricsPage);
+
+  void _onContentScroll() {
+    if (_pageProgress(_contentController) > 0 &&
+        _dragOffsetY > 0 &&
+        !_dismissSpringController.isAnimating) {
+      _restoreDismissOffset();
+    }
   }
 
   void _setDismissOffset(double offset) {
@@ -102,7 +165,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
-    if (_showLyric) return;
+    if (_pageProgress(_contentController) > 0) return;
     _dismissSpringController.stop();
     final next = (_dragOffsetY + details.delta.dy).clamp(0.0, 420.0);
     if (next != _dragOffsetY) {
@@ -111,7 +174,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
-    if (_showLyric) return;
+    if (_pageProgress(_contentController) > 0) return;
     final velocity = details.primaryVelocity ?? 0.0;
     if (_dragOffsetY >= 100.0 || velocity >= 650.0) {
       routeBack(context, '/discover');
@@ -176,7 +239,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       themeScene: themeScene,
       hasArtwork: cover != null || originalCover != null,
     );
-    final useVinyl = playerTokens.vinylEnabled ||
+    final useVinyl =
+        playerTokens.vinylEnabled ||
         scene.cover.shape == PlayerCoverShape.vinyl;
     final personalizedBackground = appearancePersonalizedBackground(tokens);
     final backgroundSpec =
@@ -187,7 +251,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     final playing = state.isPlaying;
     final dur = state.duration?.inSeconds ?? 0;
     final cur = state.progress;
-    final rate = state.rate;
     final palette = playerPalette(ref, cover, track.coverGradient);
     final lyricFontSizes = [
       playerTokens.lyricsFontSizeSmall,
@@ -195,10 +258,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       playerTokens.lyricsFontSizeLarge,
     ];
     final immersive = scene.layout == PlayerPageLayout.immersive;
-    final insetStageRight = immersive || useVinyl;
-    final contentRightPadding = insetStageRight
-        ? playerTokens.topBarPaddingH
-        : 0.0;
     // 前景(文字/图标)明暗:scene.foreground 可覆盖主题亮度,
     // 用于浅色主题下深色遮罩 + 白字的沉浸播放页。
     final darkBackdrop = switch (scene.foreground) {
@@ -212,302 +271,181 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       isDark: darkBackdrop,
     );
 
+    PlayerBackdrop backdrop(PlayerBackgroundSpec spec, double blur) {
+      return PlayerBackdrop(
+        spec: spec,
+        colors: vibrantPalette,
+        overlay: _overlayColors(
+          playerTokens,
+          vibrantPalette,
+          mode: spec.mode,
+          darkBackdrop: darkBackdrop,
+        ),
+        blur: blur,
+        imageOpacity: tokens.backgroundImageOpacity,
+        image: cover,
+        fallbackImage: originalCover,
+        animate: playing && animate,
+      );
+    }
+
+    final stagePadding = EdgeInsets.symmetric(
+      horizontal: playerTokens.topBarPaddingH,
+    );
+    final coverStage = immersive
+        ? Semantics(
+            button: true,
+            label: '查看歌词',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _openLyrics,
+              child: const SizedBox.expand(),
+            ),
+          )
+        : Padding(
+            padding: stagePadding,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                Widget coverImage({bool embeddedInVinyl = false}) =>
+                    PlayerCoverStage(
+                      tokens: playerTokens,
+                      colors: vibrantPalette,
+                      playing: playing,
+                      animate: animate,
+                      title: track.title,
+                      placeholderColors: track.coverGradient,
+                      image: cover,
+                      fallbackImage: originalCover,
+                      onTap: embeddedInVinyl ? null : _openLyrics,
+                      embeddedInVinyl: embeddedInVinyl,
+                    );
+
+                final vinylSize = math.min(
+                  playerTokens.vinylSize,
+                  math.min(
+                    constraints.maxHeight * 0.92,
+                    constraints.maxWidth * 0.85,
+                  ),
+                );
+                return Center(
+                  child: Semantics(
+                    button: true,
+                    label: '查看歌词',
+                    child: NoraHero(
+                      tag: 'nora-active-player-artwork',
+                      enabled: !useVinyl,
+                      borderRadius: BorderRadius.circular(
+                        playerTokens.coverRadius,
+                      ),
+                      child: useVinyl
+                          ? Transform.translate(
+                              offset: Offset(
+                                playerTokens.tonearmEnabled
+                                    ? -vinylSize * 0.018
+                                    : 0,
+                                0,
+                              ),
+                              child: VinylRecord(
+                                size: vinylSize,
+                                playing: playing,
+                                rotationDuration:
+                                    playerTokens.vinylRotationDuration,
+                                tonearmEnabled: playerTokens.tonearmEnabled,
+                                tonearmRotationAngle:
+                                    playerTokens.tonearmRotationAngle,
+                                progress: dur > 0
+                                    ? (cur / dur).clamp(0.0, 1.0)
+                                    : 0,
+                                haloColors: vibrantPalette,
+                                trackKey:
+                                    catalogTrack?.key.toString() ?? track.id,
+                                onTap: _openLyrics,
+                                child: ClipOval(
+                                  child: coverImage(embeddedInVinyl: true),
+                                ),
+                              ),
+                            )
+                          : coverImage(),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+
+    final lyricsBackground = scene.lyricsBackground;
+    final lyricsStage = Stack(
+      fit: StackFit.expand,
+      children: [
+        // 自定义歌词背景限定在歌词区域，边缘融入共享背景。
+        if (lyricsBackground != null && lyricsBackground != scene.background)
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.transparent,
+                Colors.white,
+                Colors.white,
+                Colors.transparent,
+              ],
+              stops: [0, 0.08, 0.92, 1],
+            ).createShader,
+            child: backdrop(
+              lyricsBackground,
+              playerTokens.lyricsBackgroundBlur,
+            ),
+          ),
+        Padding(
+          padding: stagePadding,
+          child: _buildLyrics(
+            state,
+            style: scene.lyrics,
+            darkBackdrop: darkBackdrop,
+            fontSize: lyricFontSizes[_lyricFontIndex],
+          ),
+        ),
+      ],
+    );
+
     final page = Scaffold(
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          // 背景层:封面模糊 + 遮罩渐变。
           Positioned.fill(
-            child: PlayerBackdrop(
-              spec: backgroundSpec,
-              colors: vibrantPalette,
-              overlay: _overlayColors(
-                context,
-                playerTokens,
-                vibrantPalette,
-                mode: backgroundSpec.mode,
-                darkBackdrop: darkBackdrop,
-              ),
-              blur: playerTokens.backgroundBlurIntensity,
-              imageOpacity: tokens.backgroundImageOpacity,
-              image: cover,
-              fallbackImage: originalCover,
-              animate: playing && animate,
+            child: backdrop(
+              backgroundSpec,
+              playerTokens.backgroundBlurIntensity,
             ),
           ),
-          // 前景内容列:顶栏、封面/歌词区与播控区。
           SafeArea(
             child: Column(
               children: [
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      playerTokens.topBarPaddingH,
-                      playerTokens.topBarPaddingTop,
-                      insetStageRight ? 0 : playerTokens.topBarPaddingH,
-                      0,
+                Padding(
+                  padding: stagePadding.copyWith(
+                    top: playerTokens.topBarPaddingTop,
+                  ),
+                  child: _PlayerTopBar(
+                    controller: _contentController,
+                    title: catalogTrack?.title ?? track.title,
+                    darkBackdrop: darkBackdrop,
+                    rate: state.rate,
+                    onDismiss: () => routeBack(context, '/discover'),
+                    onCycleRate: immersive ? null : _cycleRate,
+                    onShowCover: () => _showPage(_coverPage),
+                    onChangeFont: () => setState(
+                      () => _lyricFontIndex =
+                          (_lyricFontIndex + 1) % lyricFontSizes.length,
                     ),
-                    child: Column(
-                      children: [
-                        if (immersive)
-                          // 沉浸布局:顶栏只保留收起按钮,标题/更多放到歌曲信息行。
-                          SizedBox(
-                            height: playerTokens.topBarHeight,
-                            child: Row(
-                              children: [
-                                _TopButton(
-                                  icon: Icons.expand_more,
-                                  darkBackdrop: darkBackdrop,
-                                  onTap: () => routeBack(context, '/discover'),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          Container(
-                            height: playerTokens.topBarHeight,
-                            padding: EdgeInsets.only(right: contentRightPadding),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _TopButton(
-                                  icon: Icons.expand_more,
-                                  darkBackdrop: darkBackdrop,
-                                  onTap: () => routeBack(context, '/discover'),
-                                ),
-                                Semantics(
-                                  label: '播放速度 ${rate}x，点击切换',
-                                  button: true,
-                                  child: GestureDetector(
-                                    onTap: _cycleRate,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '正在播放',
-                                          style: tokens.typo.body.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: playerTextColor(
-                                              darkBackdrop,
-                                              isPrimary: true,
-                                            ),
-                                            letterSpacing: 1,
-                                          ),
-                                        ),
-                                        if (rate != 1.0) ...[
-                                          SizedBox(width: tokens.space.sm),
-                                          NoraGlassPillButton(
-                                            label: '${rate}x',
-                                            lite: true,
-                                            accentTinted: true,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            textStyle: tokens.typo.label.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                // 「更多」已移到歌名行(与收藏并排),
-                                // 此处按 _TopButton 尺寸占位,保持标题居中。
-                                SizedBox(
-                                  width: tokens.space.huge + tokens.space.xs + 2,
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (immersive)
-                          // 沉浸布局中部仍可点击进入全屏歌词。
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => context.push('/player/lyrics'),
-                              child: const SizedBox.expand(),
-                            ),
-                          )
-                        else
-                          // 封面区用 Expanded 吸收剩余空间并垂直居中,
-                          // 避免进度条上方留出大段空白;唱片尺寸随可用空间收紧。
-                          Expanded(
-                            child: LayoutBuilder(
-                              builder: (context, cons) {
-                                final coverWidth = math.max(
-                                  0.0,
-                                  cons.maxWidth - contentRightPadding,
-                                );
-                                final vinylSize = math.min(
-                                  playerTokens.vinylSize,
-                                  math.min(
-                                    cons.maxHeight * 0.92,
-                                    coverWidth * 0.85,
-                                  ),
-                                );
-                                final coverStage = AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, animation) {
-                                    final scale = Tween<double>(
-                                      begin: 0.97,
-                                      end: 1.0,
-                                    ).animate(animation);
-                                    return FadeTransition(
-                                      opacity: animation,
-                                      child: ScaleTransition(
-                                        scale: scale,
-                                        child: child,
-                                      ),
-                                    );
-                                  },
-                                  child: KeyedSubtree(
-                                    key: ValueKey(_showLyric),
-                                    child: _showLyric
-                                        ? _LyricView(
-                                            track: track,
-                                            lyrics: state.lyrics,
-                                            lyricsLoading: state.lyricsLoading,
-                                            lyricsError: state.lyricsError,
-                                            onRetry: () => ref
-                                                .read(playerProvider.notifier)
-                                                .retryLyrics(),
-                                            progress: cur,
-                                            fontSize:
-                                                lyricFontSizes[_lyricFontIndex],
-                                            style: scene.lyrics,
-                                            darkBackdrop: darkBackdrop,
-                                            offset: Duration(
-                                              milliseconds:
-                                                  (_lyricOffsetSeconds * 1000)
-                                                      .round(),
-                                            ),
-                                            calibrating: _calibrating,
-                                            onToggleCalibrate: () => setState(
-                                              () =>
-                                                  _calibrating = !_calibrating,
-                                            ),
-                                            onOffsetChanged: (seconds) =>
-                                                setState(
-                                                  () => _lyricOffsetSeconds =
-                                                      seconds,
-                                                ),
-                                            onTapCover: () => setState(
-                                              () => _showLyric = false,
-                                            ),
-                                            onFontSize: () => setState(
-                                              () => _lyricFontIndex =
-                                                  (_lyricFontIndex + 1) %
-                                                  lyricFontSizes.length,
-                                            ),
-                                            onSeek: (f) => ref
-                                                .read(playerProvider.notifier)
-                                                .seekTo(f),
-                                          )
-                                        : NoraHero(
-                                            tag: 'nora-active-player-artwork',
-                                            // 唱片和唱臂随整页移动，保持原有比例。
-                                            enabled: !useVinyl,
-                                            borderRadius: BorderRadius.circular(
-                                              playerTokens.coverRadius,
-                                            ),
-                                            child: useVinyl
-                                                ? Transform.translate(
-                                                    offset: Offset(
-                                                      playerTokens.tonearmEnabled
-                                                          ? -vinylSize * 0.018
-                                                          : 0.0,
-                                                      0.0,
-                                                    ),
-                                                    child: VinylRecord(
-                                                      size: vinylSize,
-                                                      playing: playing,
-                                                      rotationDuration:
-                                                          playerTokens
-                                                              .vinylRotationDuration,
-                                                      tonearmEnabled:
-                                                          playerTokens
-                                                              .tonearmEnabled,
-                                                      tonearmRotationAngle:
-                                                          playerTokens
-                                                              .tonearmRotationAngle,
-                                                      progress: dur > 0
-                                                          ? (cur / dur).clamp(
-                                                              0.0,
-                                                              1.0,
-                                                            )
-                                                          : 0.0,
-                                                      haloColors:
-                                                          vibrantPalette,
-                                                      trackKey:
-                                                          catalogTrack?.key
-                                                              .toString() ??
-                                                          track.id,
-                                                      onTap: () => context.push(
-                                                        '/player/lyrics',
-                                                      ),
-                                                      onNext: () => ref
-                                                          .read(
-                                                            playerProvider
-                                                                .notifier,
-                                                          )
-                                                          .next(),
-                                                      onPrevious: () => ref
-                                                          .read(
-                                                            playerProvider
-                                                                .notifier,
-                                                          )
-                                                          .prev(),
-                                                      child: ClipOval(
-                                                        child: PlayerCoverStage(
-                                                          tokens: playerTokens,
-                                                          colors:
-                                                              vibrantPalette,
-                                                          playing: playing,
-                                                          animate: animate,
-                                                          title: track.title,
-                                                          placeholderColors:
-                                                              track
-                                                                  .coverGradient,
-                                                          image: cover,
-                                                          fallbackImage:
-                                                              originalCover,
-                                                          embeddedInVinyl: true,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  )
-                                                : PlayerCoverStage(
-                                                    tokens: playerTokens,
-                                                    colors: vibrantPalette,
-                                                    playing: playing,
-                                                    animate: animate,
-                                                    title: track.title,
-                                                    placeholderColors:
-                                                        track.coverGradient,
-                                                    image: cover,
-                                                    fallbackImage:
-                                                        originalCover,
-                                                    onTap: () => context.push(
-                                                      '/player/lyrics',
-                                                    ),
-                                                  ),
-                                          ),
-                                  ),
-                                );
-                                return Padding(
-                                  padding: EdgeInsets.only(
-                                    right: contentRightPadding,
-                                  ),
-                                  child: coverStage,
-                                );
-                              },
-                            ),
-                          ),
-                      ],
+                  ),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => _buildPager(
+                      width: constraints.maxWidth,
+                      cover: coverStage,
+                      lyrics: lyricsStage,
                     ),
                   ),
                 ),
@@ -515,7 +453,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   state: state,
                   track: track,
                   darkBackdrop: darkBackdrop,
-                  onOpenLyrics: () => context.push('/player/lyrics'),
+                  onOpenLyrics: _openLyrics,
+                  lyricPreviewTransition: (preview) => AnimatedBuilder(
+                    animation: _contentController,
+                    child: preview,
+                    builder: (context, child) {
+                      final page = _pageProgress(_contentController);
+                      return _fadePageContent(
+                        child!,
+                        opacity: _pageOpacity(page - _coverPage),
+                        active: page.round() == _coverPage,
+                      );
+                    },
+                  ),
                   onModeChanged: _showModeNotice,
                   onShowMore: () => showPlayerMoreSheet(context),
                 ),
@@ -553,12 +503,116 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         ],
       ),
     );
-    return GestureDetector(
-      onVerticalDragUpdate: _showLyric ? null : _onVerticalDragUpdate,
-      onVerticalDragEnd: _showLyric ? null : _onVerticalDragEnd,
-      onVerticalDragCancel: _showLyric ? null : _restoreDismissOffset,
+    return AnimatedBuilder(
+      animation: _contentController,
       child: page,
+      builder: (context, child) {
+        final canDismiss = _pageProgress(_contentController) == 0;
+        return GestureDetector(
+          onVerticalDragUpdate: canDismiss ? _onVerticalDragUpdate : null,
+          onVerticalDragEnd: canDismiss ? _onVerticalDragEnd : null,
+          onVerticalDragCancel: canDismiss ? _restoreDismissOffset : null,
+          child: child,
+        );
+      },
     );
+  }
+
+  Widget _buildPager({
+    required double width,
+    required Widget cover,
+    required Widget lyrics,
+  }) {
+    final travel = Directionality.of(context) == TextDirection.ltr
+        ? width
+        : -width;
+
+    // 两页按距各自中心的距离移动和淡出，拖动或点按都走同一轨迹。
+    Widget stage(int index, Widget content) => AnimatedBuilder(
+      animation: _contentController,
+      child: content,
+      builder: (context, child) {
+        final page = _pageProgress(_contentController);
+        final distance = page - index;
+        final opacity = _pageOpacity(distance);
+        return Visibility(
+          visible: opacity > 0.01,
+          maintainState: true,
+          // 允许隐藏的歌词继续跟随播放位置，避免入场时再补滚动。
+          maintainAnimation: index == _lyricsPage,
+          child: _fadePageContent(
+            Transform.translate(
+              offset: Offset(travel * distance * 0.28, 0),
+              child: index == _coverPage
+                  ? Transform.scale(
+                      scale: 1.0 - distance.abs() * 0.12,
+                      child: child,
+                    )
+                  : child,
+            ),
+            opacity: opacity,
+            active: page.round() == index,
+          ),
+        );
+      },
+    );
+
+    return PageView(
+      controller: _contentController,
+      // 唱片柔影可以超出分页区域，自然过渡到下方的共享背景。
+      clipBehavior: Clip.none,
+      // 先布局相邻歌词，横滑入场时当前行已经居中。
+      allowImplicitScrolling: true,
+      children: [
+        stage(_coverPage, cover),
+        stage(_lyricsPage, ClipRect(child: lyrics)),
+      ],
+    );
+  }
+
+  Widget _buildLyrics(
+    PlayerState state, {
+    required PlayerLyricsSpec style,
+    required bool darkBackdrop,
+    required double fontSize,
+  }) {
+    if (state.lyricsLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final lines = state.lyrics?.lines ?? const <LyricLine>[];
+    if (state.lyricsError != null || lines.isEmpty) {
+      final tokens = NoraTokens.of(context);
+      return Center(
+        child: SingleChildScrollView(
+          child: PlayerLyricsStatus(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.space.xxl,
+              vertical: tokens.space.sm,
+            ),
+            message: state.lyricsError ?? '暂无歌词',
+            onRetry: () => ref.read(playerProvider.notifier).retryLyrics(),
+          ),
+        ),
+      );
+    }
+    return CenteredLyrics(
+      lines: lines,
+      translations: state.lyrics?.translatedLines ?? const <LyricLine>[],
+      style: style,
+      darkBackdrop: darkBackdrop,
+      position: state.playbackPosition ?? Duration(seconds: state.progress),
+      fontSize: fontSize,
+      onSeek: (position) => _seekFromLyrics(position, state.currentTrack?.id),
+    );
+  }
+
+  void _seekFromLyrics(Duration position, String? trackId) {
+    final state = ref.read(playerProvider);
+    final duration = state.duration;
+    if (duration == null || state.currentTrack?.id != trackId) return;
+    final player = ref.read(playerProvider.notifier);
+    player.seekTo(position.inMicroseconds / duration.inMicroseconds);
+    if (!state.isPlaying) unawaited(player.resume());
   }
 
   /// 无播放队列项时展示的空态播放页。
@@ -668,40 +722,168 @@ class _PlaybackModeNotice extends StatelessWidget {
   }
 }
 
-/// 顶栏的圆形图标按钮(收起/返回等)。
-class _TopButton extends StatelessWidget {
-  /// 创建顶栏按钮。
-  const _TopButton({
-    required this.icon,
-    required this.onTap,
-    this.darkBackdrop = false,
+/// 顶栏预留固定的两侧按钮空间，标题和字号按钮跟随拖动进度。
+class _PlayerTopBar extends StatelessWidget {
+  const _PlayerTopBar({
+    required this.controller,
+    required this.title,
+    required this.darkBackdrop,
+    required this.rate,
+    required this.onDismiss,
+    required this.onCycleRate,
+    required this.onShowCover,
+    required this.onChangeFont,
   });
 
-  /// 按钮图标。
-  final IconData icon;
-  /// 点击回调。
-  final VoidCallback onTap;
-
-  /// 背景是否偏暗(由 scene.foreground 或主题亮度决定),决定按钮配色。
+  final PageController controller;
+  final String title;
   final bool darkBackdrop;
+  final double rate;
+  final VoidCallback onDismiss;
+  final VoidCallback? onCycleRate;
+  final VoidCallback onShowCover;
+  final VoidCallback onChangeFont;
 
-  /// 构建液态玻璃圆形顶栏按钮;深浅底分别切换半透明黑/白底与图标颜色。
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final isDark = darkBackdrop;
-    final size = tokens.space.huge + tokens.space.xs + 2;
-    return NoraGlassIconButton(
-      icon: icon,
-      size: size,
-      minTapSize: size,
-      iconSize: tokens.space.xl,
-      excludeFromBatch: true,
-      tint: isDark
-          ? Colors.black.withValues(alpha: 0.28)
-          : Colors.white.withValues(alpha: 0.58),
-      color: isDark ? const Color(0xFFF7F6F3) : const Color(0xFF333333),
-      onTap: onTap,
+    final tokens = NoraTokens.of(context);
+    final player = tokens.player;
+    final titleColor = playerTextColor(darkBackdrop, isPrimary: true);
+    final titleStyle = tokens.typo.body.copyWith(
+      fontSize: player.lyricsTitleFontSize,
+      fontWeight: FontWeight.w700,
+      color: titleColor,
+    );
+    final titleHeight =
+        MediaQuery.textScalerOf(context).scale(player.lyricsTitleFontSize) *
+        (titleStyle.height ?? 1.25);
+    final buttonExtent = math.max(
+      kMinInteractiveDimension,
+      player.lyricsTopButtonSize,
+    );
+    final height = math.max(
+      math.max(player.topBarHeight, player.lyricsTopBarHeight),
+      math.max(titleHeight, buttonExtent),
+    );
+    final tint = darkBackdrop
+        ? Colors.black.withValues(alpha: 0.28)
+        : Colors.white.withValues(alpha: 0.58);
+
+    Widget iconButton(IconData icon, String label, VoidCallback onTap) =>
+        NoraGlassIconButton(
+          icon: icon,
+          tooltip: label,
+          size: player.lyricsTopButtonSize,
+          minTapSize: buttonExtent,
+          iconSize: player.lyricsTopButtonIconSize,
+          excludeFromBatch: true,
+          tint: tint,
+          color: titleColor,
+          onTap: onTap,
+        );
+
+    Text titleText(String text) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      softWrap: false,
+      style: titleStyle,
+    );
+
+    Widget titleButton(Widget label, VoidCallback onTap) => TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: titleColor,
+        padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
+        minimumSize: const Size(0, kMinInteractiveDimension),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: onTap,
+      child: label,
+    );
+
+    final cycleRate = onCycleRate;
+    final coverTitle = Semantics(
+      header: true,
+      hint: cycleRate == null ? null : '切换播放速度',
+      child: cycleRate == null
+          ? titleText('正在播放')
+          : titleButton(
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: titleText('正在播放')),
+                  if (rate != 1.0) ...[
+                    SizedBox(width: tokens.space.sm),
+                    Flexible(
+                      child: Text(
+                        '${rate}x',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typo.label.copyWith(
+                          color: titleColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              cycleRate,
+            ),
+    );
+    final lyricsTitle = Semantics(
+      header: true,
+      hint: '返回封面',
+      child: titleButton(titleText(title), onShowCover),
+    );
+    final back = Center(
+      widthFactor: 1,
+      child: iconButton(Icons.expand_more, '收起播放器', onDismiss),
+    );
+    final fontButton = iconButton(Icons.text_fields, '切换歌词字号', onChangeFont);
+
+    return SizedBox(
+      height: height,
+      child: AnimatedBuilder(
+        animation: controller,
+        builder: (context, child) {
+          final page = _pageProgress(controller);
+          final showingLyrics = page.round() == _lyricsPage;
+          final coverOpacity = _pageOpacity(page - _coverPage);
+          final lyricsOpacity = _pageOpacity(page - _lyricsPage);
+          return NavigationToolbar(
+            middleSpacing: tokens.space.sm,
+            leading: back,
+            middle: Stack(
+              alignment: Alignment.center,
+              children: [
+                _fadePageContent(
+                  coverTitle,
+                  opacity: coverOpacity,
+                  active: !showingLyrics,
+                ),
+                _fadePageContent(
+                  lyricsTitle,
+                  opacity: lyricsOpacity,
+                  active: showingLyrics,
+                ),
+              ],
+            ),
+            trailing: SizedBox.square(
+              dimension: buttonExtent,
+              child: _fadePageContent(
+                Transform.scale(
+                  scale: 0.88 + lyricsOpacity * 0.12,
+                  transformHitTests: false,
+                  child: fontButton,
+                ),
+                opacity: lyricsOpacity,
+                active: showingLyrics,
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -713,7 +895,6 @@ class _TopButton extends StatelessWidget {
 /// 文字与控制区可读。主题包若已把基础色写成半透明(如 0x5C140D08),说明
 /// 它选择让模糊封面直接透出,此时尊重其设置,沿用原来的明暗遮罩。
 Gradient _overlayColors(
-  BuildContext context,
   NoraPlayerTokens t,
   List<Color> palette, {
   required PlayerBackgroundMode mode,
@@ -806,168 +987,6 @@ Gradient _overlayColors(
       )!.withValues(alpha: 0.74),
     ],
   );
-}
-
-/// 歌词视图:居中滚动高亮歌词并带上下边缘渐隐,提供字号切换与时间校正工具。
-class _LyricView extends StatelessWidget {
-  /// 创建歌词视图。
-  const _LyricView({
-    required this.track,
-    required this.progress,
-    required this.fontSize,
-    required this.style,
-    required this.darkBackdrop,
-    required this.offset,
-    required this.calibrating,
-    required this.onTapCover,
-    required this.onFontSize,
-    required this.onToggleCalibrate,
-    required this.onOffsetChanged,
-    required this.onRetry,
-    required this.onSeek,
-    this.lyrics,
-    this.lyricsLoading = false,
-    this.lyricsError,
-  });
-
-  /// 当前队列项(点歌词 seek 时按全曲时长换算比例)。
-  final PlaybackQueueItem track;
-  /// 当前播放进度(秒)。
-  final int progress;
-  /// 当前歌词字号。
-  final double fontSize;
-  final PlayerLyricsSpec style;
-  final bool darkBackdrop;
-  /// 歌词全局校正偏移(由校准工具条调整)。
-  final Duration offset;
-  /// 是否处于校正模式(显示偏移微调工具条)。
-  final bool calibrating;
-  final VoidCallback onTapCover;
-  final VoidCallback onFontSize;
-  final VoidCallback onToggleCalibrate;
-  final ValueChanged<double> onOffsetChanged;
-  final VoidCallback onRetry;
-  final ValueChanged<double> onSeek;
-  final LyricsDocument? lyrics;
-  final bool lyricsLoading;
-  final String? lyricsError;
-
-  /// 构建歌词主区(加载/错误/空态按状态切换)与底部字号、校正工具条。
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final lines = lyrics?.lines ?? const <LyricLine>[];
-    final translations = lyrics?.translatedLines ?? const <LyricLine>[];
-    return Column(
-      children: [
-        // 歌词滚动区:由 CenteredLyrics 内部单层 ShaderMask 负责上下边缘渐隐。
-        Expanded(
-          child: lyricsLoading
-              ? const Center(child: CircularProgressIndicator())
-              : lyricsError != null || lines.isEmpty
-              ? Center(
-                  child: PlayerLyricsStatus(
-                    message: lyricsError ?? '暂无歌词',
-                    onRetry: onRetry,
-                  ),
-                )
-              : CenteredLyrics(
-                  lines: lines,
-                  translations: translations,
-                  style: style,
-                  darkBackdrop: darkBackdrop,
-                  position: Duration(seconds: progress),
-                  fontSize: fontSize,
-                  offset: offset,
-                  onTap: onTapCover,
-                  onSwipeBack: onTapCover,
-                  onSeek: (duration) {
-                    final durationSeconds = track.duration.inSeconds;
-                    if (durationSeconds > 0) {
-                      final fraction = duration.inSeconds / durationSeconds;
-                      onSeek(fraction);
-                    }
-                  },
-                ),
-        ),
-        // 校正工具条:±0.5s 微调偏移、查看当前偏移并支持重置。
-        if (calibrating)
-          Padding(
-            padding: EdgeInsets.only(top: tokens.space.xs + 2),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _LyrTool(
-                  label: '-0.5s',
-                  onTap: () => onOffsetChanged(
-                    _round1(offset.inMilliseconds / 1000 - 0.5),
-                  ),
-                ),
-                SizedBox(width: tokens.space.sm),
-                Text(
-                  _offsetLabel(offset),
-                  style: tokens.typo.label.copyWith(
-                    color: playerTextColor(darkBackdrop, isPrimary: true),
-                  ),
-                ),
-                SizedBox(width: tokens.space.sm),
-                _LyrTool(
-                  label: '+0.5s',
-                  onTap: () => onOffsetChanged(
-                    _round1(offset.inMilliseconds / 1000 + 0.5),
-                  ),
-                ),
-                SizedBox(width: tokens.space.sm),
-                _LyrTool(label: '重置', onTap: () => onOffsetChanged(0)),
-              ],
-            ),
-          ),
-        // 底部工具行:循环切换字号、开关校正模式。
-        Padding(
-          padding: EdgeInsets.only(top: tokens.space.sm + 2, bottom: 2),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _LyrTool(label: '字号', onTap: onFontSize),
-              SizedBox(width: tokens.space.sm),
-              _LyrTool(label: '校正', onTap: onToggleCalibrate),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 保留一位小数,避免浮点误差在校正中累积。
-  static double _round1(double value) => (value * 10).round() / 10;
-
-  /// 将校正偏移格式化为「歌词 +0.5s」形式的提示文本。
-  static String _offsetLabel(Duration offset) {
-    final seconds = offset.inMilliseconds / 1000;
-    final sign = seconds > 0 ? '+' : (seconds < 0 ? '-' : '');
-    return '歌词 $sign${_round1(seconds.abs()).toStringAsFixed(1)}s';
-  }
-}
-
-/// 歌词工具条中的液态玻璃胶囊小按钮(字号/校正/±0.5s/重置)。
-class _LyrTool extends StatelessWidget {
-  /// 创建歌词工具条胶囊按钮。
-  const _LyrTool({required this.label, required this.onTap});
-
-  /// 按钮文案。
-  final String label;
-  /// 点击回调。
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return NoraGlassPillButton(
-      label: label,
-      lite: true,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      onTap: onTap,
-    );
-  }
 }
 
 AnimationStyle _playerMoreSheetMotion(BuildContext context) =>
