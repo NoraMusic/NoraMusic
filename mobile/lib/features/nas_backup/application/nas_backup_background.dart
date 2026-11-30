@@ -13,6 +13,7 @@ import 'package:noramusic/features/nas_backup/application/nas_backup.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 
 /// WorkManager 周期备份任务的名称，后台回调据此过滤自己负责的任务。
 const nasBackupTaskName = 'noramusic.nas-backup.periodic';
@@ -84,6 +85,7 @@ Future<void> initializeNasBackupScheduler() async {
 /// “每天”选项通过 initialDelay 把首次执行逼近用户选择的时间，
 /// 因为 WorkManager 的周期任务只能表达“最早多久后再运行”，无法指定精确时刻。
 Future<void> syncNasBackupSchedule(NasBackupConfig config) async {
+  if (isIOS) return;
   final workmanager = Workmanager();
   if (!config.autoBackup || !config.configured) {
     await workmanager.cancelByUniqueName(_nasBackupUniqueName);

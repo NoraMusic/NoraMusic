@@ -214,7 +214,12 @@ abstract interface class SecretStore {
 class DeviceSecretStore implements SecretStore {
   /// 创建默认的设备密钥存储。
   const DeviceSecretStore();
-  static const _storage = FlutterSecureStorage();
+  static const _storage = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
+
   /// 从系统安全存储读取密钥。
   @override
   Future<String?> read(String key) => _storage.read(key: key);

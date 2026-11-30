@@ -144,7 +144,7 @@ void main() {
       expect(find.text('云歌单与同步'), findsOneWidget);
       expect(find.text('自动同步歌单与收藏'), findsOneWidget);
       expect(find.text('云备份'), findsOneWidget);
-      expect(find.text('备份本地设置与歌单数据'), findsOneWidget);
+      expect(find.text('导出与恢复歌单备份'), findsOneWidget);
 
       // 已登录时没有实心主按钮；退出登录降级为底部白底红字卡片
       expect(find.byType(NoraPrimaryButton), findsNothing);

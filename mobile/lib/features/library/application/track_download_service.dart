@@ -5,10 +5,12 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
@@ -59,20 +61,28 @@ final class TrackDownloadResult {
 
 /// 下载服务的全局 provider，装配目录仓库、解析器、输出目录与来源切换协调器。
 final trackDownloadServiceProvider = Provider<TrackDownloadService>((ref) {
+  final demoResolver = isIOS ? ref.watch(demoPlaybackResolverProvider) : null;
   final service = FileTrackDownloadService(
     loadTrack: (track, scope) => ref
         .read(musicCatalogRepositoryProvider)
         .trackDetails(track.key, scope: scope),
     resolveUrl: (track, {preferred}) =>
+        demoResolver?.resolve(track, preferred: preferred) ??
         ref.read(trackResolverProvider).reResolve(track, preferred: preferred),
     directory: ref.watch(localAudioDirectoriesProvider).downloads,
-    coordinator: ref.watch(sourceSwitchCoordinatorProvider),
+    coordinator: isIOS ? null : ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
-    audioCache: ref.watch(audioFileCacheProvider),
+    // 演示下载读取原始样例，避免依赖已试听或已存在的播放缓存。
+    audioCache: isIOS ? null : ref.watch(audioFileCacheProvider),
   );
   ref.onDispose(service.dispose);
   return service;
 });
+
+bool canDownloadTrack(Track track) =>
+    track.key.sourceCode != SourceCode.local &&
+    (!isIOS ||
+        (iosMockCatalogEnabled && track.key.sourceCode == SourceCode.demo));
 
 /// 显式下载到私有资产目录发布文件，只复用经过独立验证的播放缓存条目。
 /// 完成的资产不持久化任何 URL 和平台凭据。
@@ -375,16 +385,19 @@ class FileTrackDownloadService implements TrackDownloadService {
       } on PathExistsException {
         continue;
       }
+      var published = false;
       try {
         call.check();
         await temporary.rename(target.path);
+        published = true;
+        call.check();
         return TrackDownloadResult(
           path: target.path,
           resourceTrack: track,
           quality: quality,
         );
       } catch (_) {
-        if (await target.exists() && await target.length() == 0) {
+        if (await target.exists() && (published || await target.length() == 0)) {
           await target.delete();
         }
         rethrow;
@@ -452,36 +465,6 @@ class FileTrackDownloadService implements TrackDownloadService {
             ).timeout(const Duration(seconds: 20)),
           );
       call.check();
-      var uri = Uri.parse(resolved.url);
-      Response<ResponseBody>? response;
-      for (var redirects = 0; redirects <= 5; redirects++) {
-        validatePublicCatalogUri(uri, 'download');
-        response = await http.getUri<ResponseBody>(
-          uri,
-          cancelToken: call.token,
-          options: Options(
-            responseType: ResponseType.stream,
-            headers: {'Accept-Encoding': 'identity'},
-            followRedirects: false,
-          ),
-        );
-        call.check();
-        if (response.statusCode == 200) break;
-        await response.data!.stream.listen(null).cancel();
-        final location = response.headers.value('location');
-        if (response.statusCode! < 300 || location == null || redirects == 5) {
-          throw const FormatException('Invalid download response');
-        }
-        uri = uri.resolve(location);
-      }
-      final body = response!.data!;
-      final total =
-          int.tryParse(response.headers.value('content-length') ?? '') ?? -1;
-      final type = response.headers.value('content-type') ?? '';
-      if (total > maxBytes || type.contains('text/') || type.contains('json')) {
-        await body.stream.listen(null).cancel();
-        throw const FormatException('Response is not an audio asset');
-      }
       final dir = await directory();
       call.check();
       await dir.create(recursive: true);
@@ -489,11 +472,16 @@ class FileTrackDownloadService implements TrackDownloadService {
       temporary = File(
         '${dir.path}/$key-${DateTime.now().microsecondsSinceEpoch}.part',
       );
+      final uri = Uri.parse(resolved.url);
+      final (bytes, total) =
+          resolved.platform == SourceCode.demo && uri.isScheme('file')
+          ? await _demoBytes(File.fromUri(uri), call)
+          : await _httpBytes(uri, call);
       final sink = temporary.openWrite();
       var received = 0;
       try {
         await sink.addStream(
-          body.stream.map((chunk) {
+          bytes.map((chunk) {
             call.check();
             received += chunk.length;
             if (received > maxBytes) {
@@ -535,5 +523,60 @@ class FileTrackDownloadService implements TrackDownloadService {
         await temporary.delete();
       }
     }
+  }
+
+  Future<(Stream<List<int>>, int)> _demoBytes(File file, ServiceCall call) async {
+    final size = await file.length();
+    if (size <= 0 || size > maxBytes) {
+      throw const FormatException('Invalid Mock audio size');
+    }
+    return (_readDemo(file, call), size);
+  }
+
+  // 在演示音源上用实际复制的字节演示进度和取消。网络流仍按原速处理。
+  Stream<List<int>> _readDemo(File file, ServiceCall call) async* {
+    await for (final chunk in file.openRead()) {
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      call.check();
+      yield chunk;
+    }
+  }
+
+  Future<(Stream<List<int>>, int)> _httpBytes(Uri uri, ServiceCall call) async {
+    for (var redirects = 0; redirects <= 5; redirects++) {
+      validatePublicCatalogUri(uri, 'download');
+      final response = await http.getUri<ResponseBody>(
+        uri,
+        cancelToken: call.token,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {'Accept-Encoding': 'identity'},
+          followRedirects: false,
+        ),
+      );
+      final body = response.data!;
+      if (response.statusCode == 200) {
+        final total =
+            int.tryParse(response.headers.value('content-length') ?? '') ?? -1;
+        final type = response.headers.value('content-type') ?? '';
+        if (!call.cancelled &&
+            total <= maxBytes &&
+            !type.contains('text/') &&
+            !type.contains('json')) {
+          return (body.stream, total);
+        }
+        await body.stream.listen(null).cancel();
+        call.check();
+        throw const FormatException('Response is not an audio asset');
+      }
+      await body.stream.listen(null).cancel();
+      call.check();
+      final location = response.headers.value('location');
+      if (response.statusCode! < 300 || location == null || redirects == 5) {
+        break;
+      }
+      uri = uri.resolve(location);
+    }
+    throw const FormatException('Invalid download response');
   }
 }

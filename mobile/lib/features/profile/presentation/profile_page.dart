@@ -8,10 +8,11 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/theme/tokens/profile_tokens.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
-import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/features/library/application/listening_history.dart';
+import 'package:noramusic/features/library/application/offline_library.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
@@ -99,22 +100,36 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  /// 组装整页内容：头部 → 用户卡片 → 音乐库 → 我的歌单，
-  /// 各分区通过 AnimatedListItem 依次错峰入场。
   Widget _buildContent(
     BuildContext context,
     WidgetRef ref,
     CloudRepository cloud,
   ) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraTokens.of(context);
+    final (favorites, recentCount) = ref.watch(
+      playerProvider.select(
+        (player) => (player.favorites.length, player.recentTracks.length),
+      ),
+    );
+    final offlineCount = ref.watch(
+      offlineInventoryProvider.select((inventory) => inventory.value?.length),
+    );
+    final listening = ref.watch(
+      listeningHistoryProvider.select((entries) {
+        final milliseconds = entries.fold(
+          0,
+          (sum, entry) => sum + entry.milliseconds,
+        );
+        return milliseconds > 0 ? listeningDuration(milliseconds) : null;
+      }),
+    );
     ref.watch(libraryProvider);
-    final localCount = ref.watch(localMusicProvider).files.length;
-    final player = ref.watch(playerProvider);
-    final library = ref.watch(libraryProvider.notifier);
-    final playlists = library.playlists;
+    final playlists = ref.watch(libraryProvider.notifier).playlists;
+    final account = cloud.loggedIn ? cloud.account : null;
+    final email = account?['email'];
+    final accountName = email is String ? email.split('@').first.trim() : '';
 
     return ListView(
-      // 页边距与顶部间距对齐发现页（xl / sm）。
       padding: EdgeInsets.fromLTRB(
         tokens.space.xl,
         tokens.space.sm,
@@ -122,19 +137,26 @@ class _ProfileContent extends ConsumerWidget {
         math.max(120.0, MediaQuery.paddingOf(context).bottom + tokens.space.lg),
       ),
       children: [
-        // 顶部：头像 + 用户名 + 会员标签 + 设置按钮合并同行，压缩顶部空白
-        _buildProfileRow(context, tokens),
+        _buildProfileRow(
+          context,
+          tokens,
+          name: accountName.isEmpty ? 'Nora User' : accountName,
+          badge: cloud.loggedIn ? '会员' : '访客',
+          status: listening != null
+              ? '累计收听 $listening'
+              : cloud.loggedIn
+              ? '已登录'
+              : '本地听歌',
+        ),
         SizedBox(height: tokens.space.lg),
-
-        // 音乐库 Bento 宫格：2 列高频入口 + 3 列紧凑入口
         AnimatedListItem(
           index: 1,
-          child: _buildBento(
+          child: _buildShortcuts(
             context,
             tokens,
-            favorites: player.favorites.length,
-            localCount: localCount,
-            recentCount: player.recentTracks.length,
+            favorites: favorites,
+            recentCount: recentCount,
+            offlineCount: offlineCount,
           ),
         ),
         SizedBox(height: tokens.space.xxl),
@@ -148,132 +170,178 @@ class _ProfileContent extends ConsumerWidget {
     );
   }
 
-  /// 顶部用户行：头像、用户名、会员标签与右侧设置齿轮同行垂直居中；点击用户区进入账号页。
-  Widget _buildProfileRow(BuildContext context, NoraThemeTokens tokens) {
+  Widget _buildProfileRow(
+    BuildContext context,
+    NoraTokens tokens, {
+    required String name,
+    required String badge,
+    required String status,
+  }) {
+    final colors = tokens.colors;
     return Row(
       children: [
         Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              HapticFeedback.lightImpact();
-              context.push('/account');
-            },
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: tokens.colors.accent,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: tokens.colors.accent.withValues(alpha: 0.35),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: tokens.shape.rPill,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                context.push('/account');
+              },
+              child: Row(
+                spacing: tokens.space.md,
+                children: [
+                  Container(
+                    width: NoraProfileTokens.avatarSize,
+                    height: NoraProfileTokens.avatarSize,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.alphaBlend(
+                            colors.textOnAccent.withValues(alpha: 0.20),
+                            colors.accent,
+                          ),
+                          colors.accentPress,
+                        ],
                       ),
-                    ],
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'N',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.surface, width: 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors.accent.withValues(alpha: 0.13),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: ExcludeSemantics(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          String.fromCharCode(name.runes.first).toUpperCase(),
+                          style: tokens.typo.heading.copyWith(
+                            color: colors.textOnAccent,
+                            fontSize: 20,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Text(
-                    'Nora User',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: tokens.colors.textPrimary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: tokens.space.xs,
+                      children: [
+                        Row(
+                          spacing: tokens.space.xs,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typo.title
+                                    .merge(NoraProfileTokens.nameStyle)
+                                    .copyWith(color: colors.textPrimary),
+                              ),
+                            ),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.accentSubtle,
+                                borderRadius: tokens.shape.rXs,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: tokens.space.xs,
+                                  vertical: tokens.space.xxs,
+                                ),
+                                child: Text(
+                                  badge,
+                                  style: tokens.typo.label
+                                      .merge(NoraProfileTokens.badgeStyle)
+                                      .copyWith(
+                                        color:
+                                            tokens.brightness == Brightness.dark
+                                            ? colors.accent
+                                            : colors.accentPress,
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          status,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typo.caption
+                              .merge(NoraProfileTokens.captionStyle)
+                              .copyWith(color: colors.textSecondary),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tokens.colors.accent,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tokens.colors.accent.withValues(alpha: 0.4),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Text(
-                    '会员',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: tokens.space.sm),
+        _PressableIcon(
+          icon: Icons.download_outlined,
+          label: '下载管理',
+          onTap: () => context.push('/library/downloads'),
+        ),
+        SizedBox(width: tokens.space.sm),
         _PressableIcon(
           icon: Icons.settings_outlined,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            context.push('/settings');
-          },
+          label: '设置',
+          onTap: () => context.push('/settings'),
         ),
       ],
     );
   }
 
-  /// 音乐库 Bento 宫格：第一行 2 列横向卡片（收藏/最近播放），
-  /// 第二行 3 列紧凑垂直卡片（本地/离线/一起听），计数单位统一为「首」。
-  Widget _buildBento(
+  Widget _buildShortcuts(
     BuildContext context,
-    NoraThemeTokens tokens, {
+    NoraTokens tokens, {
     required int favorites,
-    required int localCount,
     required int recentCount,
+    required int? offlineCount,
   }) {
     void open(String route) {
       HapticFeedback.lightImpact();
       context.push(route);
     }
 
-    const gap = 10.0;
+    final dark = tokens.brightness == Brightness.dark;
+    final gap = tokens.space.md;
     return Column(
+      spacing: gap,
       children: [
         Row(
+          spacing: gap,
           children: [
             Expanded(
-              child: _BentoCard(
+              child: _ShortcutCard(
                 icon: Icons.favorite_rounded,
-                color: const Color(0xFFEF4444),
+                color: tokens.colors.accent,
                 title: '我的收藏',
                 subtitle: '$favorites 首',
                 onTap: () => open('/library/favorites'),
               ),
             ),
-            const SizedBox(width: gap),
             Expanded(
-              child: _BentoCard(
+              child: _ShortcutCard(
                 icon: Icons.history_rounded,
-                color: const Color(0xFFF97316),
+                color: dark
+                    ? NoraProfileTokens.recentDark
+                    : NoraProfileTokens.recentLight,
                 title: '最近播放',
                 subtitle: '$recentCount 首',
                 onTap: () => open('/library/recent'),
@@ -281,36 +349,26 @@ class _ProfileContent extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: gap),
         Row(
+          spacing: gap,
           children: [
             Expanded(
-              child: _BentoCard(
-                vertical: true,
-                icon: Icons.library_music_rounded,
-                color: const Color(0xFF0EA5E9),
-                title: '本地音乐',
-                subtitle: '$localCount 首',
-                onTap: () => open('/library/local'),
-              ),
-            ),
-            const SizedBox(width: gap),
-            Expanded(
-              child: _BentoCard(
-                vertical: true,
+              child: _ShortcutCard(
                 icon: Icons.offline_bolt_rounded,
                 color: tokens.colors.success,
-                title: '离线随身听',
-                subtitle: '已缓存',
+                title: '离线与本地',
+                subtitle: offlineCount == null
+                    ? '下载与缓存'
+                    : '$offlineCount 首离线',
                 onTap: () => open('/library/offline'),
               ),
             ),
-            const SizedBox(width: gap),
             Expanded(
-              child: _BentoCard(
-                vertical: true,
+              child: _ShortcutCard(
                 icon: Icons.group_rounded,
-                color: const Color(0xFF8B5CF6),
+                color: dark
+                    ? NoraProfileTokens.togetherDark
+                    : NoraProfileTokens.togetherLight,
                 title: '一起听',
                 subtitle: '同步听',
                 onTap: () => open('/together'),
@@ -481,20 +539,25 @@ class _ProfileContent extends ConsumerWidget {
 class _PressableIcon extends StatelessWidget {
   const _PressableIcon({
     required this.icon,
+    required this.label,
     required this.onTap,
   });
 
   final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
     return NoraGlassIconButton(
       icon: icon,
       size: 42,
-      minTapSize: 44,
+      minTapSize: tokens.heights.touchTarget,
       iconSize: 21,
-      semanticLabel: '设置',
+      tint: tokens.colors.surface,
+      tooltip: label,
+      semanticLabel: label,
       onTap: onTap,
     );
   }
@@ -551,15 +614,14 @@ class _NewPlaylistButton extends StatelessWidget {
   }
 }
 
-/// Bento 宫格卡片：淡彩图标底 + 标题 + 计数；[vertical] 为 true 时为紧凑垂直排布。
-class _BentoCard extends StatefulWidget {
-  const _BentoCard({
+/// 同一尺寸、间距和形态的横向快捷入口。
+class _ShortcutCard extends StatelessWidget {
+  const _ShortcutCard({
     required this.icon,
     required this.color,
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.vertical = false,
   });
 
   final IconData icon;
@@ -568,103 +630,81 @@ class _BentoCard extends StatefulWidget {
   final String subtitle;
   final VoidCallback onTap;
 
-  /// 是否使用垂直紧凑布局（第二行 3 列）。
-  final bool vertical;
-
-  @override
-  State<_BentoCard> createState() => _BentoCardState();
-}
-
-/// _BentoCard 的 State：按下时轻微缩放反馈。
-class _BentoCardState extends State<_BentoCard> {
-  bool _pressed = false;
-
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final box = widget.vertical ? 36.0 : 40.0;
-    final iconBox = Container(
-      width: box,
-      height: box,
-      decoration: BoxDecoration(
-        color: widget.color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(
-        widget.icon,
-        size: widget.vertical ? 18 : 20,
-        color: widget.color,
-      ),
-    );
-    final title = Text(
-      widget.title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: widget.vertical ? 13 : 14,
-        fontWeight: FontWeight.w600,
-        color: tokens.colors.textPrimary,
-      ),
-    );
-    final subtitle = Text(
-      widget.subtitle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: widget.vertical ? 11 : 12,
-        color: tokens.colors.textSecondary,
-      ),
-    );
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _pressed ? 0.982 : 1.0,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOutCubic,
-        child: GlassCard(
-          intensity: GlassIntensity.light,
-          borderRadius: tokens.shape.rMd,
-          padding: EdgeInsets.zero,
-          child: widget.vertical
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    children: [
-                      iconBox,
-                      const SizedBox(height: 8),
-                      title,
-                      const SizedBox(height: 2),
-                      subtitle,
-                    ],
-                  ),
-                )
-              : Padding(
-                  padding: const EdgeInsets.all(14),
+    final tokens = NoraTokens.of(context);
+    final colors = tokens.colors;
+    final radius = tokens.shape.rLg;
+    return SizedBox(
+      height: NoraProfileTokens.shortcutHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: radius,
+          boxShadow: tokens.elevation.raised,
+        ),
+        child: Material(
+          color: colors.surface,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 148;
+                final inset = compact ? tokens.space.sm : tokens.space.md;
+                final iconSize = compact
+                    ? NoraProfileTokens.compactShortcutIconSize
+                    : NoraProfileTokens.shortcutIconSize;
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
                   child: Row(
+                    spacing: tokens.space.sm,
                     children: [
-                      iconBox,
-                      const SizedBox(width: 12),
+                      Container(
+                        width: iconSize,
+                        height: iconSize,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.13),
+                          borderRadius: BorderRadius.circular(tokens.space.md),
+                        ),
+                        child: Icon(
+                          icon,
+                          size: tokens.heights.iconMd,
+                          color: color,
+                        ),
+                      ),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            title,
-                            const SizedBox(height: 4),
-                            subtitle,
-                          ],
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: tokens.space.xs,
+                            children: [
+                              Text(
+                                title,
+                                style: tokens.typo.bodyStrong.copyWith(
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                subtitle,
+                                style: tokens.typo.caption
+                                    .merge(NoraProfileTokens.captionStyle)
+                                    .copyWith(color: colors.textSecondary),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

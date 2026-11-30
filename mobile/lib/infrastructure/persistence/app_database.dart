@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart';
-import 'package:drift_flutter/drift_flutter.dart';
+import 'package:noramusic/infrastructure/persistence/nora_database_connection.dart';
 
 part 'app_database.g.dart';
 
@@ -95,7 +95,7 @@ class CacheSettings extends Table {
 /// 由 persistence_providers 里的全局 provider 创建单例，随容器释放时关闭。
 @DriftDatabase(tables: [SourceRecords, CatalogCaches, CacheSettings])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(name: 'noramusic'));
+  AppDatabase() : super(openNoraDatabase('noramusic'));
 
   /// 单测用内存执行器注入点。
   AppDatabase.forTesting(super.executor);

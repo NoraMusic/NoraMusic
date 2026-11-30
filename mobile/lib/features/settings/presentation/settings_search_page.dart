@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
@@ -19,6 +21,7 @@ class SettingsSearchItem {
     required this.route,
     required this.keywords,
     required this.icon,
+    this.iosAvailable = true,
   });
 
   final String title;
@@ -26,6 +29,7 @@ class SettingsSearchItem {
   final String route;
   final String keywords;
   final IconData icon;
+  final bool iosAvailable;
 
   /// 标题或关键词包含查询词即命中；[normalizedQuery] 需先经 _normalize 去空格并转小写。
   bool matches(String normalizedQuery) =>
@@ -73,6 +77,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/settings/effects',
     keywords: '音质 无损 流畅 高品',
     icon: Icons.music_note_outlined,
+    iosAvailable: false,
   ),
   SettingsSearchItem(
     title: '均衡器与音效',
@@ -87,6 +92,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/settings',
     keywords: '淡入淡出 过渡',
     icon: Icons.graphic_eq,
+    iosAvailable: false,
   ),
   SettingsSearchItem(
     title: '打开软件自动播放',
@@ -101,6 +107,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/settings',
     keywords: '自动换源 换源 失败',
     icon: Icons.refresh,
+    iosAvailable: false,
   ),
   SettingsSearchItem(
     title: '失败继续下一首',
@@ -207,7 +214,25 @@ const settingsSearchIndex = <SettingsSearchItem>[
     keywords: '账号 登录 资料',
     icon: Icons.person_outline,
   ),
+  SettingsSearchItem(
+    title: '云备份',
+    group: '账号',
+    route: '/account/backup',
+    keywords: '云备份 歌单备份 导出 恢复 JSON',
+    icon: Icons.backup_outlined,
+  ),
 ];
+
+/// 过滤当前宿主可进入的设置项，包含同页内的平台专属操作。
+List<SettingsSearchItem> searchSettings(String query, {required bool onIOS}) {
+  final normalized = SettingsSearchItem._normalize(query);
+  return settingsSearchIndex.where((item) {
+    if (onIOS && (!item.iosAvailable || !RouteIds.supportsIOS(item.route))) {
+      return false;
+    }
+    return normalized.isEmpty || item.matches(normalized);
+  }).toList();
+}
 
 /// 设置搜索页,与原型 SettingsSearchScreen 一致:
 /// 标题或关键词包含输入即命中(去空格、大小写不敏感),空输入显示全部。
@@ -272,10 +297,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final history = ref.watch(settingsSearchHistoryProvider);
-    final q = SettingsSearchItem._normalize(_query);
-    final results = q.isEmpty
-        ? settingsSearchIndex
-        : settingsSearchIndex.where((e) => e.matches(q)).toList();
+    final results = searchSettings(_query, onIOS: isIOS);
     return SubPageScaffold(
       title: '设置搜索',
       backFallback: widget.backFallback,
@@ -327,7 +349,7 @@ class _SettingsSearchPageState extends ConsumerState<SettingsSearchPage> {
             ),
           ),
           const SizedBox(height: 10),
-          if (q.isEmpty && history.isNotEmpty) ...[
+          if (_query.trim().isEmpty && history.isNotEmpty) ...[
             SectionTitle(
               '搜索历史',
               trailing: NoraGlassIconButton(

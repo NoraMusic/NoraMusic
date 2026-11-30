@@ -140,6 +140,7 @@ class SourceChip extends StatelessWidget {
       'wy' => '网易',
       'mg' => '咪咕',
       'qs' => '汽水',
+      'demo' => '演示',
       _ => code,
     };
   }

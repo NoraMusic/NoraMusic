@@ -1,9 +1,11 @@
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -12,6 +14,7 @@ import 'package:noramusic/features/album/presentation/album_page.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/library/presentation/offline_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_queue_page.dart';
@@ -39,6 +42,7 @@ import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
+import 'package:noramusic/designsystem/glass/ios_chrome.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -59,6 +63,7 @@ class AppRouter {
   const AppRouter._();
 
   static const _playlistRouteName = 'playlist';
+  static const _offlineRouteName = 'offlineListening';
 
   /// 创建 [GoRouter]：根级推入页 + 发现/我的两个状态保持分支，可指定初始位置与根导航 key。
   static GoRouter create({
@@ -73,8 +78,29 @@ class AppRouter {
     return GoRouter(
       navigatorKey: rootKey,
       initialLocation: initialLocation,
+      redirect: (_, state) {
+        if (!isIOS) return null;
+        final path = state.uri.path;
+        if (path == '/search' && !iosMockCatalogEnabled) {
+          return AppRoutePaths.discover;
+        }
+        if (!RouteIds.supportsIOS(path)) {
+          return '/ios-unavailable';
+        }
+        return null;
+      },
       onException: (_, _, router) => router.go('/route-error'),
       routes: [
+        if (isIOS)
+          GoRoute(
+            path: '/ios-unavailable',
+            builder: (_, _) => const CapabilityStatusPage(
+              title: '暂不可用',
+              capability: 'iOS 支持',
+              backFallback: AppRoutePaths.profile,
+              description: '这项功能将在后续 iOS 版本中提供。',
+            ),
+          ),
         GoRoute(path: '/', redirect: (_, _) => AppRoutePaths.discover),
         GoRoute(
           path: '/route-error',
@@ -170,9 +196,22 @@ class AppRouter {
           ],
         ),
         StatefulShellRoute(
+          // iOS needs the root sheet's secondary animation to keep UIKit
+          // chrome detached until the sheet has fully left the screen.
+          pageBuilder: isIOS
+              ? (_, state, navigationShell) => NoTransitionPage<void>(
+                  key: state.pageKey,
+                  restorationId: state.pageKey.value,
+                  child: _IosTabShell(
+                    shell: navigationShell,
+                    hideTabBar: state.topRoute?.name == _offlineRouteName,
+                  ),
+                )
+              : null,
           builder: (_, state, navigationShell) => _TabShell(
             shell: navigationShell,
             usePlaylistGrid: state.topRoute?.name == _playlistRouteName,
+            hideTabBar: state.topRoute?.name == _offlineRouteName,
           ),
           navigatorContainerBuilder: (context, navigationShell, children) =>
               _AnimatedBranchContainer(
@@ -311,8 +350,8 @@ class AppRouter {
                     ),
                     _page(
                       'offline',
-                      'offlineListening',
-                      '离线随身听',
+                      _offlineRouteName,
+                      '离线与本地',
                       AppRoutePaths.library,
                       builder: (_, _) => const OfflinePage(),
                     ),
@@ -699,10 +738,15 @@ class AppRouter {
 
 /// 承载 shell 分支堆栈、底部导航栏和迷你播放条。
 class _TabShell extends ConsumerWidget {
-  const _TabShell({required this.shell, required this.usePlaylistGrid});
+  const _TabShell({
+    required this.shell,
+    required this.usePlaylistGrid,
+    required this.hideTabBar,
+  });
 
   final StatefulNavigationShell shell;
   final bool usePlaylistGrid;
+  final bool hideTabBar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -711,6 +755,40 @@ class _TabShell extends ConsumerWidget {
         (s) => s.currentTrack != null || s.catalogTrack != null,
       ),
     );
+    if (hideTabBar) {
+      final tokens = NoraTokens.of(context);
+      final space = tokens.space;
+      final media = MediaQuery.of(context);
+      double lineHeight(TextStyle style) =>
+          media.textScaler.scale(style.fontSize!) * (style.height ?? 1.2);
+      final playerHeight = math.max(
+        tokens.heights.miniPlayer,
+        lineHeight(tokens.typo.caption) +
+            lineHeight(tokens.typo.label) +
+            space.lg,
+      );
+      return Scaffold(
+        extendBody: true,
+        resizeToAvoidBottomInset: false,
+        body: shell,
+        bottomNavigationBar: hasTrack && media.viewInsets.bottom == 0
+            ? SafeArea(
+                top: false,
+                child: Padding(
+                  padding: space.pageInsets.copyWith(
+                    top: space.sm,
+                    bottom: space.md,
+                  ),
+                  // 液态玻璃镜头需要有限的高度，滚动区会自动避让此栏。
+                  child: SizedBox(
+                    height: playerHeight,
+                    child: const GlobalPlayerBar(fillWidth: true),
+                  ),
+                ),
+              )
+            : null,
+      );
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mq = MediaQuery.of(context);
     final padBottom = mq.viewPadding.bottom;
@@ -807,6 +885,130 @@ class _TabShell extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _IosTabShell extends ConsumerWidget {
+  const _IosTabShell({required this.shell, required this.hideTabBar});
+
+  final StatefulNavigationShell shell;
+  final bool hideTabBar;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final player = ref.watch(
+      playerProvider.select(
+        (state) => (
+          title: state.currentTrack?.title ?? state.catalogTrack?.title,
+          artist:
+              state.currentTrack?.artist ??
+              state.catalogTrack?.artists
+                  .map((artist) => artist.name)
+                  .join(' / '),
+          playing: state.isPlaying,
+          loading: state.isLoading,
+          hasNext: state.queue.length > 1,
+        ),
+      ),
+    );
+    final media = MediaQuery.of(context);
+    final tokens = NoraTokens.of(context);
+    final labelSize = tokens.typo.caption.fontSize ?? 14;
+    final scaledLabel = media.textScaler.scale(labelSize);
+    final tabHeight = math.max(54.0, scaledLabel * 1.35 + tokens.space.xl);
+    final playerHeight = math.max(58.0, 2 * scaledLabel + tokens.space.xl);
+    final gap = tokens.space.sm;
+    final bottom = media.viewPadding.bottom + gap;
+    final hasTrack = player.title != null;
+    final tabClearance = hideTabBar ? 0.0 : tabHeight + gap;
+    final chromeHeight = tabClearance + (hasTrack ? playerHeight + gap : 0);
+    if (media.viewInsets.bottom > 0) return Scaffold(body: shell);
+
+    final route = ModalRoute.of(context);
+    final coverAnimation =
+        route?.secondaryAnimation ?? kAlwaysDismissedAnimation;
+
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: AnimatedBuilder(
+        animation: coverAnimation,
+        child: MediaQuery(
+          data: media.copyWith(
+            padding: media.padding.copyWith(bottom: bottom + chromeHeight),
+          ),
+          child: shell,
+        ),
+        builder: (context, content) {
+          // Detach UIKit glass while a root route covers the shell, including
+          // the exit transition where the shell becomes current before it is visible.
+          final showChrome =
+              route?.isCurrent != false && coverAnimation.isDismissed;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              content!,
+              if (showChrome && hasTrack)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: bottom + tabClearance,
+                  child: Center(
+                    child: SizedBox(
+                      width: noraFloatingCapsuleWidth(context),
+                      height: playerHeight,
+                      child: IosChrome(
+                        key: const ValueKey('ios-player-chrome'),
+                        data: {
+                          'mode': 'player',
+                          'title': player.title,
+                          'artist': player.artist,
+                          'playing': player.playing,
+                          'loading': player.loading,
+                          'hasNext': player.hasNext,
+                        },
+                        onAction: (action) {
+                          switch (action) {
+                            case 'player':
+                              context.push('/player');
+                            case 'toggle':
+                              ref.read(playerProvider.notifier).togglePlay();
+                            case 'next':
+                              ref.read(playerProvider.notifier).next();
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              if (showChrome && !hideTabBar)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: bottom,
+                  child: Center(
+                    child: SizedBox(
+                      width: noraFloatingCapsuleWidth(context),
+                      height: tabHeight,
+                      child: IosChrome(
+                        key: const ValueKey('ios-tab-chrome'),
+                        data: {
+                          'mode': 'tabs',
+                          'selected': shell.currentIndex,
+                          'showIcons': scaledLabel <= labelSize * 1.6,
+                        },
+                        onAction: (action) {
+                          if (action == 'discover') shell.goBranch(0);
+                          if (action == 'profile') shell.goBranch(1);
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

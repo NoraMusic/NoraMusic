@@ -95,9 +95,9 @@ class BackupRepository {
   );
 
   /// 通过系统保存对话框把备份写为 JSON 文件。
-  Future<void> saveFile(BackupDocument document, ServiceCall call) async {
+  Future<bool> saveFile(BackupDocument document, ServiceCall call) async {
     call.check();
-    await FilePicker.platform.saveFile(
+    final path = await FilePicker.platform.saveFile(
       dialogTitle: '导出本地备份',
       fileName: 'noramusic-backup.json',
       type: FileType.custom,
@@ -105,6 +105,7 @@ class BackupRepository {
       bytes: document.encode(),
     );
     call.check();
+    return path != null;
   }
 
   /// 让用户挑选备份文件并流式读入；边读边检查取消与大小上限。

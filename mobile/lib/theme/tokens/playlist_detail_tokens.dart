@@ -100,7 +100,21 @@ abstract final class NoraPlaylistDetailTokens {
   static const librarySecondaryFillLight = Color(0x0D000000);
   static const librarySecondaryFillDark = Color(0x14FFFFFF);
 
+  static const librarySelectionInset = 16.0;
+  static const librarySelectionRadius = BorderRadius.all(
+    Radius.circular(libraryActionSize / 2),
+  );
+  static const librarySelectionShadow = BoxShadow(
+    color: Color(0x08000000),
+    blurRadius: 6,
+    offset: Offset(0, 1),
+  );
+  static const librarySelectionDividerHeight = 14.0;
+  static const librarySelectionDividerLight = Color(0xFFE5E7EB);
+  static const librarySelectionCancelLight = Color(0xFF666666);
+
   static const libraryTrackHeight = 64.0;
+  static const trackCheckboxIconSize = 22.0;
   static const libraryRankGap = 10.0;
   static const libraryTrackCoverRadius = 8.0;
   static const libraryTrackTextScale = 1.4;

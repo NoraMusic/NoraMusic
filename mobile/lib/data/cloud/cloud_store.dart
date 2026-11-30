@@ -1,14 +1,16 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:drift_flutter/drift_flutter.dart';
+import 'package:noramusic/infrastructure/persistence/nora_database_connection.dart';
 
 /// 本地云文档存储与 v2 同步队列（outbox / 事件 / 游标 / 冲突），
 /// 使用手写 SQL 建表，不依赖 Drift 代码生成的表定义。
 class CloudStore extends GeneratedDatabase {
   /// 默认使用 `nora_cloud` 独立数据库文件，与主音乐库分离。
   CloudStore([QueryExecutor? executor])
-    : super(executor ?? LazyDatabase(() async => driftDatabase(name: 'nora_cloud')));
+    : super(
+        executor ?? LazyDatabase(() async => openNoraDatabase('nora_cloud')),
+      );
 
   /// v3 为同步队列增加服务器和账号分区。
   @override

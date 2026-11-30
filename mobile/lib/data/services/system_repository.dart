@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
 
@@ -64,6 +65,7 @@ class SystemRepository {
   ///
   /// 权限处理绝不能阻断播放（如测试宿主或用户已永久拒绝的场景）。
   Future<void> ensureNotificationPermission() async {
+    if (isIOS) return;
     try {
       final status = await permissionStatus().timeout(
         const Duration(seconds: 2),

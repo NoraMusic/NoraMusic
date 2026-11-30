@@ -1,20 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/infrastructure/audio/audio_effect_gateway.dart';
 import 'package:noramusic/infrastructure/audio/audio_route_gateway.dart';
 
-/// 安卓音效网关 provider：将均衡器与 DSP 参数下发到系统音频会话。
+/// 音效网关 provider：将均衡器与 DSP 参数下发到系统音频会话。
 final audioEffectGatewayProvider = Provider<AudioEffectGateway>(
-  (ref) => AndroidAudioEffectGateway(),
+  (ref) => NativeAudioEffectGateway(),
 );
 
-/// 安卓音频路由网关 provider：监听输出设备（扬声器/蓝牙/车机等）变化。
+/// 音频路由网关 provider：监听输出设备（扬声器/蓝牙/车机等）变化。
 final audioRouteGatewayProvider = Provider<AudioRouteGateway>(
-  (ref) => AndroidAudioRouteGateway(),
+  (ref) => NativeAudioRouteGateway(),
 );
 
 /// 当前音频输出路由快照流；设置页据此展示设备并绑定音效方案。
@@ -100,6 +101,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
   static const storageKey = 'audio-effects';
   /// 防抖计时器，合并高频编辑后的落盘/应用。
   Timer? _debounce;
+  bool _savePending = false;
   /// 编辑修订号：用于识别并丢弃过期的异步落盘/应用结果。
   int _revision = 0;
   /// 控制器是否已销毁，销毁后禁止再写状态。
@@ -137,7 +139,12 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
       ref.listen(audioEffectSessionProvider, (_, next) {
         final nextSession = next.asData?.value;
         if (nextSession == state.sessionId) return;
-        _emit(sessionId: nextSession, pending: true, preserveErrors: true);
+        _emit(
+          sessionId: nextSession,
+          clearSession: nextSession == null,
+          pending: true,
+          preserveErrors: true,
+        );
         _schedule(persist: false);
       });
       ref.listen(audioEffectTrackProvider, (previous, next) {
@@ -156,7 +163,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
         _emitResolved(pending: true);
         _schedule(persist: false);
       });
-      if (session != null) _schedule(persist: false);
+      if (session != null || isIOS) _schedule(persist: false);
       return AudioEffectsState(
         settings: resolved.settings,
         preferences: _preferences,
@@ -165,7 +172,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
         profileSource: resolved.source,
         needsBinding: resolved.needsBinding,
         sessionId: session,
-        pending: session != null,
+        pending: session != null || isIOS,
       );
     } catch (_) {
       _preferences = AudioEffectPreferences();
@@ -357,6 +364,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
     bool? needsBinding,
     bool? loadError,
     int? sessionId,
+    bool clearSession = false,
     bool? pending,
     bool preserveErrors = false,
   }) {
@@ -369,7 +377,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
       profileSource: profileSource ?? current.profileSource,
       needsBinding: needsBinding ?? current.needsBinding,
       capabilities: current.capabilities,
-      sessionId: sessionId ?? current.sessionId,
+      sessionId: clearSession ? null : (sessionId ?? current.sessionId),
       pending: pending ?? current.pending,
       loadError: loadError ?? current.loadError,
       saveError: preserveErrors ? current.saveError : null,
@@ -426,9 +434,10 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
   /// 递增修订号并重启 120ms 防抖计时，合并连续拖动后的落盘与应用。
   void _schedule({bool persist = true}) {
     final revision = ++_revision;
+    if (persist) _savePending = true;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 120), () {
-      unawaited(_flush(revision, persist: persist));
+      unawaited(_flush(revision, persist: _savePending));
     });
   }
 
@@ -453,6 +462,7 @@ class AudioEffectsController extends Notifier<AudioEffectsState> {
             : _preferences.toJson();
         await store.write(storageKey, value);
         _writeLegacyOnce = false;
+        if (revision == _revision) _savePending = false;
       }
     } catch (_) {
       saveError = '音效设置保存失败，退出应用可能丢失修改';

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
@@ -268,149 +269,153 @@ class _NasBackupPageState extends ConsumerState<NasBackupPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const NoticeBar(
+          NoticeBar(
             icon: Icons.info_outline,
-            text: '只上传下载目录中的音乐和独立歌词。相同内容会跳过，内容变化会保留旧版本后再同步。',
+            text: isIOS
+                ? '可手动备份本机音频和独立歌词。相同内容会跳过，内容变化会保留旧版本后再同步。'
+                : '只上传下载目录中的音乐和独立歌词。相同内容会跳过，内容变化会保留旧版本后再同步。',
           ),
           const SizedBox(height: 6),
           if (configured && !_editing)
             _connectionRecord(state, busy)
           else
             _connectionEditor(busy),
-          const SettingsSectionHeader('自动备份'),
-          SettingsGroupCard(
-            dividerIndent: 16,
-            margin: EdgeInsets.zero,
-            children: [
-              ToggleRow(
-                title: '局域网自动备份',
-                description: configured
-                    ? '连接到 NAS 后按所选周期运行增量备份'
-                    : '先保存并测试 NAS 配置',
-                value: state.config.autoBackup,
-                enabled: configured && !_editing && !busy,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+          if (!isIOS) ...[
+            const SettingsSectionHeader('自动备份'),
+            SettingsGroupCard(
+              dividerIndent: 16,
+              margin: EdgeInsets.zero,
+              children: [
+                ToggleRow(
+                  title: '局域网自动备份',
+                  description: configured
+                      ? '连接到 NAS 后按所选周期运行增量备份'
+                      : '先保存并测试 NAS 配置',
+                  value: state.config.autoBackup,
+                  enabled: configured && !_editing && !busy,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  onChanged: (value) async {
+                    final next = state.config.copyWith(autoBackup: value);
+                    await ref
+                        .read(nasBackupProvider.notifier)
+                        .save(next, _password.text);
+                  },
                 ),
-                onChanged: (value) async {
-                  final next = state.config.copyWith(autoBackup: value);
-                  await ref
-                      .read(nasBackupProvider.notifier)
-                      .save(next, _password.text);
-                },
-              ),
-              if (state.config.autoBackup)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '备份周期',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                          color: configured && !_editing && !busy
-                              ? tokens.colors.textPrimary
-                              : tokens.colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '系统会在满足网络和充电条件后的下一个周期执行，时间可能受系统调度影响',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: tokens.colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ChipSelector<NasBackupInterval>(
-                        options: [
-                          for (final interval in NasBackupInterval.values)
-                            (interval, interval.label),
-                        ],
-                        selected: state.config.backupInterval,
-                        enabled: configured && !_editing && !busy,
-                        onChanged: (interval) async {
-                          await ref
-                              .read(nasBackupProvider.notifier)
-                              .save(
-                                state.config.copyWith(backupInterval: interval),
-                                _password.text,
-                              );
-                        },
-                      ),
-                      if (state.config.backupInterval ==
-                          NasBackupInterval.daily)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          leading: Icon(
-                            Icons.schedule_outlined,
+                if (state.config.autoBackup)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '备份周期',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
                             color: configured && !_editing && !busy
-                                ? tokens.colors.accent
+                                ? tokens.colors.textPrimary
                                 : tokens.colors.textSecondary,
                           ),
-                          title: const Text('每天执行时间'),
-                          subtitle: const Text('系统会尽量在这个时间附近开始备份'),
-                          trailing: TextButton(
-                            onPressed: configured && !_editing && !busy
-                                ? _pickDailyBackupTime
-                                : null,
-                            child: Text(
-                              _formatBackupTime(
-                                context,
-                                state.config.dailyBackupHour,
-                                state.config.dailyBackupMinute,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '系统会在满足网络和充电条件后的下一个周期执行，时间可能受系统调度影响',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: tokens.colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        ChipSelector<NasBackupInterval>(
+                          options: [
+                            for (final interval in NasBackupInterval.values)
+                              (interval, interval.label),
+                          ],
+                          selected: state.config.backupInterval,
+                          enabled: configured && !_editing && !busy,
+                          onChanged: (interval) async {
+                            await ref
+                                .read(nasBackupProvider.notifier)
+                                .save(
+                                  state.config.copyWith(backupInterval: interval),
+                                  _password.text,
+                                );
+                          },
+                        ),
+                        if (state.config.backupInterval ==
+                            NasBackupInterval.daily)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            leading: Icon(
+                              Icons.schedule_outlined,
+                              color: configured && !_editing && !busy
+                                  ? tokens.colors.accent
+                                  : tokens.colors.textSecondary,
+                            ),
+                            title: const Text('每天执行时间'),
+                            subtitle: const Text('系统会尽量在这个时间附近开始备份'),
+                            trailing: TextButton(
+                              onPressed: configured && !_editing && !busy
+                                  ? _pickDailyBackupTime
+                                  : null,
+                              child: Text(
+                                _formatBackupTime(
+                                  context,
+                                  state.config.dailyBackupHour,
+                                  state.config.dailyBackupMinute,
+                                ),
                               ),
                             ),
+                            onTap: configured && !_editing && !busy
+                                ? _pickDailyBackupTime
+                                : null,
                           ),
-                          onTap: configured && !_editing && !busy
-                              ? _pickDailyBackupTime
-                              : null,
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
+                ToggleRow(
+                  title: '仅充电时运行',
+                  description: '避免大文件备份消耗电量',
+                  value: state.config.requireCharging,
+                  enabled: configured && !_editing && !busy,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  onChanged: (value) async {
+                    await ref
+                        .read(nasBackupProvider.notifier)
+                        .save(
+                          state.config.copyWith(requireCharging: value),
+                          _password.text,
+                        );
+                  },
                 ),
-              ToggleRow(
-                title: '仅充电时运行',
-                description: '避免大文件备份消耗电量',
-                value: state.config.requireCharging,
-                enabled: configured && !_editing && !busy,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
+                ToggleRow(
+                  title: '仅 Wi-Fi / 不限流量网络',
+                  description: '实际执行前仍会验证 NAS 是否在当前局域网可达',
+                  value: state.config.requireUnmetered,
+                  enabled: configured && !_editing && !busy,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  onChanged: (value) async {
+                    await ref
+                        .read(nasBackupProvider.notifier)
+                        .save(
+                          state.config.copyWith(requireUnmetered: value),
+                          _password.text,
+                        );
+                  },
                 ),
-                onChanged: (value) async {
-                  await ref
-                      .read(nasBackupProvider.notifier)
-                      .save(
-                        state.config.copyWith(requireCharging: value),
-                        _password.text,
-                      );
-                },
-              ),
-              ToggleRow(
-                title: '仅 Wi-Fi / 不限流量网络',
-                description: '实际执行前仍会验证 NAS 是否在当前局域网可达',
-                value: state.config.requireUnmetered,
-                enabled: configured && !_editing && !busy,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                onChanged: (value) async {
-                  await ref
-                      .read(nasBackupProvider.notifier)
-                      .save(
-                        state.config.copyWith(requireUnmetered: value),
-                        _password.text,
-                      );
-                },
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           const SettingsSectionHeader('立即备份'),
           PanelCard(
             padding: const EdgeInsets.all(14),

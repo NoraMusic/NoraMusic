@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
@@ -72,7 +73,9 @@ class TogetherPage extends ConsumerWidget {
               ),
               children: [
                 Text(
-                  '和朋友实时同步听歌',
+                  isIOS
+                      ? '可以创建或加入房间聊天。同步点歌需要可用的在线音源。'
+                      : '和朋友实时同步听歌',
                   style: tokens.typo.body.copyWith(
                     color: tokens.colors.textSecondary,
                   ),

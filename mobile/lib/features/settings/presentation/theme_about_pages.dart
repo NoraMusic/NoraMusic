@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
@@ -865,13 +866,15 @@ class AboutPage extends ConsumerWidget {
                 label: const Text('版本信息读取失败，重试'),
               ),
             ),
-            SizedBox(height: t.space.huge),
-            ListTile(
-              leading: const Icon(Icons.system_update_alt),
-              title: const Text('检查更新'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/settings/update'),
-            ),
+            if (!isIOS) ...[
+              SizedBox(height: t.space.huge),
+              ListTile(
+                leading: const Icon(Icons.system_update_alt),
+                title: const Text('检查更新'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/settings/update'),
+              ),
+            ],
           ],
         ),
       ),

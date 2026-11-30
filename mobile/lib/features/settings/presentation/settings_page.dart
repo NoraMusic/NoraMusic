@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
@@ -56,7 +57,7 @@ class SettingsPage extends ConsumerWidget {
                 icon: Icons.cloud_upload_outlined,
                 colors: const [Color(0xFF0EA5E9), Color(0xFF38BDF8)],
                 title: 'NAS 备份',
-                subtitle: '局域网音乐备份与自动备份',
+                subtitle: isIOS ? '手动备份至局域网 NAS' : '局域网音乐备份与自动备份',
                 onTap: () => context.push('/settings/nas-backup'),
               ),
             ],
@@ -71,14 +72,15 @@ class SettingsPage extends ConsumerWidget {
                 subtitle: '当前：$activeThemeName',
                 onTap: () => context.push('/settings/theme'),
               ),
-              EntryRow(
-                inGroup: true,
-                icon: Icons.notifications_none_rounded,
-                colors: const [Color(0xFFF59E0B), Color(0xFFF97316)],
-                title: '通知设置',
-                subtitle: '管理推送通知',
-                onTap: () => context.push('/settings/notifications'),
-              ),
+              if (!isIOS)
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.notifications_none_rounded,
+                  colors: const [Color(0xFFF59E0B), Color(0xFFF97316)],
+                  title: '通知设置',
+                  subtitle: '管理推送通知',
+                  onTap: () => context.push('/settings/notifications'),
+                ),
             ],
           ),
           const SettingsSectionHeader('播放'),
@@ -88,39 +90,42 @@ class SettingsPage extends ConsumerWidget {
                 inGroup: true,
                 icon: Icons.equalizer_rounded,
                 colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                title: '最高音质',
-                subtitle: '播放与下载音质上限',
+                title: isIOS ? '均衡器与音效' : '最高音质',
+                subtitle: isIOS ? '十段均衡器与预设' : '播放与下载音质上限',
                 onTap: () => context.push('/settings/effects'),
               ),
-              EntryRow(
-                inGroup: true,
-                icon: Icons.podcasts_rounded,
-                colors: SettingsTokens.violetIconColors,
-                title: '音源管理',
-                subtitle: '内置平台 · 自定义源',
-                onTap: () => context.push('/settings/sources'),
-              ),
+              if (!isIOS)
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.podcasts_rounded,
+                  colors: SettingsTokens.violetIconColors,
+                  title: '音源管理',
+                  subtitle: '内置平台 · 自定义源',
+                  onTap: () => context.push('/settings/sources'),
+                ),
               const StartupPlaybackToggle(),
-              ToggleRow(
-                icon: Icons.graphic_eq_rounded,
-                colors: SettingsTokens.indigoIconColors,
-                title: '淡入淡出',
-                description: '切歌时平滑过渡音量',
-                value: settings.crossfade,
-                onChanged: (v) =>
-                    ref.read(settingsProvider.notifier).setCrossfade(v),
-              ),
-              ToggleRow(
-                icon: Icons.sync_rounded,
-                colors: [colors.warning],
-                title: '自动换源',
-                description: '当前平台失败时尝试其他平台',
-                value: settings.autoSourceSwitchEnabled,
-                enabled: !settings.savingPlaybackSettings,
-                onChanged: (v) => ref
-                    .read(settingsProvider.notifier)
-                    .setAutoSourceSwitchEnabled(v),
-              ),
+              if (!isIOS)
+                ToggleRow(
+                  icon: Icons.graphic_eq_rounded,
+                  colors: SettingsTokens.indigoIconColors,
+                  title: '淡入淡出',
+                  description: '切歌时平滑过渡音量',
+                  value: settings.crossfade,
+                  onChanged: (v) =>
+                      ref.read(settingsProvider.notifier).setCrossfade(v),
+                ),
+              if (!isIOS)
+                ToggleRow(
+                  icon: Icons.sync_rounded,
+                  colors: [colors.warning],
+                  title: '自动换源',
+                  description: '当前平台失败时尝试其他平台',
+                  value: settings.autoSourceSwitchEnabled,
+                  enabled: !settings.savingPlaybackSettings,
+                  onChanged: (v) => ref
+                      .read(settingsProvider.notifier)
+                      .setAutoSourceSwitchEnabled(v),
+                ),
               ToggleRow(
                 icon: Icons.skip_next_rounded,
                 colors: [colors.accent],
@@ -175,14 +180,15 @@ class SettingsPage extends ConsumerWidget {
           const SettingsSectionHeader('系统'),
           SettingsGroupCard(
             children: [
-              EntryRow(
-                inGroup: true,
-                icon: Icons.shield_outlined,
-                colors: const [Color(0xFFF59E0B), Color(0xFFF97316)],
-                title: '权限与后台运行',
-                subtitle: '通知 / 悬浮窗 / 后台 / 存储',
-                onTap: () => context.push('/settings/permissions'),
-              ),
+              if (!isIOS)
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.shield_outlined,
+                  colors: const [Color(0xFFF59E0B), Color(0xFFF97316)],
+                  title: '权限与后台运行',
+                  subtitle: '通知 / 悬浮窗 / 后台 / 存储',
+                  onTap: () => context.push('/settings/permissions'),
+                ),
               EntryRow(
                 inGroup: true,
                 icon: Icons.build_outlined,
@@ -200,7 +206,9 @@ class SettingsPage extends ConsumerWidget {
                 icon: Icons.smart_toy_outlined,
                 colors: SettingsTokens.violetIconColors,
                 title: 'Agent 助手',
-                description: agent.ready ? '已配置，可在应用左侧打开' : '配置模型后，在应用左侧打开音乐助手',
+                description: agent.ready
+                    ? '已配置，可在应用左侧打开'
+                    : '配置模型后，在应用左侧打开音乐助手',
                 value: agent.settings.enabled,
                 enabled: !agent.saving,
                 onChanged: (value) => _toggleAgent(context, ref, value),

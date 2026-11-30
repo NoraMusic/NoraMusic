@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/routing/route_pages.dart' show routeBack;
@@ -196,7 +197,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
   Widget build(BuildContext context) {
     super.build(context); // 必须调用以支持 AutomaticKeepAliveClientMixin
     final session = ref.watch(agentSessionProvider);
-    final speech = ref.watch(agentSpeechServiceProvider);
+    final speech = isIOS ? null : ref.watch(agentSpeechServiceProvider);
     final tokens = NoraTokens.of(context);
 
     // 自动滚动到底部
@@ -322,7 +323,7 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ValueListenableBuilder<AgentSpeechProgress>(
+                  if (speech != null) ValueListenableBuilder<AgentSpeechProgress>(
                     valueListenable: speech.progress,
                     builder: (context, progress, _) {
                       if (!progress.active) return const SizedBox.shrink();
@@ -355,8 +356,8 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
                       child: AgentInputBar(
                         controller: _inputController,
                         onSend: _send,
-                        onVoiceStart: _startVoiceRecording,
-                        onVoiceStop: _stopVoiceRecording,
+                        onVoiceStart: isIOS ? null : _startVoiceRecording,
+                        onVoiceStop: isIOS ? null : _stopVoiceRecording,
                         enabled: !session.running && !_voiceActionInFlight,
                         isRecording: _isRecording,
                       ),

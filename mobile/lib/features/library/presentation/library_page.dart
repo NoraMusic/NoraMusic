@@ -17,6 +17,7 @@ import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/playlist_playback_actions.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart'
     show NoticeBar;
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
@@ -27,6 +28,7 @@ import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -48,9 +50,11 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/application/playlist_import.dart';
 import 'package:noramusic/features/library/application/json_playlist_import.dart';
-import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
+
+export 'package:noramusic/features/library/application/offline_library.dart'
+    show offlineTracksProvider;
 
 /// 曲库中的歌单条目，聚合本地创建、发现收藏、平台导入等来源的曲目列表。
 final class LibraryPlaylist {
@@ -112,6 +116,7 @@ final class DownloadTask {
     required this.track,
     this.status = DownloadTaskStatus.queued,
     this.message = '等待下载',
+    this.progress,
     this.path,
     this.rules = const DownloadRules(),
     this.createdAt,
@@ -126,6 +131,7 @@ final class DownloadTask {
   final Track track;
   final DownloadTaskStatus status;
   final String message;
+  final double? progress;
   final String? path;
   final DownloadRules rules;
   final DateTime? createdAt;
@@ -139,6 +145,7 @@ final class DownloadTask {
   DownloadTask copyWith({
     DownloadTaskStatus? status,
     String? message,
+    double? progress,
     String? path,
     String? metadataStatus,
     String? metadataMessage,
@@ -151,6 +158,9 @@ final class DownloadTask {
     track: track,
     status: status ?? this.status,
     message: message ?? this.message,
+    progress: (status ?? this.status) == DownloadTaskStatus.downloading
+        ? progress ?? this.progress
+        : null,
     path: path ?? this.path,
     rules: rules,
     createdAt: createdAt,
@@ -395,6 +405,10 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         item.path != null &&
         item.track.key == track.key,
   );
+
+  Future<void> playDownloaded(Track track) => ref
+      .read(playerProvider.notifier)
+      .playCatalogQueue([track], startTrack: track, offlineOnly: true);
 
   /// 从持久化文档恢复歌单与下载记录；中断的下载任务标记为失败以便重试。
   void _restore() {
@@ -695,6 +709,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
 
   /// 为单曲创建下载任务；已有失败/已取消任务时转为重试，进行中或已完成则忽略。
   bool createDownloadTask(Track track, {AudioQuality? quality}) {
+    if (!canDownloadTrack(track)) return false;
     final existing = _downloads
         .where((item) => item.track.key == track.key)
         .firstOrNull;
@@ -730,7 +745,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   }
 
   /// 批量创建下载任务。返回去重后的新建数与跳过数（已在下载中/已完成/重复）。
-  /// 无法下载的演示曲目应由调用方在传入前过滤。失败/已取消的既有任务会被重试。
+  /// 不可下载的曲目会跳过。失败或已取消的既有任务会被重试。
   ({int created, int skipped}) createDownloadTasks(
     List<Track> tracks, {
     AudioQuality? quality,
@@ -743,7 +758,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     var index = 0;
     for (final track in tracks) {
       final key = track.key.toString();
-      if (!seen.add(key)) {
+      if (!canDownloadTrack(track) || !seen.add(key)) {
         skipped++;
         continue;
       }
@@ -816,18 +831,27 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               quality: task.quality,
               onProgress: (received, total) {
                 if (!active() || call.cancelled) return;
-                final progress = total > 0
-                    ? '${(received * 100 / total).floor()}%'
+                final ratio = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
+                final progress = ratio != null
+                    ? '${(ratio * 100).floor()}%'
                     : '${received ~/ 1024} KB';
                 _updateDownload(
                   task.id,
                   task.copyWith(
                     status: DownloadTaskStatus.downloading,
                     message: '正在下载 $progress',
+                    progress: ratio,
                   ),
                 );
               },
-            ),
+            ).then((result) async {
+              if (!active() || call.cancelled) {
+                final file = File(result.path);
+                await file.delete().catchError((Object _) => file);
+                throw const ServiceFailure('CANCELLED');
+              }
+              return result;
+            }),
       );
       final path = result.path;
       if (!active()) {
@@ -929,7 +953,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               ? 'complete'
               : 'pending',
           metadataMessage: outcome.pendingReason == null
-              ? '标签已写入'
+              ? (isIOS ? '离线资料已保存' : '标签已写入')
               : '标签待处理：${outcome.pendingReason}',
         ),
       );
@@ -1095,36 +1119,6 @@ final libraryProvider = NotifierProvider<LibraryNotifier, PageState<void>>(
   LibraryNotifier.new,
 );
 
-/// 把持久化下载与已验证的播放缓存合并为离线随身听使用的曲目列表。
-/// 缓存刻意通过其公开库存 API 读取，页面不会直接访问文件系统。
-final offlineTracksProvider = FutureProvider.autoDispose<List<Track>>((
-  ref,
-) async {
-  ref.watch(libraryProvider);
-  final local = ref.watch(localMusicProvider);
-  ref.watch(audioCacheUsageProvider);
-  if (!local.scanned && !local.scanning) {
-    await ref.read(localMusicProvider.notifier).ensureLoaded();
-  }
-  final downloads = {
-    for (final task in ref.read(libraryProvider.notifier).downloads)
-      if (task.status == DownloadTaskStatus.completed && task.path != null)
-        task.path!: task.track,
-  };
-  final localTracks = [
-    for (final file in ref.read(localMusicProvider).files)
-      file.withDownloadMetadata(downloads[file.path]),
-  ];
-  final cached = await ref.read(audioFileCacheProvider).cachedTracks();
-  final tracks = <String, Track>{
-    for (final track in cached) track.key.toString(): track,
-    for (final track in localTracks) track.key.toString(): track,
-  };
-  final result = tracks.values.toList()
-    ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-  return result;
-});
-
 /// 曲库主页：入口卡片（收藏/本地/最近播放/下载/导入/离线）加「我的歌单」列表。
 class LibraryPage extends ConsumerWidget {
   /// 创建曲库主页。
@@ -1252,7 +1246,7 @@ class LibraryPage extends ConsumerWidget {
               icon: Icons.offline_bolt_rounded,
               colors: [tokens.colors.success, tokens.colors.accent],
               title: '离线随身听',
-              subtitle: '只播放已下载和缓存的歌曲',
+              subtitle: '播放本地文件和缓存的歌曲',
               watermark: Icons.offline_bolt_rounded,
               onTap: () => context.push('/library/offline'),
             ),
@@ -2755,173 +2749,6 @@ class PlaylistRefreshPage extends ConsumerWidget {
   }
 }
 
-/// 离线随身听页：仅展示已下载与已缓存、可离线播放的曲目。
-class OfflinePage extends ConsumerStatefulWidget {
-  /// 创建离线随身听页。
-  const OfflinePage({super.key});
-
-  @override
-  ConsumerState<OfflinePage> createState() => _OfflinePageState();
-}
-
-/// 离线页状态：维护本地搜索关键词，进入时确保本地音乐索引已加载。
-class _OfflinePageState extends ConsumerState<OfflinePage> {
-  // 当前搜索关键词
-  String _query = '';
-
-  /// 初始化时后台确保本地音乐库存已加载。
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() {
-      if (mounted) {
-        unawaited(ref.read(localMusicProvider.notifier).ensureLoaded());
-      }
-    });
-  }
-
-  /// 组装离线页：说明卡、搜索框、播放全部与离线曲目列表。
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final offline = ref.watch(offlineTracksProvider);
-    final tracks = offline.asData?.value ?? const <Track>[];
-    final query = _query.toLowerCase();
-    final filtered = tracks.where((track) {
-      return track.title.toLowerCase().contains(query) ||
-          track.artists.any(
-            (artist) => artist.name.toLowerCase().contains(query),
-          );
-    }).toList();
-    final playingKey = ref.watch(
-      playerProvider.select((state) => state.catalogTrack?.key),
-    );
-    final loading = offline.isLoading;
-    return LibraryScaffold(
-      title: '离线随身听',
-      bodyBuilder: (topPadding) => ListView(
-        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
-        children: [
-          GlassCard(
-            intensity: GlassIntensity.light,
-            child: Row(
-              children: [
-                Icon(Icons.offline_bolt_rounded, color: tokens.colors.success),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    '离线模式只使用已下载和播放缓存，播放时不会请求网络。',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            onChanged: (value) => setState(() => _query = value.trim()),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: '搜索离线歌曲',
-            ),
-          ),
-          const SizedBox(height: 14),
-          NoraPrimaryButton(
-            label: '播放全部',
-            icon: Icons.play_arrow,
-            fullWidth: true,
-            onPressed: filtered.isEmpty
-                ? null
-                : () => ref
-                      .read(playerProvider.notifier)
-                      .playCatalogQueue(filtered, offlineOnly: true),
-          ),
-          if (offline.hasError) ...[
-            const SizedBox(height: 12),
-            const _Notice(text: '离线曲目读取失败，请稍后重试。'),
-          ],
-          const SizedBox(height: 16),
-          if (loading && tracks.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (filtered.isEmpty)
-            InlineEmpty(
-              icon: Icons.offline_bolt_outlined,
-              title: _query.isEmpty ? '暂无离线歌曲' : '没有匹配的歌曲',
-              description: _query.isEmpty ? '先下载歌曲，或播放歌曲让它进入缓存。' : '试试其他关键词。',
-            )
-          else ...[
-            for (var index = 0; index < filtered.length; index++)
-              _OfflineTrackRow(
-                key: ValueKey('offline-${filtered[index].key}'),
-                track: filtered[index],
-                rank: index + 1,
-                isPlaying: playingKey == filtered[index].key,
-                onTap: () => ref
-                    .read(playerProvider.notifier)
-                    .playCatalogTrack(filtered[index], offlineOnly: true),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 展示一条离线曲目，可用时优先使用本地内嵌封面。
-///
-/// 下载文件的封面以内嵌图为准。播放缓存条目在缓存记录中保留公开封面 URL，
-/// 并复用应用持久的目录图片缓存。较旧的记录若已缓存该元数据，
-/// 仍可通过常规目录封面 provider 解析封面。
-class _OfflineTrackRow extends ConsumerWidget {
-  /// 创建离线曲目行；[rank] 为序号，[isPlaying] 标记当前播放曲目。
-  const _OfflineTrackRow({
-    super.key,
-    required this.track,
-    required this.rank,
-    required this.isPlaying,
-    required this.onTap,
-  });
-
-  final Track track;
-  final int rank;
-  final bool isPlaying;
-  final VoidCallback onTap;
-
-  /// 组装离线曲目行：优先内嵌高清封面，本地来源无封面时不回退到网络封面。
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tags = ref.watch(localEmbeddedTagsProvider(track.key)).asData?.value;
-    final artwork = tags?.artwork;
-    final embeddedCover =
-        artwork != null &&
-            hasCoverMinimumDimension(
-              artwork,
-              minimum: minimumEmbeddedCoverDimension,
-            )
-        ? MemoryImage(artwork)
-        : null;
-    final cover =
-        embeddedCover ??
-        (track.key.sourceCode == SourceCode.local
-            ? null
-            : catalogTrackCover(ref, track));
-    return TrackRow(
-      title: track.title,
-      artist: track.artists.map((artist) => artist.name).join(' / '),
-      album: track.album?.title,
-      source: track.key.sourceCode == SourceCode.local ? '下载' : '缓存',
-      cover: cover,
-      rank: rank,
-      isDownloaded: true,
-      isPlaying: isPlaying,
-      onTap: onTap,
-    );
-  }
-}
-
 /// 本地音乐页：展示下载目录扫描出的本地歌曲，支持扫描、搜索与播放。
 class LocalMusicPage extends ConsumerStatefulWidget {
   /// 创建本地音乐页。
@@ -3033,7 +2860,9 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
                 InlineEmpty(
                   icon: Icons.library_music_outlined,
                   title: _query.isEmpty ? '没有本地歌曲' : '没有匹配的歌曲',
-                  description: _query.isEmpty ? '下载目录中暂无可读取的歌曲。' : '试试其他关键词。',
+                  description: _query.isNotEmpty
+                      ? '试试其他关键词。'
+                      : '可从歌曲的更多菜单下载。',
                 ),
               ],
             ],
@@ -3076,7 +2905,7 @@ class _LocalTrackRow extends ConsumerWidget {
           track.artists.length == 1 && track.artists.first == ArtistRef.unknown
           ? '未知艺人'
           : track.artists.map((artist) => artist.name).join(' / '),
-      source: '下载',
+      source: '已下载',
       rank: rank,
       isDownloaded: true,
       cover:
@@ -3129,7 +2958,9 @@ Future<void> _showLocalTrackActions(
               context: context,
               builder: (dialogContext) => NoraGlassDialog(
                 title: const Text('删除本地歌曲？'),
-                content: Text('将删除「${track.title}」的本地文件，之后需要重新下载才能播放。'),
+                content: Text(
+                  '将删除「${track.title}」的本地副本，之后需要重新${file.origin == LocalAudioOrigin.imported ? '导入' : '下载'}才能播放。',
+                ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(dialogContext, false),
@@ -3690,6 +3521,7 @@ Widget _downloadTaskCard(LibraryNotifier controller, DownloadTask task) {
       track: task.track,
       message: task.message,
       status: task.status,
+      progress: task.progress,
       onAction: () => controller.cancelDownload(task.id),
       actionIcon: Icons.close,
       actionLabel: '取消',
@@ -3709,11 +3541,12 @@ Widget _downloadTaskCard(LibraryNotifier controller, DownloadTask task) {
           ? task.message
           : '${task.message} · ${task.metadataMessage}',
       status: task.status,
+      onTap: () => unawaited(controller.playDownloaded(task.track)),
       onAction: task.metadataStatus == 'pending'
           ? () => controller.retryMetadata(task.id)
-          : null,
-      actionIcon: Icons.refresh,
-      actionLabel: '重试标签',
+          : () => unawaited(controller.playDownloaded(task.track)),
+      actionIcon: task.metadataStatus == 'pending' ? Icons.refresh : Icons.play_arrow_rounded,
+      actionLabel: task.metadataStatus == 'pending' ? '重试离线资料' : '离线播放',
     ),
   };
 }
@@ -3846,6 +3679,9 @@ class _LibraryPlaylistDetailPageState
     final playlist = controller.byId(widget.playlistId);
     final tracks = playlist?.tracks ?? const <Track>[];
     final collectionError = controller.collectionError(widget.playlistId);
+    final actionTransitionDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : NoraTokens.of(context).motion.fast;
     if (!_urlPrefetchScheduled && tracks.isNotEmpty) {
       _urlPrefetchScheduled = true;
       final candidates = tracks
@@ -3901,18 +3737,35 @@ class _LibraryPlaylistDetailPageState
               ),
               Padding(
                 padding: NoraPlaylistDetailTokens.libraryActionInsets,
-                child: _LibraryPlaylistActions(
-                  onPlayAll: tracks.isEmpty
-                      ? null
-                      : () => unawaited(_playPlaylist(tracks)),
-                  onShuffle: tracks.isEmpty
-                      ? null
-                      : () => unawaited(_playPlaylist(tracks, shuffle: true)),
-                  onManage: tracks.isEmpty
-                      ? null
-                      : _selectMode
-                      ? _cancelSelect
-                      : () => setState(() => _selectMode = true),
+                child: AnimatedSwitcher(
+                  duration: actionTransitionDuration,
+                  reverseDuration: Duration.zero,
+                  switchInCurve: MotionCurves.contentFade,
+                  child: _selectMode && tracks.isNotEmpty
+                      ? TrackSelectionBar(
+                          selectedCount: _selected.length,
+                          allSelected: _selected.length == tracks.length,
+                          onToggleAll: () => _toggleAll(tracks),
+                          onDownload: () =>
+                              unawaited(_downloadSelected(tracks)),
+                          onDelete: () => _removeSelected(playlist),
+                          onCancel: _cancelSelect,
+                          margin: EdgeInsets.zero,
+                          usePlaylistGrid: true,
+                        )
+                      : PlaylistPlaybackActions(
+                          onPlayAll: tracks.isEmpty
+                              ? null
+                              : () => unawaited(_playPlaylist(tracks)),
+                          onShuffle: tracks.isEmpty
+                              ? null
+                              : () => unawaited(
+                                  _playPlaylist(tracks, shuffle: true),
+                                ),
+                          onManage: tracks.isEmpty
+                              ? null
+                              : () => setState(() => _selectMode = true),
+                        ),
                 ),
               ),
               if (playlist.tracks.any(isUnavailableImport))
@@ -3924,16 +3777,6 @@ class _LibraryPlaylistDetailPageState
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: _Notice(text: error),
-                ),
-              if (_selectMode && tracks.isNotEmpty)
-                TrackSelectionBar(
-                  selectedCount: _selected.length,
-                  allSelected: _selected.length == tracks.length,
-                  onToggleAll: () => _toggleAll(tracks),
-                  onDownload: () => unawaited(_downloadSelected(tracks)),
-                  onDelete: () => _removeSelected(playlist),
-                  onCancel: _cancelSelect,
-                  usePlaylistGrid: true,
                 ),
               if (tracks.isEmpty)
                 const InlineEmpty(
@@ -4373,118 +4216,6 @@ class _LibraryPlaylistHeader extends ConsumerWidget {
   }
 }
 
-class _LibraryPlaylistActions extends StatelessWidget {
-  const _LibraryPlaylistActions({
-    required this.onPlayAll,
-    required this.onShuffle,
-    required this.onManage,
-  });
-
-  final VoidCallback? onPlayAll;
-  final VoidCallback? onShuffle;
-  final VoidCallback? onManage;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final colors = tokens.colors;
-    final dark = tokens.brightness == Brightness.dark;
-    final surface = dark
-        ? NoraPlaylistDetailTokens.librarySecondaryFillDark
-        : NoraPlaylistDetailTokens.librarySecondaryFillLight;
-    final foreground = dark
-        ? colors.textPrimary
-        : NoraPlaylistDetailTokens.libraryTitleLight;
-    final secondaryStyle = FilledButton.styleFrom(
-      backgroundColor: surface,
-      foregroundColor: foreground,
-      disabledBackgroundColor: surface,
-      disabledForegroundColor: colors.textTertiary,
-      elevation: 0,
-      minimumSize: Size.zero,
-      padding: EdgeInsets.symmetric(horizontal: tokens.space.sm),
-      shape: const StadiumBorder(),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.standard,
-      textStyle: tokens.typo.bodyStrong.merge(
-        NoraPlaylistDetailTokens.libraryActionStyle,
-      ),
-    );
-    final playStyle = secondaryStyle.merge(
-      FilledButton.styleFrom(
-        backgroundColor: NoraPlaylistDetailTokens.libraryPlayColor,
-        foregroundColor: colors.textOnAccent,
-        disabledBackgroundColor: surface,
-        disabledForegroundColor: colors.textTertiary,
-      ),
-    );
-
-    Widget label(IconData icon, String text) => FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: NoraPlaylistDetailTokens.libraryMetadataGap,
-        children: [
-          Icon(icon, size: tokens.heights.iconMd),
-          Text(text),
-        ],
-      ),
-    );
-
-    return SizedBox(
-      height: NoraPlaylistDetailTokens.libraryActionSize,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: NoraPlaylistDetailTokens.libraryActionGap,
-        children: [
-          Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: tokens.shape.rPill,
-                boxShadow: onPlayAll == null
-                    ? null
-                    : const [NoraPlaylistDetailTokens.libraryPlayShadow],
-              ),
-              child: FilledButton(
-                onPressed: onPlayAll,
-                style: playStyle,
-                child: label(Icons.play_arrow_rounded, '播放全部'),
-              ),
-            ),
-          ),
-          Expanded(
-            child: FilledButton(
-              onPressed: onShuffle,
-              style: secondaryStyle,
-              child: label(Icons.shuffle_rounded, '随机播放'),
-            ),
-          ),
-          SizedBox.square(
-            dimension: NoraPlaylistDetailTokens.libraryActionSize,
-            child: IconButton.filled(
-              onPressed: onManage,
-              tooltip: '批量管理',
-              iconSize: NoraPlaylistDetailTokens.libraryManageIconSize,
-              style: IconButton.styleFrom(
-                backgroundColor: surface,
-                foregroundColor: foreground,
-                disabledBackgroundColor: surface,
-                disabledForegroundColor: colors.textTertiary,
-                minimumSize: Size.zero,
-                padding: EdgeInsets.zero,
-                shape: const CircleBorder(),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.standard,
-              ),
-              icon: const Icon(Icons.checklist_rounded),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 曲库页面共用背景与持久化错误提示。子页的顶栏叠在滚动内容上方。
 class LibraryScaffold extends StatelessWidget {
   const LibraryScaffold({
@@ -4493,17 +4224,26 @@ class LibraryScaffold extends StatelessWidget {
     required Widget Function(double) this.bodyBuilder,
     this.showTitle = true,
     this.trailing,
+    this.toolbar,
+    this.toolbarHeight,
+    this.toolbarInsets,
   }) : child = null;
 
   const LibraryScaffold.root({super.key, required Widget this.child})
     : title = null,
       showTitle = false,
       trailing = null,
+      toolbar = null,
+      toolbarHeight = null,
+      toolbarInsets = null,
       bodyBuilder = null;
 
   final String? title;
   final bool showTitle;
   final Widget? trailing;
+  final Widget? toolbar;
+  final double? toolbarHeight;
+  final EdgeInsets? toolbarInsets;
   final Widget? child;
   final Widget Function(double topPadding)? bodyBuilder;
 
@@ -4517,12 +4257,16 @@ class LibraryScaffold extends StatelessWidget {
               child: bodyBuilder == null
                   ? SafeArea(bottom: false, child: child!)
                   : ImmersiveGlassAppBar(
-                      header: NoraGlassToolbar(
-                        title: title,
-                        showTitle: showTitle,
-                        trailing: trailing,
-                        onBack: () => routeBack(context, '/library'),
-                      ),
+                      header:
+                          toolbar ??
+                          NoraGlassToolbar(
+                            title: title,
+                            showTitle: showTitle,
+                            trailing: trailing,
+                            onBack: () => routeBack(context, '/library'),
+                          ),
+                      toolbarHeight: toolbarHeight,
+                      toolbarInsets: toolbarInsets,
                       bodyBuilder: bodyBuilder!,
                     ),
             ),
@@ -5166,14 +4910,14 @@ class _ScanPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text('应用音乐目录'),
+            const Text('应用下载目录'),
             const Spacer(),
             Text('${local.files.length} 首'),
           ],
         ),
         const SizedBox(height: 8),
         Text(
-          '自动读取应用下载目录，不需要选择目录。播放缓存不会出现在本地音乐中。',
+          '已下载的歌曲可离线播放。',
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context)
@@ -5800,6 +5544,8 @@ class _DownloadTaskCard extends StatelessWidget {
     required this.track,
     required this.message,
     required this.status,
+    this.progress,
+    this.onTap,
     this.onAction,
     this.actionIcon,
     this.actionLabel,
@@ -5808,6 +5554,8 @@ class _DownloadTaskCard extends StatelessWidget {
   final Track track;
   final String message;
   final DownloadTaskStatus status;
+  final double? progress;
+  final VoidCallback? onTap;
   final VoidCallback? onAction;
   final IconData? actionIcon;
   final String? actionLabel;
@@ -5857,12 +5605,12 @@ class _DownloadTaskCard extends StatelessWidget {
       borderRadius: tokens.shape.rMd,
       margin: const EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.zero,
-      onTap: onAction,
+      onTap: onTap,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: tokens.shape.rMd,
-          onTap: onAction,
+          onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
@@ -5913,6 +5661,16 @@ class _DownloadTaskCard extends StatelessWidget {
                           height: 1.3,
                         ),
                       ),
+                      if (status == DownloadTaskStatus.downloading) ...[
+                        const SizedBox(height: 6),
+                        LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 3,
+                          color: statusColor,
+                          borderRadius: tokens.shape.rPill,
+                          semanticsLabel: '下载进度',
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -5920,17 +5678,10 @@ class _DownloadTaskCard extends StatelessWidget {
                 // 操作按钮
                 if (onAction != null && actionIcon != null) ...[
                   const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: tokens.colors.surfaceVariant,
-                      borderRadius: tokens.shape.rSm,
-                    ),
-                    child: Icon(
-                      actionIcon,
-                      size: 18,
-                      color: tokens.colors.textPrimary,
-                    ),
+                  IconButton(
+                    tooltip: actionLabel,
+                    onPressed: onAction,
+                    icon: Icon(actionIcon, size: 18, color: tokens.colors.textPrimary),
                   ),
                 ],
               ],

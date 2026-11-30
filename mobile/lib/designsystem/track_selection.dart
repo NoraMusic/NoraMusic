@@ -39,8 +39,8 @@ class TrackSelectionBar extends StatelessWidget {
     required this.selectedCount,
     required this.allSelected,
     required this.onToggleAll,
-    required this.onDownload,
     required this.onCancel,
+    this.onDownload,
     this.downloadLabel = '下载',
     this.totalCount,
     this.onAddToPlaylist,
@@ -58,8 +58,8 @@ class TrackSelectionBar extends StatelessWidget {
   final bool allSelected;
   /// 切换全选回调。
   final VoidCallback onToggleAll;
-  /// 批量下载回调。
-  final VoidCallback onDownload;
+  /// 可选：批量下载回调。
+  final VoidCallback? onDownload;
   /// 可选：批量加入歌单回调。
   final VoidCallback? onAddToPlaylist;
   /// 可选：批量移除回调。
@@ -73,13 +73,15 @@ class TrackSelectionBar extends StatelessWidget {
   /// 外边距。
   final EdgeInsetsGeometry margin;
 
-  /// 让复选框与曲库歌单的序号列对齐，空间不足时将操作移至下一行。
+  /// 在曲库歌单网格中使用紧凑的扁平操作栏。
   final bool usePlaylistGrid;
 
   /// 渲染全选控件、已选数量状态与批量操作按钮。
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
+    final tokens = NoraTokens.of(context);
+    if (usePlaylistGrid) return _buildPlaylistBar(tokens);
+
     final hasSelection = selectedCount > 0;
 
     final selectAll = InkWell(
@@ -91,9 +93,7 @@ class TrackSelectionBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: usePlaylistGrid
-                  ? NoraPlaylistDetailTokens.trackRankWidth
-                  : 28,
+              width: 28,
               child: Center(
                 child: Icon(
                   allSelected && hasSelection
@@ -137,17 +137,18 @@ class TrackSelectionBar extends StatelessWidget {
     );
     const actionGap = 6.0;
     final actions = [
-      _BarAction(
-        icon: Icons.download_rounded,
-        label: downloadLabel,
-        color: hasSelection
-            ? tokens.colors.textOnAccent
-            : tokens.colors.textTertiary.withValues(alpha: 0.6),
-        background: hasSelection
-            ? tokens.colors.accent
-            : tokens.colors.surfaceVariant,
-        onTap: hasSelection ? onDownload : null,
-      ),
+      if (onDownload != null)
+        _BarAction(
+          icon: Icons.download_rounded,
+          label: downloadLabel,
+          color: hasSelection
+              ? tokens.colors.textOnAccent
+              : tokens.colors.textTertiary.withValues(alpha: 0.6),
+          background: hasSelection
+              ? tokens.colors.accent
+              : tokens.colors.surfaceVariant,
+          onTap: hasSelection ? onDownload : null,
+        ),
       if (onAddToPlaylist != null)
         _BarAction(
           icon: Icons.playlist_add_rounded,
@@ -186,46 +187,187 @@ class TrackSelectionBar extends StatelessWidget {
       borderRadius: tokens.shape.rMd,
       margin: margin,
       constraints: const BoxConstraints(minHeight: 44),
-      padding: EdgeInsets.fromLTRB(
-        usePlaylistGrid ? 0 : tokens.space.xs - 0.8,
-        6,
-        12,
-        6,
+      padding: EdgeInsets.fromLTRB(tokens.space.xs - 0.8, 6, 12, 6),
+      child: Row(
+        children: [
+          selectAll,
+          divider,
+          Expanded(child: selection),
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: actionGap,
+            children: actions,
+          ),
+        ],
       ),
-      child: usePlaylistGrid
-          ? OverflowBar(
-              spacing: tokens.space.sm,
-              overflowSpacing: tokens.space.xs,
-              alignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
+    );
+  }
+
+  Widget _buildPlaylistBar(NoraTokens tokens) {
+    final colors = tokens.colors;
+    final hasSelection = selectedCount > 0;
+    final isDark = tokens.brightness == Brightness.dark;
+    final cancelColor = isDark
+        ? colors.textSecondary
+        : NoraPlaylistDetailTokens.librarySelectionCancelLight;
+    final dividerColor = isDark
+        ? colors.hairlineStrong
+        : NoraPlaylistDetailTokens.librarySelectionDividerLight;
+
+    ButtonStyle buttonStyle(Color color) => TextButton.styleFrom(
+      foregroundColor: color,
+      disabledForegroundColor: colors.textTertiary,
+      backgroundColor: Colors.transparent,
+      disabledBackgroundColor: Colors.transparent,
+      elevation: 0,
+      side: BorderSide.none,
+      minimumSize: const Size.square(
+        NoraPlaylistDetailTokens.libraryActionSize,
+      ),
+      padding: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: tokens.shape.rSm),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      textStyle: tokens.typo.caption.copyWith(fontWeight: FontWeight.w600),
+    );
+
+    Widget action(
+      String label, {
+      IconData? icon,
+      required VoidCallback? onPressed,
+      Color? color,
+    }) {
+      final text = Text(label, maxLines: 1);
+      return TextButton(
+        onPressed: onPressed,
+        style: buttonStyle(color ?? colors.textPrimary),
+        child: icon == null
+            ? text
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: tokens.space.xs,
+                children: [
+                  Icon(icon, size: tokens.heights.iconSm),
+                  text,
+                ],
+              ),
+      );
+    }
+
+    final toolbar = OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: tokens.space.xs,
+      overflowSpacing: tokens.space.xxs,
+      children: [
+        Tooltip(
+          message: allSelected ? '取消全选' : '全选',
+          excludeFromSemantics: !hasSelection,
+          child: Semantics(
+            checked: allSelected,
+            child: TextButton(
+              onPressed: onToggleAll,
+              style: buttonStyle(colors.textPrimary),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: tokens.space.xs,
+                children: [
+                  SizedBox(
+                    width: NoraPlaylistDetailTokens.trackRankWidth,
+                    child: Center(
+                      child: Icon(
+                        allSelected
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: NoraPlaylistDetailTokens.trackCheckboxIconSize,
+                        color: allSelected
+                            ? colors.accent
+                            : colors.textTertiary.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: FittedBox(
+                      alignment: AlignmentDirectional.centerStart,
+                      fit: BoxFit.scaleDown,
+                      child: Text(hasSelection ? '已选 $selectedCount 首' : '全选'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: tokens.space.sm,
+          runSpacing: tokens.space.xxs,
+          children: [
+            if (onDownload != null)
+              action(
+                downloadLabel,
+                icon: Icons.download_rounded,
+                onPressed: hasSelection ? onDownload : null,
+              ),
+            if (onAddToPlaylist != null)
+              action(
+                '加入歌单',
+                icon: Icons.playlist_add_rounded,
+                onPressed: hasSelection ? onAddToPlaylist : null,
+              ),
+            if (onDelete != null)
+              action(
+                '移除',
+                icon: Icons.delete_outline_rounded,
+                color: colors.danger,
+                onPressed: hasSelection ? onDelete : null,
+              ),
+            if (showCancel)
+              TextButton(
+                onPressed: onCancel,
+                style: buttonStyle(cancelColor)
+                    .copyWith(alignment: AlignmentDirectional.centerEnd),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
+                  spacing: tokens.space.md,
                   children: [
-                    selectAll,
-                    divider,
-                    Flexible(child: selection),
+                    SizedBox(
+                      height: NoraPlaylistDetailTokens
+                          .librarySelectionDividerHeight,
+                      child: VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: dividerColor,
+                      ),
+                    ),
+                    const Text('取消', maxLines: 1),
                   ],
                 ),
-                Wrap(
-                  spacing: actionGap,
-                  runSpacing: actionGap,
-                  children: actions,
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                selectAll,
-                divider,
-                Expanded(child: selection),
-                const SizedBox(width: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: actionGap,
-                  children: actions,
-                ),
-              ],
+              ),
+          ],
+        ),
+      ],
+    );
+
+    const radius = NoraPlaylistDetailTokens.librarySelectionRadius;
+    return Padding(
+      padding: margin,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [NoraPlaylistDetailTokens.librarySelectionShadow],
+        ),
+        child: Material(
+          color: colors.surface,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: NoraPlaylistDetailTokens.librarySelectionInset,
             ),
+            child: toolbar,
+          ),
+        ),
+      ),
     );
   }
 }

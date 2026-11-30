@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
@@ -14,6 +16,7 @@ import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 
 class _Library extends LibraryNotifier {
   _Library(this.playlist);
@@ -63,11 +66,17 @@ final _tracks = [
   _track('你的眼神', duration: const Duration(minutes: 3)),
 ];
 
+Future<void> _pumpTransition(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 Future<_Player> _pumpPlaylist(
   WidgetTester tester,
   LibraryPlaylist playlist, {
   required bool dark,
   required double textScale,
+  bool disableAnimations = true,
 }) async {
   final player = _Player();
   final tokens = dark ? noraDarkTokens : noraLightTokens;
@@ -88,14 +97,14 @@ Future<_Player> _pumpPlaylist(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
-            disableAnimations: true,
+            disableAnimations: disableAnimations,
           ),
           child: child!,
         ),
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  await _pumpTransition(tester);
   return player;
 }
 
@@ -110,7 +119,8 @@ LibraryPlaylist _imported(List<Track> tracks, {String title = '我喜欢'}) =>
 
 void main() {
   for (final (size, dark, scale, safeLeft, safeRight) in [
-    (const Size(375, 812), false, 1.0, 0.0, 0.0),
+    (const Size(360, 800), false, 1.0, 0.0, 0.0),
+    (const Size(320, 760), false, 1.0, 0.0, 0.0),
     (const Size(320, 760), true, 2.0, 0.0, 0.0),
     (const Size(860, 480), true, 1.35, 32.0, 24.0),
     (const Size(768, 1024), false, 1.35, 0.0, 0.0),
@@ -126,7 +136,14 @@ void main() {
         _tracks,
         title: scale == 2 ? '这是一张需要截断标题的长名称歌单' : '我喜欢',
       );
-      await _pumpPlaylist(tester, playlist, dark: dark, textScale: scale);
+      final animate = size.width == 360;
+      await _pumpPlaylist(
+        tester,
+        playlist,
+        dark: dark,
+        textScale: scale,
+        disableAnimations: !animate,
+      );
 
       final left = safeLeft + 20;
       final right = size.width - safeRight - 20;
@@ -170,7 +187,14 @@ void main() {
       expect(statistics.left, closeTo(infoLeft, 0.01));
       expect(tester.getRect(syncBadge).bottom, closeTo(cover.bottom, 0.01));
 
-      final play = tester.getRect(find.widgetWithText(FilledButton, '播放全部'));
+      final playButton = find.widgetWithText(FilledButton, '播放全部');
+      final playStyle = tester.widget<FilledButton>(playButton).style!;
+      expect(
+        playStyle.backgroundColor!.resolve({}),
+        NoraPlaylistDetailTokens.libraryPlayColor,
+      );
+      expect(playStyle.foregroundColor!.resolve({}), Colors.white);
+      final play = tester.getRect(playButton);
       final shuffle = tester.getRect(find.widgetWithText(FilledButton, '随机播放'));
       final manageFinder = find.byTooltip('批量管理');
       final manage = tester.getRect(manageFinder);
@@ -217,14 +241,120 @@ void main() {
       }
 
       await tester.tap(manageFinder);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('全选'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      final batchBar = find.byType(TrackSelectionBar);
+      if (animate) {
+        await tester.pump(const Duration(milliseconds: 75));
+        final switcher = find.ancestor(
+          of: batchBar,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is AnimatedSwitcher && widget.child is TrackSelectionBar,
+          ),
+        );
+        final fade = tester.widget<FadeTransition>(
+          find.descendant(of: switcher, matching: find.byType(FadeTransition)),
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+      }
+      expect(find.text('播放全部'), findsNothing);
+      expect(find.text('随机播放'), findsNothing);
+      expect(manageFinder, findsNothing);
+      await _pumpTransition(tester);
+
+      final beforeSelection = tester.getRect(batchBar);
+      expect(beforeSelection.topLeft, play.topLeft);
+      expect(beforeSelection.right, right);
+      final toolbar = tester.getRect(
+        find.descendant(of: batchBar, matching: find.byType(OverflowBar)),
+      );
+      expect(toolbar.left - beforeSelection.left, 16);
+      expect(beforeSelection.right - toolbar.right, 16);
+      if (scale < 2) {
+        expect(beforeSelection.height, 44);
+        expect(tester.getRect(find.text('取消')).right, toolbar.right);
+      }
+      final divider = find.descendant(
+        of: batchBar,
+        matching: find.byType(VerticalDivider),
+      );
+      expect(tester.getSize(divider), const Size(1, 14));
+      final colors = (dark ? noraDarkTokens : noraLightTokens).colors;
+      expect(
+        tester.widget<VerticalDivider>(divider).color,
+        dark ? colors.hairlineStrong : const Color(0xFFE5E7EB),
+      );
+      expect(find.text('未选择'), findsNothing);
+      expect(
+        find.descendant(
+          of: batchBar,
+          matching: find.byType(NoraLiquidGlassSurface),
+        ),
+        findsNothing,
+      );
+      final actions = [
+        find.widgetWithText(TextButton, '下载'),
+        find.widgetWithText(TextButton, '移除'),
+      ];
+      for (final action in actions) {
+        final button = tester.widget<TextButton>(action);
+        expect(button.onPressed, isNull);
+        expect(
+          button.style!.foregroundColor!.resolve({WidgetState.disabled}),
+          colors.textTertiary,
+        );
+      }
+
+      final selectAllCircle = find.descendant(
+        of: batchBar,
+        matching: find.byIcon(Icons.radio_button_unchecked_rounded),
+      );
+      final songCircle = find.descendant(
+        of: find.byType(TrackRow).first,
+        matching: find.byIcon(Icons.radio_button_unchecked_rounded),
+      );
+      expect(tester.getTopLeft(selectAllCircle).dx - beforeSelection.left, 17);
+      expect(
+        tester.getTopLeft(selectAllCircle).dx,
+        tester.getTopLeft(songCircle).dx,
+      );
+      expect(tester.getSize(selectAllCircle), tester.getSize(songCircle));
+
+      await tester.tap(find.text(_tracks.first.title));
+      await _pumpTransition(tester);
+      expect(find.text('已选 1 首'), findsOneWidget);
+      await tester.tap(selectAllCircle);
+      await _pumpTransition(tester);
       expect(find.text('已选 3 首'), findsOneWidget);
+      expect(find.text('全选'), findsNothing);
       expect(find.byTooltip('十面埋伏 更多操作'), findsNothing);
+      if (size.width >= 360 && scale < 2) {
+        expect(tester.getRect(batchBar), beforeSelection);
+        expect(tester.getRect(find.byType(TrackRow).first).top, firstRow.top);
+      }
+      for (final (action, glyph, color) in [
+        (actions[0], Icons.download_rounded, colors.textPrimary),
+        (actions[1], Icons.delete_outline_rounded, colors.danger),
+      ]) {
+        final button = tester.widget<TextButton>(action);
+        expect(button.onPressed, isNotNull);
+        expect(button.style!.foregroundColor!.resolve({}), color);
+        final icon = find.descendant(of: action, matching: find.byIcon(glyph));
+        expect(
+          tester.widget<Icon>(icon).color ??
+              IconTheme.of(tester.element(icon)).color,
+          color,
+        );
+      }
+      await tester.tap(find.text('已选 3 首'));
+      await _pumpTransition(tester);
+      expect(find.text('全选'), findsOneWidget);
       await tester.tap(find.text('取消'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('批量管理'), findsOneWidget);
+      await _pumpTransition(tester);
+      expect(batchBar, findsNothing);
+      expect(find.text('播放全部'), findsOneWidget);
+      expect(find.text('随机播放'), findsOneWidget);
+      expect(manageFinder, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -249,6 +379,17 @@ void main() {
     expect(player.lastQueue, orderedEquals(_tracks));
     await tester.tap(find.byTooltip('十面埋伏 更多操作'));
     await tester.pumpAndSettle();
-    expect(find.byType(CatalogTrackActions), findsOneWidget);
+    final songMenu = find.byType(CatalogTrackActions);
+    expect(songMenu, findsOneWidget);
+    Navigator.of(tester.element(songMenu)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('走在冷风中'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 首'), findsOneWidget);
+    expect(find.text('播放全部'), findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, '移除'));
+    await tester.pumpAndSettle();
+    expect(find.text('移除歌曲？'), findsOneWidget);
   });
 }

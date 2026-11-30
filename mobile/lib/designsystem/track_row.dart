@@ -15,6 +15,8 @@ class TrackRow extends StatelessWidget {
     required this.artist,
     this.album,
     this.source,
+    this.sourceTagSuccess = false,
+    this.reserveSourceSpace = false,
     this.quality,
     this.cover,
     this.gradientColors,
@@ -42,6 +44,13 @@ class TrackRow extends StatelessWidget {
   final String? album;
   /// 来源平台代码。
   final String? source;
+
+  /// 为来源标签启用成功色。
+  final bool sourceTagSuccess;
+
+  /// 优先显示「已下载」「缓存」等固定短标签。
+  final bool reserveSourceSpace;
+
   /// 音质标签文案。
   final String? quality;
   /// 封面图数据源。
@@ -96,7 +105,7 @@ class TrackRow extends StatelessWidget {
     final usesSelectionCircle =
         layout == TrackRowLayout.catalogPlaylist && selectMode;
     final sourceTag = source?.isNotEmpty == true
-        ? _SourceTag(source: source!)
+        ? _SourceTag(source: source!, success: sourceTagSuccess)
         : null;
     Widget? rankLabel;
     if (rank != null && !selectMode) {
@@ -152,7 +161,11 @@ class TrackRow extends StatelessWidget {
                         )
                       : null,
                   padding: libraryLayout
-                      ? EdgeInsets.zero
+                      ? EdgeInsetsDirectional.only(
+                          start: selectMode
+                              ? NoraPlaylistDetailTokens.librarySelectionInset
+                              : 0,
+                        )
                       : EdgeInsets.symmetric(vertical: verticalPadding),
                   child: Row(
                     children: [
@@ -169,7 +182,8 @@ class TrackRow extends StatelessWidget {
                                 selected
                                     ? Icons.check_circle_rounded
                                     : Icons.radio_button_unchecked_rounded,
-                                size: 22,
+                                size: NoraPlaylistDetailTokens
+                                    .trackCheckboxIconSize,
                                 color: selected
                                     ? tokens.colors.accent
                                     : tokens.colors.textTertiary.withValues(
@@ -246,7 +260,7 @@ class TrackRow extends StatelessWidget {
                                 ),
                                 if (sourceTag != null) ...[
                                   const SizedBox(width: 6),
-                                  if (libraryLayout)
+                                  if (libraryLayout && !reserveSourceSpace)
                                     Flexible(child: sourceTag)
                                   else
                                     sourceTag,
@@ -424,10 +438,11 @@ class DownloadedMark extends StatelessWidget {
 /// 行内平台来源小标签。
 class _SourceTag extends StatelessWidget {
   /// 创建来源标签。
-  const _SourceTag({required this.source});
+  const _SourceTag({required this.source, required this.success});
 
   /// 来源平台代码。
   final String source;
+  final bool success;
 
   /// 平台代码转中文显示名。
   static String _nameOf(String code) {
@@ -444,19 +459,34 @@ class _SourceTag extends StatelessWidget {
   /// 渲染平台名小标签。
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
+    final tokens = NoraTokens.of(context);
+    final colors = tokens.colors;
+    // 浅色主题的成功色略微加深，便于阅读小字号标签。
+    final foreground = !success
+        ? colors.textSecondary
+        : tokens.brightness == Brightness.dark
+        ? colors.success
+        : Color.alphaBlend(
+            colors.textPrimary.withValues(alpha: 0.25),
+            colors.success,
+          );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: tokens.colors.surfaceVariant,
+        color: success
+            ? Color.alphaBlend(colors.successSubtle, colors.surface)
+            : colors.surfaceVariant,
         borderRadius: BorderRadius.circular(tokens.shape.sm),
-        border: Border.all(color: tokens.colors.hairline, width: 0.6),
+        border: Border.all(
+          color: success ? colors.successSubtle : colors.hairline,
+          width: 0.6,
+        ),
       ),
       child: Text(
         _nameOf(source),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: tokens.typo.label.copyWith(color: tokens.colors.textSecondary),
+        style: tokens.typo.label.copyWith(color: foreground),
       ),
     );
   }

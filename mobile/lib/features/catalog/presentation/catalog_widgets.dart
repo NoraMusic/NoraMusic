@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
@@ -30,7 +31,8 @@ import 'package:noramusic/routing/route_ids.dart';
 export 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 
 /// 界面使用的平台来源列表，直接复用搜索模块的定义。
-const catalogSources = catalogSearchSources;
+List<(String, String)> get catalogSources =>
+    isIOS ? const [('demo', '演示')] : catalogSearchSources;
 
 /// 信息流主体：按当前查询渲染歌单网格/榜单卡/歌手行/曲目行，并处理空态、错误与分页。
 class CatalogFeedBody extends ConsumerWidget {
@@ -1231,7 +1233,9 @@ class _PlaylistHeroInfo extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  '$sourceName音乐 · 官方精选',
+                  sourceName == '演示'
+                      ? 'NoraMusic 试听样例'
+                      : '$sourceName音乐 · 官方精选',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: tokens.typo.caption.copyWith(

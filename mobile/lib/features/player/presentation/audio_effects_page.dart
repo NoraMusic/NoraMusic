@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_fixed_header_layout.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
@@ -11,7 +12,7 @@ import 'package:noramusic/infrastructure/audio/audio_effect_gateway.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 播放界面进入的临时音效页。此处的设置只作用于当前 just_audio 会话,
+/// 播放界面进入的临时音效页。此处的设置只作用于当前播放会话,
 /// 刻意不做持久化。
 class AudioEffectsPage extends ConsumerStatefulWidget {
   /// 创建当前歌曲音效页。
@@ -128,7 +129,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     final text =
         error ??
         (_sessionId == null
-            ? '播放歌曲后即可调节 · 仅作用当前歌曲'
+            ? (isIOS ? '播放本地音频后可调节当前歌曲' : '播放歌曲后即可调节 · 仅作用当前歌曲')
             : _effects.pending
             ? '正在应用到当前歌曲…'
             : _capabilities.equalizer

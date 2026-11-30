@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
@@ -347,49 +348,51 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
               _ => null,
             },
           ),
-          const SizedBox(height: 28),
-          // 语音识别（ASR）区块：选择服务商（OpenAI 兼容 / 阿里云百炼 / MiniMax）并配置识别端点、模型与密钥
-          _SectionHeader(title: '语音识别（ASR）', icon: Icons.mic_outlined),
-          const SizedBox(height: 12),
-          _ServiceConfigCard(
-            provider: _ProviderField(
-              label: 'ASR 服务商',
-              value: _asrProvider,
-              onChanged: (value) {
-                if (value != null) setState(() => _asrProvider = value);
-              },
-            ),
-            fields: [
-              _FieldSpec(
-                label: 'ASR API Base URL',
-                hint: _asrBaseHint(_asrProvider),
-                controller: _asrBaseUrl,
-                keyboardType: TextInputType.url,
-              ),
-              _FieldSpec(
-                label: 'ASR 模型',
-                hint: _asrModelHint(_asrProvider),
-                controller: _asrModel,
-              ),
-              _FieldSpec(
-                label: 'ASR API Key',
-                hint: state.asrApiKeyConfigured ? '已保存，留空保持不变' : '局域网服务可留空',
-                controller: _asrApiKey,
-                obscureText: true,
-                clearTooltip: '清除 ASR API Key',
-                onClear: () {
-                  _asrApiKey.clear();
-                  setState(() => _clearAsrKey = true);
+          if (!isIOS) ...[
+            const SizedBox(height: 28),
+            // 语音识别（ASR）区块：配置识别端点、模型与密钥。
+            _SectionHeader(title: '语音识别（ASR）', icon: Icons.mic_outlined),
+            const SizedBox(height: 12),
+            _ServiceConfigCard(
+              provider: _ProviderField(
+                label: 'ASR 服务商',
+                value: _asrProvider,
+                onChanged: (value) {
+                  if (value != null) setState(() => _asrProvider = value);
                 },
               ),
-            ],
-            note: _asrNote(_asrProvider),
-            testLabel: '测试识别',
-            testIcon: Icons.mic_outlined,
-            testing: _testingAsr,
-            onSave: () => _saveAsr(),
-            onTest: () => _saveAsr(test: true),
-          ),
+              fields: [
+                _FieldSpec(
+                  label: 'ASR API Base URL',
+                  hint: _asrBaseHint(_asrProvider),
+                  controller: _asrBaseUrl,
+                  keyboardType: TextInputType.url,
+                ),
+                _FieldSpec(
+                  label: 'ASR 模型',
+                  hint: _asrModelHint(_asrProvider),
+                  controller: _asrModel,
+                ),
+                _FieldSpec(
+                  label: 'ASR API Key',
+                  hint: state.asrApiKeyConfigured ? '已保存，留空保持不变' : '局域网服务可留空',
+                  controller: _asrApiKey,
+                  obscureText: true,
+                  clearTooltip: '清除 ASR API Key',
+                  onClear: () {
+                    _asrApiKey.clear();
+                    setState(() => _clearAsrKey = true);
+                  },
+                ),
+              ],
+              note: _asrNote(_asrProvider),
+              testLabel: '测试识别',
+              testIcon: Icons.mic_outlined,
+              testing: _testingAsr,
+              onSave: () => _saveAsr(),
+              onTest: () => _saveAsr(test: true),
+            ),
+          ],
           const SizedBox(height: 28),
           // 语音合成（TTS）区块：选择服务商（OpenAI 兼容 / 阿里云百炼 / MiniMax）并配置合成端点、模型、音色与密钥
           _SectionHeader(title: '语音合成（TTS）', icon: Icons.volume_up_outlined),

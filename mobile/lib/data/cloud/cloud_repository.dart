@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/domain/models/shared_track_snapshot.dart';
 
 /// 云仓库全局单例；账号、云歌单、云同步与备份共用同一实例。
@@ -20,8 +21,9 @@ final cloudRepositoryProvider = Provider<CloudRepository>((ref) {
 /// 限体积、401 自动刷新重试一次）以及云歌单 outbox 同步编排。
 class CloudRepository extends ChangeNotifier {
   /// 绑定本地云存储 [store] 与密钥存储 [secrets]，可注入独立 [http]。
-  CloudRepository(this.store, this.secrets, {Dio? http})
-    : http = http ?? isolatedDio() {
+  CloudRepository(this.store, this.secrets, {Dio? http, bool? requireHttps})
+    : _requireHttps = requireHttps ?? isIOS,
+      http = http ?? isolatedDio() {
     ready = _load();
     // 初始化失败仍会通过 ready future 抛给消费者，这里只是防未处理异常。
     unawaited(ready.catchError((Object _) {}));
@@ -29,6 +31,7 @@ class CloudRepository extends ChangeNotifier {
   final CloudStore store;
   final SecretStore secrets;
   final Dio http;
+  final bool _requireHttps;
   late final Future<void> ready;
   Uri? base;
   Map<String, dynamic>? session;
@@ -66,7 +69,7 @@ class CloudRepository extends ChangeNotifier {
   /// 启动时从安全存储恢复服务器配置与按服务器分区的会话。
   Future<void> _load() async {
     final raw = await secrets.read('cloud-config');
-    if (raw != null) base = serviceBase(raw, allowHttp: true);
+    if (raw != null) base = _serverUri(raw);
     if (serverId != null) {
       final saved = await secrets.read('session:$serverId');
       if (saved != null) {
@@ -99,9 +102,7 @@ class CloudRepository extends ChangeNotifier {
   /// 先作废旧会话再异步回读新服务器下已保存的登录态。
   Future<void> configure(String value) async {
     await ready;
-    final next = value.trim().isEmpty
-        ? null
-        : serviceBase(value, allowHttp: true);
+    final next = value.trim().isEmpty ? null : _serverUri(value);
     if (next?.pathSegments
             .where((p) => p.isNotEmpty)
             .toList()
@@ -131,7 +132,7 @@ class CloudRepository extends ChangeNotifier {
 
   /// 应用地址前探测 /health，确认是 NoraMusic 服务且 API 版本匹配。
   Future<Map<String, dynamic>> probe(String value, ServiceCall call) async {
-    final uri = serviceBase(value, allowHttp: true);
+    final uri = _serverUri(value);
     final data = object(
       await request('GET', ['health'], call, authenticated: false, target: uri),
     );
@@ -139,6 +140,14 @@ class CloudRepository extends ChangeNotifier {
       throw const ServiceFailure('INCOMPATIBLE_SERVER');
     }
     return data;
+  }
+
+  Uri _serverUri(String value) {
+    final uri = serviceBase(value, allowHttp: !_requireHttps);
+    if (_requireHttps && uri.scheme != 'https') {
+      throw const ServiceFailure('INVALID_SERVER_URL');
+    }
+    return uri;
   }
 
   /// 统一请求通道：流式收body并限 [maxBytes]；鉴权请求令牌临期自动

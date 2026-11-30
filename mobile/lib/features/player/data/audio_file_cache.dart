@@ -229,6 +229,7 @@ class AudioFileCache {
     final now = DateTime.now().toUtc();
     for (final (record, data) in await _entries()) {
       final file = File(p.join(record.parent.path, data['file'] as String));
+      if (_deleteOnRelease.containsKey(file.path)) continue;
       try {
         final stat = await file.stat();
         if (stat.type != FileSystemEntityType.file ||
@@ -623,7 +624,7 @@ class AudioFileCache {
 
   /// 发布一条下载完成的音频：把 .part 临时文件重命名为正式内容文件，写出边车
   /// 记录作为原子提交凭据，合并此前暂存的元数据，登记指纹与租约并触发容量裁剪。
-  /// 若源已取消则不落盘。文件身份以 (曲目键, 音质, 版本指纹) 派生的哈希命名。
+  /// 若源已取消或不再允许写入则不落盘。文件身份以 (曲目键, 音质, 版本指纹) 派生的哈希命名。
   Future<void> publish(
     CachingAudioSource source,
     File file,
@@ -631,12 +632,13 @@ class AudioFileCache {
     int length,
     String extension,
   ) => _serial(() async {
-    if (source.cancelled) return;
+    if (source.cancelled || !source.storeEnabled) return;
     final version = fingerprint('${source.resolved.url}|$checksum');
     final id = fingerprint(
       '${source.track.key}|${source.resolved.quality}|$version',
     );
     final target = File(p.join(file.parent.path, '$id.$extension'));
+    if (_deleteOnRelease.containsKey(target.path)) return;
     // 已打开的读取句柄在重命名后仍持有同一 inode；新的区间读取使用发布后的
     // 路径。因此无需再复制出一份重复的音频文件。
     await file.rename(target.path);
@@ -645,41 +647,104 @@ class AudioFileCache {
       await target.delete();
       return;
     }
-    final providerPayload = _storeProviderPayload(source.track.providerPayload);
-    final pending = _takePendingMetadata(
-      source.track.key,
-      source.originalTrack?.key,
+    await _recordFile(
+      target,
+      track: source.track,
+      originalTrack: source.originalTrack,
+      quality: source.resolved.quality,
+      version: version,
+      checksum: checksum,
+      length: length,
     );
+    source.publishedPath = target.path;
+    changes.add(null);
+    await _trim();
+  });
+
+  /// 缓存已解析为本机文件的完整音频，并为播放器保留租约。
+  Future<AudioCacheLease?> cacheFile(
+    Track track,
+    ResolvedTrackUrl resolved, {
+    Track? originalTrack,
+    required bool Function() canWrite,
+  }) => _serial(() async {
+    if (!canWrite()) return null;
+    final file = File.fromUri(Uri.parse(resolved.url));
+    final length = await file.length();
+    final extension = audioExtension(
+      await file.openRead(0, min(16, length)).first,
+    );
+    final checksum = await audioFileChecksum(file.path);
+    final version = fingerprint('${resolved.url}|$checksum');
+    final id = fingerprint('${track.key}|${resolved.quality}|$version');
+    final root = await (await directory()).create(recursive: true);
+    final target = File(p.join(root.path, '$id.$extension'));
+    if (!canWrite() ||
+        _leases.containsKey(target.path) ||
+        _deleteOnRelease.containsKey(target.path)) {
+      return null;
+    }
+    final temporary = File(p.join(root.path, '$id.part'));
+    try {
+      await file.copy(temporary.path);
+      if (!canWrite()) return null;
+      await temporary.rename(target.path);
+      await _recordFile(
+        target,
+        track: track,
+        originalTrack: originalTrack,
+        quality: resolved.quality,
+        version: version,
+        checksum: checksum,
+        length: length,
+      );
+      changes.add(null);
+      unawaited(trim().catchError((Object _) {}));
+      return AudioCacheLease(target, () => release(target.path));
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
+  });
+
+  Future<void> _recordFile(
+    File target, {
+    required Track track,
+    required Track? originalTrack,
+    required String quality,
+    required String version,
+    required String checksum,
+    required int length,
+  }) async {
+    final providerPayload = _storeProviderPayload(track.providerPayload);
+    final pending = _takePendingMetadata(track.key, originalTrack?.key);
     final coverUrl =
-        pending?.coverUrl ??
-        source.track.coverUrl ??
-        source.originalTrack?.coverUrl;
+        pending?.coverUrl ?? track.coverUrl ?? originalTrack?.coverUrl;
     final lyrics = pending?.lyrics;
-    await _writeRecord(File(p.join(file.parent.path, '$id.json')), {
+    final record = File(p.setExtension(target.path, '.json'));
+    final now = DateTime.now();
+    await _writeRecord(record, {
       'validator': 1,
-      'song': source.track.key.toString(),
-      if (source.originalTrack case final original?)
-        'originalSong': original.key.toString(),
-      'quality': source.resolved.quality,
+      'song': track.key.toString(),
+      if (originalTrack != null) 'originalSong': originalTrack.key.toString(),
+      'quality': quality,
       'version': version,
-      'file': '$id.$extension',
+      'file': p.basename(target.path),
       'length': length,
       'checksum': checksum,
       'status': 200,
       'coveredRanges': [
         [0, length],
       ],
-      'title': source.track.title,
-      'artists': source.track.artists.map((a) => a.name).toList(),
+      'title': track.title,
+      'artists': track.artists.map((a) => a.name).toList(),
       ...?coverUrl == null ? null : {'coverUrl': coverUrl.toString()},
       ...?lyrics == null ? null : {'lyrics': lyrics},
       ...?providerPayload == null ? null : {'providerPayload': providerPayload},
-      'completedAt': DateTime.now().toUtc().toIso8601String(),
-      'verifiedAt': DateTime.now().toUtc().toIso8601String(),
-      'accessed': DateTime.now().millisecondsSinceEpoch,
+      'completedAt': now.toUtc().toIso8601String(),
+      'verifiedAt': now.toUtc().toIso8601String(),
+      'accessed': now.millisecondsSinceEpoch,
       'uses': 1,
     });
-    final record = File(p.join(file.parent.path, '$id.json'));
     _indexRecord(record, await _readRecord(record) ?? const {});
     final stat = await target.stat();
     _verified[target.path] = (
@@ -687,12 +752,9 @@ class AudioFileCache {
       stat.modified.microsecondsSinceEpoch,
       stat.changed.microsecondsSinceEpoch,
     );
-    source.publishedPath = target.path;
     _leases.update(target.path, (n) => n + 1, ifAbsent: () => 1);
     lastError = null;
-    changes.add(null);
-    await _trim();
-  });
+  }
 
   /// 以「先写临时文件再原子重命名」的方式落盘边车记录，保证读者永远只会看到
   /// 完整写入的旧版或新版，不会读到半截 JSON。
@@ -730,6 +792,41 @@ class AudioFileCache {
 
   /// 在串行队列上执行容量裁剪。
   Future<void> trim() => _serial(_trim);
+
+  /// 移除指定缓存曲目的各音质版本。正在播放的文件在归还租约后再删除。
+  Future<Set<SongKey>> removeTracks(Set<SongKey> tracks) => _serial(() async {
+    final keys = {for (final key in tracks) key.toString(): key};
+    final failures = <SongKey>{};
+    if (keys.isEmpty) return failures;
+
+    for (final writer in _writers) {
+      if (tracks.contains(writer.track.key)) writer.storeEnabled = false;
+    }
+    var changed = false;
+    for (final (record, data) in await _entries()) {
+      final key = keys[data['song']];
+      if (key == null) continue;
+      final file = File(p.join(record.parent.path, data['file'] as String));
+      try {
+        await record.delete();
+        changed = true;
+        _verified.remove(file.path);
+        if (_leases.containsKey(file.path)) {
+          _deleteOnRelease[file.path] = record;
+        } else if (await file.exists()) {
+          await file.delete();
+        }
+      } on FileSystemException {
+        failures.add(key);
+      }
+    }
+    if (changed) {
+      _resetRecordIndex();
+      changes.add(null);
+    }
+    return failures;
+  });
+
   /// 按配额裁剪缓存：当本缓存与其他缓存合计占用超过配额的 90% 时启动，
   /// 依「使用次数升序、访问时间升序」优先淘汰最少使用的条目，直到回落到配额一半以下；
   /// 仍超标时再委托 [trimOtherCache] 清理外部缓存。仍在持有租约的文件不删除。

@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
@@ -157,7 +158,7 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
       }
       return null;
     },
-    writer: const AndroidDownloadTagWriter(),
+    writer: isIOS ? null : const AndroidDownloadTagWriter(),
   );
 });
 
@@ -184,7 +185,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
   final MetadataTrackLoader loadDetails;
   final MetadataLyricsLoader loadLyrics;
   final MetadataCoverLoader loadCover;
-  final DownloadTagWriter writer;
+  final DownloadTagWriter? writer;
 
   /// 按规则处理已下载音频的元数据，返回未完成项与替换后的校验和。
   ///
@@ -198,6 +199,17 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     ServiceCall call,
   ) async {
     if (!rules.needsMetadata) return const MetadataOutcome();
+    final writer = this.writer;
+    if (writer == null) {
+      // iOS keeps catalog metadata in the download record and timed lyrics beside the audio.
+      rules = rules.copyWith(
+        basic: false,
+        cover: false,
+        lyrics: false,
+        separateLrc: rules.lyrics || rules.separateLrc,
+        lyricFormat: '标准LRC歌词',
+      );
+    }
     final cancellation = CancellationSignal();
     unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
     RequestScope scope(String purpose) => RequestScope(
@@ -315,7 +327,7 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
         cover != null ||
         (rules.lyrics && lrc != null);
     String? checksum;
-    if (writeTags) {
+    if (writer != null && writeTags) {
       if (!{'.mp3', '.flac', '.m4a'}.contains(extension)) {
         missing.add('此音频格式的标签写入');
       } else {

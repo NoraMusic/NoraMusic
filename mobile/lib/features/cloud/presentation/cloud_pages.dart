@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
@@ -526,10 +527,10 @@ class _CloudPageState extends ActionPageState<CloudPage> {
         ),
       ),
     ],
-    if (cloud.loggedIn) const SizedBox(height: 20),
-    if (cloud.loggedIn) const _GroupLabel('云端服务'),
-    if (cloud.loggedIn) const SizedBox(height: 10),
-    if (cloud.loggedIn)
+    if (cloud.loggedIn || isIOS) ...[
+      const SizedBox(height: 20),
+      const _GroupLabel('云端服务'),
+      const SizedBox(height: 10),
       PanelCard(
         padding: EdgeInsets.zero,
         hoverable: false,
@@ -543,38 +544,45 @@ class _CloudPageState extends ActionPageState<CloudPage> {
               trailing: _serverRowStatus(),
               onTap: () => context.push('/account/server'),
             ),
-            _RowDivider(),
-            Consumer(
-              builder: (context, ref, _) {
-                final state = ref.watch(syncNotifierProvider);
-                return _CloudRow(
-                  icon: Icons.sync,
-                  tint: const Color(0xFF7C3AED),
-                  title: '云歌单与同步',
-                  subtitle: '自动同步歌单与收藏',
-                  trailing: _MutedTime(
-                    state.lastSyncedAt == null
-                        ? '未同步'
-                        : _relativeTime(state.lastSyncedAt!),
-                  ),
-                  onTap: () => context.push('/account/sync'),
-                );
-              },
-            ),
+            if (cloud.loggedIn) ...[
+              _RowDivider(),
+              Consumer(
+                builder: (context, ref, _) {
+                  final state = ref.watch(syncNotifierProvider);
+                  return _CloudRow(
+                    icon: Icons.sync,
+                    tint: const Color(0xFF7C3AED),
+                    title: '云歌单与同步',
+                    subtitle: '自动同步歌单与收藏',
+                    trailing: _MutedTime(
+                      state.lastSyncedAt == null
+                          ? '未同步'
+                          : _relativeTime(state.lastSyncedAt!),
+                    ),
+                    onTap: () => context.push('/account/sync'),
+                  );
+                },
+              ),
+            ],
             _RowDivider(),
             _CloudRow(
               icon: Icons.backup_outlined,
               tint: const Color(0xFF059669),
               title: '云备份',
-              subtitle: '备份本地设置与歌单数据',
-              trailing: _MutedTime(
-                _lastBackupAt == null ? '未备份' : _relativeTime(_lastBackupAt!),
-              ),
+              subtitle: '导出与恢复歌单备份',
+              trailing: cloud.loggedIn
+                  ? _MutedTime(
+                      _lastBackupAt == null
+                          ? '未备份'
+                          : _relativeTime(_lastBackupAt!),
+                    )
+                  : null,
               onTap: () => context.push('/account/backup'),
             ),
           ],
         ),
       ),
+    ],
     // 退出登录降级为页面最底部的白底红字卡片按钮，并强制二次确认。
     if (cloud.loggedIn) const SizedBox(height: 28),
     if (cloud.loggedIn)
@@ -1203,15 +1211,16 @@ class _CloudPageState extends ActionPageState<CloudPage> {
             icon: Icons.inventory_2_outlined,
             tint: NoraTokens.of(context).colors.accent,
             title: '生成本地备份',
-            subtitle: '把本机全部歌单打包成备份文件',
+            subtitle: '导出此页的本机歌单为备份文件',
             trailing: _MiniPillAccentButton(
               label: '导出',
               enabled: !busy,
               onTap: () => run((call) async {
                 final generated = await backups.exportLocal();
                 call.check();
-                await backups.saveFile(generated, call);
-                message = '本地备份已导出：${generated.playlists.length} 个歌单';
+                if (await backups.saveFile(generated, call)) {
+                  message = '本地备份已导出：${generated.playlists.length} 个歌单';
+                }
               }),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
@@ -103,7 +104,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     _scheduleUnknownBluetoothPrompt(state);
 
     return SubPageScaffold(
-      title: '音质与音效',
+      title: isIOS ? '均衡器与音效' : '音质与音效',
       backFallback: widget.backFallback,
       trailing: NoraGlassIconButton(
         icon: Icons.restart_alt_rounded,
@@ -145,12 +146,16 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
             ),
             const SizedBox(height: 10),
           ],
-          const SettingsSectionHeader('音质'),
-          _QualitySelectorSection(
-            selected: settings.quality,
-            enabled: ready,
-            onSelect: controller.setQuality,
-          ),
+          if (isIOS)
+            const NoticeBar(text: '均衡器适用于本地播放与已下载的音频。')
+          else ...[
+            const SettingsSectionHeader('音质'),
+            _QualitySelectorSection(
+              selected: settings.quality,
+              enabled: ready,
+              onSelect: controller.setQuality,
+            ),
+          ],
           const SizedBox(height: 14),
           _RouteBarCard(
             state: state,
@@ -308,13 +313,15 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                   )
                 : const SizedBox.shrink(),
           ),
-          const SizedBox(height: 14),
-          EntryRow(
-            icon: Icons.compare_arrows_rounded,
-            title: '输出设备 A/B 对比',
-            badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
-            onTap: () => context.push('${widget.backFallback}/output'),
-          ),
+          if (!isIOS) ...[
+            const SizedBox(height: 14),
+            EntryRow(
+              icon: Icons.compare_arrows_rounded,
+              title: '输出设备 A/B 对比',
+              badge: const NoraBadge('开发中', kind: NoraBadgeKind.dev),
+              onTap: () => context.push('${widget.backFallback}/output'),
+            ),
+          ],
         ],
       ),
     );
@@ -326,7 +333,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     required bool ready,
     required bool hasNonZeroBands,
   }) {
-    if (state.sessionId == null) {
+    if (!isIOS && state.sessionId == null) {
       return Text(
         '播放后可调',
         style: tokens.typo.label.copyWith(color: tokens.colors.textTertiary),

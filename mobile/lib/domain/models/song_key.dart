@@ -11,6 +11,9 @@ final class SourceCode {
   /// 内置：本地音源。
   static const local = SourceCode._('local');
 
+  /// 内置测试目录。该来源的曲目仅参与本机曲库。
+  static const demo = SourceCode._('demo');
+
   final String value;
 
   /// 校验编码仅含小写字母、数字、下划线或短横线，长度 1–32。

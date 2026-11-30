@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
+import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -59,13 +61,20 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
   AnimationStyle? animationStyle,
   PopupRoute<dynamic>? replaces,
 }) {
+  final candidates = tracks.where(canDownloadTrack).toList(growable: false);
+  if (candidates.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('所选曲目没有可下载的音源')),
+    );
+    return Future.value();
+  }
   return showNoraSheet<DownloadQualityChoice>(
     context,
     title: '选择下载音质',
     fullBleed: fullBleed,
     animationStyle: animationStyle,
     replaces: replaces,
-    child: _DownloadQualitySheet(tracks: tracks.toList(growable: false)),
+    child: _DownloadQualitySheet(tracks: candidates),
   );
 }
 
@@ -78,6 +87,15 @@ final class _DownloadQualitySheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    if (isIOS) {
+      return _QualityTile(
+        icon: Icons.high_quality_outlined,
+        color: tokens.colors.accent,
+        title: '试听音频 WAV',
+        subtitle: tracks.length == 1 ? '保存到离线随身听' : '下载 ${tracks.length} 首试听曲目',
+        onTap: () => Navigator.pop(context, const DownloadQualityChoice(null)),
+      );
+    }
     final active = ref.watch(sourceManagerProvider).active;
     final declaredQualities = <SourceCode, Set<String>>{
       if (active.isReady)

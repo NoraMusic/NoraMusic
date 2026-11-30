@@ -2133,8 +2133,9 @@ final class AgentToolRegistry {
     final registry = ref.read(musicPlatformRegistryProvider);
     if (source.value != 'all') {
       if (!registry.isRegistered(source)) {
+        final available = registry.registeredSources.map((code) => code.value);
         throw AgentToolException(
-          '指定音源未注册：${source.value}，可用代码为 kw、kg、tx、wy、mg',
+          '指定音源未注册：${source.value}。可用音源：${available.join('、')}',
         );
       }
       return [source];

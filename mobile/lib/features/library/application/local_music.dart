@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -18,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 final localAudioDirectoriesProvider = Provider<LocalAudioDirectories>((ref) {
   return LocalAudioDirectories(
     downloads: () async {
+      if (isIOS) return iosMusicDirectory('Downloads');
       final root = await getApplicationDocumentsDirectory();
       return Directory(p.join(root.path, 'NoraMusic', 'downloads'));
     },
@@ -25,19 +27,43 @@ final localAudioDirectoriesProvider = Provider<LocalAudioDirectories>((ref) {
       final root = await getTemporaryDirectory();
       return Directory(p.join(root.path, 'NoraMusic', 'audio-cache'));
     },
+    imports: () async {
+      if (isIOS) return iosMusicDirectory('Imports');
+      final root = await getApplicationDocumentsDirectory();
+      return Directory(p.join(root.path, 'NoraMusic', 'imports'));
+    },
+    preserveDownloadKeys: !isIOS,
   );
 });
+
+Future<Directory> iosMusicDirectory(String folder) async {
+  final root = await getApplicationSupportDirectory();
+  return Directory(p.join(root.path, 'NoraMusic', folder));
+}
 
 /// 汇总本地音频各类目录的解析回调，按需返回下载目录与缓存目录。
 final class LocalAudioDirectories {
   /// 目录通过回调惰性获取，避免 provider 创建时就执行磁盘 IO。
-  const LocalAudioDirectories({required this.downloads, required this.cache});
+  const LocalAudioDirectories({
+    required this.downloads,
+    required this.cache,
+    this.imports,
+    this.origin = LocalAudioOrigin.download,
+    this.preserveDownloadKeys = false,
+  });
   final Future<Directory> Function() downloads;
   final Future<Directory> Function() cache;
+
+  /// 仅用于解析旧版播放队列和歌词中已保存的导入曲目。
+  final Future<Directory> Function()? imports;
+  final LocalAudioOrigin origin;
+
+  /// 在添加导入目录后继续沿用应用下载目录的绝对路径键及索引。
+  final bool preserveDownloadKeys;
 }
 
-/// 本地音频文件的来源类型，目前仅包含下载。
-enum LocalAudioOrigin { download }
+/// 本地音频来源，包含用于解析旧记录的导入标识。
+enum LocalAudioOrigin { download, imported }
 
 /// 从音频文件头解析出的技术参数（格式、编码、码率、采样率等），字段均可为空。
 final class LocalAudioHeader {
@@ -88,21 +114,20 @@ abstract interface class LocalTagReader {
   Future<LocalAudioTags?> read(File file, {bool includeArtwork = true});
 }
 
-/// 通过原生 MethodChannel 读取音频标签的 Android 实现。
-final class AndroidLocalTagReader implements LocalTagReader {
+/// 通过平台注册的同一标签读取接口访问媒体元数据。
+final class PlatformLocalTagReader implements LocalTagReader {
   /// 无状态实现，可直接复用 const 实例。
-  const AndroidLocalTagReader();
+  const PlatformLocalTagReader();
   static const _channel = MethodChannel('noramusic/download_tags');
 
   /// 仅处理扩展名白名单内的格式；向原生侧传入 5 秒截止时间（deadline），
   /// 防止单个文件卡住整个扫描。
   @override
   Future<LocalAudioTags?> read(File file, {bool includeArtwork = true}) async {
-    if (!{
-      '.mp3',
-      '.flac',
-      '.m4a',
-    }.contains(p.extension(file.path).toLowerCase())) {
+    final extensions = isIOS
+        ? const {'.mp3', '.flac', '.m4a', '.aac', '.wav'}
+        : const {'.mp3', '.flac', '.m4a'};
+    if (!extensions.contains(p.extension(file.path).toLowerCase())) {
       return null;
     }
     final data = await _channel.invokeMapMethod<String, dynamic>('read', {
@@ -205,9 +230,10 @@ final class LocalMusicRepository {
   /// 恢复失败不影响后续全新扫描重建。
   LocalMusicRepository(
     this.directories, {
-    this.tags = const AndroidLocalTagReader(),
+    this.tags = const PlatformLocalTagReader(),
     this.persistence,
   }) {
+    if (!_persistDownloadIndex) return;
     try {
       final document = persistence?.read(_indexKey);
       if (document?['version'] != 1) return;
@@ -240,9 +266,41 @@ final class LocalMusicRepository {
   int _inventoryRevision = 0;
 
   static const _extensions = {'.mp3', '.flac', '.ogg', '.wav', '.m4a', '.aac'};
+  bool get _persistDownloadIndex =>
+      directories.origin == LocalAudioOrigin.download &&
+      (directories.imports == null || directories.preserveDownloadKeys);
+
+  /// Copy embedded artwork to an app cache for the iOS system media session.
+  Future<Uri?> mediaArtwork(SongKey key) async {
+    final bytes = (await readEmbeddedTags(key))?.artwork;
+    if (bytes == null) return null;
+    final cache = await directories.cache();
+    final directory = await Directory(p.join(cache.parent.path, 'now-playing'))
+        .create(recursive: true);
+    final file = File(p.join(directory.path, sha256.convert(bytes).toString()));
+    if (!await file.exists()) await file.writeAsBytes(bytes, flush: true);
+    return file.uri;
+  }
+
+  List<(LocalAudioOrigin, Future<Directory> Function())> get _roots => [
+    (directories.origin, directories.downloads),
+    if (directories.imports case final imports?) (LocalAudioOrigin.imported, imports),
+  ];
+
+  SongKey _keyFor(String path, Directory root, LocalAudioOrigin origin) {
+    if (origin == LocalAudioOrigin.download &&
+        (directories.imports == null || directories.preserveDownloadKeys)) {
+      return _localKey(path);
+    }
+    final relative = p.relative(path, from: root.absolute.path);
+    // 已导入文件继续使用原来的 key，下载和导入的同名文件具有独立身份。
+    return _localKey(origin == LocalAudioOrigin.imported ? relative : 'downloads:$relative');
+  }
 
   /// 返回按标题排序的已缓存清单，供 UI 冷启动时立即展示。
-  List<LocalAudioFile> get cachedFiles => _sorted(_index.values);
+  List<LocalAudioFile> get cachedFiles => _sorted(
+    _index.values.where((entry) => entry.file.origin == directories.origin),
+  );
 
   /// 距上次扫描超过 30 秒才视为需要刷新，避免频繁进出页面时重复扫描磁盘。
   bool get needsRefresh =>
@@ -280,7 +338,6 @@ final class LocalMusicRepository {
     final summaries = <String>[];
     final progressClock = Stopwatch()..start();
     final downloads = _downloadSources();
-    final seen = <String>{};
     // 代次变化说明已启动新扫描，旧任务立即中止，避免两次扫描互相覆盖结果。
     void publish() {
       _check(cancellation);
@@ -290,12 +347,12 @@ final class LocalMusicRepository {
       progressClock.reset();
     }
 
-    for (final (origin, getDirectory) in [
-      (LocalAudioOrigin.download, directories.downloads),
-    ]) {
-      _check(cancellation);
-      final root = await getDirectory().timeout(const Duration(seconds: 5));
-      if (!await root.exists()) continue;
+    _check(cancellation);
+    final origin = directories.origin;
+    final root = await directories.downloads().timeout(
+      const Duration(seconds: 5),
+    );
+    if (await root.exists()) {
       await for (final entity in root.list(
         recursive: true,
         followLinks: false,
@@ -303,8 +360,7 @@ final class LocalMusicRepository {
         _check(cancellation);
         if (entity is! File) continue;
         final path = p.normalize(entity.absolute.path);
-        if (!_extensions.contains(p.extension(path).toLowerCase()) ||
-            !seen.add(path)) {
+        if (!_extensions.contains(p.extension(path).toLowerCase())) {
           continue;
         }
         try {
@@ -333,6 +389,7 @@ final class LocalMusicRepository {
               path,
               origin,
               metadata,
+              key: _keyFor(path, root, origin),
               sourceTrack: downloaded,
               updatedAt: stat.modified.toUtc(),
             ),
@@ -376,10 +433,7 @@ final class LocalMusicRepository {
     _lastScan = revision == _inventoryRevision ? DateTime.now() : null;
     _tagReads.removeWhere((key, _) => results[key.$1]?.tagKey != key);
     try {
-      await persistence?.write(_indexKey, {
-        'version': 1,
-        'files': results.values.map((entry) => entry.toJson()).toList(),
-      });
+      await _persistIndex();
     } catch (_) {
       // 索引持久化尽力而为；音频文件本身才是权威数据。
     }
@@ -403,6 +457,17 @@ final class LocalMusicRepository {
     return reading;
   }
 
+  Future<void> _persistIndex() async {
+    if (!_persistDownloadIndex) return;
+    await persistence?.write(_indexKey, {
+      'version': 1,
+      'files': [
+        for (final entry in _index.values)
+          if (entry.file.origin == LocalAudioOrigin.download) entry.toJson(),
+      ],
+    });
+  }
+
   /// 删除托管的本地音频文件及其同名 LRC 边车文件，并移除可丢弃的索引条目。
   Future<void> delete(LocalAudioFile file) async {
     final managed = await _managedFile(file);
@@ -417,10 +482,7 @@ final class LocalMusicRepository {
     _tagReads.removeWhere((key, _) => key.$1 == file.path);
     invalidate();
     try {
-      await persistence?.write(_indexKey, {
-        'version': 1,
-        'files': _index.values.map((entry) => entry.toJson()).toList(),
-      });
+      await _persistIndex();
     } catch (_) {
       // 音频文件是权威数据；后续扫描会修复过期的索引。
     }
@@ -458,18 +520,18 @@ final class LocalMusicRepository {
     return _managedPath(entry.path);
   }
 
-  // 校验路径确实位于下载目录内（并解析符号链接），拒绝越界访问目录外的文件。
-  Future<File> _managedPath(String path) async {
-    final root = await directories.downloads();
+  // 校验路径确实位于受管目录内（并解析符号链接）。
+  Future<File> _managedPath(String path, {bool downloadsOnly = false}) async {
     final file = File(path);
-    if (!p.isWithin(p.normalize(root.absolute.path), file.absolute.path) ||
-        !p.isWithin(
-          await root.resolveSymbolicLinks(),
-          await file.resolveSymbolicLinks(),
-        )) {
-      throw const FileSystemException('Local audio is outside its directory');
+    for (final (origin, getDirectory) in _roots) {
+      if (downloadsOnly && origin != LocalAudioOrigin.download) continue;
+      final root = await getDirectory();
+      if (p.isWithin(p.normalize(root.absolute.path), file.absolute.path) &&
+          p.isWithin(await root.resolveSymbolicLinks(), await file.resolveSymbolicLinks())) {
+        return file;
+      }
     }
-    return file;
+    throw const FileSystemException('Local audio is outside its directory');
   }
 
   /// 按原始目录曲目解析其已下载文件。
@@ -480,7 +542,7 @@ final class LocalMusicRepository {
   Future<Uri?> resolveDownloaded(Track track) async {
     for (final item in _completedDownloads(track.key)) {
       try {
-        final file = await _managedPath(item.path!);
+        final file = await _managedPath(item.path!, downloadsOnly: true);
         final stat = await file.stat();
         if (stat.type != FileSystemEntityType.file || stat.size == 0) {
           continue;
@@ -527,7 +589,7 @@ final class LocalMusicRepository {
       for (final download in _completedDownloads(key)) {
         try {
           _check(cancellation);
-          final file = await _managedPath(download.path!);
+          final file = await _managedPath(download.path!, downloadsOnly: true);
           final stat = await file.stat();
           if (stat.type != FileSystemEntityType.file || stat.size == 0) {
             continue;
@@ -546,6 +608,7 @@ final class LocalMusicRepository {
                   .join(' / '),
               album: download.track.album?.title,
             ),
+            key: _keyFor(path, await directories.downloads(), LocalAudioOrigin.download),
             sourceTrack: download.track,
             updatedAt: stat.modified.toUtc(),
           );
@@ -572,9 +635,7 @@ final class LocalMusicRepository {
     if (known != null) return known;
     // 恢复的播放队列可能在首次扫描之前就引用某首歌。
     // 这里只定位路径，不读取元数据，也不干扰正在进行的扫描。
-    for (final (origin, getDirectory) in [
-      (LocalAudioOrigin.download, directories.downloads),
-    ]) {
+    for (final (origin, getDirectory) in _roots) {
       _check(cancellation);
       final root = await getDirectory();
       if (!await root.exists()) continue;
@@ -586,7 +647,7 @@ final class LocalMusicRepository {
         if (entity is! File) continue;
         final path = p.normalize(entity.absolute.path);
         if (!_extensions.contains(p.extension(path).toLowerCase()) ||
-            _localKey(path) != key) {
+            _keyFor(path, root, origin) != key) {
           continue;
         }
         final stat = await entity.stat();
@@ -597,6 +658,7 @@ final class LocalMusicRepository {
           path,
           origin,
           null,
+          key: key,
           updatedAt: stat.modified.toUtc(),
         );
         _index[path] = _LocalIndexEntry(
@@ -706,6 +768,7 @@ LocalAudioFile _localFile(
   String path,
   LocalAudioOrigin origin,
   LocalAudioTags? metadata, {
+  SongKey? key,
   Track? sourceTrack,
   DateTime? updatedAt,
 }) {
@@ -713,7 +776,7 @@ LocalAudioFile _localFile(
   final now = updatedAt ?? DateTime.now().toUtc();
   return LocalAudioFile(
     track: Track(
-      key: _localKey(path),
+      key: key ?? _localKey(path),
       title: metadata?.title?.trim().isNotEmpty == true
           ? metadata!.title!
           : name.trim().isEmpty
@@ -725,6 +788,9 @@ LocalAudioFile _localFile(
       album: metadata?.album?.trim().isNotEmpty == true
           ? AlbumRef(title: metadata!.album!.trim())
           : null,
+      duration: origin == LocalAudioOrigin.imported
+          ? _tagDuration(metadata?.header?.trackLengthSeconds)
+          : null,
       sourceLabel: 'local',
       createdAt: now,
       updatedAt: now,
@@ -734,6 +800,13 @@ LocalAudioFile _localFile(
     tags: metadata,
     sourceTrack: sourceTrack,
   );
+}
+
+Duration? _tagDuration(String? value) {
+  final seconds = double.tryParse(value ?? '');
+  return seconds == null || !seconds.isFinite || seconds <= 0
+      ? null
+      : Duration(milliseconds: (seconds * 1000).round());
 }
 
 /// 媒体库索引条目：保存文件记录及其大小/修改/变更时间指纹，
@@ -772,7 +845,9 @@ final class _LocalIndexEntry {
               title: tags.title,
               artist: tags.artist,
               album: tags.album,
+              header: tags.header,
             ),
+      key: file.track.key,
       sourceTrack: file.sourceTrack,
       updatedAt: file.track.updatedAt,
     ),

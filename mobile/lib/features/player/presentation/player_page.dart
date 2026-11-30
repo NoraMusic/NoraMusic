@@ -10,6 +10,7 @@ import 'package:noramusic/features/player/application/playback_options.dart';
 import 'package:noramusic/features/player/presentation/player_cast_sheet.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/features/player/presentation/player_backdrop.dart';
@@ -27,6 +28,7 @@ import 'package:noramusic/features/player/presentation/player_lyrics_status.dart
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
+import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
@@ -1169,6 +1171,23 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet>
               endIndent: 16,
               color: tokens.colors.hairline,
             ),
+            if (isIOS) ...[
+              const ListTile(
+                leading: Icon(Icons.speaker_group_outlined),
+                title: Text('AirPlay'),
+                trailing: SizedBox(
+                  width: kMinInteractiveDimension,
+                  height: kMinInteractiveDimension,
+                  child: UiKitView(viewType: 'noramusic/ios_airplay'),
+                ),
+              ),
+              Divider(
+                height: 1,
+                indent: 52,
+                endIndent: 16,
+                color: tokens.colors.hairline,
+              ),
+            ],
             ListTile(
               leading: const Icon(Icons.equalizer_rounded),
               title: const Text('音效'),
@@ -1185,26 +1204,28 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet>
               title: const Text('驾驶模式'),
               onTap: () => _openPage('/drive-mode'),
             ),
-            Divider(
-              height: 1,
-              indent: 52,
-              endIndent: 16,
-              color: tokens.colors.hairline,
-            ),
-            ListTile(
-              leading: const Icon(Icons.cast),
-              title: const Text('投屏播放'),
-              enabled: player.catalogTrack != null,
-              onTap: () => _openAction(
-                (menu) => showNoraSheet<void>(
-                  context,
-                  fullBleed: true,
-                  animationStyle: _playerMoreSheetMotion(context),
-                  replaces: menu,
-                  child: const PlayerCastSheet(),
+            if (!isIOS) ...[
+              Divider(
+                height: 1,
+                indent: 52,
+                endIndent: 16,
+                color: tokens.colors.hairline,
+              ),
+              ListTile(
+                leading: const Icon(Icons.cast),
+                title: const Text('投屏播放'),
+                enabled: player.catalogTrack != null,
+                onTap: () => _openAction(
+                  (menu) => showNoraSheet<void>(
+                    context,
+                    fullBleed: true,
+                    animationStyle: _playerMoreSheetMotion(context),
+                    replaces: menu,
+                    child: const PlayerCastSheet(),
+                  ),
                 ),
               ),
-            ),
+            ],
             Divider(
               height: 1,
               indent: 52,
@@ -1219,26 +1240,21 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet>
                   ? null
                   : () => _openPlaylist(player.catalogTrack!),
             ),
-            Divider(
-              height: 1,
-              indent: 52,
-              endIndent: 16,
-              color: tokens.colors.hairline,
-            ),
-            ListTile(
-              leading: const Icon(Icons.download_outlined),
-              title: const Text('下载'),
-              enabled: player.catalogTrack != null,
-              onTap: player.catalogTrack == null
-                  ? null
-                  : () => _openAction(
-                      (menu) => _chooseDownloadQuality(
-                        context,
-                        player.catalogTrack!,
-                        menu,
-                      ),
-                    ),
-            ),
+            if (player.catalogTrack case final track? when canDownloadTrack(track)) ...[
+              Divider(
+                height: 1,
+                indent: 52,
+                endIndent: 16,
+                color: tokens.colors.hairline,
+              ),
+              ListTile(
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('下载'),
+                onTap: () => _openAction(
+                  (menu) => _chooseDownloadQuality(context, track, menu),
+                ),
+              ),
+            ],
             Divider(
               height: 1,
               indent: 52,
@@ -1335,6 +1351,7 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet>
     final library = ProviderScope.containerOf(context, listen: false)
         .read(libraryProvider.notifier);
     final messenger = ScaffoldMessenger.maybeOf(rootContext);
+    final router = GoRouter.of(rootContext);
     final choice = await chooseDownloadQuality(
       rootContext,
       [track],
@@ -1345,7 +1362,10 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet>
     if (!rootContext.mounted || choice == null) return;
     final created = library.createDownloadTask(track, quality: choice.quality);
     messenger?.showSnackBar(
-      SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
+      SnackBar(
+        content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中'),
+        action: SnackBarAction(label: '查看任务', onPressed: () => router.push('/library/downloads')),
+      ),
     );
   }
 }

@@ -1,7 +1,9 @@
-import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
+import 'package:noramusic/infrastructure/persistence/nora_database_connection.dart';
 import 'package:noramusic/theme/legacy/theme_config_migration.dart';
 
 /// 先把音乐库数据水合完成，再暴露给可变控制器，
@@ -10,6 +12,7 @@ class LibraryBootstrap extends StatefulWidget {
   /// 水合完成后通过 [builder] 把持久化实例交给下层应用。
   const LibraryBootstrap({super.key, required this.builder});
   final Widget Function(LibraryPersistence) builder;
+
   /// 创建负责加载与重试的音乐库引导 State。
   @override
   State<LibraryBootstrap> createState() => _LibraryBootstrapState();
@@ -29,10 +32,15 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
 
   /// 打开并初始化曲库数据库，随后迁移旧主题 key；任一步失败都释放实例并进入失败态。
   Future<void> _load() async {
-    final store = LibraryPersistence(
-      CloudStore(driftDatabase(name: 'nora_library')),
-    );
+    LibraryPersistence? opening;
     try {
+      final downloadRoot = isIOS
+          ? (await iosMusicDirectory('Downloads')).path
+          : null;
+      final store = opening = LibraryPersistence(
+        CloudStore(openNoraDatabase('nora_library')),
+        downloadRoot,
+      );
       await store.initialize();
       // 主题迁移必须在第一帧之前完成,否则旧 key 里的选择会在启动瞬间
       // 表现为「没有主题」再被纠正,出现一次可看见的闪回。
@@ -44,7 +52,7 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
       }
       setState(() => _store = store);
     } catch (_) {
-      store.dispose();
+      opening?.dispose();
       if (mounted) setState(() => _failed = true);
     }
   }

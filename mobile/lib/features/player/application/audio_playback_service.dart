@@ -7,7 +7,9 @@ import 'package:noramusic/features/player/application/audio_cache_providers.dart
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -24,6 +26,7 @@ import 'package:noramusic/features/sources/application/source_manager_providers.
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
+import 'package:noramusic/infrastructure/audio/ios_file_player.dart';
 
 const _mediaArtworkHeaders = <String, String>{
   'user-agent':
@@ -41,9 +44,16 @@ final audioHandlerProvider = Provider<NoraAudioHandler>(
 /// 组装出供 UI 使用的 [PlaybackService] 实例。
 final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   final handler = ref.watch(audioHandlerProvider);
-  final resolver = ref.watch(trackResolverProvider);
+  final PlaybackUrlResolver resolver = isIOS
+      ? ref.watch(demoPlaybackResolverProvider)
+      : ref.watch(trackResolverProvider);
   handler.bindDiagnostics(ref.watch(sourceDiagnosticsProvider));
   handler.bindResolver(resolver);
+  if (isIOS) {
+    handler.resolveLocalArtwork = ref
+        .watch(localMusicRepositoryProvider)
+        .mediaArtwork;
+  }
   handler.bindCache(
     ref.watch(audioFileCacheProvider),
     () => ref.read(settingsProvider).autoCache,
@@ -52,12 +62,14 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
     handler,
     ref.watch(musicCatalogRepositoryProvider),
     resolver: resolver,
-    preferredQuality: () => ref.read(audioEffectsProvider).settings.quality,
+    preferredQuality: isIOS
+        ? null
+        : () => ref.read(audioEffectsProvider).settings.quality,
     resolveLocal: ref.watch(localMusicRepositoryProvider).resolve,
     resolveDownloaded: ref
         .watch(localMusicRepositoryProvider)
         .resolveDownloaded,
-    coordinator: ref.watch(sourceSwitchCoordinatorProvider),
+    coordinator: isIOS ? null : ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
   );
   ref.onDispose(service.dispose);
@@ -296,7 +308,7 @@ final class AudioPlaybackService
   final MusicCatalogRepository catalog;
 
   /// 曲目标资源解析器（远端 URL 解析）。
-  final TrackResolver? resolver;
+  final PlaybackUrlResolver? resolver;
 
   /// 读取用户设置的最大音质上限。
   final AudioQuality Function()? preferredQuality;
@@ -484,7 +496,8 @@ final class AudioPlaybackService
       }
 
       var playable = track;
-      if (track.key.sourceCode != SourceCode.local &&
+      if (resolver?.requiresProviderPayload != false &&
+          track.key.sourceCode != SourceCode.local &&
           track.providerPayload?.completeness != PayloadCompleteness.complete) {
         final scope = RequestScope(
           requestId: 'preload-detail-${track.key}',
@@ -716,7 +729,8 @@ final class AudioPlaybackService
         await _playSession(session, generation, startPlaying: startPlaying);
         return;
       }
-      if (track.key.sourceCode != SourceCode.local &&
+      if (resolver?.requiresProviderPayload != false &&
+          track.key.sourceCode != SourceCode.local &&
           track.providerPayload?.completeness != PayloadCompleteness.complete) {
         final scope = RequestScope(
           requestId: 'playback-detail-$generation',
@@ -971,22 +985,36 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   /// 构造 handler：订阅音频引擎各流，把位置、时长、状态与错误映射为
   /// 对外发布的播放状态与媒体条目。
-  NoraAudioHandler({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
+  NoraAudioHandler({AudioPlayer? player, bool manageIosSession = false})
+    : _manageIosSession = manageIosSession,
+      _iosFilePlayer = manageIosSession ? IosFilePlayer() : null,
+      _player =
+          player ??
+          AudioPlayer(
+            handleInterruptions: !manageIosSession,
+            handleAudioSessionActivation: !manageIosSession,
+          ) {
     ratingStyle.add(RatingStyle.heart);
     _subscriptions.addAll([
       _player.positionStream.listen((position) {
+        if (_usesIosFilePlayer) return;
         _position = position;
         _publishState();
       }),
       _player.durationStream.listen((_) {
+        if (_usesIosFilePlayer) return;
         // 使用引擎当前快照，而不是队列里的旧时长。
         if (_trackLoaded) _updateMediaDuration(_player.duration);
         _publishState();
       }),
-      _player.playerStateStream.listen(_onPlayerState),
-      _player.playbackEventStream.listen((_) => _publishState()),
+      _player.playerStateStream.listen((state) {
+        if (!_usesIosFilePlayer) _onPlayerState(state);
+      }),
+      _player.playbackEventStream.listen((_) {
+        if (!_usesIosFilePlayer) _publishState();
+      }),
       _player.errorStream.listen((error) {
-        if (!_trackLoaded) return;
+        if (!_trackLoaded || _usesIosFilePlayer) return;
         _playbackError = '音频加载失败（${error.code}），请重试或更换音源';
         _emitState(
           playbackState.value.copyWith(
@@ -996,6 +1024,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           ),
         );
       }),
+      if (_iosFilePlayer case final filePlayer?)
+        filePlayer.changes.listen((state) {
+          if (state == null || state.operation != _operation) return;
+          _position = state.position;
+          if (_trackLoaded) _updateMediaDuration(state.duration);
+          _onPlayerState(state.player);
+        }),
     ]);
   }
 
@@ -1034,6 +1069,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   final AudioPlayer _player;
+  final IosFilePlayer? _iosFilePlayer;
+  bool get _usesIosFilePlayer => _iosFilePlayer?.active == true;
+  IosFileState? get _iosFileState => _iosFilePlayer?.state;
+  bool get _playing => _iosFileState?.player.playing ?? _player.playing;
   final _engineEvents = StreamController<PlaybackEngineEvent>.broadcast();
 
   /// 引擎状态事件流：每次发布的状态都附带原始曲目 key 与播放代际。
@@ -1054,10 +1093,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
-  /// Android 音频会话 id 变更流（供音效等设备级集成使用）。
-  Stream<int?> get audioSessionIds => _player.androidAudioSessionIdStream;
+  /// 当前能应用音效的播放会话。
+  Stream<int?> get audioSessionIds =>
+      _iosFilePlayer?.effectSessions ?? _player.androidAudioSessionIdStream;
   final _subscriptions = <StreamSubscription<Object?>>[];
-  TrackResolver? _resolver;
+  PlaybackUrlResolver? _resolver;
+  Future<Uri?> Function(SongKey)? resolveLocalArtwork;
   AudioFileCache? _cache;
   bool Function()? _autoCache;
   CachingAudioSource? _cacheSource;
@@ -1127,7 +1168,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   /// 绑定曲目标资源解析器（远端 URL 解析）。
-  void bindResolver(TrackResolver resolver) {
+  void bindResolver(PlaybackUrlResolver resolver) {
     _resolver = resolver;
   }
 
@@ -1135,6 +1176,89 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Future<void> configureSession() async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
+    if (_manageIosSession) {
+      _iosSession = session;
+      _subscriptions.add(
+        const EventChannel('noramusic/ios_audio_session')
+            .receiveBroadcastStream()
+            .cast<String>()
+            .listen(
+              (event) => unawaited(_handleSessionEvent(event)),
+              onError: (Object _) => _diagnostic('iOS 音频会话事件不可用'),
+            ),
+      );
+    }
+  }
+
+  final bool _manageIosSession;
+  AudioSession? _iosSession;
+  int _playIntent = 0;
+  int? _interruptedOperation;
+  bool _wantsIosPlayback = false;
+
+  Future<void> _handleSessionEvent(String event) async {
+    try {
+      switch (event) {
+        case 'interrupted':
+          if (_wantsIosPlayback && _trackLoaded) {
+            _interruptedOperation = _operation;
+            _playIntent++;
+            await _pauseEngine();
+          }
+        case 'resume':
+          if (_interruptedOperation == _operation && _trackLoaded) {
+            _interruptedOperation = null;
+            await localPlay();
+          }
+        case 'routeLost':
+          await pause();
+        case 'reset':
+          await pause();
+          await _iosSession?.configure(const AudioSessionConfiguration.music());
+        case 'stayPaused':
+          if (_interruptedOperation == _operation) {
+            _wantsIosPlayback = false;
+            _interruptedOperation = null;
+          }
+      }
+    } catch (_) {
+      _diagnostic('iOS 音频会话切换失败');
+    }
+  }
+
+  Future<void> _activateAndPlay(int operation) async {
+    final session = _iosSession;
+    final intent = ++_playIntent;
+    if (session != null) {
+      _wantsIosPlayback = true;
+      try {
+        final activated = await session.setActive(true);
+        if (operation != _operation || intent != _playIntent) return;
+        if (!activated) throw StateError('iOS audio session unavailable');
+      } catch (_) {
+        if (intent == _playIntent) _wantsIosPlayback = false;
+        rethrow;
+      }
+    }
+    unawaited(
+      (_usesIosFilePlayer ? _iosFilePlayer!.play() : _player.play()).catchError((Object error) {
+        if (operation != _operation || intent != _playIntent) return;
+        _playbackError = error is PlayerException
+            ? '音频播放失败（${error.code}），请重试'
+            : '音频播放失败，请重试';
+        _publishState();
+      }),
+    );
+  }
+
+  Future<void> _pauseEngine() =>
+      _usesIosFilePlayer ? _iosFilePlayer!.pause() : _player.pause();
+
+  Future<void> _stopEngines(int operation) async {
+    await Future.wait([
+      if (_iosFilePlayer case final filePlayer?) filePlayer.stop(operation),
+      _player.stop(),
+    ]);
   }
 
   /// 加载并播放曲目标资源：优先使用本地 URI（下载或缓存文件），
@@ -1157,6 +1281,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       throw StateError('Track resolver has not been bound');
     }
     final operation = ++_operation;
+    _interruptedOperation = null;
+    _wantsIosPlayback = false;
     _originalKey = (originalTrack ?? track).key;
     _playbackGeneration = generation;
     _resolutionCancellation?.cancel();
@@ -1168,8 +1294,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       unawaited(
         cancellation.whenCancelled.then((_) {
           if (operation == _operation && !_trackLoaded) {
-            ++_operation;
-            unawaited(_player.stop().catchError((Object _) {}));
+            final stopped = ++_operation;
+            unawaited(_stopEngines(stopped).catchError((Object _) {}));
           }
         }),
       );
@@ -1179,7 +1305,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     ResolvedTrackUrl? resolved;
     final previousCache = _takeCache();
     try {
-      await _player.stop();
+      await _stopEngines(operation);
       await _releaseTaken(previousCache);
       if (operation != _operation) {
         cacheLease?.release();
@@ -1221,16 +1347,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
     _position = Duration.zero;
     final original = originalTrack ?? track;
+    final cover = track.coverUrl ?? original.coverUrl;
     final item = MediaItem(
       id: original.key.toString(),
       title: original.title,
       artist: original.artists.map((artist) => artist.name).join(' / '),
       album: original.album?.title,
       duration: track.duration,
-      artUri: track.coverUrl ?? original.coverUrl,
-      artHeaders: track.coverUrl == null && original.coverUrl == null
-          ? null
-          : _mediaArtworkHeaders,
+      artUri: cover,
+      artHeaders: cover == null ? null : _mediaArtworkHeaders,
       rating: Rating.newHeartRating(_favorite),
       extras: {
         'resourceKey': track.key.toString(),
@@ -1238,25 +1363,51 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       },
     );
     mediaItem.add(item);
+    final artworkLoader = resolveLocalArtwork;
+    if (artworkLoader != null && localUri?.isScheme('file') == true) {
+      unawaited(_publishLocalArtwork(artworkLoader, original.key, operation));
+    }
     // 一旦确定媒体会话身份就立即发布。部分 Android 版本依据第一对
     // 自洽的“媒体条目 + 播放状态”创建通知/锁屏卡片；若等待 ExoPlayer
     // 的源回调，在资源解析或缓冲期间可能导致卡片不出现。
     _publishState();
     try {
       final cache = _cache;
-      final AudioSource source;
+      AudioSource source = AudioSource.uri(uri);
       if (resolved != null &&
           cache != null &&
-          _autoCache?.call() == true &&
-          !uri.path.toLowerCase().endsWith('.m3u8') &&
-          !uri.path.toLowerCase().endsWith('.mpd')) {
-        source = _cacheSource = cache.source(
-          track,
-          resolved,
-          originalTrack: original,
-        );
-      } else {
-        source = AudioSource.uri(uri);
+          _autoCache?.call() == true) {
+        if (uri.isScheme('file')) {
+          AudioCacheLease? lease;
+          try {
+            lease = await cache.cacheFile(
+              track,
+              resolved,
+              originalTrack: original,
+              canWrite: () => operation == _operation &&
+                  cancellation?.isCancelled != true &&
+                  _autoCache?.call() == true,
+            );
+          } catch (_) {
+            _diagnostic('本机音频缓存写入失败');
+          }
+          if (operation != _operation) {
+            lease?.release();
+            return;
+          }
+          if (lease != null) {
+            _cacheLease = lease;
+            source = AudioSource.uri(lease.file.uri);
+          }
+        } else if (!_manageIosSession &&
+            !uri.path.toLowerCase().endsWith('.m3u8') &&
+            !uri.path.toLowerCase().endsWith('.mpd')) {
+          source = _cacheSource = cache.source(
+            track,
+            resolved,
+            originalTrack: original,
+          );
+        }
       }
       Duration? duration;
       _loadElapsed = Stopwatch()..start();
@@ -1272,7 +1423,16 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       // 开启，以便提前进入就绪状态。
       final preload = source is! CachingAudioSource || !startPlaying;
       try {
-        duration = await _player
+        final filePlayer = _iosFilePlayer;
+        if (filePlayer != null && source is UriAudioSource && source.uri.isScheme('file')) {
+          try {
+            duration = await filePlayer.load(source.uri, operation);
+          } on PlatformException {
+            _diagnostic('iOS 本地音效引擎无法读取此文件');
+          }
+        }
+        if (operation != _operation) return;
+        duration ??= await _player
             .setAudioSource(source, preload: preload)
             .timeout(const Duration(seconds: 15));
         _diagnostic('setAudioSource 结束', details: 'result=success');
@@ -1304,23 +1464,33 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _trackLoaded = true;
       _updateMediaDuration(duration ?? _player.duration);
       if (startPlaying) {
-        unawaited(
-          _player.play().catchError((Object error) {
-            if (operation != _operation) return;
-            _playbackError = error is PlayerException
-                ? '音频播放失败（${error.code}），请重试或更换音源'
-                : '音频播放失败，请重试或更换音源';
-            _publishState();
-          }),
-        );
+        await _activateAndPlay(operation);
       }
     } catch (_) {
       if (operation == _operation) {
         final previousCache = _takeCache();
-        await _player.stop();
+        await _stopEngines(operation);
         await _releaseTaken(previousCache);
         rethrow;
       }
+    }
+  }
+
+  Future<void> _publishLocalArtwork(
+    Future<Uri?> Function(SongKey) load,
+    SongKey key,
+    int operation,
+  ) async {
+    try {
+      final cover = await load(key);
+      final item = mediaItem.value;
+      if (cover != null &&
+          operation == _operation &&
+          item?.id == key.toString()) {
+        mediaItem.add(item!.copyWith(artUri: cover, artHeaders: null));
+      }
+    } catch (_) {
+      // A missing cover should not interrupt playback.
     }
   }
 
@@ -1348,7 +1518,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       // 正常路径下 Flutter 状态控制器会通过该回调恢复引擎。
       // 当控制器已被重建或暂时不同步、但当前资源仍在已加载状态时，
       // 让媒体会话指令保持自愈能力。
-      if (_trackLoaded && !_player.playing) await localPlay();
+      if (_trackLoaded && !_playing) await localPlay();
       return;
     }
     await localPlay();
@@ -1358,16 +1528,14 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Future<void> localPlay() async {
     if (!_trackLoaded) return;
     final operation = _operation;
-    // just_audio 的 play() future 只有在播放结束、暂停或停止时才完成。
-    // 控制指令应在派发后立即返回，否则上述系统播放兜底会在用户
-    // 下一次暂停后又把引擎重新拉起。
-    unawaited(
-      _player.play().catchError((Object error) {
-        if (operation != _operation) return;
-        _playbackError = '音频播放失败，请重试或更换音源';
-        _publishState();
-      }),
-    );
+    _interruptedOperation = null;
+    try {
+      await _activateAndPlay(operation);
+    } catch (_) {
+      if (operation != _operation) return;
+      _playbackError = '当前无法启动音频会话，请重试';
+      _publishState();
+    }
   }
 
   /// 媒体会话“暂停”指令：优先转发给房间或本地状态控制器。
@@ -1387,7 +1555,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   /// 直接暂停引擎。
-  Future<void> localPause() => _player.pause();
+  Future<void> localPause() async {
+    _playIntent++;
+    _interruptedOperation = null;
+    _wantsIosPlayback = false;
+    await _pauseEngine();
+  }
 
   /// 媒体会话“跳转”指令：房间 → 本地控制器 → 直接引擎跳转。
   @override
@@ -1397,7 +1570,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       localSeek(position);
 
   /// 直接让引擎跳转到指定位置。
-  Future<void> localSeek(Duration position) => _player.seek(position);
+  Future<void> localSeek(Duration position) => _usesIosFilePlayer
+      ? _iosFilePlayer!.seek(position)
+      : _player.seek(position);
 
   /// 媒体会话“停止”指令：优先委托本地状态控制器。
   @override
@@ -1477,25 +1652,48 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   /// 停止引擎并清理：递增操作序号、取消在途解析、释放缓存并复位位置。
   Future<void> localStop() async {
-    ++_operation;
+    final operation = ++_operation;
+    _playIntent++;
+    _interruptedOperation = null;
+    _wantsIosPlayback = false;
     _playbackError = null;
     _resolutionCancellation?.cancel();
     _resolutionCancellation = null;
     _trackLoaded = false;
     final previousCache = _takeCache();
-    await _player.stop();
+    await _stopEngines(operation);
     await _releaseTaken(previousCache);
+    final session = _iosSession;
+    if (session != null && operation == _operation) {
+      mediaItem.add(null);
+      try {
+        await session.setActive(
+          false,
+          avAudioSessionSetActiveOptions:
+              AVAudioSessionSetActiveOptions.notifyOthersOnDeactivation,
+        );
+      } catch (_) {
+        _diagnostic('iOS 音频会话释放失败');
+      }
+    }
+    if (operation != _operation) return;
     _position = Duration.zero;
     _publishState();
   }
 
   /// 设置播放倍速。
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) async {
+    await _player.setSpeed(speed);
+    await _iosFilePlayer?.setSpeed(speed);
+  }
 
   /// 设置播放音量，钳制到 0.0–1.0。
-  Future<void> setVolume(double volume) =>
-      _player.setVolume(volume.clamp(0.0, 1.0).toDouble());
+  Future<void> setVolume(double volume) async {
+    final value = volume.clamp(0.0, 1.0).toDouble();
+    await _player.setVolume(value);
+    await _iosFilePlayer?.setVolume(value);
+  }
 
   /// 把引擎探测到的有效时长同步到媒体条目（跳过空或非法时长）。
   void _updateMediaDuration(Duration? duration) {
@@ -1519,7 +1717,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       );
       return;
     }
-    final processing = switch (_player.processingState) {
+    final ios = _iosFileState;
+    final playing = _playing;
+    final processing = switch (ios?.player.processingState ?? _player.processingState) {
       ProcessingState.idle => AudioProcessingState.idle,
       ProcessingState.loading => AudioProcessingState.loading,
       ProcessingState.buffering => AudioProcessingState.buffering,
@@ -1529,34 +1729,42 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _emitState(
       PlaybackState(
         controls: [
-          MediaControl(
-            androidIcon: _favorite
-                ? 'drawable/ic_favorite'
-                : 'drawable/ic_favorite_border',
-            label: _favorite ? '取消收藏' : '收藏歌曲',
-            action: MediaAction.fastForward,
-          ),
+          if (!_manageIosSession)
+            MediaControl(
+              androidIcon: _favorite
+                  ? 'drawable/ic_favorite'
+                  : 'drawable/ic_favorite_border',
+              label: _favorite ? '取消收藏' : '收藏歌曲',
+              action: MediaAction.fastForward,
+            ),
           MediaControl.skipToPrevious,
           // audio_service 在 Android 上把 play 动作映射为 KEYCODE_MUTE，
           // 部分设备会在其到达媒体会话前直接丢弃。保留与状态匹配的图标，
           // 但派发标准的切换按键。
-          (_player.playing ? MediaControl.pause : MediaControl.play).copyWith(
-            action: MediaAction.playPause,
-          ),
+          if (_manageIosSession)
+            playing ? MediaControl.pause : MediaControl.play
+          else
+            (playing ? MediaControl.pause : MediaControl.play).copyWith(
+              action: MediaAction.playPause,
+            ),
           MediaControl.skipToNext,
         ],
-        systemActions: const {
+        systemActions: {
           MediaAction.skipToPrevious,
           MediaAction.skipToNext,
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
+          if (!_manageIosSession ||
+              (mediaItem.value?.duration ?? Duration.zero) > Duration.zero)
+            MediaAction.seek,
+          if (!_manageIosSession) ...const {
+            MediaAction.seekForward,
+            MediaAction.seekBackward,
+          },
         },
         androidCompactActionIndices: const [0, 1, 2],
         processingState: processing,
-        playing: _player.playing,
+        playing: playing,
         updatePosition: _position,
-        bufferedPosition: _player.bufferedPosition,
+        bufferedPosition: ios?.duration ?? _player.bufferedPosition,
         speed: _player.speed,
         queueIndex: 0,
       ),
@@ -1572,6 +1780,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       await subscription.cancel();
     }
     await _player.dispose();
+    await _iosFilePlayer?.dispose(_operation);
     await _engineEvents.close();
     await _releaseCache();
   }

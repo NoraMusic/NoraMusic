@@ -44,13 +44,19 @@ final class ResolvedTrackUrl {
   final int runtimeGeneration;
 }
 
-/// 曲目 -> 可播放 URL 的解析器。
-///
-/// 只负责能力/音质校验、音质交集选择、URL 短缓存与失效重解析；真正的跨进程
-/// 请求、代次登记与预算由 [ActiveSourceRuntime]（音源 Notifier）承担。不接入
-/// 任何真实平台搜索：musicInfo 来自 [Track.providerPayload]，缺失即失败，
-/// 绝不臆造字段。
-final class TrackResolver {
+/// Resolves a catalog identity into a resource the system player can open.
+abstract interface class PlaybackUrlResolver {
+  bool get requiresProviderPayload;
+
+  Future<ResolvedTrackUrl> resolve(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  });
+}
+
+/// LX 曲目解析器。音质选择和短缓存由本层管理，跨进程请求和代次登记由运行时处理。
+final class TrackResolver implements PlaybackUrlResolver {
   /// 组装解析器：未注入时钟与缓存时创建默认值，保证两者共享同一单调时钟。
   factory TrackResolver({
     required ActiveSourceRuntime runtime,
@@ -79,6 +85,9 @@ final class TrackResolver {
   final MonotonicClock clock;
   final ResolvedUrlCache cache;
   final Future<void> Function()? ensureStarted;
+
+  @override
+  bool get requiresProviderPayload => true;
 
   /// AudioQuality -> LX 音质字符串。保留平台原始含义，不臆造档位。
   static const Map<AudioQuality, String> qualityStrings = {
@@ -130,6 +139,7 @@ final class TrackResolver {
   }
 
   /// 解析一首歌的可播放 URL。命中未过期缓存则直接返回，不发起跨进程请求。
+  @override
   Future<ResolvedTrackUrl> resolve(
     Track track, {
     AudioQuality? preferred,

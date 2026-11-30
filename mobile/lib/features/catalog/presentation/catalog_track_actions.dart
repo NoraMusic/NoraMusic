@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -121,13 +123,15 @@ class CatalogTrackActions extends ConsumerWidget {
                   Navigator.of(context).pop();
                 },
               ),
-              Divider(height: 1, color: tokens.colors.hairline),
-              _Action(
-                icon: Icons.download_outlined,
-                title: '下载',
-                reason: '创建用户下载任务',
-                onTap: () => unawaited(_downloadTrack(context, ref, track)),
-              ),
+              if (canDownloadTrack(track)) ...[
+                Divider(height: 1, color: tokens.colors.hairline),
+                _Action(
+                  icon: Icons.download_outlined,
+                  title: '下载',
+                  reason: '创建用户下载任务',
+                  onTap: () => unawaited(_downloadTrack(context, ref, track)),
+                ),
+              ],
             ],
           ),
         ),
@@ -146,10 +150,14 @@ class CatalogTrackActions extends ConsumerWidget {
     final created = ref
         .read(libraryProvider.notifier)
         .createDownloadTask(track, quality: choice.quality);
-    if (!context.mounted) return;
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中')),
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中'),
+        action: SnackBarAction(label: '查看任务', onPressed: () => router.push('/library/downloads')),
+      ),
     );
   }
 

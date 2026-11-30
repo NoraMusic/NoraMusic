@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/tokens/color_tokens.dart';
@@ -175,12 +176,14 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
       themeMode: themeMode,
       routerConfig: widget.router,
       builder: (context, child) {
-        final content = _UpdatePromptHost(
-          navigatorKey: widget.navigatorKey,
-          child: child ?? const SizedBox.shrink(),
+        final page = child ?? const SizedBox.shrink();
+        final hosted = AgentOverlayHost(
+          router: widget.router,
+          child: isIOS
+              ? page
+              : _UpdatePromptHost(navigatorKey: widget.navigatorKey, child: page),
         );
-        final hosted = AgentOverlayHost(router: widget.router, child: content);
-        return kDebugMode && widget.enableDebugConsole
+        return !isIOS && kDebugMode && widget.enableDebugConsole
             ? _LogarteHost(child: hosted)
             : hosted;
       },

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -171,9 +172,7 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      preview == null
-                          ? '预览不可用'
-                          : '预览：$preview（扩展名以实际音频为准）',
+                      preview == null ? '预览不可用' : '预览：$preview（扩展名以实际音频为准）',
                       style: tokens.typo.caption.copyWith(
                         color: tokens.colors.textSecondary,
                       ),
@@ -190,92 +189,100 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                     ),
                     onTap: _error != null || !isDirty
                         ? null
-                        : () => save(rules.copyWith(namePattern: _pattern.text)),
+                        : () =>
+                              save(rules.copyWith(namePattern: _pattern.text)),
                   ),
                 ],
               ),
             ],
           ),
         ),
-        const SettingsSectionHeader('下载标签写入'),
+        SettingsSectionHeader(isIOS ? '离线歌词' : '下载标签写入'),
         SettingsGroupCard(
           dividerIndent: 16,
           margin: EdgeInsets.zero,
           children: [
-            ToggleRow(
-              title: '基础信息',
-              description: '歌曲标题、艺人与专辑',
-              value: rules.basic,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
+            if (isIOS)
+              ToggleRow(
+                title: '随歌曲保存歌词',
+                description: '保存同名 LRC 文件，离线也能同步显示',
+                value: rules.lyrics || rules.separateLrc,
+                onChanged: (value) =>
+                    save(rules.copyWith(lyrics: value, separateLrc: false)),
+              )
+            else ...[
+              ToggleRow(
+                title: '基础信息',
+                description: '歌曲标题、艺人与专辑',
+                value: rules.basic,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                onChanged: (value) => save(rules.copyWith(basic: value)),
               ),
-              onChanged: (value) => save(rules.copyWith(basic: value)),
-            ),
-            ToggleRow(
-              title: '封面',
-              description: '将封面嵌入音频文件',
-              value: rules.cover,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
+              ToggleRow(
+                title: '封面',
+                description: '将封面嵌入音频文件',
+                value: rules.cover,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                onChanged: (value) => save(rules.copyWith(cover: value)),
               ),
-              onChanged: (value) => save(rules.copyWith(cover: value)),
-            ),
-            ToggleRow(
-              title: '歌词信息',
-              description: '将歌词写入音频标签',
-              value: rules.lyrics,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
+              ToggleRow(
+                title: '歌词信息',
+                description: '将歌词写入音频标签',
+                value: rules.lyrics,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                onChanged: (value) => save(rules.copyWith(lyrics: value)),
               ),
-              onChanged: (value) => save(rules.copyWith(lyrics: value)),
-            ),
-            ToggleRow(
-              title: '单独下载歌词文件',
-              description: '保存同名 LRC 文件',
-              value: rules.separateLrc,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
+              ToggleRow(
+                title: '单独下载歌词文件',
+                description: '保存同名 LRC 文件',
+                value: rules.separateLrc,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                onChanged: (value) => save(rules.copyWith(separateLrc: value)),
               ),
-              onChanged: (value) => save(rules.copyWith(separateLrc: value)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '歌词格式',
-                    style: tokens.typo.bodyStrong.copyWith(
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ChipSelector(
-                    options: const [
-                      ('标准LRC歌词', '标准LRC歌词'),
-                      ('逐字歌词', '逐字歌词'),
-                    ],
-                    selected: rules.lyricFormat,
-                    onChanged: (value) =>
-                        save(rules.copyWith(lyricFormat: value)),
-                  ),
-                  if (rules.lyricFormat == '逐字歌词')
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        '来源没有逐字歌词时，保存标准 LRC 歌词',
-                        style: tokens.typo.caption.copyWith(
-                          color: tokens.colors.textSecondary,
-                        ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '歌词格式',
+                      style: tokens.typo.bodyStrong.copyWith(
+                        color: tokens.colors.textPrimary,
                       ),
                     ),
-                ],
+                    const SizedBox(height: 10),
+                    ChipSelector(
+                      options: const [('标准LRC歌词', '标准LRC歌词'), ('逐字歌词', '逐字歌词')],
+                      selected: rules.lyricFormat,
+                      onChanged: (value) =>
+                          save(rules.copyWith(lyricFormat: value)),
+                    ),
+                    if (rules.lyricFormat == '逐字歌词')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          '来源没有逐字歌词时，保存标准 LRC 歌词',
+                          style: tokens.typo.caption.copyWith(
+                            color: tokens.colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
         ),
         if (state.saving) ...[

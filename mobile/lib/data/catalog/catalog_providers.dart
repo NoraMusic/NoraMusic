@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_adapter.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_catalog_mapper.dart';
 import 'package:noramusic/data/catalog/adapters/kw/kw_http_transport.dart';
@@ -15,6 +17,14 @@ import 'package:noramusic/data/repositories/music_catalog_repository_impl.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/music_platform_registry.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
+import 'package:path_provider/path_provider.dart';
+
+final demoPlaybackResolverProvider = Provider<DemoPlaybackResolver>(
+  (ref) => DemoPlaybackResolver(
+    cacheDirectory: getTemporaryDirectory,
+    enabled: iosMockCatalogEnabled,
+  ),
+);
 
 /// 已注册的平台策略。
 ///
@@ -22,6 +32,7 @@ import 'package:noramusic/domain/services/music_platform_strategy.dart';
 final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
   ref,
 ) {
+  if (isIOS) return [if (iosMockCatalogEnabled) DemoCatalog()];
   final scheduler = ref.watch(platformRequestSchedulerProvider);
   final cache = ref.watch(platformCacheRepositoryProvider);
   /// 为各平台构建"缓存层 + HTTP 层"组合的目录传输通道，并登记释放客户端。

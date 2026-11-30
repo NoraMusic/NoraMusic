@@ -1034,11 +1034,11 @@ class AudioService {
   static Future<void> _observeMediaItem() async {
     Object? artFetchOperationId;
     _handler.mediaItem.listen((mediaItem) async {
+      final operationId = Object();
+      artFetchOperationId = operationId;
       if (mediaItem == null) {
         return;
       }
-      final operationId = Object();
-      artFetchOperationId = operationId;
       final artUri = mediaItem.artUri;
       if (artUri == null || artUri.scheme == 'content') {
         _platform

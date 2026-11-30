@@ -2,6 +2,21 @@
 ///
 /// 目录 ID 的前缀是音源平台编码，绝不是 LX 脚本或云服务器 ID。
 abstract final class RouteIds {
+  static const _unavailableOnIOS = [
+    '/settings/permissions',
+    '/settings/directories',
+    '/settings/notifications',
+    '/settings/floating-lyrics',
+    '/settings/update',
+    '/settings/sources',
+    '/player/output',
+  ];
+
+  /// iOS 路由和设置搜索共用尚未适配的页面清单。
+  static bool supportsIOS(String path) => !_unavailableOnIOS.any(
+    (prefix) => path == prefix || path.startsWith('$prefix/'),
+  );
+
   static final RegExp _sourceCode = RegExp(r'^[a-z0-9_-]{1,32}$');
   static final RegExp _serverId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
   static final RegExp _uuid = RegExp(

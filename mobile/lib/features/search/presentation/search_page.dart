@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
@@ -53,7 +54,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _pageState = initialQuery.isEmpty
         ? SearchPageState.initial
         : SearchPageState.result;
-    _initialSource = widget.initialSource;
+    _initialSource = isIOS ? 'demo' : widget.initialSource;
     _controller.addListener(_inputChanged);
     _focusNode.addListener(_onFocusChanged);
 
@@ -491,14 +492,15 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     color: tokens.colors.accent,
                   ),
                   const SizedBox(width: 6),
-                  Text('热门搜索', style: tokens.typo.heading),
+                  Text(isIOS ? '试听样例' : '热门搜索', style: tokens.typo.heading),
                   const Spacer(),
-                  Text(
-                    '实时热榜',
-                    style: tokens.typo.label.copyWith(
-                      color: tokens.colors.textTertiary,
+                  if (!isIOS)
+                    Text(
+                      '实时热榜',
+                      style: tokens.typo.label.copyWith(
+                        color: tokens.colors.textTertiary,
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 12),

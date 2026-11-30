@@ -24,8 +24,8 @@ abstract interface class AudioEffectGateway {
   );
 }
 
-/// Android 实现：经 MethodChannel 调用原生音效链。
-class AndroidAudioEffectGateway implements AudioEffectGateway {
+/// 通过 MethodChannel 调用当前宿主的原生音效链。
+class NativeAudioEffectGateway implements AudioEffectGateway {
   static const _channel = MethodChannel('noramusic/audio_effects');
   /// 单调递增修订号：随每次 apply 携带，供原生侧区分请求的先后次序；
   /// 种子取当前时间戳，起点随实例创建时间前移。

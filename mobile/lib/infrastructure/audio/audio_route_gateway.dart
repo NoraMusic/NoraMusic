@@ -66,8 +66,8 @@ abstract interface class AudioRouteGateway {
   Future<AudioRouteSnapshot?> current();
 }
 
-/// Android 实现：经 MethodChannel/EventChannel 桥接系统音频设备信息。
-class AndroidAudioRouteGateway implements AudioRouteGateway {
+/// 经 MethodChannel/EventChannel 桥接系统音频设备信息。
+class NativeAudioRouteGateway implements AudioRouteGateway {
   static const _eventChannel = EventChannel('noramusic/audio_route_events');
   static const _methodChannel = MethodChannel('noramusic/audio_routes');
 

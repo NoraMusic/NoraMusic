@@ -9,6 +9,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:path/path.dart' as p;
 
 /// 库持久化层的全局 provider。
 final libraryPersistenceProvider = Provider<LibraryPersistence>((ref) {
@@ -21,9 +22,10 @@ final libraryPersistenceProvider = Provider<LibraryPersistence>((ref) {
 /// 本地库文档存储：内存文档 + 可选 CloudStore（Drift）后端，写操作串行化。
 class LibraryPersistence {
   /// [store] 为空时为纯内存实现，便于测试与降级运行。
-  LibraryPersistence([this.store]);
+  LibraryPersistence([this.store, this.downloadRoot]);
 
   final CloudStore? store;
+  final String? downloadRoot;
   static const bucket = 'local-library';
   static const id = 'state';
   final _documents = <String, Map<String, dynamic>>{};
@@ -41,9 +43,9 @@ class LibraryPersistence {
     if (store == null) return;
     final rows = await store!.list(bucket).timeout(const Duration(seconds: 10));
     for (final row in rows) {
-      _documents[row['key'] as String] = Map<String, dynamic>.from(
-        row['value'] as Map,
-      );
+      final key = row['key'] as String;
+      final value = Map<String, dynamic>.from(row['value'] as Map);
+      _documents[key] = key == id ? _downloadPaths(value, fromDisk: true) : value;
     }
     // 在允许任何变更前先验证可能被损坏的文档。
     LibraryDocument.fromJson(read(id) ?? {});
@@ -97,7 +99,7 @@ class LibraryPersistence {
           for (final entry in snapshot.entries) {
             await store!.put(bucket, entry.key, {
               'key': entry.key,
-              'value': entry.value,
+              'value': entry.key == id ? _downloadPaths(entry.value) : entry.value,
             });
           }
           check();
@@ -141,7 +143,10 @@ class LibraryPersistence {
       check?.call();
       if (store != null) {
         await store!.transaction(() async {
-          await store!.put(bucket, key, {'key': key, 'value': snapshot});
+          await store!.put(bucket, key, {
+            'key': key,
+            'value': key == id ? _downloadPaths(snapshot) : snapshot,
+          });
           check?.call();
         });
       }
@@ -159,6 +164,26 @@ class LibraryPersistence {
       if (!_disposed) error.value = '本地保存失败，请重试；退出应用可能丢失未保存的修改';
       throw e;
     });
+  }
+
+  // iOS 可在应用更新时更换沙盒根目录。磁盘只保存相对文件名，运行时使用绝对路径。
+  Map<String, dynamic> _downloadPaths(Map<String, dynamic> document, {bool fromDisk = false}) {
+    final root = downloadRoot;
+    final downloads = document['downloads'];
+    if (root == null || downloads is! List) return document;
+    return {
+      ...document,
+      'downloads': downloads.map((item) {
+        if (item is! Map || item['path'] is! String) return item;
+        final path = item['path'] as String;
+        if (fromDisk) {
+          if (p.isAbsolute(path)) return item;
+          final safe = path.isNotEmpty && path != '.' && path != '..' && p.basename(path) == path;
+          return {...item, 'path': safe ? p.join(root, path) : null};
+        }
+        return p.dirname(path) == root ? {...item, 'path': p.basename(path)} : item;
+      }).toList(),
+    };
   }
 
   /// 异步保存主文档（歌单+下载），错误已通过 error 广播，此处吞掉异常。

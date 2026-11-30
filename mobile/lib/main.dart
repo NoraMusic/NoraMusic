@@ -11,6 +11,7 @@ import 'package:noramusic/app/library_bootstrap.dart';
 import 'package:noramusic/app/playback_session_lifecycle.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/data/cloud/sync_service.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
@@ -37,8 +38,12 @@ Future<void> _runApp(AppLogger logger) async {
     } catch (error) {
       logger.record('liquid_glass', error);
     }
-    await initializeNasBackupScheduler();
-    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    if (!isIOS) {
+      await initializeNasBackupScheduler();
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
     // 边到边绘制 + 透明系统导航栏，让页面背景延伸到手势条区域，
     // 避免底部出现与页面背景不一致的系统白条。
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -50,7 +55,7 @@ Future<void> _runApp(AppLogger logger) async {
     );
     final NoraAudioHandler audioHandler =
         await AudioService.init<NoraAudioHandler>(
-          builder: NoraAudioHandler.new,
+          builder: () => NoraAudioHandler(manageIosSession: isIOS),
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'top.mynora.noramusic.playback',
             androidNotificationChannelName: 'NoraMusic 播放',
@@ -87,10 +92,12 @@ Future<void> _runApp(AppLogger logger) async {
             builder: (context, ref, _) {
               // 常驻同步器：同步不应依赖用户是否打开设置页。
               ref.watch(syncNotifierProvider);
-              ref.read(sourceManagerProvider);
               ref.watch(audioEffectsProvider);
-              ref.watch(nasBackupScheduleProvider);
-              unawaited(ref.read(agentSpeechServiceProvider).warmUp());
+              if (!isIOS) {
+                ref.read(sourceManagerProvider);
+                ref.watch(nasBackupScheduleProvider);
+                unawaited(ref.read(agentSpeechServiceProvider).warmUp());
+              }
               return PlaybackSessionLifecycle(
                 child: NoraMusicApp(
                   createContainer: () => AppContainer.create(logger: logger),

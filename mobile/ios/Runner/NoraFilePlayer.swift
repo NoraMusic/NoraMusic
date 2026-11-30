@@ -1,0 +1,298 @@
+import AVFAudio
+import Flutter
+import Foundation
+
+/// Plays sandbox audio files through the same signal chain that receives equalizer changes.
+final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
+  private enum SettingsError: Error { case invalidEqualizer }
+  private final class Graph {
+    let engine = AVAudioEngine()
+    let player = AVAudioPlayerNode()
+    let converter = AVAudioMixerNode()
+    let equalizer = AVAudioUnitEQ(numberOfBands: 10)
+    let timePitch = AVAudioUnitTimePitch()
+
+    init(file: AVAudioFile) {
+      let source = file.processingFormat
+      let format = AVAudioFormat(
+        standardFormatWithSampleRate: max(source.sampleRate, 44_100), channels: 2
+      )!
+      for node in [player, converter, equalizer, timePitch] as [AVAudioNode] {
+        engine.attach(node)
+      }
+      engine.connect(player, to: converter, format: source)
+      engine.connect(converter, to: equalizer, format: format)
+      engine.connect(equalizer, to: timePitch, format: format)
+      engine.connect(timePitch, to: engine.mainMixerNode, format: format)
+      for (band, frequency) in zip(equalizer.bands, NoraFilePlayer.frequencies) {
+        band.filterType = .parametric
+        band.frequency = frequency
+        band.bandwidth = 1
+      }
+    }
+  }
+
+  private static let frequencies: [Float] = [31, 62, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
+  private var gains = Array(repeating: Float(0), count: frequencies.count)
+  private var preamp: Float = 0
+  private var balance: Float = 0
+  private var speed: Float = 1
+  private var volume: Float = 1
+  private var file: AVAudioFile?
+  private var graph: Graph?
+  private var operation = -1
+  private var scheduleId = 0
+  private var revision = 0
+  private var position: AVAudioFramePosition = 0
+  private var startFrame: AVAudioFramePosition = 0
+  private var playing = false
+  private var completed = false
+  private var timer: Timer?
+  private var observer: NSObjectProtocol?
+  private var sink: FlutterEventSink?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let player = NoraFilePlayer()
+    let messenger = registrar.messenger()
+    for name in ["noramusic/ios_file_player", "noramusic/audio_effects", "noramusic/audio_routes"] {
+      let channel = FlutterMethodChannel(name: name, binaryMessenger: messenger)
+      registrar.addMethodCallDelegate(player, channel: channel)
+    }
+    FlutterEventChannel(name: "noramusic/ios_file_player_events", binaryMessenger: messenger)
+      .setStreamHandler(player)
+    FlutterEventChannel(name: "noramusic/audio_route_events", binaryMessenger: messenger)
+      .setStreamHandler(NoraAudioRouteEvents())
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let arguments = call.arguments as? [String: Any] ?? [:]
+    do {
+      switch call.method {
+      case "apply":
+        try apply(arguments)
+        result(["equalizer": true, "balance": true])
+        return
+      case "current":
+        result(NoraAudioRouteEvents.current())
+        return
+      case "speed":
+        speed = (arguments["value"] as? NSNumber)?.floatValue ?? 1
+        graph?.timePitch.rate = speed
+      case "volume":
+        volume = (arguments["value"] as? NSNumber)?.floatValue ?? 1
+        graph?.converter.outputVolume = volume
+      default:
+        guard let requested = arguments["operation"] as? Int, requested >= operation else {
+          result(snapshot())
+          return
+        }
+        switch call.method {
+        case "load":
+          stopGraph()
+          file = nil
+          position = 0
+          completed = false
+          operation = requested
+          guard let path = arguments["path"] as? String else {
+            throw CocoaError(.fileReadInvalidFileName)
+          }
+          file = try openFile(path)
+        case "stop":
+          stopGraph()
+          file = nil
+          position = 0
+          completed = false
+          operation = requested
+        case "play" where requested == operation:
+          if !playing {
+            if completed { position = 0 }
+            try start()
+          }
+        case "pause" where requested == operation:
+          updatePosition()
+          stopGraph()
+        case "seek" where requested == operation:
+          if let file, let micros = arguments["position"] as? Int {
+            let resume = playing
+            stopGraph()
+            let target = Double(micros) * file.processingFormat.sampleRate / 1_000_000
+            position = AVAudioFramePosition(min(max(0, target), Double(file.length)))
+            completed = position == file.length
+            if resume && !completed { try start() }
+          }
+        default:
+          result(FlutterMethodNotImplemented)
+          return
+        }
+      }
+      publish()
+      result(snapshot())
+    } catch {
+      publish()
+      result(FlutterError(code: "IOS_AUDIO", message: error.localizedDescription, details: nil))
+    }
+  }
+
+  private func openFile(_ path: String) throws -> AVAudioFile {
+    let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath()
+    guard url.path.hasPrefix(home.path + "/") else {
+      throw CocoaError(.fileReadNoPermission)
+    }
+    let file = try AVAudioFile(forReading: url)
+    guard file.length > 0, file.length <= AVAudioFramePosition(AVAudioFrameCount.max),
+          (1...2).contains(file.processingFormat.channelCount),
+          (8_000...192_000).contains(file.processingFormat.sampleRate)
+    else { throw CocoaError(.fileReadUnsupportedScheme) }
+    return file
+  }
+
+  private func start() throws {
+    guard let file, position < file.length else { return }
+    let graph = Graph(file: file)
+    configure(graph)
+    graph.timePitch.rate = speed
+    graph.converter.outputVolume = volume
+    try graph.engine.start()
+    self.graph = graph
+    completed = false
+    playing = true
+    startFrame = position
+    scheduleId += 1
+    let currentSchedule = scheduleId
+    graph.player.scheduleSegment(
+      file, startingFrame: position, frameCount: AVAudioFrameCount(file.length - position),
+      at: nil, completionCallbackType: .dataPlayedBack
+    ) { [weak self] _ in
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.scheduleId == currentSchedule else { return }
+        self.position = self.file?.length ?? 0
+        self.completed = true
+        self.stopGraph()
+        self.publish()
+      }
+    }
+    graph.player.play()
+    observer = NotificationCenter.default.addObserver(
+      forName: .AVAudioEngineConfigurationChange, object: graph.engine, queue: .main
+    ) { [weak self, weak graph] _ in
+      guard let self, let graph, graph === self.graph else { return }
+      self.updatePosition()
+      self.stopGraph()
+      self.publish()
+    }
+    let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+      self?.updatePosition()
+      self?.publish()
+    }
+    self.timer = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  private func updatePosition() {
+    guard playing, let file, let node = graph?.player,
+          let rendered = node.lastRenderTime, let time = node.playerTime(forNodeTime: rendered)
+    else { return }
+    position = max(position, min(file.length, startFrame + time.sampleTime))
+  }
+
+  private func stopGraph() {
+    scheduleId += 1
+    playing = false
+    timer?.invalidate()
+    timer = nil
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
+    graph?.player.stop()
+    graph?.engine.stop()
+    graph = nil
+  }
+
+  private func apply(_ arguments: [String: Any]) throws {
+    guard let values = arguments["bands"] as? [NSNumber], values.count == Self.frequencies.count,
+          values.allSatisfy({ $0.floatValue.isFinite && (-12...12).contains($0.floatValue) })
+    else { throw SettingsError.invalidEqualizer }
+    gains = values.map(\.floatValue)
+    if arguments["bass"] as? Bool == true {
+      for index in 0..<3 { gains[index] = min(12, gains[index] + 3) }
+    }
+    preamp = (arguments["preampDb"] as? NSNumber)?.floatValue ?? 0
+    balance = arguments["balanceEnabled"] as? Bool == true
+      ? (arguments["balance"] as? NSNumber)?.floatValue ?? 0 : 0
+    if let graph { configure(graph) }
+  }
+
+  private func configure(_ graph: Graph) {
+    for (band, gain) in zip(graph.equalizer.bands, gains) {
+      band.gain = gain
+      band.bypass = gain == 0
+    }
+    graph.equalizer.globalGain = preamp
+    graph.converter.pan = balance
+  }
+
+  private func snapshot() -> [String: Any] {
+    let rate = file?.processingFormat.sampleRate ?? 1
+    return [
+      "operation": operation, "revision": revision,
+      "state": file == nil ? "idle" : (completed ? "completed" : "ready"),
+      "playing": playing,
+      "position": Int((Double(position) * 1_000_000 / rate).rounded()),
+      "duration": Int((Double(file?.length ?? 0) * 1_000_000 / rate).rounded()),
+    ]
+  }
+
+  private func publish() {
+    revision += 1
+    sink?(snapshot())
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError?
+  {
+    sink = events
+    publish()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    return nil
+  }
+}
+
+private final class NoraAudioRouteEvents: NSObject, FlutterStreamHandler {
+  private var observer: NSObjectProtocol?
+
+  static func current() -> [String: Any]? {
+    guard let output = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return nil }
+    let kind: String
+    switch output.portType {
+    case .builtInSpeaker, .builtInReceiver: kind = "builtinSpeaker"
+    case .headphones, .lineOut: kind = "wiredHeadphone"
+    case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: kind = "bluetooth"
+    case .carAudio: kind = "car"
+    case .usbAudio: kind = "usb"
+    case .airPlay: kind = "remote"
+    default: kind = "unknown"
+    }
+    return ["kind": kind, "key": output.uid, "name": output.portName, "remote": kind == "remote"]
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError?
+  {
+    _ = onCancel(withArguments: nil)
+    events(Self.current())
+    observer = NotificationCenter.default.addObserver(
+      forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+    ) { _ in events(Self.current()) }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
+    return nil
+  }
+}
