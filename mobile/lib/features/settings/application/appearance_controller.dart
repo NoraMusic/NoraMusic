@@ -39,6 +39,9 @@ enum AppearanceFontMode { theme, custom }
 /// 播放页样式模式：跟随主题或强制沉浸式/黑胶/封面聚焦/纯封面。
 enum AppearancePlaybackMode { theme, immersive, vinyl, coverFocus, coverOnly }
 
+/// 全屏播放页底部控件的外观。
+enum PlaybackControlsStyle { minimal, classic }
+
 /// 背景来源模式：跟随主题或使用用户导入的自定义图片。
 enum AppearanceBackgroundMode { theme, custom }
 
@@ -109,6 +112,7 @@ class AppearanceSettings {
     this.font,
     this.localFonts = const [],
     this.playbackMode = AppearancePlaybackMode.theme,
+    this.playbackControlsStyle = PlaybackControlsStyle.minimal,
     this.backgroundMode = AppearanceBackgroundMode.theme,
     this.backgroundPath,
     this.loading = false,
@@ -123,6 +127,7 @@ class AppearanceSettings {
   /// 用户离线时也能重新选择已导入的字体。
   final List<AppearanceFontSelection> localFonts;
   final AppearancePlaybackMode playbackMode;
+  final PlaybackControlsStyle playbackControlsStyle;
   final AppearanceBackgroundMode backgroundMode;
   final String? backgroundPath;
   final bool loading;
@@ -136,6 +141,7 @@ class AppearanceSettings {
     Object? font = _unset,
     List<AppearanceFontSelection>? localFonts,
     AppearancePlaybackMode? playbackMode,
+    PlaybackControlsStyle? playbackControlsStyle,
     AppearanceBackgroundMode? backgroundMode,
     Object? backgroundPath = _unset,
     bool? loading,
@@ -148,6 +154,7 @@ class AppearanceSettings {
         : font as AppearanceFontSelection?,
     localFonts: localFonts ?? this.localFonts,
     playbackMode: playbackMode ?? this.playbackMode,
+    playbackControlsStyle: playbackControlsStyle ?? this.playbackControlsStyle,
     backgroundMode: backgroundMode ?? this.backgroundMode,
     backgroundPath: identical(backgroundPath, _unset)
         ? this.backgroundPath
@@ -165,6 +172,7 @@ class AppearanceSettings {
     if (font != null) 'font': font!.toJson(),
     'localFonts': localFonts.map((item) => item.toJson()).toList(),
     'playbackMode': playbackMode.name,
+    'playbackControlsStyle': playbackControlsStyle.name,
     'backgroundMode': backgroundMode.name,
     if (backgroundPath != null) 'backgroundPath': backgroundPath,
   };
@@ -203,6 +211,10 @@ class AppearanceSettings {
       font: selected,
       localFonts: List.unmodifiable(localFonts),
       playbackMode: parsePlaybackMode(),
+      playbackControlsStyle: PlaybackControlsStyle.values.firstWhere(
+        (value) => value.name == json['playbackControlsStyle'],
+        orElse: () => PlaybackControlsStyle.minimal,
+      ),
       backgroundMode: parseBackgroundMode(),
       backgroundPath: background is String && background.isNotEmpty
           ? background
@@ -439,6 +451,10 @@ class AppearanceController extends Notifier<AppearanceSettings> {
   /// 切换播放页样式模式并提交。
   Future<void> setPlaybackMode(AppearancePlaybackMode mode) =>
       _commit(state.copyWith(playbackMode: mode, error: null));
+
+  /// 切换播放控件外观并提交。
+  Future<void> setPlaybackControlsStyle(PlaybackControlsStyle style) =>
+      _commit(state.copyWith(playbackControlsStyle: style, error: null));
 
   /// 切换背景模式：回主题模式立即提交；切自定义背景只改状态，
   /// 等导入图片后再落盘，避免持久化"自定义但无图片"的中间态。

@@ -65,6 +65,13 @@ const settingsSearchIndex = <SettingsSearchItem>[
     icon: Icons.album_outlined,
   ),
   SettingsSearchItem(
+    title: '播放控件',
+    group: '外观与主题',
+    route: '/settings/theme/playback-controls',
+    keywords: '播放按钮 播控 简洁 经典 玻璃 播放器',
+    icon: Icons.play_circle_outline_rounded,
+  ),
+  SettingsSearchItem(
     title: '背景图片',
     group: '外观与主题',
     route: '/settings/theme/background',

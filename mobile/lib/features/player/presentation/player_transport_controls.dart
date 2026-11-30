@@ -7,7 +7,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 播放模式对应的图标,封面页与歌词页共用。
+/// 播放模式提示浮层的图标。
 IconData playbackModeIcon(PlaybackMode mode) => switch (mode) {
   PlaybackMode.sequence => Icons.playlist_play_rounded,
   PlaybackMode.listLoop => Icons.repeat_rounded,
@@ -15,68 +15,104 @@ IconData playbackModeIcon(PlaybackMode mode) => switch (mode) {
   PlaybackMode.singleLoop => Icons.repeat_one_rounded,
 };
 
-/// 歌曲操作与五键播控共用的列尺寸。
+/// 控制区的前景跟随播放场景，场景可以独立于应用主题选择明暗。
+Color playerControlForeground(NoraTokens tokens, bool darkBackdrop) {
+  if (darkBackdrop) return Colors.white;
+  return tokens.brightness == Brightness.light
+      ? tokens.colors.textPrimary
+      : NoraTokens.lightFallback.colors.textPrimary;
+}
+
+Color classicPlayerControlColor(bool darkBackdrop, {bool secondary = false}) {
+  if (darkBackdrop) {
+    return secondary ? const Color(0xFFAEB3BB) : const Color(0xFFE2E4E8);
+  }
+  return secondary ? const Color(0xFF555A61) : const Color(0xFF202328);
+}
+
+/// 控件的触区可以伸进内容边距，让两端的图标和进度条对齐。
 class PlayerControlLayout {
   const PlayerControlLayout._({
     required this.buttonRowInset,
-    required this.tapOutset,
-    required this.sideButtonSize,
+    required this.contentOutset,
+    required this.sideTapSize,
     required this.playButtonSize,
-    required this.sideGap,
+    required this.buttonGap,
+    required this.trackActionGap,
+    this.glassButtonSize,
   });
 
-  static const _sideDiameter = 44.0;
-  static const _playDiameter = 66.0;
-  static const _buttonsWidth = 4 * _sideDiameter + _playDiameter;
-
   factory PlayerControlLayout.forWidth(double width, NoraTokens tokens) {
-    final inset = tokens.space.xxl + tokens.space.xs;
-    final tapOutset = ((tokens.heights.touchTarget - _sideDiameter) / 2).clamp(
-      0.0,
-      inset,
+    final player = tokens.player;
+    final playDiameter = player.playButtonSize.clamp(64.0, 68.0);
+    final sideTarget = math.min(
+      math.max(44.0, tokens.heights.touchTarget),
+      math.max(44.0, (width - playDiameter) / 4),
     );
-    // 四段间距要留出相邻按钮的透明触控边缘。极窄时同比缩小整组尺寸。
-    final minimumWidth = 2 * inset + _buttonsWidth + 8 * tapOutset;
-    final scale = math.min(1.0, width / minimumWidth);
-    final visualGap = (width - (2 * inset + _buttonsWidth) * scale) / 4;
+    final buttonsWidth = 4 * sideTarget + playDiameter;
+    final scale = math.min(1.0, width / buttonsWidth);
+    final sideTapSize = sideTarget * scale;
+    final inset = math.min(tokens.space.xxl + tokens.space.xs, width / 4);
+    final iconInset = math.max(0.0, (sideTapSize - player.sideIconSize) / 2);
+    final freeSpace = math.max(0.0, width - buttonsWidth);
+    final rowInset = (inset - iconInset).clamp(0.0, freeSpace / 2);
+    final groupSpace = freeSpace - 2 * rowInset;
+    // 中央组按可见图标留白计算，剩余空间平分到两侧。
+    final coreGap = player.controlGap - (sideTapSize - player.playIconSize) / 2;
+    final buttonGap = coreGap.clamp(0.0, groupSpace / 6);
     return PlayerControlLayout._(
-      buttonRowInset: (inset - tapOutset) * scale,
-      tapOutset: tapOutset * scale,
-      sideButtonSize: _sideDiameter * scale,
-      playButtonSize: _playDiameter * scale,
-      sideGap: math.max(0.0, visualGap - 2 * tapOutset * scale),
+      buttonRowInset: rowInset,
+      contentOutset: inset - rowInset,
+      sideTapSize: sideTapSize,
+      playButtonSize: playDiameter * scale,
+      buttonGap: buttonGap,
+      trackActionGap: groupSpace / 2 - buttonGap,
     );
   }
 
-  /// 两侧的布局边距，留出透明触区，玻璃圆面落在内容基准线上。
+  factory PlayerControlLayout.classic(double width, NoraTokens tokens) {
+    const sideDiameter = 44.0;
+    const playDiameter = 66.0;
+    const buttonsWidth = 4 * sideDiameter + playDiameter;
+    final inset = tokens.space.xxl + tokens.space.xs;
+    final tapOutset = ((tokens.heights.touchTarget - sideDiameter) / 2).clamp(
+      0.0,
+      inset,
+    );
+    final minimumWidth = 2 * inset + buttonsWidth + 8 * tapOutset;
+    final scale = math.min(1.0, width / minimumWidth);
+    final visualGap = (width - (2 * inset + buttonsWidth) * scale) / 4;
+    final buttonGap = math.max(0.0, visualGap - 2 * tapOutset * scale);
+    return PlayerControlLayout._(
+      buttonRowInset: (inset - tapOutset) * scale,
+      contentOutset: tapOutset * scale,
+      sideTapSize: (sideDiameter + 2 * tapOutset) * scale,
+      playButtonSize: playDiameter * scale,
+      buttonGap: buttonGap,
+      trackActionGap: buttonGap,
+      glassButtonSize: sideDiameter * scale,
+    );
+  }
+
   final double buttonRowInset;
-  final double tapOutset;
-  final double sideButtonSize;
+  final double contentOutset;
+  final double sideTapSize;
   final double playButtonSize;
-  final double sideGap;
+  final double buttonGap;
 
-  double get sideTapSize => sideButtonSize + 2 * tapOutset;
-
-  Widget buttonPair(Widget first, Widget second) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: sideGap,
-    children: [first, second],
-  );
+  /// 下一首和播放队列触区之间的间距，用于对齐歌曲操作按钮。
+  final double trackActionGap;
+  final double? glassButtonSize;
 }
 
-/// 播放控制栏:播放模式 / 上一首 / 播放暂停 / 下一首 / 播放队列。
-///
-/// 封面页与歌词页通过 [layout] 将右侧两键与歌曲操作对齐。
+/// 播放模式、中央三键与播放队列。
 class PlayerTransportControls extends StatelessWidget {
-  /// 创建播放控制栏;回调为空或 [enabled] 为 false 时对应按钮禁用。
   const PlayerTransportControls({
     super.key,
     required this.mode,
     required this.isPlaying,
-    required this.primaryColor,
-    required this.secondaryColor,
+    required this.darkBackdrop,
     required this.layout,
-    this.darkBackdrop,
     this.isLoading = false,
     this.enabled = true,
     this.onCycleMode,
@@ -86,100 +122,222 @@ class PlayerTransportControls extends StatelessWidget {
     this.onShowQueue,
   });
 
-  /// 当前播放模式,决定播放模式按钮的图标。
   final PlaybackMode mode;
-
-  /// 是否正在播放,决定中央按钮显示暂停还是播放图标。
   final bool isPlaying;
-
-  /// 音频是否加载中;为 true 时中央按钮转为转圈指示并禁止切换。
   final bool isLoading;
-
-  /// 是否有可操作的播放内容;为 false 时所有按钮禁用。
   final bool enabled;
-
-  /// 主控件颜色(上一首/下一首)。
-  final Color primaryColor;
-
-  /// 次控件颜色(播放模式/播放队列)。
-  final Color secondaryColor;
-
-  /// 背景是否偏暗；为空时跟随当前主题亮度。
-  final bool? darkBackdrop;
-
-  /// 底部控制区的共用列尺寸。
+  final bool darkBackdrop;
   final PlayerControlLayout layout;
-
-  /// 播放模式切换回调。
   final VoidCallback? onCycleMode;
-
-  /// 上一首回调。
   final VoidCallback? onPrevious;
-
-  /// 播放/暂停切换回调。
   final VoidCallback? onTogglePlay;
-
-  /// 下一首回调。
   final VoidCallback? onNext;
-
-  /// 打开播放队列回调。
   final VoidCallback? onShowQueue;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final playerTokens = tokens.player;
-    final sideSize = layout.sideButtonSize;
-    final sideTapSize = layout.sideTapSize;
-    final accent = tokens.colors.accent;
+    final player = tokens.player;
     final canSeek = enabled && !isLoading;
-    final isDark = darkBackdrop ?? (tokens.brightness == Brightness.dark);
+    final glassButtonSize = layout.glassButtonSize;
+    final foreground = playerControlForeground(tokens, darkBackdrop);
+    final accent = tokens.colors.accent;
+    final onAccent = glassButtonSize == null
+        ? tokens.colors.textOnAccent
+        : Colors.white;
+    final modeLabel = switch (mode) {
+      PlaybackMode.sequence => '顺序播放',
+      PlaybackMode.listLoop => '列表循环',
+      PlaybackMode.shuffle => '随机播放',
+      PlaybackMode.singleLoop => '单曲循环',
+    };
 
-    final modeButton = _TransportButton(
-      tooltip: '播放模式',
-      icon: playbackModeIcon(mode),
-      color: secondaryColor,
-      size: sideSize,
-      minTapSize: sideTapSize,
-      iconSize: playerTokens.sideIconSize,
-      darkBackdrop: isDark,
-      lighter: true,
-      onTap: enabled ? onCycleMode : null,
+    Widget sideButton(
+      IconData icon,
+      String tooltip,
+      VoidCallback? onPressed, {
+      bool secondary = false,
+      bool sequence = false,
+    }) {
+      if (glassButtonSize != null) {
+        final color = classicPlayerControlColor(
+          darkBackdrop,
+          secondary: secondary,
+        );
+        final tintOpacity = darkBackdrop ? 0.10 : 0.50;
+        return NoraGlassIconButton(
+          icon: icon,
+          size: glassButtonSize,
+          minTapSize: layout.sideTapSize,
+          iconSize: player.sideIconSize,
+          excludeFromBatch: true,
+          tooltip: tooltip,
+          tint: Colors.white.withValues(
+            alpha: tintOpacity * (secondary ? 0.4 : 1),
+          ),
+          shadows: secondary
+              ? [
+                  BoxShadow(
+                    color: tokens.colors.shadow.withValues(
+                      alpha: tokens.colors.shadow.a * 0.25,
+                    ),
+                    blurRadius: tokens.space.xs,
+                    offset: Offset(0, tokens.space.xxs),
+                  ),
+                ]
+              : null,
+          color: onPressed == null ? color.withValues(alpha: 0.38) : color,
+          onTap: onPressed,
+        );
+      }
+      final iconSize = secondary ? player.sideIconSize : player.playIconSize;
+      final color = foreground.withValues(
+        alpha: onPressed == null ? 0.30 : (secondary ? 0.65 : 0.92),
+      );
+      return PlayerControlButton(
+        tooltip: tooltip,
+        size: layout.sideTapSize,
+        foreground: foreground,
+        onPressed: onPressed,
+        icon: sequence
+            ? CustomPaint(
+                key: const ValueKey('sequence-playback-icon'),
+                size: Size.square(iconSize),
+                painter: _SequencePlaybackIconPainter(color),
+              )
+            : Icon(icon, size: iconSize, color: color),
+      );
+    }
+
+    final playLabel = isLoading ? '正在加载音频' : (isPlaying ? '暂停' : '播放');
+    final togglePlay = canSeek ? onTogglePlay : null;
+    final playIcon = isLoading
+        ? SizedBox.square(
+            dimension: player.playIconSize - tokens.space.xs,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: onAccent),
+          )
+        : AnimatedSwitcher(
+            duration: MotionDurations.resolve(context, MotionDurations.micro),
+            transitionBuilder: glassButtonSize == null
+                ? AnimatedSwitcher.defaultTransitionBuilder
+                : (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: animation.drive(
+                        Tween<double>(
+                          begin: 0.82,
+                          end: 1.0,
+                        ).chain(CurveTween(curve: MotionCurves.micro)),
+                      ),
+                      child: child,
+                    ),
+                  ),
+            child: Icon(
+              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              key: ValueKey(isPlaying),
+              size: player.playIconSize,
+              color: onAccent,
+            ),
+          );
+    final playButton = glassButtonSize == null
+        ? PlayerControlButton(
+            tooltip: playLabel,
+            size: layout.playButtonSize,
+            foreground: onAccent,
+            fill: enabled ? accent : tokens.colors.textSecondary,
+            shadows: canSeek
+                ? [
+                    BoxShadow(
+                      color: accent.withValues(
+                        alpha: player.playButtonShadowOpacity,
+                      ),
+                      blurRadius: player.playButtonShadowBlur,
+                      offset: Offset(0, player.playButtonShadowOffsetY),
+                    ),
+                  ]
+                : null,
+            onPressed: togglePlay,
+            icon: playIcon,
+          )
+        : _buildGlassPlayButton(tokens, playLabel, playIcon, togglePlay);
+    final modeButton = sideButton(
+      mode == PlaybackMode.sequence
+          ? Icons.east_rounded
+          : playbackModeIcon(mode),
+      '切换播放模式（$modeLabel）',
+      enabled ? onCycleMode : null,
+      secondary: true,
+      sequence: mode == PlaybackMode.sequence,
     );
-    final previousButton = _TransportButton(
-      tooltip: '上一首',
-      icon: Icons.skip_previous_rounded,
-      color: primaryColor,
-      size: sideSize,
-      minTapSize: sideTapSize,
-      iconSize: playerTokens.sideIconSize,
-      darkBackdrop: isDark,
-      onTap: canSeek ? onPrevious : null,
+    final previousButton = sideButton(
+      Icons.skip_previous_rounded,
+      '上一首',
+      canSeek ? onPrevious : null,
     );
-    final playButton = Semantics(
+    final nextButton = sideButton(
+      Icons.skip_next_rounded,
+      '下一首',
+      canSeek ? onNext : null,
+    );
+    final queueButton = sideButton(
+      Icons.queue_music_rounded,
+      '播放队列',
+      enabled ? onShowQueue : null,
+      secondary: true,
+    );
+    Widget group(List<Widget> children) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: layout.buttonGap,
+      children: children,
+    );
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: glassButtonSize == null
+          ? [
+              modeButton,
+              group([previousButton, playButton, nextButton]),
+              queueButton,
+            ]
+          : [
+              group([modeButton, previousButton]),
+              playButton,
+              group([nextButton, queueButton]),
+            ],
+    );
+  }
+
+  Widget _buildGlassPlayButton(
+    NoraTokens tokens,
+    String label,
+    Widget icon,
+    VoidCallback? onPressed,
+  ) {
+    final accent = tokens.colors.accent;
+    return Semantics(
       button: true,
-      enabled: canSeek,
-      label: isPlaying ? '暂停' : '播放',
+      enabled: onPressed != null,
+      label: label,
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
         isPill: true,
         width: layout.playButtonSize,
         height: layout.playButtonSize,
-        lite: !canSeek,
-        interactiveTouch: canSeek,
+        lite: onPressed == null,
+        interactiveTouch: onPressed != null,
         excludeFromBatch: true,
         refractionBoost: 0.03,
-        tint: canSeek
-            ? accent.withValues(alpha: isDark ? 0.84 : 0.90)
+        tint: onPressed != null
+            ? accent.withValues(alpha: darkBackdrop ? 0.84 : 0.90)
             : tokens.colors.surfaceSunken.withValues(alpha: 0.55),
         shadows: [
           BoxShadow(
-            color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
+            color: accent.withValues(alpha: darkBackdrop ? 0.30 : 0.20),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.08),
+            color: Colors.black.withValues(alpha: darkBackdrop ? 0.26 : 0.08),
             blurRadius: 5,
             offset: const Offset(0, 2),
           ),
@@ -188,134 +346,118 @@ class PlayerTransportControls extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: canSeek
-                ? () {
+            onTap: onPressed == null
+                ? null
+                : () {
                     HapticFeedback.mediumImpact();
-                    onTogglePlay?.call();
-                  }
-                : null,
-            child: Center(
-              child: isLoading
-                  ? SizedBox(
-                      width: playerTokens.playIconSize - 4,
-                      height: playerTokens.playIconSize - 4,
-                      child: const CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        valueColor: AlwaysStoppedAnimation(Colors.white),
-                      ),
-                    )
-                  : AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 160),
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.82, end: 1.0).animate(
-                            CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOutCubic,
-                            ),
-                          ),
-                          child: child,
-                        ),
-                      ),
-                      child: Icon(
-                        isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        key: ValueKey(isPlaying),
-                        size: playerTokens.playIconSize,
-                        color: Colors.white,
-                      ),
-                    ),
-            ),
+                    onPressed();
+                  },
+            child: Center(child: icon),
           ),
         ),
       ),
     );
-    final nextButton = _TransportButton(
-      tooltip: '下一首',
-      icon: Icons.skip_next_rounded,
-      color: primaryColor,
-      size: sideSize,
-      minTapSize: sideTapSize,
-      iconSize: playerTokens.sideIconSize,
-      darkBackdrop: isDark,
-      onTap: canSeek ? onNext : null,
-    );
-    final queueButton = _TransportButton(
-      tooltip: '播放队列',
-      icon: Icons.queue_music_rounded,
-      color: secondaryColor,
-      size: sideSize,
-      minTapSize: sideTapSize,
-      iconSize: playerTokens.sideIconSize,
-      darkBackdrop: isDark,
-      lighter: true,
-      onTap: enabled ? onShowQueue : null,
-    );
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        layout.buttonPair(modeButton, previousButton),
-        playButton,
-        layout.buttonPair(nextButton, queueButton),
-      ],
-    );
   }
 }
 
-/// 控制栏两侧的液态玻璃图标按钮:统一处理尺寸、颜色、禁用态与无障碍标签。
-class _TransportButton extends StatelessWidget {
-  /// 创建侧按钮;[onTap] 为空即表示禁用(图标降透明度)。
-  const _TransportButton({
+/// 按顺序播放图标的 SVG 路径在 24×24 坐标系内绘制。
+class _SequencePlaybackIconPainter extends CustomPainter {
+  const _SequencePlaybackIconPainter(this.color);
+
+  final Color color;
+
+  static final _path = Path()
+    ..moveTo(4, 8)
+    ..lineTo(19, 8)
+    ..moveTo(16, 5)
+    ..lineTo(19, 8)
+    ..lineTo(16, 11)
+    ..moveTo(4, 16)
+    ..lineTo(19, 16)
+    ..moveTo(16, 13)
+    ..lineTo(19, 16)
+    ..lineTo(16, 19);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.drawPath(_path, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _SequencePlaybackIconPainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
+/// 播放器下方的图标按钮，保留 Material 的焦点、语义和固定触区。
+class PlayerControlButton extends StatelessWidget {
+  const PlayerControlButton({
+    super.key,
     required this.tooltip,
-    required this.icon,
-    required this.color,
     required this.size,
-    required this.minTapSize,
-    required this.iconSize,
-    required this.darkBackdrop,
-    required this.onTap,
-    this.lighter = false,
+    required this.foreground,
+    required this.icon,
+    required this.onPressed,
+    this.isSelected,
+    this.fill,
+    this.shadows,
   });
 
   final String tooltip;
-  final IconData icon;
-  final Color color;
   final double size;
-  final double minTapSize;
-  final double iconSize;
-  final bool darkBackdrop;
-  final VoidCallback? onTap;
-  final bool lighter;
+  final Color foreground;
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final bool? isSelected;
+  final Color? fill;
+  final List<BoxShadow>? shadows;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final tintOpacity = darkBackdrop ? 0.10 : 0.50;
-    return NoraGlassIconButton(
-      icon: icon,
-      size: size,
-      minTapSize: minTapSize,
-      iconSize: iconSize,
-      excludeFromBatch: true,
+    final onTap = onPressed;
+    final button = IconButton(
       tooltip: tooltip,
-      semanticLabel: tooltip,
-      tint: Colors.white.withValues(alpha: tintOpacity * (lighter ? 0.4 : 1)),
-      shadows: lighter
-          ? [
-              BoxShadow(
-                color: tokens.colors.shadow.withValues(
-                  alpha: tokens.colors.shadow.a * 0.25,
-                ),
-                blurRadius: tokens.space.xs,
-                offset: Offset(0, tokens.space.xxs),
-              ),
-            ]
-          : null,
-      color: onTap == null ? color.withValues(alpha: 0.38) : color,
-      onTap: onTap,
+      isSelected: isSelected,
+      icon: icon,
+      onPressed: onTap == null
+          ? null
+          : () {
+              if (fill == null) {
+                HapticFeedback.lightImpact();
+              } else {
+                HapticFeedback.mediumImpact();
+              }
+              onTap();
+            },
+      style: IconButton.styleFrom(
+        fixedSize: Size.square(size),
+        minimumSize: Size.zero,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const CircleBorder(),
+        backgroundColor: fill,
+        disabledBackgroundColor: fill,
+        overlayColor: foreground.withValues(alpha: 0.14),
+      ),
+    );
+    if (fill == null) return button;
+
+    return NoraButtonScale(
+      enabled: onTap != null,
+      pressScale: MotionTokens.of(context).iconPressScale,
+      child: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: shadows),
+        child: button,
+      ),
     );
   }
 }
@@ -330,6 +472,7 @@ class PlayerProgressBar extends StatefulWidget {
     required this.onSeek,
     this.enabled = true,
     this.darkBackdrop,
+    this.classic = false,
   });
 
   /// 当前播放进度(秒)。
@@ -347,6 +490,8 @@ class PlayerProgressBar extends StatefulWidget {
   /// 背景是否偏暗；为空时跟随当前主题亮度。
   final bool? darkBackdrop;
 
+  final bool classic;
+
   @override
   State<PlayerProgressBar> createState() => _PlayerProgressBarState();
 }
@@ -354,6 +499,11 @@ class PlayerProgressBar extends StatefulWidget {
 class _PlayerProgressBarState extends State<PlayerProgressBar> {
   bool _isDragging = false;
   double? _dragProgress;
+
+  void _clearDrag() => setState(() {
+    _isDragging = false;
+    _dragProgress = null;
+  });
 
   String _fmt(int sec) {
     final safe = sec < 0 ? 0 : sec;
@@ -375,15 +525,34 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
     final displayTime = _isDragging
         ? (widget.duration * currentProgress).round()
         : widget.current;
-    final timeColor = isDark
-        ? const Color(0xFFD4D6DB)
-        : tokens.colors.textSecondary;
-    final inactiveTrack = isDark
-        ? Colors.white.withValues(alpha: 0.20)
-        : Colors.black.withValues(alpha: 0.12);
-    final thumbDiameter = _isDragging ? 14.0 : 10.0;
-    final trackHeight = _isDragging ? 6.0 : 4.0;
+    final classic = widget.classic;
+    final foreground = playerControlForeground(tokens, isDark);
+    final inactiveTrack = classic
+        ? (isDark
+              ? Colors.white.withValues(alpha: 0.20)
+              : Colors.black.withValues(alpha: 0.12))
+        : foreground.withValues(alpha: 0.18);
+    final thumbColor = classic || !isDark ? tokens.colors.accent : foreground;
+    final thumbSize = classic
+        ? 10.0
+        : tokens.player.thumbSize.clamp(10.0, 12.0);
+    final dragThumbSize = classic
+        ? 14.0
+        : (thumbSize + tokens.space.xs).clamp(14.0, 16.0);
+    final thumbDiameter = _isDragging ? dragThumbSize : thumbSize;
+    final thumbSlotSize = classic ? thumbDiameter : dragThumbSize;
+    final trackHeight = classic
+        ? (_isDragging ? 6.0 : 4.0)
+        : tokens.player.progressThickness.clamp(3.0, 4.0);
+    final trackRadius = BorderRadius.circular(trackHeight / 2);
+    final thumbDuration = MotionDurations.resolve(
+      context,
+      classic ? const Duration(milliseconds: 150) : tokens.motion.fast,
+    );
     final canInteract = widget.enabled && widget.duration > 0;
+    final timeColor = classic
+        ? (isDark ? const Color(0xFFD4D6DB) : tokens.colors.textSecondary)
+        : foreground.withValues(alpha: isDark ? 0.50 : 0.62);
 
     final timeStyle = tokens.typo.label.copyWith(
       color: timeColor,
@@ -401,6 +570,32 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.right,
       style: timeStyle,
+    );
+    final thumb = AnimatedContainer(
+      key: const ValueKey('progress-thumb'),
+      duration: thumbDuration,
+      curve: classic ? Curves.linear : MotionCurves.micro,
+      width: thumbDiameter,
+      height: thumbDiameter,
+      decoration: BoxDecoration(
+        color: thumbColor,
+        shape: BoxShape.circle,
+        border: classic ? Border.all(color: Colors.white, width: 2) : null,
+        boxShadow: classic
+            ? const [
+                BoxShadow(
+                  color: Color(0x2E000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 1),
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: thumbColor.withValues(alpha: _isDragging ? 0.30 : 0.0),
+                  blurRadius: tokens.space.sm,
+                ),
+              ],
+      ),
     );
     final track = SizedBox(
       height: tokens.heights.touchTarget,
@@ -422,18 +617,10 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
             onTapUp: (d) {
               final progress = _dragProgress ?? 0.0;
               widget.onSeek(progress);
-              setState(() {
-                _isDragging = false;
-                _dragProgress = null;
-              });
+              _clearDrag();
               HapticFeedback.mediumImpact();
             },
-            onTapCancel: () {
-              setState(() {
-                _isDragging = false;
-                _dragProgress = null;
-              });
-            },
+            onTapCancel: _clearDrag,
             onHorizontalDragStart: (d) {
               setState(() => _isDragging = true);
               HapticFeedback.lightImpact();
@@ -448,16 +635,14 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
             onHorizontalDragEnd: (d) {
               final progress = _dragProgress ?? 0.0;
               widget.onSeek(progress);
-              setState(() {
-                _isDragging = false;
-                _dragProgress = null;
-              });
+              _clearDrag();
               HapticFeedback.mediumImpact();
             },
+            onHorizontalDragCancel: _clearDrag,
             child: Align(
               alignment: const Alignment(0, 0.5),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
+                duration: classic ? thumbDuration : Duration.zero,
                 height: trackHeight,
                 child: Stack(
                   clipBehavior: Clip.none,
@@ -465,47 +650,40 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
                     Container(
                       decoration: BoxDecoration(
                         color: inactiveTrack,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: trackRadius,
                       ),
                     ),
                     FractionallySizedBox(
                       widthFactor: currentProgress,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: tokens.colors.accent,
-                          borderRadius: BorderRadius.circular(999),
+                          color: classic || isDark ? thumbColor : null,
+                          gradient: classic || isDark
+                              ? null
+                              : LinearGradient(
+                                  colors: [
+                                    tokens.colors.accentPress,
+                                    thumbColor,
+                                  ],
+                                ),
+                          borderRadius: trackRadius,
                         ),
                       ),
                     ),
                     Positioned(
                       left:
-                          (cons.maxWidth * currentProgress - thumbDiameter / 2)
+                          (cons.maxWidth * currentProgress - thumbSlotSize / 2)
                               .clamp(
                                 0.0,
-                                (cons.maxWidth - thumbDiameter).clamp(
-                                  0.0,
-                                  double.infinity,
-                                ),
+                                math.max(0.0, cons.maxWidth - thumbSlotSize),
                               ),
-                      top: (trackHeight - thumbDiameter) / 2,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        key: const ValueKey('progress-thumb'),
-                        width: thumbDiameter,
-                        height: thumbDiameter,
-                        decoration: BoxDecoration(
-                          color: tokens.colors.accent,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2.0),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x2E000000),
-                              blurRadius: 4,
-                              offset: Offset(0, 1),
+                      top: (trackHeight - thumbSlotSize) / 2,
+                      child: classic
+                          ? thumb
+                          : SizedBox.square(
+                              dimension: thumbSlotSize,
+                              child: Center(child: thumb),
                             ),
-                          ],
-                        ),
-                      ),
                     ),
                   ],
                 ),

@@ -564,6 +564,53 @@ class PlaybackAppearancePage extends ConsumerWidget {
   }
 }
 
+extension PlaybackControlsStyleLabel on PlaybackControlsStyle {
+  String get label => switch (this) {
+    PlaybackControlsStyle.minimal => '简洁',
+    PlaybackControlsStyle.classic => '经典',
+  };
+}
+
+/// 选择全屏播放页底部控件的样式。
+class PlaybackControlsAppearancePage extends ConsumerWidget {
+  const PlaybackControlsAppearancePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
+    final settings = ref.watch(appearanceControllerProvider);
+    final controller = ref.read(appearanceControllerProvider.notifier);
+
+    return SubPageScaffold(
+      title: '播放控件',
+      backFallback: '/settings/theme',
+      child: Column(
+        spacing: tokens.space.sm,
+        children: [
+          SettingsGroupCard(
+            margin: EdgeInsets.only(top: tokens.space.md),
+            dividerIndent: tokens.space.lg,
+            children: [
+              for (final style in PlaybackControlsStyle.values)
+                _AppearanceChoiceRow(
+                  title: style.label,
+                  subtitle: switch (style) {
+                    PlaybackControlsStyle.minimal => '无框图标与居中的实心播放键',
+                    PlaybackControlsStyle.classic => '圆形玻璃按钮与原有播控布局',
+                  },
+                  selected: settings.playbackControlsStyle == style,
+                  onTap: () => controller.setPlaybackControlsStyle(style),
+                ),
+            ],
+          ),
+          if (settings.error case final error?)
+            NoticeBar(kind: NoticeBarKind.warn, text: error),
+        ],
+      ),
+    );
+  }
+}
+
 /// 背景图片设置页:切换跟随主题或自定义背景,支持导入图片、预览与移除。
 class BackgroundAppearancePage extends ConsumerWidget {
   /// 构造背景图片设置页。

@@ -40,4 +40,4 @@ flutter build ipa --no-codesign
 
 集成测试用 `NORA_IOS_MOCK_CATALOG=true` 启用内置样例。测试 HTTPS 媒体时，在可信 HTTPS 目录提供同名的 `morning.wav`、`rain.wav` 和 `evening.wav`，并添加 `--dart-define=NORA_IOS_MOCK_MEDIA_BASE=https://你的服务器/样例目录/`。链接末尾保留斜杠，使用与测试歌词匹配的 24 秒音频以检查同步。
 
-制作签名内测包时，在 Xcode 的 Runner 目标选择持有应用标识的团队和签名配置。锁屏、控制中心、灵动岛、来电、蓝牙和 AirPlay 以对应 iPhone 真机验收。
+制作签名内测包时，在本地创建 `mobile/ios/Flutter/Signing.local.xcconfig`，写入 `DEVELOPMENT_TEAM = <Apple 开发团队 ID>`。Runner 的 Debug、Profile 和 Release 配置都会读取该文件，Git 会忽略它。锁屏、控制中心、灵动岛、来电、蓝牙和 AirPlay 以对应 iPhone 真机验收。

@@ -9,6 +9,7 @@ import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 播放器内封面与歌词切换时固定的底部控制区。
@@ -36,6 +37,12 @@ class PlayerBottomControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final style = ref.watch(
+      appearanceControllerProvider.select(
+        (settings) => settings.playbackControlsStyle,
+      ),
+    );
+    final classic = style == PlaybackControlsStyle.classic;
     final catalogTrack = state.catalogTrack;
     final title = catalogTrack?.title ?? track.title;
     final artist = catalogTrack == null
@@ -43,8 +50,9 @@ class PlayerBottomControls extends ConsumerWidget {
         : catalogTrack.artists.map((item) => item.name).join(' / ');
     final favoriteKey = catalogTrack?.key.toString() ?? track.id;
     final duration = state.duration?.inSeconds ?? 0;
+    final lines = state.lyrics?.lines ?? const <LyricLine>[];
     final lyric = _activeLyricText(
-      state.lyrics?.lines ?? const <LyricLine>[],
+      lines,
       state.playbackPosition ?? Duration(seconds: state.progress),
     );
     final playbackError = state.playbackError;
@@ -52,16 +60,20 @@ class PlayerBottomControls extends ConsumerWidget {
     return LayoutBuilder(
       builder: (layoutContext, constraints) {
         final tokens = NoraTokens.of(layoutContext);
-        final layout = PlayerControlLayout.forWidth(
-          constraints.maxWidth,
-          tokens,
-        );
+        final layout = classic
+            ? PlayerControlLayout.classic(constraints.maxWidth, tokens)
+            : PlayerControlLayout.forWidth(constraints.maxWidth, tokens);
         final contentPadding = EdgeInsets.symmetric(
-          horizontal: layout.tapOutset,
+          horizontal: layout.contentOutset,
         );
         final compactHeight = MediaQuery.sizeOf(layoutContext).height < 480;
-        final primaryText = playerTextColor(darkBackdrop, isPrimary: true);
-        final secondaryText = playerTextColor(darkBackdrop, isPrimary: false);
+        final foreground = playerControlForeground(tokens, darkBackdrop);
+        final primaryText = classic
+            ? playerTextColor(darkBackdrop, isPrimary: true)
+            : foreground;
+        final secondaryText = classic
+            ? playerTextColor(darkBackdrop, isPrimary: false)
+            : foreground.withValues(alpha: 0.65);
         final titleStyle = compactHeight
             ? tokens.typo.heading
             : tokens.typo.title;
@@ -69,24 +81,28 @@ class PlayerBottomControls extends ConsumerWidget {
             ? tokens.typo.caption
             : tokens.typo.body;
         final preview = _PlayerLyricPreview(
-          text: lyric,
+          text: lyric ?? (classic ? ' ' : _lyricStatus(state, lines)),
           style: tokens.typo.caption.copyWith(
-            color: secondaryText,
-            fontWeight: FontWeight.w500,
+            color: classic
+                ? secondaryText
+                : foreground.withValues(alpha: darkBackdrop ? 0.58 : 0.66),
+            fontWeight: classic ? FontWeight.w500 : null,
           ),
-          onTap: onOpenLyrics,
+          onTap: lyric == null ? null : onOpenLyrics,
         );
+        final bottomPadding = classic
+            ? tokens.player.topBarPaddingBottom +
+                  tokens.space.xxl +
+                  tokens.space.xs
+            : tokens.space.xl;
+        final lyricGap = classic ? tokens.space.sm : tokens.space.md;
 
         return Padding(
           padding: EdgeInsets.fromLTRB(
             layout.buttonRowInset,
             compactHeight ? tokens.space.xxs : tokens.space.lg,
             layout.buttonRowInset,
-            compactHeight
-                ? tokens.space.xs
-                : tokens.player.topBarPaddingBottom +
-                      tokens.space.xxl +
-                      tokens.space.xs,
+            compactHeight ? tokens.space.xs : bottomPadding,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -99,19 +115,19 @@ class PlayerBottomControls extends ConsumerWidget {
                   child: lyricPreviewTransition?.call(preview) ?? preview,
                 ),
               ),
-              SizedBox(
-                height: compactHeight ? tokens.space.xs : tokens.space.sm,
-              ),
+              SizedBox(height: compactHeight ? tokens.space.xs : lyricGap),
               Row(
                 children: [
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
-                        left: layout.tapOutset,
-                        right: math.max(
-                          0.0,
-                          tokens.space.lg - layout.tapOutset,
-                        ),
+                        left: layout.contentOutset,
+                        right: classic
+                            ? math.max(
+                                0.0,
+                                tokens.space.lg - layout.contentOutset,
+                              )
+                            : tokens.space.sm,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -140,9 +156,11 @@ class PlayerBottomControls extends ConsumerWidget {
                     ),
                   ),
                   _buildTrackActionButtons(
+                    layoutContext,
                     ref,
                     tokens: tokens,
                     layout: layout,
+                    foreground: foreground,
                     favorite: state.favorites.contains(favoriteKey),
                     favoriteKey: favoriteKey,
                   ),
@@ -168,6 +186,7 @@ class PlayerBottomControls extends ConsumerWidget {
                   duration: duration,
                   enabled: seekEnabled && duration > 0,
                   darkBackdrop: darkBackdrop,
+                  classic: classic,
                   onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
                 ),
               ),
@@ -180,8 +199,6 @@ class PlayerBottomControls extends ConsumerWidget {
                 isPlaying: state.isPlaying,
                 isLoading: state.isLoading,
                 darkBackdrop: darkBackdrop,
-                primaryColor: _primaryControlColor(darkBackdrop),
-                secondaryColor: _secondaryControlColor(darkBackdrop),
                 onCycleMode: () {
                   ref.read(playerProvider.notifier).cycleMode();
                   onModeChanged?.call(ref.read(playerProvider).mode);
@@ -199,42 +216,92 @@ class PlayerBottomControls extends ConsumerWidget {
     );
   }
 
-  /// 构建对称的液态玻璃收藏与更多操作按钮。
   Widget _buildTrackActionButtons(
+    BuildContext context,
     WidgetRef ref, {
-    required NoraThemeTokens tokens,
+    required NoraTokens tokens,
     required PlayerControlLayout layout,
+    required Color foreground,
     required bool favorite,
     required String favoriteKey,
   }) {
-    final tint = darkBackdrop
-        ? Colors.black.withValues(alpha: 0.26)
-        : Colors.white.withValues(alpha: 0.52);
-    final iconColor = _primaryControlColor(darkBackdrop);
-    return layout.buttonPair(
-      NoraGlassIconButton(
-        icon: favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-        size: layout.sideButtonSize,
-        minTapSize: layout.sideTapSize,
-        iconSize: tokens.player.sideIconSize,
-        excludeFromBatch: true,
-        semanticLabel: favorite ? '取消收藏' : '收藏歌曲',
-        color: favorite ? tokens.colors.favorite : iconColor,
-        tint: tint,
-        onTap: () => ref.read(playerProvider.notifier).toggleFav(favoriteKey),
-      ),
-      NoraGlassIconButton(
-        icon: Icons.more_horiz_rounded,
-        size: layout.sideButtonSize,
-        minTapSize: layout.sideTapSize,
-        iconSize: tokens.player.sideIconSize,
-        excludeFromBatch: true,
-        tooltip: '更多选项',
-        semanticLabel: '更多选项',
-        color: iconColor,
-        tint: tint,
-        onTap: onShowMore,
-      ),
+    final glassButtonSize = layout.glassButtonSize;
+    final iconColor = glassButtonSize == null
+        ? foreground.withValues(alpha: 0.85)
+        : classicPlayerControlColor(darkBackdrop);
+    final iconSize = tokens.player.sideIconSize;
+
+    Widget actionButton(
+      IconData icon,
+      String tooltip,
+      Color color,
+      VoidCallback onPressed, {
+      bool? selected,
+    }) {
+      if (glassButtonSize != null) {
+        return NoraGlassIconButton(
+          icon: icon,
+          size: glassButtonSize,
+          minTapSize: layout.sideTapSize,
+          iconSize: iconSize,
+          excludeFromBatch: true,
+          tooltip: tooltip,
+          color: color,
+          tint: darkBackdrop
+              ? Colors.black.withValues(alpha: 0.26)
+              : Colors.white.withValues(alpha: 0.52),
+          onTap: onPressed,
+        );
+      }
+      final glyph = Icon(
+        icon,
+        key: selected == null ? null : ValueKey(selected),
+        size: iconSize,
+        color: color,
+      );
+      return PlayerControlButton(
+        tooltip: tooltip,
+        isSelected: selected,
+        foreground: foreground,
+        size: layout.sideTapSize,
+        onPressed: onPressed,
+        icon: selected == null
+            ? glyph
+            : AnimatedSwitcher(
+                duration: MotionDurations.resolve(
+                  context,
+                  MotionDurations.micro,
+                ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: animation.drive(
+                      Tween<double>(
+                        begin: 0.86,
+                        end: 1.0,
+                      ).chain(CurveTween(curve: MotionSpring.interactiveCurve)),
+                    ),
+                    child: child,
+                  ),
+                ),
+                child: glyph,
+              ),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: layout.trackActionGap,
+      children: [
+        actionButton(
+          favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          favorite ? '取消收藏' : '收藏歌曲',
+          favorite ? tokens.colors.favorite : iconColor,
+          () => ref.read(playerProvider.notifier).toggleFav(favoriteKey),
+          selected: favorite,
+        ),
+        actionButton(Icons.more_horiz_rounded, '更多选项', iconColor, onShowMore),
+      ],
     );
   }
 }
@@ -261,14 +328,10 @@ Color playerTextColor(bool darkBackdrop, {required bool isPrimary}) {
       : const Color(0xFF666666); // 浅色背景深色副文字
 }
 
-/// 播放控制区主按钮颜色（上一首/下一首）
-Color _primaryControlColor(bool darkBackdrop) {
-  return darkBackdrop ? const Color(0xFFE2E4E8) : const Color(0xFF202328);
-}
-
-/// 播放控制区次要按钮颜色（循环/队列）
-Color _secondaryControlColor(bool darkBackdrop) {
-  return darkBackdrop ? const Color(0xFFAEB3BB) : const Color(0xFF555A61);
+String _lyricStatus(PlayerState state, List<LyricLine> lines) {
+  if (state.lyricsLoading) return '正在加载歌词…';
+  if (state.lyricsError != null) return '歌词暂不可用';
+  return lines.any((line) => line.text.trim().isNotEmpty) ? ' ' : '暂无歌词';
 }
 
 /// 播放页当前应显示的歌词行:最后一个已开始的非空行。
@@ -289,16 +352,15 @@ class _PlayerLyricPreview extends StatelessWidget {
     required this.onTap,
   });
 
-  final String? text;
+  final String text;
   final TextStyle style;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final value = text;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: value == null ? null : onTap,
+      onTap: onTap,
       child: AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
@@ -310,8 +372,8 @@ class _PlayerLyricPreview extends StatelessWidget {
           children: [...previousChildren, ?currentChild],
         ),
         child: Text(
-          value ?? ' ',
-          key: ValueKey(value),
+          text,
+          key: ValueKey(text),
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,

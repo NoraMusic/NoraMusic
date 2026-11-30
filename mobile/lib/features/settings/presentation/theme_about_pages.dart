@@ -12,6 +12,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
 import 'package:noramusic/features/settings/application/about_controller.dart';
+import 'package:noramusic/features/settings/presentation/appearance_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
@@ -115,6 +116,13 @@ class _ThemeSettingsPageState extends ConsumerState<ThemeSettingsPage> {
                     AppearancePlaybackMode.coverOnly => '纯封面',
                   },
                   onTap: () => context.push('/settings/theme/playback'),
+                ),
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.play_circle_outline_rounded,
+                  title: '播放控件',
+                  subtitle: appearance.playbackControlsStyle.label,
+                  onTap: () => context.push('/settings/theme/playback-controls'),
                 ),
                 EntryRow(
                   inGroup: true,

@@ -4,8 +4,9 @@ import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 轻量按压缩放包装器：直接走 GPU 合成层缩放，无 SaveLayer 开销。
-class _NoraButtonScale extends StatefulWidget {
-  const _NoraButtonScale({
+class NoraButtonScale extends StatefulWidget {
+  const NoraButtonScale({
+    super.key,
     required this.enabled,
     required this.pressScale,
     required this.child,
@@ -16,14 +17,14 @@ class _NoraButtonScale extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_NoraButtonScale> createState() => _NoraButtonScaleState();
+  State<NoraButtonScale> createState() => _NoraButtonScaleState();
 }
 
-class _NoraButtonScaleState extends State<_NoraButtonScale> {
+class _NoraButtonScaleState extends State<NoraButtonScale> {
   bool _pressed = false;
 
   @override
-  void didUpdateWidget(covariant _NoraButtonScale oldWidget) {
+  void didUpdateWidget(covariant NoraButtonScale oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled && _pressed) {
       _pressed = false;
@@ -117,7 +118,7 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton> {
       button: true,
       enabled: enabled,
       label: widget.label,
-      child: _NoraButtonScale(
+      child: NoraButtonScale(
         enabled: enabled,
         pressScale: 0.98,
         child: NoraLiquidGlassSurface(
@@ -253,7 +254,7 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
       button: true,
       enabled: enabled,
       label: widget.label,
-      child: _NoraButtonScale(
+      child: NoraButtonScale(
         enabled: enabled,
         pressScale: 0.98,
         child: NoraLiquidGlassSurface(
@@ -384,7 +385,7 @@ class NoraGlassIconButton extends StatelessWidget {
         ? BorderRadius.circular(size / 2)
         : (borderRadius ?? BorderRadius.circular(12));
 
-    Widget button = _NoraButtonScale(
+    Widget button = NoraButtonScale(
       enabled: enabled,
       pressScale: 0.94,
       child: NoraLiquidGlassSurface(
@@ -554,7 +555,7 @@ class NoraGlassPillButton extends StatelessWidget {
       selected: selected,
       enabled: enabled,
       label: label,
-      child: _NoraButtonScale(
+      child: NoraButtonScale(
         enabled: enabled,
         pressScale: 0.975,
         child: NoraLiquidGlassSurface(

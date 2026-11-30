@@ -416,6 +416,14 @@ class AppRouter {
                           builder: (_, _) => const PlaybackAppearancePage(),
                         ),
                         _page(
+                          'playback-controls',
+                          'playbackControlsAppearanceSettings',
+                          '播放控件',
+                          '/settings/theme',
+                          builder: (_, _) =>
+                              const PlaybackControlsAppearancePage(),
+                        ),
+                        _page(
                           'background',
                           'backgroundAppearanceSettings',
                           '背景图片',

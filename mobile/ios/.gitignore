@@ -28,6 +28,7 @@ ServiceDefinitions.json
 Runner/GeneratedPluginRegistrant.*
 
 # Apple signing certificates, keys, and provisioning profiles.
+Flutter/Signing.local.xcconfig
 *.p12
 *.p8
 *.mobileprovision

@@ -31,7 +31,9 @@ class _TestPlayer extends PlayerNotifier {
   final String title;
   final List<LyricLine> lines;
   final seeks = <double>[];
+  final favoriteChanges = <String>[];
   int resumes = 0;
+  int playToggles = 0;
 
   @override
   PlayerState build() {
@@ -59,6 +61,20 @@ class _TestPlayer extends PlayerNotifier {
   void seekTo(double fraction) => seeks.add(fraction);
 
   @override
+  void setMode(PlaybackMode mode) => state = state.copyWith(mode: mode);
+
+  @override
+  void togglePlay() => playToggles++;
+
+  @override
+  void toggleFav(String id, {Track? track}) {
+    favoriteChanges.add(id);
+    final favorites = {...state.favorites};
+    if (!favorites.remove(id)) favorites.add(id);
+    state = state.copyWith(favorites: favorites);
+  }
+
+  @override
   Future<void> resume() async {
     resumes++;
     state = state.copyWith(isPlaying: true);
@@ -82,7 +98,10 @@ Future<_TestPlayer> _pumpPlayer(
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
-  tester.view.padding = const FakeViewPadding(top: 20, bottom: 20);
+  tester.view.padding = FakeViewPadding(
+    top: 20,
+    bottom: size.height > size.width ? 34 : 20,
+  );
   addTearDown(tester.view.reset);
 
   final player = _TestPlayer(
@@ -114,9 +133,13 @@ Future<_TestPlayer> _pumpPlayer(
   return player;
 }
 
-Finder _glassButton(IconData icon) => find.ancestor(
-  of: find.byIcon(icon),
-  matching: find.byType(NoraLiquidGlassSurface),
+Finder _controlButton(IconData icon) =>
+    find.ancestor(of: find.byIcon(icon), matching: find.byType(IconButton));
+
+final _sequenceIcon = find.byKey(const ValueKey('sequence-playback-icon'));
+final _sequenceButton = find.ancestor(
+  of: _sequenceIcon,
+  matching: find.byType(IconButton),
 );
 
 final _rail = find.descendant(
@@ -142,23 +165,24 @@ void main() {
     (size: Size(320, 640), theme: NoraLightTheme(), textScale: 2.0),
     (size: Size(375, 812), theme: NoraDarkTheme(), textScale: 1.4),
     (size: Size(390, 844), theme: NoraLightTheme(), textScale: 1.0),
+    (size: Size(430, 932), theme: NoraDarkTheme(), textScale: 1.0),
     (size: Size(812, 375), theme: NoraDarkTheme(), textScale: 2.0),
     (size: Size(800, 1024), theme: NoraDarkTheme(), textScale: 1.0),
   ];
 
   for (final configuration in configurations) {
     final (:size, :theme, :textScale) = configuration;
-    testWidgets('playback controls share their columns at ${size.width}', (
-      tester,
-    ) async {
+    testWidgets('playback groups at ${size.width}', (tester) async {
       await _pumpPlayer(tester, size: size, theme: theme, textScale: textScale);
-      Rect button(IconData icon) => tester.getRect(_glassButton(icon));
+      Rect button(IconData icon) => tester.getRect(_controlButton(icon));
+      Rect glyph(IconData icon) => tester.getRect(find.byIcon(icon));
 
       final heart = button(Icons.favorite_border_rounded);
       final more = button(Icons.more_horiz_rounded);
+      final previous = button(Icons.skip_previous_rounded);
       final next = button(Icons.skip_next_rounded);
       final queue = button(Icons.queue_music_rounded);
-      final mode = button(Icons.playlist_play_rounded);
+      final mode = tester.getRect(_sequenceButton);
       final play = button(Icons.play_arrow_rounded);
       final title = _inBottomControls(find.text(_title));
       final artist = find.text(_artist);
@@ -167,8 +191,14 @@ void main() {
       final elapsed = tester.getRect(find.text('0:42'));
       final total = tester.getRect(find.text('3:30'));
 
-      expect(heart.center.dx, closeTo(next.center.dx, 0.001));
-      expect(more.center.dx, closeTo(queue.center.dx, 0.001));
+      expect(
+        glyph(Icons.more_horiz_rounded).center.dx,
+        closeTo(glyph(Icons.queue_music_rounded).center.dx, 0.001),
+      );
+      expect(
+        glyph(Icons.favorite_border_rounded).center.dx,
+        closeTo(glyph(Icons.skip_next_rounded).center.dx, 0.001),
+      );
       expect(
         heart.center.dy,
         closeTo(
@@ -188,20 +218,86 @@ void main() {
         find.ancestor(of: title, matching: find.byType(ShaderMask)),
         findsOneWidget,
       );
-      expect(mode.left, closeTo(28, 0.001));
-      expect(rail.left, closeTo(mode.left, 0.001));
+      expect(rail.left, closeTo(28, 0.001));
       expect(rail.right, closeTo(size.width - 28, 0.001));
-      expect(queue.right, closeTo(rail.right, 0.001));
+      expect(tester.getRect(_sequenceIcon).left, closeTo(rail.left, 0.001));
+      expect(glyph(Icons.more_horiz_rounded).right, closeTo(rail.right, 0.001));
+      expect(
+        glyph(Icons.queue_music_rounded).right,
+        closeTo(rail.right, 0.001),
+      );
       expect(elapsed.left, closeTo(rail.left, 0.001));
       expect(total.right, closeTo(rail.right, 0.001));
       expect(elapsed.top, greaterThan(rail.bottom));
       expect(total.top, elapsed.top);
 
-      if (size.width == 390) {
-        expect(heart.width, 44);
-        expect(play.width, 66);
-        expect(more.left - heart.right, 23);
+      for (final target in [heart, more, previous, next, mode, queue]) {
+        expect(target.width, greaterThanOrEqualTo(44));
+        expect(target.height, greaterThanOrEqualTo(44));
       }
+      expect(play.width, inInclusiveRange(64, 68));
+      expect(play.height, play.width);
+      expect(play.center.dx, closeTo(size.width / 2, 0.001));
+      expect(
+        play.left - previous.right,
+        closeTo(next.left - play.right, 0.001),
+      );
+      expect(
+        previous.left - mode.right,
+        greaterThan(play.left - previous.right),
+      );
+      expect(queue.left - next.right, greaterThan(next.left - play.right));
+      expect(
+        _inBottomControls(find.byType(NoraLiquidGlassSurface)),
+        findsNothing,
+      );
+      if (size.width >= 375 && size.width <= 430) {
+        expect(
+          play.left - glyph(Icons.skip_previous_rounded).right,
+          inInclusiveRange(24, 28),
+        );
+        expect(
+          tester.getTopLeft(title).dy - lyricBounds.bottom,
+          greaterThanOrEqualTo(12),
+        );
+        expect(
+          size.height - play.bottom,
+          greaterThanOrEqualTo(tester.view.padding.bottom + 16),
+        );
+      }
+
+      final toolbar = tester.getRect(_toolbar);
+      final appearance = ProviderScope.containerOf(
+        tester.element(_bottomControls),
+      ).read(appearanceControllerProvider.notifier);
+      await appearance.setPlaybackControlsStyle(PlaybackControlsStyle.classic);
+      await tester.pumpAndSettle();
+
+      Rect glassButton(IconData icon) => tester.getRect(
+        _inBottomControls(
+          find.ancestor(
+            of: find.byIcon(icon),
+            matching: find.byType(NoraLiquidGlassSurface),
+          ),
+        ),
+      );
+
+      final classicPlay = glassButton(Icons.play_arrow_rounded);
+      expect(classicPlay.size, const Size.square(66));
+      expect(glassButton(Icons.east_rounded).left, closeTo(rail.left, 0.001));
+      expect(
+        glassButton(Icons.queue_music_rounded).right,
+        closeTo(rail.right, 0.001),
+      );
+      expect(
+        glassButton(Icons.favorite_border_rounded).center.dx,
+        closeTo(glassButton(Icons.skip_next_rounded).center.dx, 0.001),
+      );
+      expect(tester.getRect(_toolbar), toolbar);
+      expect(
+        size.height - classicPlay.bottom,
+        greaterThan(tester.view.padding.bottom),
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -223,16 +319,16 @@ void main() {
           _rail,
           find.text('0:42'),
           find.text('3:30'),
+          _sequenceButton,
           for (final icon in [
             Icons.favorite_border_rounded,
             Icons.more_horiz_rounded,
-            Icons.playlist_play_rounded,
             Icons.skip_previous_rounded,
             Icons.play_arrow_rounded,
             Icons.skip_next_rounded,
             Icons.queue_music_rounded,
           ])
-            _glassButton(icon),
+            _controlButton(icon),
         ];
         List<Rect> bounds() => [
           tester.getRect(_bottomControls),
@@ -281,7 +377,13 @@ void main() {
 
           player.clearLyrics();
           await tester.pumpAndSettle();
-          expect(find.text('暂无歌词'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(PageView),
+              matching: find.text('暂无歌词'),
+            ),
+            findsOneWidget,
+          );
           final retry = find.text('重试');
           await tester.ensureVisible(retry);
           expect(retry.hitTestable(), findsOneWidget);
@@ -297,6 +399,78 @@ void main() {
       },
     );
   }
+
+  testWidgets('favorite and mode controls follow player state', (tester) async {
+    final player = await _pumpPlayer(
+      tester,
+      size: const Size(430, 932),
+      theme: const NoraDarkTheme(),
+      textScale: 1,
+      lines: const [],
+    );
+    expect(_inBottomControls(find.text('暂无歌词')), findsOneWidget);
+
+    final favorite = _inBottomControls(find.byTooltip('收藏歌曲'));
+    final unfavorite = _inBottomControls(find.byTooltip('取消收藏'));
+    await tester.tap(favorite);
+    await tester.pumpAndSettle();
+    final heart = _inBottomControls(_controlButton(Icons.favorite_rounded));
+    expect(heart, findsOneWidget);
+    expect(tester.widget<IconButton>(heart).isSelected, isTrue);
+    await tester.tap(unfavorite);
+    await tester.pumpAndSettle();
+    expect(favorite, findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            _inBottomControls(_controlButton(Icons.favorite_border_rounded)),
+          )
+          .isSelected,
+      isFalse,
+    );
+    expect(player.favoriteChanges, ['local:controls', 'local:controls']);
+
+    final modeSize = tester.getSize(_sequenceIcon);
+    final modeButton = _inBottomControls(find.byTooltip(RegExp(r'^切换播放模式')));
+    for (final nextGlyph in [
+      find.byIcon(Icons.repeat_rounded),
+      find.byIcon(Icons.shuffle_rounded),
+      find.byIcon(Icons.repeat_one_rounded),
+      _sequenceIcon,
+    ]) {
+      await tester.tap(modeButton);
+      await tester.pump();
+      final glyph = _inBottomControls(nextGlyph);
+      expect(glyph, findsOneWidget);
+      expect(tester.getSize(glyph), modeSize);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('play button responds before a quick tap is released', (
+    tester,
+  ) async {
+    final player = await _pumpPlayer(
+      tester,
+      size: const Size(375, 812),
+      theme: const NoraDarkTheme(),
+      textScale: 1,
+      disableAnimations: false,
+    );
+    await tester.pumpAndSettle();
+    final icon = _inBottomControls(find.byIcon(Icons.play_arrow_rounded));
+    final restWidth = tester.getRect(icon).width;
+    final tap = await tester.startGesture(tester.getCenter(icon));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getRect(icon).width / restWidth, closeTo(0.94, 0.01));
+    expect(player.playToggles, 0);
+
+    await tap.up();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(icon).width, restWidth);
+    expect(player.playToggles, 1);
+  });
 
   testWidgets('both directions share the same slide and fade timing', (
     tester,
@@ -700,21 +874,47 @@ void main() {
       size: const Size(812, 375),
       theme: const NoraDarkTheme(),
       textScale: 2,
+      disableAnimations: false,
     );
-    final rail = tester.getRect(_rail);
+    final appearance = ProviderScope.containerOf(
+      tester.element(_bottomControls),
+    ).read(appearanceControllerProvider.notifier);
+    final thumb = find.byKey(const ValueKey('progress-thumb'));
+    for (final style in PlaybackControlsStyle.values) {
+      await appearance.setPlaybackControlsStyle(style);
+      await tester.pumpAndSettle();
+      final classic = style == PlaybackControlsStyle.classic;
+      final rail = tester.getRect(_rail);
+      final restSize = tester.getSize(thumb);
+      expect(rail.height, classic ? 4.0 : inInclusiveRange(3, 4));
+      expect(restSize.width, inInclusiveRange(10, 12));
+      expect(restSize.height, restSize.width);
 
-    await tester.tapAt(Offset(rail.left + 1, rail.center.dy));
-    expect(player.seeks.single, closeTo(1 / rail.width, 0.001));
-    await tester.pumpAndSettle();
+      player.seeks.clear();
+      await tester.tapAt(Offset(rail.left + 1, rail.center.dy));
+      expect(player.seeks.single, closeTo(1 / rail.width, 0.001));
+      await tester.pumpAndSettle();
 
-    final drag = await tester.startGesture(rail.center);
-    await drag.moveBy(const Offset(24, 0));
-    await drag.moveTo(Offset(rail.right + 10, rail.center.dy));
-    await tester.pumpAndSettle();
-    expect(find.text('3:30'), findsNWidgets(2));
-    await drag.up();
+      final drag = await tester.startGesture(rail.center);
+      await drag.moveBy(const Offset(24, 0));
+      await drag.moveTo(Offset(rail.right + 10, rail.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.text('3:30'), findsNWidgets(2));
+      expect(tester.getSize(_rail).height, classic ? 6.0 : rail.height);
+      final dragSize = tester.getSize(thumb);
+      expect(dragSize.width, inInclusiveRange(14, 16));
+      await drag.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(
+        tester.getSize(thumb).width,
+        inExclusiveRange(restSize.width, dragSize.width),
+      );
+      await tester.pumpAndSettle();
 
-    expect(player.seeks, [closeTo(1 / rail.width, 0.001), 1.0]);
-    expect(tester.takeException(), isNull);
+      expect(player.seeks, [closeTo(1 / rail.width, 0.001), 1.0]);
+      expect(tester.getSize(thumb), restSize);
+      expect(tester.takeException(), isNull);
+    }
   });
 }

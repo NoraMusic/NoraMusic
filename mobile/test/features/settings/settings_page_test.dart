@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
@@ -30,7 +34,12 @@ class _TestPlayer extends PlayerNotifier {
   );
 }
 
-Widget _wrap({required bool dark, double textScale = 1.0, GoRouter? router}) {
+Widget _wrap({
+  required bool dark,
+  double textScale = 1.0,
+  GoRouter? router,
+  LibraryPersistence? persistence,
+}) {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
   final theme = ThemeData(brightness: tokens.brightness, extensions: [tokens]);
   Widget applyTextScale(BuildContext context, Widget? child) => MediaQuery(
@@ -44,6 +53,8 @@ Widget _wrap({required bool dark, double textScale = 1.0, GoRouter? router}) {
   return ProviderScope(
     overrides: [
       if (router != null) playerProvider.overrideWith(_TestPlayer.new),
+      if (persistence != null)
+        libraryPersistenceProvider.overrideWithValue(persistence),
     ],
     child: router == null
         ? MaterialApp(
@@ -60,6 +71,83 @@ Widget _wrap({required bool dark, double textScale = 1.0, GoRouter? router}) {
 }
 
 void main() {
+  testWidgets('theme settings save the selected playback controls style', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final persistence = LibraryPersistence();
+    addTearDown(persistence.dispose);
+    await persistence.writeConfirmed('appearance-settings', {
+      'playbackMode': 'vinyl',
+    });
+    final router = AppRouter.create(initialLocation: '/settings');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _wrap(dark: true, textScale: 2, router: router, persistence: persistence),
+    );
+    await tester.pumpAndSettle();
+
+    final themeEntry = find.widgetWithText(EntryRow, '主题设置');
+    await Scrollable.ensureVisible(tester.element(themeEntry), alignment: 0.45);
+    await tester.pumpAndSettle();
+    await tester.tap(themeEntry.hitTestable());
+    await tester.pumpAndSettle();
+
+    expect(find.text('个性化'), findsOneWidget);
+    final controlsEntry = find.widgetWithText(EntryRow, '播放控件');
+    await Scrollable.ensureVisible(
+      tester.element(controlsEntry),
+      alignment: 0.45,
+    );
+    await tester.pumpAndSettle();
+    final summary = find.descendant(
+      of: controlsEntry,
+      matching: find.byType(Text),
+    );
+    expect(
+      tester.widgetList<Text>(summary).map((text) => text.data),
+      contains('简洁'),
+    );
+    await tester.tap(controlsEntry.hitTestable());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('经典'));
+    await tester.pumpAndSettle();
+    final restored = ProviderContainer(
+      overrides: [libraryPersistenceProvider.overrideWithValue(persistence)],
+    );
+    addTearDown(restored.dispose);
+    final appearance = restored.read(appearanceControllerProvider);
+    expect(appearance.playbackControlsStyle, PlaybackControlsStyle.classic);
+    expect(appearance.playbackMode, AppearancePlaybackMode.vinyl);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widgetList<Text>(summary).map((text) => text.data),
+      contains('经典'),
+    );
+    router.go('/player');
+    await tester.pumpAndSettle();
+    final glassControls = find.descendant(
+      of: find.byType(PlayerBottomControls),
+      matching: find.byType(NoraLiquidGlassSurface),
+    );
+    expect(glassControls, findsNWidgets(7));
+
+    router.go('/settings/theme/playback-controls');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('简洁').hitTestable());
+    await tester.pumpAndSettle();
+    router.go('/player');
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerBottomControls), findsOneWidget);
+    expect(glassControls, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'renders grouped liquid glass settings cards without BlurStyle.outer shadows',
     (tester) async {
