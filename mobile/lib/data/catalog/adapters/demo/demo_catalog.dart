@@ -13,6 +13,7 @@ import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/platform_page_rules.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
+import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -44,6 +45,81 @@ const _playlists = {
 const _charts = {
   'demo-chart': ('NoraMusic 试听榜', ['morning', 'rain', 'evening']),
 };
+
+const iosLxTestScriptAsset = 'assets/lx/nora-lx-test.js';
+const _lxTestUrl = 'https://noramusic.invalid/lx-test/morning.wav';
+final iosLxTestTrack = Track(
+  key: SongKey(sourceCode: SourceCode.kw, remoteSongId: 'nora-lx-test'),
+  title: '洛雪测试曲',
+  artists: const [ArtistRef(name: 'NoraMusic')],
+  duration: _duration,
+  sourceLabel: '洛雪测试',
+  qualityHints: const [AudioQuality.standard],
+  providerPayload: ProviderPayload(
+    key: SongKey(sourceCode: SourceCode.kw, remoteSongId: 'nora-lx-test'),
+    fetchedAt: _epoch,
+    completeness: PayloadCompleteness.complete,
+    musicInfo: const {
+      'source': 'kw',
+      'songmid': 'nora-lx-test',
+      'name': '洛雪测试曲',
+      'singer': 'NoraMusic',
+      'meta': {'songId': 'nora-lx-test'},
+    },
+  ),
+  createdAt: _epoch,
+  updatedAt: _epoch,
+);
+
+/// Keeps the original Mock catalog independent of script activation.
+final class IosPlaybackResolver implements PlaybackUrlResolver {
+  const IosPlaybackResolver({required this.demo, required this.lx});
+
+  final DemoPlaybackResolver demo;
+  final TrackResolver lx;
+
+  @override
+  bool get requiresProviderPayload => true;
+
+  @override
+  Future<ResolvedTrackUrl> resolve(
+    Track track, {
+    AudioQuality? preferred,
+    CancellationSignal? cancellation,
+  }) async {
+    if (track.key.sourceCode == SourceCode.demo) {
+      return demo.resolve(
+        track,
+        preferred: preferred,
+        cancellation: cancellation,
+      );
+    }
+    final resolved = await lx.resolve(
+      track,
+      preferred: preferred,
+      cancellation: cancellation,
+    );
+    if (demo.enabled &&
+        track.key == iosLxTestTrack.key &&
+        resolved.url == _lxTestUrl) {
+      // The reserved URL must come from the script through the normal resolver.
+      // Reuse the original generated WAV so this test needs no remote service.
+      final sample = await demo.resolve(
+        DemoCatalog()._track('morning'),
+        cancellation: cancellation,
+      );
+      return ResolvedTrackUrl(
+        key: resolved.key,
+        url: sample.url,
+        quality: resolved.quality,
+        platform: resolved.platform,
+        fromCache: resolved.fromCache,
+        runtimeGeneration: resolved.runtimeGeneration,
+      );
+    }
+    return resolved;
+  }
+}
 
 /// An original, deterministic catalog for exercising the production UI.
 final class DemoCatalog extends CatalogStrategy {

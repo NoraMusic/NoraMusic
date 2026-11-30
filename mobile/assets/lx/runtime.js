@@ -1,13 +1,3 @@
-package top.mynora.noramusic.lx
-
-/**
- * 注入到 QuickJS 的 preload 快照。对外拼写固定 `qualitys`；
- * handler 返回字符串 URL，preload 校验 HTTP(S) 与 2048 上限后包成信封。
- * 宿主桥函数统一 `__nm_` 前缀，不暴露 Java 反射/Context/文件/shell。
- */
-internal object LxPreloadJs {
-  val SOURCE: String =
-    """
 (function (global) {
   'use strict';
   var handlers = {};
@@ -195,6 +185,11 @@ internal object LxPreloadJs {
     fn();
   };
 
+  global.__nm_clear_pending = function () {
+    httpCallbacks = {};
+    timers = {};
+  };
+
   global.console = {
     log: function () { global.__nm_console('log', Array.prototype.join.call(arguments, ' ')); },
     debug: function () { global.__nm_console('debug', Array.prototype.join.call(arguments, ' ')); },
@@ -243,5 +238,3 @@ internal object LxPreloadJs {
 
   global.lx = lx;
 })(globalThis);
-""".trimIndent()
-}

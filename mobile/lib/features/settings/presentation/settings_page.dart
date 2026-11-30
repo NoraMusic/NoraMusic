@@ -94,15 +94,14 @@ class SettingsPage extends ConsumerWidget {
                 subtitle: isIOS ? '十段均衡器与预设' : '播放与下载音质上限',
                 onTap: () => context.push('/settings/effects'),
               ),
-              if (!isIOS)
-                EntryRow(
-                  inGroup: true,
-                  icon: Icons.podcasts_rounded,
-                  colors: SettingsTokens.violetIconColors,
-                  title: '音源管理',
-                  subtitle: '内置平台 · 自定义源',
-                  onTap: () => context.push('/settings/sources'),
-                ),
+              EntryRow(
+                inGroup: true,
+                icon: Icons.podcasts_rounded,
+                colors: SettingsTokens.violetIconColors,
+                title: '音源管理',
+                subtitle: '内置平台 · 自定义源',
+                onTap: () => context.push('/settings/sources'),
+              ),
               const StartupPlaybackToggle(),
               if (!isIOS)
                 ToggleRow(

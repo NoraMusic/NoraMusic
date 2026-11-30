@@ -7,11 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/data/cloud/backup_repository.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/designsystem/glass/ios_chrome.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
+import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -41,15 +44,53 @@ void main() {
 
     final discover = find.byKey(const ValueKey('route-discover'));
     final playlist = find.text('NoraMusic 试听歌单');
-    await _until(
-      tester,
-      () => discover.evaluate().isNotEmpty && playlist.evaluate().isNotEmpty,
-      'mock discovery and playlist',
-    );
+    await _until(tester, () => discover.evaluate().isNotEmpty, 'discover');
     final context = tester.element(discover);
     final container = ProviderScope.containerOf(context);
     final router = GoRouter.of(context);
     final player = container.read(playerProvider.notifier);
+
+    expect(
+      container
+          .read(musicPlatformRegistryProvider)
+          .registeredSources
+          .map((source) => source.value),
+      orderedEquals(['kw', 'kg', 'tx', 'wy', 'mg', 'demo']),
+    );
+    await tester.tap(find.text('搜索歌曲、歌手、歌单…').hitTestable());
+    await _until(
+      tester,
+      () => find.text('热门搜索').hitTestable().evaluate().isNotEmpty,
+      'platform hot searches',
+    );
+    await tester.pump(const Duration(milliseconds: 420));
+    final sourcePicker = find.byType(InlineSourceSelector).hitTestable();
+    expect(tester.widget<InlineSourceSelector>(sourcePicker).value, 'all');
+    await tester.tap(sourcePicker);
+    await _until(
+      tester,
+      () => find.text('选择音源').hitTestable().evaluate().isNotEmpty,
+      'search source sheet',
+    );
+    await tester.pump(const Duration(milliseconds: 420));
+    for (final label in ['聚合', '酷我', '酷狗', 'QQ', '网易', '咪咕']) {
+      expect(find.text(label).hitTestable(), findsWidgets);
+    }
+    expect(find.text('演示'), findsNothing);
+    await tester.tap(find.text('网易').hitTestable());
+    await _until(
+      tester,
+      () => sourcePicker.evaluate().length == 1 &&
+          tester.widget<InlineSourceSelector>(sourcePicker).value == 'wy',
+      'search source changed',
+    );
+    router.pop();
+    container.read(discoverSourceProvider.notifier).set('demo');
+    await _until(
+      tester,
+      () => playlist.hitTestable().evaluate().isNotEmpty,
+      'mock playlist in the selected demo source',
+    );
 
     router.push(RouteIds.search('暮色', sourceCode: 'demo'));
     final evening = find

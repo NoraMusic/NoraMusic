@@ -36,7 +36,7 @@ typedef _SourceSearchResult = ({
 /// 聚合搜索每个来源在单页内展示的曲目数上限，超出部分进入缓冲留待下页。
 const _tracksPerSource = 5;
 
-/// 并发搜索所有已注册来源；即使某个来源失败或提前返回，也保留其余来源各自的分页位置，
+/// 并发搜索已注册的在线平台；即使某个来源失败或提前返回，也保留其余来源各自的分页位置，
 /// 使「加载更多」能从中断处续翻而不重复或漏页。
 Future<CatalogSearchResult> searchCatalog({
   required MusicCatalogRepository repository,
@@ -68,7 +68,9 @@ Future<CatalogSearchResult> searchCatalog({
       nextPages ??
       {
         for (final source in registeredSources)
-          if (_supportsSearch(repository, source, request.type)) source: 1,
+          if (source != SourceCode.demo &&
+              _supportsSearch(repository, source, request.type))
+            source: 1,
       };
   if (pages.isEmpty) {
     throw const CatalogException(

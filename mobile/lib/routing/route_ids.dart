@@ -8,7 +8,6 @@ abstract final class RouteIds {
     '/settings/notifications',
     '/settings/floating-lyrics',
     '/settings/update',
-    '/settings/sources',
     '/player/output',
   ];
 

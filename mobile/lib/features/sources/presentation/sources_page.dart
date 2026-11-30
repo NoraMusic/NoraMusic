@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -13,6 +16,7 @@ import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
 import 'package:noramusic/features/sources/presentation/source_diagnostics_page.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
@@ -32,6 +36,8 @@ class SourcesPage extends ConsumerStatefulWidget {
 
 /// 音源管理页状态：承载导入、激活、停用、重试、删除等用户操作与反馈。
 class _SourcesPageState extends ConsumerState<SourcesPage> {
+  bool _savingTestScript = false;
+
   /// 全部可选平台（含聚合），用于默认平台宫格。
   static const _platforms = [
     ('agg', '聚合'),
@@ -56,6 +62,25 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final manager = ref.read(sourceManagerProvider.notifier).manager;
     final result = await manager.importScript();
     await _showImportResult(result);
+  }
+
+  Future<void> _saveTestScript() async {
+    if (_savingTestScript) return;
+    setState(() => _savingTestScript = true);
+    try {
+      final sample = await ref.read(iosLxTestScriptProvider.future);
+      final path = await saveIosLxTestScript(sample.bytes);
+      if (mounted && path != null) _notify('测试脚本已存储，选择该文件导入并启用');
+    } catch (_) {
+      if (mounted) _notify('测试脚本存储失败', isError: true);
+    } finally {
+      if (mounted) setState(() => _savingTestScript = false);
+    }
+  }
+
+  Future<void> _playTestTrack() async {
+    await ref.read(playerProvider.notifier).playCatalogTrack(iosLxTestTrack);
+    if (mounted) context.push('/player');
   }
 
   /// 先弹输入框收集 HTTPS 地址，再在线导入；失败时补充展示管理页错误。
@@ -259,6 +284,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final settingsNotifier = ref.read(settingsProvider.notifier);
     final atCapacity = state.records.length >= SourceImportQuota.maxRecords;
     final tokens = NoraThemeTokens.of(context);
+    final testScript = isIOS && iosMockCatalogEnabled
+        ? ref.watch(iosLxTestScriptProvider).asData?.value
+        : null;
 
     return SubPageScaffold(
       title: '音源与插件',
@@ -290,31 +318,33 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          const SectionTitle('播放策略'),
-          const SizedBox(height: 10),
-          PanelCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-            child: Column(
-              children: [
-                ToggleRow(
-                  title: '自动换源',
-                  description: '当前平台失败时尝试其他平台',
-                  value: settings.autoSourceSwitchEnabled,
-                  enabled: !settings.savingPlaybackSettings,
-                  onChanged: settingsNotifier.setAutoSourceSwitchEnabled,
-                ),
-                ToggleRow(
-                  title: '失败继续下一首',
-                  value: settings.skipOnPlaybackFailure,
-                  enabled: !settings.savingPlaybackSettings,
-                  onChanged: settingsNotifier.setSkipOnPlaybackFailure,
-                ),
-                if (settings.playbackSettingsError case final message?)
-                  NoticeBar(kind: NoticeBarKind.warn, text: message),
-              ],
+          if (!isIOS) ...[
+            const SizedBox(height: 18),
+            const SectionTitle('播放策略'),
+            const SizedBox(height: 10),
+            PanelCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: Column(
+                children: [
+                  ToggleRow(
+                    title: '自动换源',
+                    description: '当前平台失败时尝试其他平台',
+                    value: settings.autoSourceSwitchEnabled,
+                    enabled: !settings.savingPlaybackSettings,
+                    onChanged: settingsNotifier.setAutoSourceSwitchEnabled,
+                  ),
+                  ToggleRow(
+                    title: '失败继续下一首',
+                    value: settings.skipOnPlaybackFailure,
+                    enabled: !settings.savingPlaybackSettings,
+                    onChanged: settingsNotifier.setSkipOnPlaybackFailure,
+                  ),
+                  if (settings.playbackSettingsError case final message?)
+                    NoticeBar(kind: NoticeBarKind.warn, text: message),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 18),
           SectionTitle(
             '自定义源',
@@ -388,16 +418,42 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
           ],
           SizedBox(height: tokens.space.sm),
           _ImportButton(
-            onPressed: state.busy || state.loading ? null : _import,
+            onPressed: state.busy || state.loading || _savingTestScript
+                ? null
+                : _import,
           ),
-          const SizedBox(height: 8),
-          NoraSecondaryButton(
-            key: const ValueKey('import-source-url'),
-            label: '从链接导入',
-            icon: Icons.link,
-            fullWidth: true,
-            onPressed: state.busy || state.loading ? null : _importOnline,
-          ),
+          if (!isIOS) ...[
+            const SizedBox(height: 8),
+            NoraSecondaryButton(
+              key: const ValueKey('import-source-url'),
+              label: '从链接导入',
+              icon: Icons.link,
+              fullWidth: true,
+              onPressed: state.busy || state.loading ? null : _importOnline,
+            ),
+          ],
+          if (testScript != null) ...[
+            SizedBox(height: tokens.space.md),
+            NoraSecondaryButton(
+              label: '保存测试脚本到文件',
+              icon: Icons.save_alt_rounded,
+              fullWidth: true,
+              onPressed: state.busy || _savingTestScript
+                  ? null
+                  : _saveTestScript,
+            ),
+            SizedBox(height: tokens.space.sm),
+            NoraSecondaryButton(
+              label: '播放洛雪测试曲',
+              icon: Icons.play_arrow_rounded,
+              fullWidth: true,
+              onPressed:
+                  state.active.isReady &&
+                      state.active.scriptSha256 == testScript.hash
+                  ? _playTestTrack
+                  : null,
+            ),
+          ],
           if (atCapacity)
             Padding(
               padding: const EdgeInsets.only(top: 8),

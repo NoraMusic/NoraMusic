@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -11,6 +10,7 @@ import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/routing/route_ids.dart';
@@ -35,26 +35,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    if (isIOS && !iosMockCatalogEnabled) {
-      return Scaffold(
-        body: NoraPageBackdrop(
-          child: SafeArea(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('尚未连接在线音源', style: tokens.typo.heading),
-                  TextButton(
-                    onPressed: () => context.push('/library/local'),
-                    child: const Text('打开本地音乐'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
     final source = ref.watch(discoverSourceProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
@@ -122,7 +102,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                             value: source,
                             onTap: () => showSourcePickerSheet(
                               context,
-                              sources: catalogSources,
+                              sources: catalogSearchSources,
                               current: source,
                               onSelect: (code) => ref
                                   .read(discoverSourceProvider.notifier)

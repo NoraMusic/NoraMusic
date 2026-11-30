@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
@@ -40,7 +39,7 @@ final class HotSearchWord {
 }
 
 /// 内置热门搜索词列表，供初始页展示与联想匹配共用。
-const _platformHotSearchWords = <HotSearchWord>[
+const hotSearchWords = <HotSearchWord>[
   HotSearchWord('周杰伦', hot: true),
   HotSearchWord('晴天'),
   HotSearchWord('起风了', hot: true),
@@ -52,10 +51,6 @@ const _platformHotSearchWords = <HotSearchWord>[
   HotSearchWord('新歌榜', hot: true),
   HotSearchWord('邓紫棋'),
 ];
-
-List<HotSearchWord> get hotSearchWords => isIOS
-    ? const [HotSearchWord('晨光'), HotSearchWord('雨后'), HotSearchWord('暮色')]
-    : _platformHotSearchWords;
 
 /// 生成搜索联想：首条为「搜索「词」」直接提交项，其后按前缀匹配热搜词与历史记录，
 /// 大小写不敏感去重，最多返回 8 条，避免联想列表过长。
@@ -129,7 +124,6 @@ class SearchSegmentNotifier extends Notifier<String> {
 class SearchSourceNotifier extends Notifier<String> {
   @override
   String build() {
-    if (isIOS) return 'demo';
     // 跟随设置里的默认平台；聚合平台（agg）在搜索场景映射为全平台（all）。
     final platform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),

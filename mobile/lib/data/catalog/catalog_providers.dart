@@ -32,9 +32,9 @@ final demoPlaybackResolverProvider = Provider<DemoPlaybackResolver>(
 final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
   ref,
 ) {
-  if (isIOS) return [if (iosMockCatalogEnabled) DemoCatalog()];
   final scheduler = ref.watch(platformRequestSchedulerProvider);
   final cache = ref.watch(platformCacheRepositoryProvider);
+
   /// 为各平台构建"缓存层 + HTTP 层"组合的目录传输通道，并登记释放客户端。
   CatalogTransport transport(
     String platform,
@@ -89,6 +89,7 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
     ),
     NeteaseCatalogAdapter(transport('wy', NeteaseCatalogAdapter.hosts)),
     MiguCatalogAdapter(transport('mg', MiguCatalogAdapter.hosts)),
+    if (isIOS && iosMockCatalogEnabled) DemoCatalog(),
   ];
 });
 

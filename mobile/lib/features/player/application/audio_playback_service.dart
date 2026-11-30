@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -44,9 +45,10 @@ final audioHandlerProvider = Provider<NoraAudioHandler>(
 /// 组装出供 UI 使用的 [PlaybackService] 实例。
 final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
   final handler = ref.watch(audioHandlerProvider);
+  final lx = ref.watch(trackResolverProvider);
   final PlaybackUrlResolver resolver = isIOS
-      ? ref.watch(demoPlaybackResolverProvider)
-      : ref.watch(trackResolverProvider);
+      ? IosPlaybackResolver(demo: ref.watch(demoPlaybackResolverProvider), lx: lx)
+      : lx;
   handler.bindDiagnostics(ref.watch(sourceDiagnosticsProvider));
   handler.bindResolver(resolver);
   if (isIOS) {
@@ -498,6 +500,7 @@ final class AudioPlaybackService
       var playable = track;
       if (resolver?.requiresProviderPayload != false &&
           track.key.sourceCode != SourceCode.local &&
+          track.key.sourceCode != SourceCode.demo &&
           track.providerPayload?.completeness != PayloadCompleteness.complete) {
         final scope = RequestScope(
           requestId: 'preload-detail-${track.key}',
@@ -731,6 +734,7 @@ final class AudioPlaybackService
       }
       if (resolver?.requiresProviderPayload != false &&
           track.key.sourceCode != SourceCode.local &&
+          track.key.sourceCode != SourceCode.demo &&
           track.providerPayload?.completeness != PayloadCompleteness.complete) {
         final scope = RequestScope(
           requestId: 'playback-detail-$generation',

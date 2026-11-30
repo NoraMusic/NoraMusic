@@ -93,8 +93,8 @@ Future<void> _runApp(AppLogger logger) async {
               // 常驻同步器：同步不应依赖用户是否打开设置页。
               ref.watch(syncNotifierProvider);
               ref.watch(audioEffectsProvider);
+              ref.read(sourceManagerProvider);
               if (!isIOS) {
-                ref.read(sourceManagerProvider);
                 ref.watch(nasBackupScheduleProvider);
                 unawaited(ref.read(agentSpeechServiceProvider).warmUp());
               }

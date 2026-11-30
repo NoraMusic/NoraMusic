@@ -6,6 +6,7 @@ import UIKit
 final class NoraPlatform: NSObject, FlutterPlugin {
   static func register(with registrar: FlutterPluginRegistrar) {
     NoraFilePlayer.register(with: registrar)
+    NoraLxRuntime.register(with: registrar)
     let platform = NoraPlatform()
     let messenger = registrar.messenger()
     for name in ["noramusic/download_tags", "noramusic/system"] {

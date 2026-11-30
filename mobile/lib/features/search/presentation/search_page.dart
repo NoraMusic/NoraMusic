@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
@@ -13,6 +12,7 @@ import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
 import 'package:noramusic/features/search/presentation/search_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -54,7 +54,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _pageState = initialQuery.isEmpty
         ? SearchPageState.initial
         : SearchPageState.result;
-    _initialSource = isIOS ? 'demo' : widget.initialSource;
+    _initialSource = widget.initialSource;
     _controller.addListener(_inputChanged);
     _focusNode.addListener(_onFocusChanged);
 
@@ -277,7 +277,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     value: source,
                     onTap: () => showSourcePickerSheet(
                       context,
-                      sources: catalogSources,
+                      sources: catalogSearchSources,
                       current: source,
                       onSelect: (code) {
                         setState(() => _initialSource = null);
@@ -492,15 +492,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                     color: tokens.colors.accent,
                   ),
                   const SizedBox(width: 6),
-                  Text(isIOS ? '试听样例' : '热门搜索', style: tokens.typo.heading),
+                  Text('热门搜索', style: tokens.typo.heading),
                   const Spacer(),
-                  if (!isIOS)
-                    Text(
-                      '实时热榜',
-                      style: tokens.typo.label.copyWith(
-                        color: tokens.colors.textTertiary,
-                      ),
+                  Text(
+                    '实时热榜',
+                    style: tokens.typo.label.copyWith(
+                      color: tokens.colors.textTertiary,
                     ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),

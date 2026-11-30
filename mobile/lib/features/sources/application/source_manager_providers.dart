@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/sources/application/source_manager_notifier.dart';
@@ -16,6 +21,20 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 final scriptFileSourceProvider = Provider<ScriptFileSource>(
   (ref) => const FilePickerScriptSource(),
 );
+
+final iosLxTestScriptProvider =
+    FutureProvider<({Uint8List bytes, String hash})>((ref) async {
+      final asset = await rootBundle.load(iosLxTestScriptAsset);
+      final bytes = asset.buffer.asUint8List(
+        asset.offsetInBytes,
+        asset.lengthInBytes,
+      );
+      return (bytes: bytes, hash: sha256.convert(bytes).toString());
+    });
+
+Future<String?> saveIosLxTestScript(Uint8List bytes) =>
+    FilePicker.platform.saveFile(fileName: 'nora-lx-test.js', bytes: bytes);
+
 /// 在线（HTTPS）脚本下载源，下载过程写入诊断日志。
 final onlineScriptSourceProvider = Provider<OnlineScriptSource>(
   (ref) => HttpsScriptSource(diagnostics: ref.watch(sourceDiagnosticsProvider)),

@@ -6,6 +6,8 @@ import 'package:pigeon/pigeon.dart';
     kotlinOut:
         'android/app/src/main/kotlin/top/mynora/noramusic/lx/LxRuntimePigeon.kt',
     kotlinOptions: KotlinOptions(package: 'top.mynora.noramusic.lx'),
+    swiftOut: 'ios/Runner/LxRuntimePigeon.swift',
+    swiftOptions: SwiftOptions(),
     dartOptions: DartOptions(),
   ),
 )

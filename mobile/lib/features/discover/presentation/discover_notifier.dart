@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
 /// 把发现页选择的源换算成目录信息流实际可用的源。
@@ -32,7 +31,6 @@ class DiscoverExpandedNotifier extends Notifier<bool> {
 class DiscoverSourceNotifier extends Notifier<String> {
   @override
   String build() {
-    if (isIOS) return 'demo';
     final platform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
     );

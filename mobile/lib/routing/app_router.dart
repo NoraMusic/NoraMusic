@@ -81,9 +81,6 @@ class AppRouter {
       redirect: (_, state) {
         if (!isIOS) return null;
         final path = state.uri.path;
-        if (path == '/search' && !iosMockCatalogEnabled) {
-          return AppRoutePaths.discover;
-        }
         if (!RouteIds.supportsIOS(path)) {
           return '/ios-unavailable';
         }

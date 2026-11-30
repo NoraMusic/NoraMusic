@@ -105,7 +105,7 @@ internal class LxRuntimeService : Service() {
         val ctx = newContext()
         context = ctx
         installScriptInfo(ctx, id, source)
-        evaluatePreload(ctx)
+        ctx.evaluate(preload)
         ctx.evaluate(source)
         // inited 由脚本同步或异步触发 __nm_send_inited；缺失由主进程 watchdog 判定失败。
       } catch (t: Throwable) {
@@ -237,8 +237,8 @@ internal class LxRuntimeService : Service() {
     ctx.globalObject().setProperty("__nm_script_info", obj)
   }
 
-  private fun evaluatePreload(ctx: QuickJSContext) {
-    ctx.evaluate(LxPreloadJs.SOURCE)
+  private val preload by lazy {
+    assets.open("flutter_assets/assets/lx/runtime.js").bufferedReader().use { it.readText() }
   }
 
   private fun destroyContextLocked() {
