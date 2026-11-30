@@ -47,6 +47,7 @@ class TrackSelectionBar extends StatelessWidget {
     this.onDelete,
     this.showCancel = true,
     this.margin = const EdgeInsets.only(bottom: 16),
+    this.usePlaylistGrid = false,
   });
 
   /// 已选中的歌曲数量。
@@ -72,146 +73,159 @@ class TrackSelectionBar extends StatelessWidget {
   /// 外边距。
   final EdgeInsetsGeometry margin;
 
+  /// 让复选框与曲库歌单的序号列对齐，空间不足时将操作移至下一行。
+  final bool usePlaylistGrid;
+
   /// 渲染全选控件、已选数量状态与批量操作按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final hasSelection = selectedCount > 0;
 
+    final selectAll = InkWell(
+      onTap: onToggleAll,
+      borderRadius: BorderRadius.circular(tokens.shape.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: usePlaylistGrid
+                  ? NoraPlaylistDetailTokens.trackRankWidth
+                  : 28,
+              child: Center(
+                child: Icon(
+                  allSelected && hasSelection
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  size: 22,
+                  color: allSelected && hasSelection
+                      ? tokens.colors.accent
+                      : tokens.colors.textTertiary.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '全选',
+              style: tokens.typo.caption.copyWith(
+                fontWeight: FontWeight.w600,
+                color: tokens.colors.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final divider = Container(
+      width: 1,
+      height: 12,
+      margin: const EdgeInsets.symmetric(horizontal: 10),
+      color: tokens.colors.hairlineStrong,
+    );
+    final selection = Text(
+      hasSelection ? '已选 $selectedCount 首' : '未选择',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: tokens.typo.caption.copyWith(
+        fontWeight: hasSelection ? FontWeight.w600 : FontWeight.w400,
+        color: hasSelection
+            ? tokens.colors.textSecondary
+            : tokens.colors.textTertiary,
+      ),
+    );
+    const actionGap = 6.0;
+    final actions = [
+      _BarAction(
+        icon: Icons.download_rounded,
+        label: downloadLabel,
+        color: hasSelection
+            ? tokens.colors.textOnAccent
+            : tokens.colors.textTertiary.withValues(alpha: 0.6),
+        background: hasSelection
+            ? tokens.colors.accent
+            : tokens.colors.surfaceVariant,
+        onTap: hasSelection ? onDownload : null,
+      ),
+      if (onAddToPlaylist != null)
+        _BarAction(
+          icon: Icons.playlist_add_rounded,
+          label: '加入歌单',
+          color: hasSelection
+              ? tokens.colors.textPrimary
+              : tokens.colors.textTertiary.withValues(alpha: 0.6),
+          background: tokens.colors.surfaceVariant.withValues(
+            alpha: hasSelection ? 1.0 : 0.65,
+          ),
+          onTap: hasSelection ? onAddToPlaylist : null,
+        ),
+      if (onDelete != null)
+        _BarAction(
+          icon: Icons.delete_outline_rounded,
+          label: '移除',
+          color: hasSelection
+              ? tokens.colors.danger
+              : tokens.colors.textTertiary.withValues(alpha: 0.6),
+          background: hasSelection
+              ? tokens.colors.dangerSubtle
+              : tokens.colors.surfaceVariant.withValues(alpha: 0.65),
+          onTap: hasSelection ? onDelete : null,
+        ),
+      if (showCancel)
+        _BarAction(
+          label: '取消',
+          color: tokens.colors.textSecondary,
+          background: tokens.colors.surfaceVariant,
+          onTap: onCancel,
+        ),
+    ];
+
     return NoraLiquidGlassSurface(
       intensity: GlassIntensity.medium,
       borderRadius: tokens.shape.rMd,
       margin: margin,
       constraints: const BoxConstraints(minHeight: 44),
-      // 左侧内边距与 TrackRow 的复选框列（xs 外边距 + 28 宽槽位）对齐，
-      // 保证“全选”图标与列表复选框中心在同一竖线上。
       padding: EdgeInsets.fromLTRB(
-        tokens.space.xs - 0.8,
+        usePlaylistGrid ? 0 : tokens.space.xs - 0.8,
         6,
         12,
         6,
       ),
-      child: Row(
-        children: [
-          // 全选图标 + 文字
-          InkWell(
-            onTap: onToggleAll,
-            borderRadius: BorderRadius.circular(tokens.shape.sm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 与 TrackRow 复选框相同的 28 宽槽位与 22 图标尺寸。
-                  SizedBox(
-                    width: 28,
-                    child: Center(
-                      child: Icon(
-                        allSelected && hasSelection
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        size: 22,
-                        color: allSelected && hasSelection
-                            ? tokens.colors.accent
-                            : tokens.colors.textTertiary.withValues(
-                                alpha: 0.75,
-                              ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '全选',
-                    style: tokens.typo.caption.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
+      child: usePlaylistGrid
+          ? OverflowBar(
+              spacing: tokens.space.sm,
+              overflowSpacing: tokens.space.xs,
+              alignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    selectAll,
+                    divider,
+                    Flexible(child: selection),
+                  ],
+                ),
+                Wrap(
+                  spacing: actionGap,
+                  runSpacing: actionGap,
+                  children: actions,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                selectAll,
+                divider,
+                Expanded(child: selection),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: actionGap,
+                  children: actions,
+                ),
+              ],
             ),
-          ),
-
-          Container(
-            width: 1,
-            height: 12,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-            color: tokens.colors.hairlineStrong,
-          ),
-
-          // 已选数量文本（中性克制，避免与主操作按钮抢色）
-          Expanded(
-            child: Text(
-              hasSelection ? '已选 $selectedCount 首' : '未选择',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.typo.caption.copyWith(
-                fontWeight: hasSelection ? FontWeight.w600 : FontWeight.w400,
-                color: hasSelection
-                    ? tokens.colors.textSecondary
-                    : tokens.colors.textTertiary,
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          // 操作按钮组：未选择时保持可见但置灰，选中后高亮激活
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _BarAction(
-                icon: Icons.download_rounded,
-                label: downloadLabel,
-                color: hasSelection
-                    ? tokens.colors.textOnAccent
-                    : tokens.colors.textTertiary.withValues(alpha: 0.6),
-                background: hasSelection
-                    ? tokens.colors.accent
-                    : tokens.colors.surfaceVariant,
-                onTap: hasSelection ? onDownload : null,
-              ),
-              if (onAddToPlaylist != null) ...[
-                const SizedBox(width: 6),
-                _BarAction(
-                  icon: Icons.playlist_add_rounded,
-                  label: '加入歌单',
-                  color: hasSelection
-                      ? tokens.colors.textPrimary
-                      : tokens.colors.textTertiary.withValues(alpha: 0.6),
-                  background: tokens.colors.surfaceVariant.withValues(
-                    alpha: hasSelection ? 1.0 : 0.65,
-                  ),
-                  onTap: hasSelection ? onAddToPlaylist : null,
-                ),
-              ],
-              if (onDelete != null) ...[
-                const SizedBox(width: 6),
-                _BarAction(
-                  icon: Icons.delete_outline_rounded,
-                  label: '移除',
-                  color: hasSelection
-                      ? tokens.colors.danger
-                      : tokens.colors.textTertiary.withValues(alpha: 0.6),
-                  background: hasSelection
-                      ? tokens.colors.dangerSubtle
-                      : tokens.colors.surfaceVariant.withValues(alpha: 0.65),
-                  onTap: hasSelection ? onDelete : null,
-                ),
-              ],
-              if (showCancel) ...[
-                const SizedBox(width: 6),
-                _BarAction(
-                  label: '取消',
-                  color: tokens.colors.textSecondary,
-                  background: tokens.colors.surfaceVariant,
-                  onTap: onCancel,
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

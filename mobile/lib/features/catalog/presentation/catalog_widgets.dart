@@ -1653,7 +1653,9 @@ class CatalogTrackRow extends ConsumerWidget {
       onSelectToggle: onSelectToggle,
       onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
       onMore: () => showCatalogTrackActions(context, track),
-      playlistLayout: playlistLayout,
+      layout: playlistLayout
+          ? TrackRowLayout.catalogPlaylist
+          : TrackRowLayout.standard,
     );
   }
 }

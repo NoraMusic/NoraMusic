@@ -19,6 +19,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart'
     show NoticeBar;
+import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
@@ -3828,6 +3829,14 @@ class _LibraryPlaylistDetailPageState
         .showSnackBar(SnackBar(content: Text('已移除 $removed 首歌曲')));
   }
 
+  Future<void> _playPlaylist(List<Track> tracks, {bool shuffle = false}) {
+    final playable = tracks
+        .where((track) => !isUnavailableImport(track))
+        .toList();
+    if (shuffle) playable.shuffle();
+    return ref.read(playerProvider.notifier).playCatalogQueue(playable);
+  }
+
   /// 组装歌单详情：歌单头信息、播放全部、多选操作栏与曲目列表。
   /// 首次拿到非空曲目时，后台预取前几首可播放曲目的链接以加速起播。
   @override
@@ -3836,6 +3845,7 @@ class _LibraryPlaylistDetailPageState
     final controller = ref.read(libraryProvider.notifier);
     final playlist = controller.byId(widget.playlistId);
     final tracks = playlist?.tracks ?? const <Track>[];
+    final collectionError = controller.collectionError(widget.playlistId);
     if (!_urlPrefetchScheduled && tracks.isNotEmpty) {
       _urlPrefetchScheduled = true;
       final candidates = tracks
@@ -3871,7 +3881,10 @@ class _LibraryPlaylistDetailPageState
           return false;
         },
         child: ListView(
-          padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
+          padding: NoraPlaylistDetailTokens.pageInsets.copyWith(
+            top: topPadding,
+            bottom: 190,
+          ),
           children: [
             if (playlist == null)
               const InlineEmpty(
@@ -3880,63 +3893,38 @@ class _LibraryPlaylistDetailPageState
                 description: '这个本地歌单可能已被删除。',
               )
             else ...[
-              Row(
-                children: [
-                  NoraHero(
-                    tag: 'library-playlist-cover:${playlist.id}',
-                    borderRadius: BorderRadius.circular(
-                      Theme.of(context).extension<NoraThemeTokens>()!.shape.sm,
-                    ),
-                    child: CoverImage(
-                      semanticLabel: '${playlist.title} 封面',
-                      size: 92,
-                      image: playlist.coverUrl == null
-                          ? null
-                          : catalogCover(
-                              ref,
-                              playlist.coverUrl!,
-                              playlist.platform == null
-                                  ? null
-                                  : SourceCode(playlist.platform!),
-                            ),
-                      title: playlist.title,
-                      gradientColors: libraryPlaylistGradient(playlist.title),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      '${playlist.title}\n${playlist.tracks.length} 首 · ${playlist.originLabel}',
-                      style: const TextStyle(fontSize: 14, height: 1.6),
-                    ),
-                  ),
-                ],
+              _LibraryPlaylistHeader(
+                playlist: playlist,
+                synced: playlist.platform != null && collectionError == null
+                    ? !controller.collecting(playlist.id)
+                    : null,
+              ),
+              Padding(
+                padding: NoraPlaylistDetailTokens.libraryActionInsets,
+                child: _LibraryPlaylistActions(
+                  onPlayAll: tracks.isEmpty
+                      ? null
+                      : () => unawaited(_playPlaylist(tracks)),
+                  onShuffle: tracks.isEmpty
+                      ? null
+                      : () => unawaited(_playPlaylist(tracks, shuffle: true)),
+                  onManage: tracks.isEmpty
+                      ? null
+                      : _selectMode
+                      ? _cancelSelect
+                      : () => setState(() => _selectMode = true),
+                ),
               ),
               if (playlist.tracks.any(isUnavailableImport))
                 const Padding(
                   padding: EdgeInsets.only(top: 12),
                   child: Text('未匹配歌曲保留原始信息，暂不可播放。'),
                 ),
-              if (controller.collectionError(playlist.id) case final error?)
+              if (collectionError case final error?)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: _Notice(text: error),
                 ),
-              const SizedBox(height: 18),
-              NoraPrimaryButton(
-                label: '播放全部',
-                icon: Icons.play_arrow,
-                fullWidth: true,
-                onPressed: tracks.isEmpty
-                    ? null
-                    : () => ref
-                          .read(playerProvider.notifier)
-                          .playCatalogQueue(
-                            tracks.where((t) => !isUnavailableImport(t)).toList(),
-                          ),
-              ),
-              const SizedBox(height: 14),
-              // 多选操作栏：长按歌曲后出现在「播放全部」下方
               if (_selectMode && tracks.isNotEmpty)
                 TrackSelectionBar(
                   selectedCount: _selected.length,
@@ -3945,6 +3933,7 @@ class _LibraryPlaylistDetailPageState
                   onDownload: () => unawaited(_downloadSelected(tracks)),
                   onDelete: () => _removeSelected(playlist),
                   onCancel: _cancelSelect,
+                  usePlaylistGrid: true,
                 ),
               if (tracks.isEmpty)
                 const InlineEmpty(
@@ -3975,10 +3964,15 @@ class _LibraryPlaylistDetailPageState
                             .read(libraryProvider.notifier)
                             .isDownloaded(track),
                         cover: cover,
+                        coverSize: NoraPlaylistDetailTokens.trackCoverSize,
+                        coverRadius:
+                            NoraPlaylistDetailTokens.libraryTrackCoverRadius,
+                        layout: TrackRowLayout.libraryPlaylist,
                         selectMode: _selectMode,
                         selected: _selected.contains(track.key.toString()),
                         onLongPress: () => _enterSelect(track.key.toString()),
-                        onSelectToggle: () => _toggleSelect(track.key.toString()),
+                        onSelectToggle: () =>
+                            _toggleSelect(track.key.toString()),
                         onTap: isUnavailableImport(track)
                             ? null
                             : () => ref
@@ -4100,6 +4094,394 @@ class _LibraryPlaylistDetailPageState
       ref.read(libraryProvider.notifier).removePlaylist(playlist.id);
       routeBack(context, '/library');
     }
+  }
+}
+
+class _LibraryPlaylistHeader extends ConsumerWidget {
+  const _LibraryPlaylistHeader({required this.playlist, required this.synced});
+
+  final LibraryPlaylist playlist;
+  final bool? synced;
+
+  String get _statistics {
+    var duration = Duration.zero;
+    var hasMissingDuration = false;
+    for (final track in playlist.tracks) {
+      final value = track.duration;
+      if (value == null || value == Duration.zero) {
+        hasMissingDuration = true;
+      } else {
+        duration += value;
+      }
+    }
+    final count = '${playlist.tracks.length} 首';
+    if (duration == Duration.zero) return count;
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final length = hours > 0
+        ? '$hours小时$minutes分'
+        : minutes > 0
+        ? '$minutes分'
+        : '${duration.inSeconds}秒';
+    return '$count · ${hasMissingDuration ? '≥' : ''}$length';
+  }
+
+  Widget _buildCover(WidgetRef ref) {
+    final cover = playlist.coverUrl;
+    final platform = playlist.platform;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: NoraPlaylistDetailTokens.heroRadius,
+        boxShadow: [NoraPlaylistDetailTokens.libraryHeroShadow],
+      ),
+      child: NoraHero(
+        tag: 'library-playlist-cover:${playlist.id}',
+        borderRadius: NoraPlaylistDetailTokens.heroRadius,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: const BoxDecoration(
+            borderRadius: NoraPlaylistDetailTokens.heroRadius,
+            border: Border.fromBorderSide(
+              BorderSide(color: NoraPlaylistDetailTokens.libraryHeroStroke),
+            ),
+          ),
+          child: Stack(
+            children: [
+              CoverImage(
+                semanticLabel: '${playlist.title} 封面',
+                size: NoraPlaylistDetailTokens.libraryHeroSize,
+                image: cover == null
+                    ? null
+                    : catalogCover(
+                        ref,
+                        cover,
+                        platform == null ? null : SourceCode(platform),
+                      ),
+                title: playlist.title,
+                gradientColors: libraryPlaylistGradient(playlist.title),
+                borderRadius: NoraPlaylistDetailTokens.heroRadius,
+              ),
+              const Positioned(
+                right: NoraPlaylistDetailTokens.libraryHeartInset,
+                bottom: NoraPlaylistDetailTokens.libraryHeartInset,
+                child: SizedBox.square(
+                  dimension: NoraPlaylistDetailTokens.libraryHeartSize,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: NoraPlaylistDetailTokens.libraryHeartFill,
+                      shape: CircleBorder(
+                        side: NoraPlaylistDetailTokens.libraryHeartBorder,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.favorite_rounded,
+                      size: NoraPlaylistDetailTokens.libraryHeartIconSize,
+                      color: NoraPlaylistDetailTokens.libraryHeartColor,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _syncStatus(NoraTokens tokens, bool synced) {
+    final dark = tokens.brightness == Brightness.dark;
+    final colors = tokens.colors;
+    final color = synced
+        ? (dark
+              ? colors.success
+              : NoraPlaylistDetailTokens.librarySyncTextLight)
+        : colors.textSecondary;
+    final background = synced
+        ? (dark
+              ? colors.successSubtle
+              : NoraPlaylistDetailTokens.librarySyncFillLight)
+        : colors.surfaceVariant;
+
+    return Container(
+      padding: NoraPlaylistDetailTokens.librarySyncInsets,
+      decoration: BoxDecoration(
+        borderRadius: NoraPlaylistDetailTokens.librarySyncRadius,
+        color: background,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: tokens.space.xs,
+        children: [
+          SizedBox.square(
+            dimension: NoraPlaylistDetailTokens.librarySyncDotSize,
+            child: DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+            ),
+          ),
+          Text(
+            synced ? '已同步' : '同步中',
+            style: tokens.typo.label.copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
+    final colors = tokens.colors;
+    final dark = tokens.brightness == Brightness.dark;
+    final muted = dark
+        ? colors.textTertiary
+        : NoraPlaylistDetailTokens.libraryMutedLight;
+    const metadataIconSize = NoraPlaylistDetailTokens.libraryMetadataIconSize;
+    final metadataStyle = tokens.typo.caption.merge(
+      NoraPlaylistDetailTokens.libraryMetadataStyle,
+    );
+    final origin = playlist.originLabel;
+    final source = playlist.platform == 'qs'
+        ? origin.replaceFirst('汽水', '汽水音乐')
+        : origin;
+    final synced = this.synced;
+
+    final title = Row(
+      spacing: NoraPlaylistDetailTokens.libraryTitleGap,
+      children: [
+        Flexible(
+          child: Semantics(
+            header: true,
+            child: Text(
+              playlist.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typo.title
+                  .merge(NoraPlaylistDetailTokens.libraryTitleStyle)
+                  .copyWith(
+                    color: dark
+                        ? colors.textPrimary
+                        : NoraPlaylistDetailTokens.libraryTitleLight,
+                  ),
+              textHeightBehavior: const TextHeightBehavior(
+                applyHeightToFirstAscent: false,
+              ),
+            ),
+          ),
+        ),
+        Icon(Icons.edit_outlined, size: metadataIconSize, color: muted),
+      ],
+    );
+
+    final attribution = Row(
+      spacing: NoraPlaylistDetailTokens.libraryMetadataGap,
+      children: [
+        SizedBox.square(
+          dimension: NoraPlaylistDetailTokens.sourceBadgeSize,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: NoraPlaylistDetailTokens.librarySourceBadge,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.music_note_rounded,
+              size: NoraPlaylistDetailTokens.libraryNoteIconSize,
+              color: colors.textOnAccent,
+            ),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            source.isEmpty ? '本地歌单' : source,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: metadataStyle.copyWith(
+              fontWeight: FontWeight.w500,
+              color: dark
+                  ? colors.textSecondary
+                  : NoraPlaylistDetailTokens.librarySourceLight,
+            ),
+          ),
+        ),
+        if (playlist.platform != null)
+          Icon(
+            Icons.chevron_right_rounded,
+            size: metadataIconSize,
+            color: dark ? muted : NoraPlaylistDetailTokens.libraryRankLight,
+          ),
+      ],
+    );
+
+    final statistics = FittedBox(
+      alignment: Alignment.centerLeft,
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: NoraPlaylistDetailTokens.librarySyncGap,
+        children: [
+          Text(
+            _statistics,
+            style: tokens.typo.numeric
+                .merge(NoraPlaylistDetailTokens.libraryMetadataStyle)
+                .copyWith(
+                  fontWeight: FontWeight.w400,
+                  color: dark
+                      ? colors.textSecondary
+                      : NoraPlaylistDetailTokens.libraryStatsLight,
+                ),
+          ),
+          if (synced != null) _syncStatus(tokens, synced),
+        ],
+      ),
+    );
+
+    return SizedBox(
+      height: NoraPlaylistDetailTokens.libraryHeroSize,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: NoraPlaylistDetailTokens.heroGap,
+        children: [
+          _buildCover(ref),
+          Expanded(
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: NoraPlaylistDetailTokens.libraryHeaderTextScale,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: NoraPlaylistDetailTokens.libraryMetadataGap,
+                    children: [
+                      title,
+                      attribution,
+                      Text(
+                        '暂无简介',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: metadataStyle.copyWith(color: muted),
+                      ),
+                    ],
+                  ),
+                  statistics,
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LibraryPlaylistActions extends StatelessWidget {
+  const _LibraryPlaylistActions({
+    required this.onPlayAll,
+    required this.onShuffle,
+    required this.onManage,
+  });
+
+  final VoidCallback? onPlayAll;
+  final VoidCallback? onShuffle;
+  final VoidCallback? onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final colors = tokens.colors;
+    final dark = tokens.brightness == Brightness.dark;
+    final surface = dark
+        ? NoraPlaylistDetailTokens.librarySecondaryFillDark
+        : NoraPlaylistDetailTokens.librarySecondaryFillLight;
+    final foreground = dark
+        ? colors.textPrimary
+        : NoraPlaylistDetailTokens.libraryTitleLight;
+    final secondaryStyle = FilledButton.styleFrom(
+      backgroundColor: surface,
+      foregroundColor: foreground,
+      disabledBackgroundColor: surface,
+      disabledForegroundColor: colors.textTertiary,
+      elevation: 0,
+      minimumSize: Size.zero,
+      padding: EdgeInsets.symmetric(horizontal: tokens.space.sm),
+      shape: const StadiumBorder(),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      textStyle: tokens.typo.bodyStrong.merge(
+        NoraPlaylistDetailTokens.libraryActionStyle,
+      ),
+    );
+    final playStyle = secondaryStyle.merge(
+      FilledButton.styleFrom(
+        backgroundColor: NoraPlaylistDetailTokens.libraryPlayColor,
+        foregroundColor: colors.textOnAccent,
+        disabledBackgroundColor: surface,
+        disabledForegroundColor: colors.textTertiary,
+      ),
+    );
+
+    Widget label(IconData icon, String text) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: NoraPlaylistDetailTokens.libraryMetadataGap,
+        children: [
+          Icon(icon, size: tokens.heights.iconMd),
+          Text(text),
+        ],
+      ),
+    );
+
+    return SizedBox(
+      height: NoraPlaylistDetailTokens.libraryActionSize,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: NoraPlaylistDetailTokens.libraryActionGap,
+        children: [
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: tokens.shape.rPill,
+                boxShadow: onPlayAll == null
+                    ? null
+                    : const [NoraPlaylistDetailTokens.libraryPlayShadow],
+              ),
+              child: FilledButton(
+                onPressed: onPlayAll,
+                style: playStyle,
+                child: label(Icons.play_arrow_rounded, '播放全部'),
+              ),
+            ),
+          ),
+          Expanded(
+            child: FilledButton(
+              onPressed: onShuffle,
+              style: secondaryStyle,
+              child: label(Icons.shuffle_rounded, '随机播放'),
+            ),
+          ),
+          SizedBox.square(
+            dimension: NoraPlaylistDetailTokens.libraryActionSize,
+            child: IconButton.filled(
+              onPressed: onManage,
+              tooltip: '批量管理',
+              iconSize: NoraPlaylistDetailTokens.libraryManageIconSize,
+              style: IconButton.styleFrom(
+                backgroundColor: surface,
+                foregroundColor: foreground,
+                disabledBackgroundColor: surface,
+                disabledForegroundColor: colors.textTertiary,
+                minimumSize: Size.zero,
+                padding: EdgeInsets.zero,
+                shape: const CircleBorder(),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.standard,
+              ),
+              icon: const Icon(Icons.checklist_rounded),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
