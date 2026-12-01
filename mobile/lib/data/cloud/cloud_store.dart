@@ -87,9 +87,18 @@ class CloudStore extends GeneratedDatabase {
     return row == null ? null : jsonDecode(row.read<String>('value')) as Map<String, dynamic>;
   }
   /// 列出指定 bucket 下的全部云文档，按 id 排序。
-  Future<List<Map<String, dynamic>>> list(String bucket) async {
-    final rows = await customSelect('SELECT value FROM documents WHERE bucket=? ORDER BY id', variables: [Variable(bucket)]).get();
-    return rows.map((r) => jsonDecode(r.read<String>('value')) as Map<String, dynamic>).toList();
+  Future<List<Map<String, dynamic>>> list(String bucket) async => [
+    for (final value in await listDocumentValues(bucket))
+      jsonDecode(value) as Map<String, dynamic>,
+  ];
+
+  /// 读取原始文档文本，把 SQLite 读取与调用方的 JSON 校验分开。
+  Future<List<String>> listDocumentValues(String bucket) async {
+    final rows = await customSelect(
+      'SELECT value FROM documents WHERE bucket=? ORDER BY id',
+      variables: [Variable(bucket)],
+    ).get();
+    return rows.map((row) => row.read<String>('value')).toList();
   }
   /// 写入或覆盖一条云文档（value 以 JSON 文本存放）。
   Future<void> put(String bucket, String id, Map<String, dynamic> value) => customStatement('INSERT INTO documents(bucket,id,value) VALUES(?,?,?) ON CONFLICT(bucket,id) DO UPDATE SET value=excluded.value', [bucket, id, jsonEncode(value)]);
@@ -110,7 +119,27 @@ class CloudStore extends GeneratedDatabase {
   /// 待上传的同步操作数量。
   Future<int> pendingOperationCount({String partition = ''}) async => (await customSelect('SELECT COUNT(*) AS c FROM sync_outbox WHERE partition_key=?', variables: [Variable(partition)]).getSingle()).read<int>('c');
   /// 待上传的播放事件数量。
-  Future<int> pendingEventCount({String partition = ''}) async => (await customSelect('SELECT COUNT(*) AS c FROM sync_events WHERE uploaded=0 AND partition_key=?', variables: [Variable(partition)]).getSingle()).read<int>('c');
+  Future<int> pendingEventCount({String partition = ''}) async =>
+      (await customSelect(
+        'SELECT COUNT(*) AS c FROM sync_events WHERE uploaded=0 AND partition_key=?',
+        variables: [Variable(partition)],
+      ).getSingle()).read<int>('c');
+
+  /// 检查当前账号是否有已到重试时间的上传任务。
+  Future<bool> hasPendingSync({required String partition}) async {
+    final row = await customSelect(
+      '''SELECT EXISTS(SELECT 1 FROM sync_outbox
+        WHERE partition_key=? AND next_retry_at<=?) OR EXISTS(
+        SELECT 1 FROM sync_events WHERE partition_key=? AND uploaded=0) AS pending''',
+      variables: [
+        Variable(partition),
+        Variable(DateTime.now().millisecondsSinceEpoch),
+        Variable(partition),
+      ],
+    ).getSingle();
+    return row.read<int>('pending') != 0;
+  }
+
   /// 取出已到重试时间的 outbox 操作，按入队先后排序。
   Future<List<Map<String, dynamic>>> pendingOperations({int limit = 100, String partition = ''}) async {
     final rows = await customSelect('SELECT * FROM sync_outbox WHERE partition_key=? AND next_retry_at<=? ORDER BY created_at,rowid LIMIT ?', variables: [Variable(partition), Variable(DateTime.now().toUtc().millisecondsSinceEpoch), Variable(limit)]).get();

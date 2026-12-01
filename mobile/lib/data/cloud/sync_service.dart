@@ -61,11 +61,18 @@ final syncNotifierProvider = NotifierProvider<SyncNotifier, SyncSettings>(() {
 
 /// 维护同步开关与待同步数量，驱动 outbox 分批上传与游标推进。
 class SyncNotifier extends Notifier<SyncSettings> {
+  static const _uploadInterval = Duration(seconds: 30);
+  static const _minPollInterval = Duration(minutes: 1);
+  static const _maxPollInterval = Duration(minutes: 5);
+
   late final CloudRepository cloud;
   late final CloudStore store;
   late final CloudSyncQueue queue;
   String? _lastPartition;
   Future<void>? _running;
+  bool _pullingSnapshot = false;
+  Duration _pollInterval = _minPollInterval;
+  DateTime? _nextRemotePoll;
 
   /// 初始化：接线云仓库监听、加载设备 ID，登录后自动跑一轮同步。
   @override
@@ -74,17 +81,13 @@ class SyncNotifier extends Notifier<SyncSettings> {
     store = cloud.store;
     queue = ref.read(cloudSyncQueueProvider);
     cloud.addListener(_onCloudChanged);
-    queue.addListener(_onQueueChanged);
-    final timer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (cloud.loggedIn && state.enabled && !state.isBusy) {
-        unawaited(synchronize().catchError((Object _) {}));
-      }
-    });
+    queue.addListener(_attemptAutomaticSync);
+    final timer = Timer.periodic(_uploadInterval, (_) => _attemptAutomaticSync());
     ref.onDispose(() {
       timer.cancel();
       _disposed = true;
       cloud.removeListener(_onCloudChanged);
-      queue.removeListener(_onQueueChanged);
+      queue.removeListener(_attemptAutomaticSync);
     });
     unawaited(_load().catchError((Object _) {}));
     return const SyncSettings(
@@ -98,6 +101,8 @@ class SyncNotifier extends Notifier<SyncSettings> {
   bool _disposed = false;
   String? _deviceId;
   String get _partition => cloud.partition ?? '';
+  bool get _canSync => !_disposed && cloud.loggedIn && state.enabled;
+  bool get _pollDue => _nextRemotePoll?.isAfter(DateTime.now()) != true;
 
   /// 云登录状态变化时刷新展示数据。
   void _onCloudChanged() {
@@ -105,18 +110,24 @@ class SyncNotifier extends Notifier<SyncSettings> {
     // 旧云歌单每次结束都会通知；只有身份变化才触发新任务，避免同步循环。
     if (_lastPartition == cloud.partition) return;
     _lastPartition = cloud.partition;
-    unawaited(
-      ref.read(listeningHistoryProvider.notifier).restoreRemotePartition(cloud.partition).then((_) => refresh()).then((_) {
-        if (cloud.loggedIn && state.enabled && !state.isBusy) {
-          return synchronize();
-        }
-      }).catchError((Object _) {}),
-    );
+    _nextRemotePoll = null;
+    _pollInterval = _minPollInterval;
+    unawaited(_switchPartition(cloud.generation).catchError((Object _) {}));
   }
 
-  void _onQueueChanged() {
-    if (_disposed || state.isBusy) return;
-    unawaited(synchronize().catchError((Object _) {}));
+  Future<void> _switchPartition(int generation) async {
+    await ref
+        .read(listeningHistoryProvider.notifier)
+        .restoreRemotePartition(cloud.partition);
+    await _running;
+    if (_disposed || generation != cloud.generation) return;
+    await refresh();
+    if (_canSync && generation == cloud.generation) await synchronize();
+  }
+
+  void _attemptAutomaticSync() {
+    if (!_canSync || _running != null) return;
+    unawaited(_startSync(pullSnapshot: _pollDue).catchError((Object _) {}));
   }
 
   /// 加载开关与稳定设备 ID（首次生成后持久化），并触发首轮同步。
@@ -133,11 +144,13 @@ class SyncNotifier extends Notifier<SyncSettings> {
 
   /// 从存储重读开关、积压数量与最近同步时间，重建状态快照。
   Future<void> refresh() async {
+    final partition = _partition;
+    final generation = cloud.generation;
     final enabled = await store.syncEnabled();
-    final ops = await store.pendingOperationCount(partition: _partition);
-    final events = await store.pendingEventCount(partition: _partition);
+    final ops = await store.pendingOperationCount(partition: partition);
+    final events = await store.pendingEventCount(partition: partition);
     final meta = await store.get('sync-meta', 'default');
-    if (_disposed) return;
+    if (_disposed || generation != cloud.generation) return;
     state = SyncSettings(
       enabled: enabled,
       status: _status(enabled),
@@ -145,7 +158,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
       pendingEvents: events,
       lastSyncedAt: DateTime.tryParse(meta?['lastSyncedAt'] as String? ?? ''),
       lastErrorCode: state.lastErrorCode,
-      isBusy: state.isBusy,
+      isBusy: _running != null && state.isBusy,
     );
   }
 
@@ -173,10 +186,17 @@ class SyncNotifier extends Notifier<SyncSettings> {
 
   /// 核心同步循环：分批取 outbox 与事件，脱敏后调 syncBatch 上传，
   /// 按服务端回执清理已确认项、记录冲突并推进游标；积压未满页即结束。
-  Future<void> synchronize() {
+  Future<void> synchronize() => _startSync(pullSnapshot: true);
+
+  Future<void> _startSync({required bool pullSnapshot}) {
     final running = _running;
-    if (running != null) return running;
-    final work = _synchronize();
+    if (running != null) {
+      return pullSnapshot && !_pullingSnapshot
+          ? running.then((_) => synchronize())
+          : running;
+    }
+    _pullingSnapshot = pullSnapshot;
+    final work = _synchronize(pullSnapshot: pullSnapshot);
     _running = work;
     unawaited(work.whenComplete(() {
       if (identical(_running, work)) _running = null;
@@ -184,17 +204,27 @@ class SyncNotifier extends Notifier<SyncSettings> {
     return work;
   }
 
-  Future<void> _synchronize() async {
-    if (state.isBusy || !await store.syncEnabled()) return;
-    if (_disposed) return;
+  Future<void> _synchronize({required bool pullSnapshot}) async {
+    final generation = cloud.generation;
+    final partition = cloud.partition;
+    bool isCurrent() =>
+        !_disposed &&
+        generation == cloud.generation &&
+        partition == cloud.partition;
+    if (_disposed || !await store.syncEnabled() || !isCurrent()) return;
     // 收藏歌单等本地写入会先广播变更再等待底层事务；先收尾本地写入，
     // 避免远端快照回灌覆盖仍在保存中的新歌单。
     await ref.read(libraryPersistenceProvider).flush();
     await queue.flush();
-    if (cloud.base == null || !cloud.loggedIn) {
+    if (!isCurrent()) return;
+    if (partition == null || cloud.base == null || !cloud.loggedIn) {
       await refresh();
       return;
     }
+    if (!pullSnapshot && !await store.hasPendingSync(partition: partition)) {
+      return;
+    }
+    if (!isCurrent()) return;
     state = SyncSettings(
       enabled: state.enabled,
       status: SyncStatus.syncing,
@@ -204,15 +234,23 @@ class SyncNotifier extends Notifier<SyncSettings> {
       isBusy: true,
     );
     final call = ServiceCall(timeout: const Duration(seconds: 30));
+    void check() {
+      call.check();
+      if (!isCurrent()) throw const ServiceFailure('CANCELLED');
+    }
+
+    var uploaded = false;
+    var status = SyncStatus.synced;
+    var lastSyncedAt = state.lastSyncedAt;
+    String? lastErrorCode;
     try {
       _deviceId ??= await queue.deviceId();
-      // 先拉取远端快照：新设备可立即得到另一台设备的数据；本地没有
-      // 待上传操作时也必须执行这一分支。
-      final remote = await _pullRemote(call, apply: false);
-      await _queueMissingLocalSnapshots(remote);
+      check();
+      if (pullSnapshot) await _pullRemote(call, partition, check);
       while (true) {
-        final operations = await store.pendingOperations(partition: _partition);
-        final events = await store.pendingEvents(partition: _partition);
+        final operations = await store.pendingOperations(partition: partition);
+        final events = await store.pendingEvents(partition: partition);
+        check();
         if (operations.isEmpty && events.isEmpty) break;
         final body = {
           'deviceId': _deviceId,
@@ -245,11 +283,14 @@ class SyncNotifier extends Notifier<SyncSettings> {
                   })
               .toList(),
         };
+        check();
         final result = await cloud.syncBatch(
           call,
           body,
-          expectedPartition: _partition,
+          expectedPartition: partition,
         );
+        check();
+        uploaded = true;
         await store.markOperationsAcked(
             (result['ackedOperationIds'] as List? ?? const []).cast<String>());
         await store.markEventsUploaded(
@@ -263,80 +304,76 @@ class SyncNotifier extends Notifier<SyncSettings> {
             (result['nextCursor'] as num?)?.toInt() ?? await store.cursor());
         if (operations.length < 100 && events.length < 500) break;
       }
-      // 上传完成后再拉一次，处理本轮写入的最终版本以及并行设备的新数据。
-      await _pullRemote(call);
-      // 兼容旧版云歌单接口：云歌单仍使用 v1 的 outbox/mirror，账号登录
-      // 后也必须由常驻同步器自动追平，不能要求用户打开云歌单页面。
-      try {
-        await cloud.synchronize(call);
-      } on ServiceFailure catch (error) {
-        if (error.code == 'CANCELLED') rethrow;
+      check();
+      if (pullSnapshot) {
+        // 旧云歌单仍使用 v1 的增量接口，随远端轮询追平。
+        try {
+          await cloud.synchronize(call);
+        } on ServiceFailure catch (error) {
+          if (error.code == 'CANCELLED') rethrow;
+        }
+        check();
+        await ref.read(playbackSessionBackupProvider).synchronize();
       }
-      await ref.read(playbackSessionBackupProvider).synchronize();
-      final now = DateTime.now().toUtc();
-      await store.put('sync-meta', 'default',
-          {'deviceId': _deviceId, 'lastSyncedAt': now.toIso8601String()});
-      state = SyncSettings(
-        enabled: true,
-        status: SyncStatus.synced,
-        pendingOperations: await store.pendingOperationCount(partition: _partition),
-        pendingEvents: await store.pendingEventCount(partition: _partition),
-        lastSyncedAt: now,
-      );
+      check();
+      lastSyncedAt = DateTime.now().toUtc();
+      await store.put('sync-meta', 'default', {
+        'deviceId': _deviceId,
+        'lastSyncedAt': lastSyncedAt.toIso8601String(),
+      });
     } on ServiceFailure catch (error) {
-      if (_disposed) return;
-      state = SyncSettings(
-        enabled: state.enabled,
-        status: error.code == 'CLOUD_NOT_CONFIGURED'
-            ? SyncStatus.disconnected
-            : error.code == 'NEEDS_LOGIN'
-                ? SyncStatus.waitingLogin
-                : error.code == 'SERVICE_UNAVAILABLE'
-                    ? SyncStatus.waitingNetwork
-                    : SyncStatus.failed,
-        pendingOperations: await store.pendingOperationCount(partition: _partition),
-        pendingEvents: await store.pendingEventCount(partition: _partition),
-        lastSyncedAt: state.lastSyncedAt,
-        lastErrorCode: error.code,
-      );
+      status = switch (error.code) {
+        'CLOUD_NOT_CONFIGURED' => SyncStatus.disconnected,
+        'NEEDS_LOGIN' => SyncStatus.waitingLogin,
+        'SERVICE_UNAVAILABLE' => SyncStatus.waitingNetwork,
+        _ => SyncStatus.failed,
+      };
+      lastErrorCode = error.code;
     } catch (_) {
-      if (_disposed) return;
-      state = SyncSettings(
-        enabled: state.enabled,
-        status: SyncStatus.waitingNetwork,
-        pendingOperations: await store.pendingOperationCount(partition: _partition),
-        pendingEvents: await store.pendingEventCount(partition: _partition),
-        lastSyncedAt: state.lastSyncedAt,
-        lastErrorCode: 'NETWORK_ERROR',
-      );
+      status = SyncStatus.waitingNetwork;
+      lastErrorCode = 'NETWORK_ERROR';
     } finally {
       call.finish();
-      if (!_disposed) {
-        state = SyncSettings(
-          enabled: state.enabled,
-          status: state.status,
-          pendingOperations: await store.pendingOperationCount(partition: _partition),
-          pendingEvents: await store.pendingEventCount(partition: _partition),
-          lastSyncedAt: state.lastSyncedAt,
-          lastErrorCode: state.lastErrorCode,
-        );
+      if (isCurrent()) {
+        if (pullSnapshot) {
+          if (uploaded) _pollInterval = _minPollInterval;
+          _nextRemotePoll = DateTime.now().add(_pollInterval);
+          if (!uploaded && _pollInterval < _maxPollInterval) {
+            final doubled = _pollInterval * 2;
+            _pollInterval = doubled < _maxPollInterval
+                ? doubled
+                : _maxPollInterval;
+          }
+        }
+        var operations = state.pendingOperations;
+        var events = state.pendingEvents;
+        try {
+          operations = await store.pendingOperationCount(partition: partition);
+          events = await store.pendingEventCount(partition: partition);
+        } finally {
+          if (isCurrent()) {
+            state = SyncSettings(
+              enabled: state.enabled,
+              status: status,
+              pendingOperations: operations,
+              pendingEvents: events,
+              lastSyncedAt: lastSyncedAt,
+              lastErrorCode: lastErrorCode,
+            );
+          }
+        }
       }
     }
   }
 
-  Future<Set<String>> _pullRemote(ServiceCall call, {bool apply = true}) async {
-    final partition = _partition;
-    final generation = cloud.generation;
-    void check() {
-      call.check();
-      cloud.checkGeneration(generation);
-      if (_disposed || cloud.partition != partition) {
-        throw const ServiceFailure('CANCELLED');
-      }
-    }
+  Future<void> _pullRemote(
+    ServiceCall call,
+    String partition,
+    void Function() check,
+  ) async {
     final snapshot = await cloud.syncSnapshotV2(
       call,
-      expectedPartition: _partition,
+      expectedPartition: partition,
     );
     final entities = (snapshot['entities'] as List? ?? const [])
         .whereType<Map>()
@@ -348,10 +385,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
         .toList();
     check();
     await queue.flush();
-    final pending = await store.pendingOperations(partition: partition, limit: 2147483647);
-    final pendingKeys = pending
-        .map((row) => '${row['entity_type']}:${row['entity_id']}')
-        .toSet();
+    check();
     final known = <String>{};
     final remoteEntities = <SyncEntity>[];
     for (final entity in entities) {
@@ -359,11 +393,10 @@ class SyncNotifier extends Notifier<SyncSettings> {
       final id = entity['entityId'];
       final payload = entity['payload'];
       if (type is! String || id is! String || payload is! Map) continue;
-      final key = '$type:$id';
-      known.add(key);
-      if (pendingKeys.contains(key)) continue;
       try {
-        remoteEntities.add(SyncEntity(type, id, Map<String, dynamic>.from(payload)));
+        final remote = SyncEntity(type, id, Map<String, dynamic>.from(payload));
+        known.add(remote.key);
+        remoteEntities.add(remote);
       } catch (_) {
         // 远端单个实体损坏时保留本地数据，并继续同步其它实体。
       }
@@ -372,13 +405,19 @@ class SyncNotifier extends Notifier<SyncSettings> {
       final type = tombstone['entityType'];
       final id = tombstone['entityId'];
       if (type is String && id is String) {
-        known.add('$type:$id');
-        if (!pendingKeys.contains('$type:$id')) {
-          remoteEntities.add(SyncEntity(type, id, {'deleted': true}));
-        }
+        final remote = SyncEntity(type, id, {'deleted': true});
+        known.add(remote.key);
+        remoteEntities.add(remote);
       }
     }
-    if (!apply) return known;
+    // 用同一份快照辨认已删除的实体，再补入离线期间独有的本地数据。
+    await _queueMissingLocalSnapshots(known, partition, check);
+    await queue.flush();
+    final pending = await store.pendingOperations(
+      partition: partition,
+      limit: 2147483647,
+    );
+    check();
     // 本机在同步途中产生的新修改覆盖远端同 ID 镜像，其余远端实体照常合并。
     final overlay = <String, SyncEntity>{
       for (final entity in remoteEntities) entity.key: entity,
@@ -466,79 +505,90 @@ class SyncNotifier extends Notifier<SyncSettings> {
               'lastPlayed': entity.payload['lastPlayed'],
             },
       ];
-      await ref.read(listeningHistoryProvider.notifier).applyRemoteEntries(
-        entries,
-        localDeviceId: _deviceId!,
-        partition: partition,
-        check: check,
-      );
+      await ref
+          .read(listeningHistoryProvider.notifier)
+          .applyRemoteEntries(
+            entries,
+            localDeviceId: _deviceId!,
+            partition: partition,
+            check: check,
+          );
     }
-    return known;
   }
 
-  Future<void> _queueMissingLocalSnapshots(Set<String> remote) async {
-    final pending = await store.pendingOperations(partition: _partition);
+  Future<void> _queueMissingLocalSnapshots(
+    Set<String> remote,
+    String partition,
+    void Function() check,
+  ) async {
+    final pending = await store.pendingOperations(
+      partition: partition,
+      limit: 2147483647,
+    );
+    check();
     final pendingKeys = pending
-        .map((row) => '${row['entity_type']}:${row['entity_id']}')
+        .map((row) => '${row['entity_type']}/${row['entity_id']}')
         .toSet();
     final persistence = ref.read(libraryPersistenceProvider);
     final player = ref.read(playerProvider);
-    final playerPayload = persistence.read('player-library') ?? {
-      'favorites': player.favorites.toList(),
-      'tracks': player.favoriteCatalogTracks.values
-          .map(storeLibraryTrack)
-          .toList(),
-      'artists': player.followedArtists.toList(),
-      'collections': player.savedCollections.toList(),
-      'playlists': player.createdPlaylists,
-      'recent': player.recentTracks.map(storeLibraryTrack).toList(),
-    };
-    for (final entity in projectSyncEntities('player-library', playerPayload).values) {
-      await _queueIfMissing(remote, pendingKeys, entity: entity);
+    final playerPayload =
+        persistence.read('player-library') ??
+        {
+          'favorites': player.favorites.toList(),
+          'tracks': player.favoriteCatalogTracks.values
+              .map(storeLibraryTrack)
+              .toList(),
+          'artists': player.followedArtists.toList(),
+          'collections': player.savedCollections.toList(),
+          'playlists': player.createdPlaylists,
+          'recent': player.recentTracks.map(storeLibraryTrack).toList(),
+        };
+    Future<void> enqueueMissing(Iterable<SyncEntity> entities) async {
+      for (final entity in entities) {
+        if (remote.contains(entity.key) || !pendingKeys.add(entity.key)) {
+          continue;
+        }
+        check();
+        await store.enqueueOperation(
+          operationId: const Uuid().v4(),
+          entityType: entity.type,
+          entityId: entity.id,
+          operation: 'upsert',
+          payload: entity.payload,
+          partition: partition,
+        );
+      }
     }
 
+    await enqueueMissing(
+      projectSyncEntities('player-library', playerPayload).values,
+    );
+    check();
     final document = persistence.load();
     final documentPayload = {
       'version': 1,
       'playlists': document.playlists.map((playlist) => playlist.toJson()).toList(),
     };
-    for (final entity in projectSyncEntities('state', documentPayload).values) {
-      await _queueIfMissing(remote, pendingKeys, entity: entity);
-    }
+    await enqueueMissing(projectSyncEntities('state', documentPayload).values);
 
+    check();
     final refs = await ref.read(roomHubStoreProvider).loadRecents();
-    for (final entity in projectSyncEntities('together-recents', {
-      'refs': refs.map((item) => item.toJson()).toList(),
-    }).values) {
-      await _queueIfMissing(remote, pendingKeys, entity: entity);
-    }
+    check();
+    await enqueueMissing(
+      projectSyncEntities('together-recents', {
+        'refs': refs.map((item) => item.toJson()).toList(),
+      }).values,
+    );
     final listening = persistence.read('listening-history');
     if (listening != null && _deviceId != null) {
-      for (final entity in projectSyncEntities(
-        'listening-history',
-        listening,
-        deviceId: _deviceId,
-      ).values) {
-        await _queueIfMissing(remote, pendingKeys, entity: entity);
-      }
+      await enqueueMissing(
+        projectSyncEntities(
+          'listening-history',
+          listening,
+          deviceId: _deviceId,
+        ).values,
+      );
     }
-  }
-
-  Future<void> _queueIfMissing(
-    Set<String> remote,
-    Set<String> pending,
-    {required SyncEntity entity,
-  }) async {
-    final key = '${entity.type}:${entity.id}';
-    if (remote.contains(key) || pending.contains(key)) return;
-    await store.enqueueOperation(
-      operationId: const Uuid().v4(),
-      entityType: entity.type,
-      entityId: entity.id,
-      operation: 'upsert',
-      payload: entity.payload,
-      partition: _partition,
-    );
   }
 
   /// 请求云端清除播放习惯数据（不涉及本地 outbox）。

@@ -84,6 +84,13 @@ class _TestPlayer extends PlayerNotifier {
 
   void clearLyrics() =>
       state = state.copyWith(clearLyrics: true, lyricsLoading: false);
+
+  void updatePosition(Duration position) {
+    state = state.copyWith(
+      playbackPosition: position,
+      progress: position.inSeconds,
+    );
+  }
 }
 
 Future<_TestPlayer> _pumpPlayer(
@@ -626,6 +633,46 @@ void main() {
     semantics.dispose();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'hidden lyrics catch up after opening and rebuild on line changes',
+    (tester) async {
+      final player = await _pumpPlayer(
+        tester,
+        size: const Size(375, 812),
+        theme: const NoraDarkTheme(),
+        textScale: 1,
+        lines: [
+          LyricLine(start: Duration.zero, text: _lyric),
+          LyricLine(start: const Duration(seconds: 45), text: _timedLyric),
+          LyricLine(start: const Duration(seconds: 80), text: '第三行歌词'),
+        ],
+      );
+      await tester.pumpAndSettle();
+      final lyrics = find.byType(CenteredLyrics, skipOffstage: false);
+      final hidden = tester.widget<CenteredLyrics>(lyrics);
+      expect(hidden.followPlayback, isFalse);
+      expect(hidden.activeIndex, 0);
+
+      player.updatePosition(const Duration(seconds: 60));
+      await tester.pump();
+      expect(tester.widget<CenteredLyrics>(lyrics), same(hidden));
+
+      await tester.drag(find.byType(VinylRecord), const Offset(-245, 0));
+      await tester.pumpAndSettle();
+      final visible = tester.widget<CenteredLyrics>(lyrics);
+      expect(visible.followPlayback, isTrue);
+      expect(visible.activeIndex, 1);
+
+      player.updatePosition(const Duration(milliseconds: 60350));
+      await tester.pump();
+      expect(tester.widget<CenteredLyrics>(lyrics), same(visible));
+
+      player.updatePosition(const Duration(seconds: 80));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CenteredLyrics>(lyrics).activeIndex, 2);
+    },
+  );
 
   testWidgets('swipes turn the page and lyrics scroll and seek independently', (
     tester,

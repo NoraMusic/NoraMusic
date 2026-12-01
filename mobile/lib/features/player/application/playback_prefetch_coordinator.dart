@@ -139,6 +139,12 @@ final class PlaybackPrefetchCoordinator {
     _plan = null;
   }
 
+  /// 暂停时取消预热并归还文件租约，保留候选顺序供恢复播放使用。
+  void pause() {
+    _cancelRunning();
+    _releaseReady();
+  }
+
   /// 取消正在运行的准备任务并丢弃其完成信号。
   void _cancelRunning() {
     _runningCancellation?.cancel();
@@ -225,7 +231,7 @@ final class PlaybackPrefetchCoordinator {
         active.ready[key] = preparation;
         return;
       } catch (_) {
-        if (!active.isCurrent(_plan)) return;
+        if (cancellation.isCancelled || !active.isCurrent(_plan)) return;
         active.failed.add(key);
         active.advancePast(candidate);
       }

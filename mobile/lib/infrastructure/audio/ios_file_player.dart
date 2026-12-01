@@ -64,8 +64,9 @@ final class IosFilePlayer {
     await _methods.invokeMethod<void>('stop', {'operation': operation});
   }
 
-  Future<void> setSpeed(double speed) =>
-      _methods.invokeMethod<void>('speed', {'value': speed});
+  Future<void> setSpeed(double speed) async {
+    _accept(await _methods.invokeMethod<Object?>('speed', {'value': speed}));
+  }
 
   Future<void> setVolume(double volume) =>
       _methods.invokeMethod<void>('volume', {'value': volume});

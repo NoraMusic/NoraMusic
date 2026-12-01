@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 
@@ -65,6 +66,7 @@ class ListeningRecorder {
   int? _session;
   bool _counted = false;
   Duration? _lastTick;
+  int _revision = 0;
 
   /// 当前所有收听条目的只读快照。
   List<ListeningEntry> get entries => List.unmodifiable(_entries.values);
@@ -95,6 +97,10 @@ class ListeningRecorder {
     while (remaining > 0) {
       final midnight = DateTime(start.year, start.month, start.day + 1);
       final available = midnight.difference(start).inMilliseconds;
+      if (available == 0) {
+        start = midnight;
+        continue;
+      }
       final amount = remaining < available ? remaining : available;
       final day = listeningDay(start);
       final key = '$day/${track.key}';
@@ -111,6 +117,7 @@ class ListeningRecorder {
       remaining -= amount;
       start = finish;
     }
+    _revision++;
   }
 }
 
@@ -129,13 +136,21 @@ final listeningElapsedProvider = Provider<Duration Function()>((ref) {
 
 /// 收听历史状态控制器：定时采样、发布状态并持久化，负责去抖与退出时落盘。
 class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
+  static const _saveInterval = Duration(seconds: 30);
+  static const _transitionDelay = Duration(seconds: 2);
+
   late ListeningRecorder _recorder;
   late LibraryPersistence _persistence;
   List<ListeningEntry> _remoteEntries = const [];
-  String? _savedLocal;
+  String? _remotePartition;
+  int _savedRevision = 0;
+  int _publishedRevision = 0;
+  Timer? _periodic;
+  Timer? _transition;
+  Future<void>? _saving;
   int? _session;
   bool _audible = false;
-  String? _trackKey;
+  SongKey? _trackKey;
 
   @override
   List<ListeningEntry> build() {
@@ -146,12 +161,11 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
       elapsed: ref.read(listeningElapsedProvider),
       entries: entries,
     );
-    _savedLocal = _signature(entries);
-    final timer = Timer.periodic(const Duration(seconds: 5), (_) => _publish());
     ref.onDispose(() {
-      timer.cancel();
+      _periodic?.cancel();
+      _transition?.cancel();
       _recorder.sample();
-      _save();
+      unawaited(_save().catchError((Object _) {}));
     });
     return entries;
   }
@@ -161,24 +175,43 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
       ListeningEntry.fromJson(Map<String, dynamic>.from(item as Map)),
   ];
 
-  String _signature(Iterable<ListeningEntry> entries) => jsonEncode([
-    for (final entry in entries) entry.toJson(),
-  ]);
-
+  /// Keep the track during buffering so brief stalls do not trigger writes.
   void update({Track? track, required int session, required bool audible}) {
-    final key = track?.key.toString();
-    if (_session == session && _audible == audible && _trackKey == key) return;
+    final key = track?.key;
+    final boundary = _session != session || _trackKey != key;
+    if (!boundary && _audible == audible) return;
     _session = session;
     _audible = audible;
     _trackKey = key;
     _recorder.update(track: track, session: session, audible: audible);
-    _publish();
+    _publishIfChanged();
+    if (track != null) {
+      _periodic ??= Timer.periodic(_saveInterval, (_) => _flushInBackground());
+    } else {
+      _periodic?.cancel();
+      _periodic = null;
+    }
+    if (boundary && _savedRevision != _recorder._revision) {
+      _transition ??= Timer(_transitionDelay, _flushInBackground);
+    }
   }
 
-  void _publish() {
+  /// Commit the current partial interval when the app leaves the foreground.
+  Future<void> flush() {
+    _transition?.cancel();
+    _transition = null;
     _recorder.sample();
+    _publishIfChanged();
+    return _save();
+  }
+
+  void _flushInBackground() => unawaited(flush().catchError((Object _) {}));
+
+  void _publishIfChanged() {
+    final revision = _recorder._revision;
+    if (_publishedRevision == revision) return;
+    _publishedRevision = revision;
     _publishCombined();
-    _save();
   }
 
   void _publishCombined() {
@@ -195,19 +228,32 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
             ? entry.lastPlayed : old.lastPlayed,
       );
     }
-    final combined = entries.values.toList();
-    if (_signature(combined) != _signature(state)) state = combined;
+    state = entries.values.toList();
   }
 
   // 只保存本机累计值；其它设备的累计值绝不再以本机名义上传。
-  void _save() {
-    final entries = _recorder.entries;
-    final signature = _signature(entries);
-    if (_savedLocal == signature) return;
-    _savedLocal = signature;
-    unawaited(_persistence.write('listening-history', {
-      'entries': entries.map((entry) => entry.toJson()).toList(),
-    }).catchError((Object _) { _savedLocal = null; }));
+  Future<void> _save() {
+    if (_saving case final saving?) return saving;
+    if (_savedRevision == _recorder._revision) return Future.value();
+    // Register the in-flight write before the store can notify listeners.
+    final completion = Completer<void>();
+    _saving = completion.future;
+    completion.complete(_writeChanges());
+    return completion.future;
+  }
+
+  Future<void> _writeChanges() async {
+    try {
+      while (_savedRevision != _recorder._revision) {
+        final revision = _recorder._revision;
+        await _persistence.writeConfirmed('listening-history', {
+          'entries': _recorder.entries.map((entry) => entry.toJson()).toList(),
+        });
+        _savedRevision = revision;
+      }
+    } finally {
+      _saving = null;
+    }
   }
 
   /// 恢复当前账号的远端统计缓存，断网重启也可以展示已同步统计。
@@ -216,6 +262,7 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
       'listening-history-remote:${stableId(partition)}',
     );
     _remoteEntries = _parseEntries(cached?['entries']);
+    _remotePartition = partition;
     if (ref.mounted) _publishCombined();
   }
 
@@ -242,11 +289,19 @@ class ListeningHistoryNotifier extends Notifier<List<ListeningEntry>> {
     check?.call();
     final value = {'entries': entries.map((entry) => entry.toJson()).toList()};
     final key = 'listening-history-remote:${stableId(partition)}';
-    if (jsonEncode(_persistence.read(key)) != jsonEncode(value)) {
-      await _persistence.writeConfirmed(key, value, fromSync: true, check: check);
+    final changed = jsonEncode(_persistence.read(key)) != jsonEncode(value);
+    if (changed) {
+      await _persistence.writeConfirmed(
+        key,
+        value,
+        fromSync: true,
+        check: check,
+      );
     }
     if (!ref.mounted) return;
     check?.call();
+    if (!changed && _remotePartition == partition) return;
+    _remotePartition = partition;
     _remoteEntries = entries;
     _publishCombined();
   }

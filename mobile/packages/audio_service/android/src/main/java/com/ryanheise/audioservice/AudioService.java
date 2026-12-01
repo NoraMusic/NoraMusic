@@ -715,14 +715,10 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
     private void exitPlayingState() {
-        if (config.androidStopForegroundOnPause) {
-            exitForegroundState();
-        }
-    }
-
-    private void exitForegroundState() {
-        ServiceCompat.stopForeground(this, STOP_FOREGROUND_DETACH);
         releaseWakeLock();
+        if (config.androidStopForegroundOnPause) {
+            ServiceCompat.stopForeground(this, STOP_FOREGROUND_DETACH);
+        }
     }
 
     private void internalStartForeground() {

@@ -2,8 +2,11 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
+import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 页面统一背景:径向渐变底 + 可选背景图片 + 柔和氛围光斑(默认开启,低不透明度)。
@@ -55,10 +58,15 @@ class NoraPageBackdrop extends StatelessWidget {
               blur: tokens.backgroundImageBlur,
             ),
           // 氛围光斑：无壁纸纯色主题提高光斑透明度，直接传给 AmbientBlobs 避免全屏 Opacity SaveLayer
-          AmbientBlobs(
-            opacityScale: tokens.backgroundImage == null
-                ? (isDark ? 0.48 : 0.58)
-                : (isDark ? 0.18 : 0.22),
+          Consumer(
+            builder: (context, ref, _) => AmbientBlobs(
+              animate:
+                  noraAllowsMotion(context, ref) &&
+                  ref.watch(playerProvider.select((state) => state.isPlaying)),
+              opacityScale: tokens.backgroundImage == null
+                  ? (isDark ? 0.48 : 0.58)
+                  : (isDark ? 0.18 : 0.22),
+            ),
           ),
           ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),

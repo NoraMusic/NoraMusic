@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:convert/convert.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
@@ -1168,8 +1169,8 @@ class CachingAudioSource extends StreamAudioSource {
   }
 
   /// 执行核心传输：手动跟随重定向（每跳都重新校验目标 URI 防 SSRF），写入 .part
-  /// 暂存文件并逐步推进可读字节；拒绝超长/非音频响应。全部落盘后计算校验和、
-  /// 探测容器扩展名并做原生校验，仅在允许落盘且长度已知时发布为正式缓存条目。
+  /// 暂存文件时推进可读字节并增量计算校验和。完整落盘后探测容器扩展名并做原生
+  /// 校验，仅在允许落盘且长度已知时发布为正式缓存条目。
   /// 失败时记录错误并广播，供上层回退到重新解析。
   Future<void> _run() async {
     _deadline = Timer(
@@ -1229,6 +1230,10 @@ class CachingAudioSource extends StreamAudioSource {
           '${AudioFileCache.fingerprint('${track.key}-${DateTime.now().microsecondsSinceEpoch}')}.part',
         ),
       );
+      final digest = AccumulatorSink<Digest>();
+      final hash = storeEnabled && length != null
+          ? sha256.startChunkedConversion(digest)
+          : null;
       final writer = await file!.open(mode: FileMode.write);
       _headers.complete();
       try {
@@ -1238,6 +1243,7 @@ class CachingAudioSource extends StreamAudioSource {
             throw const FormatException('Audio too large');
           }
           await writer.writeFrom(chunk);
+          if (storeEnabled) hash?.add(chunk);
           received += chunk.length;
           if (!_firstBytesLogged && chunk.isNotEmpty) {
             _firstBytesLogged = true;
@@ -1250,6 +1256,7 @@ class CachingAudioSource extends StreamAudioSource {
         }
         await writer.flush();
       } finally {
+        hash?.close();
         await writer.close();
       }
       _check();
@@ -1260,8 +1267,8 @@ class CachingAudioSource extends StreamAudioSource {
       _notify();
       // 仅凭 HTTP 长度未知这一点，不足以断定这是一份完整的离线资产——因此只有
       // 已知长度时才落盘发布。
-      if (storeEnabled && length != null) {
-        final checksum = await audioFileChecksum(file!.path);
+      if (storeEnabled && hash != null) {
+        final checksum = digest.events.single.toString();
         final reader = await file!.open();
         late String extension;
         try {

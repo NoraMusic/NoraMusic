@@ -30,6 +30,7 @@ void main() {
       var revision = 0;
       var operation = 0;
       var position = Duration.zero;
+      var playing = false;
       Map<String, Object> snapshot({required bool playing, String? event}) => {
         'operation': operation,
         'revision': ++revision,
@@ -41,9 +42,21 @@ void main() {
       };
       messenger.setMockMethodCallHandler(methods, (call) async {
         if (call.method == 'stop') return null;
+        if (call.method == 'speed') return snapshot(playing: playing);
         operation = call.arguments['operation'] as int;
-        if (call.method == 'play') playCount++;
-        return snapshot(playing: call.method == 'play');
+        switch (call.method) {
+          case 'play':
+            playCount++;
+            playing = true;
+          case 'seek':
+            position = Duration(
+              microseconds: call.arguments['position'] as int,
+            );
+          case 'load':
+          case 'pause':
+            playing = false;
+        }
+        return snapshot(playing: playing);
       });
 
       final directory = await Directory.systemTemp.createTemp(
@@ -64,16 +77,38 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
-      await handler.playTrack(track, localUri: audio.uri);
+      await handler.playTrack(track, localUri: audio.uri, generation: 1);
       await handler.playbackState.firstWhere((state) => state.playing);
 
-      Future<void> reconfigure(String event) => messenger.handlePlatformMessage(
-        fileEvents.name,
-        fileEvents.codec.encodeSuccessEnvelope(
-          snapshot(playing: false, event: event),
-        ),
-        null,
+      Future<void> sendFileState({String? event}) =>
+          messenger.handlePlatformMessage(
+            fileEvents.name,
+            fileEvents.codec.encodeSuccessEnvelope(
+              snapshot(playing: playing, event: event),
+            ),
+            null,
+          );
+      Future<void> reconfigure(String event) {
+        playing = false;
+        return sendFileState(event: event);
+      }
+
+      final anchor = handler.playbackState.value;
+      position = const Duration(milliseconds: 350);
+      final appTick = handler.engineEvents.firstWhere(
+        (event) => event.state.updatePosition == position,
       );
+      await sendFileState();
+      expect((await appTick).state.playing, isTrue);
+      expect(handler.playbackState.value, same(anchor));
+
+      await handler.localSeek(const Duration(seconds: 1));
+      expect(
+        handler.playbackState.value.updatePosition,
+        const Duration(seconds: 1),
+      );
+      await handler.setSpeed(1.25);
+      expect(handler.playbackState.value.speed, 1.25);
 
       position = const Duration(milliseconds: 2300);
       final recovered = handler.playbackState.firstWhere(

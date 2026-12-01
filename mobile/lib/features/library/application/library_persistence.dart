@@ -39,17 +39,24 @@ class LibraryPersistence {
   ///
   /// 提前解析主文档与播放器库（含曲目还原），一旦数据损坏就在
   /// 任何写入发生前失败，避免把损坏状态放大成不可恢复的覆盖写。
-  Future<void> initialize() async {
+  Future<void> initialize({VoidCallback? onValidate}) async {
     if (store == null) return;
-    final rows = await store!.list(bucket).timeout(const Duration(seconds: 10));
-    for (final row in rows) {
+    final rows = await store!
+        .listDocumentValues(bucket)
+        .timeout(const Duration(seconds: 10));
+    onValidate?.call();
+    final documents = <String, Map<String, dynamic>>{};
+    for (final raw in rows) {
+      final row = jsonDecode(raw) as Map<String, dynamic>;
       final key = row['key'] as String;
       final value = Map<String, dynamic>.from(row['value'] as Map);
-      _documents[key] = key == id ? _downloadPaths(value, fromDisk: true) : value;
+      documents[key] = key == id
+          ? _downloadPaths(value, fromDisk: true)
+          : value;
     }
     // 在允许任何变更前先验证可能被损坏的文档。
-    LibraryDocument.fromJson(read(id) ?? {});
-    final player = read('player-library');
+    LibraryDocument.fromJson(documents[id] ?? {});
+    final player = documents['player-library'];
     if (player != null) {
       for (final key in ['favorites', 'artists', 'collections', 'playlists']) {
         (player[key] as List? ?? []).cast<String>().toList();
@@ -57,6 +64,7 @@ class LibraryPersistence {
       _tracks(player['tracks']);
       _tracks(player['recent']);
     }
+    _documents.addAll(documents);
   }
 
   /// 读取文档的深拷贝：通过 JSON 往返隔离调用方，防止外部改动污染内存状态。

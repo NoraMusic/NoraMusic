@@ -1,6 +1,7 @@
 import AVFAudio
 import Flutter
 import Foundation
+import UIKit
 
 /// Plays sandbox audio files through the same signal chain that receives equalizer changes.
 final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
@@ -51,6 +52,23 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var timer: Timer?
   private var observer: NSObjectProtocol?
   private var sink: FlutterEventSink?
+  private var foreground = UIApplication.shared.applicationState == .active
+
+  override init() {
+    super.init()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(leaveForeground),
+      name: UIApplication.willResignActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(enterForeground),
+      name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  deinit {
+    timer?.invalidate()
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    NotificationCenter.default.removeObserver(self)
+  }
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let player = NoraFilePlayer()
@@ -77,8 +95,9 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
         result(NoraAudioRouteEvents.current())
         return
       case "speed":
+        updatePosition()
         speed = (arguments["value"] as? NSNumber)?.floatValue ?? 1
-        graph?.timePitch.rate = speed
+        if let graph { configureSpeed(graph) }
       case "volume":
         volume = (arguments["value"] as? NSNumber)?.floatValue ?? 1
         graph?.converter.outputVolume = volume
@@ -152,7 +171,7 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     guard let file, position < file.length else { return }
     let graph = Graph(file: file)
     configure(graph)
-    graph.timePitch.rate = speed
+    configureSpeed(graph)
     graph.converter.outputVolume = volume
     try graph.engine.start()
     self.graph = graph
@@ -188,12 +207,41 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
         self.publish(event: routeLost ? "routeLost" : "configurationChanged")
       }
     }
-    let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+    startPositionTimer()
+  }
+
+  private func startPositionTimer() {
+    guard playing, foreground, sink != nil, timer == nil else { return }
+    let timer = Timer(timeInterval: 0.35, repeats: true) { [weak self] _ in
       self?.updatePosition()
       self?.publish()
     }
+    timer.tolerance = 0.05
     self.timer = timer
     RunLoop.main.add(timer, forMode: .common)
+  }
+
+  private func stopPositionTimer() {
+    timer?.invalidate()
+    timer = nil
+  }
+
+  @objc private func leaveForeground() {
+    foreground = false
+    stopPositionTimer()
+    if playing {
+      updatePosition()
+      publish()
+    }
+  }
+
+  @objc private func enterForeground() {
+    foreground = true
+    if playing {
+      updatePosition()
+      publish()
+      startPositionTimer()
+    }
   }
 
   private func updatePosition() {
@@ -206,8 +254,7 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
   private func stopGraph() {
     scheduleId += 1
     playing = false
-    timer?.invalidate()
-    timer = nil
+    stopPositionTimer()
     if let observer { NotificationCenter.default.removeObserver(observer) }
     observer = nil
     graph?.player.stop()
@@ -235,7 +282,13 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
       band.bypass = gain == 0
     }
     graph.equalizer.globalGain = preamp
+    graph.equalizer.bypass = preamp == 0 && gains.allSatisfy { $0 == 0 }
     graph.converter.pan = balance
+  }
+
+  private func configureSpeed(_ graph: Graph) {
+    graph.timePitch.rate = speed
+    graph.timePitch.bypass = speed == 1
   }
 
   private func snapshot() -> [String: Any] {
@@ -260,12 +313,15 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     -> FlutterError?
   {
     sink = events
+    updatePosition()
     publish()
+    startPositionTimer()
     return nil
   }
 
   func onCancel(withArguments arguments: Any?) -> FlutterError? {
     sink = nil
+    stopPositionTimer()
     return nil
   }
 }

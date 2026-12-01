@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
@@ -11,6 +10,21 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 原文与翻译时间戳匹配允许的最大偏差。
 const _translationTolerance = Duration(milliseconds: 500);
+
+/// Index of the last line that has started, or -1 before the first line.
+int lyricIndexAt(List<LyricLine> lines, Duration position) {
+  var lower = 0;
+  var upper = lines.length;
+  while (lower < upper) {
+    final middle = (lower + upper) ~/ 2;
+    if (lines[middle].start <= position) {
+      lower = middle + 1;
+    } else {
+      upper = middle;
+    }
+  }
+  return lower - 1;
+}
 
 /// 为每行原文找到时间戳最接近且在容差内的翻译;两份列表都按时间排序。
 @visibleForTesting
@@ -40,15 +54,16 @@ List<String?> matchTranslations(
 /// 播放器内的居中滚动歌词列表。
 /// 自动跟随滚动以实测行高为准，包含换行后的当前行文字。
 class CenteredLyrics extends StatefulWidget {
-  /// 创建居中歌词列表；[offset] 用于校准歌词时间轴。
+  /// 创建居中歌词列表。
   const CenteredLyrics({
     super.key,
     required this.lines,
-    required this.position,
+    required this.activeIndex,
+    required this.followPlayback,
+    required this.animate,
     required this.fontSize,
     this.translations = const [],
     this.style = const PlayerLyricsSpec(),
-    this.offset = Duration.zero,
     this.darkBackdrop,
     this.onSeek,
   });
@@ -61,12 +76,13 @@ class CenteredLyrics extends StatefulWidget {
 
   /// 主题定义的歌词样式。
   final PlayerLyricsSpec style;
-  /// 当前播放位置，用于定位当前歌词行。
-  final Duration position;
+  final int activeIndex;
+  final bool followPlayback;
+  final bool animate;
+
   /// 歌词基础字号（当前行按样式再放大）。
   final double fontSize;
-  /// 歌词整体时间偏移，点击 seek 时会加回。
-  final Duration offset;
+
   /// 背景是否偏暗；为空时跟随当前主题亮度。
   final bool? darkBackdrop;
 
@@ -95,12 +111,24 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
   Object? _layout;
   /// 上一次的几何指纹（尺寸/字号/文字缩放/样式），变化时需补稳定后居中。
   Object? _geometry;
+  late List<String?> _translations = matchTranslations(
+    widget.lines,
+    widget.translations,
+  );
 
   /// 歌词列表变化时重置手动浏览标记与布局缓存，重新自动居中。
   @override
   void didUpdateWidget(CenteredLyrics oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.lines, widget.lines)) {
+    final linesChanged = !identical(oldWidget.lines, widget.lines);
+    final translationsChanged = !identical(
+      oldWidget.translations,
+      widget.translations,
+    );
+    if (linesChanged || translationsChanged) {
+      _translations = matchTranslations(widget.lines, widget.translations);
+    }
+    if (linesChanged || translationsChanged || !widget.followPlayback) {
       _resume?.cancel();
       _settle?.cancel();
       _manual = false;
@@ -120,20 +148,24 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
 
   /// 帧末把当前歌词行滚动到视口中央；手动浏览或已有排队任务时跳过。
   void _scheduleCenter({bool immediate = false}) {
-    if (_scheduled || _manual) return;
+    if (_scheduled || _manual || !widget.followPlayback) return;
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!mounted || _manual || !_scroll.hasClients) return;
+      if (!mounted ||
+          _manual ||
+          !widget.followPlayback ||
+          !_scroll.hasClients) {
+        return;
+      }
       final target = _active.currentContext?.findRenderObject();
       if (target == null || !target.attached) return;
-      final reduced = MediaQuery.disableAnimationsOf(context);
       // Position.ensureVisible 只滚动本视口，不会影响祖先页面。
       unawaited(
         _scroll.position.ensureVisible(
           target,
           alignment: 0.5,
-          duration: immediate || reduced
+          duration: immediate || !widget.animate
               ? Duration.zero
               : const Duration(milliseconds: 400),
           curve: Curves.easeInOutCubic,
@@ -171,19 +203,11 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
     return false;
   }
 
-  /// 计算当前行索引与翻译匹配，构建上下渐隐、可滚动的歌词列。
+  /// 构建上下渐隐、可滚动的歌词列。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    // 用户时间偏移参与定位，保证与 seek 行为一致。
-    final shifted = widget.position - widget.offset;
-    // 取最后一个开始时间不晚于当前播放位置的歌词行为当前行。
-    var index = 0;
-    for (var i = 0; i < widget.lines.length; i++) {
-      if (widget.lines[i].start <= shifted) index = i;
-    }
-    final translated = matchTranslations(widget.lines, widget.translations);
-    final animate = !MediaQuery.disableAnimationsOf(context);
+    final index = widget.activeIndex;
     return LayoutBuilder(
       builder: (context, constraints) {
         final geometry = (
@@ -199,11 +223,13 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
         // 仅在行索引或几何变化时重新调度居中，避免每次重建都滚动；
         // 几何变化后行高动画未结束，还要补一次稳定后居中。
         final layout = (index, geometry);
-        if (_layout != layout) {
+        if (widget.followPlayback && _layout != layout) {
           final firstLayout = _layout == null;
           _layout = layout;
           _scheduleCenter(immediate: firstLayout);
-          if (geometryChanged && !firstLayout) _scheduleSettleCenter();
+          if (geometryChanged && !firstLayout && widget.animate) {
+            _scheduleSettleCenter();
+          }
         }
         return NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
@@ -238,13 +264,13 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                       lineKey: i == index ? _active : null,
                       line: widget.lines[i],
                       translation: widget.style.showTranslation
-                          ? translated[i]
+                          ? _translations[i]
                           : null,
                       isActive: i == index,
                       distance: (i - index).abs(),
                       fontSize: widget.fontSize,
                       style: widget.style,
-                      animate: animate,
+                      animate: widget.animate,
                       darkBackdrop:
                           widget.darkBackdrop ??
                           (tokens.brightness == Brightness.dark),
@@ -252,9 +278,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
                       onTap: widget.onSeek != null
                           ? () {
                               HapticFeedback.lightImpact();
-                              widget.onSeek!(
-                                widget.lines[i].start + widget.offset,
-                              );
+                              widget.onSeek!(widget.lines[i].start);
                             }
                           : null,
                     ),

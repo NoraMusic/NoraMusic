@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/theme/tokens/player_scene_tokens.dart';
 
@@ -32,7 +34,7 @@ List<Color> vibrantPlayerPalette(
 /// [colors] 是封面取色(取色失败时由调用方回退到曲目的占位渐变);
 /// [overlay] 是叠在最上面的遮罩渐变(线性/径向由调用方决定),两个页面
 /// 各自用自己的 token 决定。
-class PlayerBackdrop extends StatelessWidget {
+class PlayerBackdrop extends ConsumerWidget {
   /// 创建背景舞台;[spec] 决定渲染模式,[colors]/[blur]/[image] 等为该模式的参数。
   const PlayerBackdrop({
     super.key,
@@ -66,7 +68,7 @@ class PlayerBackdrop extends StatelessWidget {
   final double imageOpacity;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final gradient = _SoftGradient(colors: colors);
     final themeColors = spec.colors.map(Color.new).toList();
@@ -97,14 +99,14 @@ class PlayerBackdrop extends StatelessWidget {
         colors: colors,
         flow: spec.flow,
         period: Duration(milliseconds: spec.flowDuration),
-        animate: animate,
+        animate: animate && spec.flow && noraAllowsMotion(context, ref),
         isDark: isDark,
       ),
       PlayerBackgroundMode.themeGradient => _FlowGradient(
         colors: themeColors.isEmpty ? colors : themeColors,
         flow: spec.flow,
         period: Duration(milliseconds: spec.flowDuration),
-        animate: animate,
+        animate: animate && spec.flow && noraAllowsMotion(context, ref),
         isDark: isDark,
       ),
       PlayerBackgroundMode.image => _ThemeImage(
@@ -254,7 +256,10 @@ class _FlowGradientState extends State<_FlowGradient>
   @override
   void didUpdateWidget(_FlowGradient oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.period != widget.period) _controller.duration = widget.period;
+    if (oldWidget.period != widget.period) {
+      _controller.duration = widget.period;
+      _controller.stop();
+    }
     _sync();
   }
 

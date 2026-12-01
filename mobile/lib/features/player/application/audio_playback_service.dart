@@ -6,6 +6,7 @@ import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -405,11 +406,11 @@ final class AudioPlaybackService
 
   /// 当前播放状态快照。
   @override
-  PlaybackState get currentPlaybackState => handler.playbackState.value;
+  PlaybackState get currentPlaybackState => handler._appState;
 
   /// 播放状态变更流。
   @override
-  Stream<PlaybackState> get playbackStates => handler.playbackState;
+  Stream<PlaybackState> get playbackStates => handler._appPlaybackStates;
 
   /// 当前媒体会话条目。
   @override
@@ -1003,7 +1004,18 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _player.positionStream.listen((position) {
         if (_usesIosFilePlayer) return;
         _position = position;
-        _publishState();
+        final current = _appState;
+        final buffered = _player.bufferedPosition;
+        if (_playbackError == null &&
+            (current.updatePosition != position ||
+                current.bufferedPosition != buffered)) {
+          _emitAppState(
+            current.copyWith(
+              updatePosition: position,
+              bufferedPosition: buffered,
+            ),
+          );
+        }
       }),
       _player.durationStream.listen((_) {
         if (_usesIosFilePlayer) return;
@@ -1012,10 +1024,14 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         _publishState();
       }),
       _player.playerStateStream.listen((state) {
-        if (!_usesIosFilePlayer) _onPlayerState(state);
+        if (_usesIosFilePlayer) return;
+        _position = _player.position;
+        _onPlayerState(state);
       }),
       _player.playbackEventStream.listen((_) {
-        if (!_usesIosFilePlayer) _publishState();
+        if (_usesIosFilePlayer) return;
+        _position = _player.position;
+        _publishState();
       }),
       _player.errorStream.listen((error) {
         if (!_trackLoaded || _usesIosFilePlayer) return;
@@ -1027,9 +1043,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         }
         _playbackError = '音频加载失败（${error.code}），请重试或更换音源';
         _emitState(
-          playbackState.value.copyWith(
+          _appState.copyWith(
             processingState: AudioProcessingState.error,
             playing: false,
+            updatePosition: _position,
             errorMessage: _playbackError,
           ),
         );
@@ -1089,6 +1106,16 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   bool get _usesIosFilePlayer => _iosFilePlayer?.active == true;
   IosFileState? get _iosFileState => _iosFilePlayer?.state;
   bool get _playing => _iosFileState?.player.playing ?? _player.playing;
+  PlaybackState _appState = PlaybackState();
+  final _appStates = StreamController<PlaybackState>.broadcast();
+  late final _appPlaybackStates = Stream<PlaybackState>.multi((listener) {
+    final subscription = _appStates.stream.listen(
+      listener.add,
+      onDone: listener.close,
+    );
+    listener.onCancel = subscription.cancel;
+    listener.add(_appState);
+  }, isBroadcast: true);
   final _engineEvents = StreamController<PlaybackEngineEvent>.broadcast();
 
   /// 引擎状态事件流：每次发布的状态都附带原始曲目 key 与播放代际。
@@ -1096,10 +1123,25 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   SongKey? _originalKey;
   int? _playbackGeneration;
 
-  /// 写入播放状态，并在代际信息可用时同步发出引擎事件，
-  /// 让上层能够丢弃过期代际的状态。
-  void _emitState(PlaybackState state) {
-    playbackState.add(state);
+  /// 系统从位置时间戳和倍速推算进度，只有控制状态或时间锚点变化时同步。
+  void _emitState(PlaybackState state, {bool forceSystem = false}) {
+    final published = playbackState.value;
+    if (forceSystem ||
+        published.playing != state.playing ||
+        published.processingState != state.processingState ||
+        published.speed != state.speed ||
+        published.errorMessage != state.errorMessage ||
+        !listEquals(published.controls, state.controls) ||
+        !setEquals(published.systemActions, state.systemActions)) {
+      playbackState.add(state);
+    }
+    _emitAppState(state);
+  }
+
+  /// 应用侧持续接收实际进度与引擎代际，歌词和进度条可独立跟随。
+  void _emitAppState(PlaybackState state) {
+    _appState = state;
+    _appStates.add(state);
     final key = _originalKey;
     final generation = _playbackGeneration;
     if (key != null && generation != null && !_engineEvents.isClosed) {
@@ -1432,7 +1474,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     // 一旦确定媒体会话身份就立即发布。部分 Android 版本依据第一对
     // 自洽的“媒体条目 + 播放状态”创建通知/锁屏卡片；若等待 ExoPlayer
     // 的源回调，在资源解析或缓冲期间可能导致卡片不出现。
-    _publishState();
+    _publishState(forceSystem: true);
     try {
       final cache = _cache;
       AudioSource source = AudioSource.uri(uri);
@@ -1638,9 +1680,17 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       localSeek(position);
 
   /// 直接让引擎跳转到指定位置。
-  Future<void> localSeek(Duration position) => _usesIosFilePlayer
-      ? _iosFilePlayer!.seek(position)
-      : _player.seek(position);
+  Future<void> localSeek(Duration position) async {
+    final operation = _operation;
+    if (_usesIosFilePlayer) {
+      await _iosFilePlayer!.seek(position);
+    } else {
+      await _player.seek(position);
+    }
+    if (operation != _operation) return;
+    _position = _iosFileState?.position ?? _player.position;
+    _publishState(forceSystem: true);
+  }
 
   /// 媒体会话“停止”指令：优先委托本地状态控制器。
   @override
@@ -1752,8 +1802,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   /// 设置播放倍速。
   @override
   Future<void> setSpeed(double speed) async {
-    await _player.setSpeed(speed);
     await _iosFilePlayer?.setSpeed(speed);
+    await _player.setSpeed(speed);
+    _position = _iosFileState?.position ?? _player.position;
+    _publishState();
   }
 
   /// 设置播放音量，钳制到 0.0–1.0。
@@ -1774,14 +1826,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   /// 把引擎状态映射为媒体会话的 PlaybackState 并发布；
   /// 存在播放错误时优先发布错误态。
-  void _publishState() {
+  void _publishState({bool forceSystem = false}) {
     if (_playbackError case final message?) {
       _emitState(
-        playbackState.value.copyWith(
+        _appState.copyWith(
           processingState: AudioProcessingState.error,
           playing: false,
           errorMessage: message,
         ),
+        forceSystem: forceSystem,
       );
       return;
     }
@@ -1836,6 +1889,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         speed: _player.speed,
         queueIndex: 0,
       ),
+      forceSystem: forceSystem,
     );
   }
 
@@ -1849,6 +1903,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
     await _player.dispose();
     await _iosFilePlayer?.dispose(_operation);
+    await _appStates.close();
     await _engineEvents.close();
     await _releaseCache();
   }

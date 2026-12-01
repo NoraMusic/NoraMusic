@@ -59,6 +59,7 @@ Future<void> _runApp(AppLogger logger) async {
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'top.mynora.noramusic.playback',
             androidNotificationChannelName: 'NoraMusic 播放',
+            // 保留暂停时的媒体通知，原生服务会独立释放唤醒锁。
             androidStopForegroundOnPause: false,
           ),
         );
@@ -66,6 +67,7 @@ Future<void> _runApp(AppLogger logger) async {
     AppErrorReporting.install(logger);
     runApp(
       LibraryBootstrap(
+        logger: logger,
         builder: (persistence) => ProviderScope(
           overrides: [
             libraryPersistenceProvider.overrideWithValue(persistence),

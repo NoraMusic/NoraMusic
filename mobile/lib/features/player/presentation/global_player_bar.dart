@@ -3,12 +3,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
+
+typedef _MiniPlayerState = ({
+  PlaybackQueueItem? currentTrack,
+  Track? catalogTrack,
+  Track? resourceTrack,
+  double rate,
+  bool isPlaying,
+  bool isLoading,
+  bool hasError,
+});
 
 /// Apple iOS 26 风格悬浮液态玻璃迷你播放胶囊，叠放于同宽液态玻璃导航胶囊上方。
 ///
@@ -30,13 +43,25 @@ class GlobalPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(playerProvider);
+    final state = ref.watch(
+      playerProvider.select(
+        (state) => (
+          currentTrack: state.currentTrack,
+          catalogTrack: state.catalogTrack,
+          resourceTrack: state.resourceTrack,
+          rate: state.rate,
+          isPlaying: state.isPlaying,
+          isLoading: state.isLoading,
+          hasError: state.playbackError != null,
+        ),
+      ),
+    );
     final hasTrack = state.currentTrack != null || state.catalogTrack != null;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final animate = noraAllowsMotion(context, ref);
     final child = hasTrack
-        ? _buildMiniPlayerCapsule(context, ref, state, disableMotion)
+        ? _buildMiniPlayerCapsule(context, ref, state, animate)
         : const SizedBox.shrink();
-    if (disableMotion) return child;
+    if (MediaQuery.disableAnimationsOf(context)) return child;
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 260),
@@ -49,8 +74,8 @@ class GlobalPlayerBar extends ConsumerWidget {
   Widget _buildMiniPlayerCapsule(
     BuildContext context,
     WidgetRef ref,
-    PlayerState state,
-    bool disableMotion,
+    _MiniPlayerState state,
+    bool animate,
   ) {
     final tokens = NoraTokens.of(context);
     final track = state.currentTrack;
@@ -75,7 +100,7 @@ class GlobalPlayerBar extends ConsumerWidget {
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
         isPill: true,
-        interactiveTouch: !disableMotion,
+        interactiveTouch: animate,
         floatingShadow: true,
         width: barWidth,
         constraints: const BoxConstraints(minHeight: 54),
@@ -101,22 +126,9 @@ class GlobalPlayerBar extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(7, 6, 10, 6),
             child: Row(
               children: [
-                _MiniPlayerArtwork(
+                Consumer(
                   key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
-                  position:
-                      state.playbackPosition ??
-                      Duration(seconds: state.progress),
-                  duration: state.duration,
-                  rate: catalogTrack == null ? 1.0 : state.rate,
-                  animate:
-                      !disableMotion &&
-                      state.isPlaying &&
-                      !state.isLoading &&
-                      state.playbackError == null,
-                  spinPeriod: Duration(
-                    milliseconds: tokens.player.scene.cover.spinDuration,
-                  ),
-                  cover: CoverImage(
+                  child: CoverImage(
                     semanticLabel: '$displayTitle 封面',
                     size: dimension,
                     image: artwork.image,
@@ -128,11 +140,37 @@ class GlobalPlayerBar extends ConsumerWidget {
                     title: displayTitle,
                     borderRadius: BorderRadius.zero,
                   ),
+                  builder: (context, ref, cover) {
+                    final progress = playerProvider.select(
+                      (state) => (
+                        state.playbackPosition ??
+                            Duration(seconds: state.progress),
+                        state.duration,
+                      ),
+                    );
+                    final (position, duration) = noraIsVisible(context, ref)
+                        ? ref.watch(progress)
+                        : ref.read(progress);
+                    return _MiniPlayerArtwork(
+                      position: position,
+                      duration: duration,
+                      rate: catalogTrack == null ? 1.0 : state.rate,
+                      animate:
+                          animate &&
+                          state.isPlaying &&
+                          !state.isLoading &&
+                          !state.hasError,
+                      spinPeriod: Duration(
+                        milliseconds: tokens.player.scene.cover.spinDuration,
+                      ),
+                      cover: cover!,
+                    );
+                  },
                 ),
                 const SizedBox(width: 11),
                 Expanded(
                   child: AnimatedSwitcher(
-                    duration: disableMotion
+                    duration: !animate
                         ? Duration.zero
                         : const Duration(milliseconds: 200),
                     switchInCurve: Curves.easeOutCubic,
@@ -190,7 +228,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                           ),
                         )
                       : AnimatedSwitcher(
-                          duration: disableMotion
+                          duration: !animate
                               ? Duration.zero
                               : const Duration(milliseconds: 150),
                           transitionBuilder: (child, animation) =>
@@ -241,7 +279,6 @@ class GlobalPlayerBar extends ConsumerWidget {
 
 class _MiniPlayerArtwork extends StatefulWidget {
   const _MiniPlayerArtwork({
-    super.key,
     required this.position,
     required this.duration,
     required this.rate,
@@ -259,7 +296,7 @@ class _MiniPlayerArtwork extends StatefulWidget {
 
   double get progress {
     final total = duration;
-    if (total == null) return 0;
+    if (total == null || total <= Duration.zero) return 0;
     return (position.inMicroseconds / total.inMicroseconds).clamp(0.0, 1.0);
   }
 

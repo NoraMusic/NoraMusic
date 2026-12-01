@@ -522,12 +522,28 @@ class PlayerNotifier extends Notifier<PlayerState> {
     });
     _tick();
     listenSelf((previous, next) {
-      if (previous == null ||
+      final selectedTrackChanged =
+          previous?.currentTrack?.id != next.currentTrack?.id;
+      final planChanged =
+          previous == null ||
           previous.queue != next.queue ||
-          previous.currentTrack?.id != next.currentTrack?.id ||
+          selectedTrackChanged ||
           previous.mode != next.mode ||
-          previous.catalogTracks != next.catalogTracks) {
+          previous.catalogTracks != next.catalogTracks;
+      if (planChanged) {
         savePlaybackSession();
+        _syncPrefetchPlan(next);
+      }
+      if (previous?.isPlaying == true && !next.isPlaying && !next.isLoading) {
+        _prefetch?.pause();
+      }
+      final becameAudible =
+          next.isPlaying &&
+          !next.isLoading &&
+          (previous?.isPlaying != true || previous?.isLoading == true);
+      if ((becameAudible || (planChanged && next.isPlaying)) &&
+          _canPrefetch(next)) {
+        unawaited(_ensurePrefetch().warm());
       }
     });
     final saved = ref.read(libraryPersistenceProvider).read('player-library');
@@ -730,29 +746,32 @@ class PlayerNotifier extends Notifier<PlayerState> {
     PlaybackMode.singleLoop => PrefetchPlaybackMode.singleLoop,
   };
 
-  /// 播放中根据当前模式与队列同步预取计划并触发预热;
-  /// 房间、投屏、离线或未播放场景不做预取,避免无效解析与流量浪费。
-  void _maybePrefetch() {
-    if (!ref.mounted ||
-        _roomId != null ||
-        _remoteOutput != null ||
-        !state.isPlaying ||
-        _offlineOnly) {
+  bool _canPrefetch(PlayerState state) =>
+      ref.mounted &&
+      _roomId == null &&
+      _remoteOutput == null &&
+      !_offlineOnly &&
+      state.catalogTrack != null &&
+      state.mode != PlaybackMode.singleLoop;
+
+  /// 仅在曲目、队列或模式变化时遍历队列。恢复播放可复用暂停前的计划。
+  void _syncPrefetchPlan(PlayerState state) {
+    if (!_canPrefetch(state)) return;
+    final current = state.catalogTrack!;
+    final prefetch = _ensurePrefetch();
+    if (prefetch.hasPlanFor(current: current, queueRevision: _queueRevision)) {
       return;
     }
-    final current = state.catalogTrack;
-    if (current == null || state.mode == PlaybackMode.singleLoop) return;
     final tracks = state.queue
         .map((item) => state.catalogTracks[item.id])
         .whereType<Track>()
         .toList();
-    _ensurePrefetch().sync(
+    prefetch.sync(
       queue: tracks,
       current: current,
       mode: _prefetchMode(state.mode),
       queueRevision: _queueRevision,
     );
-    unawaited(_ensurePrefetch().warm());
   }
 
   /// 在用户开始播放前预热曲库曲目。
@@ -874,6 +893,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (roomId == null) _roomSession = false;
     _stopListening();
     _offlineOnly = offlineOnly;
+    if (offlineOnly) _ensurePrefetch().invalidate();
     if (!continuingFailureChain) {
       _failedQueueKeys.clear();
       if (!_ensurePrefetch().hasPlanFor(
@@ -1183,8 +1203,11 @@ class PlayerNotifier extends Notifier<PlayerState> {
     // 解析中与失败尝试的状态由自身流程管理,直到显式重试;
     // just_audio 在 stop 完成后仍可能发出 idle/position 事件,需要屏蔽。
     final processing = snapshot.processingState;
-    final audible =
-        snapshot.playing && processing == AudioProcessingState.ready;
+    final active = snapshot.playing &&
+        (processing == AudioProcessingState.ready ||
+            processing == AudioProcessingState.loading ||
+            processing == AudioProcessingState.buffering);
+    final audible = active && processing == AudioProcessingState.ready;
     if (audible) {
       final previous = _lastAudiblePosition;
       if (previous != null &&
@@ -1200,7 +1223,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     ref
         .read(listeningHistoryProvider.notifier)
         .update(
-          track: state.catalogTrack,
+          track: active ? state.catalogTrack : null,
           session: _playGeneration,
           audible: audible,
         );
@@ -1241,11 +1264,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     state = state.copyWith(
-      isPlaying:
-          snapshot.playing &&
-          processing != AudioProcessingState.idle &&
-          processing != AudioProcessingState.error &&
-          processing != AudioProcessingState.completed,
+      isPlaying: active,
       isLoading:
           processing == AudioProcessingState.loading ||
           processing == AudioProcessingState.buffering,
@@ -1255,7 +1274,6 @@ class PlayerNotifier extends Notifier<PlayerState> {
       progress: snapshot.updatePosition.inSeconds,
       playbackPosition: snapshot.updatePosition,
     );
-    if (audible) _maybePrefetch();
   }
 
   Future<void> _recordPlayEvent(Track track) async {
@@ -1556,18 +1574,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// 用曲库曲目整体替换播放队列,并解析播放第一首。
   void playLibraryQueue(List<Track> tracks) {
-    if (_roomId != null || tracks.isEmpty) return;
-    _roomSession = false;
-    _queueChanged();
-    final items = [for (final track in tracks) _catalogQueueItem(track)];
-    state = state.copyWith(
-      queue: items,
-      catalogTracks: {
-        for (var index = 0; index < items.length; index++)
-          items[index].id: tracks[index],
-      },
-    );
-    unawaited(playCatalogTrack(tracks.first));
+    unawaited(playCatalogQueue(tracks));
   }
 
   /// 播放/暂停切换:房间模式广播给全房;曲库播放解析中时忽略,其余直接翻转状态。
@@ -1607,7 +1614,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       return;
     }
     if (state.catalogTrack != null) {
-      _ensurePrefetch().invalidate();
+      _ensurePrefetch().pause();
       _userPaused = true;
       _stopListening();
       if (_pendingCatalogGeneration != null) {
@@ -2157,6 +2164,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final items = [for (final track in tracks) _catalogQueueItem(track)];
     state = state.copyWith(
       queue: items,
+      isPlaying: false,
       catalogTracks: {
         for (var index = 0; index < items.length; index++)
           items[index].id: tracks[index],
@@ -2166,15 +2174,6 @@ class PlayerNotifier extends Notifier<PlayerState> {
         startTrack != null && tracks.any((t) => t.key == startTrack.key)
         ? startTrack
         : tracks.first;
-    if (!offlineOnly) {
-      _ensurePrefetch().sync(
-        queue: tracks,
-        current: start,
-        mode: _prefetchMode(state.mode),
-        queueRevision: _queueRevision,
-      );
-      unawaited(_ensurePrefetch().warm());
-    }
     await playCatalogTrack(start, offlineOnly: offlineOnly);
   }
 
@@ -2202,8 +2201,6 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
     if (state.catalogTrack == null) {
       primeCatalogTracks([track]);
-    } else {
-      _maybePrefetch();
     }
   }
 
@@ -2218,7 +2215,6 @@ class PlayerNotifier extends Notifier<PlayerState> {
       catalogTracks: {...state.catalogTracks, item.id: track},
     );
     playNext(item);
-    _maybePrefetch();
   }
 
   /// 把曲库曲目包装为队列条目,使其能统一进入播放队列展示。

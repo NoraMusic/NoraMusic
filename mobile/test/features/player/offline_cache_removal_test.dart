@@ -3,11 +3,61 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 
 import 'playback_test_support.dart' show song;
 
 void main() {
+  test('publishes the SHA-256 of a streamed audio transfer', () async {
+    final root = await Directory.systemTemp.createTemp('streamed-audio-cache-');
+    addTearDown(() => root.delete(recursive: true));
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final first = [...'ID3'.codeUnits, ...List.filled(32768, 27)];
+    final second = List.filled(32768, 31);
+    final bytes = [...first, ...second];
+    server.listen((request) async {
+      final response = request.response;
+      response.headers.contentType = ContentType('audio', 'mpeg');
+      response.contentLength = bytes.length;
+      response.add(first);
+      await response.flush();
+      response.add(second);
+      await response.close();
+    });
+    final track = song('streamed');
+    final cache = AudioFileCache(
+      directory: () async => root,
+      validate: (_, _) async {},
+    );
+    addTearDown(cache.changes.close);
+    final source = cache.source(
+      track,
+      ResolvedTrackUrl(
+        key: track.key,
+        url: 'http://127.0.0.1:${server.port}/audio',
+        quality: '128k',
+        platform: track.key.sourceCode,
+        fromCache: false,
+        runtimeGeneration: 1,
+      ),
+    );
+    addTearDown(source.close);
+
+    final response = await source.request();
+    expect(await response.stream.expand((chunk) => chunk).toList(), bytes);
+    await source.completion;
+
+    expect(source.publishedPath, isNotNull);
+    final sidecar = await root.list().firstWhere(
+      (entry) => entry.path.endsWith('.json'),
+    );
+    final record = jsonDecode(await File(sidecar.path).readAsString()) as Map;
+    expect(record['checksum'], sha256.convert(bytes).toString());
+    expect(record['length'], bytes.length);
+  });
+
   test(
     'removes only selected cache versions and defers deletion of leased audio',
     () async {

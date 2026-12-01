@@ -27,11 +27,14 @@ class CloudSyncQueue extends ChangeNotifier {
   bool _disposed = false;
   Future<void> flush() => _tail;
 
-  Future<void> _serialize(Future<bool> Function() action) {
+  Future<void> _serialize(
+    Future<bool> Function() action, {
+    bool requestSync = true,
+  }) {
     final work = _tail.then((_) async {
       if (!await action()) return;
-      if (!_disposed) notifyListeners();
-      if (cloud.loggedIn) cloud.notifyListeners();
+      if (requestSync && !_disposed) notifyListeners();
+      if (requestSync && cloud.loggedIn) cloud.notifyListeners();
     });
     _tail = work.catchError((Object _) {});
     return work;
@@ -46,21 +49,34 @@ class CloudSyncQueue extends ChangeNotifier {
     }
     final partition = cloud.partition;
     if (partition == null) return;
-    unawaited(_serialize(() async {
-      final device = key == 'listening-history' ? await deviceId() : null;
-      final before = projectSyncEntities(key, old, deviceId: device);
-      final after = projectSyncEntities(key, value, deviceId: device);
-      var changed = false;
-      for (final entityKey in {...before.keys, ...after.keys}) {
-        final entity = after[entityKey] ?? before[entityKey]!;
-        if (sameSyncPayload(before[entityKey]?.payload, after[entityKey]?.payload)) continue;
-        // 最近播放只保留 200 条，裁掉尾部不是用户删除历史。
-        if (entity.type == 'recent' && !after.containsKey(entityKey)) continue;
-        await enqueue(partition, entity, delete: !after.containsKey(entityKey));
-        changed = true;
-      }
-      return changed;
-    }).catchError((Object _) {}));
+    unawaited(
+      _serialize(() async {
+        final device = key == 'listening-history' ? await deviceId() : null;
+        final before = projectSyncEntities(key, old, deviceId: device);
+        final after = projectSyncEntities(key, value, deviceId: device);
+        var changed = false;
+        for (final entityKey in {...before.keys, ...after.keys}) {
+          final entity = after[entityKey] ?? before[entityKey]!;
+          if (sameSyncPayload(
+            before[entityKey]?.payload,
+            after[entityKey]?.payload,
+          )) {
+            continue;
+          }
+          // 最近播放只保留 200 条，裁掉尾部不是用户删除历史。
+          if (entity.type == 'recent' && !after.containsKey(entityKey)) {
+            continue;
+          }
+          await enqueue(
+            partition,
+            entity,
+            delete: !after.containsKey(entityKey),
+          );
+          changed = true;
+        }
+        return changed;
+      }, requestSync: key != 'listening-history').catchError((Object _) {}),
+    );
   }
 
   Future<void> enqueue(String partition, SyncEntity entity, {bool delete = false}) =>
@@ -108,7 +124,7 @@ class CloudSyncQueue extends ChangeNotifier {
         deviceId: deviceId, partition: partition,
       );
       return true;
-    });
+    }, requestSync: false);
   }
 
   @override

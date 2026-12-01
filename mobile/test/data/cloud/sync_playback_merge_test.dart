@@ -95,7 +95,7 @@ void main() {
     });
     final loaded = Completer<void>();
     final subscription = container.listen(syncNotifierProvider, (_, next) {
-        if (next.status == SyncStatus.disconnected && !loaded.isCompleted) {
+      if (next.status == SyncStatus.disconnected && !loaded.isCompleted) {
         loaded.complete();
       }
     });
@@ -145,7 +145,7 @@ void main() {
     await sync.synchronize();
 
     expect(container.read(syncNotifierProvider).status, SyncStatus.synced);
-    expect(cloud.snapshotCalls, 2);
+    expect(cloud.snapshotCalls, 1);
     expect(cloud.legacySyncCalls, 1);
     final after = container.read(playerProvider);
     expect(after.favorites, {remote.key.toString(), local.key.toString()});
@@ -171,6 +171,7 @@ void main() {
 
     expect(container.read(listeningHistoryProvider).single.milliseconds, 90000);
     expect(cloud.batches, hasLength(uploaded));
+    expect(cloud.snapshotCalls, 2);
     expect(cloud.legacySyncCalls, 2);
     expect(
       await cloud.store.pendingOperationCount(partition: cloud.partition!),
@@ -180,5 +181,63 @@ void main() {
       container.read(playbackSessionStoreProvider).session!.currentId,
       saved.currentId,
     );
+
+    final queue = container.read(cloudSyncQueueProvider);
+    var immediateSyncs = 0;
+    queue.addListener(() => immediateSyncs++);
+    await persistence.write('listening-history', {
+      'entries': [
+        {...listening['entries']!.single, 'milliseconds': 61000},
+      ],
+    });
+    await queue.flush();
+    expect(immediateSyncs, 0);
+    expect(cloud.snapshotCalls, 2);
+    expect(
+      await cloud.store.hasPendingSync(partition: cloud.partition!),
+      isTrue,
+    );
+  });
+
+  test('buffering keeps statistics in memory and pause flushes once', () async {
+    final persistence = LibraryPersistence();
+    var elapsed = Duration.zero;
+    final container = ProviderContainer(
+      overrides: [
+        libraryPersistenceProvider.overrideWithValue(persistence),
+        listeningElapsedProvider.overrideWithValue(() => elapsed),
+      ],
+    );
+    final writes = <Map<String, dynamic>>[];
+    final subscription = persistence.changes.stream.listen((change) {
+      if (change.key == 'listening-history') writes.add(change.value);
+    });
+    try {
+      final history = container.read(listeningHistoryProvider.notifier);
+      final track = song('batched');
+      history.update(track: track, session: 1, audible: true);
+      elapsed = const Duration(seconds: 5);
+      history.update(track: track, session: 1, audible: false);
+      await Future<void>.delayed(const Duration(milliseconds: 2100));
+      expect(writes, isEmpty);
+
+      elapsed = const Duration(seconds: 10);
+      history.update(track: track, session: 1, audible: true);
+      elapsed = const Duration(seconds: 30);
+      final flushed = persistence.changes.stream.firstWhere(
+        (change) => change.key == 'listening-history',
+      );
+      history.update(session: 1, audible: false);
+      await flushed.timeout(const Duration(seconds: 5));
+      await history.flush();
+      expect(writes, hasLength(1));
+      final entries = container.read(listeningHistoryProvider);
+      expect(entries.fold(0, (sum, entry) => sum + entry.milliseconds), 25000);
+      expect(entries.fold(0, (sum, entry) => sum + entry.plays), 1);
+    } finally {
+      container.dispose();
+      await subscription.cancel();
+      persistence.dispose();
+    }
   });
 }

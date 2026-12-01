@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
+import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_sheets.dart';
 import 'package:noramusic/features/player/presentation/player_transport_controls.dart';
@@ -16,7 +18,6 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 class PlayerBottomControls extends ConsumerWidget {
   const PlayerBottomControls({
     super.key,
-    required this.state,
     required this.track,
     required this.darkBackdrop,
     required this.onShowMore,
@@ -26,7 +27,6 @@ class PlayerBottomControls extends ConsumerWidget {
     this.seekEnabled = true,
   });
 
-  final PlayerState state;
   final PlaybackQueueItem track;
   final bool darkBackdrop;
   final VoidCallback onShowMore;
@@ -43,17 +43,25 @@ class PlayerBottomControls extends ConsumerWidget {
       ),
     );
     final classic = style == PlaybackControlsStyle.classic;
+    final state = ref.watch(
+      playerProvider.select(
+        (state) => (
+          catalogTrack: state.catalogTrack,
+          playbackError: state.playbackError,
+          mode: state.mode,
+          isPlaying: state.isPlaying,
+          isLoading: state.isLoading,
+        ),
+      ),
+    );
     final catalogTrack = state.catalogTrack;
     final title = catalogTrack?.title ?? track.title;
     final artist = catalogTrack == null
         ? track.artist
         : catalogTrack.artists.map((item) => item.name).join(' / ');
     final favoriteKey = catalogTrack?.key.toString() ?? track.id;
-    final duration = state.duration?.inSeconds ?? 0;
-    final lines = state.lyrics?.lines ?? const <LyricLine>[];
-    final lyric = _activeLyricText(
-      lines,
-      state.playbackPosition ?? Duration(seconds: state.progress),
+    final favorite = ref.watch(
+      playerProvider.select((state) => state.favorites.contains(favoriteKey)),
     );
     final playbackError = state.playbackError;
 
@@ -80,15 +88,52 @@ class PlayerBottomControls extends ConsumerWidget {
         final artistStyle = compactHeight
             ? tokens.typo.caption
             : tokens.typo.body;
-        final preview = _PlayerLyricPreview(
-          text: lyric ?? (classic ? ' ' : _lyricStatus(state, lines)),
-          style: tokens.typo.caption.copyWith(
-            color: classic
-                ? secondaryText
-                : foreground.withValues(alpha: darkBackdrop ? 0.58 : 0.66),
-            fontWeight: classic ? FontWeight.w500 : null,
-          ),
-          onTap: lyric == null ? null : onOpenLyrics,
+        final preview = Consumer(
+          builder: (context, ref, _) {
+            final visible = noraIsVisible(context, ref);
+            final currentLine = playerProvider.select((state) {
+              final lines = state.lyrics?.lines;
+              return lines == null
+                  ? null
+                  : _activeLyricText(
+                      lines,
+                      state.playbackPosition ??
+                          Duration(seconds: state.progress),
+                    );
+            });
+            final lyric = visible
+                ? ref.watch(currentLine)
+                : ref.read(currentLine);
+            var status = ' ';
+            if (!classic && lyric == null) {
+              final (loading, error, lines) = ref.watch(
+                playerProvider.select(
+                  (state) => (
+                    state.lyricsLoading,
+                    state.lyricsError,
+                    state.lyrics?.lines,
+                  ),
+                ),
+              );
+              status = loading
+                  ? '正在加载歌词…'
+                  : error != null
+                  ? '歌词暂不可用'
+                  : lines?.any((line) => line.text.trim().isNotEmpty) == true
+                  ? ' '
+                  : '暂无歌词';
+            }
+            return _PlayerLyricPreview(
+              text: lyric ?? status,
+              style: tokens.typo.caption.copyWith(
+                color: classic
+                    ? secondaryText
+                    : foreground.withValues(alpha: darkBackdrop ? 0.58 : 0.66),
+                fontWeight: classic ? FontWeight.w500 : null,
+              ),
+              onTap: lyric == null ? null : onOpenLyrics,
+            );
+          },
         );
         final bottomPadding = classic
             ? tokens.player.topBarPaddingBottom +
@@ -161,7 +206,7 @@ class PlayerBottomControls extends ConsumerWidget {
                     tokens: tokens,
                     layout: layout,
                     foreground: foreground,
-                    favorite: state.favorites.contains(favoriteKey),
+                    favorite: favorite,
                     favoriteKey: favoriteKey,
                   ),
                 ],
@@ -180,14 +225,26 @@ class PlayerBottomControls extends ConsumerWidget {
                 ),
               Padding(
                 padding: contentPadding,
-                child: PlayerProgressBar(
-                  key: ValueKey(track.id),
-                  current: state.progress,
-                  duration: duration,
-                  enabled: seekEnabled && duration > 0,
-                  darkBackdrop: darkBackdrop,
-                  classic: classic,
-                  onSeek: (f) => ref.read(playerProvider.notifier).seekTo(f),
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final progress = playerProvider.select(
+                      (state) =>
+                          (state.progress, state.duration?.inSeconds ?? 0),
+                    );
+                    final (current, duration) = noraIsVisible(context, ref)
+                        ? ref.watch(progress)
+                        : ref.read(progress);
+                    return PlayerProgressBar(
+                      key: ValueKey(track.id),
+                      current: current,
+                      duration: duration,
+                      enabled: seekEnabled && duration > 0,
+                      darkBackdrop: darkBackdrop,
+                      classic: classic,
+                      onSeek: (f) =>
+                          ref.read(playerProvider.notifier).seekTo(f),
+                    );
+                  },
                 ),
               ),
               SizedBox(
@@ -328,20 +385,13 @@ Color playerTextColor(bool darkBackdrop, {required bool isPrimary}) {
       : const Color(0xFF666666); // 浅色背景深色副文字
 }
 
-String _lyricStatus(PlayerState state, List<LyricLine> lines) {
-  if (state.lyricsLoading) return '正在加载歌词…';
-  if (state.lyricsError != null) return '歌词暂不可用';
-  return lines.any((line) => line.text.trim().isNotEmpty) ? ' ' : '暂无歌词';
-}
-
 /// 播放页当前应显示的歌词行:最后一个已开始的非空行。
 String? _activeLyricText(List<LyricLine> lines, Duration position) {
-  String? text;
-  for (final line in lines) {
-    if (line.start > position) break;
-    if (line.text.trim().isNotEmpty) text = line.text;
+  for (var index = lyricIndexAt(lines, position); index >= 0; index--) {
+    final text = lines[index].text;
+    if (text.trim().isNotEmpty) return text;
   }
-  return text;
+  return null;
 }
 
 /// 播放页单行歌词预览，点击切换到歌词视图。

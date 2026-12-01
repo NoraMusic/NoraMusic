@@ -8,10 +8,15 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 /// 避免转场期间触发全屏重绘与 SaveLayer 开销。
 class AmbientBlobs extends StatefulWidget {
   /// 创建背景氛围光斑组件；[opacityScale] 用于在无 Opacity SaveLayer 下缩放整体强度。
-  const AmbientBlobs({super.key, this.opacityScale = 1.0});
+  const AmbientBlobs({
+    super.key,
+    required this.animate,
+    this.opacityScale = 1.0,
+  });
 
   /// 整体不透明度缩放系数（0.0–1.0）。
   final double opacityScale;
+  final bool animate;
 
   /// 创建管理光斑漂移动画的状态。
   @override
@@ -57,13 +62,18 @@ class _AmbientBlobsState extends State<AmbientBlobs>
     _syncAnimation();
   }
 
+  @override
+  void didUpdateWidget(AmbientBlobs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animate != widget.animate) _syncAnimation();
+  }
+
   void _syncAnimation() {
     if (!mounted) return;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
     final routeAnimating =
         (_primaryAnim?.isAnimating ?? false) ||
         (_secondaryAnim?.isAnimating ?? false);
-    if (disableMotion || routeAnimating) {
+    if (!widget.animate || routeAnimating) {
       if (_controller.isAnimating) {
         _controller.stop();
       }

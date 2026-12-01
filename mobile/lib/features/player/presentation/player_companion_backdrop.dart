@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_backdrop.dart';
@@ -31,7 +32,16 @@ class PlayerCompanionBackdrop extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
-    final state = ref.watch(playerProvider);
+    final state = ref.watch(
+      playerProvider.select(
+        (state) => (
+          catalogTrack: state.catalogTrack,
+          resourceTrack: state.resourceTrack,
+          currentTrack: state.currentTrack,
+          isPlaying: state.isPlaying,
+        ),
+      ),
+    );
     final artwork = playerArtwork(
       ref,
       original: state.catalogTrack,
@@ -107,10 +117,12 @@ class PlayerCompanionBackdrop extends ConsumerWidget {
             imageOpacity: tokens.backgroundImageOpacity,
             image: coverImage,
             fallbackImage: artwork.fallback,
-            animate:
-                state.isPlaying && !MediaQuery.disableAnimationsOf(context),
+            animate: state.isPlaying,
           ),
-          AmbientBlobs(opacityScale: isDark ? 0.36 : 0.44),
+          AmbientBlobs(
+            opacityScale: isDark ? 0.36 : 0.44,
+            animate: state.isPlaying && noraAllowsMotion(context, ref),
+          ),
           ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
             child: LiquidGlassBatch(child: child),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
+import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/player/application/playback_session_backup.dart';
 import 'package:noramusic/features/player/application/playback_session_store.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -41,6 +42,17 @@ class _PlaybackSessionLifecycleState
     }
     ref.read(playerProvider.notifier).savePlaybackSession();
     final logger = ref.read(appLoggerProvider);
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(
+        ref
+            .read(listeningHistoryProvider.notifier)
+            .flush()
+            .catchError(
+              (Object error) => logger.record('listening.save', error),
+            ),
+      );
+    }
     unawaited(
       ref
           .read(playbackSessionStoreProvider)

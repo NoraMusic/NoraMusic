@@ -299,6 +299,12 @@ private final class NoraChromeArtworkView: UIView {
     NotificationCenter.default.addObserver(
       self, selector: #selector(motionChanged),
       name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(stopPlaybackAnimations),
+      name: UIApplication.willResignActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(refreshPlaybackAnimations),
+      name: UIApplication.didBecomeActiveNotification, object: nil)
   }
 
   required init?(coder: NSCoder) { return nil }
@@ -353,7 +359,7 @@ private final class NoraChromeArtworkView: UIView {
     // Match the Flutter mini player: interpolate nearby samples, snap on seeks or pause.
     if let previous, !switchedTrack, latest.moving, previous.moving,
       latest.duration == previous.duration, latest.rate > 0,
-      !UIAccessibility.isReduceMotionEnabled, progress > from
+      canAnimatePlayback, progress > from
     {
       let interval = (latest.position - previous.position) / latest.rate / 1000
       if interval > 0, interval <= 1.1 {
@@ -370,7 +376,7 @@ private final class NoraChromeArtworkView: UIView {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    updateRotation()
+    refreshPlaybackAnimations()
   }
 
   @objc private func motionChanged() {
@@ -378,9 +384,23 @@ private final class NoraChromeArtworkView: UIView {
     if UIAccessibility.isReduceMotionEnabled { progressRing.removeAnimation(forKey: "strokeEnd") }
   }
 
-  private func updateRotation(reset: Bool = false) {
-    let reduceMotion = UIAccessibility.isReduceMotionEnabled
-    let desiredPeriod = playback?.moving == true && window != nil && !reduceMotion
+  private var canAnimatePlayback: Bool {
+    window != nil && !isHidden && UIApplication.shared.applicationState == .active
+      && !UIAccessibility.isReduceMotionEnabled
+  }
+
+  @objc private func stopPlaybackAnimations() {
+    updateRotation(allow: false)
+    progressRing.removeAnimation(forKey: "strokeEnd")
+  }
+
+  @objc private func refreshPlaybackAnimations() {
+    updateRotation()
+    if !canAnimatePlayback { progressRing.removeAnimation(forKey: "strokeEnd") }
+  }
+
+  private func updateRotation(reset: Bool = false, allow: Bool = true) {
+    let desiredPeriod = playback?.moving == true && allow && canAnimatePlayback
       ? spinPeriod : nil
     guard reset || activeSpinPeriod != desiredPeriod else { return }
     let layer = imageView.layer

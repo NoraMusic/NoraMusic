@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -64,7 +65,10 @@ Widget _fadePageContent(
     excluding: !active,
     child: ExcludeSemantics(
       excluding: !active,
-      child: Opacity(opacity: opacity, child: child),
+      child: Opacity(
+        opacity: opacity,
+        child: TickerMode(enabled: opacity > 0.01, child: child),
+      ),
     ),
   ),
 );
@@ -262,14 +266,24 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   /// 背景、顶栏、封面/歌词、歌曲信息与播控区。
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(playerProvider);
+    final state = ref.watch(
+      playerProvider.select(
+        (state) => (
+          currentTrack: state.currentTrack,
+          catalogTrack: state.catalogTrack,
+          resourceTrack: state.resourceTrack,
+          isPlaying: state.isPlaying,
+          rate: state.rate,
+        ),
+      ),
+    );
 
     // 从有效主题 provider 获取主题与用户播放器覆盖设置。
     final activeTheme = ref.watch(appearanceEffectiveThemeProvider);
     final themeScene = ref.watch(activeThemeProvider).tokens.player.scene;
     final tokens = activeTheme.tokens;
     final playerTokens = tokens.player;
-    final animate = !MediaQuery.disableAnimationsOf(context);
+    final animate = noraAllowsMotion(context, ref);
 
     // 队列为空时退化用目录曲目构造队列项;两者都为空才展示空态页。
     final track =
@@ -314,8 +328,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         ? personalizedBackground
         : scene.background;
     final playing = state.isPlaying;
-    final dur = state.duration?.inSeconds ?? 0;
-    final cur = state.progress;
     final palette = playerPalette(ref, cover, track.coverGradient);
     final lyricFontSizes = [
       playerTokens.lyricsFontSizeSmall,
@@ -376,7 +388,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       tokens: playerTokens,
                       colors: vibrantPalette,
                       playing: playing,
-                      animate: animate,
+                      animate: animate && TickerMode.valuesOf(context).enabled,
                       title: track.title,
                       placeholderColors: track.coverGradient,
                       image: cover,
@@ -410,24 +422,42 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                                     : 0,
                                 0,
                               ),
-                              child: VinylRecord(
-                                size: vinylSize,
-                                playing: playing,
-                                rotationDuration:
-                                    playerTokens.vinylRotationDuration,
-                                tonearmEnabled: playerTokens.tonearmEnabled,
-                                tonearmRotationAngle:
-                                    playerTokens.tonearmRotationAngle,
-                                progress: dur > 0
-                                    ? (cur / dur).clamp(0.0, 1.0)
-                                    : 0,
-                                haloColors: vibrantPalette,
-                                trackKey:
-                                    catalogTrack?.key.toString() ?? track.id,
-                                onTap: _openLyrics,
+                              child: Consumer(
                                 child: ClipOval(
                                   child: coverImage(embeddedInVinyl: true),
                                 ),
+                                builder: (context, ref, child) {
+                                  final visible = noraIsVisible(context, ref);
+                                  final progress =
+                                      playerTokens.tonearmEnabled && visible
+                                      ? ref.watch(
+                                          playerProvider.select((state) {
+                                            final total =
+                                                state.duration?.inSeconds ?? 0;
+                                            return total > 0
+                                                ? (state.progress / total)
+                                                      .clamp(0.0, 1.0)
+                                                : 0.0;
+                                          }),
+                                        )
+                                      : 0.0;
+                                  return VinylRecord(
+                                    size: vinylSize,
+                                    playing: playing && visible,
+                                    rotationDuration:
+                                        playerTokens.vinylRotationDuration,
+                                    tonearmEnabled: playerTokens.tonearmEnabled,
+                                    tonearmRotationAngle:
+                                        playerTokens.tonearmRotationAngle,
+                                    progress: progress,
+                                    haloColors: vibrantPalette,
+                                    trackKey:
+                                        catalogTrack?.key.toString() ??
+                                        track.id,
+                                    onTap: _openLyrics,
+                                    child: child!,
+                                  );
+                                },
                               ),
                             )
                           : coverImage(),
@@ -465,7 +495,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         Padding(
           padding: stagePadding,
           child: _buildLyrics(
-            state,
             style: scene.lyrics,
             darkBackdrop: darkBackdrop,
             fontSize: lyricFontSizes[_lyricFontIndex],
@@ -516,12 +545,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 ),
                 ValueListenableBuilder<bool>(
                   valueListenable: _optionsOpen,
-                  builder: (context, covered, child) => NoraGlassBackdropScope(
-                    enabled: !covered,
-                    child: child!,
-                  ),
+                  builder: (context, covered, child) =>
+                      NoraGlassBackdropScope(enabled: !covered, child: child!),
                   child: PlayerBottomControls(
-                    state: state,
                     track: track,
                     darkBackdrop: darkBackdrop,
                     onOpenLyrics: _openLyrics,
@@ -610,8 +636,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         return Visibility(
           visible: opacity > 0.01,
           maintainState: true,
-          // 允许隐藏的歌词继续跟随播放位置，避免入场时再补滚动。
-          maintainAnimation: index == _lyricsPage,
           child: _fadePageContent(
             Transform.translate(
               offset: Offset(travel * distance * 0.28, 0),
@@ -633,7 +657,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       controller: _contentController,
       // 唱片柔影可以超出分页区域，自然过渡到下方的共享背景。
       clipBehavior: Clip.none,
-      // 先布局相邻歌词，横滑入场时当前行已经居中。
+      // 保留相邻页布局，进入视口时再同步当前歌词行。
       allowImplicitScrolling: true,
       children: [
         stage(_coverPage, cover),
@@ -642,41 +666,64 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     );
   }
 
-  Widget _buildLyrics(
-    PlayerState state, {
+  Widget _buildLyrics({
     required PlayerLyricsSpec style,
     required bool darkBackdrop,
     required double fontSize,
-  }) {
-    if (state.lyricsLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final lines = state.lyrics?.lines ?? const <LyricLine>[];
-    if (state.lyricsError != null || lines.isEmpty) {
-      final tokens = NoraTokens.of(context);
-      return Center(
-        child: SingleChildScrollView(
-          child: PlayerLyricsStatus(
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.space.xxl,
-              vertical: tokens.space.sm,
-            ),
-            message: state.lyricsError ?? '暂无歌词',
-            onRetry: () => ref.read(playerProvider.notifier).retryLyrics(),
+  }) => Consumer(
+    builder: (context, ref, _) {
+      final state = ref.watch(
+        playerProvider.select(
+          (state) => (
+            trackId: state.currentTrack?.id,
+            lyrics: state.lyrics,
+            loading: state.lyricsLoading,
+            error: state.lyricsError,
           ),
         ),
       );
-    }
-    return CenteredLyrics(
-      lines: lines,
-      translations: state.lyrics?.translatedLines ?? const <LyricLine>[],
-      style: style,
-      darkBackdrop: darkBackdrop,
-      position: state.playbackPosition ?? Duration(seconds: state.progress),
-      fontSize: fontSize,
-      onSeek: (position) => _seekFromLyrics(position, state.currentTrack?.id),
-    );
-  }
+      if (state.loading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final lines = state.lyrics?.lines ?? const <LyricLine>[];
+      if (state.error != null || lines.isEmpty) {
+        final tokens = NoraTokens.of(context);
+        return Center(
+          child: SingleChildScrollView(
+            child: PlayerLyricsStatus(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space.xxl,
+                vertical: tokens.space.sm,
+              ),
+              message: state.error ?? '暂无歌词',
+              onRetry: () => ref.read(playerProvider.notifier).retryLyrics(),
+            ),
+          ),
+        );
+      }
+      final visible = noraIsVisible(context, ref);
+      final index = playerProvider.select(
+        (state) => math.max(
+          0,
+          lyricIndexAt(
+            lines,
+            state.playbackPosition ?? Duration(seconds: state.progress),
+          ),
+        ),
+      );
+      return CenteredLyrics(
+        lines: lines,
+        translations: state.lyrics?.translatedLines ?? const <LyricLine>[],
+        activeIndex: visible ? ref.watch(index) : ref.read(index),
+        followPlayback: visible,
+        animate: noraAllowsMotion(context, ref),
+        style: style,
+        darkBackdrop: darkBackdrop,
+        fontSize: fontSize,
+        onSeek: (position) => _seekFromLyrics(position, state.trackId),
+      );
+    },
+  );
 
   void _seekFromLyrics(Duration position, String? trackId) {
     final state = ref.read(playerProvider);
@@ -1114,7 +1161,15 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final player = ref.watch(playerProvider);
+    final player = ref.watch(
+      playerProvider.select(
+        (state) => (
+          currentTrack: state.currentTrack,
+          catalogTrack: state.catalogTrack,
+          rate: state.rate,
+        ),
+      ),
+    );
     final rate = player.rate;
     final options = ref.watch(playbackOptionsProvider);
     final controller = ref.read(playbackOptionsProvider.notifier);
