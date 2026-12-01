@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
@@ -375,6 +377,43 @@ void main() {
   });
 
   group('Tab navigation', () {
+    testWidgets('pauses discovery glow until the root player uncovers it', (
+      tester,
+    ) async {
+      final router = _branchRouter(withAmbientBackdrop: true);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playerProvider.overrideWith(
+              () => _MotionTestPlayer(playing: true),
+            ),
+          ],
+          child: MaterialApp.router(
+            theme: buildThemeData(noraLightTokens),
+            routerConfig: router,
+          ),
+        ),
+      );
+      bool glowAnimates() =>
+          tester.widget<AmbientBlobs>(find.byType(AmbientBlobs)).animate;
+      expect(glowAnimates(), isTrue);
+
+      final closed = router.push<void>('/player');
+      await tester.pump();
+      await tester.pump(MotionDurations.playerEnter);
+      expect(glowAnimates(), isFalse);
+
+      router.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(glowAnimates(), isFalse);
+      await tester.pump(MotionDurations.playerExit);
+      await tester.pump();
+      expect(glowAnimates(), isTrue);
+      await closed;
+    });
+
     testWidgets('keeps the bottom bars anchored while the IME opens', (
       tester,
     ) async {
@@ -777,7 +816,10 @@ void main() {
   });
 }
 
-GoRouter _branchRouter({bool useProductionChrome = false}) {
+GoRouter _branchRouter({
+  bool useProductionChrome = false,
+  bool withAmbientBackdrop = false,
+}) {
   final productionRouter = AppRouter.create();
   final productionShell = productionRouter.configuration.routes
       .whereType<StatefulShellRoute>()
@@ -789,6 +831,10 @@ GoRouter _branchRouter({bool useProductionChrome = false}) {
     routes: [
       StatefulShellRoute(
         navigatorContainerBuilder: productionShell.navigatorContainerBuilder,
+        pageBuilder: withAmbientBackdrop
+            ? (context, state, shell) =>
+                  NoTransitionPage(key: state.pageKey, child: shell)
+            : null,
         builder: useProductionChrome
             ? productionShell.builder
             : (context, state, shell) => Scaffold(
@@ -812,14 +858,19 @@ GoRouter _branchRouter({bool useProductionChrome = false}) {
             routes: [
               GoRoute(
                 path: '/discover',
-                builder: (context, state) => Scaffold(
-                  body: Center(
+                builder: (context, state) {
+                  final body = Center(
                     child: TextButton(
                       onPressed: () => context.push('/discover/detail'),
                       child: const Text('Open detail'),
                     ),
-                  ),
-                ),
+                  );
+                  return Scaffold(
+                    body: withAmbientBackdrop
+                        ? NoraPageBackdrop(child: body)
+                        : body,
+                  );
+                },
                 routes: [
                   GoRoute(
                     path: 'detail',
@@ -845,14 +896,28 @@ GoRouter _branchRouter({bool useProductionChrome = false}) {
           ),
         ],
       ),
+      if (withAmbientBackdrop)
+        GoRoute(
+          path: '/player',
+          pageBuilder: (context, state) => NoraModalSheetPage(
+            key: state.pageKey,
+            child: const Scaffold(body: Text('Player')),
+          ),
+        ),
     ],
   );
 }
 
 class _MotionTestPlayer extends PlayerNotifier {
+  _MotionTestPlayer({this.playing = false});
+
+  final bool playing;
+
   @override
-  PlayerState build() =>
-      PlayerState(currentTrack: PlaybackQueueItem(track: song('transition')));
+  PlayerState build() => PlayerState(
+    currentTrack: PlaybackQueueItem(track: song('transition')),
+    isPlaying: playing,
+  );
 }
 
 Future<void> _openPlayer(

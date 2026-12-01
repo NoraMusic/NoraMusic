@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 
 /// 黑胶唱片装饰组件，带物理启停惯性、固定环境光影、一体式底座唱臂与横滑切歌交互。
 class VinylRecord extends StatefulWidget {
@@ -393,59 +393,65 @@ class _RotatingVinyl extends StatefulWidget {
 }
 
 class _RotatingVinylState extends State<_RotatingVinyl>
-    with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
+    with WidgetsBindingObserver {
+  // 慢速盘面每 50 ms 更新一次，只有角度变化才请求新帧。
+  static const _frameInterval = Duration(milliseconds: 50);
+
   final ValueNotifier<double> _turns = ValueNotifier<double>(0.0);
 
+  Timer? _rotationTimer;
+  bool _motionEnabled = false;
   double _speed = 0.0;
-  Duration? _lastElapsed;
+  int _lastTick = 0;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker(_onTick);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncTicker();
+    _motionEnabled =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    _syncRotation();
   }
 
   @override
   void didUpdateWidget(_RotatingVinyl oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.playing != oldWidget.playing) {
-      _syncTicker();
-    }
+    _syncRotation();
   }
 
-  void _syncTicker() {
-    final animate = !MediaQuery.disableAnimationsOf(context);
-    if (!animate) {
-      _speed = 0.0;
-      _lastElapsed = null;
-      if (_ticker.isActive) {
-        _ticker.stop();
-      }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _syncRotation();
+
+  void _syncRotation() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final foreground =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (!_motionEnabled || !foreground || widget.duration <= 0) {
+      _stopRotation();
       return;
     }
-    if (widget.playing || _speed > 0.001) {
-      if (!_ticker.isActive) {
-        _lastElapsed = null;
-        _ticker.start();
-      }
-    } else if (_ticker.isActive) {
-      _lastElapsed = null;
-      _ticker.stop();
+    if (_rotationTimer == null && (widget.playing || _speed > 0.0)) {
+      _rotationTimer = Timer.periodic(_frameInterval, _onTick);
     }
   }
 
-  void _onTick(Duration elapsed) {
-    final dtMs = _lastElapsed == null
-        ? 16.0
-        : ((elapsed - _lastElapsed!).inMicroseconds / 1000.0).clamp(0.0, 64.0);
-    _lastElapsed = elapsed;
+  void _stopRotation() {
+    _rotationTimer?.cancel();
+    _rotationTimer = null;
+    _lastTick = 0;
+    _speed = 0.0;
+  }
+
+  void _onTick(Timer timer) {
+    final dtMs =
+        (timer.tick - _lastTick).clamp(1, 2) * _frameInterval.inMilliseconds;
+    _lastTick = timer.tick;
 
     if (widget.playing) {
       _speed = (_speed + dtMs / 480.0).clamp(0.0, 1.0);
@@ -453,23 +459,20 @@ class _RotatingVinylState extends State<_RotatingVinyl>
       _speed = (_speed - dtMs / 520.0).clamp(0.0, 1.0);
     }
 
-    if (_speed <= 0.001 && !widget.playing) {
-      _speed = 0.0;
-      _lastElapsed = null;
-      _ticker.stop();
+    if (_speed == 0.0) {
+      _stopRotation();
       return;
     }
 
-    if (widget.duration > 0 && dtMs > 0) {
-      final effectiveSpeed = Curves.easeInOut.transform(_speed);
-      final deltaTurns = (dtMs / widget.duration) * effectiveSpeed;
-      _turns.value = (_turns.value + deltaTurns) % 1.0;
-    }
+    final effectiveSpeed = Curves.easeInOut.transform(_speed);
+    final deltaTurns = (dtMs / widget.duration) * effectiveSpeed;
+    _turns.value = (_turns.value + deltaTurns) % 1.0;
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopRotation();
     _turns.dispose();
     super.dispose();
   }

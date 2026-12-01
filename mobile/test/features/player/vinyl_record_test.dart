@@ -2,12 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/features/player/presentation/player_cover_stage.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 
 void main() {
   Widget buildSubject({
     required bool playing,
     bool disableAnimations = false,
+    bool tickerEnabled = true,
     Object? trackKey = 'track-1',
     VoidCallback? onTap,
     VoidCallback? onNext,
@@ -19,19 +22,22 @@ void main() {
         data: MediaQueryData(disableAnimations: disableAnimations),
         child: Scaffold(
           body: Center(
-            child: VinylRecord(
-              size: 300,
-              playing: playing,
-              rotationDuration: 20000,
-              tonearmEnabled: true,
-              tonearmRotationAngle: 20,
-              progress: 0.25,
-              haloColors: haloColors,
-              trackKey: trackKey,
-              onTap: onTap,
-              onNext: onNext,
-              onPrevious: onPrevious,
-              child: const ColoredBox(color: Colors.amber),
+            child: TickerMode(
+              enabled: tickerEnabled,
+              child: VinylRecord(
+                size: 300,
+                playing: playing,
+                rotationDuration: 20000,
+                tonearmEnabled: true,
+                tonearmRotationAngle: 20,
+                progress: 0.25,
+                haloColors: haloColors,
+                trackKey: trackKey,
+                onTap: onTap,
+                onNext: onNext,
+                onPrevious: onPrevious,
+                child: const ColoredBox(color: Colors.amber),
+              ),
             ),
           ),
         ),
@@ -101,6 +107,59 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final angleAfter = readDiscAngle(tester);
     expect(angleAfter, closeTo(angleBefore, 0.0001));
+  });
+
+  testWidgets('vinyl rotation requests a frame every 50 ms while visible', (
+    tester,
+  ) async {
+    const almostOneFrame = Duration(milliseconds: 49);
+    const remainder = Duration(milliseconds: 1);
+    await tester.pumpWidget(buildSubject(playing: true));
+    final start = readDiscAngle(tester);
+    await tester.pump(almostOneFrame);
+    expect(readDiscAngle(tester), start);
+    await tester.pump(remainder);
+    expect(readDiscAngle(tester), greaterThan(start));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(buildSubject(playing: true, tickerEnabled: false));
+    final hidden = readDiscAngle(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(readDiscAngle(tester), hidden);
+
+    await tester.pumpWidget(buildSubject(playing: true));
+    await tester.pump(almostOneFrame + remainder);
+    expect(readDiscAngle(tester), greaterThan(hidden));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('cover label stops its own animation inside the vinyl', (
+    tester,
+  ) async {
+    Widget cover({required bool embedded}) => MaterialApp(
+      theme: ThemeData(extensions: [noraLightTokens]),
+      home: Scaffold(
+        body: Center(
+          child: PlayerCoverStage(
+            tokens: noraLightTokens.player.copyWith(
+              haloEnabled: true,
+              breathEnabled: true,
+            ),
+            colors: const [Colors.amber, Colors.orange],
+            playing: true,
+            animate: true,
+            title: 'Cover',
+            placeholderColors: const [Colors.amber, Colors.orange],
+            embeddedInVinyl: embedded,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(cover(embedded: false));
+    expect(tester.binding.transientCallbackCount, greaterThan(0));
+    await tester.pumpWidget(cover(embedded: true));
+    expect(tester.binding.transientCallbackCount, 0);
   });
 
   testWidgets('tap and horizontal swipes trigger callbacks without conflicts', (

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -211,11 +212,23 @@ class AppRouter {
             usePlaylistGrid: state.topRoute?.name == _playlistRouteName,
             hideTabBar: state.topRoute?.name == _offlineRouteName,
           ),
-          navigatorContainerBuilder: (context, navigationShell, children) =>
-              _AnimatedBranchContainer(
+          navigatorContainerBuilder: (context, navigationShell, children) {
+            final rootRoute = ModalRoute.of(context);
+            final coverAnimation =
+                rootRoute?.secondaryAnimation ?? kAlwaysDismissedAnimation;
+            return AnimatedBuilder(
+              animation: coverAnimation,
+              child: _AnimatedBranchContainer(
                 currentIndex: navigationShell.currentIndex,
                 children: children,
               ),
+              builder: (context, branches) => NoraAmbientMotionScope(
+                enabled:
+                    rootRoute?.isCurrent != false && coverAnimation.isDismissed,
+                child: branches!,
+              ),
+            );
+          },
           branches: [
             StatefulShellBranch(
               navigatorKey: discoverKey,

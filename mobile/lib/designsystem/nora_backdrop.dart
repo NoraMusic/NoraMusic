@@ -9,6 +9,27 @@ import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 外层路由遮住嵌套导航器时，暂停其中页面的氛围光斑。
+class NoraAmbientMotionScope extends InheritedWidget {
+  const NoraAmbientMotionScope({
+    super.key,
+    required this.enabled,
+    required super.child,
+  });
+
+  final bool enabled;
+
+  static bool enabledOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<NoraAmbientMotionScope>()
+          ?.enabled ??
+      true;
+
+  @override
+  bool updateShouldNotify(NoraAmbientMotionScope oldWidget) =>
+      enabled != oldWidget.enabled;
+}
+
 /// 页面统一背景:径向渐变底 + 可选背景图片 + 柔和氛围光斑(默认开启,低不透明度)。
 /// 替代各页散写的 Container + LinearGradient(backgroundGradient)。
 class NoraPageBackdrop extends StatelessWidget {
@@ -61,6 +82,7 @@ class NoraPageBackdrop extends StatelessWidget {
           Consumer(
             builder: (context, ref, _) => AmbientBlobs(
               animate:
+                  NoraAmbientMotionScope.enabledOf(context) &&
                   noraAllowsMotion(context, ref) &&
                   ref.watch(playerProvider.select((state) => state.isPlaying)),
               opacityScale: tokens.backgroundImage == null

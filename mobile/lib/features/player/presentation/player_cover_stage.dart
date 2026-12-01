@@ -85,7 +85,12 @@ class _PlayerCoverStageState extends State<PlayerCoverStage>
   /// 依据播放状态、动画开关与主题 token 同步各控制器的启停。
   void _sync() {
     final t = widget.tokens;
-    final run = widget.playing && widget.animate;
+    // 黑胶有自己的旋转。中心标签不绘制扫光或呼吸，也不需要对应的帧回调。
+    final run =
+        widget.playing &&
+        widget.animate &&
+        !widget.embeddedInVinyl &&
+        _cover.shape != PlayerCoverShape.vinyl;
     _drive(
       _halo,
       Duration(milliseconds: t.haloDuration),
