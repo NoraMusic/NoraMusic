@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 空状态占位：图标 + 标题 + 描述 + 可选主/次操作。
@@ -82,35 +83,41 @@ class ErrorState extends StatelessWidget {
   );
 }
 
-/// 加载中占位：转圈指示器 + 文案。
+/// 通用内容加载占位，支持传入与正文匹配的骨架布局。
 class LoadingState extends StatelessWidget {
   /// 创建加载占位。
-  const LoadingState({super.key, this.label = '加载中', this.height = 160});
+  const LoadingState({
+    super.key,
+    this.label = '加载中',
+    this.height = 160,
+    this.skeleton,
+  });
 
   /// 提示文案。
   final String label;
+
   /// 占位区域高度。
   final double height;
 
-  /// 在固定高度内居中渲染进度指示与文案。
+  /// 可选的内容占位。
+  final Widget? skeleton;
+
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+    final tokens = NoraThemeTokens.of(context);
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            SizedBox(height: tokens.space.md),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: tokens.colors.textSecondary),
-            ),
-          ],
+      child: NoraSkeletonGroup(
+        label: label,
+        child: Center(
+          child:
+              skeleton ??
+              NoraSkeletonBox(
+                width: tokens.heights.rowComfortable * 2,
+                height: tokens.space.md,
+                borderRadius: tokens.shape.rPill,
+              ),
         ),
       ),
     );

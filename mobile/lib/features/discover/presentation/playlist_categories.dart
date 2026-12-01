@@ -8,6 +8,7 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
@@ -158,14 +159,20 @@ class PlaylistCategories extends ConsumerWidget {
       ),
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final buttonSpace = categories.isEmpty ? 0.0 : 44.0 + tokens.space.xs;
-        final availableWidth =
-            constraints.maxWidth -
-            resolvedPadding.left -
-            resolvedPadding.right -
-            buttonSpace;
+    return NoraSkeletonTransition(
+      loading: state.loading && categories.isEmpty,
+      skeleton: Padding(
+        padding: resolvedPadding,
+        child: const ChipRowSkeleton(label: '加载歌单分类'),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final buttonSpace = categories.isEmpty ? 0.0 : 44.0 + tokens.space.xs;
+          final availableWidth =
+              constraints.maxWidth -
+              resolvedPadding.left -
+              resolvedPadding.right -
+              buttonSpace;
 
         final fitted = <(String, String)>[];
         var usedWidth = 0.0;
@@ -186,67 +193,57 @@ class PlaylistCategories extends ConsumerWidget {
           }
         }
 
-        return Padding(
-          padding: resolvedPadding,
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    if (fitted.length == 1)
-                      Flexible(child: chip(fitted.first.$1, fitted.first.$2))
-                    else
-                      for (final item in fitted) chip(item.$1, item.$2),
-                    if (state.loading)
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: tokens.space.md,
+          return Padding(
+            padding: resolvedPadding,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      if (fitted.length == 1)
+                        Flexible(child: chip(fitted.first.$1, fitted.first.$2))
+                      else
+                        for (final item in fitted) chip(item.$1, item.$2),
+                      if (state.error != null)
+                        TextButton.icon(
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('分类加载失败，重试'),
+                          onPressed: () => ref
+                              .read(playlistCategoriesProvider(source).notifier)
+                              .refresh(),
                         ),
-                        child: const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    if (state.error != null)
-                      TextButton.icon(
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: const Text('分类加载失败，重试'),
-                        onPressed: () => ref
-                            .read(playlistCategoriesProvider(source).notifier)
-                            .refresh(),
-                      ),
-                  ],
-                ),
-              ),
-              if (categories.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(left: tokens.space.xs),
-                  child: NoraGlassIconButton(
-                    icon: Icons.grid_view_rounded,
-                    circular: true,
-                    size: 38,
-                    minTapSize: 44,
-                    iconSize: 18,
-                    tooltip: '全部分类',
-                    semanticLabel: '全部分类',
-                    onTap: () async {
-                      HapticFeedback.lightImpact();
-                      final result = await _showPlaylistCategorySheet(
-                        context,
-                        categories: unique.values.toList(),
-                        selected: selected,
-                      );
-                      if (result != null && context.mounted) {
-                        onSelected(result);
-                      }
-                    },
+                    ],
                   ),
                 ),
-            ],
-          ),
-        );
-      },
+                if (categories.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(left: tokens.space.xs),
+                    child: NoraGlassIconButton(
+                      icon: Icons.grid_view_rounded,
+                      circular: true,
+                      size: 38,
+                      minTapSize: 44,
+                      iconSize: 18,
+                      tooltip: '全部分类',
+                      semanticLabel: '全部分类',
+                      onTap: () async {
+                        HapticFeedback.lightImpact();
+                        final result = await _showPlaylistCategorySheet(
+                          context,
+                          categories: unique.values.toList(),
+                          selected: selected,
+                        );
+                        if (result != null && context.mounted) {
+                          onSelected(result);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

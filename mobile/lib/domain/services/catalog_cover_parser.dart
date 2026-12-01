@@ -56,4 +56,13 @@ abstract final class CatalogCoverParser {
       return null;
     }
   }
+
+  /// 酷我图床的尺寸目录使用 0 表示原图。已有原图时返回空。
+  static Uri? kuwoOriginalCoverUri(Uri? uri) {
+    if (uri == null) return null;
+    final host = uri.host;
+    if (host != 'kuwo.cn' && !host.endsWith('.kuwo.cn')) return null;
+    final path = uri.path.replaceFirst(RegExp(r'/\d+(?=/)'), '/0');
+    return path == uri.path ? null : uri.replace(path: path);
+  }
 }

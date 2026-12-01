@@ -13,6 +13,7 @@ import 'package:noramusic/domain/models/cover_resource.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
 import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
@@ -504,13 +505,7 @@ Uri? upgradeDownloadCoverUri(Uri? uri) {
     );
     return uri.replace(path: path);
   }
-  if (host == 'kuwo.cn' || host.endsWith('.kuwo.cn')) {
-    // 酷我的 120/300/500 规格都是缩略图；0 规格返回原始专辑图
-    // （常见 2048x2048），适合嵌入下载文件。
-    final path = uri.path.replaceFirst(RegExp(r'/\d+(?=/)'), '/0');
-    return uri.replace(path: path);
-  }
-  return uri;
+  return CatalogCoverParser.kuwoOriginalCoverUri(uri) ?? uri;
 }
 
 /// 判断字节流是否为可嵌入的封面图片（JPEG/PNG/WebP）且不超 5MB 上限。

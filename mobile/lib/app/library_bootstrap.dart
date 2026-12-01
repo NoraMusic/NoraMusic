@@ -8,9 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/infrastructure/persistence/nora_database_connection.dart';
 import 'package:noramusic/theme/legacy/theme_config_migration.dart';
+import 'package:noramusic/theme/app_theme.dart';
+import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
+import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -123,6 +128,8 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
     }
     final diagnostic = _diagnostic;
     return MaterialApp(
+      theme: buildThemeData(noraLightTokens),
+      darkTheme: buildThemeData(noraDarkTokens),
       home: Scaffold(
         body: Center(
           child: diagnostic != null
@@ -144,8 +151,37 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
                     ],
                   ),
                 )
-              : const CircularProgressIndicator(),
+              : const _LibraryBootstrapSkeleton(),
         ),
+      ),
+    );
+  }
+}
+
+class _LibraryBootstrapSkeleton extends StatelessWidget {
+  const _LibraryBootstrapSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    return SafeArea(
+      child: ListView(
+        padding: tokens.space.contentPadding,
+        children: [
+          NoraSkeletonGroup(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: tokens.space.lg,
+              children: [
+                NoraSkeletonLine(
+                  style: tokens.typo.display,
+                  widthFactors: const [0.39],
+                ),
+                const CardListSkeleton(rowCount: 3),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

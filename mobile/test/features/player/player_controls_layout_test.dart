@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -80,7 +81,8 @@ class _TestPlayer extends PlayerNotifier {
     state = state.copyWith(isPlaying: true);
   }
 
-  void loadLyrics() => state = state.copyWith(lyricsLoading: true);
+  void loadLyrics({bool keepPrevious = false}) =>
+      state = state.copyWith(lyricsLoading: true, clearLyrics: !keepPrevious);
 
   void clearLyrics() =>
       state = state.copyWith(clearLyrics: true, lyricsLoading: false);
@@ -378,12 +380,25 @@ void main() {
         expect(tester.takeException(), isNull);
 
         if (size.width == 320) {
+          player.loadLyrics(keepPrevious: true);
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(_lyricsViewport, findsOneWidget);
+          expect(find.byType(NoraSkeletonLine), findsNothing);
+
           player.loadLyrics();
-          await tester.pump();
-          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(
+            find.descendant(
+              of: find.byType(PageView),
+              matching: find.byType(NoraSkeletonLine),
+            ),
+            findsOneWidget,
+          );
+          expect(find.byType(CircularProgressIndicator), findsNothing);
 
           player.clearLyrics();
-          await tester.pumpAndSettle();
+          await tester.pump();
+          await tester.pump(MotionDurations.contentFade);
           expect(
             find.descendant(
               of: find.byType(PageView),

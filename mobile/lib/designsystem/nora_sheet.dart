@@ -309,6 +309,7 @@ class NoraGlassDialog extends StatelessWidget {
     this.title,
     this.content,
     this.actions,
+    this.lite = false,
     this.insetPadding = const EdgeInsets.symmetric(
       horizontal: 28,
       vertical: 24,
@@ -319,6 +320,7 @@ class NoraGlassDialog extends StatelessWidget {
   final Widget? title;
   final Widget? content;
   final List<Widget>? actions;
+  final bool lite;
   final EdgeInsets insetPadding;
   final double maxWidth;
 
@@ -338,6 +340,7 @@ class NoraGlassDialog extends StatelessWidget {
         child: NoraLiquidGlassSurface(
           intensity: GlassIntensity.heavy,
           borderRadius: BorderRadius.circular(24),
+          lite: lite,
           floatingShadow: true,
           excludeFromBatch: true,
           padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),

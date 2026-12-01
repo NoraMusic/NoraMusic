@@ -6,6 +6,7 @@ import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
@@ -386,31 +387,36 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             ),
           ),
           const SizedBox(height: 10),
-          if (state.loading && state.records.isEmpty)
-            const PanelCard(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 18),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            )
-          else if (state.records.isEmpty)
-            const _EmptySourcesCard()
-          else
-            for (final record in state.records)
-              Padding(
-                key: ValueKey(record.id.value),
-                padding: EdgeInsets.only(bottom: tokens.space.md),
-                child: _CustomSourceCard(
-                  record: record,
-                  state: state,
-                  enabled: _isActiveRecord(record, state),
-                  busy: state.busy,
-                  onToggle: (value) => _toggleRecord(record, value),
-                  onRetry: () => _retry(record),
-                  onLog: () => _showLog(record),
-                  onDelete: () => _delete(record),
-                ),
-              ),
+          NoraSkeletonTransition(
+            loading: state.loading && state.records.isEmpty,
+            skeleton: CardListSkeleton(
+              rowCount: 2,
+              leadingSize: tokens.heights.touchTarget,
+              trailing: true,
+              actionCount: 2,
+            ),
+            child: state.records.isEmpty
+                ? const _EmptySourcesCard()
+                : Column(
+                    children: [
+                      for (final record in state.records)
+                        Padding(
+                          key: ValueKey(record.id.value),
+                          padding: EdgeInsets.only(bottom: tokens.space.md),
+                          child: _CustomSourceCard(
+                            record: record,
+                            state: state,
+                            enabled: _isActiveRecord(record, state),
+                            busy: state.busy,
+                            onToggle: (value) => _toggleRecord(record, value),
+                            onRetry: () => _retry(record),
+                            onLog: () => _showLog(record),
+                            onDelete: () => _delete(record),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
           if (state.importError != null) ...[
             SizedBox(height: tokens.space.xs),
             _ErrorBanner(message: state.importError!.message),

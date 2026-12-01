@@ -127,6 +127,7 @@ class _RoomLibrarySongListState extends ConsumerState<RoomLibrarySongList> {
                         : SourceCode(playlist.platform!),
                   ),
             size: tokens.heights.touchTarget,
+            shimmerWhileLoading: true,
           ),
           title: Text(playlist.title, style: tokens.typo.bodyStrong),
           subtitle: Text(

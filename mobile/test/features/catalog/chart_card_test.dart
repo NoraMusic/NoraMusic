@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -51,6 +54,16 @@ class _TestLibrary extends LibraryNotifier {
 }
 
 final class _FakeChartsRepository implements MusicCatalogRepository {
+  _FakeChartsRepository({
+    this.initialCharts,
+    this.refreshedCharts,
+    this.previewReady,
+  });
+
+  final Future<void>? initialCharts;
+  final Future<void>? refreshedCharts;
+  final Future<void>? previewReady;
+
   static final _chart = Playlist(
     id: 'chart-93',
     kind: PlaylistKind.remote,
@@ -101,14 +114,11 @@ final class _FakeChartsRepository implements MusicCatalogRepository {
     CatalogListRequest request, {
     required RequestScope scope,
   }) async {
+    final pending = scope.forceRefresh ? refreshedCharts : initialCharts;
+    if (pending != null) await pending;
     return CatalogPage(
       items: [_chart],
-      pageInfo: const PageInfo(
-        page: 1,
-        pageSize: 3,
-        total: 1,
-        hasMore: false,
-      ),
+      pageInfo: const PageInfo(page: 1, pageSize: 3, total: 1, hasMore: false),
       fetchedAt: DateTime.utc(2026),
     );
   }
@@ -119,6 +129,7 @@ final class _FakeChartsRepository implements MusicCatalogRepository {
     PageRequest page, {
     required RequestScope scope,
   }) async {
+    if (previewReady case final pending?) await pending;
     final items = _tracks.take(page.pageSize).toList();
     return CatalogPage(
       items: items,
@@ -145,6 +156,7 @@ Widget _wrap({
   required bool dark,
   required _RecordingPlayerNotifier player,
   required List<String> navigatedRoutes,
+  _FakeChartsRepository? repository,
   double textScale = 1.0,
 }) {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
@@ -181,7 +193,7 @@ Widget _wrap({
   return ProviderScope(
     overrides: [
       musicCatalogRepositoryProvider.overrideWithValue(
-        _FakeChartsRepository(),
+        repository ?? _FakeChartsRepository(),
       ),
       playerProvider.overrideWith(() => player),
       libraryProvider.overrideWith(_TestLibrary.new),
@@ -190,9 +202,8 @@ Widget _wrap({
       routerConfig: router,
       theme: ThemeData(brightness: tokens.brightness, extensions: [tokens]),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
     ),
@@ -200,6 +211,56 @@ Widget _wrap({
 }
 
 void main() {
+  testWidgets(
+    'charts and previews show skeletons until data arrives and keep rows on refresh',
+    (tester) async {
+      final first = Completer<void>();
+      final refresh = Completer<void>();
+      final preview = Completer<void>();
+      await tester.pumpWidget(
+        _wrap(
+          dark: false,
+          player: _RecordingPlayerNotifier(),
+          navigatedRoutes: [],
+          repository: _FakeChartsRepository(
+            initialCharts: first.future,
+            refreshedCharts: refresh.future,
+            previewReady: preview.future,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(ChartCardSkeleton), findsNWidgets(3));
+
+      first.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byType(ChartCardSkeleton), findsNothing);
+      expect(find.byType(ChartPreviewSkeleton), findsOneWidget);
+
+      preview.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      final track = find.text('大梦归 - 周深', findRichText: true);
+      expect(track, findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CatalogChartsSliver)),
+      );
+      final refreshing = container
+          .read(catalogFeedProvider(chartsQuery('kw')).notifier)
+          .refresh();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(track, findsOneWidget);
+      expect(find.byType(ChartCardSkeleton), findsNothing);
+      expect(find.byType(ChartPreviewSkeleton), findsNothing);
+      refresh.complete();
+      await refreshing;
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'renders compact single-line chart rows without overflow at large text scale',
     (tester) async {
@@ -224,10 +285,7 @@ void main() {
         expect(find.text('1'), findsOneWidget);
         expect(find.text('2'), findsOneWidget);
         expect(find.text('3'), findsOneWidget);
-        expect(
-          find.text('月亮替我望着你 - 任夏', findRichText: true),
-          findsOneWidget,
-        );
+        expect(find.text('月亮替我望着你 - 任夏', findRichText: true), findsOneWidget);
         expect(find.text('大梦归 - 周深', findRichText: true), findsOneWidget);
         expect(
           find.text('Sold Out - Hawk Nelson', findRichText: true),
@@ -248,11 +306,7 @@ void main() {
       final player = _RecordingPlayerNotifier();
       final navigatedRoutes = <String>[];
       await tester.pumpWidget(
-        _wrap(
-          dark: false,
-          player: player,
-          navigatedRoutes: navigatedRoutes,
-        ),
+        _wrap(dark: false, player: player, navigatedRoutes: navigatedRoutes),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

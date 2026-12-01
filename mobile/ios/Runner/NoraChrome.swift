@@ -71,8 +71,9 @@ private final class NoraChromeView: NSObject, FlutterPlatformView {
       first.addAction(action("player"), for: .touchUpInside)
       second.addAction(action("toggle"), for: .touchUpInside)
       next.addAction(action("next"), for: .touchUpInside)
-      second.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-      next.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+      // Give the track button the remaining width and keep the transport controls together.
+      second.widthAnchor.constraint(equalToConstant: 44).isActive = true
+      next.widthAnchor.constraint(equalTo: second.widthAnchor).isActive = true
 
       first.addSubview(cover)
       cover.translatesAutoresizingMaskIntoConstraints = false

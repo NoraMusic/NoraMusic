@@ -15,6 +15,7 @@ class CoverImage extends StatelessWidget {
     this.gradientColors,
     this.title,
     this.borderRadius,
+    this.shimmerWhileLoading = false,
   });
 
   /// 无障碍朗读标签。
@@ -31,8 +32,12 @@ class CoverImage extends StatelessWidget {
   final List<Color>? gradientColors;
   /// 用于渐变占位取首字的标题。
   final String? title;
+
   /// 封面圆角，缺省使用 shape.sm 令牌。
   final BorderRadius? borderRadius;
+
+  /// 远程主图尚无首帧时显示骨架，保留封面原有的失败占位。
+  final bool shimmerWhileLoading;
 
   /// 组装语义包装、圆角裁剪与回退链。
   @override
@@ -70,6 +75,7 @@ class CoverImage extends StatelessWidget {
                 width: size,
                 height: size,
                 placeholder: fallback,
+                shimmerWhileLoading: shimmerWhileLoading,
               ),
             ),
           ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/player/application/playback_session_store.dart';
@@ -42,6 +43,7 @@ void main() {
         );
         final requests = <bool>[];
         final response = Completer<CommentsDocument>();
+        final refreshed = Completer<CommentsDocument>();
         final cachedResponse = Completer<CommentsDocument>();
         final emptyDocument = CommentsDocument(
           trackKey: track.key,
@@ -66,7 +68,9 @@ void main() {
                 expect(song.key, track.key);
                 expect(sort, CommentSort.hot);
                 return scope.forceRefresh
-                    ? response.future
+                    ? (response.isCompleted
+                          ? refreshed.future
+                          : response.future)
                     : cachedResponse.future;
               }),
             ],
@@ -115,7 +119,8 @@ void main() {
         await tester.tap(openButton);
         await tester.pump();
         expect(requests, [if (hasPrefetch) false, true]);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(SettingsListSkeleton), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(find.text('暂无评论'), findsNothing);
 
         response.complete(
@@ -129,13 +134,23 @@ void main() {
             fetchedAt: DateTime.utc(2026),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         if (prefetchLoading) {
           cachedResponse.complete(emptyDocument);
           await initialLoad;
           await tester.pump();
         }
         expect(find.text('好听'), findsOneWidget);
+        if (prefetch == _Prefetch.none) {
+          await tester.tap(find.byTooltip('刷新评论'));
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.text('好听'), findsOneWidget);
+          expect(find.byType(SettingsListSkeleton), findsNothing);
+          refreshed.complete(emptyDocument);
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.text('暂无评论'), findsOneWidget);
+        }
         expect(container.read(playerProvider).isPlaying, isFalse);
         await tester.pumpWidget(const SizedBox.shrink());
       },

@@ -1,12 +1,13 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
+import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
+import 'package:noramusic/theme/tokens/catalog_layout_tokens.dart';
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
@@ -28,6 +29,8 @@ import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/routing/route_ids.dart';
 
 export 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
+export 'package:noramusic/theme/tokens/catalog_layout_tokens.dart'
+    show playlistTileMainAxisExtent;
 
 /// 信息流主体：按当前查询渲染歌单网格/榜单卡/歌手行/曲目行，并处理空态、错误与分页。
 class CatalogFeedBody extends ConsumerWidget {
@@ -65,11 +68,45 @@ class CatalogFeedBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);
+    return NoraSkeletonTransition(
+      loading: state.loading && !state.hasContent,
+      skeleton: switch (query.kind) {
+        CatalogFeedKind.recommendations => PlaylistGridSkeleton(
+          itemCount: playlistLimit ?? 4,
+        ),
+        CatalogFeedKind.charts => _ChartsSkeleton(count: playlistLimit ?? 3),
+        CatalogFeedKind.playlist => const DetailHeaderSkeleton(
+          layout: DetailSkeletonLayout.playlist,
+        ),
+        CatalogFeedKind.search => switch (query.type) {
+          SearchType.track => const TrackListSkeleton(
+            ranked: true,
+            coverSize: NoraCatalogLayoutTokens.trackCoverSize,
+          ),
+          SearchType.artist => SettingsListSkeleton(
+            leadingSize: NoraThemeTokens.of(context).space.xl * 2,
+            circle: true,
+            padding: EdgeInsets.symmetric(
+              horizontal: NoraThemeTokens.of(context).space.xs,
+            ),
+          ),
+          SearchType.album ||
+          SearchType.playlist => const PlaylistGridSkeleton(),
+        },
+      },
+      child: _content(context, state, controller),
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    CatalogFeedState state,
+    CatalogFeedController controller,
+  ) {
     final playlists = playlistLimit == null
         ? state.playlists
         : state.playlists.take(playlistLimit!).toList();
     if (!state.hasContent) {
-      if (state.loading) return const LoadingState();
       final error = state.error;
       if (error != null) {
         return ErrorState(
@@ -118,17 +155,14 @@ class CatalogFeedBody extends ConsumerWidget {
         else if (playlists.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
-              final count = constraints.maxWidth >= 700 ? 4 : 2;
-              final width = (constraints.maxWidth - 12 * (count - 1)) / count;
               return GridView.builder(
                 shrinkWrap: true,
+                primary: false,
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: count,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 12,
-                  mainAxisExtent: playlistTileMainAxisExtent(context, width),
+                gridDelegate: NoraCatalogLayoutTokens.playlistGrid(
+                  context,
+                  constraints.maxWidth,
                 ),
                 itemCount: playlists.length,
                 itemBuilder: (context, index) {
@@ -224,6 +258,14 @@ class CatalogChartsSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);
+    return NoraSkeletonTransition.sliver(
+      loading: state.loading && !state.hasContent,
+      skeleton: SliverToBoxAdapter(child: _ChartsSkeleton(count: limit ?? 3)),
+      child: _content(state, controller),
+    );
+  }
+
+  Widget _content(CatalogFeedState state, CatalogFeedController controller) {
     if (!state.hasContent) {
       return SliverToBoxAdapter(child: CatalogFeedBody(query: query));
     }
@@ -262,6 +304,21 @@ class CatalogChartsSliver extends ConsumerWidget {
       },
     );
   }
+}
+
+class _ChartsSkeleton extends StatelessWidget {
+  const _ChartsSkeleton({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => NoraSkeletonGroup(
+    child: Column(
+      children: [
+        for (var index = 0; index < count; index++) const ChartCardSkeleton(),
+      ],
+    ),
+  );
 }
 
 /// 居中紧凑中性胶囊分页条，避免通栏强色按钮喧宾夺主，并在展开态提供「收起」快捷入口。
@@ -359,7 +416,7 @@ class _ChartCard extends ConsumerStatefulWidget {
 }
 
 class _ChartCardState extends ConsumerState<_ChartCard> {
-  static const _posterSize = 92.0;
+  static const _posterSize = NoraCatalogLayoutTokens.chartCoverSize;
 
   bool _startingPlayback = false;
 
@@ -388,18 +445,16 @@ class _ChartCardState extends ConsumerState<_ChartCard> {
             final message = error is CatalogException
                 ? error.error.message
                 : '榜单加载失败，请稍后重试';
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(message)));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(message)));
           }
           return;
         }
       }
       if (tracks.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('此榜单暂无可播放歌曲')));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('此榜单暂无可播放歌曲')));
         }
         return;
       }
@@ -476,58 +531,52 @@ class _ChartCardState extends ConsumerState<_ChartCard> {
                       ),
                       SizedBox(width: tokens.space.md),
                       Expanded(
-                        child: result.isLoading && items.isEmpty
-                            ? const SizedBox(
-                                height: _posterSize,
-                                child: LoadingState(
+                        child: NoraSkeletonTransition(
+                          loading: result.isLoading && !result.hasValue,
+                          skeleton: const ChartPreviewSkeleton(),
+                          child: items.isEmpty
+                              ? SizedBox(
                                   height: _posterSize,
-                                  label: '加载榜单歌曲',
-                                ),
-                              )
-                            : items.isEmpty
-                            ? SizedBox(
-                                height: _posterSize,
-                                child: Center(
-                                  child: Text(
-                                    result.hasError ? '榜单加载失败' : '此榜单暂无歌曲',
-                                    style: tokens.typo.caption.copyWith(
-                                      color: tokens.colors.textSecondary,
+                                  child: Center(
+                                    child: Text(
+                                      result.hasError ? '榜单加载失败' : '此榜单暂无歌曲',
+                                      style: tokens.typo.caption.copyWith(
+                                        color: tokens.colors.textSecondary,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              )
-                            : ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: _posterSize,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: items.length >= 3
-                                      ? MainAxisAlignment.spaceBetween
-                                      : MainAxisAlignment.center,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (
-                                      var i = 0;
-                                      i < items.length && i < 3;
-                                      i++
-                                    ) ...[
-                                      if (i > 0)
-                                        SizedBox(height: tokens.space.xs),
-                                      _ChartTrackRow(
-                                        track: items[i],
-                                        rank: i + 1,
-                                        rankColor: switch (i) {
-                                          0 => tokens.colors.rankFirst,
-                                          1 => tokens.colors.rankSecond,
-                                          _ => tokens.colors.rankThird,
-                                        },
-                                      ),
+                                )
+                              : ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: _posterSize,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: items.length >= 3
+                                        ? MainAxisAlignment.spaceBetween
+                                        : MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    spacing: tokens.space.xs,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < items.length && i < 3;
+                                        i++
+                                      )
+                                        _ChartTrackRow(
+                                          track: items[i],
+                                          rank: i + 1,
+                                          rankColor: switch (i) {
+                                            0 => tokens.colors.rankFirst,
+                                            1 => tokens.colors.rankSecond,
+                                            _ => tokens.colors.rankThird,
+                                          },
+                                        ),
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
                     ],
                   ),
@@ -633,10 +682,10 @@ class _ChartPoster extends ConsumerWidget {
               if (coverUrl == null)
                 _fallback(gradient, tokens)
               else
-                Image(
+                FallbackImage(
                   image: catalogCover(ref, coverUrl, chart.sourceCode),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => _fallback(gradient, tokens),
+                  placeholder: _fallback(gradient, tokens),
+                  shimmerWhileLoading: true,
                 ),
               // 右下角独立播放热区（44x44dp 触控区，拦截外层卡片跳转）
               Positioned(
@@ -723,11 +772,14 @@ class _ChartTrackRow extends ConsumerWidget {
         .where((name) => name.isNotEmpty)
         .join(' / ');
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 28),
+      constraints: const BoxConstraints(
+        minHeight: NoraCatalogLayoutTokens.chartTrackMinHeight,
+      ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          onTap: () => ref.read(playerProvider.notifier).playCatalogTrack(track),
+          onTap: () =>
+              ref.read(playerProvider.notifier).playCatalogTrack(track),
           onLongPress: () => showCatalogTrackActions(context, track),
           borderRadius: tokens.shape.rXs,
           child: Padding(
@@ -829,15 +881,25 @@ class CatalogPlaylistSliverGroup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);
+    return NoraSkeletonTransition.sliver(
+      loading: state.loading && !state.hasContent,
+      skeleton: SliverPadding(
+        padding: horizontalPadding,
+        sliver: const SliverToBoxAdapter(
+          child: DetailHeaderSkeleton(layout: DetailSkeletonLayout.playlist),
+        ),
+      ),
+      child: _content(state, controller),
+    );
+  }
 
+  Widget _content(CatalogFeedState state, CatalogFeedController controller) {
     if (!state.hasContent) {
       return SliverFillRemaining(
         hasScrollBody: false,
         child: Padding(
           padding: horizontalPadding,
-          child: state.loading
-              ? const LoadingState()
-              : state.error != null
+          child: state.error != null
               ? ErrorState(
                   title: state.error!.code == 'CatalogUnsupported'
                       ? '暂未接入'
@@ -1007,6 +1069,7 @@ class _PlaylistHero extends ConsumerWidget {
                       : null,
                   title: playlist.coverUrl == null ? playlist.title : null,
                   borderRadius: NoraPlaylistDetailTokens.heroRadius,
+                  shimmerWhileLoading: true,
                 ),
               ),
             ),
@@ -1284,20 +1347,6 @@ class _HeroActionButton extends StatelessWidget {
   }
 }
 
-/// 返回网格卡片的主轴高度，需容纳接近方形的封面与两行歌单标题。
-///
-/// 网格使用固定高度让相邻卡片对齐。旧的估算只给标题行留 40 逻辑像素，而 Nora body
-/// 样式为 15px、行高 1.4（两行约 42px），在窄屏上会产生轻微溢出；故这里按真实文本样式
-/// 并计入文字缩放动态计算高度。
-double playlistTileMainAxisExtent(BuildContext context, double width) {
-  const fontSize = 13.5;
-  const lineHeight = fontSize * 1.36;
-  final titleHeight = MediaQuery.textScalerOf(context).scale(lineHeight * 2);
-  const menuHeight = 38.0;
-  final metadataHeight = math.max(titleHeight, menuHeight).ceilToDouble();
-  return width + 16 + metadataHeight + 4;
-}
-
 /// 推荐/榜单网格里的单个歌单卡片，含封面、标题与溢出菜单。
 class _PlaylistTile extends ConsumerStatefulWidget {
   /// 传入要展示的歌单。
@@ -1497,25 +1546,26 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                     ],
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 2, 8),
+                    padding: NoraCatalogLayoutTokens.playlistMetadataInsets(
+                      tokens,
+                    ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 38),
+                            constraints: const BoxConstraints(
+                              minHeight:
+                                  NoraCatalogLayoutTokens.playlistMenuSize,
+                            ),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 widget.playlist.title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.36,
-                                  color: tokens.colors.textPrimary,
-                                ),
+                                style: NoraCatalogLayoutTokens.playlistTitle
+                                    .copyWith(color: tokens.colors.textPrimary),
                               ),
                             ),
                           ),
@@ -1528,8 +1578,8 @@ class _PlaylistTileState extends ConsumerState<_PlaylistTile>
                             behavior: HitTestBehavior.opaque,
                             onTap: _showActions,
                             child: SizedBox(
-                              width: 38,
-                              height: 38,
+                              width: NoraCatalogLayoutTokens.playlistMenuSize,
+                              height: NoraCatalogLayoutTokens.playlistMenuSize,
                               child: Center(
                                 child: Icon(
                                   Icons.more_vert_rounded,
@@ -1581,12 +1631,10 @@ class _TileCover extends ConsumerWidget {
       child: ExcludeSemantics(
         child: coverUrl == null
             ? placeholder
-            : Image(
+            : FallbackImage(
                 image: catalogCover(ref, coverUrl, playlist.sourceCode),
-                fit: BoxFit.cover,
-                frameBuilder: (context, child, frame, loadedSynchronously) =>
-                    frame != null || loadedSynchronously ? child : placeholder,
-                errorBuilder: (context, error, stack) => placeholder,
+                placeholder: placeholder,
+                shimmerWhileLoading: true,
               ),
       ),
     );
@@ -1638,7 +1686,9 @@ class CatalogTrackRow extends ConsumerWidget {
       rank: rank,
       isPlaying: playingKey == trackKey,
       isDownloaded: ref.read(libraryProvider.notifier).isDownloaded(track),
-      coverSize: playlistLayout ? NoraPlaylistDetailTokens.trackCoverSize : 46,
+      coverSize: playlistLayout
+          ? NoraPlaylistDetailTokens.trackCoverSize
+          : NoraCatalogLayoutTokens.trackCoverSize,
       coverRadius: playlistLayout
           ? NoraPlaylistDetailTokens.trackCoverRadius
           : 10,
@@ -1646,6 +1696,7 @@ class CatalogTrackRow extends ConsumerWidget {
           ? NoraPlaylistDetailTokens.trackVerticalPadding
           : tokens.space.sm,
       cover: cover,
+      shimmerCoverWhileLoading: true,
       selectMode: selectMode,
       selected: selected,
       onLongPress: onLongPress,

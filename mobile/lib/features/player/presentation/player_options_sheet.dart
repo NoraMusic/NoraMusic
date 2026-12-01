@@ -10,10 +10,10 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 enum PlayerOptionsPane {
   comments(0.72),
   cast(0.31),
-  download(0.23);
+  download(null);
 
   const PlayerOptionsPane(this.heightFactor);
-  final double heightFactor;
+  final double? heightFactor;
 }
 
 /// 播放选项使用路由动画的实际位置联动面板、遮罩和底页。
@@ -33,7 +33,7 @@ class PlayerOptionsSheetRoute extends PopupRoute<void> {
   final void Function(double depth, double parallax)? onStageProgress;
   final _paneContent = ValueNotifier<Widget?>(null);
   late final AnimationController _paneProgress;
-  PlayerOptionsPane _targetPane = PlayerOptionsPane.comments;
+  late PlayerOptionsPane _targetPane;
   LocalHistoryEntry? _paneHistory;
   bool _dismissing = false;
 
@@ -279,16 +279,27 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
   }
 
   static Widget _layoutPages(Widget? current, List<Widget> outgoing) {
-    Widget layer(Widget page, {required bool active}) => IgnorePointer(
-      key: page.key,
-      ignoring: !active,
-      child: ExcludeSemantics(
-        excluding: !active,
-        child: ExcludeFocus(excluding: !active, child: page),
-      ),
-    );
+    Widget layer(Widget page, {required bool active}) {
+      // 退场页保留自己的布局，面板高度只跟随当前页。
+      final inset = active ? null : 0.0;
+      return Positioned(
+        key: page.key,
+        top: inset,
+        left: inset,
+        right: inset,
+        child: IgnorePointer(
+          ignoring: !active,
+          child: ExcludeSemantics(
+            excluding: !active,
+            child: ExcludeFocus(excluding: !active, child: page),
+          ),
+        ),
+      );
+    }
+
     return Stack(
-      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
       children: [
         for (final page in outgoing) layer(page, active: false),
         if (current != null) layer(current, active: true),
@@ -300,7 +311,7 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
     PlayerOptionsPane pane,
     Widget content,
     NoraThemeTokens tokens, {
-    required double height,
+    required BoxConstraints constraints,
     required double bottomInset,
   }) {
     final isDownload = pane == PlayerOptionsPane.download;
@@ -317,24 +328,20 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
                         namesRoute: true,
                         child: Text(
                           '选择下载音质',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                          style: tokens.typo.heading.copyWith(
                             color: tokens.colors.textPrimary,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: tokens.space.sm),
                       content,
                     ],
                   )
                 : content,
           );
-    return OverflowBox(
+    return ConstrainedBox(
       key: ValueKey(pane),
-      alignment: Alignment.topCenter,
-      minHeight: height,
-      maxHeight: height,
+      constraints: constraints,
       child: RepaintBoundary(
         child: Padding(
           padding: EdgeInsets.fromLTRB(
@@ -376,8 +383,14 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
       media.size.height - topInset - tokens.space.lg,
     );
     final optionsHeight = math.min(media.size.height * 0.92, maxHeight);
-    double paneHeight(PlayerOptionsPane pane) =>
-        math.min(media.size.height * pane.heightFactor, maxHeight);
+    BoxConstraints paneConstraints(PlayerOptionsPane pane) {
+      final factor = pane.heightFactor;
+      return factor == null
+          ? BoxConstraints(maxHeight: maxHeight)
+          : BoxConstraints.tightFor(
+              height: math.min(media.size.height * factor, maxHeight),
+            );
+    }
 
     final handle = Align(
       alignment: Alignment.topCenter,
@@ -439,12 +452,9 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
         ),
       ),
     );
-    // 各页沿用自己的布局高度，变形期间由外层玻璃裁剪可见区域。
-    final options = OverflowBox(
+    final options = SizedBox(
       key: _optionsPageKey,
-      alignment: Alignment.topCenter,
-      minHeight: optionsHeight,
-      maxHeight: optionsHeight,
+      height: optionsHeight,
       child: RepaintBoundary(
         child: Padding(
           padding: const EdgeInsets.only(top: kMinInteractiveDimension),
@@ -479,7 +489,7 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
                 route._targetPane,
                 content,
                 tokens,
-                height: paneHeight(route._targetPane),
+                constraints: paneConstraints(route._targetPane),
                 bottomInset: bottomInset,
               ),
       ),
@@ -489,23 +499,31 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
       child: SafeArea(
         top: false,
         bottom: false,
-        child: Stack(fit: StackFit.expand, children: [pages, handle]),
+        child: Stack(
+          children: [
+            if (route.reduceMotion)
+              pages
+            else
+              AnimatedSize(
+                duration: route._pageDuration,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                clipBehavior: Clip.none,
+                child: pages,
+              ),
+            Positioned.fill(child: handle),
+          ],
+        ),
       ),
     );
 
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: AnimatedBuilder(
-        animation: route._paneProgress,
-        builder: (context, child) => SizedBox(
-          width: double.infinity,
-          height: ui.lerpDouble(
-            optionsHeight,
-            paneHeight(route._targetPane),
-            route._paneProgress.value,
-          ),
-          child: child,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: double.infinity,
+          maxHeight: maxHeight,
         ),
         child: ClipRRect(
           borderRadius: _borderRadius,

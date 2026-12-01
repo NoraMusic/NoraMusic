@@ -3,7 +3,40 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/features/together/presentation/room_widgets.dart';
+
+/// 首次获取房间内容时预留播放器卡片、标签栏和队列的位置。
+class RoomLoadingContent extends StatelessWidget {
+  const RoomLoadingContent({super.key, required this.topPadding});
+
+  final double topPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraThemeTokens.of(context);
+    return ListView(
+      padding: t.space.pageInsets.copyWith(top: topPadding + t.space.sm),
+      children: [
+        NoraSkeletonGroup(
+          label: '加载房间',
+          child: Column(
+            spacing: t.space.lg,
+            children: [
+              CardListSkeleton(
+                rowCount: 1,
+                leadingSize: t.heights.rowCompact,
+                actionCount: 1,
+              ),
+              const ChipRowSkeleton(count: 3),
+              const TrackListSkeleton(rowCount: 4, ranked: true),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// 圆形播放控制按钮
 class CirclePlayButton extends StatelessWidget {

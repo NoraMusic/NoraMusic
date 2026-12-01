@@ -11,6 +11,7 @@ import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/together/application/room_invitation.dart';
 import 'package:noramusic/features/together/presentation/room_invite_sheet.dart';
@@ -389,6 +390,7 @@ class RecentRoomsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hub = ref.watch(roomHubProvider);
     final rooms = hub.recentRefs;
+    final ready = ref.read(roomHubProvider.notifier).recentsReady;
     return Scaffold(
       key: const ValueKey('route-recentRooms'),
       body: NoraPageBackdrop(
@@ -400,48 +402,59 @@ class RecentRoomsPage extends ConsumerWidget {
           bodyBuilder: (topPadding) => CustomScrollView(
             slivers: [
               SliverToBoxAdapter(child: SizedBox(height: topPadding)),
-              if (hub.storageError != null || rooms.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: hub.storageError == null
-                        ? const Text('暂无最近房间')
-                        : TextButton.icon(
-                            onPressed: () async {
-                              try {
-                                await ref
-                                    .read(roomHubProvider.notifier)
-                                    .retryRecentSave();
-                              } catch (_) {
-                                /* 保留失败提示，便于用户再次点击重试。 */
-                              }
-                            },
-                            icon: const Icon(Icons.refresh),
-                            label: Text(hub.storageError!),
-                          ),
+              FutureBuilder<void>(
+                future: ready,
+                builder: (context, snapshot) => NoraSkeletonTransition.sliver(
+                  loading:
+                      rooms.isEmpty &&
+                      hub.storageError == null &&
+                      snapshot.connectionState != ConnectionState.done,
+                  skeleton: const SliverToBoxAdapter(
+                    child: SettingsListSkeleton(),
                   ),
-                )
-              else
-                SliverList.builder(
-                  itemCount: rooms.length,
-                  itemBuilder: (context, index) {
-                    final room = rooms[index];
-                    return ListTile(
-                      leading: const Icon(Icons.headphones),
-                      title: Text(room.name),
-                      subtitle: Text(room.roomId),
-                      onTap: () =>
-                          context.push('/together/room/${room.roomId}'),
-                      trailing: IconButton(
-                        tooltip: '移除记录',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => ref
-                            .read(roomHubProvider.notifier)
-                            .removeRecent(room.roomId),
-                      ),
-                    );
-                  },
+                  child: hub.storageError != null || rooms.isEmpty
+                      ? SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: hub.storageError == null
+                                ? const Text('暂无最近房间')
+                                : TextButton.icon(
+                                    onPressed: () async {
+                                      try {
+                                        await ref
+                                            .read(roomHubProvider.notifier)
+                                            .retryRecentSave();
+                                      } catch (_) {
+                                        /* 保留失败提示，便于用户再次点击重试。 */
+                                      }
+                                    },
+                                    icon: const Icon(Icons.refresh),
+                                    label: Text(hub.storageError!),
+                                  ),
+                          ),
+                        )
+                      : SliverList.builder(
+                          itemCount: rooms.length,
+                          itemBuilder: (context, index) {
+                            final room = rooms[index];
+                            return ListTile(
+                              leading: const Icon(Icons.headphones),
+                              title: Text(room.name),
+                              subtitle: Text(room.roomId),
+                              onTap: () =>
+                                  context.push('/together/room/${room.roomId}'),
+                              trailing: IconButton(
+                                tooltip: '移除记录',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => ref
+                                    .read(roomHubProvider.notifier)
+                                    .removeRecent(room.roomId),
+                              ),
+                            );
+                          },
+                        ),
                 ),
+              ),
             ],
           ),
         ),
@@ -563,6 +576,10 @@ class _RoomPageState extends ConsumerState<RoomPage> {
       );
     }
     final snapshot = currentSession.snapshot;
+    final waitingForSnapshot =
+        snapshot == null &&
+        !room.roomClosed &&
+        room.connection != RoomConnectionStatus.closed;
     final playback = snapshot?.playback;
     final current = snapshot?.queue
         .where((item) => item.roomItemId == playback?.currentItemId)
@@ -677,7 +694,17 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                       )
                                     : null,
                               ),
-                            if (!typing && expandedPlayer) ...[
+                            if (!typing && expandedPlayer && waitingForSnapshot)
+                              Padding(
+                                padding: NoraThemeTokens.of(context)
+                                    .space
+                                    .contentPadding,
+                                child: const CardListSkeleton(
+                                  rowCount: 1,
+                                  actionCount: 1,
+                                ),
+                              )
+                            else if (!typing && expandedPlayer) ...[
                               EnhancedRoomNowPlaying(
                                 title: current?.track.title ?? '共享队列暂无播放',
                                 artist:
@@ -952,7 +979,11 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                         vertical: 8,
                                       ),
                                       children: [
-                                        if (room.queue.isEmpty)
+                                        if (waitingForSnapshot)
+                                          const SettingsListSkeleton(
+                                            circle: true,
+                                          )
+                                        else if (room.queue.isEmpty)
                                           RoomEmptyState(
                                             icon: Icons.queue_music,
                                             title: '队列还是空的',
@@ -1073,7 +1104,11 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                         vertical: 8,
                                       ),
                                       children: [
-                                        if (room.requests.isEmpty)
+                                        if (waitingForSnapshot)
+                                          const SettingsListSkeleton(
+                                            circle: true,
+                                          )
+                                        else if (room.requests.isEmpty)
                                           const RoomEmptyState(
                                             icon: Icons.playlist_add_check,
                                             title: '暂无待审批的点歌申请',
@@ -1133,6 +1168,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                     EnhancedChatTab(
                                       roomId: widget.roomId,
                                       enabled: enabled,
+                                      loadingMessages: waitingForSnapshot,
                                       onSendMessage: (type, payload) =>
                                           run(() async {
                                             await command(type, payload);
@@ -1605,17 +1641,25 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
     );
   }
 
-  /// 搜索结果区：首屏加载转圈、空结果引导（区分搜索出错/无结果/未输入），
+  /// 搜索结果区：首屏骨架、空结果引导（区分搜索出错/无结果/未输入），
   /// 列表尾部提供分页“加载更多”或加载失败重试入口。
   Widget _buildResults(NoraThemeTokens tokens, RoomSearchState result) {
-    if (result.loading && result.tracks.isEmpty) {
-      return const Center(
-        child: SizedBox.square(
-          dimension: 26,
-          child: CircularProgressIndicator(strokeWidth: 2.5),
-        ),
-      );
-    }
+    return NoraSkeletonTransition(
+      loading: result.loading && result.tracks.isEmpty,
+      skeleton: ListView(
+        padding: EdgeInsets.symmetric(vertical: tokens.space.xs),
+        children: [
+          SettingsListSkeleton(
+            rowCount: 5,
+            leadingSize: tokens.heights.touchTarget,
+          ),
+        ],
+      ),
+      child: _buildResultContent(tokens, result),
+    );
+  }
+
+  Widget _buildResultContent(NoraThemeTokens tokens, RoomSearchState result) {
     if (result.tracks.isEmpty) {
       final searching = query.text.trim().isNotEmpty;
       return Center(
@@ -1703,6 +1747,7 @@ class _RoomSongPickerState extends ConsumerState<RoomSongPicker> {
         semanticLabel: '${track.title} 封面',
         size: tokens.heights.touchTarget,
         image: catalogTrackCover(ref, track, preferResolved: true),
+        shimmerWhileLoading: true,
       ),
       title: Text(track.title, style: tokens.typo.bodyStrong),
       subtitle: Text(

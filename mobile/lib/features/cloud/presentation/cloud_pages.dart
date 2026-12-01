@@ -19,6 +19,7 @@ import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/download_progress_panel.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
@@ -54,6 +55,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   List<Map<String, dynamic>> playlists = [];
   List<Map<String, dynamic>> conflicts = [];
   List<Map<String, dynamic>> remoteBackups = [];
+  bool _readingRemoteBackups = false;
   List<Map<String, dynamic>> localPlaylists = [];
   Map<String, dynamic>? update;
   Map<String, dynamic>? report;
@@ -259,13 +261,18 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   /// 云端备份记录加载；失败时保留已有列表并给出可读提示。
   Future<void> loadRemoteBackups(ServiceCall call) async {
     final generation = cloud.generation;
-    final result = (await cloud.request('GET', ['backup'], call) as List)
-        .map(object)
-        .toList();
-    call.check();
-    cloud.checkGeneration(generation);
-    if (!mounted) return;
-    setState(() => remoteBackups = result);
+    setState(() => _readingRemoteBackups = true);
+    try {
+      final result = (await cloud.request('GET', ['backup'], call) as List)
+          .map(object)
+          .toList();
+      call.check();
+      cloud.checkGeneration(generation);
+      if (!mounted) return;
+      setState(() => remoteBackups = result);
+    } finally {
+      if (mounted) setState(() => _readingRemoteBackups = false);
+    }
   }
 
   /// 表单输入框的统一外观：浅灰底、12px 圆角、约 48px 高，
@@ -1164,10 +1171,12 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       hoverable: false,
       child: Column(
         children: [
-          if (!cloud.loggedIn)
+          if (cloud.loggedIn && _readingRemoteBackups && remoteBackups.isEmpty)
+            const SettingsListSkeleton(rowCount: 3, label: '加载云端备份记录')
+          else if (!cloud.loggedIn)
             _EmptyRow('登录当前服务器账号后可查看云端备份记录。')
           else if (remoteBackups.isEmpty)
-            _EmptyRow(busy ? '正在读取云端备份记录…' : '云端暂无备份记录。')
+            const _EmptyRow('云端暂无备份记录。')
           else
             for (final item in remoteBackups) ...[
               _CloudRow(

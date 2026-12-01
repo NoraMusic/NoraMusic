@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/catalog_entities.dart';
@@ -11,6 +12,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_detail.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_pages.dart';
+import 'package:noramusic/theme/tokens/catalog_layout_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 艺术家详情页：展示艺术家简介、热门歌曲，支持关注、播放全部与分页加载更多。
@@ -44,65 +46,81 @@ class ArtistPage extends ConsumerWidget {
               child: CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(child: SizedBox(height: topPadding)),
-                  if (state.loading && !state.hasContent)
-                    const SliverFillRemaining(
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (state.error != null && !state.hasContent)
-                    SliverFillRemaining(
-                      child: _errorBody(tokens, state.error!.message),
-                    )
-                  else ...[
-                    SliverToBoxAdapter(
-                      child: _profile(
-                        context,
-                        ref,
-                        tokens,
-                        artist,
-                        state.tracks,
+                  NoraSkeletonTransition.sliver(
+                    loading: state.loading && !state.hasContent,
+                    skeleton: const SliverToBoxAdapter(
+                      child: DetailHeaderSkeleton(
+                        layout: DetailSkeletonLayout.artist,
                       ),
                     ),
-                    SliverToBoxAdapter(child: _sectionTitle(tokens, '热门歌曲')),
-                    if (state.tracks.isEmpty)
-                      SliverFillRemaining(child: _emptyBody(tokens, '暂无该歌手的歌曲'))
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        sliver: SliverList.builder(
-                          itemCount: state.tracks.length,
-                          itemBuilder: (context, index) => _TrackTile(
-                            track: state.tracks[index],
-                            index: index + 1,
-                            onTap: () => ref
-                                .read(playerProvider.notifier)
-                                .playCatalogQueue(
+                    child: state.error != null && !state.hasContent
+                        ? SliverFillRemaining(
+                            child: _errorBody(tokens, state.error!.message),
+                          )
+                        : SliverMainAxisGroup(
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: _profile(
+                                  context,
+                                  ref,
+                                  tokens,
+                                  artist,
                                   state.tracks,
-                                  startTrack: state.tracks[index],
                                 ),
+                              ),
+                              SliverToBoxAdapter(
+                                child: _sectionTitle(tokens, '热门歌曲'),
+                              ),
+                              if (state.tracks.isEmpty)
+                                SliverFillRemaining(
+                                  child: _emptyBody(tokens, '暂无该歌手的歌曲'),
+                                )
+                              else
+                                SliverPadding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  sliver: SliverList.builder(
+                                    itemCount: state.tracks.length,
+                                    itemBuilder: (context, index) => _TrackTile(
+                                      track: state.tracks[index],
+                                      index: index + 1,
+                                      onTap: () => ref
+                                          .read(playerProvider.notifier)
+                                          .playCatalogQueue(
+                                            state.tracks,
+                                            startTrack: state.tracks[index],
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              if (state.pageInfo?.hasMore == true)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: OutlinedButton(
+                                      onPressed: state.loadingMore
+                                          ? null
+                                          : () => ref
+                                                .read(
+                                                  catalogDetailProvider((
+                                                    key: key,
+                                                    pageSize: 30,
+                                                  )).notifier,
+                                                )
+                                                .loadMore(),
+                                      child: Text(
+                                        state.loadingMore ? '加载中…' : '加载更多',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 120),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    if (state.pageInfo?.hasMore == true)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: OutlinedButton(
-                            onPressed: state.loadingMore
-                                ? null
-                                : () => ref
-                                      .read(
-                                        catalogDetailProvider((
-                                          key: key,
-                                          pageSize: 30,
-                                        )).notifier,
-                                      )
-                                      .loadMore(),
-                            child: Text(state.loadingMore ? '加载中…' : '加载更多'),
-                          ),
-                        ),
-                      ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 120)),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -146,7 +164,7 @@ class ArtistPage extends ConsumerWidget {
           child: Column(
             children: [
               CircleAvatar(
-                radius: 48,
+                radius: NoraCatalogLayoutTokens.artistAvatarSize / 2,
                 backgroundColor: tokens.colors.accent,
                 child: Text(
                   artist.name.characters.first,
@@ -238,9 +256,11 @@ class ArtistPage extends ConsumerWidget {
           ),
         ),
       );
+
   /// 页内错误占位体（错误图标 + 文案）。
   Widget _errorBody(NoraThemeTokens tokens, String message) =>
       _emptyBody(tokens, message, icon: Icons.error_outline);
+
   /// 居中空态占位体，可自定义提示图标。
   Widget _emptyBody(
     NoraThemeTokens tokens,

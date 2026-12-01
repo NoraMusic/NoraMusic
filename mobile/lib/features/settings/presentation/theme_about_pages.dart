@@ -6,6 +6,7 @@ import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/services/theme_file_source.dart';
 import 'package:noramusic/domain/services/theme_link_source.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -856,22 +857,29 @@ class AboutPage extends ConsumerWidget {
               style: t.typo.display.copyWith(color: c.textPrimary),
             ),
             SizedBox(height: t.space.sm),
-            version.when(
-              data: (info) => Text(
-                'v${info.version} · 构建 ${info.buildNumber}',
-                textAlign: TextAlign.center,
-                style: t.typo.caption.copyWith(color: c.textSecondary),
-              ),
-              loading: () => Center(
-                child: SizedBox.square(
-                  dimension: t.heights.iconMd,
-                  child: const CircularProgressIndicator(strokeWidth: 2),
+            NoraSkeletonTransition(
+              loading: version.isLoading && !version.hasValue,
+              skeleton: NoraSkeletonGroup(
+                label: '加载版本信息',
+                child: NoraSkeletonLine(
+                  style: t.typo.caption,
+                  alignment: Alignment.center,
+                  widthFactors: const [0.28],
                 ),
               ),
-              error: (_, _) => TextButton.icon(
-                onPressed: () => ref.invalidate(appVersionProvider),
-                icon: const Icon(Icons.refresh),
-                label: const Text('版本信息读取失败，重试'),
+              child: version.when(
+                skipLoadingOnReload: true,
+                data: (info) => Text(
+                  'v${info.version} · 构建 ${info.buildNumber}',
+                  textAlign: TextAlign.center,
+                  style: t.typo.caption.copyWith(color: c.textSecondary),
+                ),
+                loading: () => const SizedBox.shrink(),
+                error: (_, _) => TextButton.icon(
+                  onPressed: () => ref.invalidate(appVersionProvider),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('版本信息读取失败，重试'),
+                ),
               ),
             ),
             if (!isIOS) ...[

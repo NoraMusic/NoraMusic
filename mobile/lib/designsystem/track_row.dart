@@ -19,6 +19,7 @@ class TrackRow extends StatelessWidget {
     this.reserveSourceSpace = false,
     this.quality,
     this.cover,
+    this.shimmerCoverWhileLoading = false,
     this.gradientColors,
     this.isPlaying = false,
     this.isDownloaded = false,
@@ -53,10 +54,16 @@ class TrackRow extends StatelessWidget {
 
   /// 音质标签文案。
   final String? quality;
+
   /// 封面图数据源。
   final ImageProvider? cover;
+
+  /// 未解码的远程封面使用扫光占位。
+  final bool shimmerCoverWhileLoading;
+
   /// 缺图时渐变占位使用的颜色。
   final List<Color>? gradientColors;
+
   /// 是否正在播放。
   final bool isPlaying;
   /// 是否已下载。
@@ -216,6 +223,7 @@ class TrackRow extends StatelessWidget {
                         semanticLabel: '$title 封面',
                         size: coverSize,
                         image: cover,
+                        shimmerWhileLoading: shimmerCoverWhileLoading,
                         gradientColors: gradientColors,
                         title: title,
                         borderRadius: BorderRadius.circular(coverRadius),

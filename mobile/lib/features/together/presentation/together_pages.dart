@@ -7,6 +7,7 @@ import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
@@ -51,6 +52,7 @@ class TogetherPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hub = ref.watch(roomHubProvider);
+    final ready = ref.read(roomHubProvider.notifier).recentsReady;
     final loggedIn = ref.watch(roomCloudStateProvider).value?.loggedIn ?? false;
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
 
@@ -102,7 +104,7 @@ class TogetherPage extends ConsumerWidget {
                 // 最近房间
                 AnimatedListItem(
                   index: 2,
-                  child: _buildRecentRooms(context, tokens, hub),
+                  child: _buildRecentRooms(context, tokens, hub, ready),
                 ),
               ],
             ),
@@ -216,6 +218,7 @@ class TogetherPage extends ConsumerWidget {
     BuildContext context,
     NoraThemeTokens tokens,
     RoomHubState hub,
+    Future<void> ready,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,48 +254,63 @@ class TogetherPage extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 12),
-        if (hub.recentRefs.isEmpty)
-          GlassCard(
-            intensity: GlassIntensity.light,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Center(
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.inbox_outlined,
-                      size: 48,
-                      color: tokens.colors.textSecondary.withValues(alpha: 0.4),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '暂无最近房间',
-                      style: TextStyle(fontSize: 14, color: tokens.colors.textSecondary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '创建或加入房间后会显示在这里',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: tokens.colors.textSecondary.withValues(alpha: 0.6),
+        FutureBuilder<void>(
+          future: ready,
+          builder: (context, snapshot) => NoraSkeletonTransition(
+            loading:
+                hub.recentRefs.isEmpty &&
+                snapshot.connectionState != ConnectionState.done,
+            skeleton: const CardListSkeleton(rowCount: 2, trailing: true),
+            child: hub.recentRefs.isEmpty
+                ? GlassCard(
+                    intensity: GlassIntensity.light,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.inbox_outlined,
+                              size: 48,
+                              color: tokens.colors.textSecondary.withValues(
+                                alpha: 0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '暂无最近房间',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: tokens.colors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '创建或加入房间后会显示在这里',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: tokens.colors.textSecondary.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          )
-        else
-          Column(
-            children: hub.recentRefs.take(3).map((entry) {
-              return _RoomCard(
-                key: ValueKey('room-${entry.roomId}'),
-                roomId: entry.roomId,
-                roomName: entry.name,
-                onTap: () => _enterRoom(context, entry.roomId),
-              );
-            }).toList(),
+                  )
+                : Column(
+                    children: hub.recentRefs.take(3).map((entry) {
+                      return _RoomCard(
+                        key: ValueKey('room-${entry.roomId}'),
+                        roomId: entry.roomId,
+                        roomName: entry.name,
+                        onTap: () => _enterRoom(context, entry.roomId),
+                      );
+                    }).toList(),
+                  ),
           ),
+        ),
       ],
     );
   }

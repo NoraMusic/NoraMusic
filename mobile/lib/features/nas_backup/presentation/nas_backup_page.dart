@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/features/nas_backup/application/nas_backup.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -1019,6 +1020,7 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
   /// 第二步：展示当前共享内的目录层级，支持返回上一级；空目录时提示可直接选择当前目录。
   Widget _directoryList() {
     final share = _share!;
+    final tokens = NoraThemeTokens.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1038,43 +1040,55 @@ class _NasDirectoryPickerDialogState extends State<_NasDirectoryPickerDialog> {
             title: const Text('返回上一级'),
             onTap: _loading ? null : () => _load(_parent(_path)),
           ),
-        if (_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (_error != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+        if (_loading && _folders.isNotEmpty)
+          LinearProgressIndicator(minHeight: tokens.space.xxs),
+        Flexible(
+          child: NoraSkeletonTransition(
+            loading: _loading && _folders.isEmpty,
+            skeleton: const SingleChildScrollView(
+              child: SettingsListSkeleton(
+                padding: EdgeInsets.zero,
+                widthFactors: [0.62],
+                label: '加载远端目录',
+              ),
             ),
-          )
-        else if (_folders.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Text('此目录下没有子目录，可以直接选择当前目录。'),
-          )
-        else
-          SizedBox(
-            height: 260,
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: _folders.length,
-              itemBuilder: (_, index) {
-                final folder = _folders[index];
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  minTileHeight: 48,
-                  leading: const Icon(Icons.folder_outlined),
-                  title: Text(folder),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _load(_join(_path, folder)),
-                );
-              },
-            ),
+            child: _error != null
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  )
+                : _folders.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text('此目录下没有子目录，可以直接选择当前目录。'),
+                  )
+                : SizedBox(
+                    height: 260,
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _folders.length,
+                      itemBuilder: (_, index) {
+                        final folder = _folders[index];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          minTileHeight: 48,
+                          leading: const Icon(Icons.folder_outlined),
+                          title: Text(folder),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _loading
+                              ? null
+                              : () => _load(_join(_path, folder)),
+                        );
+                      },
+                    ),
+                  ),
           ),
+        ),
       ],
     );
   }

@@ -57,6 +57,10 @@ mobile/assets/themes/
 docs/theme-packages/
 mobile/temp_themes/
 
+# Local prototypes containing device captures and sampled playback data.
+/docs/prototypes/noramusic/
+/docs/prototypes/noramusic-ios/
+
 # Admin uploads
 backend/uploads/
 backend/themes/

@@ -10,6 +10,9 @@ abstract final class MotionDurations {
   /// 内容淡入与轻量切换（200ms）。
   static const Duration contentFade = Duration(milliseconds: 200);
 
+  /// 骨架屏扫光的完整周期。
+  static const Duration shimmerSweep = Duration(milliseconds: 1500);
+
   /// 标准页面退出 / 返回的最长时长（200ms）。
   static const Duration pageExit = Durations.short4;
 
@@ -174,6 +177,9 @@ abstract final class MotionCurves {
 
   /// 内容淡入与组件切换。
   static const Curve contentFade = Curves.easeOutCubic;
+
+  /// 光带在屏幕边缘缓入缓出。
+  static const Curve shimmerSweep = Curves.easeInOutSine;
 
   /// 微交互按压/释放。
   static const Curve micro = Curves.easeOutCubic;

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/nora_animations.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/theme_store/application/theme_store_controller.dart';
 import 'package:noramusic/features/theme_store/domain/theme_store_item.dart';
@@ -180,35 +181,48 @@ class _ThemeStorePageState extends ConsumerState<ThemeStorePage>
               const SizedBox(height: 16),
             ],
 
-            // 加载状态
-            if (storeState.isLoading)
-              Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: t.space.huge),
-                  child: const CircularProgressIndicator(),
-                ),
-              )
-            else if (storeState.error != null)
-              const SizedBox.shrink()
-            else if (filteredThemes.isEmpty)
-              _EmptyState(searchQuery: _searchQuery, onRetry: _refreshThemes)
-            else
-              // 主题列表
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            NoraSkeletonTransition(
+              loading: storeState.isLoading && storeState.themes.isEmpty,
+              skeleton: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: t.space.sm + t.space.xxs,
                 children: [
-                  SectionTitle(
-                    '服务器主题',
-                    trailing: Text(
-                      '${filteredThemes.length} 套',
-                      style: t.typo.numeric.copyWith(color: c.textTertiary),
-                    ),
+                  const SectionTitle('服务器主题'),
+                  CardListSkeleton(
+                    leadingSize: t.heights.rowCompact,
+                    widthFactors: const [0.68, 0.88, 0.48],
+                    actionCount: 1,
                   ),
-                  const SizedBox(height: 10),
-                  for (final theme in filteredThemes)
-                    _ThemeStoreCard(theme: theme, key: ValueKey(theme.id)),
                 ],
               ),
+              child: filteredThemes.isEmpty
+                  ? storeState.error != null
+                        ? const SizedBox.shrink()
+                        : _EmptyState(
+                            searchQuery: _searchQuery,
+                            onRetry: _refreshThemes,
+                          )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionTitle(
+                          '服务器主题',
+                          trailing: Text(
+                            '${filteredThemes.length} 套',
+                            style: t.typo.numeric.copyWith(
+                              color: c.textTertiary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        for (final theme in filteredThemes)
+                          _ThemeStoreCard(
+                            theme: theme,
+                            key: ValueKey(theme.id),
+                          ),
+                      ],
+                    ),
+            ),
           ],
         ),
       ),

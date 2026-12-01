@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
@@ -173,6 +174,8 @@ class CatalogTrackActions extends ConsumerWidget {
     Widget buildDialog(BuildContext dialogContext) {
       return NoraGlassDialog(
         title: const Text('加入歌单'),
+        // iOS 叠在播放选项的模糊面板上时，使用轻量毛玻璃避免折射条带。
+        lite: fromPlayerOptions && isIOS,
         content: notifier.playlists.isEmpty
             ? const Text('还没有本地歌单，请先创建一个。')
             : SizedBox(

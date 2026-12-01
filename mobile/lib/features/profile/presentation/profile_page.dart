@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/theme/tokens/profile_tokens.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
@@ -48,15 +49,16 @@ class ProfilePage extends ConsumerWidget {
           child: Column(
             children: [
               Expanded(
-                child: switch (state) {
-                  PageLoading() => const Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                  PageError(message: final message) => Center(
-                    child: Text(message),
-                  ),
-                  _ => const _ProfileContent(),
-                },
+                child: NoraSkeletonTransition(
+                  loading: state is PageLoading<void>,
+                  skeleton: const _ProfileSkeleton(),
+                  child: switch (state) {
+                    PageError(message: final message) => Center(
+                      child: Text(message),
+                    ),
+                    _ => const _ProfileContent(),
+                  },
+                ),
               ),
               // 与原「音乐库」页一致的持久化错误提示条
               ValueListenableBuilder<String?>(
@@ -86,6 +88,47 @@ class ProfilePage extends ConsumerWidget {
   }
 }
 
+class _ProfileSkeleton extends StatelessWidget {
+  const _ProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraThemeTokens.of(context);
+    return ListView(
+      padding: t.space.contentPadding,
+      children: [
+        NoraSkeletonGroup(
+          child: Column(
+            spacing: t.space.md,
+            children: [
+              const SettingsListSkeleton(
+                rowCount: 1,
+                leadingSize: NoraProfileTokens.avatarSize,
+                circle: true,
+                padding: EdgeInsets.zero,
+              ),
+              for (var row = 0; row < 2; row++)
+                Row(
+                  spacing: t.space.md,
+                  children: [
+                    for (var col = 0; col < 2; col++)
+                      Expanded(
+                        child: NoraSkeletonBox(
+                          height: NoraProfileTokens.shortcutHeight,
+                          borderRadius: t.shape.rLg,
+                        ),
+                      ),
+                  ],
+                ),
+              const SettingsListSkeleton(padding: EdgeInsets.zero),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// 个人中心正文：监听云仓库变化，依次展示各分区。
 class _ProfileContent extends ConsumerWidget {
   /// 创建正文。
@@ -111,8 +154,13 @@ class _ProfileContent extends ConsumerWidget {
         (player) => (player.favorites.length, player.recentTracks.length),
       ),
     );
-    final offlineCount = ref.watch(
-      offlineInventoryProvider.select((inventory) => inventory.value?.length),
+    final (offlineCount, loadingOfflineCount) = ref.watch(
+      offlineInventoryProvider.select(
+        (inventory) => (
+          inventory.value?.length,
+          inventory.isLoading && !inventory.hasValue,
+        ),
+      ),
     );
     final listening = ref.watch(
       listeningHistoryProvider.select((entries) {
@@ -157,6 +205,7 @@ class _ProfileContent extends ConsumerWidget {
             favorites: favorites,
             recentCount: recentCount,
             offlineCount: offlineCount,
+            loadingOfflineCount: loadingOfflineCount,
           ),
         ),
         SizedBox(height: tokens.space.xxl),
@@ -313,6 +362,7 @@ class _ProfileContent extends ConsumerWidget {
     required int favorites,
     required int recentCount,
     required int? offlineCount,
+    required bool loadingOfflineCount,
   }) {
     void open(String route) {
       HapticFeedback.lightImpact();
@@ -357,9 +407,8 @@ class _ProfileContent extends ConsumerWidget {
                 icon: Icons.offline_bolt_rounded,
                 color: tokens.colors.success,
                 title: '离线与本地',
-                subtitle: offlineCount == null
-                    ? '下载与缓存'
-                    : '$offlineCount 首离线',
+                subtitle: offlineCount == null ? '下载与缓存' : '$offlineCount 首离线',
+                loadingSubtitle: loadingOfflineCount,
                 onTap: () => open('/library/offline'),
               ),
             ),
@@ -622,6 +671,7 @@ class _ShortcutCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.loadingSubtitle = false,
   });
 
   final IconData icon;
@@ -629,6 +679,7 @@ class _ShortcutCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool loadingSubtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -689,11 +740,22 @@ class _ShortcutCard extends StatelessWidget {
                                   color: colors.textPrimary,
                                 ),
                               ),
-                              Text(
-                                subtitle,
-                                style: tokens.typo.caption
-                                    .merge(NoraProfileTokens.captionStyle)
-                                    .copyWith(color: colors.textSecondary),
+                              NoraSkeletonTransition(
+                                loading: loadingSubtitle,
+                                skeleton: NoraSkeletonGroup(
+                                  label: '加载离线歌曲数量',
+                                  child: NoraSkeletonBox(
+                                    width: tokens.space.huge,
+                                    height: tokens.space.sm,
+                                    borderRadius: tokens.shape.rPill,
+                                  ),
+                                ),
+                                child: Text(
+                                  subtitle,
+                                  style: tokens.typo.caption
+                                      .merge(NoraProfileTokens.captionStyle)
+                                      .copyWith(color: colors.textSecondary),
+                                ),
                               ),
                             ],
                           ),

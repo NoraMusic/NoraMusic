@@ -7,6 +7,7 @@ import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/features/player/application/playback_options.dart';
 import 'package:noramusic/features/player/presentation/player_cast_sheet.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_track_actions.dart';
@@ -682,13 +683,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
           ),
         ),
       );
-      if (state.loading) {
-        return const Center(child: CircularProgressIndicator());
-      }
+      final tokens = NoraTokens.of(context);
       final lines = state.lyrics?.lines ?? const <LyricLine>[];
+      final Widget content;
       if (state.error != null || lines.isEmpty) {
-        final tokens = NoraTokens.of(context);
-        return Center(
+        content = Center(
           child: SingleChildScrollView(
             child: PlayerLyricsStatus(
               padding: EdgeInsets.symmetric(
@@ -700,27 +699,51 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
             ),
           ),
         );
+      } else {
+        final visible = noraIsVisible(context, ref);
+        final index = playerProvider.select(
+          (state) => math.max(
+            0,
+            lyricIndexAt(
+              lines,
+              state.playbackPosition ?? Duration(seconds: state.progress),
+            ),
+          ),
+        );
+        content = CenteredLyrics(
+          lines: lines,
+          translations: state.lyrics?.translatedLines ?? const <LyricLine>[],
+          activeIndex: visible ? ref.watch(index) : ref.read(index),
+          followPlayback: visible,
+          animate: noraAllowsMotion(context, ref),
+          style: style,
+          darkBackdrop: darkBackdrop,
+          fontSize: fontSize,
+          onSeek: (position) => _seekFromLyrics(position, state.trackId),
+        );
       }
-      final visible = noraIsVisible(context, ref);
-      final index = playerProvider.select(
-        (state) => math.max(
-          0,
-          lyricIndexAt(
-            lines,
-            state.playbackPosition ?? Duration(seconds: state.progress),
+      return NoraSkeletonTransition(
+        key: ValueKey(state.trackId),
+        loading: state.loading && lines.isEmpty,
+        skeleton: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: tokens.space.xxl),
+            child: NoraSkeletonGroup(
+              label: '加载歌词',
+              child: NoraSkeletonLine(
+                alignment: style.align == PlayerLyricsAlign.left
+                    ? Alignment.centerLeft
+                    : Alignment.center,
+                style: tokens.typo.body.copyWith(
+                  fontSize: fontSize,
+                  height: style.lineHeight,
+                ),
+                widthFactors: const [0.49, 0.67, 0.79, 0.62, 0.42],
+              ),
+            ),
           ),
         ),
-      );
-      return CenteredLyrics(
-        lines: lines,
-        translations: state.lyrics?.translatedLines ?? const <LyricLine>[],
-        activeIndex: visible ? ref.watch(index) : ref.read(index),
-        followPlayback: visible,
-        animate: noraAllowsMotion(context, ref),
-        style: style,
-        darkBackdrop: darkBackdrop,
-        fontSize: fontSize,
-        onSeek: (position) => _seekFromLyrics(position, state.trackId),
+        child: content,
       );
     },
   );
@@ -1288,13 +1311,15 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet> {
           color: tokens.colors.hairline,
         ),
         if (isIOS) ...[
-          const ListTile(
-            leading: Icon(Icons.speaker_group_outlined),
-            title: Text('AirPlay'),
-            trailing: SizedBox(
-              width: kMinInteractiveDimension,
-              height: kMinInteractiveDimension,
-              child: UiKitView(viewType: 'noramusic/ios_airplay'),
+          ListTile(
+            leading: const Icon(Icons.speaker_group_outlined),
+            title: const Text('AirPlay'),
+            trailing: SizedBox.square(
+              dimension: kMinInteractiveDimension,
+              // UIKit 视图单独合成，弹窗覆盖期间将其移出渲染树。
+              child: _openingAction || ModalRoute.isCurrentOf(context) == false
+                  ? null
+                  : const UiKitView(viewType: 'noramusic/ios_airplay'),
             ),
           ),
           Divider(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 
@@ -15,12 +16,16 @@ class EnhancedChatTab extends ConsumerStatefulWidget {
     required this.roomId,
     required this.enabled,
     required this.onSendMessage,
+    this.loadingMessages = false,
   });
 
   /// 房间 ID，用于从房间状态源订阅该房间的消息快照。
   final String roomId;
+
   /// 房间连接不可用时禁用输入与发送，界面整体降透明度提示。
   final bool enabled;
+  final bool loadingMessages;
+
   /// 发送聊天指令的回调：type 为房间指令名，payload 为指令参数。
   final Function(String type, Map<String, dynamic> payload) onSendMessage;
 
@@ -107,15 +112,25 @@ class _EnhancedChatTabState extends ConsumerState<EnhancedChatTab> {
     return Column(
       children: [
         Expanded(
-          child: messages.isEmpty
-              ? const _ChatEmptyState()
-              : ListView.builder(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) =>
-                      _ChatBubble(message: messages[index]),
-                ),
+          child: NoraSkeletonTransition(
+            loading: widget.loadingMessages && messages.isEmpty,
+            skeleton: const SingleChildScrollView(
+              child: SettingsListSkeleton(
+                rowCount: 3,
+                circle: true,
+                trailing: false,
+              ),
+            ),
+            child: messages.isEmpty
+                ? const _ChatEmptyState()
+                : ListView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) =>
+                        _ChatBubble(message: messages[index]),
+                  ),
+          ),
         ),
         _buildComposer(tokens),
         if (_emojiOpen) _buildEmojiPanel(tokens),

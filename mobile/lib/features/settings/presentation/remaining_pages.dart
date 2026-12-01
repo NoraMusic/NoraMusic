@@ -13,6 +13,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_fixed_header_layout.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -47,18 +48,29 @@ class StoragePage extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          usage.when(
-            data: (value) => NoticeBar(
-              text:
-                  '目录与封面 ${(value.usedBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
-                  '，音频 ${((audioUsage.asData?.value ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB'
-                  ' / 总上限 ${(value.maxBytes / (1024 * 1024)).round()} MB。',
+          NoraSkeletonTransition(
+            loading: usage.isLoading && !usage.hasValue,
+            skeleton: const SettingsListSkeleton(
+              rowCount: 1,
+              showLeading: false,
+              trailing: false,
+              widthFactors: [0.86, 0.54],
+              label: '加载缓存占用信息',
             ),
-            loading: () => const LinearProgressIndicator(),
-            error: (_, _) => TextButton.icon(
-              icon: const Icon(Icons.refresh),
-              label: const Text('读取缓存占用失败，重试'),
-              onPressed: () => ref.invalidate(cacheUsageProvider),
+            child: usage.when(
+              skipLoadingOnReload: true,
+              data: (value) => NoticeBar(
+                text:
+                    '目录与封面 ${(value.usedBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+                    '，音频 ${((audioUsage.asData?.value ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB'
+                    ' / 总上限 ${(value.maxBytes / (1024 * 1024)).round()} MB。',
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => TextButton.icon(
+                icon: const Icon(Icons.refresh),
+                label: const Text('读取缓存占用失败，重试'),
+                onPressed: () => ref.invalidate(cacheUsageProvider),
+              ),
             ),
           ),
           if (s.cacheSettingsError != null)
@@ -538,7 +550,7 @@ class SongInfoPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraTokens.of(context);
     final metadata = ref.watch(songMetadataProvider(trackKey));
-    final value = metadata.asData?.value;
+    final value = metadata.value;
     final coverImage = value == null
         ? null
         : catalogTrackCover(ref, value.catalog);
@@ -558,20 +570,36 @@ class SongInfoPage extends ConsumerWidget {
               bottom: MediaQuery.paddingOf(context).bottom + tokens.space.huge,
             ),
             children: [
-              metadata.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.only(top: 120),
-                  child: Center(child: CircularProgressIndicator()),
+              NoraSkeletonTransition(
+                loading: metadata.isLoading && !metadata.hasValue,
+                skeleton: NoraSkeletonGroup(
+                  label: '加载歌曲信息',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: tokens.space.xl,
+                    children: [
+                      CardListSkeleton(
+                        rowCount: 1,
+                        leadingSize: _SongMetadataBody.coverSize,
+                      ),
+                      SettingsListSkeleton(rowCount: 5, widthFactors: [0.7]),
+                    ],
+                  ),
                 ),
-                error: (error, _) => _MetadataError(
-                  missing: error is SongMetadataMissing,
-                  onRetry: () => ref.invalidate(songMetadataProvider(trackKey)),
-                ),
-                data: (data) => _SongMetadataBody(
-                  metadata: data,
-                  onPlay: () => ref
-                      .read(playerProvider.notifier)
-                      .playQueuedTrack(data.track.id),
+                child: metadata.when(
+                  skipLoadingOnReload: true,
+                  loading: () => const SizedBox.shrink(),
+                  error: (error, _) => _MetadataError(
+                    missing: error is SongMetadataMissing,
+                    onRetry: () =>
+                        ref.invalidate(songMetadataProvider(trackKey)),
+                  ),
+                  data: (data) => _SongMetadataBody(
+                    metadata: data,
+                    onPlay: () => ref
+                        .read(playerProvider.notifier)
+                        .playQueuedTrack(data.track.id),
+                  ),
                 ),
               ),
             ],
@@ -649,6 +677,7 @@ class _MetadataError extends StatelessWidget {
 /// 音频参数各行按数据可得性动态显隐,不显示"未知"占满版面。
 class _SongMetadataBody extends ConsumerWidget {
   const _SongMetadataBody({required this.metadata, required this.onPlay});
+  static const coverSize = 72.0;
   final SongMetadata metadata;
   final VoidCallback onPlay;
 
@@ -714,10 +743,11 @@ class _SongMetadataBody extends ConsumerWidget {
             children: [
               CoverImage(
                 semanticLabel: '${track.title} 封面',
-                size: 72,
+                size: coverSize,
                 title: track.title,
                 gradientColors: track.coverGradient,
                 image: catalogTrackCover(ref, catalog),
+                shimmerWhileLoading: true,
                 borderRadius: BorderRadius.circular(14),
               ),
               const SizedBox(width: 14),

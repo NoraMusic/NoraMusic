@@ -7,6 +7,7 @@ import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/spectrum_bars.dart';
@@ -96,14 +97,35 @@ class _CommentsBodyState extends State<_CommentsBody> {
   String _tab = 'hot';
   final _liked = <String>{};
   final _repliesOpen = <String>{};
+  CommentsDocument? _lastComments;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastComments = widget.comments;
+  }
+
+  @override
+  void didUpdateWidget(_CommentsBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.comments != null || !widget.loading) {
+      _lastComments = widget.comments;
+    }
+  }
 
   /// 按 加载/错误/空态/列表 四态渲染评论内容。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final list = widget.comments?.items ?? const <CommentItem>[];
+    // 播放器开始请求时会清空结果；同歌曲、同排序的刷新期间保留已显示的内容。
+    final comments =
+        widget.comments ??
+        (widget.loading && _lastComments?.sort == widget.sort
+            ? _lastComments
+            : null);
+    final list = comments?.items ?? const <CommentItem>[];
     final hasMoreInNewest =
-        widget.sort == CommentSort.hot && (widget.comments?.total ?? 0) > 0;
+        widget.sort == CommentSort.hot && (comments?.total ?? 0) > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -141,9 +163,9 @@ class _CommentsBodyState extends State<_CommentsBody> {
                 const SizedBox(width: 10),
                 _tabChip('最新', 'new'),
                 const Spacer(),
-                if (widget.comments != null) ...[
+                if (comments != null) ...[
                   Text(
-                    '共 ${widget.comments!.total} 条',
+                    '共 ${comments.total} 条',
                     style: tokens.typo.label.copyWith(
                       color: tokens.colors.textSecondary,
                     ),
@@ -161,64 +183,75 @@ class _CommentsBodyState extends State<_CommentsBody> {
             ),
           ),
         Expanded(
-          child: widget.loading
-              ? const Center(child: CircularProgressIndicator())
-              : widget.error != null
-              ? Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 34,
-                          color: tokens.colors.textTertiary,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          widget.error!,
-                          textAlign: TextAlign.center,
-                          style: tokens.typo.caption.copyWith(
-                            color: tokens.colors.textSecondary,
+          child: NoraSkeletonTransition(
+            loading: widget.loading && list.isEmpty,
+            skeleton: SingleChildScrollView(
+              child: SettingsListSkeleton(
+                padding: EdgeInsets.zero,
+                leadingSize: tokens.space.xl * 2,
+                circle: true,
+                trailing: false,
+                widthFactors: const [0.36, 0.28, 0.9, 0.62],
+                label: '加载歌曲评论',
+              ),
+            ),
+            child: widget.error != null
+                ? Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 34,
+                            color: tokens.colors.textTertiary,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: widget.onRetry,
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('重试'),
-                        ),
-                      ],
+                          const SizedBox(height: 10),
+                          Text(
+                            widget.error!,
+                            textAlign: TextAlign.center,
+                            style: tokens.typo.caption.copyWith(
+                              color: tokens.colors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            onPressed: widget.onRetry,
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('重试'),
+                          ),
+                        ],
+                      ),
                     ),
+                  )
+                : !widget.remote
+                ? const _CommentsEmptyPlaceholder(
+                    icon: Icons.music_note_outlined,
+                    title: '本地歌曲暂无评论',
+                    subtitle: '在线音源播放的歌曲可查看评论',
+                  )
+                : list.isEmpty
+                ? hasMoreInNewest
+                      ? _CommentsEmptyPlaceholder(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          title: '暂无热门评论',
+                          subtitle: '该歌曲共有 ${comments!.total} 条评论',
+                          actionLabel: '查看最新评论',
+                          onAction: () => widget.onSort(CommentSort.newest),
+                        )
+                      : const _CommentsEmptyPlaceholder(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          title: '暂无评论',
+                          subtitle: '这首歌还没有收到评论',
+                        )
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: list.length,
+                    itemBuilder: (context, i) =>
+                        _commentRow(list[i], i, i == list.length - 1),
                   ),
-                )
-              : !widget.remote
-              ? const _CommentsEmptyPlaceholder(
-                  icon: Icons.music_note_outlined,
-                  title: '本地歌曲暂无评论',
-                  subtitle: '在线音源播放的歌曲可查看评论',
-                )
-              : list.isEmpty
-              ? (hasMoreInNewest
-                    ? _CommentsEmptyPlaceholder(
-                        icon: Icons.chat_bubble_outline_rounded,
-                        title: '暂无热门评论',
-                        subtitle: '该歌曲共有 ${widget.comments!.total} 条评论',
-                        actionLabel: '查看最新评论',
-                        onAction: () => widget.onSort(CommentSort.newest),
-                      )
-                    : const _CommentsEmptyPlaceholder(
-                        icon: Icons.chat_bubble_outline_rounded,
-                        title: '暂无评论',
-                        subtitle: '这首歌还没有收到评论',
-                      ))
-              : ListView.builder(
-                  padding: EdgeInsets.zero,
-                  itemCount: list.length,
-                  itemBuilder: (context, i) =>
-                      _commentRow(list[i], i, i == list.length - 1),
-                ),
+          ),
         ),
       ],
     );
@@ -382,42 +415,42 @@ class _CommentsBodyState extends State<_CommentsBody> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                          for (var r = 0; r < cmt.replies.length; r++)
-                            Padding(
-                              padding: EdgeInsets.only(top: r > 0 ? 8 : 0),
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: '${cmt.replies[r].userName}:',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: tokens.colors.accent,
-                                        height: 1.65,
+                            for (var r = 0; r < cmt.replies.length; r++)
+                              Padding(
+                                padding: EdgeInsets.only(top: r > 0 ? 8 : 0),
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(
+                                        text: '${cmt.replies[r].userName}:',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: tokens.colors.accent,
+                                          height: 1.65,
+                                        ),
                                       ),
-                                    ),
-                                    TextSpan(
-                                      text: cmt.replies[r].text,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: tokens.colors.textPrimary,
-                                        height: 1.65,
+                                      TextSpan(
+                                        text: cmt.replies[r].text,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: tokens.colors.textPrimary,
+                                          height: 1.65,
+                                        ),
                                       ),
-                                    ),
-                                    TextSpan(
-                                      text: ' ${cmt.replies[r].time}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: tokens.colors.textSecondary,
-                                        height: 1.65,
+                                      TextSpan(
+                                        text: ' ${cmt.replies[r].time}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: tokens.colors.textSecondary,
+                                          height: 1.65,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
                         ),
                       ),
                     ),

@@ -97,6 +97,7 @@ final class SourceSwitchCoordinator {
     AudioQuality? preferred,
     bool forceOriginal = false,
     RequestPriority priority = RequestPriority.playback,
+    PlaybackUrlResolver? playbackResolver,
   }) => SourceSwitchSession._(
     this,
     original,
@@ -108,6 +109,7 @@ final class SourceSwitchCoordinator {
     cancellation: cancellation,
     preferred: preferred,
     priority: priority,
+    playbackResolver: playbackResolver ?? resolver,
   );
 }
 
@@ -122,6 +124,7 @@ final class SourceSwitchSession {
     required this.forceOriginal,
     required this.cancellation,
     required this.priority,
+    required this.playbackResolver,
     this.preferred,
   });
   final SourceSwitchCoordinator owner;
@@ -130,6 +133,7 @@ final class SourceSwitchSession {
   final bool forceOriginal;
   final CancellationSignal cancellation;
   final RequestPriority priority;
+  final PlaybackUrlResolver playbackResolver;
   AudioQuality? preferred;
   final attemptedPlatforms = <SourceCode>{};
   ResolvedTrackResource? current;
@@ -156,15 +160,18 @@ final class SourceSwitchSession {
 
   /// 驱动会话主流程：先初始化运行时并构建平台候选队列（原平台直连优先、
   /// 命中过的匹配平台其次、其余按固定顺序），再逐平台「匹配 -> 解析 -> 消费」。
+  /// 当前代次的合法预取结果可以作为首个候选。
   /// 每次尝试受 [SourceSwitchCoordinator.attemptBudget] 约束，失败平台记入
   /// 排除集后切换下一个，最多尝试 5 个平台；全部失败抛出最后一个错误。
   Future<T> run<T>(
     Future<T> Function(ResolvedTrackResource, RequestScope) consume, {
     bool consumeWithinBudget = true,
     bool Function(Object)? canFallback,
+    ResolvedTrackResource? prepared,
   }) async {
     check();
     if (original.key.sourceCode == SourceCode.local) throw _unavailable;
+    ResolvedTrackResource? ready;
     if (_platforms == null) {
       final startup = CancellationSignal();
       unawaited(cancellation.whenCancelled.then((_) => startup.cancel()));
@@ -184,8 +191,19 @@ final class SourceSwitchSession {
         }
         final cached = allowSwitch ? owner.matches.get(original) : null;
         final direct = forceOriginal || !original.requiresSourceMatching;
+        if (prepared != null && prepared.originalTrack.key == original.key) {
+          final url = prepared.resolvedUrl;
+          if (url.key == prepared.resourceTrack.key &&
+              url.runtimeGeneration == active.runtimeGeneration &&
+              active.supportsQuality(url.platform, url.quality) &&
+              (allowSwitch ||
+                  (direct && url.platform == original.key.sourceCode))) {
+            ready = prepared;
+          }
+        }
         _platforms =
             <SourceCode>{
+              if (ready != null) ready.resolvedUrl.platform,
               if (direct) original.key.sourceCode,
               if (allowSwitch && cached != null) cached.key.sourceCode,
               if (allowSwitch)
@@ -223,7 +241,9 @@ final class SourceSwitchSession {
       final scope = _scope(signal, owner.attemptBudget, platform.value);
       final lifetime = RequestLifetime(scope);
       try {
-        final resource = await lifetime.wait(_prepare(platform, scope));
+        final resource = ready != null && ready.resolvedUrl.platform == platform
+            ? ready
+            : await lifetime.wait(_prepare(platform, scope));
         current = resource;
         if (!consumeWithinBudget) timer.cancel();
         final work = consume(resource, scope);
@@ -318,7 +338,7 @@ final class SourceSwitchSession {
     if (candidate == null) throw _unavailable;
     lifetime.check();
     final resolved = await lifetime.wait(
-      owner.resolver.resolve(
+      playbackResolver.resolve(
         candidate,
         preferred: preferred,
         cancellation: scope.cancellation,

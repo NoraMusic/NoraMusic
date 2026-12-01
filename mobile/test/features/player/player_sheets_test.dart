@@ -6,6 +6,8 @@ import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/domain/models/active_source_state.dart';
+import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -371,9 +373,26 @@ void main() {
     tester,
   ) async {
     const size = Size(390, 844);
+    const insets = FakeViewPadding(top: 47, bottom: 34);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
+    tester.view.padding = insets;
+    tester.view.viewPadding = insets;
     addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final source = const ActiveSourceState.idle()
+        .beginActivation(
+          scriptId: SourceScriptId('00000000-0000-0000-0000-000000000000'),
+          scriptSha256: 'test',
+        )
+        .handshakeSucceeded(
+          capabilities: {
+            SourceCode.kw: const SourceCapability(
+              qualities: {'128k', '320k', 'flac', 'flac24bit'},
+            ),
+          },
+          at: DateTime.utc(2026),
+        );
     const paths = {
       '/player/effects': 'Effects destination',
       '/drive-mode': 'Drive destination',
@@ -408,7 +427,7 @@ void main() {
         overrides: [
           playerProvider.overrideWith(() => _TestPlayer(_samplePlayerState())),
           sourceManagerProvider.overrideWithBuild(
-            (_, _) => const SourceManagerState(),
+            (_, _) => SourceManagerState(active: source),
           ),
         ],
         child: MaterialApp.router(
@@ -432,7 +451,7 @@ void main() {
 
     for (final (label, destination, heightFactor) in const [
       ('投屏播放', '扫描设备', 0.31),
-      ('下载', '选择下载音质', 0.23),
+      ('下载', '选择下载音质', null),
       ('音效', 'Effects destination', null),
       ('歌曲信息', 'Song info destination', null),
       ('驾驶模式', 'Drive destination', null),
@@ -447,7 +466,7 @@ void main() {
       expect(menuRoute.isActive, isTrue, reason: label);
       expect(menuRoute.animation!.isCompleted, isTrue, reason: label);
       final destinationRoute = ModalRoute.of(tester.element(result));
-      if (heightFactor != null) {
+      if (heightFactor != null || label == '下载') {
         final surface = find.ancestor(
           of: result,
           matching: find.byType(BackdropFilter),
@@ -456,10 +475,52 @@ void main() {
         expect(destinationRoute, same(menuRoute));
         expect(tester.getRect(surface).bottom, closeTo(size.height, 0.01));
         await tester.pumpAndSettle();
-        expect(
-          tester.getRect(surface).height,
-          closeTo(size.height * heightFactor, 0.01),
-        );
+        if (heightFactor != null) {
+          expect(
+            tester.getRect(surface).height,
+            closeTo(size.height * heightFactor, 0.01),
+          );
+        } else {
+          for (final quality in [
+            '自动 · Hi-Res 24bit',
+            '标准 128k',
+            '高品 320k',
+            '无损 FLAC',
+            'Hi-Res 24bit',
+          ]) {
+            expect(find.text(quality).hitTestable(), findsOneWidget);
+          }
+          final lastQuality = find.text('Hi-Res 24bit');
+          expect(
+            tester.getRect(lastQuality).bottom,
+            lessThan(size.height - insets.bottom),
+          );
+
+          const landscape = Size(812, 375);
+          const landscapeInsets = FakeViewPadding(
+            left: 44,
+            right: 44,
+            bottom: 21,
+          );
+          tester.view.physicalSize = landscape;
+          tester.view.padding = landscapeInsets;
+          tester.view.viewPadding = landscapeInsets;
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          await tester.pumpAndSettle();
+          expect(lastQuality.hitTestable(), findsNothing);
+          await tester.ensureVisible(lastQuality);
+          expect(lastQuality.hitTestable(), findsOneWidget);
+          expect(
+            tester.getRect(lastQuality).bottom,
+            lessThan(landscape.height - landscapeInsets.bottom),
+          );
+
+          tester.view.physicalSize = size;
+          tester.view.padding = insets;
+          tester.view.viewPadding = insets;
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          await tester.pumpAndSettle();
+        }
       } else {
         expect(observer.previousRoutes[destinationRoute], same(menuRoute));
         if (label == '驾驶模式') {

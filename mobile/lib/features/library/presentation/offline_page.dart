@@ -7,6 +7,7 @@ import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/playlist_playback_actions.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/track_row.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -410,69 +411,72 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
                     ],
                   ),
                 ),
-                if (offline.isLoading && tracks.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all(tokens.space.xl),
-                      child: const Center(child: CircularProgressIndicator()),
+                NoraSkeletonTransition.sliver(
+                  loading: offline.isLoading && !offline.hasValue,
+                  skeleton: const SliverToBoxAdapter(
+                    child: TrackListSkeleton(
+                      ranked: true,
+                      layout: TrackSkeletonLayout.libraryPlaylist,
                     ),
-                  )
-                else if (offline.hasError && tracks.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: TextButton(
-                        onPressed: () =>
-                            ref.invalidate(offlineInventoryProvider),
-                        child: const Text('离线歌曲读取失败，点击重试'),
-                      ),
-                    ),
-                  )
-                else if (filtered.isEmpty)
-                  SliverToBoxAdapter(
-                    child: InlineEmpty(
-                      icon: Icons.library_music_outlined,
-                      title: query.isNotEmpty
-                          ? '没有匹配的歌曲'
-                          : switch (_filter) {
-                              _OfflineFilter.all => '暂无离线歌曲',
-                              _OfflineFilter.downloaded => '暂无已下载歌曲',
-                              _OfflineFilter.cached => '暂无播放缓存',
-                            },
-                      description: query.isNotEmpty
-                          ? '试试其他关键词。'
-                          : switch (_filter) {
-                              _OfflineFilter.all => '下载或已完整缓存的歌曲会出现在这里。',
-                              _OfflineFilter.downloaded => '可从歌曲的更多菜单下载。',
-                              _OfflineFilter.cached => '开启自动缓存后，缓存完整的歌曲可供离线收听。',
-                            },
-                    ),
-                  )
-                else
-                  SliverList.builder(
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final entry = filtered[index];
-                      final key = entry.track.key;
-                      return _OfflineTrackRow(
-                        key: ValueKey('offline-$key'),
-                        entry: entry,
-                        rank: index + 1,
-                        isPlaying: playingKey == key,
-                        selecting: _selecting,
-                        selected: _selected.contains(key),
-                        onTap: () =>
-                            unawaited(_play(filtered, start: entry.track)),
-                        onMore: () => unawaited(_showTrackActions(entry)),
-                        onSelect: () => setState(() {
-                          if (!_selected.remove(key)) _selected.add(key);
-                        }),
-                        onLongPress: () => setState(() {
-                          _selecting = true;
-                          _selected.add(key);
-                        }),
-                      );
-                    },
                   ),
+                  child: offline.hasError && tracks.isEmpty
+                      ? SliverToBoxAdapter(
+                          child: Center(
+                            child: TextButton(
+                              onPressed: () =>
+                                  ref.invalidate(offlineInventoryProvider),
+                              child: const Text('离线歌曲读取失败，点击重试'),
+                            ),
+                          ),
+                        )
+                      : filtered.isEmpty
+                      ? SliverToBoxAdapter(
+                          child: InlineEmpty(
+                            icon: Icons.library_music_outlined,
+                            title: query.isNotEmpty
+                                ? '没有匹配的歌曲'
+                                : switch (_filter) {
+                                    _OfflineFilter.all => '暂无离线歌曲',
+                                    _OfflineFilter.downloaded => '暂无已下载歌曲',
+                                    _OfflineFilter.cached => '暂无播放缓存',
+                                  },
+                            description: query.isNotEmpty
+                                ? '试试其他关键词。'
+                                : switch (_filter) {
+                                    _OfflineFilter.all => '下载或已完整缓存的歌曲会出现在这里。',
+                                    _OfflineFilter.downloaded => '可从歌曲的更多菜单下载。',
+                                    _OfflineFilter.cached =>
+                                      '开启自动缓存后，缓存完整的歌曲可供离线收听。',
+                                  },
+                          ),
+                        )
+                      : SliverList.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final entry = filtered[index];
+                            final key = entry.track.key;
+                            return _OfflineTrackRow(
+                              key: ValueKey('offline-$key'),
+                              entry: entry,
+                              rank: index + 1,
+                              isPlaying: playingKey == key,
+                              selecting: _selecting,
+                              selected: _selected.contains(key),
+                              onTap: () => unawaited(
+                                _play(filtered, start: entry.track),
+                              ),
+                              onMore: () => unawaited(_showTrackActions(entry)),
+                              onSelect: () => setState(() {
+                                if (!_selected.remove(key)) _selected.add(key);
+                              }),
+                              onLongPress: () => setState(() {
+                                _selecting = true;
+                                _selected.add(key);
+                              }),
+                            );
+                          },
+                        ),
+                ),
               ],
             ),
           ),

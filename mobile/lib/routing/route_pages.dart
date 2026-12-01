@@ -8,6 +8,7 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
+import 'package:noramusic/features/together/presentation/room_ui_components.dart';
 
 /// 通用路由错误页：展示错误标题，并提供返回兜底位置的入口。
 class RouteErrorPage extends StatelessWidget {
@@ -174,12 +175,12 @@ class _RoomRoutePageState extends ConsumerState<RoomRoutePage> {
               title: '一起听',
               onBack: () => routeBack(context, '/together'),
             ),
-            bodyBuilder: (topPadding) => Padding(
-              padding: EdgeInsets.only(top: topPadding),
-              child: Center(
-                child: _unknownError == null
-                    ? const CircularProgressIndicator()
-                    : Column(
+            bodyBuilder: (topPadding) => _unknownError == null
+                ? RoomLoadingContent(topPadding: topPadding)
+                : Padding(
+                    padding: EdgeInsets.only(top: topPadding),
+                    child: Center(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Text('房间不可用：请先登录或重新加入'),

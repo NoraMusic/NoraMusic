@@ -23,6 +23,7 @@ import 'package:noramusic/features/settings/presentation/settings_kit.dart'
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/track_row.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/track_selection.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
@@ -1129,8 +1130,9 @@ class LibraryPage extends ConsumerWidget {
   /// 组装曲库主页：入口区为收藏高亮卡 + 2x2 功能网格 + 离线入口，下方为歌单列表。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(libraryProvider);
-    final localCount = ref.watch(localMusicProvider).files.length;
+    final libraryState = ref.watch(libraryProvider);
+    final local = ref.watch(localMusicProvider);
+    final localCount = local.files.length;
     final player = ref.watch(playerProvider);
     final favorites = player.favorites.length;
     final playlists = ref.watch(libraryProvider.notifier).playlists;
@@ -1194,6 +1196,7 @@ class LibraryPage extends ConsumerWidget {
                     Icons.library_music,
                     const [Color(0xFF22D3EE), Color(0xFF0EA5E9)],
                     () => context.push('/library/local'),
+                    loadingSubtitle: local.scanning && local.files.isEmpty,
                   ),
                 ),
               ),
@@ -1273,31 +1276,37 @@ class LibraryPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 10),
-          if (playlists.isEmpty)
-            const InlineEmpty(
-              icon: Icons.queue_music_outlined,
-              title: '还没有歌单',
-              description: '暂无收藏、导入或本地创建的歌单。',
-            )
-          else
-            PlaylistGroupCard(
-              children: [
-                for (var index = 0; index < playlists.length; index++)
-                  AnimatedListItem(
-                    index: index,
-                    staggerDelay: const Duration(milliseconds: 50),
-                    child: PlaylistRow(
-                      playlist: playlists[index],
-                      grouped: true,
-                      onTap: () => context.push(
-                        '/library/playlists/${Uri.encodeComponent(playlists[index].id)}',
-                      ),
-                      onMore: () =>
-                          _showPlaylistActions(context, ref, playlists[index]),
-                    ),
+          NoraSkeletonTransition(
+            loading: libraryState is PageLoading<void> && playlists.isEmpty,
+            skeleton: const SettingsListSkeleton(padding: EdgeInsets.zero),
+            child: playlists.isEmpty
+                ? const InlineEmpty(
+                    icon: Icons.queue_music_outlined,
+                    title: '还没有歌单',
+                    description: '暂无收藏、导入或本地创建的歌单。',
+                  )
+                : PlaylistGroupCard(
+                    children: [
+                      for (var index = 0; index < playlists.length; index++)
+                        AnimatedListItem(
+                          index: index,
+                          staggerDelay: const Duration(milliseconds: 50),
+                          child: PlaylistRow(
+                            playlist: playlists[index],
+                            grouped: true,
+                            onTap: () => context.push(
+                              '/library/playlists/${Uri.encodeComponent(playlists[index].id)}',
+                            ),
+                            onMore: () => _showPlaylistActions(
+                              context,
+                              ref,
+                              playlists[index],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
+          ),
         ],
       ),
     );
@@ -2854,10 +2863,9 @@ class _LocalMusicPageState extends ConsumerState<LocalMusicPage> {
                 _Notice(text: local.error!),
               ],
               if (local.scanning && local.files.isEmpty) ...[
-                const SizedBox(height: 30),
-                const Center(child: CircularProgressIndicator()),
-              ],
-              if (local.scanned && files.isEmpty) ...[
+                SizedBox(height: NoraThemeTokens.of(context).space.lg),
+                const TrackListSkeleton(ranked: true),
+              ] else if (local.scanned && files.isEmpty) ...[
                 const SizedBox(height: 20),
                 InlineEmpty(
                   icon: Icons.library_music_outlined,
@@ -3990,6 +3998,7 @@ class _LibraryPlaylistHeader extends ConsumerWidget {
               CoverImage(
                 semanticLabel: '${playlist.title} 封面',
                 size: NoraPlaylistDetailTokens.libraryHeroSize,
+                shimmerWhileLoading: true,
                 image: cover == null
                     ? null
                     : catalogCover(
@@ -4477,11 +4486,13 @@ class _GlassTile extends StatefulWidget {
     this.subtitle,
     this.icon,
     this.colors,
-    this.onTap,
-  );
+    this.onTap, {
+    this.loadingSubtitle = false,
+  });
 
   final String title;
   final String subtitle;
+  final bool loadingSubtitle;
   final IconData icon;
   final List<Color> colors;
   final VoidCallback onTap;
@@ -4590,13 +4601,20 @@ class _GlassTileState extends State<_GlassTile>
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Text(
-                          widget.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: tokens.colors.textSecondary,
+                        NoraSkeletonTransition(
+                          loading: widget.loadingSubtitle,
+                          skeleton: NoraSkeletonLine(
+                            style: tokens.typo.caption,
+                            widthFactors: const [0.62],
+                          ),
+                          child: Text(
+                            widget.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.colors.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -4713,6 +4731,7 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
                 child: CoverImage(
                   semanticLabel: '${playlist.title} 封面',
                   size: 54,
+                  shimmerWhileLoading: true,
                   image: playlist.coverUrl == null
                       ? null
                       : catalogCover(

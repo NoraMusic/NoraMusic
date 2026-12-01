@@ -14,6 +14,7 @@ import 'package:noramusic/theme/tokens/color_tokens.dart';
 import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/theme_mode_controller.dart';
 import 'package:noramusic/core/services/service_support.dart';
@@ -181,11 +182,16 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
           router: widget.router,
           child: isIOS
               ? page
-              : _UpdatePromptHost(navigatorKey: widget.navigatorKey, child: page),
+              : _UpdatePromptHost(
+                  navigatorKey: widget.navigatorKey,
+                  child: page,
+                ),
         );
-        return !isIOS && kDebugMode && widget.enableDebugConsole
-            ? _LogarteHost(child: hosted)
-            : hosted;
+        return NoraShimmerScope(
+          child: !isIOS && kDebugMode && widget.enableDebugConsole
+              ? _LogarteHost(child: hosted)
+              : hosted,
+        );
       },
     );
   }

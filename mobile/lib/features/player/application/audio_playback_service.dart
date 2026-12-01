@@ -18,11 +18,13 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/services/playback_track_metadata.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
+import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
@@ -72,7 +74,7 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
     resolveDownloaded: ref
         .watch(localMusicRepositoryProvider)
         .resolveDownloaded,
-    coordinator: isIOS ? null : ref.watch(sourceSwitchCoordinatorProvider),
+    coordinator: ref.watch(sourceSwitchCoordinatorProvider),
     allowSwitch: () => ref.read(settingsProvider).autoSourceSwitchEnabled,
   );
   ref.onDispose(service.dispose);
@@ -362,6 +364,13 @@ final class AudioPlaybackService
     _resources.add(PlaybackResourceEvent(original.key, generation, resource));
   }
 
+  SourceSwitchCoordinator? _coordinatorFor(Track track) {
+    final source = track.key.sourceCode;
+    return source == SourceCode.local || source == SourceCode.demo
+        ? null
+        : coordinator;
+  }
+
   /// 并发查询已下载文件与缓存租约，先出结果者胜出；被取消时释放租约并返回空。
   /// 下载命中优先于缓存，两者都未命中才需要走在线解析。
   Future<_AssetLookup> _lookupLocalAssets(
@@ -466,15 +475,15 @@ final class AudioPlaybackService
         }
       }
 
-      final switchCoordinator = coordinator;
-      if (track.key.sourceCode != SourceCode.local &&
-          switchCoordinator != null) {
+      final switchCoordinator = _coordinatorFor(track);
+      if (switchCoordinator != null) {
         final session = switchCoordinator.session(
           track,
           allowSwitch: allowSwitch?.call() ?? false,
           cancellation: signal,
           preferred: quality,
           priority: RequestPriority.preload,
+          playbackResolver: isIOS ? resolver : null,
         );
         final resource = await session.run<ResolvedTrackResource>(
           (resource, _) async => resource,
@@ -624,9 +633,37 @@ final class AudioPlaybackService
               (ceiling != null && preferred.index > ceiling.index)
           ? ceiling
           : preferred;
+      final session = offlineOnly
+          ? null
+          : _coordinatorFor(track)?.session(
+              mediaTrack,
+              allowSwitch: allowSwitch?.call() ?? false,
+              cancellation: cancellation,
+              preferred: quality,
+              forceOriginal: !startPlaying,
+              playbackResolver: isIOS ? resolver : null,
+            );
       if (prepared != null) {
         var handedOff = false;
         try {
+          final selected = prepared.resolvedResource;
+          if (isIOS &&
+              session != null &&
+              prepared.localUri == null &&
+              selected != null) {
+            _session = session;
+            await _playSession(
+              session,
+              generation,
+              startPlaying: startPlaying,
+              prepared: ResolvedTrackResource(
+                originalTrack: mediaTrack,
+                resourceTrack: prepared.resourceTrack,
+                resolvedUrl: selected,
+              ),
+            );
+            return;
+          }
           final lease = prepared.takeLease();
           await handler.playTrack(
             prepared.resourceTrack,
@@ -666,18 +703,7 @@ final class AudioPlaybackService
           return;
         }
       }
-      final session = _session =
-          !offlineOnly &&
-              track.key.sourceCode != SourceCode.local &&
-              coordinator != null
-          ? coordinator!.session(
-              mediaTrack,
-              allowSwitch: allowSwitch?.call() ?? false,
-              cancellation: cancellation,
-              preferred: quality,
-              forceOriginal: !startPlaying,
-            )
-          : null;
+      _session = session;
       final cached = assets?.cached;
       if (cached != null) {
         try {
@@ -814,6 +840,7 @@ final class AudioPlaybackService
     int generation, {
     bool startPlaying = true,
     Duration position = Duration.zero,
+    ResolvedTrackResource? prepared,
   }) async {
     await session.run<void>((resource, scope) async {
       try {
@@ -836,21 +863,12 @@ final class AudioPlaybackService
             break;
           } catch (_) {
             if (scope.isCancelled || generation != _generation) rethrow;
-            final declared =
-                coordinator
-                    ?.resolver
-                    .runtime
-                    .active
-                    .capabilities[selected.platform]
-                    ?.qualities ??
-                const <String>{};
-            final lower = TrackResolver.nextLowerQuality(
-              selected.quality,
-              declared,
-            );
+            final lower = _nextLowerQuality(selected);
             if (lower == null) rethrow;
             await handler.localStop();
-            final downgraded = await coordinator!.resolver.reResolve(
+            if (scope.isCancelled || generation != _generation) rethrow;
+            session.owner.resolver.invalidate(resource.resourceTrack.key);
+            final downgraded = await session.playbackResolver.resolve(
               resource.resourceTrack,
               preferred: lower,
               cancellation: scope.cancellation,
@@ -888,7 +906,15 @@ final class AudioPlaybackService
         }
         rethrow;
       }
-    });
+    }, prepared: prepared);
+  }
+
+  AudioQuality? _nextLowerQuality(ResolvedTrackUrl resolved) {
+    final declared =
+        coordinator?.resolver.runtime.active.capabilities[resolved.platform]
+            ?.qualities ??
+        const <String>{};
+    return TrackResolver.nextLowerQuality(resolved.quality, declared);
   }
 
   /// 播放错误恢复：仅对本机非加载中的普通播放生效。先否决当前资源，
@@ -901,18 +927,7 @@ final class AudioPlaybackService
     session.check();
     final current = session.current;
     if (current != null) {
-      final declared =
-          coordinator
-              ?.resolver
-              .runtime
-              .active
-              .capabilities[current.resolvedUrl.platform]
-              ?.qualities ??
-          const <String>{};
-      final lower = TrackResolver.nextLowerQuality(
-        current.resolvedUrl.quality,
-        declared,
-      );
+      final lower = _nextLowerQuality(current.resolvedUrl);
       if (lower != null) {
         session.preferred = lower;
         session.attemptedPlatforms.remove(current.resolvedUrl.platform);
@@ -1467,9 +1482,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       },
     );
     mediaItem.add(item);
-    final artworkLoader = resolveLocalArtwork;
-    if (artworkLoader != null && localUri?.isScheme('file') == true) {
-      unawaited(_publishLocalArtwork(artworkLoader, original.key, operation));
+    if (_manageIosSession) {
+      unawaited(
+        _publishIosArtwork(
+          original.key,
+          operation,
+          remoteCover: cover,
+          hasLocalAudio: localUri?.isScheme('file') == true,
+        ),
+      );
     }
     // 一旦确定媒体会话身份就立即发布。部分 Android 版本依据第一对
     // 自洽的“媒体条目 + 播放状态”创建通知/锁屏卡片；若等待 ExoPlayer
@@ -1477,7 +1498,21 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _publishState(forceSystem: true);
     try {
       final cache = _cache;
-      AudioSource source = AudioSource.uri(uri);
+      final path = uri.path.toLowerCase();
+      final isAdaptiveStream = path.endsWith('.m3u8') || path.endsWith('.mpd');
+      // LX 可能返回 HTTP 音频文件。回环代理保留原始 URL，并向服务器
+      // 请求未压缩的响应，以保留 AVPlayer 的字节范围读取。
+      final uriSource = AudioSource.uri(
+        uri,
+        headers:
+            _manageIosSession &&
+                resolved != null &&
+                !isAdaptiveStream &&
+                uri.isScheme('http')
+            ? const {HttpHeaders.acceptEncodingHeader: 'identity'}
+            : null,
+      );
+      AudioSource source = uriSource;
       if (resolved != null &&
           cache != null &&
           _autoCache?.call() == true) {
@@ -1503,9 +1538,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             _cacheLease = lease;
             source = AudioSource.uri(lease.file.uri);
           }
-        } else if (!_manageIosSession &&
-            !uri.path.toLowerCase().endsWith('.m3u8') &&
-            !uri.path.toLowerCase().endsWith('.mpd')) {
+        } else if (!_manageIosSession && !isAdaptiveStream) {
           source = _cacheSource = cache.source(
             track,
             resolved,
@@ -1517,15 +1550,17 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _loadElapsed = Stopwatch()..start();
       _readyLogged = false;
       _playingLogged = false;
-      _diagnostic(
-        'setAudioSource 开始',
-        details:
-            'source=${source is CachingAudioSource ? 'cache' : 'uri'}; preload=${source is! CachingAudioSource || !startPlaying}',
-      );
       // 首次播放时让 ExoPlayer 立即开始消费缓冲。若开启 preload，
       // 调用 play() 前会先等待媒体探测；房间/预准备播放保持 preload
       // 开启，以便提前进入就绪状态。
       final preload = source is! CachingAudioSource || !startPlaying;
+      final scheme = source is UriAudioSource ? source.uri.scheme : uri.scheme;
+      _diagnostic(
+        'setAudioSource 开始',
+        details:
+            'source=${source is CachingAudioSource ? 'cache' : 'uri'}; '
+            'scheme=$scheme; preload=$preload',
+      );
       try {
         final filePlayer = _iosFilePlayer;
         if (filePlayer != null && source is UriAudioSource && source.uri.isScheme('file')) {
@@ -1546,7 +1581,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
               : 'result=success',
         );
       } catch (error) {
-        _diagnostic('setAudioSource 结束', details: 'result=failure');
+        _diagnostic(
+          'setAudioSource 结束',
+          details: error is PlayerException
+              ? 'result=failure; code=${error.code}'
+              : 'result=failure',
+        );
         if (operation != _operation ||
             source is! CachingAudioSource ||
             !_isStreamSourceCompatibilityError(error)) {
@@ -1561,7 +1601,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         );
         try {
           duration = await _player
-              .setAudioSource(AudioSource.uri(uri), preload: startPlaying)
+              .setAudioSource(uriSource, preload: startPlaying)
               .timeout(const Duration(seconds: 15));
           _diagnostic('setAudioSource 结束', details: 'result=success');
         } catch (_) {
@@ -1585,13 +1625,17 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
-  Future<void> _publishLocalArtwork(
-    Future<Uri?> Function(SongKey) load,
+  Future<void> _publishIosArtwork(
     SongKey key,
-    int operation,
-  ) async {
+    int operation, {
+    required Uri? remoteCover,
+    required bool hasLocalAudio,
+  }) async {
     try {
-      final cover = await load(key);
+      final local = hasLocalAudio ? await resolveLocalArtwork?.call(key) : null;
+      if (operation != _operation) return;
+      final cover =
+          local ?? await _loadKuwoOriginalArtwork(remoteCover, operation);
       final item = mediaItem.value;
       if (cover != null &&
           operation == _operation &&
@@ -1599,8 +1643,44 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         mediaItem.add(item!.copyWith(artUri: cover, artHeaders: null));
       }
     } catch (_) {
-      // A missing cover should not interrupt playback.
+      // 取图失败时保留已经发布的封面和媒体条目。
     }
+  }
+
+  Future<Uri?> _loadKuwoOriginalArtwork(Uri? cover, int operation) async {
+    final original = CatalogCoverParser.kuwoOriginalCoverUri(cover);
+    if (original == null) return null;
+    final candidates = [
+      original,
+      if (original.isScheme('https') &&
+          original.path.startsWith('/star/albumcover/') &&
+          !original.hasQuery &&
+          const {
+            'img1.kuwo.cn',
+            'img3.kuwo.cn',
+            'img4.kuwo.cn',
+          }.contains(original.host))
+        original.replace(host: 'img2.kuwo.cn'),
+    ];
+    for (final uri in candidates) {
+      if (operation != _operation) return null;
+      try {
+        final file = await AudioService.cacheManager
+            .getSingleFile(uri.toString(), headers: _mediaArtworkHeaders)
+            .timeout(const Duration(seconds: 5));
+        if (operation != _operation) return null;
+        if (await file.length() <= maximumDownloadCoverBytes &&
+            hasCoverMinimumDimension(
+              await file.readAsBytes(),
+              minimum: minimumEmbeddedCoverDimension,
+            )) {
+          return file.uri;
+        }
+      } catch (_) {
+        // 主节点不可用时尝试同一张图的备用地址。
+      }
+    }
+    return null;
   }
 
   /// 判断是否为自定义流式音源的兼容错误（部分设备/版本不支持

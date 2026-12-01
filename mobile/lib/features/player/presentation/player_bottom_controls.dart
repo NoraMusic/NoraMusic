@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
+import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/centered_lyrics.dart';
@@ -105,6 +106,7 @@ class PlayerBottomControls extends ConsumerWidget {
                 ? ref.watch(currentLine)
                 : ref.read(currentLine);
             var status = ' ';
+            var loadingLyrics = false;
             if (!classic && lyric == null) {
               final (loading, error, lines) = ref.watch(
                 playerProvider.select(
@@ -115,23 +117,36 @@ class PlayerBottomControls extends ConsumerWidget {
                   ),
                 ),
               );
-              status = loading
-                  ? '正在加载歌词…'
-                  : error != null
+              loadingLyrics = loading && (lines?.isEmpty ?? true);
+              status = error != null
                   ? '歌词暂不可用'
                   : lines?.any((line) => line.text.trim().isNotEmpty) == true
                   ? ' '
                   : '暂无歌词';
             }
-            return _PlayerLyricPreview(
-              text: lyric ?? status,
-              style: tokens.typo.caption.copyWith(
-                color: classic
-                    ? secondaryText
-                    : foreground.withValues(alpha: darkBackdrop ? 0.58 : 0.66),
-                fontWeight: classic ? FontWeight.w500 : null,
+            final style = tokens.typo.caption.copyWith(
+              color: classic
+                  ? secondaryText
+                  : foreground.withValues(alpha: darkBackdrop ? 0.58 : 0.66),
+              fontWeight: classic ? FontWeight.w500 : null,
+            );
+            return NoraSkeletonTransition(
+              loading: loadingLyrics,
+              skeleton: SizedBox(
+                width: tokens.space.huge * 3,
+                child: NoraSkeletonGroup(
+                  label: '加载歌词',
+                  child: NoraSkeletonLine(
+                    style: style,
+                    widthFactors: const [1],
+                  ),
+                ),
               ),
-              onTap: lyric == null ? null : onOpenLyrics,
+              child: _PlayerLyricPreview(
+                text: lyric ?? status,
+                style: style,
+                onTap: lyric == null ? null : onOpenLyrics,
+              ),
             );
           },
         );
