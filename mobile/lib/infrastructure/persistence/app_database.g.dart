@@ -1188,18 +1188,44 @@ class $CatalogCachesTable extends CatalogCaches
 }
 
 class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
+  /// 唯一缓存键（含平台 / 资源 / vary 维度），主键。
   final String cacheKey;
+
+  /// 平台编码。
   final String platformCode;
+
+  /// 生成该响应的适配器版本，版本升级即缓存失效。
   final String adapterVersion;
+
+  /// 资源类型（目录等投影类别），键的组成维度之一。
   final String resourceType;
+
+  /// 影响响应内容的可变参数指纹，用于区分同键不同 vary 的响应。
   final String varyFingerprint;
+
+  /// 响应体原文。
   final String body;
+
+  /// 响应头的 JSON 投影。
   final String headersJson;
+
+  /// 首次抓取时间，UTC 毫秒。
   final int fetchedAt;
+
+  /// 最近一次校验（命中确认仍有效）时间，UTC 毫秒。
   final int lastValidatedAt;
+
+  /// 写入时记录的原始 HTTP 过期时间，UTC 毫秒；v2 条目读取时按内容指纹
+  /// 复用，不再受该值约束。
   final int expiresAt;
+
+  /// 序列化字节大小，用于缓存请求预算统计。
   final int byteSize;
+
+  /// 累计访问次数，用于 LRU 淘汰排序。
   final int accessCount;
+
+  /// 最近访问时间，UTC 毫秒，用于 LRU 淘汰排序。
   final int lastAccessedAt;
   const CatalogCacheRow({
     required this.cacheKey,
@@ -1683,7 +1709,10 @@ class $CacheSettingsTable extends CacheSettings
 }
 
 class CacheSetting extends DataClass implements Insertable<CacheSetting> {
+  /// 单行标识，固定取 1，作主键。
   final int id;
+
+  /// 缓存总字节上限，默认 4 GiB。
   final int maxBytes;
   const CacheSetting({required this.id, required this.maxBytes});
   @override
@@ -1801,6 +1830,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SourceRecordsTable sourceRecords = $SourceRecordsTable(this);
   late final $CatalogCachesTable catalogCaches = $CatalogCachesTable(this);
   late final $CacheSettingsTable cacheSettings = $CacheSettingsTable(this);
+  late final Index catalogCachesByteSizeIdx = Index(
+    'catalog_caches_byte_size_idx',
+    'CREATE INDEX catalog_caches_byte_size_idx ON catalog_caches (byte_size)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1809,6 +1842,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sourceRecords,
     catalogCaches,
     cacheSettings,
+    catalogCachesByteSizeIdx,
   ];
 }
 

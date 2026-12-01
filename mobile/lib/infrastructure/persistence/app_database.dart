@@ -45,6 +45,7 @@ class SourceRecords extends Table {
 /// 由 data/database/dao/cache_dao.dart 读写，依据 byteSize 与访问统计
 /// 在容量预算内做 LRU 修剪。
 @DataClassName('CatalogCacheRow')
+@TableIndex(name: 'catalog_caches_byte_size_idx', columns: {#byteSize})
 class CatalogCaches extends Table {
   /// 唯一缓存键（含平台 / 资源 / vary 维度），主键。
   TextColumn get cacheKey => text()();
@@ -101,10 +102,11 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   /// 按版本增量迁移：v2 建目录缓存表；v3 补 byteSize / accessCount /
   /// lastAccessedAt 统计列并建容量配置表，同时回填存量条目的字节与访问时间。
+  /// v4 添加覆盖索引，让容量统计只扫描索引页。
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -121,6 +123,13 @@ class AppDatabase extends _$AppDatabase {
           UPDATE catalog_caches SET
             byte_size = length(CAST(body AS BLOB)) + length(CAST(headers_json AS BLOB)),
             last_accessed_at = last_validated_at
+        ''');
+      }
+      if (from < 4) {
+        // Drift 在迁移完成后才更新 user_version，重启可能重试这一条语句。
+        await customStatement('''
+          CREATE INDEX IF NOT EXISTS catalog_caches_byte_size_idx
+          ON catalog_caches (byte_size)
         ''');
       }
     },

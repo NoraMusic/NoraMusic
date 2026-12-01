@@ -75,14 +75,11 @@ final class CacheDao implements PlatformCacheStore {
   /// 写入或覆盖条目（保留原访问计数），随后按容量修剪。
   @override
   Future<void> write(CacheEntry entry) => db.transaction(() async {
-    final previous = await (db.select(
-      db.catalogCaches,
-    )..where((t) => t.cacheKey.equals(entry.key))).getSingleOrNull();
     final headersJson = jsonEncode(entry.headers);
     await db
         .into(db.catalogCaches)
-        .insertOnConflictUpdate(
-          CatalogCacheRow(
+        .insert(
+          CatalogCachesCompanion.insert(
             cacheKey: entry.key,
             platformCode: entry.platform,
             adapterVersion: entry.adapterVersion,
@@ -93,11 +90,25 @@ final class CacheDao implements PlatformCacheStore {
             fetchedAt: entry.fetchedAt.millisecondsSinceEpoch,
             lastValidatedAt: entry.lastValidatedAt.millisecondsSinceEpoch,
             expiresAt: entry.expiresAt.millisecondsSinceEpoch,
-            byteSize:
-                utf8.encode(entry.body).length +
-                utf8.encode(headersJson).length,
-            accessCount: previous?.accessCount ?? 1,
-            lastAccessedAt: _clock().millisecondsSinceEpoch,
+            byteSize: Value(
+              utf8.encode(entry.body).length + utf8.encode(headersJson).length,
+            ),
+            lastAccessedAt: Value(_clock().millisecondsSinceEpoch),
+          ),
+          onConflict: DoUpdate.withExcluded(
+            (_, incoming) => CatalogCachesCompanion.custom(
+              platformCode: incoming.platformCode,
+              adapterVersion: incoming.adapterVersion,
+              resourceType: incoming.resourceType,
+              varyFingerprint: incoming.varyFingerprint,
+              body: incoming.body,
+              headersJson: incoming.headersJson,
+              fetchedAt: incoming.fetchedAt,
+              lastValidatedAt: incoming.lastValidatedAt,
+              expiresAt: incoming.expiresAt,
+              byteSize: incoming.byteSize,
+              lastAccessedAt: incoming.lastAccessedAt,
+            ),
           ),
         );
     await _trim();
