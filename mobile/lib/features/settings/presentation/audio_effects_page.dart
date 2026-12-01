@@ -1115,7 +1115,10 @@ class _EffectsGlassSurface extends ConsumerWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: tint ?? tokens.colors.surface,
+        color: Color.alphaBlend(
+          tint ?? Colors.transparent,
+          tokens.colors.surface.withValues(alpha: 1.0),
+        ),
         borderRadius: tokens.shape.rLg,
         border: border ?? Border.all(color: tokens.colors.hairline, width: 0.7),
       ),

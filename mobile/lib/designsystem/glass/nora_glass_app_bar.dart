@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -66,6 +67,7 @@ class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
     final toolbarHeight =
         widget.toolbarHeight ?? NoraGlassToolbar.heightOf(context);
     final toolbarInsets = widget.toolbarInsets;
+    final effectsEnabled = NoraGlassEffectsScope.enabledOf(context);
 
     return Stack(
       fit: StackFit.expand,
@@ -111,9 +113,12 @@ class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
                     builder: (context, fraction, _) {
                       if (fraction == 0) return const SizedBox.expand();
 
+                      final surface = widget.tint ?? tokens.colors.canvasElevated;
+                      if (!effectsEnabled) {
+                        return ColoredBox(color: surface.withValues(alpha: 1.0));
+                      }
                       final sigma = _maxBlur * fraction;
-                      final tint = (widget.tint ?? tokens.colors.canvasElevated)
-                          .withValues(alpha: 0.72 * fraction);
+                      final tint = surface.withValues(alpha: 0.72 * fraction);
                       final hairline = tokens.colors.hairline.withValues(
                         alpha: 0.06 * fraction,
                       );

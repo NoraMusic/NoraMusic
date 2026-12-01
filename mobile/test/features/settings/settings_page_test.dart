@@ -1,7 +1,11 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:noramusic/app/app.dart';
+import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -11,9 +15,13 @@ import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
+import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
+import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
+import 'package:noramusic/infrastructure/persistence/app_database.dart';
+import 'package:noramusic/infrastructure/persistence/persistence_providers.dart';
 import 'package:noramusic/routing/app_router.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
@@ -71,6 +79,84 @@ Widget _wrap({
 }
 
 void main() {
+  testWidgets('theme glass toggle updates shared surfaces and keeps its scroll', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.defaultRouteNameTestValue = '/settings/theme';
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    final persistence = LibraryPersistence();
+    addTearDown(persistence.dispose);
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    await persistence.write(permissionOnboardingStorageKey, {
+      'version': permissionOnboardingVersion,
+    });
+
+    Widget app() => ProviderScope(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(database),
+        libraryPersistenceProvider.overrideWithValue(persistence),
+        playerProvider.overrideWith(_TestPlayer.new),
+      ],
+      child: NoraMusicApp(createContainer: AppContainer.create),
+    );
+
+    final page = find.byType(ThemeSettingsPage);
+    final row = find.widgetWithText(ToggleRow, '磨玻璃效果');
+    final control = find.descendant(of: row, matching: find.byType(Switch));
+    final lenses = find.descendant(
+      of: page,
+      matching: find.byType(LiquidGlassLens),
+    );
+    final backdrop = find.descendant(
+      of: page,
+      matching: find.byType(BackdropFilter),
+    );
+    final scroll = find.descendant(
+      of: page,
+      matching: find.byType(Scrollable),
+    ).first;
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final position = tester.state<ScrollableState>(scroll).position;
+    final offset = position.pixels;
+    expect(offset, greaterThan(0));
+    expect(tester.widget<Switch>(control).value, isTrue);
+    expect(lenses, findsWidgets);
+    expect(backdrop, findsWidgets);
+
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(control).value, isFalse);
+    expect(persistence.read('theme-effects')?['frosted'], isFalse);
+    expect(lenses, findsNothing);
+    expect(backdrop, findsNothing);
+    expect(tester.state<ScrollableState>(scroll).position, same(position));
+    expect(position.pixels, offset);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(control).value, isFalse);
+    expect(lenses, findsNothing);
+
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(control).value, isTrue);
+    expect(persistence.read('theme-effects')?['frosted'], isTrue);
+    expect(lenses, findsWidgets);
+    expect(backdrop, findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('theme settings save the selected playback controls style', (
     tester,
   ) async {

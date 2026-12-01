@@ -38,6 +38,7 @@ private final class NoraChromeView: NSObject, FlutterPlatformView {
   private var coverLeading: NSLayoutConstraint?
   private var coverWidth: NSLayoutConstraint?
   private var surface: UIColor?
+  private var frostedGlass = true
   private var currentArtwork: Artwork?
   private var songIcon: UIImage?
 
@@ -88,7 +89,6 @@ private final class NoraChromeView: NSObject, FlutterPlatformView {
       coverWidth = width
     }
     update(initial)
-    updateMaterial()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let data = call.arguments as? [String: Any] else {
         result(FlutterMethodNotImplemented)
@@ -120,9 +120,8 @@ private final class NoraChromeView: NSObject, FlutterPlatformView {
     if let radius = data["radius"] as? NSNumber {
       background.maximumRadius = CGFloat(radius.doubleValue)
     }
-    if UIAccessibility.isReduceTransparencyEnabled {
-      background.backgroundColor = surface ?? .secondarySystemBackground
-    }
+    frostedGlass = data["frostedGlass"] as? Bool ?? true
+    updateMaterial()
     if showsTabs {
       let selected = data["selected"] as? Int ?? 0
       let showIcons = data["showIcons"] as? Bool ?? true
@@ -213,18 +212,19 @@ private final class NoraChromeView: NSObject, FlutterPlatformView {
   }
 
   @objc private func updateMaterial() {
-    if UIAccessibility.isReduceTransparencyEnabled {
-      background.effect = nil
-      background.backgroundColor = surface ?? .secondarySystemBackground
+    guard frostedGlass && !UIAccessibility.isReduceTransparencyEnabled else {
+      if background.effect != nil { background.effect = nil }
+      background.backgroundColor = surface?.withAlphaComponent(1) ?? .secondarySystemBackground
+      return
+    }
+    guard background.effect == nil else { return }
+    background.backgroundColor = .clear
+    if #available(iOS 26.0, *) {
+      let glass = UIGlassEffect(style: .regular)
+      glass.isInteractive = true
+      background.effect = glass
     } else {
-      background.backgroundColor = .clear
-      if #available(iOS 26.0, *) {
-        let glass = UIGlassEffect(style: .regular)
-        glass.isInteractive = true
-        background.effect = glass
-      } else {
-        background.effect = UIBlurEffect(style: .systemMaterial)
-      }
+      background.effect = UIBlurEffect(style: .systemMaterial)
     }
   }
 

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 typedef IosChromePlayback = ({
@@ -52,6 +53,7 @@ class _IosChromeState extends State<IosChrome> {
       'surface': tokens.colors.surface.toARGB32(),
       'radius': tokens.shape.rPill.topLeft.x,
       ...widget.data,
+      'frostedGlass': NoraGlassEffectsScope.enabledOf(context),
       if (widget.playback != null) ...{
         'ringWidth': tokens.components.miniPlayer.orbProgressThickness,
         'ringColor': tokens.colors.accent.toARGB32(),

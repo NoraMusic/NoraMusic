@@ -365,8 +365,11 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
     final sheet = tokens.components.sheet;
     final glass = tokens.glass;
     final isDark = tokens.brightness == Brightness.dark;
+    final effectsEnabled = NoraGlassEffectsScope.enabledOf(context);
     final tint = tokens.colors.canvasElevated.withValues(
-      alpha: isDark ? glass.lightOpacityDark : glass.lightOpacityLight,
+      alpha: effectsEnabled
+          ? (isDark ? glass.lightOpacityDark : glass.lightOpacityLight)
+          : 1.0,
     );
     final media = MediaQuery.of(context);
     final view = View.of(context);
@@ -528,6 +531,7 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
         child: ClipRRect(
           borderRadius: _borderRadius,
           child: BackdropFilter(
+            enabled: effectsEnabled,
             filter: _blur,
             child: DecoratedBox(
               decoration: BoxDecoration(

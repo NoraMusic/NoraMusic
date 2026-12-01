@@ -20,6 +20,26 @@ enum GlassIntensity {
   heavy,
 }
 
+/// 应用的磨玻璃偏好，供 Flutter 表面和 iOS 原生栏读取。
+class NoraGlassEffectsScope extends InheritedWidget {
+  const NoraGlassEffectsScope({
+    super.key,
+    required this.enabled,
+    required super.child,
+  });
+
+  final bool enabled;
+
+  static bool enabledOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NoraGlassEffectsScope>()
+          ?.enabled ??
+      true;
+
+  @override
+  bool updateShouldNotify(NoraGlassEffectsScope oldWidget) =>
+      oldWidget.enabled != enabled;
+}
+
 /// 被更大的毛玻璃覆盖时，子树内的玻璃控件可跳过独立的背景采样。
 class NoraGlassBackdropScope extends InheritedWidget {
   const NoraGlassBackdropScope({
@@ -142,6 +162,36 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final effectiveBorderRadius = isPill
         ? BorderRadius.circular(tokens.shape.pill)
         : (borderRadius ?? BorderRadius.circular(tokens.shape.md));
+
+    Widget content = child;
+    if (padding != null) {
+      content = Padding(padding: padding!, child: content);
+    }
+    if (constraints != null || width != null || height != null) {
+      content = Container(
+        width: width,
+        height: height,
+        constraints: constraints,
+        child: content,
+      );
+    }
+
+    if (!NoraGlassEffectsScope.enabledOf(context)) {
+      final solid = tokens.colors.surface.withValues(alpha: 1.0);
+      return Padding(
+        padding: margin ?? EdgeInsets.zero,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(tint ?? Colors.transparent, solid),
+            borderRadius: effectiveBorderRadius,
+            border: border ?? Border.all(color: tokens.colors.hairline),
+            boxShadow: shadows,
+          ),
+          child: ClipRRect(borderRadius: effectiveBorderRadius, child: content),
+        ),
+      );
+    }
+
     // 顶部圆角、底部直角的贴底弹层：让着色器保留真实圆角半径并把底部圆角延展到屏幕外，
     // 避免把 cornerRadius 降为 0 后，Impeller 的 ClipRRect 无法裁剪 BackdropFilter 导致四角漏光。
     final isTopOnlyRounded =
@@ -286,18 +336,6 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       liteGlass: isLite,
     );
 
-    Widget content = child;
-    if (padding != null) {
-      content = Padding(padding: padding!, child: content);
-    }
-    if (constraints != null || width != null || height != null) {
-      content = Container(
-        width: width,
-        height: height,
-        constraints: constraints,
-        child: content,
-      );
-    }
     if (bottomOverhang > 0) {
       content = Padding(
         padding: EdgeInsets.only(bottom: bottomOverhang),

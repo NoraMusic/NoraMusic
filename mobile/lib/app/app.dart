@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/core/debug/logarte_debug.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/tokens/color_tokens.dart';
@@ -187,10 +189,16 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
                   child: page,
                 ),
         );
-        return NoraShimmerScope(
-          child: !isIOS && kDebugMode && widget.enableDebugConsole
-              ? _LogarteHost(child: hosted)
-              : hosted,
+        return Consumer(
+          builder: (context, ref, child) => NoraGlassEffectsScope(
+            enabled: ref.watch(settingsProvider.select((s) => s.frostedGlass)),
+            child: child!,
+          ),
+          child: NoraShimmerScope(
+            child: !isIOS && kDebugMode && widget.enableDebugConsole
+                ? _LogarteHost(child: hosted)
+                : hosted,
+          ),
         );
       },
     );

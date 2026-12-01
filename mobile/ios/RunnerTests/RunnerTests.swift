@@ -5,6 +5,39 @@ import XCTest
 
 class RunnerTests: XCTestCase {
   @MainActor
+  func testChromeAppliesFrostedGlassPreferenceAtCreationAndOnUpdate() throws {
+    for mode in ["player", "tabs"] {
+      let messenger = ChromeMessenger()
+      let factory = NoraChromeFactory(messenger: messenger)
+      var snapshot: [String: Any] = [
+        "mode": mode, "surface": 0x608F9AAA, "frostedGlass": false,
+      ]
+      let chrome = factory.create(
+        withFrame: CGRect(x: 0, y: 0, width: 335, height: 58),
+        viewIdentifier: 0, arguments: snapshot)
+      defer { withExtendedLifetime(chrome) {} }
+      let view = try XCTUnwrap(chrome.view() as? UIVisualEffectView)
+      let controls = try XCTUnwrap(view.contentView.subviews.first)
+      XCTAssertNil(view.effect)
+      XCTAssertEqual(try XCTUnwrap(view.backgroundColor).cgColor.alpha, 1)
+
+      snapshot["frostedGlass"] = true
+      try messenger.update(snapshot)
+      if UIAccessibility.isReduceTransparencyEnabled {
+        XCTAssertNil(view.effect)
+      } else {
+        XCTAssertNotNil(view.effect)
+      }
+
+      snapshot["frostedGlass"] = false
+      try messenger.update(snapshot)
+      XCTAssertNil(view.effect)
+      XCTAssertEqual(try XCTUnwrap(view.backgroundColor).cgColor.alpha, 1)
+      XCTAssertTrue(view.contentView.subviews.first === controls)
+    }
+  }
+
+  @MainActor
   func testMiniPlayerKeepsTransportControlsAligned() throws {
     let messenger = ChromeMessenger()
     let factory = NoraChromeFactory(messenger: messenger)

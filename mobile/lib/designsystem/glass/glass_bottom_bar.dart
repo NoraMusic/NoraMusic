@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 底部双层悬浮液态玻璃胶囊（迷你播放条 + 导航胶囊）的统一宽度，确保上下视觉等宽对齐。
@@ -31,8 +32,12 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
   final isFlutterTest =
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
   final disableMotion = MediaQuery.disableAnimationsOf(context);
+  final effectsEnabled = NoraGlassEffectsScope.enabledOf(context);
   final useGlassPill =
-      !isFlutterTest && !disableMotion && ImageFilter.isShaderFilterSupported;
+      effectsEnabled &&
+      !isFlutterTest &&
+      !disableMotion &&
+      ImageFilter.isShaderFilterSupported;
   final barWidth = horizontalInsets == null
       ? noraFloatingCapsuleWidth(context)
       : MediaQuery.sizeOf(context).width - horizontalInsets.horizontal;
@@ -94,30 +99,32 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
                 ? LiquidGlassTabBar.defaultDarkStyle
                 : LiquidGlassTabBar.defaultStyle)
             .copyWith(
-              color: noraFloatingCapsuleTint(tokens),
-              blur: 3.5,
+              color: effectsEnabled
+                  ? noraFloatingCapsuleTint(tokens)
+                  : tokens.colors.canvasElevated.withValues(alpha: 1.0),
+              blur: effectsEnabled ? 3.5 : 0,
               saturation: isDark ? 1.35 : 1.85,
               refractionIndex: 1.18,
               refractionWidth: 18,
               dispersion: 1.1,
-              specular: const LiquidGlassLight.specular(
+              specular: LiquidGlassLight.specular(
                 thickness: 4.2,
                 sharpness: 0.52,
                 angle: 39.0,
                 spread: 0.88,
-                intensity: 1.0,
+                intensity: effectsEnabled ? 1.0 : 0,
               ),
               glow: LiquidGlassLight.glow(
                 thickness: 8.0,
                 angle: 129.0,
                 spread: 0.50,
-                intensity: isDark ? 0.35 : 0.55,
+                intensity: effectsEnabled ? (isDark ? 0.35 : 0.55) : 0,
               ),
               shadow: LiquidGlassShadow(
                 blur: 16,
                 opacity: isDark ? 0.32 : 0.20,
               ),
-              liteGlass: isFlutterTest,
+              liteGlass: isFlutterTest || !effectsEnabled,
             ),
   );
 }

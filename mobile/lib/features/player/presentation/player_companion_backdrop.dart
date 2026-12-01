@@ -125,7 +125,10 @@ class PlayerCompanionBackdrop extends ConsumerWidget {
           ),
           ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-            child: LiquidGlassBatch(child: child),
+            child: LiquidGlassBatch(
+              enabled: NoraGlassEffectsScope.enabledOf(context),
+              child: child,
+            ),
           ),
         ],
       ),

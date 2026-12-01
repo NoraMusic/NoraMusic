@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/animations/nora_motion.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -92,7 +93,10 @@ class NoraPageBackdrop extends StatelessWidget {
           ),
           ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-            child: LiquidGlassBatch(child: child),
+            child: LiquidGlassBatch(
+              enabled: NoraGlassEffectsScope.enabledOf(context),
+              child: child,
+            ),
           ),
         ],
       ),

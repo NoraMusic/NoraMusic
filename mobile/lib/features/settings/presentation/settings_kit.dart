@@ -297,7 +297,9 @@ class _PanelCardState extends ConsumerState<PanelCard> {
         : Container(
             margin: widget.margin,
             decoration: BoxDecoration(
-              color: tokens.colors.surface,
+              color: frostedEnabled
+                  ? tokens.colors.surface
+                  : tokens.colors.surface.withValues(alpha: 1.0),
               borderRadius: borderRadius,
               border: widget.insetBorder ? border : null,
               boxShadow: hasArtworkBackground
