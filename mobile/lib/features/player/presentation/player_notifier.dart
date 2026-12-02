@@ -1313,7 +1313,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
-  /// 强制重新加载当前曲库曲目的歌词(加载失败后的用户重试入口)。
+  /// 打开歌词页时为缺少歌词的曲目补取一次，复用已有歌词和在途请求。
+  Future<void> loadLyricsOnOpen() async {
+    if (state.lyrics?.lines.isNotEmpty == true) return;
+    await retryLyrics();
+  }
+
+  /// 强制重新加载当前曲库曲目的歌词。
   Future<void> retryLyrics() async {
     final track = state.catalogTrack;
     if (track == null || state.lyricsLoading) return;

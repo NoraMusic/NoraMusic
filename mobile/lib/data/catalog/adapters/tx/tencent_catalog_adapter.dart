@@ -170,11 +170,19 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     );
   }
 
-  /// 取评论接口需要的数字 songId：优先 payload meta，缺失回退远端 id。
-  String _songId(Track track) {
+  /// 评论接口需要数字歌曲 ID，QQ 的 songmid 需要通过曲目详情换取该 ID。
+  int? _numericSongId(Track track) {
+    int? parse(Object? value) {
+      final id = int.tryParse(text(value), radix: 10);
+      return id != null && id > 0 ? id : null;
+    }
+
     final meta = track.providerPayload?.musicInfo['meta'];
-    final value = meta is Map<String, dynamic> ? meta['songId'] : null;
-    return requiredText(value ?? track.key.remoteSongId);
+    final payloadId = switch (meta) {
+      {'songId': final value} => parse(value),
+      _ => null,
+    };
+    return payloadId ?? parse(track.key.remoteSongId);
   }
 
   /// 歌词/翻译字段是 base64 文本；坏字节容错解码，非法 base64 视为 schema 变化。
@@ -303,7 +311,11 @@ final class TencentCatalogAdapter extends CatalogStrategy {
     required RequestScope scope,
   }) async {
     requireSource(track.key.sourceCode);
-    final songId = _songId(track);
+    final id =
+        _numericSongId(track) ??
+        _numericSongId(await getTrack(track.key, scope: scope));
+    if (id == null) schema();
+    final songId = id.toString();
     late CatalogDocument response;
     if (sort == CommentSort.hot) {
       response = await transport.get(

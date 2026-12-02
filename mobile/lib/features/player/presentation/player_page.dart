@@ -132,6 +132,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       initialPage: widget.initiallyShowsLyrics ? _lyricsPage : _coverPage,
       keepPage: false,
     )..addListener(_onContentScroll);
+    ref.listenManual(
+      playerProvider.select((state) => state.catalogTrack?.key),
+      (_, key) {
+        if (key != null &&
+            _pageProgress(_contentController).round() == _lyricsPage) {
+          _loadLyricsAfterFrame();
+        }
+      },
+      fireImmediately: true,
+    );
   }
 
   @override
@@ -164,6 +174,15 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   }
 
   void _openLyrics() => _showPage(_lyricsPage);
+
+  void _loadLyricsAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pageProgress(_contentController).round() != _lyricsPage) {
+        return;
+      }
+      unawaited(ref.read(playerProvider.notifier).loadLyricsOnOpen());
+    });
+  }
 
   void _onContentScroll() {
     if (_pageProgress(_contentController) > 0 &&
@@ -665,6 +684,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
     return PageView(
       controller: _contentController,
+      onPageChanged: (page) {
+        if (page == _lyricsPage) _loadLyricsAfterFrame();
+      },
       // 唱片柔影可以超出分页区域，自然过渡到下方的共享背景。
       clipBehavior: Clip.none,
       // 保留相邻页布局，进入视口时再同步当前歌词行。
