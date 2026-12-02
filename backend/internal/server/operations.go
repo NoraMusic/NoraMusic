@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/mynora/noramusic/backend/internal/maintenance"
@@ -220,8 +219,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) error {
 	if err = s.DB.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
 		return err
 	}
-	var disk syscall.Statfs_t
-	diskHealthy := syscall.Statfs(s.Config.DataDir, &disk) == nil
+	diskHealthy := isDiskHealthy(s.Config.DataDir)
 	respond(w, r, 200, map[string]any{
 		"migrationVersion": version, "databaseHealthy": true, "journalMode": mode,
 		"assetStorageHealthy": diskHealthy, "activeRooms": s.rooms.count(),
