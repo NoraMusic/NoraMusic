@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
+import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
@@ -39,6 +40,13 @@ class _TestPlayer extends PlayerNotifier {
 
   @override
   PlayerState build() => _initial;
+
+  @override
+  void playQueuedTrack(String id) {
+    state = state.copyWith(
+      currentTrack: state.queue.firstWhere((track) => track.id == id),
+    );
+  }
 
   @override
   Future<void> loadCommentsOnOpen() async {}
@@ -95,6 +103,7 @@ Widget _wrapHost({
   required Widget Function(BuildContext context) builder,
   EdgeInsets padding = EdgeInsets.zero,
   bool disableMotion = false,
+  TextScaler? textScaler,
 }) {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
   return ProviderScope(
@@ -108,6 +117,7 @@ Widget _wrapHost({
             padding: padding,
             viewPadding: padding,
             disableAnimations: disableMotion,
+            textScaler: textScaler,
           ),
           child: child!,
         );
@@ -131,6 +141,111 @@ Widget _openMoreButton(BuildContext context) => Center(
 );
 
 void main() {
+  for (final scenario in [
+    (
+      label: 'portrait',
+      size: const Size(390, 844),
+      dark: false,
+      textScale: 1.0,
+    ),
+    (
+      label: 'large text in landscape',
+      size: const Size(667, 375),
+      dark: true,
+      textScale: 2.0,
+    ),
+  ]) {
+    testWidgets(
+      'queue sheet centers the current track on open (${scenario.label})',
+      (tester) async {
+        await tester.binding.setSurfaceSize(scenario.size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final date = DateTime.utc(2026);
+        final queue = List.generate(200, (index) {
+          final track = Track(
+            key: SongKey(
+              sourceCode: SourceCode.kw,
+              remoteSongId: 'queue-$index',
+            ),
+            title: '歌曲 ${index + 1}',
+            artists: const [ArtistRef(name: '歌手')],
+            sourceLabel: 'kw',
+            createdAt: date,
+            updatedAt: date,
+          );
+          return PlaybackQueueItem(track: track);
+        });
+        final player = _TestPlayer(
+          PlayerState(queue: queue, currentTrack: queue[28]),
+        );
+        await tester.pumpWidget(
+          _wrapHost(
+            dark: scenario.dark,
+            player: player,
+            disableMotion: scenario.dark,
+            textScaler: TextScaler.linear(scenario.textScale),
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showQueueSheet(context),
+                child: const Text('open_queue'),
+              ),
+            ),
+          ),
+        );
+
+        final list = find.byType(ListView);
+        final scrollable = find.descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        );
+        ScrollPosition position() =>
+            tester.state<ScrollableState>(scrollable).position;
+        Future<double> openQueue() async {
+          await tester.tap(find.text('open_queue'));
+          await tester.pump();
+          final firstOffset = position().pixels;
+          await tester.pumpAndSettle();
+          return firstOffset;
+        }
+
+        Future<void> closeQueue() async {
+          Navigator.of(tester.element(list)).pop();
+          await tester.pumpAndSettle();
+        }
+
+        final openingOffset = await openQueue();
+        final currentRow = find.ancestor(
+          of: find.text(queue[28].title),
+          matching: find.byType(GlassCard),
+        );
+        expect(position().pixels, openingOffset);
+        expect(
+          tester.getCenter(currentRow).dy,
+          closeTo(tester.getCenter(list).dy, 0.01),
+        );
+
+        await tester.drag(list, const Offset(0, -96));
+        await tester.pumpAndSettle();
+        final manualOffset = position().pixels;
+        expect(manualOffset, greaterThan(openingOffset));
+        player.playQueuedTrack(queue.first.id);
+        await tester.pump();
+        expect(position().pixels, manualOffset);
+
+        await closeQueue();
+        expect(await openQueue(), 0);
+        await tester.tap(find.text(queue.first.title));
+        await tester.pumpAndSettle();
+        expect(list, findsNothing);
+
+        player.playQueuedTrack(queue.last.id);
+        expect(await openQueue(), position().maxScrollExtent);
+        expect(find.text(queue.last.title).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'queue sheet renders flush full-width bottom drawer with top-only radius and safe bottom padding',
     (tester) async {

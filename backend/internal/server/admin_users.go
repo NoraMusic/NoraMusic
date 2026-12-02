@@ -356,14 +356,6 @@ func (s *Server) adminData(w http.ResponseWriter, r *http.Request) error {
 	return s.adminRows(w, r, `SELECT id,'backup' AS type,owner_id,status,size_bytes,created_at FROM backups ORDER BY created_at DESC LIMIT 200`)
 }
 
-// adminListUpdates 分页列出远程更新版本、发布/撤回状态以及对应 APK 的对象存储同步状态（需管理员会话）。
-func (s *Server) adminListUpdates(w http.ResponseWriter, r *http.Request) error {
-	return s.adminRows(w, r, `SELECT m.id,m.platform,m.version,m.abi,m.published_at,a.sha256,a.size_bytes,CASE WHEN w.manifest_id IS NULL THEN 'published' ELSE 'withdrawn' END AS status,
-		(SELECT os.status FROM object_storage_sync os WHERE os.object_key='apk/'||m.version||'/'||m.abi||'.apk' AND os.sha256=a.sha256 AND os.size_bytes=a.size_bytes LIMIT 1) AS oss_status,
-		(SELECT os.last_error FROM object_storage_sync os WHERE os.object_key='apk/'||m.version||'/'||m.abi||'.apk' AND os.sha256=a.sha256 AND os.size_bytes=a.size_bytes LIMIT 1) AS oss_error
-		FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id LEFT JOIN withdrawn_updates w ON w.manifest_id=m.id ORDER BY m.published_at DESC LIMIT 200`)
-}
-
 // adminWithdrawUpdate 撤回指定版本的远程更新（仅 owner，需密码二次校验）：撤回后客户端不再收到该版本的升级提示。
 func (s *Server) adminWithdrawUpdate(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner"); e != nil {

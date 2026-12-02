@@ -92,7 +92,7 @@ const errors = {
 };
 
 const syncStatusLabels = { pending: '待同步', running: '同步中', ok: '已同步', error: '同步失败' };
-const ossStatusLabels = { ok: '已同步', running: '同步中', pending: '待同步', error: '同步失败' };
+const ossStatusLabels = { ok: '已同步', running: '同步中', pending: '待同步', error: '同步失败', unverified: '未核验' };
 
 const statusMeta = {
   active: { label: '正常', cls: 'active' },
@@ -527,6 +527,9 @@ function tableCell(key, value, row) {
   }
   if (key === 'status') {
     return renderStatusPill(value);
+  }
+  if (key === 'release_source') {
+    return `<span class="cell-time">${value === 'bundle' ? '当前镜像' : '数据库'}</span>`;
   }
   if (key === 'admin_role') {
     if (!value) return '<span class="cell-time">普通用户</span>';
@@ -1176,7 +1179,7 @@ async function load(key) {
         );
     } else if (key === 'updates') {
       html =
-        pageHeader('应用更新', '签名 APK 随发布镜像进入 /opt/noramusic/releases，服务启动时自动导入当前实例；可在此触发 OSS 同步或下架版本。') +
+        pageHeader('应用更新', 'OSS 状态来自最近一次校验。点击「同步 OSS」会核对远端 APK，文件缺失时才上传。') +
         (data.items.length
           ? renderTable(
               data.items,
@@ -1185,24 +1188,25 @@ async function load(key) {
                 ['abi', 'CPU 架构'],
                 ['status', '状态'],
                 ['oss_status', 'OSS 同步'],
+                ['release_source', '来源'],
                 ['size_bytes', '安装包大小'],
                 ['published_at', '发布时间'],
               ],
               (x) =>
                 `${
-                  x.status === 'published'
+                  ['owner', 'admin'].includes(session.role) && x.status === 'published'
                     ? `<button type="button" class="btn btn-secondary btn-xs" data-action="oss-sync" data-id="${esc(x.id)}" data-version="${esc(x.version || '')}" data-abi="${esc(x.abi || '')}">同步 OSS</button>`
                     : ''
                 }${
-                  session.role === 'owner' && x.status === 'published'
-                    ? `<button type="button" class="btn btn-danger btn-xs" data-action="withdraw" data-id="${esc(x.id)}">下架版本</button>`
+                  session.role === 'owner' && x.status === 'published' && x.manifest_id
+                    ? `<button type="button" class="btn btn-danger btn-xs" data-action="withdraw" data-id="${esc(x.manifest_id)}">下架版本</button>`
                     : ''
                 }`,
               data
             )
           : emptyState(
               '还没有已发布的应用更新',
-              '请使用发布工作流生成签名 APK 与 manifest.json，并确认镜像构建时配置了 UPDATE_SIGNING_PUBLIC_KEY。'
+              '请确认发布镜像中包含签名 APK 和对应的 manifest.json。'
             ));
     } else if (key === 'audit-events') {
       html =
@@ -1381,6 +1385,7 @@ $('content').addEventListener('click', async (e) => {
     if (!b.dataset.action) return;
 
     if (b.dataset.action === 'oss-sync') {
+      const syncPage = page;
       const scope = page === 'updates' ? 'APK' : page === 'themes' ? '主题' : '字体';
       const resourcePath = page === 'updates' ? 'updates' : page === 'themes' ? 'themes' : 'fonts';
       b.disabled = true;
@@ -1388,17 +1393,18 @@ $('content').addEventListener('click', async (e) => {
       try {
         const task = await api(`${resourcePath}/${encodeURIComponent(b.dataset.id)}/oss-sync`, {
           method: 'POST',
-          body:
-            page === 'themes' || page === 'updates'
-              ? { version: b.dataset.version || '', abi: b.dataset.abi || '' }
-              : {},
+          body: { version: b.dataset.version, abi: b.dataset.abi },
         });
         showNotice(`${scope}同步任务已提交，正在等待结果…`, 'pending');
-        const done = await watchObjectSyncTask(task, scope);
-        await load(page);
-        showNotice(syncSummary(done, scope), 'success');
+        let done;
+        try {
+          done = await watchObjectSyncTask(task, scope);
+        } finally {
+          if (page === syncPage) await load(syncPage);
+        }
+        if (page === syncPage) showNotice(syncSummary(done, scope), 'success');
       } catch (err) {
-        notice(err);
+        if (page === syncPage) notice(err);
         b.disabled = false;
         b.textContent = '同步 OSS';
       }

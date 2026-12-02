@@ -200,12 +200,13 @@ func (s *Server) adminSyncResource(w http.ResponseWriter, r *http.Request, scope
 	}
 	var in struct {
 		Version string `json:"version"`
+		ABI     string `json:"abi"`
 	}
 	if err := decode(r, &in); err != nil {
 		return err
 	}
 	target := chi.URLParam(r, "id")
-	item, err := s.objectSyncResource(r.Context(), scope, target, in.Version)
+	item, err := s.objectSyncResource(r.Context(), scope, target, in.Version, in.ABI)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fail(404, "OBJECT_STORAGE_RESOURCE_NOT_FOUND")
 	}
@@ -228,9 +229,9 @@ func (s *Server) adminSyncResource(w http.ResponseWriter, r *http.Request, scope
 
 // objectSyncResource 按 scope 从主题版本/字体目录/更新清单解析出待同步资源的 key、本地路径与校验信息；
 // APK 存在签名发布包时优先采用包内文件。
-func (s *Server) objectSyncResource(ctx context.Context, scope, target, version string) (objectSyncItem, error) {
+func (s *Server) objectSyncResource(ctx context.Context, scope, target, version, abi string) (objectSyncItem, error) {
 	item := objectSyncItem{Kind: scope}
-	var storageKey, format, abi string
+	var storageKey, format string
 	var err error
 	switch scope {
 	case "theme":
@@ -240,19 +241,7 @@ func (s *Server) objectSyncResource(ctx context.Context, scope, target, version 
 		err = s.DB.QueryRowContext(ctx, `SELECT sha256,storage_key,size_bytes,format FROM font_catalog WHERE id=?`, target).Scan(&item.Hash, &storageKey, &item.Size, &format)
 		item.Key, item.Path, item.ContentType = "fonts/"+item.Hash+"."+format, filepath.Join(s.Config.DataDir, "font-blobs", storageKey), "font/"+format
 	case "apk":
-		err = s.DB.QueryRowContext(ctx, `SELECT m.version,m.abi,a.sha256,a.storage_path,a.size_bytes FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id WHERE m.id=? AND m.platform='android' AND NOT EXISTS(SELECT 1 FROM withdrawn_updates WHERE manifest_id=m.id)`, target).Scan(&version, &abi, &item.Hash, &item.Path, &item.Size)
-		if err == nil {
-			// 存在签名发布包时优先使用：管理列表基于更新清单表，
-			// 而包目录才是启动对账所使用的来源，二者保持一致。
-			if assets, bundleErr := s.loadUpdateBundle(); bundleErr == nil {
-				for _, asset := range assets {
-					if asset.Version == version && asset.ABI == abi {
-						return apkSyncItem(asset), nil
-					}
-				}
-			}
-		}
-		item.Key, item.ContentType = "apk/"+version+"/"+abi+".apk", "application/vnd.android.package-archive"
+		return s.adminAPKSyncItem(ctx, target, version, abi)
 	default:
 		err = errors.New("invalid sync resource kind")
 	}

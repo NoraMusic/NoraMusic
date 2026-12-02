@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
@@ -69,20 +72,21 @@ class PlayerBackdrop extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final gradient = _SoftGradient(colors: colors);
     final themeColors = spec.colors.map(Color.new).toList();
+    final staticBackground = switch (spec.mode) {
+      PlayerBackgroundMode.coverBlur => true,
+      PlayerBackgroundMode.coverGradient ||
+      PlayerBackgroundMode.themeGradient => !spec.flow,
+      _ => false,
+    };
+    final rasterize = theme.platform == TargetPlatform.iOS && staticBackground;
     final Widget base = switch (spec.mode) {
-      PlayerBackgroundMode.coverBlur => ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Transform.scale(
-          scale: 1.16,
-          child: FallbackImage(
-            image: image,
-            fallbackImage: fallbackImage,
-            placeholder: gradient,
-          ),
-        ),
+      PlayerBackgroundMode.coverBlur => _blurredCover(
+        gradient,
+        rasterize: rasterize,
       ),
       PlayerBackgroundMode.coverFocus => _FocusCover(
         image: image,
@@ -121,16 +125,215 @@ class PlayerBackdrop extends ConsumerWidget {
             : Color.lerp(colors.first, Colors.white, 0.82)!,
       ),
     };
-    return RepaintBoundary(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          base,
-          DecoratedBox(
-            decoration: BoxDecoration(gradient: overlay),
-          ),
-        ],
+    final backdrop = Stack(
+      fit: StackFit.expand,
+      children: [
+        base,
+        DecoratedBox(decoration: BoxDecoration(gradient: overlay)),
+        if (!isDark &&
+            spec.mode != PlayerBackgroundMode.coverFocus &&
+            spec.mode != PlayerBackgroundMode.coverOnly)
+          const IgnorePointer(child: _MistyBlueAmbientGlow()),
+      ],
+    );
+    return rasterize
+        ? _RasterizedPlayerBackdrop(child: backdrop)
+        : RepaintBoundary(child: backdrop);
+  }
+
+  Widget _blurredCover(Widget placeholder, {required bool rasterize}) {
+    final filter = ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur);
+    final cover = Transform.scale(
+      scale: 1.16,
+      child: FallbackImage(
+        image: image,
+        fallbackImage: fallbackImage,
+        placeholder: placeholder,
       ),
+    );
+    return rasterize
+        ? _BackdropImageFilter(filter: filter, child: cover)
+        : ImageFiltered(imageFilter: filter, child: cover);
+  }
+}
+
+/// Keeps cover changes inside the backdrop's repaint boundary.
+class _BackdropImageFilter extends SingleChildRenderObjectWidget {
+  const _BackdropImageFilter({required this.filter, required super.child});
+
+  final ui.ImageFilter filter;
+
+  @override
+  _RenderBackdropImageFilter createRenderObject(BuildContext context) =>
+      _RenderBackdropImageFilter(filter);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderBackdropImageFilter renderObject,
+  ) => renderObject.filter = filter;
+}
+
+class _RenderBackdropImageFilter extends RenderProxyBox {
+  _RenderBackdropImageFilter(this._filter);
+
+  ui.ImageFilter _filter;
+
+  set filter(ui.ImageFilter value) {
+    if (_filter == value) return;
+    _filter = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) {
+      layer = null;
+      return;
+    }
+    final filterLayer = (layer as ImageFilterLayer?) ?? ImageFilterLayer();
+    filterLayer.imageFilter = _filter;
+    context.pushLayer(filterLayer, super.paint, offset);
+    layer = filterLayer;
+  }
+}
+
+class _RasterizedPlayerBackdrop extends SingleChildRenderObjectWidget {
+  const _RasterizedPlayerBackdrop({required super.child});
+
+  @override
+  RenderRepaintBoundary createRenderObject(BuildContext context) =>
+      _RenderRasterizedPlayerBackdrop();
+}
+
+/// Stores the already painted background as one texture until its content changes.
+class _RenderRasterizedPlayerBackdrop extends RenderRepaintBoundary {
+  static const _settleDelay = Duration(milliseconds: 150);
+  static const _maxTextureSide = 1200.0;
+
+  ui.Image? _snapshot;
+  Timer? _captureTimer;
+  int _paintVersion = 0;
+  int? _attemptedVersion;
+
+  @override
+  void markNeedsPaint() {
+    _invalidate();
+    super.markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final image = _snapshot;
+    if (image != null) {
+      paintImage(
+        canvas: context.canvas,
+        rect: offset & size,
+        image: image,
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.low,
+      );
+      return;
+    }
+
+    super.paint(context, offset);
+    if (size.isEmpty ||
+        _captureTimer != null ||
+        _attemptedVersion == _paintVersion) {
+      return;
+    }
+    final version = _paintVersion;
+    // Let the first image frame and theme transitions settle before capturing.
+    _captureTimer = Timer(_settleDelay, () {
+      _captureTimer = null;
+      if (attached && layer != null && version == _paintVersion) {
+        _attemptedVersion = version;
+        unawaited(_capture(version));
+      }
+    });
+  }
+
+  Future<void> _capture(int version) async {
+    final double pixelRatio = math.min(1.0, _maxTextureSide / size.longestSide);
+    final ui.Image image;
+    try {
+      image = await toImage(pixelRatio: pixelRatio);
+    } catch (_) {
+      // The live background can remain visible if the engine cannot capture it.
+      return;
+    }
+    if (!attached || version != _paintVersion) {
+      image.dispose();
+      return;
+    }
+    _snapshot = image;
+    super.markNeedsPaint();
+  }
+
+  void _invalidate() {
+    _paintVersion++;
+    _captureTimer?.cancel();
+    _captureTimer = null;
+    _snapshot?.dispose();
+    _snapshot = null;
+  }
+
+  @override
+  void dispose() {
+    _invalidate();
+    super.dispose();
+  }
+}
+
+/// 浅色播放页柔和弥散光晕，叠加在雾霾蓝与封面融合底色上，消除生硬纯色感。
+class _MistyBlueAmbientGlow extends StatelessWidget {
+  const _MistyBlueAmbientGlow();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(-0.64, -0.76),
+              radius: 0.95,
+              colors: [
+                const Color(0xFFE2EAF8).withValues(alpha: 0.48),
+                const Color(0xFFE2EAF8).withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0.72, -0.44),
+              radius: 0.92,
+              colors: [
+                const Color(0xFFCAC4E0).withValues(alpha: 0.28),
+                const Color(0xFFCAC4E0).withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(-0.56, 0.64),
+              radius: 1.05,
+              colors: [
+                const Color(0xFFB6C2D8).withValues(alpha: 0.34),
+                const Color(0xFFB6C2D8).withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -186,7 +389,7 @@ class _FocusCover extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
           child: Transform.scale(scale: 1.25, child: cover()),
         ),
         // 遮罩挂在封面方块(而非全屏)上:渐隐带相对封面自身定位,
@@ -349,7 +552,7 @@ class _FlowPainter extends CustomPainter {
   /// 仅配色或明暗变化时才重建画笔;漂移本身由 progress 触发的 repaint 驱动。
   @override
   bool shouldRepaint(_FlowPainter oldDelegate) =>
-      oldDelegate.colors != colors || oldDelegate.isDark != isDark;
+      !listEquals(oldDelegate.colors, colors) || oldDelegate.isDark != isDark;
 }
 
 /// 主题包里的播放页背景图。安装后路径为 `file://` 绝对路径。
@@ -390,7 +593,7 @@ class _ThemeImage extends StatelessWidget {
     final filtered = blur <= 0
         ? image
         : ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
             child: image,
           );
     return Opacity(opacity: opacity.clamp(0.0, 1.0), child: filtered);

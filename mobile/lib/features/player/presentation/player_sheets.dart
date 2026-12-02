@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/spectrum_bars.dart';
 import 'package:noramusic/domain/models/comments.dart';
+import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
@@ -547,19 +549,59 @@ void showQueueSheet(BuildContext context) {
     heightFactor: 0.72,
     fullBleed: true,
     avoidKeyboard: false,
-    child: const QueuePanel(),
+    child: const QueuePanel(centerCurrentTrackOnOpen: true),
   );
 }
 
 /// 播放队列内容,弹层与 /player/queue 页面共用,与原型队列弹层一致。
-class QueuePanel extends ConsumerWidget {
+class QueuePanel extends ConsumerStatefulWidget {
   /// 创建播放队列面板。
-  const QueuePanel({super.key});
+  const QueuePanel({super.key, this.centerCurrentTrackOnOpen = false});
+
+  /// 首次布局完成后将当前歌曲定位到列表中央。
+  final bool centerCurrentTrackOnOpen;
+
+  @override
+  ConsumerState<QueuePanel> createState() => _QueuePanelState();
+}
+
+class _QueuePanelState extends ConsumerState<QueuePanel> {
+  ScrollController? _scrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.centerCurrentTrackOnOpen) return;
+
+    final controller = ScrollController(keepScrollOffset: false);
+    _scrollController = controller;
+    final currentIndex = ref.read(playerProvider).currentIndex;
+    if (currentIndex < 0) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients) return;
+      final position = controller.position;
+      if (!position.hasContentDimensions) return;
+
+      final itemExtent = _QueueRow.extentOf(context);
+      final viewportHeight = position.viewportDimension;
+      final rawOffset =
+          currentIndex * itemExtent - (viewportHeight - itemExtent) / 2;
+      final targetOffset = rawOffset.clamp(0.0, position.maxScrollExtent);
+      controller.jumpTo(targetOffset);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController?.dispose();
+    super.dispose();
+  }
 
   /// 渲染队列列表、清空入口与保存为歌单按钮。
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
     final state = ref.watch(playerProvider);
     final queue = state.queue;
 
@@ -623,30 +665,27 @@ class QueuePanel extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Expanded(
-          child: ListView(
+          child: ListView.builder(
+            controller: _scrollController,
             padding: const EdgeInsets.only(bottom: 4),
-            children: [
-              for (var i = 0; i < queue.length; i++)
-                _QueueRow(
-                  index: i,
-                  track: queue[i],
-                  cover: catalogTrackCover(
-                    ref,
-                    state.catalogTracks[queue[i].id],
-                  ),
-                  isCurrent: state.currentTrack?.id == queue[i].id,
-                  playing: state.isPlaying,
-                  onTap: () {
-                    ref
-                        .read(playerProvider.notifier)
-                        .playQueuedTrack(queue[i].id);
-                    Navigator.of(context).maybePop();
-                  },
-                  onRemove: () => ref
-                      .read(playerProvider.notifier)
-                      .removeFromQueue(queue[i].id),
-                ),
-            ],
+            itemExtent: _QueueRow.extentOf(context),
+            itemCount: queue.length,
+            itemBuilder: (_, index) {
+              final track = queue[index];
+              return _QueueRow(
+                index: index,
+                track: track,
+                catalogTrack: state.catalogTracks[track.id],
+                isCurrent: state.currentTrack?.id == track.id,
+                playing: state.isPlaying,
+                onTap: () {
+                  ref.read(playerProvider.notifier).playQueuedTrack(track.id);
+                  Navigator.of(context).maybePop();
+                },
+                onRemove: () =>
+                    ref.read(playerProvider.notifier).removeFromQueue(track.id),
+              );
+            },
           ),
         ),
         Padding(
@@ -655,7 +694,7 @@ class QueuePanel extends ConsumerWidget {
             label: '保存为歌单',
             icon: Icons.playlist_add_rounded,
             fullWidth: true,
-            onPressed: () => _showSavePlaylistSheet(context, ref),
+            onPressed: _showSavePlaylistSheet,
           ),
         ),
       ],
@@ -663,7 +702,7 @@ class QueuePanel extends ConsumerWidget {
   }
 
   /// 弹出新建歌单输入框，创建结果用 SnackBar 提示。
-  void _showSavePlaylistSheet(BuildContext context, WidgetRef ref) {
+  void _showSavePlaylistSheet() {
     final controller = TextEditingController();
     showNoraSheet(
       context,
@@ -722,29 +761,61 @@ class QueuePanel extends ConsumerWidget {
 }
 
 /// 队列单行：当前播放行用音律条替换序号并高亮描边，行尾支持移除。
-class _QueueRow extends StatelessWidget {
+class _QueueRow extends ConsumerWidget {
   const _QueueRow({
     required this.index,
     required this.track,
+    required this.catalogTrack,
     required this.isCurrent,
     required this.playing,
     required this.onTap,
     required this.onRemove,
-    this.cover,
   });
+
+  static const _coverSize = 44.0;
+  static const _padding = EdgeInsets.symmetric(horizontal: 8, vertical: 6);
+  static const _margin = EdgeInsets.symmetric(vertical: 2);
+  static const _titleStyle = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+  );
+  static const _artistStyle = TextStyle(fontSize: 11);
+  static const _sourceStyle = TextStyle(fontSize: 10);
+  static const _metadataGap = 2.0;
+  static const _badgePadding = EdgeInsets.symmetric(horizontal: 6, vertical: 1);
+
+  static double extentOf(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final lineHeight =
+        DefaultTextStyle.of(context).style.height ??
+        NoraTokens.of(context).typo.caption.height ??
+        1.4;
+    final titleHeight = (scaler.scale(_titleStyle.fontSize!) * lineHeight)
+        .ceilToDouble();
+    final artistHeight = (scaler.scale(_artistStyle.fontSize!) * lineHeight)
+        .ceilToDouble();
+    final sourceHeight =
+        (scaler.scale(_sourceStyle.fontSize!) * lineHeight).ceilToDouble() +
+        _badgePadding.vertical;
+    final textHeight =
+        titleHeight + _metadataGap + math.max(artistHeight, sourceHeight);
+    return math.max(_coverSize, textHeight) +
+        _padding.vertical +
+        _margin.vertical;
+  }
 
   final int index;
   final PlaybackQueueItem track;
+  final Track? catalogTrack;
   final bool isCurrent;
   final bool playing;
   final VoidCallback onTap;
   final VoidCallback onRemove;
-  final ImageProvider? cover;
 
   /// 组合序号/音律条、封面、曲名艺人与来源角标。
   @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final rowContent = Row(
       children: [
@@ -769,8 +840,8 @@ class _QueueRow extends StatelessWidget {
         const SizedBox(width: 10),
         CoverImage(
           semanticLabel: '${track.title} 封面',
-          size: 44,
-          image: cover,
+          size: _coverSize,
+          image: catalogTrackCover(ref, catalogTrack),
           gradientColors: track.coverGradient,
           title: track.title,
           borderRadius: BorderRadius.circular(10),
@@ -778,19 +849,16 @@ class _QueueRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 track.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.colors.textPrimary,
-                ),
+                style: _titleStyle.copyWith(color: tokens.colors.textPrimary),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: _metadataGap),
               Row(
                 children: [
                   Flexible(
@@ -798,18 +866,14 @@ class _QueueRow extends StatelessWidget {
                       track.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
+                      style: _artistStyle.copyWith(
                         color: tokens.colors.textSecondary,
                       ),
                     ),
                   ),
                   const SizedBox(width: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
+                    padding: _badgePadding,
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.10)
@@ -818,8 +882,9 @@ class _QueueRow extends StatelessWidget {
                     ),
                     child: Text(
                       SourceChip.nameOf(track.source),
-                      style: TextStyle(
-                        fontSize: 10,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _sourceStyle.copyWith(
                         color: tokens.colors.textSecondary,
                       ),
                     ),
@@ -849,8 +914,8 @@ class _QueueRow extends StatelessWidget {
       return GlassCard(
         intensity: GlassIntensity.light,
         enableBlur: false,
-        margin: const EdgeInsets.symmetric(vertical: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        margin: _margin,
+        padding: _padding,
         borderRadius: BorderRadius.circular(tokens.shape.md),
         onTap: onTap,
         child: rowContent,
@@ -860,10 +925,7 @@ class _QueueRow extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: rowContent,
-      ),
+      child: Padding(padding: _padding + _margin, child: rowContent),
     );
   }
 }

@@ -235,7 +235,7 @@ class _CenteredLyricsState extends State<CenteredLyrics> {
           onNotification: _onScroll,
           child: ShaderMask(
             shaderCallback: (Rect bounds) {
-              final fadeEdge = widget.style.fadeEdge.clamp(0.06, 0.14);
+              final fadeEdge = widget.style.fadeEdge.clamp(0.08, 0.15);
               return LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -396,7 +396,7 @@ class _LyricLineWidgetState extends State<_LyricLineWidget>
     final effectiveOpacity = math.max(opacity, minFloor);
     final inactiveInk = widget.darkBackdrop
         ? const Color(0xFFE6E9F0)
-        : Color.lerp(colors.textPrimary, colors.textSecondary, 0.45)!;
+        : const Color(0xFF1E2633);
 
     Widget text = Text(widget.line.text, textAlign: align);
     if (active && style.highlight == PlayerLyricsHighlight.gradient) {

@@ -170,6 +170,46 @@ PageController _pages(WidgetTester tester) =>
     tester.widget<PageView>(find.byType(PageView)).controller!;
 
 void main() {
+  testWidgets('lyric preview only animates when the line changes', (
+    tester,
+  ) async {
+    final player = _TestPlayer(_title, [
+      LyricLine(start: Duration.zero, text: _lyric),
+      LyricLine(start: const Duration(seconds: 50), text: _timedLyric),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [playerProvider.overrideWith(() => player)],
+        child: MaterialApp(
+          theme: const NoraLightTheme().build(),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, child) => PlayerBottomControls(
+                track: ref.watch(playerProvider.select((s) => s.currentTrack))!,
+                darkBackdrop: false,
+                onShowMore: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await player.resume();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(_lyric), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    player.updatePosition(const Duration(seconds: 50));
+    await tester.pump();
+    expect(find.text(_lyric), findsOneWidget);
+    expect(find.text(_timedLyric), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text(_lyric), findsNothing);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   const configurations = [
     (size: Size(320, 640), theme: NoraLightTheme(), textScale: 2.0),
     (size: Size(375, 812), theme: NoraDarkTheme(), textScale: 1.4),
@@ -219,7 +259,10 @@ void main() {
         expect(tester.getTopLeft(line).dx, closeTo(28, 0.001));
         expect(tester.widget<Text>(line).maxLines, 1);
       }
-      final lyricBounds = tester.getRect(lyric);
+      final lyricRow = _inBottomControls(
+        find.byKey(const ValueKey('player-lyric-preview')),
+      );
+      final lyricBounds = tester.getRect(lyricRow);
       expect(lyricBounds.left, closeTo(28, 0.001));
       expect(lyricBounds.bottom, lessThan(tester.getTopLeft(title).dy));
       expect(tester.widget<Text>(lyric).maxLines, 1);
@@ -537,7 +580,8 @@ void main() {
           find.ancestor(of: child, matching: find.byType(Opacity)),
         )
         .map((widget) => widget.opacity);
-    expect(_toolbarTitle('正在播放').hitTestable(), findsOneWidget);
+    final pageIndicator = find.byKey(const ValueKey('player-page-indicator'));
+    expect(pageIndicator.hitTestable(), findsOneWidget);
     expect(font.hitTestable(), findsNothing);
     expect(find.bySemanticsLabel('显示封面'), findsNothing);
     expect(find.bySemanticsLabel('显示歌词'), findsNothing);
@@ -584,7 +628,7 @@ void main() {
       contains(closeTo(incomingOpacity, 0.001)),
     );
     expect(
-      layerOpacities(_toolbarTitle('正在播放')),
+      layerOpacities(pageIndicator),
       contains(closeTo(outgoingOpacity, 0.001)),
     );
     expect(layerOpacities(font), contains(closeTo(incomingOpacity, 0.001)));
@@ -599,7 +643,7 @@ void main() {
     expect(controller.page, 1);
     expect(record, findsNothing);
     expect(_toolbarTitle(title).hitTestable(), findsOneWidget);
-    expect(_toolbarTitle('正在播放').hitTestable(), findsNothing);
+    expect(pageIndicator.hitTestable(), findsNothing);
     expect(font.hitTestable(), findsOneWidget);
     expect(ModalRoute.of(tester.element(page)), same(route));
 

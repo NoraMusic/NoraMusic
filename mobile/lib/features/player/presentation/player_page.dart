@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
@@ -398,11 +399,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                       embeddedInVinyl: embeddedInVinyl,
                     );
 
-                final vinylSize = math.min(
+                final screenWidth = MediaQuery.sizeOf(context).width;
+                final targetVinylSize = math.max(
                   playerTokens.vinylSize,
+                  (screenWidth * 0.80).clamp(220.0, 340.0),
+                );
+                final vinylSize = math.min(
+                  targetVinylSize,
                   math.min(
                     constraints.maxHeight * 0.92,
-                    constraints.maxWidth * 0.85,
+                    constraints.maxWidth * 0.94,
                   ),
                 );
                 return Center(
@@ -515,6 +521,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
             ),
           ),
           SafeArea(
+            bottom: false,
             child: Column(
               children: [
                 Padding(
@@ -525,10 +532,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     controller: _contentController,
                     title: catalogTrack?.title ?? track.title,
                     darkBackdrop: darkBackdrop,
-                    rate: state.rate,
                     onDismiss: () => routeBack(context, '/discover'),
-                    onCycleRate: immersive ? null : _cycleRate,
                     onShowCover: () => _showPage(_coverPage),
+                    onOpenLyrics: _openLyrics,
                     onChangeFont: () => setState(
                       () => _lyricFontIndex =
                           (_lyricFontIndex + 1) % lyricFontSizes.length,
@@ -544,28 +550,31 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                     ),
                   ),
                 ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _optionsOpen,
-                  builder: (context, covered, child) =>
-                      NoraGlassBackdropScope(enabled: !covered, child: child!),
-                  child: PlayerBottomControls(
-                    track: track,
-                    darkBackdrop: darkBackdrop,
-                    onOpenLyrics: _openLyrics,
-                    lyricPreviewTransition: (preview) => AnimatedBuilder(
-                      animation: _contentController,
-                      child: preview,
-                      builder: (context, child) {
-                        final page = _pageProgress(_contentController);
-                        return _fadePageContent(
-                          child!,
-                          opacity: _pageOpacity(page - _coverPage),
-                          active: page.round() == _coverPage,
-                        );
-                      },
+                SafeArea(
+                  top: false,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _optionsOpen,
+                    builder: (context, covered, child) =>
+                        NoraGlassBackdropScope(enabled: !covered, child: child!),
+                    child: PlayerBottomControls(
+                      track: track,
+                      darkBackdrop: darkBackdrop,
+                      onOpenLyrics: _openLyrics,
+                      lyricPreviewTransition: (preview) => AnimatedBuilder(
+                        animation: _contentController,
+                        child: preview,
+                        builder: (context, child) {
+                          final page = _pageProgress(_contentController);
+                          return _fadePageContent(
+                            child!,
+                            opacity: _pageOpacity(page - _coverPage),
+                            active: page.round() == _coverPage,
+                          );
+                        },
+                      ),
+                      onModeChanged: _showModeNotice,
+                      onShowMore: _showOptions,
                     ),
-                    onModeChanged: _showModeNotice,
-                    onShowMore: _showOptions,
                   ),
                 ),
               ],
@@ -785,14 +794,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     );
   }
 
-  /// 按 [_rateOptions] 循环切换到下一档播放倍速并写入播放选项控制器。
-  void _cycleRate() {
-    final currentRate = ref.read(playerProvider).rate;
-    final i = _rateOptions.indexOf(currentRate);
-    final next = _rateOptions[(i + 1) % _rateOptions.length];
-    ref.read(playbackOptionsProvider.notifier).setSpeed(next);
-  }
-
   /// 展示播放模式浮层,1.2 秒后自动隐藏;连续切换时重置计时。
   void _showModeNotice(PlaybackMode mode) {
     _modeNoticeTimer?.cancel();
@@ -864,125 +865,113 @@ class _PlaybackModeNotice extends StatelessWidget {
   }
 }
 
-/// 顶栏预留固定的两侧按钮空间，标题和字号按钮跟随拖动进度。
+/// 极简去外框顶栏：左侧收起箭头、黑胶页居中极简胶囊指示点（右上角留空）、歌词页居中歌名 + 右侧无外框 TT 字号按钮。
 class _PlayerTopBar extends StatelessWidget {
   const _PlayerTopBar({
     required this.controller,
     required this.title,
     required this.darkBackdrop,
-    required this.rate,
     required this.onDismiss,
-    required this.onCycleRate,
     required this.onShowCover,
+    required this.onOpenLyrics,
     required this.onChangeFont,
   });
 
   final PageController controller;
   final String title;
   final bool darkBackdrop;
-  final double rate;
   final VoidCallback onDismiss;
-  final VoidCallback? onCycleRate;
   final VoidCallback onShowCover;
+  final VoidCallback onOpenLyrics;
   final VoidCallback onChangeFont;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final player = tokens.player;
-    final titleColor = playerTextColor(darkBackdrop, isPrimary: true);
+    final navColor = darkBackdrop
+        ? const Color(0xFFF7F6F3)
+        : const Color(0xFF1E2530);
+    final titleFontSize = math.max(16.5, player.lyricsTitleFontSize);
     final titleStyle = tokens.typo.body.copyWith(
-      fontSize: player.lyricsTitleFontSize,
-      fontWeight: FontWeight.w700,
-      color: titleColor,
+      fontSize: titleFontSize,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.2,
+      color: navColor,
     );
     final titleHeight =
-        MediaQuery.textScalerOf(context).scale(player.lyricsTitleFontSize) *
+        MediaQuery.textScalerOf(context).scale(titleFontSize) *
         (titleStyle.height ?? 1.25);
-    final buttonExtent = math.max(
-      kMinInteractiveDimension,
-      player.lyricsTopButtonSize,
-    );
+    const buttonExtent = 44.0;
     final height = math.max(
-      math.max(player.topBarHeight, player.lyricsTopBarHeight),
+      48.0,
       math.max(titleHeight, buttonExtent),
     );
-    final tint = darkBackdrop
-        ? Colors.black.withValues(alpha: 0.28)
-        : Colors.white.withValues(alpha: 0.58);
 
-    Widget iconButton(IconData icon, String label, VoidCallback onTap) =>
-        NoraGlassIconButton(
-          icon: icon,
-          tooltip: label,
-          size: player.lyricsTopButtonSize,
-          minTapSize: buttonExtent,
-          iconSize: player.lyricsTopButtonIconSize,
-          excludeFromBatch: true,
-          tint: tint,
-          color: titleColor,
-          onTap: onTap,
-        );
-
-    Text titleText(String text) => Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      softWrap: false,
-      style: titleStyle,
-    );
-
-    Widget titleButton(Widget label, VoidCallback onTap) => TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: titleColor,
-        padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
-        minimumSize: const Size(0, kMinInteractiveDimension),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      onPressed: onTap,
-      child: label,
-    );
-
-    final cycleRate = onCycleRate;
-    final coverTitle = Semantics(
-      header: true,
-      hint: cycleRate == null ? null : '切换播放速度',
-      child: cycleRate == null
-          ? titleText('正在播放')
-          : titleButton(
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(child: titleText('正在播放')),
-                  if (rate != 1.0) ...[
-                    SizedBox(width: tokens.space.sm),
-                    Flexible(
-                      child: Text(
-                        '${rate}x',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tokens.typo.label.copyWith(
-                          color: titleColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              cycleRate,
-            ),
-    );
     final lyricsTitle = Semantics(
       header: true,
       hint: '返回封面',
-      child: titleButton(titleText(title), onShowCover),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: navColor,
+          padding: EdgeInsets.symmetric(horizontal: tokens.space.xs),
+          minimumSize: const Size(0, buttonExtent),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: onShowCover,
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          style: titleStyle,
+        ),
+      ),
     );
+
     final back = Center(
       widthFactor: 1,
-      child: iconButton(Icons.expand_more, '收起播放器', onDismiss),
+      child: _MinimalNavIconButton(
+        tooltip: '收起播放器',
+        size: buttonExtent,
+        onTap: onDismiss,
+        child: Icon(
+          Icons.keyboard_arrow_down_rounded,
+          size: 26,
+          color: navColor,
+        ),
+      ),
     );
-    final fontButton = iconButton(Icons.text_fields, '切换歌词字号', onChangeFont);
+
+    final fontButton = _MinimalNavIconButton(
+      tooltip: '切换歌词字号',
+      size: buttonExtent,
+      onTap: onChangeFont,
+      child: Text.rich(
+        TextSpan(
+          text: 'T',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.4,
+            height: 1.0,
+            color: navColor,
+          ),
+          children: const [
+            TextSpan(
+              text: 'T',
+              style: TextStyle(
+                fontSize: 12.0,
+                fontWeight: FontWeight.w600,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
+      ),
+    );
 
     return SizedBox(
       height: height,
@@ -993,6 +982,45 @@ class _PlayerTopBar extends StatelessWidget {
           final showingLyrics = page.round() == _lyricsPage;
           final coverOpacity = _pageOpacity(page - _coverPage);
           final lyricsOpacity = _pageOpacity(page - _lyricsPage);
+
+          final pageIndicator = Semantics(
+            button: true,
+            label: '切换黑胶与歌词页',
+            child: GestureDetector(
+              key: const ValueKey('player-page-indicator'),
+              behavior: HitTestBehavior.opaque,
+              onTap: showingLyrics ? onShowCover : onOpenLyrics,
+              child: SizedBox(
+                height: buttonExtent,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _PageIndicatorDot(
+                        width: lerpDouble(16.0, 5.0, page)!,
+                        color: Color.lerp(
+                          navColor,
+                          navColor.withValues(alpha: 0.24),
+                          page,
+                        )!,
+                      ),
+                      const SizedBox(width: 6),
+                      _PageIndicatorDot(
+                        width: lerpDouble(5.0, 16.0, page)!,
+                        color: Color.lerp(
+                          navColor.withValues(alpha: 0.24),
+                          navColor,
+                          page,
+                        )!,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
           return NavigationToolbar(
             middleSpacing: tokens.space.sm,
             leading: back,
@@ -1000,7 +1028,7 @@ class _PlayerTopBar extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 _fadePageContent(
-                  coverTitle,
+                  pageIndicator,
                   opacity: coverOpacity,
                   active: !showingLyrics,
                 ),
@@ -1025,6 +1053,87 @@ class _PlayerTopBar extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// 顶栏极简胶囊指示点。
+class _PageIndicatorDot extends StatelessWidget {
+  const _PageIndicatorDot({required this.width, required this.color});
+
+  final double width;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: 5,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+      ),
+    );
+  }
+}
+
+/// 去外框极简导航图标按钮：无白底、无描边、无投影，保留 44x44 透明点击热区与轻按反馈。
+class _MinimalNavIconButton extends StatefulWidget {
+  const _MinimalNavIconButton({
+    required this.tooltip,
+    required this.size,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String tooltip;
+  final double size;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_MinimalNavIconButton> createState() => _MinimalNavIconButtonState();
+}
+
+class _MinimalNavIconButtonState extends State<_MinimalNavIconButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) {
+      setState(() => _pressed = value);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 140);
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => _setPressed(true),
+          onTapUp: (_) => _setPressed(false),
+          onTapCancel: () => _setPressed(false),
+          onTap: widget.onTap,
+          child: SizedBox.square(
+            dimension: widget.size,
+            child: AnimatedOpacity(
+              duration: duration,
+              opacity: _pressed ? 0.42 : 1.0,
+              child: AnimatedScale(
+                duration: duration,
+                scale: _pressed ? 0.92 : 1.0,
+                child: Center(child: widget.child),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1113,20 +1222,18 @@ Gradient _overlayColors(
       ],
     );
   }
+  // 浅色雾霾蓝柔和渐变，并与专辑封面取色自然融合
+  final mistyTop = Color.lerp(const Color(0xFFAEB8CA), base, 0.25)!;
+  final mistyMid = Color.lerp(const Color(0xFFC3CBD9), base, 0.35)!;
+  final mistyBottom = Color.lerp(const Color(0xFFB9C1D1), base, 0.25)!;
   return LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
+    begin: const Alignment(-0.26, -1.0),
+    end: const Alignment(0.26, 1.0),
+    stops: const [0.0, 0.48, 1.0],
     colors: [
-      Color.lerp(
-        Color.lerp(base, primary, 0.42)!,
-        Colors.white,
-        o * 0.20,
-      )!.withValues(alpha: 0.58),
-      Color.lerp(
-        Color.lerp(base, secondary!, 0.24)!,
-        Colors.white,
-        o * 0.35,
-      )!.withValues(alpha: 0.74),
+      Color.lerp(mistyTop, primary, 0.26)!.withValues(alpha: 0.76),
+      Color.lerp(mistyMid, secondary!, 0.18)!.withValues(alpha: 0.72),
+      Color.lerp(mistyBottom, secondary, 0.22)!.withValues(alpha: 0.80),
     ],
   );
 }

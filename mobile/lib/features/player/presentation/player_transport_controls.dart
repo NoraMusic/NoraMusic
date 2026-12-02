@@ -580,7 +580,10 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
       decoration: BoxDecoration(
         color: thumbColor,
         shape: BoxShape.circle,
-        border: classic ? Border.all(color: Colors.white, width: 2) : null,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: classic ? 1.0 : 0.65),
+          width: classic ? 2.0 : 1.8,
+        ),
         boxShadow: classic
             ? const [
                 BoxShadow(
@@ -591,8 +594,9 @@ class _PlayerProgressBarState extends State<PlayerProgressBar> {
               ]
             : [
                 BoxShadow(
-                  color: thumbColor.withValues(alpha: _isDragging ? 0.30 : 0.0),
-                  blurRadius: tokens.space.sm,
+                  color: thumbColor.withValues(alpha: _isDragging ? 0.36 : 0.24),
+                  blurRadius: _isDragging ? tokens.space.sm : 6,
+                  offset: const Offset(0, 2),
                 ),
               ],
       ),

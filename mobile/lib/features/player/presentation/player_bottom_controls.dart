@@ -125,10 +125,13 @@ class PlayerBottomControls extends ConsumerWidget {
                   : '暂无歌词';
             }
             final style = tokens.typo.caption.copyWith(
+              fontSize: 13.5,
               color: classic
                   ? secondaryText
-                  : foreground.withValues(alpha: darkBackdrop ? 0.58 : 0.66),
-              fontWeight: classic ? FontWeight.w500 : null,
+                  : (darkBackdrop
+                        ? foreground.withValues(alpha: 0.68)
+                        : const Color(0xFF465368)),
+              fontWeight: FontWeight.w500,
             );
             return NoraSkeletonTransition(
               loading: loadingLyrics,
@@ -143,8 +146,12 @@ class PlayerBottomControls extends ConsumerWidget {
                 ),
               ),
               child: _PlayerLyricPreview(
+                key: const ValueKey('player-lyric-preview'),
                 text: lyric ?? status,
                 style: style,
+                accentColor: tokens.colors.accent,
+                showIndicator: lyric != null,
+                playing: state.isPlaying && visible,
                 onTap: lyric == null ? null : onOpenLyrics,
               ),
             );
@@ -155,7 +162,7 @@ class PlayerBottomControls extends ConsumerWidget {
                   tokens.space.xxl +
                   tokens.space.xs
             : tokens.space.xl;
-        final lyricGap = classic ? tokens.space.sm : tokens.space.md;
+        final lyricGap = classic ? tokens.space.md : tokens.space.lg;
 
         return Padding(
           padding: EdgeInsets.fromLTRB(
@@ -396,8 +403,8 @@ Color playerTextColor(bool darkBackdrop, {required bool isPrimary}) {
         : const Color(0xFFD4D6DB); // 深色背景浅色副文字
   }
   return isPrimary
-      ? const Color(0xFF171717) // 浅色背景深色主文字
-      : const Color(0xFF666666); // 浅色背景深色副文字
+      ? const Color(0xFF1A222E) // 浅色雾霾蓝背景深色主文字
+      : const Color(0xFF525E70); // 浅色雾霾蓝背景深色副文字
 }
 
 /// 播放页当前应显示的歌词行:最后一个已开始的非空行。
@@ -412,39 +419,90 @@ String? _activeLyricText(List<LyricLine> lines, Duration position) {
 /// 播放页单行歌词预览，点击切换到歌词视图。
 class _PlayerLyricPreview extends StatelessWidget {
   const _PlayerLyricPreview({
+    super.key,
     required this.text,
     required this.style,
+    required this.accentColor,
+    required this.showIndicator,
+    required this.playing,
     required this.onTap,
   });
 
   final String text;
   final TextStyle style;
+  final Color accentColor;
+  final bool showIndicator;
+  final bool playing;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final textWidget = AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previousChildren, ?currentChild],
+      ),
+      child: Text(
+        text,
+        key: ValueKey(text),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (currentChild, previousChildren) => Stack(
-          alignment: Alignment.centerLeft,
-          children: [...previousChildren, ?currentChild],
-        ),
-        child: Text(
-          text,
-          key: ValueKey(text),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showIndicator) ...[
+            _LyricPlaybackIndicator(color: accentColor, playing: playing),
+            const SizedBox(width: 7),
+          ],
+          Flexible(child: textWidget),
+          if (showIndicator && onTap != null) ...[
+            const SizedBox(width: 3),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: (style.color ?? accentColor).withValues(alpha: 0.55),
+            ),
+          ],
+        ],
       ),
+    );
+  }
+}
+
+/// 保留三根竖条的剪影，随播放状态切换透明度。
+class _LyricPlaybackIndicator extends StatelessWidget {
+  const _LyricPlaybackIndicator({required this.color, required this.playing});
+
+  final Color color;
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) {
+    final barDecoration = BoxDecoration(
+      color: color.withValues(alpha: playing ? 0.92 : 0.45),
+      borderRadius: BorderRadius.circular(2),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: 2,
+      children: [
+        for (final height in const [7.0, 11.0, 4.0])
+          Container(width: 2, height: height, decoration: barDecoration),
+      ],
     );
   }
 }

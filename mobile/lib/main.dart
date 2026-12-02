@@ -33,6 +33,9 @@ Future<void> main() {
 Future<void> _runApp(AppLogger logger) async {
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+    ]);
     try {
       await LiquidGlassShaders.ensureLoaded();
     } catch (error) {
@@ -40,9 +43,6 @@ Future<void> _runApp(AppLogger logger) async {
     }
     if (!isIOS) {
       await initializeNasBackupScheduler();
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-      ]);
     }
     // 边到边绘制 + 透明系统导航栏，让页面背景延伸到手势条区域，
     // 避免底部出现与页面背景不一致的系统白条。

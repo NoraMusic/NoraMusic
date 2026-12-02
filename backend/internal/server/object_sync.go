@@ -204,11 +204,14 @@ func (s *Server) recordObjectSync(ctx context.Context, kind, key, hash string, s
 }
 
 // syncAPKs 以本地更新发布包目录为准：按 ABI 挑选最新版本同步上传，并清理不再保留的远端 APK；
-// 包目录不可读时回退到数据库更新清单。
+// 缺少镜像清单时使用数据库记录。清单损坏时保留远端文件，交由管理员处理。
 func (s *Server) syncAPKs(ctx context.Context, store objectstorage.Store) error {
 	assets, err := s.loadUpdateBundle()
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return s.syncDBAPKs(ctx, store)
+	}
+	if err != nil {
+		return err
 	}
 	latest := map[string]*updateBundleAsset{}
 	for i := range assets {
@@ -229,9 +232,9 @@ func (s *Server) syncAPKs(ctx context.Context, store objectstorage.Store) error 
 	keep := map[string]bool{}
 	var first error
 	for _, item := range latest {
-		key := fmt.Sprintf("apk/%s/%s.apk", item.Version, item.ABI)
-		keep[key] = true
-		if e := s.syncAPKObject(ctx, store, key, item.path, item.SHA256, item.SizeBytes); e != nil && first == nil {
+		apk := apkSyncItem(*item)
+		keep[apk.Key] = true
+		if e := s.syncItem(ctx, store, apk); e != nil && first == nil {
 			first = e
 		}
 	}
@@ -241,7 +244,7 @@ func (s *Server) syncAPKs(ctx context.Context, store objectstorage.Store) error 
 	return first
 }
 
-// syncDBAPKs 在更新发布包目录不可读时回退数据库清单：按 ABI 选取最新且未撤回的版本执行同步与清理。
+// syncDBAPKs 在没有镜像清单时按 ABI 同步数据库中最新且未撤回的版本。
 func (s *Server) syncDBAPKs(ctx context.Context, store objectstorage.Store) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.version,m.abi,a.storage_path,a.size_bytes,a.sha256 FROM update_manifests m JOIN update_assets a ON a.id=m.asset_id WHERE NOT EXISTS(SELECT 1 FROM withdrawn_updates w WHERE w.manifest_id=m.id) AND m.platform='android' ORDER BY m.published_at DESC`)
 	if err != nil {
