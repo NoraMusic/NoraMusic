@@ -1,0 +1,3210 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-glass="liquid">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NoraMusic · 发现页现代极简原型 v4</title>
+  <style>
+    /* =========================================================================
+       NoraMusic Modern Minimal Tokens — 去霓虹化，纯粹中性层次 + 克制单点强调
+       ========================================================================= */
+    :root,
+    [data-theme="dark"] {
+      --canvas: #0A0B0E;
+      --surface: #14161C;
+      --surface-elevated: #1C1F27;
+      --surface-sunken: #101217;
+      --hairline: rgba(255, 255, 255, 0.07);
+      --hairline-strong: rgba(255, 255, 255, 0.13);
+      --text-primary: #F3F4F6;
+      --text-secondary: #8E95A5;
+      --text-tertiary: #5C6373;
+      --accent: #FF375F;
+      --accent-subtle: rgba(255, 55, 95, 0.13);
+      --success: #34D399;
+      --rank-1: #E5C07B;
+      --rank-2: #9CA3AF;
+      --rank-3: #C6906A;
+
+      --glass-light: rgba(255, 255, 255, 0.055);
+      --glass-medium: rgba(22, 24, 30, 0.78);
+      --glass-heavy: rgba(18, 20, 26, 0.90);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --scrim: rgba(0, 0, 0, 0.52);
+      --shadow-card: 0 12px 28px rgba(0, 0, 0, 0.34);
+      --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.50);
+
+      --stage-bg: #07080A;
+      --panel-bg: rgba(20, 22, 28, 0.84);
+      --home-bar: rgba(255, 255, 255, 0.32);
+    }
+
+    [data-theme="light"] {
+      --canvas: #F6F7F9;
+      --surface: #FFFFFF;
+      --surface-elevated: #FFFFFF;
+      --surface-sunken: #ECEEF2;
+      --hairline: rgba(15, 18, 25, 0.06);
+      --hairline-strong: rgba(15, 18, 25, 0.11);
+      --text-primary: #111318;
+      --text-secondary: #646B7A;
+      --text-tertiary: #949BA8;
+      --accent: #E5485B;
+      --accent-subtle: rgba(229, 72, 91, 0.10);
+      --success: #16A34A;
+      --rank-1: #C28A2B;
+      --rank-2: #6B7280;
+      --rank-3: #A66E4E;
+
+      --glass-light: rgba(255, 255, 255, 0.82);
+      --glass-medium: rgba(255, 255, 255, 0.88);
+      --glass-heavy: rgba(255, 255, 255, 0.94);
+      --glass-border: rgba(15, 18, 25, 0.07);
+      --scrim: rgba(15, 18, 25, 0.36);
+      --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --shadow-float: 0 12px 32px rgba(15, 23, 42, 0.11);
+
+      --stage-bg: #E7EBF1;
+      --panel-bg: rgba(255, 255, 255, 0.88);
+      --home-bar: rgba(15, 18, 25, 0.24);
+    }
+
+    /* =========================================================================
+       3 Distinct Material Modes (Strictly Scoped to Floating Chrome Only):
+       - off     : 关闭毛玻璃（纯粹哑光实底）
+       - crystal : 极薄清透水晶玻璃（轻薄平面雾面磨砂，无折射无定向镜面边）
+       - liquid  : Apple 液态玻璃（通透低透明中心 + 13px 高饱和透色 + 0.75–1px 定向锐利镜面边 + SVG 折射）
+       ========================================================================= */
+    /* 1. 关闭毛玻璃 */
+    [data-glass="off"] {
+      --g-blur: none;
+      --g-bg-bar: var(--surface);
+      --g-bg-dock: var(--surface-elevated);
+      --g-border: var(--hairline-strong);
+      --g-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+      --g-dock-shadow: var(--shadow-float);
+      --g-top-fade: linear-gradient(180deg, var(--canvas) 0%, var(--canvas) 78%, transparent 100%);
+      --g-chrome-fade: linear-gradient(180deg, transparent 0%, var(--canvas) 58%);
+      --g-rim-opacity: 0;
+    }
+
+    /* 2. 极薄清透水晶玻璃（16px 均匀干净磨砂 + 均匀半透明底 + 极细发丝描边，无折射） */
+    [data-theme="dark"][data-glass="crystal"] {
+      --g-blur: blur(16px) saturate(135%);
+      --g-bg-bar: rgba(24, 27, 34, 0.60);
+      --g-bg-dock: rgba(22, 25, 32, 0.66);
+      --g-border: rgba(255, 255, 255, 0.12);
+      --g-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+      --g-dock-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+      --g-top-fade: linear-gradient(180deg, rgba(10, 11, 14, 0.88) 0%, rgba(10, 11, 14, 0.46) 60%, transparent 100%);
+      --g-chrome-fade: linear-gradient(180deg, transparent 0%, rgba(10, 11, 14, 0.38) 100%);
+      --g-rim-opacity: 0;
+    }
+
+    [data-theme="light"][data-glass="crystal"] {
+      --g-blur: blur(16px) saturate(135%);
+      --g-bg-bar: rgba(255, 255, 255, 0.72);
+      --g-bg-dock: rgba(255, 255, 255, 0.76);
+      --g-border: rgba(15, 23, 42, 0.08);
+      --g-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      --g-dock-shadow: 0 8px 24px rgba(15, 23, 42, 0.09);
+      --g-top-fade: linear-gradient(180deg, rgba(246, 247, 249, 0.94) 0%, rgba(246, 247, 249, 0.60) 60%, transparent 100%);
+      --g-chrome-fade: linear-gradient(180deg, transparent 0%, rgba(246, 247, 249, 0.42) 100%);
+      --g-rim-opacity: 0;
+    }
+
+    /* 3. Apple 液态玻璃（低模糊 5px 透明水滴 + 高饱和透色 + SVG 透镜折射 + 锐利 1px 切割玻璃高光边） */
+    [data-theme="dark"][data-glass="liquid"] {
+      --g-blur: url(#liquid-refract) blur(5px) saturate(185%) contrast(1.08) brightness(1.06);
+      --g-bg-bar: rgba(18, 20, 26, 0.28);
+      --g-bg-dock: rgba(18, 20, 26, 0.28);
+      --g-border: rgba(255, 255, 255, 0.08);
+      --g-shadow: 0 10px 26px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -0.75px 0 rgba(255, 255, 255, 0.08);
+      --g-dock-shadow: 0 12px 30px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.46), inset 0 -0.75px 0 rgba(255, 255, 255, 0.10);
+      --g-top-fade: linear-gradient(180deg, rgba(10, 11, 14, 0.68) 0%, rgba(10, 11, 14, 0.18) 54%, transparent 100%);
+      --g-chrome-fade: linear-gradient(180deg, transparent 0%, rgba(10, 11, 14, 0.10) 100%);
+      --g-rim-opacity: 1;
+      --g-rim-grad: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.68) 0%,
+        rgba(255, 255, 255, 0.16) 20%,
+        rgba(255, 255, 255, 0.04) 48%,
+        rgba(255, 255, 255, 0.06) 76%,
+        rgba(255, 255, 255, 0.42) 100%
+      );
+    }
+
+    [data-theme="light"][data-glass="liquid"] {
+      --g-blur: url(#liquid-refract) blur(5px) saturate(185%) contrast(1.08) brightness(1.06);
+      --g-bg-bar: rgba(255, 255, 255, 0.22);
+      --g-bg-dock: rgba(255, 255, 255, 0.22);
+      --g-border: rgba(15, 23, 42, 0.07);
+      --g-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 -0.75px 0 rgba(15, 23, 42, 0.06);
+      --g-dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -0.75px 0 rgba(15, 23, 42, 0.07);
+      --g-top-fade: linear-gradient(180deg, rgba(246, 247, 249, 0.72) 0%, rgba(246, 247, 249, 0.20) 54%, transparent 100%);
+      --g-chrome-fade: linear-gradient(180deg, transparent 0%, rgba(246, 247, 249, 0.08) 100%);
+      --g-rim-opacity: 1;
+      --g-rim-grad: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 1) 0%,
+        rgba(255, 255, 255, 0.48) 24%,
+        rgba(255, 255, 255, 0.14) 52%,
+        rgba(255, 255, 255, 0.34) 76%,
+        rgba(255, 255, 255, 0.92) 100%
+      );
+    }
+
+    /* Razor-sharp 1px directional specular rim (top-left & bottom-right catch light; zero milky inner fog) */
+    .liquid-surface {
+      position: relative;
+      isolation: isolate;
+    }
+    .liquid-surface::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      pointer-events: none;
+      z-index: 5;
+      opacity: var(--g-rim-opacity, 0);
+      background: var(--g-rim-grad, none);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      transition: opacity 200ms ease;
+    }
+
+    :root {
+      --r-pill: 999px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ios-spring: cubic-bezier(0.32, 1.24, 0.42, 1);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--stage-bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      gap: 40px;
+      transition: background 260ms ease, color 200ms ease;
+    }
+
+    button { font-family: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+    /* =========================================================================
+       Desktop Companion Panel
+       ========================================================================= */
+    .studio-panel {
+      width: 332px;
+      max-height: 852px;
+      overflow-y: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--glass-border);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .studio-panel::-webkit-scrollbar { width: 4px; }
+    .studio-panel::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 4px; }
+
+    .studio-badge {
+      display: inline-flex;
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      width: fit-content;
+    }
+
+    .studio-title { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; margin-top: 10px; }
+    .studio-desc { font-size: 13px; line-height: 1.55; color: var(--text-secondary); margin-top: 6px; }
+
+    .control-group { display: flex; flex-direction: column; gap: 8px; }
+    .control-label { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: var(--text-tertiary); }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .segmented button {
+      height: 34px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all 180ms var(--ease-out);
+    }
+    .segmented button.active {
+      background: var(--surface);
+      color: var(--text-primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    .segmented-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .segmented-3 button {
+      height: 34px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all 180ms var(--ease-out);
+    }
+
+    .segmented-3 button.active {
+      background: var(--surface);
+      color: var(--text-primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    .haptic-monitor {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .haptic-info span { font-size: 11.5px; color: var(--text-secondary); }
+    .haptic-led {
+      padding: 3px 8px;
+      border-radius: var(--r-pill);
+      background: var(--surface-elevated);
+      color: var(--text-secondary);
+      font-size: 10.5px;
+      font-weight: 700;
+      transition: all 140ms ease;
+    }
+    .haptic-led.pulse { background: var(--accent); color: #FFFFFF; }
+
+    .notes-list { display: flex; flex-direction: column; gap: 10px; }
+    .note-item {
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+    }
+    .note-item strong { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; }
+    .note-item p { font-size: 11.8px; line-height: 1.5; color: var(--text-secondary); }
+
+    /* =========================================================================
+       iPhone 15 Pro Frame (393 x 852)
+       ========================================================================= */
+    .phone-frame {
+      width: 393px;
+      height: 852px;
+      border-radius: 52px;
+      background: linear-gradient(145deg, #252830 0%, #13151B 50%, #1D2028 100%);
+      padding: 10px;
+      box-shadow:
+        0 32px 80px rgba(0, 0, 0, 0.52),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+      position: relative;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    [data-theme="light"] .phone-frame {
+      background: linear-gradient(145deg, #E8ECF2 0%, #D2D8E2 50%, #DFE4EC 100%);
+      box-shadow:
+        0 26px 64px rgba(15, 23, 42, 0.16),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 42px;
+      background: var(--canvas);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Hide desktop mouse arrow inside the phone screen — use circular touch simulator instead */
+    .phone-screen,
+    .phone-screen * {
+      cursor: none !important;
+    }
+
+    .touch-cursor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 999;
+      background: rgba(160, 168, 184, 0.28);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+      transform: translate3d(-100px, -100px, 0) translate(-50%, -50%) scale(1);
+      opacity: 0;
+      transition: opacity 140ms ease, width 120ms ease, height 120ms ease, background 120ms ease, border-color 120ms ease;
+    }
+
+    [data-theme="light"] .touch-cursor {
+      background: rgba(30, 36, 48, 0.18);
+      border: 1.5px solid rgba(30, 36, 48, 0.32);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+    }
+
+    .touch-cursor.visible { opacity: 1; }
+
+    .touch-cursor.pressed {
+      width: 26px;
+      height: 26px;
+      background: rgba(160, 168, 184, 0.46);
+      border-color: rgba(255, 255, 255, 0.72);
+    }
+
+    [data-theme="light"] .touch-cursor.pressed {
+      background: rgba(30, 36, 48, 0.32);
+      border-color: rgba(30, 36, 48, 0.52);
+    }
+
+    .ios-pressable {
+      transition: transform 240ms var(--ios-spring), opacity 150ms ease, background 180ms ease !important;
+    }
+    .ios-pressable.pressed {
+      transform: scale(0.965) !important;
+      opacity: 0.88;
+    }
+
+    /* Status bar floats over full-bleed scroll body with soft top veil (eliminates hard clipping edge!) */
+    .top-chrome-veil {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 118px;
+      z-index: 18;
+      background: var(--g-top-fade);
+      pointer-events: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 35;
+      height: 50px;
+      padding: 15px 26px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    .status-bar .dynamic-island { pointer-events: auto; }
+
+    .dynamic-island {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 112px;
+      height: 31px;
+      border-radius: 22px;
+      background: #000000;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 11px;
+      transition: width 360ms var(--ios-spring), height 320ms var(--ios-spring), padding 280ms var(--ease-out);
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .dynamic-island.expanded {
+      width: 266px;
+      height: 38px;
+      padding: 0 14px;
+    }
+
+    .island-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .island-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+
+    .island-msg {
+      font-size: 12px;
+      font-weight: 600;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      max-width: 0;
+      transition: opacity 200ms ease, max-width 320ms var(--ease-out);
+    }
+    .dynamic-island.expanded .island-msg { opacity: 1; max-width: 180px; }
+
+    .island-wave { display: flex; align-items: center; gap: 2px; height: 12px; flex-shrink: 0; }
+    .island-wave span {
+      width: 2px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.85);
+      animation: eq 1.15s ease-in-out infinite;
+    }
+    .island-wave span:nth-child(1) { height: 5px; animation-delay: 0s; }
+    .island-wave span:nth-child(2) { height: 11px; animation-delay: 0.2s; }
+    .island-wave span:nth-child(3) { height: 7px; animation-delay: 0.4s; }
+    .paused .island-wave span { animation-play-state: paused; height: 3px !important; }
+    @keyframes eq { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1); } }
+
+    .status-icons { display: flex; align-items: center; gap: 6px; }
+
+    /* Pull-to-Refresh Spinner */
+    .ptr-indicator {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.6);
+      z-index: 15;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 220ms var(--ios-spring);
+    }
+    .ptr-indicator.visible { opacity: 1; transform: translateX(-50%) scale(1); }
+    .ptr-indicator.spinning svg { animation: spin 0.85s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Scroll Body — full-bleed from top:0 so content glides smoothly under status bar & floating glass bar */
+    .scroll-body {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 114px 0 166px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .scroll-body::-webkit-scrollbar { display: none; }
+    .scroll-inner { transition: transform 320ms var(--ios-spring); }
+    .scroll-inner.dragging { transition: none; }
+    .pad-x { padding-left: 20px; padding-right: 20px; }
+
+    /* =========================================================================
+       1. Floating Single-Row Top Bar (Refracts scrolling content underneath)
+       ========================================================================= */
+    .top-bar-floating {
+      position: absolute;
+      top: 50px;
+      left: 0;
+      right: 0;
+      z-index: 22;
+      padding: 8px 20px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-bar-floating > * { pointer-events: auto; }
+
+    .search-capsule {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border-radius: var(--r-pill);
+      background: var(--g-bg-bar);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-shadow);
+      display: flex;
+      align-items: center;
+      padding: 0 13px 0 8px;
+      gap: 8px;
+      transition: background 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+    }
+
+    .inline-source-btn {
+      height: 32px;
+      padding: 0 4px 0 4px;
+      border-radius: var(--r-pill);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .source-dot-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      font-size: 10px;
+      font-weight: 800;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .source-dot-badge.dark-ink { color: #1A1400; }
+
+    .inline-source-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+    .search-divider { width: 1px; height: 15px; background: var(--hairline-strong); flex-shrink: 0; }
+
+    .search-input-trigger {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+    .search-placeholder { font-size: 13.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .icon-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--g-bg-bar);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      position: relative;
+      flex-shrink: 0;
+      transition: background 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+    }
+
+    .status-dot {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    /* =========================================================================
+       3. Modern Editorial Hero Card (Compact height so colorful charts peek under bottom dock on first screen!)
+       ========================================================================= */
+    .hero-wrap { margin-bottom: 12px; }
+
+    .hero-card {
+      position: relative;
+      border-radius: 24px;
+      overflow: hidden;
+      height: 184px;
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--hairline);
+      cursor: pointer;
+    }
+
+    .hero-art {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      transition: opacity 320ms var(--ease-out), transform 420ms var(--ease-out);
+    }
+
+    .hero-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(10, 11, 14, 0.14) 0%, rgba(10, 11, 14, 0.28) 48%, rgba(10, 11, 14, 0.84) 100%);
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #FFFFFF;
+    }
+
+    .hero-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .hero-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-title {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.35px;
+      line-height: 1.24;
+    }
+
+    .hero-play-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.94);
+      color: #0A0B0E;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    .hero-dots { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+    .hero-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--hairline-strong);
+      transition: all 240ms var(--ios-spring);
+    }
+    .hero-dot.active { width: 18px; background: var(--text-primary); }
+
+    /* =========================================================================
+       4. Curated Playlists (Airy Spacing, Clean Artwork, 1-Line Titles)
+       ========================================================================= */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      margin-top: 8px;
+    }
+
+    .section-title { font-size: 19px; font-weight: 700; letter-spacing: -0.35px; }
+
+    .sort-links { display: flex; align-items: center; gap: 14px; }
+    .sort-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      padding: 4px 2px;
+      transition: color 160ms ease;
+    }
+    .sort-link.active { color: var(--text-primary); }
+
+    .section-action {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .cat-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .cat-scroll {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      flex: 1;
+      scrollbar-width: none;
+    }
+    .cat-scroll::-webkit-scrollbar { display: none; }
+
+    /* In-page category pills & chart cards stay minimal & lightweight (no thick liquid glass rim) */
+    .cat-pill {
+      flex-shrink: 0;
+      height: 32px;
+      padding: 0 13px;
+      border-radius: var(--r-pill);
+      background: var(--glass-light);
+      border: 1px solid var(--hairline);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    .cat-pill.active {
+      background: var(--text-primary);
+      border-color: transparent;
+      color: var(--canvas);
+      font-weight: 600;
+    }
+
+    .cat-all-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--glass-light);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
+
+    .playlist-rail {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 2px 20px 4px;
+      margin-bottom: 18px;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
+    }
+    .playlist-rail::-webkit-scrollbar { display: none; }
+
+    .pl-card { width: 136px; flex-shrink: 0; cursor: pointer; scroll-snap-align: start; }
+
+    .pl-cover {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 9px;
+      border: 1px solid var(--hairline);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    }
+
+    .pl-cover-art {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-size: cover;
+      background-position: center;
+    }
+
+    .pl-cover-art img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .pl-cover-art::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 52%, rgba(0, 0, 0, 0.56) 100%);
+    }
+
+    .pl-playcount {
+      position: absolute;
+      left: 9px;
+      bottom: 8px;
+      z-index: 2;
+      color: rgba(255, 255, 255, 0.90);
+      font-size: 10.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .pl-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.32;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-primary);
+    }
+
+    /* =========================================================================
+       6. Minimal Charts Arena (Neutral Surface, Clean Typography)
+       ========================================================================= */
+    .charts-rail {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 2px 20px 8px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+      scroll-snap-type: x mandatory;
+    }
+    .charts-rail::-webkit-scrollbar { display: none; }
+    .charts-rail.expanded { flex-direction: column; overflow-x: visible; scroll-snap-type: none; }
+
+    .chart-card {
+      width: 300px;
+      flex-shrink: 0;
+      scroll-snap-align: center;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .charts-rail.expanded .chart-card { width: 100%; }
+
+    .chart-head {
+      padding: 15px 16px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .chart-title { font-size: 16px; font-weight: 700; letter-spacing: -0.25px; }
+
+    .chart-play-all {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--surface-elevated);
+      border: 1px solid var(--hairline);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chart-tracks { padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+
+    .chart-track-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 7px 6px;
+      border-radius: 12px;
+      text-align: left;
+    }
+
+    .rank-num { width: 16px; text-align: center; font-size: 13.5px; font-weight: 700; flex-shrink: 0; }
+    .rank-1 { color: var(--rank-1); }
+    .rank-2 { color: var(--rank-2); }
+    .rank-3 { color: var(--rank-3); }
+
+    .track-mini-cover {
+      width: 40px;
+      height: 40px;
+      border-radius: 9px;
+      flex-shrink: 0;
+      overflow: hidden;
+      background-size: cover;
+      background-position: center;
+      border: 1px solid var(--hairline);
+    }
+
+    .track-mini-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .track-info { flex: 1; min-width: 0; }
+    .track-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-artist { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+    /* =========================================================================
+       Profile ("我的") Page Styles — Same Minimalist Editorial Language
+       ========================================================================= */
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+
+    .top-bar-floating.hidden { display: none; }
+
+    .account-pill {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border-radius: var(--r-pill);
+      background: var(--g-bg-bar);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-shadow);
+      display: flex;
+      align-items: center;
+      padding: 0 14px 0 6px;
+      gap: 9px;
+      text-align: left;
+      transition: background 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+    }
+
+    .account-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-elevated);
+    }
+    .account-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .account-meta { flex: 1; min-width: 0; }
+    .account-name-row { display: flex; align-items: center; gap: 6px; }
+    .account-name { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .account-stat { font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Asymmetric Editorial Bento (我的收藏 Hero + 最近/离线) */
+    .profile-bento {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .fav-hero-card {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      height: 152px;
+      border: 1px solid var(--hairline);
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+    }
+
+    .fav-hero-card img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .fav-hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(10, 11, 14, 0.14) 0%, rgba(10, 11, 14, 0.34) 48%, rgba(10, 11, 14, 0.86) 100%);
+    }
+
+    .fav-hero-inner {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #FFFFFF;
+    }
+
+    .fav-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .fav-hero-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fav-hero-title { font-size: 16px; font-weight: 700; line-height: 1.2; }
+    .fav-hero-count { font-size: 11.5px; color: rgba(255, 255, 255, 0.76); margin-top: 2px; }
+
+    .fav-play-mini {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.94);
+      color: #0A0B0E;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .profile-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .profile-mini-card {
+      flex: 1;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      box-shadow: var(--shadow-card);
+    }
+
+    .mini-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text-secondary);
+    }
+
+    .mini-card-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+    .mini-card-sub { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
+
+    .together-row {
+      width: 100%;
+      height: 50px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .together-left { display: flex; align-items: center; gap: 10px; }
+    .together-title { font-size: 13.5px; font-weight: 600; }
+    .together-sub { font-size: 11.5px; color: var(--text-secondary); }
+
+    /* Recent Quick-Resume Rail */
+    .recent-rail {
+      display: flex;
+      gap: 11px;
+      overflow-x: auto;
+      padding: 2px 20px 4px;
+      margin-bottom: 24px;
+      scrollbar-width: none;
+    }
+    .recent-rail::-webkit-scrollbar { display: none; }
+
+    .recent-item { width: 96px; flex-shrink: 0; cursor: pointer; text-align: left; }
+    .recent-cover {
+      width: 96px;
+      height: 96px;
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 6px;
+      border: 1px solid var(--hairline);
+    }
+    .recent-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .recent-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* User Playlists Grouped Card */
+    .pl-header-actions { display: flex; align-items: center; gap: 8px; }
+    .subtle-chip-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--r-pill);
+      background: var(--glass-light);
+      border: 1px solid var(--hairline);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .user-pl-group {
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+
+    .user-pl-row {
+      width: 100%;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .user-pl-row:last-child { border-bottom: none; }
+
+    .user-pl-cover {
+      width: 48px;
+      height: 48px;
+      border-radius: 11px;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid var(--hairline);
+    }
+    .user-pl-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .user-pl-info { flex: 1; min-width: 0; }
+    .user-pl-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-pl-meta { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* =========================================================================
+       Secondary Sub-Pages Layer (iOS Slide-In Push Stack — All Non-Player Pages)
+       ========================================================================= */
+    .subpage-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 28;
+      background: var(--canvas);
+      transform: translateX(100%);
+      transition: transform 320ms var(--ios-spring);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .subpage-layer.open {
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+
+    .subpage-top-bar {
+      position: absolute;
+      top: 50px;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      padding: 8px 16px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .subpage-top-bar > * { pointer-events: auto; }
+
+    .subpage-title-pill {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border-radius: var(--r-pill);
+      background: var(--g-bg-bar);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 16px;
+      font-size: 14.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .subpage-scroll {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 112px 20px 110px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .subpage-scroll::-webkit-scrollbar { display: none; }
+
+    /* Search Page */
+    .search-input-real {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: inherit;
+    }
+    .search-input-real::placeholder { color: var(--text-tertiary); }
+
+    .sub-tabs {
+      display: flex;
+      gap: 18px;
+      border-bottom: 1px solid var(--hairline);
+      margin-bottom: 16px;
+    }
+    .sub-tab {
+      padding: 0 2px 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      position: relative;
+    }
+    .sub-tab.active { color: var(--text-primary); }
+    .sub-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+    .tag-chip {
+      padding: 6px 12px;
+      border-radius: var(--r-pill);
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Track List Row (shared by Search / Playlist Detail / Library) */
+    .track-list { display: flex; flex-direction: column; gap: 2px; }
+    .t-row {
+      width: 100%;
+      padding: 9px 6px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-align: left;
+    }
+    .t-row:active { background: var(--surface-sunken); }
+    .t-idx { width: 20px; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--text-tertiary); flex-shrink: 0; }
+    .t-cover { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex-shrink: 0; border: 1px solid var(--hairline); }
+    .t-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .t-meta { flex: 1; min-width: 0; }
+    .t-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; display: flex; align-items: center; gap: 5px; }
+    .t-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      color: var(--text-secondary);
+    }
+
+    /* Playlist / Chart Detail Hero */
+    .detail-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .detail-cover {
+      width: 176px;
+      height: 176px;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow-float);
+      border: 1px solid var(--hairline);
+      margin-bottom: 14px;
+    }
+    .detail-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .detail-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 4px; }
+    .detail-sub { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 16px; }
+    .detail-actions { display: flex; align-items: center; gap: 10px; width: 100%; }
+    .btn-primary-pill {
+      flex: 1;
+      height: 44px;
+      border-radius: var(--r-pill);
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .btn-secondary-pill {
+      height: 44px;
+      padding: 0 18px;
+      border-radius: var(--r-pill);
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    /* AI Agent Chat */
+    .chat-list { display: flex; flex-direction: column; gap: 14px; padding-bottom: 58px; }
+    .chat-bubble {
+      max-width: 86%;
+      padding: 11px 14px;
+      border-radius: 18px;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    .chat-bubble.user {
+      align-self: flex-end;
+      background: var(--text-primary);
+      color: var(--canvas);
+      border-bottom-right-radius: 6px;
+    }
+    .chat-bubble.ai {
+      align-self: flex-start;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-bottom-left-radius: 6px;
+    }
+    .agent-music-card {
+      margin-top: 10px;
+      padding: 9px 10px;
+      border-radius: 14px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      width: 100%;
+    }
+    .chat-composer {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 26px;
+      z-index: 32;
+      height: 46px;
+      border-radius: var(--r-pill);
+      background: var(--g-bg-dock);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-dock-shadow);
+      display: flex;
+      align-items: center;
+      padding: 0 6px 0 16px;
+      gap: 8px;
+    }
+    .chat-send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Grouped Card (Settings / Sources / Together) */
+    .group-label { font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); margin: 16px 0 8px 4px; }
+    .group-card {
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .setting-row {
+      width: 100%;
+      min-height: 50px;
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-left { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .setting-title { font-size: 14px; font-weight: 600; }
+    .setting-sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+    .setting-val { font-size: 12.5px; color: var(--text-secondary); display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    /* Together Room Card */
+    .room-card {
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+    }
+    .avatar-stack { display: flex; align-items: center; }
+    .avatar-stack img {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--surface);
+      margin-left: -7px;
+    }
+    .avatar-stack img:first-child { margin-left: 0; }
+
+    /* Quick-Jump Page Grid in Desktop Panel */
+    .page-jump-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .page-jump-btn {
+      height: 32px;
+      border-radius: 9px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: all 160ms ease;
+    }
+    .page-jump-btn.active {
+      background: var(--surface);
+      color: var(--text-primary);
+      border-color: var(--hairline-strong);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10);
+    }
+
+    /* =========================================================================
+       7. iOS 26 Aligned Bottom Chrome + Scroll-Down Minimize Morph
+       ========================================================================= */
+    .bottom-chrome {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      padding: 12px 16px 8px;
+      background: var(--g-chrome-fade);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    /* Stage container holding Mini-Player + Bottom Nav with matched full width */
+    .dock-stage {
+      position: relative;
+      width: 100%;
+      height: 118px; /* 56px mini-player + 8px gap + 54px bottom-nav */
+      transition: height 380ms var(--ios-spring);
+      pointer-events: none;
+    }
+
+    .bottom-chrome.minimized .dock-stage {
+      height: 52px;
+    }
+
+    .mini-player, .bottom-nav { pointer-events: auto; }
+
+    .mini-player {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      border-radius: 22px;
+      background: var(--g-bg-dock);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-dock-shadow);
+      padding: 6px 10px 6px 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      overflow: hidden;
+      transition:
+        top 380ms var(--ios-spring),
+        left 380ms var(--ios-spring),
+        right 380ms var(--ios-spring),
+        height 380ms var(--ios-spring),
+        border-radius 380ms var(--ios-spring),
+        padding 320ms var(--ease-out),
+        background 240ms ease,
+        border-color 240ms ease,
+        box-shadow 240ms ease;
+    }
+
+    /* Minimized state: Uniform 52px height across all 3 pills ([52px] + 8px + [Center] + 8px + [52px]) */
+    .bottom-chrome.minimized .mini-player {
+      top: 0;
+      left: 60px;
+      right: 60px;
+      height: 52px;
+      border-radius: var(--r-pill);
+      padding: 5px 8px 5px 7px;
+      gap: 8px;
+      z-index: 3;
+    }
+
+    .mini-progress {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 0;
+      height: 2px;
+      background: var(--hairline);
+      transition: opacity 200ms ease;
+    }
+    .bottom-chrome.minimized .mini-progress { opacity: 0; }
+    .mini-progress-fill { width: 42%; height: 100%; background: var(--accent); }
+
+    .mini-cover {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      overflow: hidden;
+      background-size: cover;
+      background-position: center;
+      border: 1px solid var(--hairline);
+      transition: width 320ms var(--ios-spring), height 320ms var(--ios-spring), border-radius 320ms var(--ios-spring);
+    }
+
+    .mini-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .bottom-chrome.minimized .mini-cover {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+    }
+
+    .mini-text { flex: 1; min-width: 0; }
+    .mini-song { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-artist {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity 180ms ease, max-height 240ms ease;
+      max-height: 18px;
+    }
+
+    .bottom-chrome.minimized .mini-artist {
+      opacity: 0.78;
+      font-size: 10.5px;
+    }
+
+    .mini-ctrl {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      transition: width 260ms var(--ease-out), opacity 200ms ease, margin 260ms ease;
+    }
+    .mini-ctrl.play { background: var(--accent); color: #FFFFFF; }
+
+    .bottom-chrome.minimized .mini-ctrl.queue-btn {
+      width: 0;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+      margin-left: -8px;
+    }
+
+    /* Full-width Bottom Nav matching Mini-Player width exactly */
+    .bottom-nav {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 54px;
+      border-radius: var(--r-pill);
+      background: var(--g-bg-dock);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-dock-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px;
+      gap: 4px;
+      transition: background 260ms ease, border-color 260ms ease, box-shadow 260ms ease, padding 300ms var(--ease-out);
+    }
+
+    /* Minimized state: Nav bar splits cleanly into Left & Right 52px circular glass tabs matching 52px center height */
+    .bottom-chrome.minimized .bottom-nav {
+      height: 52px;
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border-color: transparent;
+      box-shadow: none;
+      padding: 0;
+      pointer-events: none;
+    }
+    .bottom-chrome.minimized .bottom-nav::after {
+      opacity: 0;
+    }
+
+    .nav-item {
+      flex: 1;
+      height: 46px;
+      border-radius: var(--r-pill);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      pointer-events: auto;
+      position: relative;
+      transition:
+        flex 360ms var(--ios-spring),
+        width 360ms var(--ios-spring),
+        height 360ms var(--ios-spring),
+        background 260ms ease,
+        border-color 260ms ease,
+        box-shadow 260ms ease;
+    }
+
+    /* Pure translucent specular active capsule — NO pink/rose fill; only icon & label use brand crimson */
+    .nav-item.active {
+      background: rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 0.75px 0 rgba(255, 255, 255, 0.34), inset 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+      color: var(--accent);
+    }
+
+    [data-theme="light"] .nav-item.active {
+      background: rgba(255, 255, 255, 0.64);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 0.5px rgba(255, 255, 255, 0.72), 0 2px 8px rgba(15, 23, 42, 0.06);
+      color: var(--accent);
+    }
+
+    [data-glass="off"] .nav-item.active {
+      background: var(--surface-sunken);
+      box-shadow: none;
+      color: var(--accent);
+    }
+
+    .nav-label {
+      transition: opacity 160ms ease, max-width 260ms var(--ease-out);
+      max-width: 60px;
+      overflow: hidden;
+    }
+
+    .bottom-chrome.minimized .nav-item {
+      flex: 0 0 52px;
+      width: 52px;
+      height: 52px;
+      gap: 0;
+      border-radius: 50%;
+      background: var(--g-bg-dock);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border: 1px solid var(--g-border);
+      box-shadow: var(--g-dock-shadow);
+    }
+
+    .bottom-chrome.minimized .nav-item.active {
+      background: var(--g-bg-dock);
+      color: var(--accent);
+      box-shadow: var(--g-dock-shadow);
+    }
+
+    .bottom-chrome.minimized .nav-item::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      pointer-events: none;
+      opacity: var(--g-rim-opacity, 0);
+      background: var(--g-rim-grad, none);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+    }
+
+    .bottom-chrome.minimized .nav-label {
+      opacity: 0;
+      max-width: 0;
+    }
+
+    .ios-home-indicator { width: 134px; height: 5px; border-radius: 999px; background: var(--home-bar); margin-top: 2px; }
+
+    /* =========================================================================
+       8. iOS Bottom Sheet (Drag handle to dismiss)
+       ========================================================================= */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: var(--scrim);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease;
+      display: flex;
+      align-items: flex-end;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .sheet-box {
+      width: 100%;
+      max-height: 74%;
+      background: var(--g-bg-dock);
+      backdrop-filter: var(--g-blur);
+      -webkit-backdrop-filter: var(--g-blur);
+      border-top: 1px solid var(--g-border);
+      border-radius: 28px 28px 0 0;
+      padding: 10px 20px 28px;
+      transform: translateY(100%);
+      transition: transform 320ms var(--ios-spring);
+      overflow-y: auto;
+    }
+    .sheet-backdrop.open .sheet-box { transform: translateY(0); }
+    .sheet-box.dragging { transition: none !important; }
+
+    .sheet-handle-area { padding: 4px 0 14px; cursor: grab; }
+    .sheet-handle { width: 36px; height: 4px; border-radius: var(--r-pill); background: var(--hairline-strong); margin: 0 auto; }
+    .sheet-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .sheet-title { font-size: 17px; font-weight: 700; }
+
+    .sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    .sheet-tile {
+      height: 42px;
+      border-radius: 12px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sheet-tile.active { background: var(--text-primary); color: var(--canvas); font-weight: 600; border-color: transparent; }
+
+    .source-sheet-list { display: flex; flex-direction: column; gap: 8px; }
+    .source-sheet-row {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--surface-sunken);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+    }
+    .source-sheet-row.active { border-color: var(--accent); background: var(--accent-subtle); }
+    .source-sheet-left { display: flex; align-items: center; gap: 11px; }
+    .source-sheet-left strong { font-size: 14px; font-weight: 600; }
+
+    @media (max-width: 860px) {
+      body { padding: 0; background: var(--canvas); }
+      .studio-panel { display: none; }
+      .phone-frame { width: 100vw; height: 100vh; border-radius: 0; padding: 0; box-shadow: none; }
+      .phone-screen { border-radius: 0; }
+      .dynamic-island { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Lightweight SVG Optical Refraction Filter for Liquid Glass Edge Lensing -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <filter id="liquid-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.022" numOctaves="2" seed="7" result="noise"/>
+        <feGaussianBlur in="noise" stdDeviation="2" result="smoothNoise"/>
+        <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="10" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Desktop Companion Panel -->
+  <aside class="studio-panel" aria-label="原型控制面板">
+    <div>
+      <span class="studio-badge">NoraMusic · Discover v4</span>
+      <h1 class="studio-title">现代极简 · 去霓虹版</h1>
+      <p class="studio-desc">大幅减少界面文字密度，彻底移除霓虹光晕与高饱和渐变，回归克制、留白、高质感的现代 Apple Music 风格。</p>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">全应用页面直达（除播放器外全覆盖）</div>
+      <div class="page-jump-grid" id="page-jump-grid">
+        <button class="page-jump-btn active" data-page="discover" onclick="jumpToPage('discover')">发现</button>
+        <button class="page-jump-btn" data-page="profile" onclick="jumpToPage('profile')">我的</button>
+        <button class="page-jump-btn" data-page="search" onclick="jumpToPage('search')">搜索</button>
+        <button class="page-jump-btn" data-page="playlist" onclick="jumpToPage('playlist')">歌单详情</button>
+        <button class="page-jump-btn" data-page="agent" onclick="jumpToPage('agent')">AI 助手</button>
+        <button class="page-jump-btn" data-page="sources" onclick="jumpToPage('sources')">音源管理</button>
+        <button class="page-jump-btn" data-page="together" onclick="jumpToPage('together')">一起听</button>
+        <button class="page-jump-btn" data-page="library" onclick="jumpToPage('library')">我的乐库</button>
+        <button class="page-jump-btn" data-page="settings" onclick="jumpToPage('settings')">设置</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">主题模式</div>
+      <div class="segmented">
+        <button id="btn-dark" class="active" onclick="setTheme('dark')">Nora Dark</button>
+        <button id="btn-light" onclick="setTheme('light')">Nora Light</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">毛玻璃材质（支持关闭对比）</div>
+      <div class="segmented-3">
+        <button id="btn-glass-off" onclick="setGlass('off')">关闭</button>
+        <button id="btn-glass-crystal" onclick="setGlass('crystal')">清透水晶</button>
+        <button id="btn-glass-liquid" class="active" onclick="setGlass('liquid')">液态玻璃</button>
+      </div>
+      <p id="glass-desc" style="font-size:11.5px;line-height:1.45;color:var(--text-secondary);">
+        液态玻璃：低模糊（5px）透明水滴质感 + 极低不透明度 + SVG 边缘折射 + 锐利 1px 定向高光边，底层封面色彩与轮廓清晰透出。
+      </p>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">底部栏状态（向下滑动自动居中收缩）</div>
+      <div class="segmented">
+        <button id="btn-dock-exp" class="active" onclick="setDockMinimized(false)">展开双层</button>
+        <button id="btn-dock-min" onclick="setDockMinimized(true)">居中收缩</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">交互说明</div>
+      <div class="notes-list">
+        <div class="note-item">
+          <strong>圆形触控模拟</strong>
+          <p>移入手机屏幕后隐藏系统鼠标，自动切换为半透明圆形触控点；可直接按住屏幕上下拖拽滚动、左右滑歌单/榜单、下拉刷新或拖拽关闭弹层。</p>
+        </div>
+        <div class="note-item">
+          <strong>克制的音乐 App 反馈</strong>
+          <p>移除了多余音效、机身晃动与干扰弹窗，只保留轻按微缩、迷你播放器实时联动与底部栏平滑居中收缩。</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- iPhone 15 Pro Frame -->
+  <main class="phone-frame" id="phone-frame">
+    <div class="phone-screen" id="phone-screen">
+
+      <!-- Circular Touch-Finger Simulator Cursor -->
+      <div class="touch-cursor" id="touch-cursor" aria-hidden="true"></div>
+
+      <!-- iOS Pull-to-Refresh Spinner -->
+      <div class="ptr-indicator" id="ptr-indicator" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2.2" stroke-linecap="round">
+          <line x1="12" y1="2" x2="12" y2="6" opacity="1"/>
+          <line x1="12" y1="18" x2="12" y2="22" opacity="0.35"/>
+          <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" opacity="0.85"/>
+          <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" opacity="0.25"/>
+          <line x1="2" y1="12" x2="6" y2="12" opacity="0.7"/>
+          <line x1="18" y1="12" x2="22" y2="12" opacity="0.2"/>
+          <line x1="4.93" y1="19.07" x2="7.76" y2="16.24" opacity="0.55"/>
+          <line x1="16.24" y1="7.76" x2="19.07" y2="4.93" opacity="0.15"/>
+        </svg>
+      </div>
+
+      <!-- Soft Top Veil (eliminates hard cut-off edge below status bar) -->
+      <div class="top-chrome-veil" aria-hidden="true"></div>
+
+      <!-- Status Bar + Dynamic Island -->
+      <header class="status-bar">
+        <span>23:41</span>
+        <div class="dynamic-island" id="dynamic-island" onclick="triggerIsland(document.getElementById('mini-song').textContent, 'light')">
+          <div class="island-left">
+            <span class="island-dot"></span>
+            <span class="island-msg" id="island-msg">已切换音源</span>
+          </div>
+          <div class="island-wave"><span></span><span></span><span></span></div>
+        </div>
+        <div class="status-icons" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+          <svg width="18" height="14" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1" y="2" width="18" height="10" rx="2.5"/><rect x="3.5" y="4.5" width="12" height="5" rx="1" fill="currentColor"/><path d="M21 5v4" stroke-linecap="round"/></svg>
+        </div>
+      </header>
+
+      <!-- Floating Single-Row Top Bar: Discover -->
+      <section class="top-bar-floating" id="topbar-discover">
+        <div class="search-capsule liquid-surface">
+          <button class="inline-source-btn ios-pressable" onclick="openSheet('sources')" aria-label="切换音乐源">
+            <span class="source-dot-badge" id="inline-src-logo" style="background:#FF375F;">聚</span>
+            <span class="inline-source-name" id="inline-src-name">聚合</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <span class="search-divider" aria-hidden="true"></span>
+          <button class="search-input-trigger ios-pressable" onclick="pushPage('search')">
+            <span class="search-placeholder">搜索音乐</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+        </div>
+        <button class="icon-circle liquid-surface ios-pressable" onclick="pushPage('agent')" aria-label="AI 助手">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+        </button>
+        <button class="icon-circle liquid-surface ios-pressable" onclick="pushPage('sources')" aria-label="音源状态">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5" fill="currentColor"/></svg>
+          <span class="status-dot"></span>
+        </button>
+      </section>
+
+      <!-- Floating Single-Row Top Bar: Profile ("我的") -->
+      <section class="top-bar-floating hidden" id="topbar-profile">
+        <button class="account-pill liquid-surface ios-pressable" onclick="pushPage('settings')" aria-label="账号信息">
+          <span class="account-avatar">
+            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&q=80" alt="头像" />
+          </span>
+          <span class="account-meta">
+            <span class="account-name-row">
+              <span class="account-name">Nora</span>
+            </span>
+            <span class="account-stat">累计收听 42.6 小时</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button class="icon-circle liquid-surface ios-pressable" onclick="pushPage('library', { kind: 'offline' })" aria-label="下载管理">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button class="icon-circle liquid-surface ios-pressable" onclick="pushPage('settings')" aria-label="设置">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </section>
+
+      <!-- Scrollable Content -->
+      <div class="scroll-body" id="scroll-body">
+        <div class="scroll-inner" id="scroll-inner">
+
+          <!-- ==================== TAB 1: 发现 ==================== -->
+          <div class="tab-view active" id="view-discover">
+
+          <!-- 3. Modern Editorial Hero Card (1-Line Title, Real Cover Photo) -->
+          <section class="hero-wrap pad-x">
+            <div class="hero-card ios-pressable" id="hero-card" onclick="playHero()">
+              <div class="hero-art" id="hero-art"></div>
+              <div class="hero-scrim"></div>
+              <div class="hero-content">
+                <span class="hero-eyebrow" id="hero-eyebrow">精选歌单</span>
+                <div class="hero-bottom">
+                  <h3 class="hero-title" id="hero-title">深夜城市微醺指南</h3>
+                  <button class="hero-play-btn ios-pressable" onclick="event.stopPropagation(); playHero();" aria-label="立即播放">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="hero-dots" id="hero-dots"></div>
+          </section>
+
+          <!-- 4. Curated Playlists (Clean Horizontal Rail) -->
+          <section class="pad-x">
+            <div class="section-head">
+              <h3 class="section-title">推荐歌单</h3>
+              <div class="sort-links" role="tablist" aria-label="排序方式">
+                <button id="sort-hot" class="sort-link active" onclick="setSort('hot')">热门</button>
+                <button id="sort-newest" class="sort-link" onclick="setSort('newest')">最新</button>
+              </div>
+            </div>
+
+            <div class="cat-row">
+              <div class="cat-scroll" id="cat-scroll"></div>
+              <button class="cat-all-btn ios-pressable" onclick="openSheet('categories')" aria-label="全部分类">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+              </button>
+            </div>
+          </section>
+
+          <div class="playlist-rail" id="playlist-rail"></div>
+
+          <!-- 6. Minimal Charts Arena -->
+          <section class="pad-x">
+            <div class="section-head">
+              <h3 class="section-title">排行榜</h3>
+              <button class="section-action ios-pressable" onclick="toggleChartsExpand()">
+                <span id="toggle-charts-label">全部</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>
+          </section>
+
+          <div class="charts-rail" id="charts-rail"></div>
+          </div><!-- /view-discover -->
+
+          <!-- ==================== TAB 2: 我的 ==================== -->
+          <div class="tab-view" id="view-profile">
+
+            <!-- Asymmetric Editorial Bento: 我的收藏 Hero + 最近播放 / 离线与本地 -->
+            <section class="profile-bento pad-x">
+              <div class="fav-hero-card ios-pressable" onclick="pushPage('library', { kind: 'favorites' })">
+                <img src="https://images.unsplash.com/photo-1603048588665-791ca8aea617?auto=format&fit=crop&w=600&q=80" alt="我的收藏" />
+                <div class="fav-hero-scrim"></div>
+                <div class="fav-hero-inner">
+                  <div class="fav-hero-top">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="var(--accent)" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                  </div>
+                  <div class="fav-hero-bottom">
+                    <div>
+                      <div class="fav-hero-title">我的收藏</div>
+                      <div class="fav-hero-count">128 首</div>
+                    </div>
+                    <span class="fav-play-mini" onclick="event.stopPropagation(); playTrack('晴天', '我的收藏', 'linear-gradient(145deg,#3A3128,#241E19)', IMG.vinyl)">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="profile-stack">
+                <button class="profile-mini-card ios-pressable" onclick="pushPage('library', { kind: 'recent' })">
+                  <div class="mini-card-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+                  </div>
+                  <div>
+                    <div class="mini-card-title">最近播放</div>
+                    <div class="mini-card-sub">64 首</div>
+                  </div>
+                </button>
+
+                <button class="profile-mini-card ios-pressable" onclick="pushPage('library', { kind: 'offline' })">
+                  <div class="mini-card-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+                  </div>
+                  <div>
+                    <div class="mini-card-title">离线与本地</div>
+                    <div class="mini-card-sub">38 首离线</div>
+                  </div>
+                </button>
+              </div>
+            </section>
+
+            <!-- Compact 一起听 Entry -->
+            <section class="pad-x">
+              <button class="together-row ios-pressable" onclick="pushPage('together')">
+                <span class="together-left">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                  <span class="together-title">一起听</span>
+                </span>
+                <span class="together-left">
+                  <span class="together-sub">同步房间</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+                </span>
+              </button>
+            </section>
+
+            <!-- 最近常听 Quick Resume Rail -->
+            <section class="pad-x">
+              <div class="section-head">
+                <h3 class="section-title">最近常听</h3>
+                <button class="section-action ios-pressable">
+                  <span>全部</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+            </section>
+            <div class="recent-rail" id="recent-rail"></div>
+
+            <!-- 我的歌单 -->
+            <section class="pad-x">
+              <div class="section-head">
+                <h3 class="section-title">我的歌单 <span style="font-size:14px;font-weight:500;color:var(--text-tertiary);margin-left:4px;">5</span></h3>
+                <div class="pl-header-actions">
+                  <button class="subtle-chip-btn ios-pressable" onclick="openSheet('import-pl')">导入</button>
+                  <button class="subtle-chip-btn ios-pressable" onclick="openSheet('new-pl')" aria-label="新建歌单">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="user-pl-group" id="user-pl-group"></div>
+            </section>
+
+          </div><!-- /view-profile -->
+
+        </div>
+      </div>
+
+      <!-- 7. iOS 26 Aligned Bottom Chrome + Scroll-Minimize Morph -->
+      <div class="bottom-chrome" id="bottom-chrome">
+        <div class="dock-stage">
+          <div class="mini-player liquid-surface">
+            <div class="mini-cover" id="mini-cover" style="background:linear-gradient(145deg,#2C3440,#465264);">
+              <img id="mini-cover-img" src="https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=200&q=80" alt="封面" />
+            </div>
+            <div class="mini-text ios-pressable" onclick="triggerIsland('展开全屏播放器 (/player)', 'medium')">
+              <div class="mini-song" id="mini-song">Plastic Love</div>
+              <div class="mini-artist" id="mini-artist">竹内まりや</div>
+            </div>
+            <button class="mini-ctrl play ios-pressable" onclick="togglePlay()" aria-label="播放或暂停">
+              <svg id="play-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <button class="mini-ctrl queue-btn ios-pressable" onclick="triggerIsland('播放队列', 'light')" aria-label="播放队列">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </button>
+            <div class="mini-progress"><div class="mini-progress-fill" id="mini-progress"></div></div>
+          </div>
+
+          <nav class="bottom-nav liquid-surface" aria-label="主导航">
+            <button class="nav-item active ios-pressable" id="nav-discover" onclick="handleNavTap('discover')">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" stroke="none"/></svg>
+              <span class="nav-label">发现</span>
+            </button>
+            <button class="nav-item ios-pressable" id="nav-profile" onclick="handleNavTap('profile')">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span class="nav-label">我的</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="ios-home-indicator" aria-hidden="true"></div>
+      </div>
+
+      <!-- 8. Secondary Sub-Page Push Layer (Search / Playlist Detail / AI Agent / Sources / Together / Library / Settings) -->
+      <div class="subpage-layer" id="subpage-layer">
+        <div class="top-chrome-veil" aria-hidden="true"></div>
+        <div class="subpage-top-bar" id="subpage-top-bar"></div>
+        <div class="subpage-scroll" id="subpage-scroll"></div>
+        <div id="subpage-footer"></div>
+      </div>
+
+      <!-- 9. Bottom Sheet -->
+      <div class="sheet-backdrop" id="sheet-backdrop" onclick="closeSheet()">
+        <div class="sheet-box" id="sheet-box" onclick="event.stopPropagation()">
+          <div class="sheet-handle-area" id="sheet-handle-area">
+            <div class="sheet-handle"></div>
+          </div>
+          <div id="sheet-content"></div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // Circular iOS Touch-Finger Cursor & Quiet Press Feedback
+    // =========================================================================
+    function haptic() {}
+    function triggerIsland() {}
+
+    const phoneScreen = document.getElementById('phone-screen');
+    const touchCursor = document.getElementById('touch-cursor');
+
+    function moveTouchCursor(clientX, clientY) {
+      const rect = phoneScreen.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      touchCursor.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+    }
+
+    phoneScreen.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') {
+        moveTouchCursor(e.clientX, e.clientY);
+        touchCursor.classList.add('visible');
+      }
+    });
+
+    phoneScreen.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') {
+        moveTouchCursor(e.clientX, e.clientY);
+        touchCursor.classList.add('visible');
+      }
+    });
+
+    phoneScreen.addEventListener('pointerleave', () => {
+      touchCursor.classList.remove('visible', 'pressed');
+    });
+
+    phoneScreen.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') {
+        moveTouchCursor(e.clientX, e.clientY);
+        touchCursor.classList.add('visible', 'pressed');
+      }
+      const pressTarget = e.target.closest('.ios-pressable');
+      if (pressTarget) {
+        pressTarget.classList.add('pressed');
+      }
+      const release = () => {
+        touchCursor.classList.remove('pressed');
+        if (pressTarget) pressTarget.classList.remove('pressed');
+        window.removeEventListener('pointerup', release);
+        window.removeEventListener('pointercancel', release);
+      };
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+    });
+
+    // =========================================================================
+    // Data — Refined Low-Saturation Editorial Film Palettes (No Neon!)
+    // =========================================================================
+    const SOURCES = [
+      { code: 'all', name: '聚合', badge: '聚', color: '#FF375F', darkInk: false, feedName: '酷我' },
+      { code: 'kw', name: '酷我', badge: '酷', color: '#E5B800', darkInk: true, feedName: '酷我' },
+      { code: 'kg', name: '酷狗', badge: '狗', color: '#3B74E0', darkInk: false, feedName: '酷狗' },
+      { code: 'tx', name: 'QQ', badge: 'Q', color: '#2FB373', darkInk: false, feedName: 'QQ' },
+      { code: 'wy', name: '网易', badge: '网', color: '#D94343', darkInk: false, feedName: '网易' },
+      { code: 'mg', name: '咪咕', badge: '咪', color: '#CF243F', darkInk: false, feedName: '咪咕' }
+    ];
+
+    const CATEGORIES = ['推荐', '华语', '流行', '电子', '民谣', 'R&B', '轻音乐', '欧美', 'ACG'];
+
+    // Real editorial photography covers (with muted gradient fallback if offline)
+    const IMG = {
+      nightCity: 'https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=720&q=80',
+      vinyl:     'https://images.unsplash.com/photo-1603048588665-791ca8aea617?auto=format&fit=crop&w=720&q=80',
+      indie:     'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=720&q=80',
+      road:      'https://images.unsplash.com/photo-1494783367193-149034c05e8f?auto=format&fit=crop&w=720&q=80',
+      concert:   'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=720&q=80',
+      coffee:    'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=720&q=80',
+      rain:      'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=600&q=80',
+      sunset:    'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
+      forest:    'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=600&q=80',
+      guitar:    'https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=600&q=80',
+      tokyo:     'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=600&q=80',
+      studio:    'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=600&q=80',
+      piano:     'https://images.unsplash.com/photo-1520523839897-bd0b52f945a0?auto=format&fit=crop&w=400&q=80',
+      stage:     'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=400&q=80',
+      headphones:'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
+      moon:      'https://images.unsplash.com/photo-1532693322450-2cb5c511067d?auto=format&fit=crop&w=400&q=80'
+    };
+
+    const HERO_SLIDES_BY_SOURCE = {
+      all: [
+        { eyebrow: '精选歌单', title: '深夜城市微醺指南', img: IMG.nightCity, grad: 'linear-gradient(155deg,#252A34,#1E222B)', track: { title: 'Plastic Love', artist: '竹内まりや' } },
+        { eyebrow: '编辑推荐', title: '千禧华语黄金年代', img: IMG.vinyl, grad: 'linear-gradient(155deg,#3A3128,#241E19)', track: { title: '晴天', artist: '周杰伦' } },
+        { eyebrow: '本周新声', title: '独立流行精选集', img: IMG.indie, grad: 'linear-gradient(155deg,#21302B,#17221E)', track: { title: '给你一瓶魔法药水', artist: '告五人' } }
+      ],
+      kw: [
+        { eyebrow: '酷我精选', title: '千禧华语黄金年代', img: IMG.vinyl, grad: 'linear-gradient(155deg,#3A3128,#241E19)', track: { title: '晴天', artist: '周杰伦' } },
+        { eyebrow: '酷我精选', title: '粤语经典原声集', img: IMG.nightCity, grad: 'linear-gradient(155deg,#2B2832,#1D1B22)', track: { title: '富士山下', artist: '陈奕迅' } }
+      ],
+      kg: [
+        { eyebrow: '酷狗精选', title: '公路兜风节奏合集', img: IMG.road, grad: 'linear-gradient(155deg,#1E293B,#151C28)', track: { title: 'Blinding Lights', artist: 'The Weeknd' } },
+        { eyebrow: '酷狗精选', title: '夜跑律动节拍', img: IMG.tokyo, grad: 'linear-gradient(155deg,#262A36,#1A1D26)', track: { title: 'APT.', artist: 'ROSÉ / Bruno Mars' } }
+      ],
+      tx: [
+        { eyebrow: 'QQ 精选', title: '独立流行新声浪潮', img: IMG.indie, grad: 'linear-gradient(155deg,#1E3029,#15221D)', track: { title: '给你一瓶魔法药水', artist: '告五人' } },
+        { eyebrow: 'QQ 精选', title: '午后咖啡馆 R&B', img: IMG.coffee, grad: 'linear-gradient(155deg,#362E28,#231E1A)', track: { title: '七里香', artist: '周杰伦' } }
+      ],
+      wy: [
+        { eyebrow: '网易精选', title: '雨夜耳机独立民谣', img: IMG.rain, grad: 'linear-gradient(155deg,#332225,#211618)', track: { title: '杀死那个石家庄人', artist: '万能青年旅店' } },
+        { eyebrow: '网易精选', title: 'Lo-Fi 深夜专注节拍', img: IMG.studio, grad: 'linear-gradient(155deg,#252A34,#1A1E26)', track: { title: 'Plastic Love', artist: '竹内まりや' } }
+      ],
+      mg: [
+        { eyebrow: '咪咕精选', title: '万人合唱巡演现场', img: IMG.concert, grad: 'linear-gradient(155deg,#342228,#22161A)', track: { title: '倔强 (Live)', artist: '五月天' } },
+        { eyebrow: '咪咕精选', title: '华语乐坛高分 Live', img: IMG.stage, grad: 'linear-gradient(155deg,#292B33,#1C1E24)', track: { title: '兰亭序', artist: '周杰伦' } }
+      ]
+    };
+
+    const PLAYLISTS = [
+      { title: '雨夜专注 · Lo-Fi', plays: '284万', cat: '电子', img: IMG.rain, grad: 'linear-gradient(145deg,#272E3A,#3F4A5C)' },
+      { title: '华语单曲循环', plays: '512万', cat: '华语', img: IMG.forest, grad: 'linear-gradient(145deg,#253630,#3B564D)' },
+      { title: '千禧青春回忆', plays: '196万', cat: '流行', img: IMG.sunset, grad: 'linear-gradient(145deg,#3E352B,#615242)' },
+      { title: '城市夜跑节拍', plays: '340万', cat: '电子', img: IMG.road, grad: 'linear-gradient(145deg,#242D3C,#39475E)' },
+      { title: 'Live House 原声', plays: '128万', cat: '民谣', img: IMG.guitar, grad: 'linear-gradient(145deg,#3B292D,#5B3F46)' },
+      { title: '东京夏夜 City Pop', plays: '410万', cat: '欧美', img: IMG.tokyo, grad: 'linear-gradient(145deg,#312B3B,#4D445D)' }
+    ];
+
+    const CHARTS = [
+      {
+        title: '飙升榜',
+        tracks: [
+          { title: '若月亮没来', artist: '王宇宙Leto / 乔浚丞', img: IMG.moon, grad: 'linear-gradient(145deg,#3C2D2E,#594345)' },
+          { title: '富士山下', artist: '陈奕迅', img: IMG.rain, grad: 'linear-gradient(145deg,#263631,#3B544C)' },
+          { title: 'Die With A Smile', artist: 'Lady Gaga / Bruno Mars', img: IMG.studio, grad: 'linear-gradient(145deg,#283242,#3F4F66)' }
+        ]
+      },
+      {
+        title: '热歌榜',
+        tracks: [
+          { title: '七里香', artist: '周杰伦', img: IMG.forest, grad: 'linear-gradient(145deg,#293832,#3F574D)' },
+          { title: '乌梅子酱', artist: '李荣浩', img: IMG.coffee, grad: 'linear-gradient(145deg,#40362C,#615243)' },
+          { title: '兰亭序', artist: '周杰伦', img: IMG.piano, grad: 'linear-gradient(145deg,#3A2B30,#574048)' }
+        ]
+      },
+      {
+        title: '新歌榜',
+        tracks: [
+          { title: 'APT.', artist: 'ROSÉ / Bruno Mars', img: IMG.stage, grad: 'linear-gradient(145deg,#2D3140,#464C63)' },
+          { title: '给你一瓶魔法药水', artist: '告五人', img: IMG.headphones, grad: 'linear-gradient(145deg,#253633,#3B5450)' },
+          { title: '爱错', artist: '王力宏', img: IMG.vinyl, grad: 'linear-gradient(145deg,#3D332B,#5C4D41)' }
+        ]
+      }
+    ];
+
+    let state = {
+      source: 'all',
+      heroIndex: 0,
+      sort: 'hot',
+      category: '推荐',
+      chartsExpanded: false,
+      playing: true,
+      progress: 42
+    };
+
+    const byCode = (code) => SOURCES.find(s => s.code === code) || SOURCES[0];
+    const feedSourceCode = () => state.source === 'all' ? 'kw' : state.source;
+
+    function setTheme(mode) {
+      document.documentElement.setAttribute('data-theme', mode);
+      document.getElementById('btn-dark').classList.toggle('active', mode === 'dark');
+      document.getElementById('btn-light').classList.toggle('active', mode === 'light');
+    }
+
+    const GLASS_DESCS = {
+      off: '关闭毛玻璃：纯粹不透明实底，零模糊开销，高对比清晰。',
+      crystal: '清透水晶：16px 均匀干净磨砂 + 柔和半透明底 + 极细发丝边，平面克制、无折光变形。',
+      liquid: '液态玻璃：低模糊（5px）透明水滴质感 + 极低不透明度 + SVG 边缘折射 + 锐利 1px 定向高光边，底层封面色彩与轮廓清晰透出。'
+    };
+
+    function setGlass(mode) {
+      document.documentElement.setAttribute('data-glass', mode);
+      document.getElementById('btn-glass-off').classList.toggle('active', mode === 'off');
+      document.getElementById('btn-glass-crystal').classList.toggle('active', mode === 'crystal');
+      document.getElementById('btn-glass-liquid').classList.toggle('active', mode === 'liquid');
+      const desc = document.getElementById('glass-desc');
+      if (desc) desc.textContent = GLASS_DESCS[mode] || '';
+    }
+
+    function setSource(code, silent = false) {
+      state.source = code;
+      state.heroIndex = 0;
+      state.category = '推荐';
+      const src = byCode(code);
+
+      const logo = document.getElementById('inline-src-logo');
+      logo.textContent = src.badge;
+      logo.style.background = src.color;
+      logo.classList.toggle('dark-ink', src.darkInk);
+      document.getElementById('inline-src-name').textContent = src.name;
+
+      renderHero();
+      renderCategories();
+      renderPlaylists();
+      renderCharts();
+      if (!silent) triggerIsland(`音乐源 · ${src.name}`, 'medium');
+    }
+
+    function renderHero() {
+      const slides = HERO_SLIDES_BY_SOURCE[state.source] || HERO_SLIDES_BY_SOURCE.all;
+      const slide = slides[state.heroIndex % slides.length];
+      const art = document.getElementById('hero-art');
+      art.style.background = slide.grad;
+      art.innerHTML = `<img src="${slide.img}" alt="${slide.title}" loading="eager" onerror="this.style.display='none'" />`;
+      document.getElementById('hero-eyebrow').textContent = slide.eyebrow;
+      document.getElementById('hero-title').textContent = slide.title;
+
+      document.getElementById('hero-dots').innerHTML = slides.map((_, idx) => `
+        <button class="hero-dot ${idx === state.heroIndex ? 'active' : ''}"
+                onclick="selectHeroSlide(${idx})"
+                aria-label="焦点 ${idx + 1}"></button>
+      `).join('');
+    }
+
+    function selectHeroSlide(idx) {
+      const slides = HERO_SLIDES_BY_SOURCE[state.source] || HERO_SLIDES_BY_SOURCE.all;
+      state.heroIndex = (idx + slides.length) % slides.length;
+      renderHero();
+      haptic('selection', `焦点 #${state.heroIndex + 1}`);
+    }
+
+    function playHero() {
+      const slides = HERO_SLIDES_BY_SOURCE[state.source] || HERO_SLIDES_BY_SOURCE.all;
+      const slide = slides[state.heroIndex % slides.length];
+      playTrack(slide.track.title, slide.track.artist, slide.grad, slide.img);
+    }
+
+    function setSort(sort) {
+      state.sort = sort;
+      document.getElementById('sort-hot').classList.toggle('active', sort === 'hot');
+      document.getElementById('sort-newest').classList.toggle('active', sort === 'newest');
+      renderPlaylists();
+      triggerIsland(sort === 'hot' ? '热门歌单' : '最新歌单', 'selection');
+    }
+
+    function renderCategories() {
+      document.getElementById('cat-scroll').innerHTML = CATEGORIES.map(cat => `
+        <button class="cat-pill ios-pressable ${state.category === cat ? 'active' : ''}" onclick="selectCategory('${cat}')">${cat}</button>
+      `).join('');
+    }
+
+    function selectCategory(cat) {
+      state.category = cat;
+      renderCategories();
+      renderPlaylists();
+      triggerIsland(`分类 · ${cat}`, 'selection');
+    }
+
+    function toggleChartsExpand() {
+      state.chartsExpanded = !state.chartsExpanded;
+      document.getElementById('charts-rail').classList.toggle('expanded', state.chartsExpanded);
+      document.getElementById('toggle-charts-label').textContent = state.chartsExpanded ? '收起' : '全部';
+      haptic('light', state.chartsExpanded ? '展开全部榜单' : '收起榜单');
+    }
+
+    function renderPlaylists() {
+      const rail = document.getElementById('playlist-rail');
+      let list = state.sort === 'newest' ? [...PLAYLISTS].reverse() : [...PLAYLISTS];
+      if (state.category !== '推荐') {
+        const matched = list.filter(p => p.cat === state.category);
+        if (matched.length) list = [...matched, ...list.filter(p => p.cat !== state.category)];
+      }
+
+      rail.innerHTML = list.map(p => `
+        <article class="pl-card ios-pressable" onclick="pushPage('playlist', { title: '${p.title}', sub: '${byCode(feedSourceCode()).name} · 播放 ${p.plays}', img: '${p.img}', grad: '${p.grad}' })">
+          <div class="pl-cover">
+            <div class="pl-cover-art" style="background:${p.grad}">
+              <img src="${p.img}" alt="${p.title}" loading="lazy" onerror="this.style.display='none'" />
+            </div>
+            <span class="pl-playcount">
+              <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              ${p.plays}
+            </span>
+          </div>
+          <div class="pl-title">${p.title}</div>
+        </article>
+      `).join('');
+    }
+
+    function renderCharts() {
+      const rail = document.getElementById('charts-rail');
+      const feedSrc = byCode(feedSourceCode());
+
+      rail.innerHTML = CHARTS.map(chart => `
+        <div class="chart-card">
+          <div class="chart-head">
+            <span class="chart-title">${feedSrc.name}${chart.title}</span>
+            <button class="chart-play-all ios-pressable" onclick="playTrack('${chart.tracks[0].title}', '${chart.tracks[0].artist}', '${chart.tracks[0].grad}', '${chart.tracks[0].img}')" aria-label="播放榜单">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </button>
+          </div>
+          <div class="chart-tracks">
+            ${chart.tracks.map((t, idx) => `
+              <button class="chart-track-row ios-pressable" onclick="playTrack('${t.title}', '${t.artist}', '${t.grad}', '${t.img}')">
+                <span class="rank-num rank-${idx + 1}">${idx + 1}</span>
+                <span class="track-mini-cover" style="background:${t.grad}">
+                  <img src="${t.img}" alt="${t.title}" loading="lazy" onerror="this.style.display='none'" />
+                </span>
+                <div class="track-info">
+                  <div class="track-title">${t.title}</div>
+                  <div class="track-artist">${t.artist}</div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function playTrack(title, artist, grad, imgUrl) {
+      document.getElementById('mini-song').textContent = title;
+      document.getElementById('mini-artist').textContent = artist;
+      const cover = document.getElementById('mini-cover');
+      cover.style.background = grad;
+      const img = document.getElementById('mini-cover-img');
+      if (img && imgUrl) {
+        img.src = imgUrl;
+        img.style.display = 'block';
+      }
+
+      state.playing = true;
+      state.progress = 15;
+      updatePlayIcon();
+      triggerIsland(`正在播放 · ${title}`, 'medium');
+    }
+
+    function togglePlay() {
+      state.playing = !state.playing;
+      updatePlayIcon();
+      triggerIsland(state.playing ? '继续播放' : '已暂停', 'light');
+    }
+
+    function updatePlayIcon() {
+      document.getElementById('phone-screen').classList.toggle('paused', !state.playing);
+      document.getElementById('play-icon').innerHTML = state.playing
+        ? '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+        : '<polygon points="6 4 20 12 6 20 6 4"/>';
+    }
+
+    function openSheet(type) {
+      haptic('light', '打开弹层');
+      const content = document.getElementById('sheet-content');
+      if (type === 'sources') {
+        content.innerHTML = `
+          <div class="sheet-header">
+            <div class="sheet-title">选择音乐源</div>
+            <button class="section-action ios-pressable" onclick="closeSheet()">完成</button>
+          </div>
+          <div class="source-sheet-list">
+            ${SOURCES.map(s => `
+              <button class="source-sheet-row ios-pressable ${state.source === s.code ? 'active' : ''}" onclick="setSource('${s.code}'); closeSheet();">
+                <div class="source-sheet-left">
+                  <span class="source-dot-badge ${s.darkInk ? 'dark-ink' : ''}" style="background:${s.color};width:26px;height:26px;font-size:11px;">${s.badge}</span>
+                  <strong>${s.name}</strong>
+                </div>
+                ${state.source === s.code ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+              </button>
+            `).join('')}
+          </div>
+        `;
+      } else if (type === 'categories') {
+        content.innerHTML = `
+          <div class="sheet-header">
+            <div class="sheet-title">全部分类</div>
+            <button class="section-action ios-pressable" onclick="closeSheet()">完成</button>
+          </div>
+          <div class="sheet-grid">
+            ${CATEGORIES.concat(['摇滚', '爵士', '古典', '粤语', '日语', '韩语', '怀旧', '运动']).map(c => `
+              <button class="sheet-tile ios-pressable ${state.category === c ? 'active' : ''}" onclick="selectCategory('${c}'); closeSheet();">${c}</button>
+            `).join('')}
+          </div>
+        `;
+      } else if (type === 'source-engine') {
+        content.innerHTML = `
+          <div class="sheet-header">
+            <div class="sheet-title">音源状态</div>
+            <button class="section-action ios-pressable" onclick="closeSheet()">完成</button>
+          </div>
+          <div class="source-sheet-list">
+            <button class="source-sheet-row ios-pressable" onclick="triggerIsland('音源管理 (/sources)', 'light'); closeSheet();">
+              <div class="source-sheet-left">
+                <span style="width:8px;height:8px;border-radius:50%;background:var(--success);"></span>
+                <strong>音源引擎已就绪 · 前往管理</strong>
+              </div>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+        `;
+      } else if (type === 'account' || type === 'downloads' || type === 'settings' || type === 'together' || type === 'import-pl' || type === 'new-pl') {
+        const titles = {
+          account: '账号与云同步 (/account)',
+          downloads: '下载与离线管理 (/library/downloads)',
+          settings: '设置 (/settings)',
+          together: '一起听 (/together)',
+          'import-pl': '导入平台歌单 (/library/playlists/import)',
+          'new-pl': '新建本地歌单'
+        };
+        content.innerHTML = `
+          <div class="sheet-header">
+            <div class="sheet-title">${titles[type]}</div>
+            <button class="section-action ios-pressable" onclick="closeSheet()">完成</button>
+          </div>
+          <p style="font-size:13px;color:var(--text-secondary);line-height:1.5;">此入口直接复用 NoraMusic 现有页面与路由，不新增后端依赖。</p>
+        `;
+      }
+      document.getElementById('sheet-box').style.transform = '';
+      document.getElementById('sheet-backdrop').classList.add('open');
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet-box').style.transform = '';
+      document.getElementById('sheet-backdrop').classList.remove('open');
+    }
+
+    // iOS Gestures
+    const heroCard = document.getElementById('hero-card');
+    let heroStartX = 0;
+    heroCard.addEventListener('pointerdown', (e) => { heroStartX = e.clientX; });
+    heroCard.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - heroStartX;
+      if (Math.abs(dx) > 42) {
+        e.stopPropagation();
+        selectHeroSlide(state.heroIndex + (dx < 0 ? 1 : -1));
+      }
+    });
+
+    const scrollBody = document.getElementById('scroll-body');
+    const scrollInner = document.getElementById('scroll-inner');
+    const ptr = document.getElementById('ptr-indicator');
+    let vDrag = false, vStartY = 0, vStartScroll = 0, vMoved = false, ptrArmed = false;
+
+    scrollBody.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.playlist-rail, .charts-rail, .cat-scroll')) return;
+      vDrag = true;
+      vStartY = e.clientY;
+      vStartScroll = scrollBody.scrollTop;
+      vMoved = false;
+      ptrArmed = false;
+      scrollInner.classList.add('dragging');
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!vDrag) return;
+      const dy = e.clientY - vStartY;
+      if (Math.abs(dy) > 5) vMoved = true;
+
+      if (vStartScroll <= 0 && dy > 6) {
+        const damp = Math.min(70, dy * 0.42);
+        scrollInner.style.transform = `translateY(${damp}px)`;
+        ptr.classList.add('visible');
+        if (damp > 50) ptrArmed = true;
+      } else {
+        scrollBody.scrollTop = vStartScroll - dy;
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (!vDrag) return;
+      vDrag = false;
+      scrollInner.classList.remove('dragging');
+      if (ptrArmed) {
+        scrollInner.style.transform = 'translateY(40px)';
+        ptr.classList.add('spinning');
+        setTimeout(() => {
+          scrollInner.style.transform = '';
+          ptr.classList.remove('visible', 'spinning');
+        }, 680);
+      } else {
+        scrollInner.style.transform = '';
+        ptr.classList.remove('visible');
+      }
+    });
+
+    // Prevent accidental click right after dragging to scroll
+    scrollBody.addEventListener('click', (e) => {
+      if (vMoved) {
+        e.stopPropagation();
+        e.preventDefault();
+        vMoved = false;
+      }
+    }, true);
+
+    function enableDragScroll(el) {
+      let down = false, startX = 0, startLeft = 0;
+      el.addEventListener('pointerdown', (e) => { down = true; startX = e.clientX; startLeft = el.scrollLeft; });
+      window.addEventListener('pointermove', (e) => { if (down) { const dx = e.clientX - startX; if (Math.abs(dx) > 4) el.scrollLeft = startLeft - dx; } });
+      window.addEventListener('pointerup', () => { down = false; });
+    }
+    enableDragScroll(document.getElementById('playlist-rail'));
+    enableDragScroll(document.getElementById('charts-rail'));
+    enableDragScroll(document.getElementById('cat-scroll'));
+    enableDragScroll(document.getElementById('recent-rail'));
+
+    const sheetHandleArea = document.getElementById('sheet-handle-area');
+    const sheetBox = document.getElementById('sheet-box');
+    let sheetStartY = 0, sheetDragging = false, sheetDy = 0;
+    sheetHandleArea.addEventListener('pointerdown', (e) => {
+      sheetDragging = true; sheetStartY = e.clientY; sheetDy = 0;
+      sheetBox.classList.add('dragging');
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!sheetDragging) return;
+      sheetDy = Math.max(0, e.clientY - sheetStartY);
+      sheetBox.style.transform = `translateY(${sheetDy}px)`;
+    });
+    window.addEventListener('pointerup', () => {
+      if (!sheetDragging) return;
+      sheetDragging = false;
+      sheetBox.classList.remove('dragging');
+      if (sheetDy > 90) { haptic('light', '关闭弹层'); closeSheet(); }
+      else { sheetBox.style.transform = ''; }
+    });
+
+    // =========================================================================
+    // iOS 26 Scroll-Down Bottom Dock Minimize Behavior
+    // =========================================================================
+    let dockMinimized = false;
+    let lastScrollTop = 0;
+
+    function setDockMinimized(min, silent = false) {
+      if (dockMinimized === min) return;
+      dockMinimized = min;
+      document.getElementById('bottom-chrome').classList.toggle('minimized', min);
+      document.getElementById('btn-dock-exp')?.classList.toggle('active', !min);
+      document.getElementById('btn-dock-min')?.classList.toggle('active', min);
+      if (!silent) haptic('selection', min ? '迷你播放器已并入底栏' : '底栏已展开');
+    }
+
+    // =========================================================================
+    // Tab Switching ("发现" <-> "我的") + Profile Data Rendering
+    // =========================================================================
+    let activeTab = 'discover';
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById('view-discover').classList.toggle('active', tab === 'discover');
+      document.getElementById('view-profile').classList.toggle('active', tab === 'profile');
+      document.getElementById('topbar-discover').classList.toggle('hidden', tab !== 'discover');
+      document.getElementById('topbar-profile').classList.toggle('hidden', tab !== 'profile');
+      document.getElementById('nav-discover').classList.toggle('active', tab === 'discover');
+      document.getElementById('nav-profile').classList.toggle('active', tab === 'profile');
+      document.getElementById('btn-tab-discover')?.classList.toggle('active', tab === 'discover');
+      document.getElementById('btn-tab-profile')?.classList.toggle('active', tab === 'profile');
+      scrollBody.scrollTop = 0;
+      setDockMinimized(false, true);
+    }
+
+    function renderProfile() {
+      const recentTracks = [
+        { title: 'Plastic Love', artist: '竹内まりや', img: IMG.nightCity, grad: 'linear-gradient(145deg,#252A34,#1E222B)' },
+        { title: '七里香', artist: '周杰伦', img: IMG.forest, grad: 'linear-gradient(145deg,#293832,#3F574D)' },
+        { title: '富士山下', artist: '陈奕迅', img: IMG.rain, grad: 'linear-gradient(145deg,#263631,#3B544C)' },
+        { title: 'Die With A Smile', artist: 'Lady Gaga', img: IMG.studio, grad: 'linear-gradient(145deg,#283242,#3F4F66)' },
+        { title: 'APT.', artist: 'ROSÉ', img: IMG.stage, grad: 'linear-gradient(145deg,#2D3140,#464C63)' }
+      ];
+
+      document.getElementById('recent-rail').innerHTML = recentTracks.map(t => `
+        <button class="recent-item ios-pressable" onclick="playTrack('${t.title}', '${t.artist}', '${t.grad}', '${t.img}')">
+          <div class="recent-cover"><img src="${t.img}" alt="${t.title}" loading="lazy" /></div>
+          <div class="recent-title">${t.title}</div>
+        </button>
+      `).join('');
+
+      const userPlaylists = [
+        { name: '深夜写代码专用', count: '42 首 · 本地歌单', img: IMG.rain, grad: 'linear-gradient(145deg,#272E3A,#3F4A5C)' },
+        { name: '华语百听不厌', count: '86 首 · 云同步', img: IMG.vinyl, grad: 'linear-gradient(145deg,#3E352B,#615242)' },
+        { name: '公路兜风歌单', count: '34 首 · 导入自 QQ', img: IMG.road, grad: 'linear-gradient(145deg,#242D3C,#39475E)' },
+        { name: '独立民谣与现场', count: '29 首 · 导入自网易', img: IMG.guitar, grad: 'linear-gradient(145deg,#3B292D,#5B3F46)' },
+        { name: '东京夏夜 City Pop', count: '51 首 · 云同步', img: IMG.tokyo, grad: 'linear-gradient(145deg,#312B3B,#4D445D)' }
+      ];
+
+      document.getElementById('user-pl-group').innerHTML = userPlaylists.map(pl => `
+        <button class="user-pl-row ios-pressable" onclick="pushPage('playlist', { title: '${pl.name}', sub: '${pl.count}', img: '${pl.img}', grad: '${pl.grad}' })">
+          <span class="user-pl-cover"><img src="${pl.img}" alt="${pl.name}" loading="lazy" /></span>
+          <span class="user-pl-info">
+            <div class="user-pl-name">${pl.name}</div>
+            <div class="user-pl-meta">${pl.count}</div>
+          </span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+        </button>
+      `).join('');
+    }
+
+    function handleNavTap(tab) {
+      if (dockMinimized && tab === activeTab) {
+        setDockMinimized(false);
+        return;
+      }
+      switchTab(tab);
+    }
+
+    scrollBody.addEventListener('scroll', () => {
+      const st = scrollBody.scrollTop;
+      const dy = st - lastScrollTop;
+      if (st > 36 && dy > 5) {
+        setDockMinimized(true);
+      } else if (dy < -5 || st <= 10) {
+        setDockMinimized(false);
+      }
+      lastScrollTop = st;
+    }, { passive: true });
+
+    setInterval(() => {
+      if (!state.playing) return;
+      state.progress = (state.progress + 0.6) % 100;
+      document.getElementById('mini-progress').style.width = `${state.progress}%`;
+    }, 600);
+
+    // =========================================================================
+    // Secondary Pages Engine (Search / Playlist Detail / AI Agent / Sources / Together / Library / Settings)
+    // =========================================================================
+    let currentSubpage = null;
+    let activeScriptId = 'lx-pro';
+    let searchSubTab = 'track';
+
+    const ALL_DEMO_TRACKS = [
+      { title: 'Plastic Love', artist: '竹内まりや', src: '网易', quality: 'SQ', img: IMG.nightCity, grad: 'linear-gradient(145deg,#252A34,#1E222B)' },
+      { title: '晴天', artist: '周杰伦', src: '酷我', quality: 'FLAC', img: IMG.vinyl, grad: 'linear-gradient(145deg,#3A3128,#241E19)' },
+      { title: '富士山下', artist: '陈奕迅', src: 'QQ', quality: 'HR', img: IMG.rain, grad: 'linear-gradient(145deg,#263631,#3B544C)' },
+      { title: 'Die With A Smile', artist: 'Lady Gaga / Bruno Mars', src: '酷狗', quality: 'SQ', img: IMG.studio, grad: 'linear-gradient(145deg,#283242,#3F4F66)' },
+      { title: '给你一瓶魔法药水', artist: '告五人', src: 'QQ', quality: 'SQ', img: IMG.indie, grad: 'linear-gradient(145deg,#21302B,#17221E)' },
+      { title: '七里香', artist: '周杰伦', src: '酷我', quality: 'FLAC', img: IMG.forest, grad: 'linear-gradient(145deg,#293832,#3F574D)' },
+      { title: 'APT.', artist: 'ROSÉ / Bruno Mars', src: '酷狗', quality: 'SQ', img: IMG.stage, grad: 'linear-gradient(145deg,#2D3140,#464C63)' },
+      { title: '兰亭序', artist: '周杰伦', src: '咪咕', quality: 'HR', img: IMG.piano, grad: 'linear-gradient(145deg,#3A2B30,#574048)' }
+    ];
+
+    function updatePageJumpUI(pageId) {
+      document.querySelectorAll('#page-jump-grid .page-jump-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.page === pageId);
+      });
+    }
+
+    function jumpToPage(pageId) {
+      if (pageId === 'discover' || pageId === 'profile') {
+        popPage();
+        switchTab(pageId);
+        updatePageJumpUI(pageId);
+      } else {
+        pushPage(pageId);
+      }
+    }
+
+    function backBtnHtml() {
+      return `<button class="icon-circle liquid-surface ios-pressable" onclick="popPage()" aria-label="返回">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>`;
+    }
+
+    function renderTrackRows(tracks, ranked = true) {
+      return `<div class="track-list">${tracks.map((t, i) => `
+        <button class="t-row ios-pressable" onclick="playTrack('${t.title}', '${t.artist}', '${t.grad}', '${t.img}')">
+          ${ranked ? `<span class="t-idx">${i + 1}</span>` : ''}
+          <span class="t-cover"><img src="${t.img}" alt="${t.title}" loading="lazy" /></span>
+          <span class="t-meta">
+            <div class="t-name">${t.title}</div>
+            <div class="t-sub"><span class="t-badge">${t.quality}</span><span>${t.artist} · ${t.src}</span></div>
+          </span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+        </button>
+      `).join('')}</div>`;
+    }
+
+    function pushPage(pageId, data = {}) {
+      currentSubpage = pageId;
+      const layer = document.getElementById('subpage-layer');
+      const topBar = document.getElementById('subpage-top-bar');
+      const body = document.getElementById('subpage-scroll');
+      const footer = document.getElementById('subpage-footer');
+      footer.innerHTML = '';
+      body.scrollTop = 0;
+
+      if (pageId === 'search') {
+        const src = byCode(state.source);
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="search-capsule liquid-surface">
+            <button class="inline-source-btn ios-pressable" onclick="openSheet('sources')">
+              <span class="source-dot-badge ${src.darkInk ? 'dark-ink' : ''}" style="background:${src.color};">${src.badge}</span>
+              <span class="inline-source-name">${src.name}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-tertiary)" stroke-width="2.3"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <span class="search-divider"></span>
+            <input class="search-input-real" id="live-search-input" type="text" placeholder="输入歌名、歌手…" oninput="filterSearch(this.value)" />
+          </div>
+        `;
+        body.innerHTML = `
+          <div class="sub-tabs">
+            <button class="sub-tab active" onclick="setSearchTab(this, 'track')">单曲</button>
+            <button class="sub-tab" onclick="setSearchTab(this, 'playlist')">歌单</button>
+            <button class="sub-tab" onclick="setSearchTab(this, 'album')">专辑</button>
+            <button class="sub-tab" onclick="setSearchTab(this, 'artist')">歌手</button>
+          </div>
+          <div class="group-label" style="margin-top:0;">热门搜索</div>
+          <div class="chip-wrap">
+            ${['周杰伦', '陈奕迅', 'City Pop', '告五人', '万能青年旅店', '五月天 Live'].map(k =>
+              `<button class="tag-chip ios-pressable" onclick="document.getElementById('live-search-input').value='${k}'; filterSearch('${k}')">${k}</button>`
+            ).join('')}
+          </div>
+          <div id="search-results">${renderTrackRows(ALL_DEMO_TRACKS, false)}</div>
+        `;
+      } else if (pageId === 'playlist') {
+        const title = data.title || '深夜城市微醺指南';
+        const sub = data.sub || '酷我目录 · 32 首 · 播放 284万';
+        const img = data.img || IMG.nightCity;
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="subpage-title-pill liquid-surface">${title}</div>
+          <button class="icon-circle liquid-surface ios-pressable" aria-label="更多">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>
+          </button>
+        `;
+        body.innerHTML = `
+          <div class="detail-hero">
+            <div class="detail-cover"><img src="${img}" alt="${title}" /></div>
+            <div class="detail-title">${title}</div>
+            <div class="detail-sub">${sub}</div>
+            <div class="detail-actions">
+              <button class="btn-primary-pill ios-pressable" onclick="playTrack('${ALL_DEMO_TRACKS[0].title}', '${ALL_DEMO_TRACKS[0].artist}', '${ALL_DEMO_TRACKS[0].grad}', '${ALL_DEMO_TRACKS[0].img}')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <span>播放全部</span>
+              </button>
+              <button class="btn-secondary-pill ios-pressable">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                <span>收藏</span>
+              </button>
+            </div>
+          </div>
+          ${renderTrackRows(ALL_DEMO_TRACKS, true)}
+        `;
+      } else if (pageId === 'agent') {
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="subpage-title-pill liquid-surface">Nora AI 音乐助手</div>
+          <button class="icon-circle liquid-surface ios-pressable" onclick="pushPage('settings')" aria-label="模型设置">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        `;
+        body.innerHTML = `
+          <div class="chat-list" id="chat-list">
+            <div class="chat-bubble ai">晚上好，告诉我你现在的场景或心情，我可以跨平台帮你找歌并直接加入播放队列。</div>
+            <div class="chat-bubble user">来几首适合深夜写代码的复古日系和 R&B</div>
+            <div class="chat-bubble ai">
+              为你挑了两首氛围契合的高音质单曲，点击即可直接播放：
+              <button class="agent-music-card ios-pressable" onclick="playTrack('Plastic Love', '竹内まりや', 'linear-gradient(145deg,#252A34,#1E222B)', IMG.nightCity)">
+                <span class="t-cover" style="width:40px;height:40px;"><img src="${IMG.nightCity}" alt="Plastic Love" /></span>
+                <span class="t-meta"><div class="t-name">Plastic Love</div><div class="t-sub">竹内まりや · 网易 SQ</div></span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--accent)"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </button>
+              <button class="agent-music-card ios-pressable" onclick="playTrack('Die With A Smile', 'Lady Gaga / Bruno Mars', 'linear-gradient(145deg,#283242,#3F4F66)', IMG.studio)">
+                <span class="t-cover" style="width:40px;height:40px;"><img src="${IMG.studio}" alt="Die With A Smile" /></span>
+                <span class="t-meta"><div class="t-name">Die With A Smile</div><div class="t-sub">Lady Gaga · 酷狗 SQ</div></span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--accent)"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+        footer.innerHTML = `
+          <div class="chat-composer liquid-surface">
+            <input class="search-input-real" id="ai-input" type="text" placeholder="描述你想听的风格或情绪…" onkeydown="if(event.key==='Enter') sendAiMsg()" />
+            <button class="chat-send-btn ios-pressable" onclick="sendAiMsg()" aria-label="发送">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        `;
+      } else if (pageId === 'sources') {
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="subpage-title-pill liquid-surface">音源管理</div>
+          <button class="icon-circle liquid-surface ios-pressable" aria-label="导入音源">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        `;
+        body.innerHTML = `
+          <div class="room-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <span style="display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;">
+                <span style="width:8px;height:8px;border-radius:50%;background:var(--success);"></span>
+                Nora LX Pro v2.4
+              </span>
+              <span class="t-badge" style="color:var(--success);">握手正常</span>
+            </div>
+            <p style="font-size:12px;color:var(--text-secondary);line-height:1.5;margin-bottom:12px;">已启用播放解析：酷我 · 酷狗 · QQ · 网易 · 咪咕</p>
+            <div style="display:flex;gap:8px;">
+              <button class="btn-secondary-pill ios-pressable" style="flex:1;height:36px;font-size:12.5px;">本地导入脚本</button>
+              <button class="btn-secondary-pill ios-pressable" style="flex:1;height:36px;font-size:12.5px;">在线链接导入</button>
+            </div>
+          </div>
+          <div class="group-label">已安装音源脚本</div>
+          <div class="group-card">
+            ${[
+              { id: 'lx-pro', name: 'Nora LX Pro v2.4', sub: '支持 5 平台无损 · 当前激活' },
+              { id: 'lx-lite', name: 'LX Community Lite', sub: '支持 酷我 / 网易 / QQ · 待机' },
+              { id: 'lx-backup', name: 'Backup Resolver v1.8', sub: '备用解析源 · 待机' }
+            ].map(sc => `
+              <button class="setting-row ios-pressable" onclick="activeScriptId='${sc.id}'; pushPage('sources')">
+                <span class="setting-left">
+                  <span style="width:8px;height:8px;border-radius:50%;background:${activeScriptId===sc.id?'var(--success)':'var(--hairline-strong)'};"></span>
+                  <span><div class="setting-title">${sc.name}</div><div class="setting-sub">${sc.sub}</div></span>
+                </span>
+                ${activeScriptId===sc.id ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+              </button>
+            `).join('')}
+          </div>
+          <div class="group-label">诊断</div>
+          <div class="group-card">
+            <button class="setting-row ios-pressable">
+              <span class="setting-title">音源握手与解析诊断日志</span>
+              <span class="setting-val">正常 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+          </div>
+        `;
+      } else if (pageId === 'together') {
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="subpage-title-pill liquid-surface">一起听</div>
+          <div style="width:44px;"></div>
+        `;
+        body.innerHTML = `
+          <div style="display:flex;gap:10px;margin-bottom:18px;">
+            <button class="btn-primary-pill ios-pressable">创建房间</button>
+            <button class="btn-secondary-pill ios-pressable" style="flex:1;">输入房间码</button>
+          </div>
+          <div class="group-label">正在进行</div>
+          <div class="room-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <div>
+                <div style="font-size:15px;font-weight:700;">深夜写代码电台</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">房主 Nora · 房间号 8492</div>
+              </div>
+              <div class="avatar-stack">
+                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80" alt="u1" />
+                <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80" alt="u2" />
+                <img src="https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=100&q=80" alt="u3" />
+              </div>
+            </div>
+            <button class="agent-music-card ios-pressable" style="margin-top:0;" onclick="playTrack('Plastic Love', '一起听同步中 · 3 人在线', 'linear-gradient(145deg,#252A34,#1E222B)', IMG.nightCity)">
+              <span class="t-cover" style="width:42px;height:42px;"><img src="${IMG.nightCity}" alt="cover" /></span>
+              <span class="t-meta"><div class="t-name">Plastic Love</div><div class="t-sub">同步进度 01:42 · 3 人在听</div></span>
+              <span style="font-size:12px;font-weight:700;color:var(--accent);">加入</span>
+            </button>
+          </div>
+        `;
+      } else if (pageId === 'library') {
+        const kind = data.kind || 'favorites';
+        const titles = { favorites: '我的收藏', recent: '最近播放', offline: '离线与本地' };
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="subpage-title-pill liquid-surface">${titles[kind]}</div>
+          <div style="width:44px;"></div>
+        `;
+        body.innerHTML = `
+          <div class="sub-tabs">
+            <button class="sub-tab ${kind==='favorites'?'active':''}" onclick="pushPage('library',{kind:'favorites'})">我的收藏</button>
+            <button class="sub-tab ${kind==='recent'?'active':''}" onclick="pushPage('library',{kind:'recent'})">最近播放</button>
+            <button class="sub-tab ${kind==='offline'?'active':''}" onclick="pushPage('library',{kind:'offline'})">离线与本地</button>
+          </div>
+          <div style="margin-bottom:14px;">
+            <button class="btn-primary-pill ios-pressable" onclick="playTrack('${ALL_DEMO_TRACKS[0].title}', '${ALL_DEMO_TRACKS[0].artist}', '${ALL_DEMO_TRACKS[0].grad}', '${ALL_DEMO_TRACKS[0].img}')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span>全部播放</span>
+            </button>
+          </div>
+          ${renderTrackRows(kind === 'recent' ? [...ALL_DEMO_TRACKS].reverse() : ALL_DEMO_TRACKS, true)}
+        `;
+      } else if (pageId === 'settings') {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const glass = document.documentElement.getAttribute('data-glass');
+        const glassMap = { off: '关闭', crystal: '清透水晶', liquid: '液态玻璃' };
+        topBar.innerHTML = `
+          ${backBtnHtml()}
+          <div class="subpage-title-pill liquid-surface">设置</div>
+          <div style="width:44px;"></div>
+        `;
+        body.innerHTML = `
+          <div class="group-label" style="margin-top:0;">外观与材质</div>
+          <div class="group-card">
+            <button class="setting-row ios-pressable" onclick="setTheme('${isDark?'light':'dark'}'); pushPage('settings')">
+              <span class="setting-title">主题模式</span>
+              <span class="setting-val">${isDark ? 'Nora Dark' : 'Nora Light'} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+            <button class="setting-row ios-pressable" onclick="setGlass('${glass==='liquid'?'crystal':(glass==='crystal'?'off':'liquid')}'); pushPage('settings')">
+              <span class="setting-title">毛玻璃材质</span>
+              <span class="setting-val">${glassMap[glass]} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+            <button class="setting-row ios-pressable">
+              <span class="setting-title">主题商店</span>
+              <span class="setting-val">内置 4 套 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+          </div>
+          <div class="group-label">音源与智能</div>
+          <div class="group-card">
+            <button class="setting-row ios-pressable" onclick="openSheet('sources')">
+              <span class="setting-title">默认音乐源</span>
+              <span class="setting-val">${byCode(state.source).name} <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+            <button class="setting-row ios-pressable" onclick="pushPage('sources')">
+              <span class="setting-title">自定义音源管理</span>
+              <span class="setting-val" style="color:var(--success);">已就绪 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+            <button class="setting-row ios-pressable" onclick="pushPage('agent')">
+              <span class="setting-title">Nora AI 助手</span>
+              <span class="setting-val">已配置 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+          </div>
+          <div class="group-label">账号与同步</div>
+          <div class="group-card">
+            <button class="setting-row ios-pressable">
+              <span class="setting-title">云同步与账号</span>
+              <span class="setting-val">已同步 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+            <button class="setting-row ios-pressable">
+              <span class="setting-title">NAS 备份与恢复</span>
+              <span class="setting-val">WebDAV <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg></span>
+            </button>
+          </div>
+        `;
+      }
+
+      layer.classList.add('open');
+      updatePageJumpUI(pageId);
+    }
+
+    function popPage() {
+      currentSubpage = null;
+      document.getElementById('subpage-layer').classList.remove('open');
+      updatePageJumpUI(activeTab);
+    }
+
+    function filterSearch(q) {
+      const box = document.getElementById('search-results');
+      if (!box) return;
+      const needle = (q || '').trim().toLowerCase();
+      const matched = needle
+        ? ALL_DEMO_TRACKS.filter(t => t.title.toLowerCase().includes(needle) || t.artist.toLowerCase().includes(needle))
+        : ALL_DEMO_TRACKS;
+      box.innerHTML = matched.length
+        ? renderTrackRows(matched, false)
+        : `<p style="text-align:center;color:var(--text-tertiary);font-size:13px;padding:32px 0;">未找到 “${q}” 相关结果</p>`;
+    }
+
+    function setSearchTab(el, tab) {
+      searchSubTab = tab;
+      document.querySelectorAll('.sub-tab').forEach(b => b.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function sendAiMsg() {
+      const input = document.getElementById('ai-input');
+      if (!input || !input.value.trim()) return;
+      const text = input.value.trim();
+      input.value = '';
+      const list = document.getElementById('chat-list');
+      list.innerHTML += `<div class="chat-bubble user">${text}</div>`;
+      list.innerHTML += `<div class="chat-bubble ai">已根据「${text}」跨平台匹配到无损音源，点击下方即可播放：
+        <button class="agent-music-card ios-pressable" onclick="playTrack('晴天', '周杰伦', 'linear-gradient(145deg,#3A3128,#241E19)', IMG.vinyl)">
+          <span class="t-cover" style="width:40px;height:40px;"><img src="${IMG.vinyl}" alt="晴天" /></span>
+          <span class="t-meta"><div class="t-name">晴天</div><div class="t-sub">周杰伦 · 酷我 FLAC</div></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="var(--accent)"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        </button>
+      </div>`;
+      const sc = document.getElementById('subpage-scroll');
+      sc.scrollTop = sc.scrollHeight;
+    }
+
+    setSource('all', true);
+    renderProfile();
+  </script>
+</body>
+</html>
