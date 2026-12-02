@@ -78,6 +78,7 @@ Future<T?> showNoraDialog<T>({
 /// [heightFactor] 非空时弹层固定为屏高 × heightFactor,内容区自滚动;
 /// 为空时按内容自适应高度。
 /// [fullBleed] 让面板贴合屏幕左右与底部，内容负责避让两侧和底部系统安全区。
+/// [handleSize] 指定弹层顶部抓手的尺寸。
 /// [avoidKeyboard] 控制弹层是否随键盘抬起。没有输入框的底层菜单可以固定在原位。
 /// 弹层内通过 `Navigator.pop(context, value)` 可把结果带回给调用方。
 /// [replaces] 与新弹层在同一帧交接，保留新弹层原有的退场动画。
@@ -87,6 +88,7 @@ Future<T?> showNoraSheet<T>(
   double? heightFactor,
   bool fullBleed = false,
   bool avoidKeyboard = true,
+  Size handleSize = const Size(38, 4.5),
   AnimationStyle? animationStyle,
   RouteSettings? routeSettings,
   PopupRoute<dynamic>? replaces,
@@ -124,8 +126,8 @@ Future<T?> showNoraSheet<T>(
         : 20.0;
     final handle = Center(
       child: Container(
-        width: 38,
-        height: 4.5,
+        width: handleSize.width,
+        height: handleSize.height,
         decoration: BoxDecoration(
           color: isDark
               ? Colors.white.withValues(alpha: 0.28)

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,10 +30,12 @@ void main() {
       (tester) async {
         final cachedEmpty = prefetch == _Prefetch.empty;
         final prefetchLoading = prefetch == _Prefetch.loading;
-        await tester.binding.setSurfaceSize(
-          cachedEmpty ? const Size(812, 375) : const Size(375, 812),
-        );
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final size = cachedEmpty ? const Size(812, 375) : const Size(375, 812);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        tester.view.padding = const FakeViewPadding(bottom: 21);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 21);
+        addTearDown(tester.view.reset);
 
         final track = song('with-comments');
         final persistence = LibraryPersistence();
@@ -78,6 +81,7 @@ void main() {
               theme: ThemeData(
                 brightness: tokens.brightness,
                 extensions: [tokens],
+                platform: TargetPlatform.iOS,
               ),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context).copyWith(
@@ -126,10 +130,31 @@ void main() {
         response.complete(
           CommentsDocument(
             trackKey: track.key,
-            items: const [
-              CommentItem(id: '1', userName: '听众', text: '好听', time: '刚刚'),
+            items: [
+              CommentItem(
+                id: '1',
+                userName: '听众',
+                text: '好听',
+                time: '${DateTime.now().year}-10-28T01:27:44.000',
+                likes: 29091,
+                replies: const [
+                  CommentReply(
+                    id: '1',
+                    userName: '路人',
+                    text: '同感',
+                    time: '2021-10-27T01:27:44.000',
+                  ),
+                  CommentReply(
+                    id: '2',
+                    userName: '听友',
+                    text: '喜欢原版',
+                    time: '0',
+                    likes: 10000,
+                  ),
+                ],
+              ),
             ],
-            total: 1,
+            total: 711,
             sort: CommentSort.hot,
             fetchedAt: DateTime.utc(2026),
           ),
@@ -142,15 +167,58 @@ void main() {
           await tester.pump();
         }
         expect(find.text('好听'), findsOneWidget);
+        expect(find.byType(EditableText), findsNothing);
+        expect(
+          tester.getRect(find.byType(CustomScrollView)).bottom,
+          lessThanOrEqualTo(size.height - 21),
+        );
         if (prefetch == _Prefetch.none) {
-          await tester.tap(find.byTooltip('刷新评论'));
-          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.text('711'), findsOneWidget);
+          expect(find.text('10-28'), findsOneWidget);
+          expect(find.text('2.9万'), findsOneWidget);
+          await tester.tap(find.text('查看回复（2）'));
+          await tester.pump();
+          final replyDate = find.text('2021-10-27');
+          final collapse = find.text('收起回复（2）');
+          expect(replyDate, findsOneWidget);
+          expect(
+            tester.getTopLeft(collapse).dy,
+            greaterThan(tester.getBottomLeft(replyDate).dy),
+          );
+          expect(find.text('0'), findsNothing);
+          expect(find.text('1.0万'), findsOneWidget);
+          final likes = find.byIcon(CupertinoIcons.hand_thumbsup);
+          expect(likes, findsNWidgets(2));
+          expect(
+            find.ancestor(of: likes, matching: find.byType(CupertinoButton)),
+            findsNothing,
+          );
+          await tester.tap(collapse);
+          await tester.pumpAndSettle();
+          expect(replyDate, findsNothing);
+
+          await tester.drag(
+            find.byType(CustomScrollView),
+            const Offset(0, 320),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 250));
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(requests, [true, true]);
+          expect(find.byType(CupertinoActivityIndicator), findsOneWidget);
           expect(find.text('好听'), findsOneWidget);
           expect(find.byType(SettingsListSkeleton), findsNothing);
           refreshed.complete(emptyDocument);
-          await tester.pump(const Duration(milliseconds: 16));
+          await tester.pumpAndSettle();
           expect(find.text('暂无评论'), findsOneWidget);
+          await tester.drag(
+            find.byType(CustomScrollView),
+            const Offset(0, 320),
+          );
+          await tester.pumpAndSettle();
+          expect(requests, [true, true, true]);
         }
+        expect(tester.takeException(), isNull);
         expect(container.read(playerProvider).isPlaying, isFalse);
         await tester.pumpWidget(const SizedBox.shrink());
       },

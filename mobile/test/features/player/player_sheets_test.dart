@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -449,13 +450,47 @@ void main() {
       expect(commentsRect.bottom, size.height);
       expect(commentsRect.height, closeTo(size.height * 0.72, 0.01));
 
-      expect(find.text('共 91 条'), findsOneWidget);
+      expect(find.text('91'), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('91')).dy,
+        closeTo(tester.getCenter(comments).dy, 1),
+      );
+      expect(
+        tester.getTopLeft(find.text('牵丝戏')).dy,
+        greaterThan(tester.getTopLeft(comments).dy),
+      );
+      expect(find.byType(EditableText), findsNothing);
       expect(find.text('暂无热门评论'), findsOneWidget);
       expect(find.text('查看最新评论'), findsOneWidget);
+      final segmented = find.byType(
+        CupertinoSlidingSegmentedControl<CommentSort>,
+      );
+      expect(
+        tester
+            .widget<CupertinoSlidingSegmentedControl<CommentSort>>(segmented)
+            .groupValue,
+        CommentSort.hot,
+      );
+      expect(
+        find.descendant(
+          of: commentsSurface,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is SizedBox && widget.width == 36 && widget.height == 4,
+          ),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('查看最新评论'));
       await tester.pump();
       expect(player.requestedCommentSorts, [CommentSort.newest]);
+      await tester.tap(find.text('最新'));
+      await tester.pumpAndSettle();
+      expect(player.requestedCommentSorts, [
+        CommentSort.newest,
+        CommentSort.newest,
+      ]);
 
       await tester.binding.handlePopRoute();
       await tester.pump();

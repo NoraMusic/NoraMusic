@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart'
+    show CupertinoButton, CupertinoIcons, CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
@@ -16,6 +18,7 @@ import 'package:noramusic/domain/models/comments.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/theme/tokens/component_tokens.dart';
 
 /* ---------- 歌曲评论 ---------- */
 
@@ -31,17 +34,19 @@ Future<void> showCommentsSheet(
     listen: false,
   ).read(playerProvider.notifier);
   unawaited(player.loadCommentsOnOpen());
+  const sheet = NoraSheetTokens.standard;
   return showNoraSheet<void>(
     context,
     heightFactor: 0.72,
     fullBleed: true,
+    handleSize: Size(sheet.handleWidth, sheet.handleHeight),
     animationStyle: animationStyle,
     replaces: replaces,
     child: PlayerCommentsContent(track: track),
   );
 }
 
-/// 可嵌入播放选项弹层的原有评论内容。
+/// 播放选项和独立弹层共用的评论内容。
 class PlayerCommentsContent extends ConsumerWidget {
   const PlayerCommentsContent({super.key, required this.track});
 
@@ -50,34 +55,39 @@ class PlayerCommentsContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(playerProvider);
-    return _CommentsBody(
-      key: ValueKey(state.currentTrack?.id ?? track.id),
-      track: state.currentTrack ?? track,
-      comments: state.comments,
-      remote: state.catalogTrack != null,
-      loading: state.commentsLoading,
-      error: state.commentsError,
-      sort: state.commentsSort,
-      onSort: (sort) =>
-          ref.read(playerProvider.notifier).loadComments(sort: sort),
-      onRetry: () =>
-          ref.read(playerProvider.notifier).loadComments(forceRefresh: true),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: _CommentsBody(
+          key: ValueKey(state.currentTrack?.id ?? track.id),
+          track: state.currentTrack ?? track,
+          comments: state.comments,
+          remote: state.catalogTrack != null,
+          loading: state.commentsLoading,
+          error: state.commentsError,
+          sort: state.commentsSort,
+          onSort: (sort) =>
+              ref.read(playerProvider.notifier).loadComments(sort: sort),
+          onRefresh: () => ref
+              .read(playerProvider.notifier)
+              .loadComments(forceRefresh: true),
+        ),
+      ),
     );
   }
 }
 
-/// 评论弹层主体：远程歌曲走服务端排序与刷新，本地歌曲仅做展示。
 class _CommentsBody extends StatefulWidget {
   const _CommentsBody({
     super.key,
     required this.track,
-    this.comments,
-    this.remote = false,
-    this.loading = false,
-    this.error,
+    required this.comments,
+    required this.remote,
+    required this.loading,
+    required this.error,
     required this.sort,
     required this.onSort,
-    required this.onRetry,
+    required this.onRefresh,
   });
 
   final PlaybackQueueItem track;
@@ -87,18 +97,14 @@ class _CommentsBody extends StatefulWidget {
   final String? error;
   final CommentSort sort;
   final ValueChanged<CommentSort> onSort;
-  final VoidCallback onRetry;
+  final RefreshCallback onRefresh;
 
-  /// 创建评论正文状态。
   @override
   State<_CommentsBody> createState() => _CommentsBodyState();
 }
 
-/// 评论正文状态：点赞与回复展开只是弹层内的临时交互态，不落库。
 class _CommentsBodyState extends State<_CommentsBody> {
-  String _tab = 'hot';
-  final _liked = <String>{};
-  final _repliesOpen = <String>{};
+  final _repliesOpen = <Object>{};
   CommentsDocument? _lastComments;
 
   @override
@@ -115,348 +121,244 @@ class _CommentsBodyState extends State<_CommentsBody> {
     }
   }
 
-  /// 按 加载/错误/空态/列表 四态渲染评论内容。
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    // 播放器开始请求时会清空结果；同歌曲、同排序的刷新期间保留已显示的内容。
+    // 播放器开始请求时清空结果。同排序刷新期间保留已显示的评论。
     final comments =
         widget.comments ??
         (widget.loading && _lastComments?.sort == widget.sort
             ? _lastComments
             : null);
-    final list = comments?.items ?? const <CommentItem>[];
-    final hasMoreInNewest =
-        widget.sort == CommentSort.hot && (comments?.total ?? 0) > 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Semantics(
-            header: true,
-            namesRoute: true,
-            child: Text(
-              '歌曲评论',
-              style: tokens.typo.heading.copyWith(
-                fontWeight: FontWeight.w700,
-                color: tokens.colors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(left: 2, right: 2, bottom: 14),
-          child: Text(
-            widget.track.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tokens.typo.caption.copyWith(
-              color: tokens.colors.textSecondary,
-            ),
-          ),
-        ),
-        if (widget.remote)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                _tabChip('热门', 'hot'),
-                const SizedBox(width: 10),
-                _tabChip('最新', 'new'),
-                const Spacer(),
-                if (comments != null) ...[
-                  Text(
-                    '共 ${comments.total} 条',
-                    style: tokens.typo.label.copyWith(
-                      color: tokens.colors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                NoraGlassIconButton(
-                  tooltip: '刷新评论',
-                  icon: Icons.refresh_rounded,
-                  size: 36,
-                  iconSize: 18,
-                  onTap: widget.loading ? null : widget.onRetry,
-                ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: NoraSkeletonTransition(
-            loading: widget.loading && list.isEmpty,
-            skeleton: SingleChildScrollView(
-              child: SettingsListSkeleton(
-                padding: EdgeInsets.zero,
-                leadingSize: tokens.space.xl * 2,
-                circle: true,
-                trailing: false,
-                widthFactors: const [0.36, 0.28, 0.9, 0.62],
-                label: '加载歌曲评论',
-              ),
-            ),
-            child: widget.error != null
-                ? Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.error_outline_rounded,
-                            size: 34,
-                            color: tokens.colors.textTertiary,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            widget.error!,
-                            textAlign: TextAlign.center,
-                            style: tokens.typo.caption.copyWith(
-                              color: tokens.colors.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: widget.onRetry,
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('重试'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : !widget.remote
-                ? const _CommentsEmptyPlaceholder(
-                    icon: Icons.music_note_outlined,
-                    title: '本地歌曲暂无评论',
-                    subtitle: '在线音源播放的歌曲可查看评论',
-                  )
-                : list.isEmpty
-                ? hasMoreInNewest
-                      ? _CommentsEmptyPlaceholder(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          title: '暂无热门评论',
-                          subtitle: '该歌曲共有 ${comments!.total} 条评论',
-                          actionLabel: '查看最新评论',
-                          onAction: () => widget.onSort(CommentSort.newest),
-                        )
-                      : const _CommentsEmptyPlaceholder(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          title: '暂无评论',
-                          subtitle: '这首歌还没有收到评论',
-                        )
-                : ListView.builder(
-                    padding: EdgeInsets.zero,
-                    itemCount: list.length,
-                    itemBuilder: (context, i) =>
-                        _commentRow(list[i], i, i == list.length - 1),
-                  ),
-          ),
-        ),
-      ],
+    final header = _CommentsHeader(
+      title: widget.track.title,
+      total: comments?.total,
+      sort: widget.sort,
+      onSort: widget.remote ? widget.onSort : null,
     );
-  }
-
-  /// 排序切换胶囊；远程歌曲触发服务端重新拉取，本地只切换标签。
-  Widget _tabChip(String label, String tab) {
-    final active = widget.remote
-        ? widget.sort == (tab == 'hot' ? CommentSort.hot : CommentSort.newest)
-        : _tab == tab;
-    return NoraGlassPillButton(
-      label: label,
-      selected: active,
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
-      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-      onTap: () {
-        if (active) return;
-        if (widget.remote) {
-          widget.onSort(tab == 'hot' ? CommentSort.hot : CommentSort.newest);
-        } else {
-          setState(() => _tab = tab);
-        }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rowHeight = tokens.heights.rowComfortable;
+        final scrollHeader =
+            constraints.maxHeight <
+            rowHeight + MediaQuery.textScalerOf(context).scale(rowHeight);
+        final list = CustomScrollView(
+          primary: false,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            if (scrollHeader) SliverToBoxAdapter(child: header),
+            NoraSkeletonTransition.sliver(
+              loading: widget.loading && comments == null,
+              skeleton: SliverToBoxAdapter(
+                child: SettingsListSkeleton(
+                  padding: EdgeInsets.zero,
+                  leadingSize: tokens.space.xl * 2,
+                  circle: true,
+                  trailing: false,
+                  widthFactors: const [0.36, 0.28, 0.9, 0.62],
+                  label: '加载歌曲评论',
+                ),
+              ),
+              child: _commentSliver(comments),
+            ),
+          ],
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!scrollHeader) header,
+            Expanded(
+              child: widget.remote
+                  ? RefreshIndicator.adaptive(
+                      key: ValueKey(widget.sort),
+                      semanticsLabel: '刷新评论',
+                      onRefresh: () async {
+                        if (!widget.loading) await widget.onRefresh();
+                      },
+                      child: list,
+                    )
+                  : list,
+            ),
+          ],
+        );
       },
     );
   }
 
-  /// 单条评论行：渐变首字母头像、点赞开关与可折叠的回复区。
-  Widget _commentRow(CommentItem cmt, int i, bool last) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final commentId = cmt.id;
-    final liked = _liked.contains(commentId);
-    final col = i.isEven
-        ? const [Color(0xFF3B82F6), Color(0xFF22D3EE)]
-        : const [Color(0xFFF59E0B), Color(0xFFEF4444)];
-    final showReplies = _repliesOpen.contains(commentId);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        border: last
-            ? null
-            : Border(bottom: BorderSide(color: tokens.colors.hairline)),
+  Widget _commentSliver(CommentsDocument? comments) {
+    final tokens = NoraTokens.of(context);
+    final items = comments?.items ?? const <CommentItem>[];
+    if (widget.error case final error?) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: _CommentsPlaceholder(
+          icon: CupertinoIcons.exclamationmark_circle,
+          title: error,
+          actionLabel: '重试',
+          onAction: widget.onRefresh,
+        ),
+      );
+    }
+    if (!widget.remote) {
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: _CommentsPlaceholder(
+          icon: CupertinoIcons.music_note,
+          title: '本地歌曲暂无评论',
+          subtitle: '在线音源播放的歌曲可查看评论',
+        ),
+      );
+    }
+    if (items.isEmpty) {
+      final total = comments?.total ?? 0;
+      final hasMoreInNewest = widget.sort == CommentSort.hot && total > 0;
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: hasMoreInNewest
+            ? _CommentsPlaceholder(
+                icon: CupertinoIcons.chat_bubble,
+                title: '暂无热门评论',
+                subtitle: '该歌曲共有 $total 条评论',
+                actionLabel: '查看最新评论',
+                onAction: () => widget.onSort(CommentSort.newest),
+              )
+            : const _CommentsPlaceholder(
+                icon: CupertinoIcons.chat_bubble,
+                title: '暂无评论',
+                subtitle: '这首歌还没有收到评论',
+              ),
+      );
+    }
+    final currentYear = DateTime.now().year;
+    return SliverList.separated(
+      itemCount: items.length,
+      itemBuilder: (context, index) => _commentRow(items[index], currentYear),
+      separatorBuilder: (context, index) => Divider(
+        height: 0.5,
+        thickness: 0.5,
+        color: tokens.colors.hairlineStrong,
       ),
+    );
+  }
+
+  Widget _commentRow(CommentItem comment, int currentYear) {
+    final tokens = NoraTokens.of(context);
+    final commentId = comment.id.isEmpty ? comment : comment.id;
+    final showReplies = _repliesOpen.contains(commentId);
+    final date = _formatCommentDate(comment.time, currentYear);
+    final userName = comment.userName.trim().isEmpty
+        ? '匿名用户'
+        : comment.userName;
+    final primary = tokens.colors.textPrimary;
+    final secondary = _commentsSecondaryColor(tokens);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: tokens.space.md),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: col,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              cmt.userName.characters.first,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
+          ExcludeSemantics(
+            child: CircleAvatar(
+              radius: tokens.space.xl,
+              backgroundColor: tokens.colors.surfaceSunken,
+              foregroundColor: primary,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  userName.characters.first,
+                  style: tokens.typo.bodyStrong,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: tokens.space.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: tokens.space.xs,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            cmt.userName,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.colors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            cmt.time,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: tokens.colors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => setState(() {
-                        liked
-                            ? _liked.remove(commentId)
-                            : _liked.add(commentId);
-                      }),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(
-                          '${cmt.likes + (liked ? 1 : 0)} 赞',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: liked
-                                ? tokens.colors.favorite
-                                : tokens.colors.textSecondary,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          userName,
+                          style: tokens.typo.bodyStrong.copyWith(
+                            color: primary,
                           ),
                         ),
-                      ),
+                        if (date.isNotEmpty)
+                          Text(
+                            date,
+                            style: tokens.typo.caption.copyWith(
+                              color: secondary,
+                            ),
+                          ),
+                      ],
                     ),
+                    if (comment.likes > 0) _likeCount(comment.likes),
                   ],
                 ),
-                const SizedBox(height: 9),
+                SizedBox(height: tokens.space.xs),
                 Text(
-                  cmt.text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: tokens.colors.textPrimary,
-                    height: 1.6,
-                  ),
+                  comment.text,
+                  style: tokens.typo.body.copyWith(color: primary),
                 ),
-                if (cmt.replies.isNotEmpty) ...[
-                  GestureDetector(
-                    onTap: () => setState(() {
-                      showReplies
-                          ? _repliesOpen.remove(commentId)
-                          : _repliesOpen.add(commentId);
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        showReplies
-                            ? '收起回复（${cmt.replies.length}）'
-                            : '查看回复（${cmt.replies.length}）',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.colors.accent,
+                if (showReplies)
+                  Padding(
+                    padding: EdgeInsets.only(top: tokens.space.sm),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: 0.04),
+                        borderRadius: tokens.shape.rSm,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.space.md,
                         ),
-                      ),
-                    ),
-                  ),
-                  if (showReplies)
-                    GlassCard(
-                      intensity: GlassIntensity.light,
-                      enableBlur: false,
-                      margin: const EdgeInsets.only(top: 10),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      borderRadius: BorderRadius.circular(tokens.shape.sm),
-                      child: SizedBox(
-                        width: double.infinity,
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (var r = 0; r < cmt.replies.length; r++)
-                              Padding(
-                                padding: EdgeInsets.only(top: r > 0 ? 8 : 0),
-                                child: Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      TextSpan(
-                                        text: '${cmt.replies[r].userName}:',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: tokens.colors.accent,
-                                          height: 1.65,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: cmt.replies[r].text,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: tokens.colors.textPrimary,
-                                          height: 1.65,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text: ' ${cmt.replies[r].time}',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: tokens.colors.textSecondary,
-                                          height: 1.65,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                            for (final reply in comment.replies)
+                              _replyRow(reply, currentYear),
                           ],
                         ),
                       ),
                     ),
-                ],
+                  ),
+                if (comment.replies.isNotEmpty)
+                  CupertinoButton(
+                    minimumSize: Size.square(tokens.heights.touchTarget),
+                    padding: EdgeInsetsDirectional.only(end: tokens.space.sm),
+                    foregroundColor: _commentsActionColor(tokens),
+                    onPressed: () => setState(() {
+                      if (!_repliesOpen.remove(commentId)) {
+                        _repliesOpen.add(commentId);
+                      }
+                    }),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            showReplies
+                                ? '收起回复（${comment.replies.length}）'
+                                : '查看回复（${comment.replies.length}）',
+                            style: tokens.typo.bodyStrong.copyWith(
+                              color: _commentsActionColor(tokens),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: tokens.space.xs),
+                        Icon(
+                          showReplies
+                              ? CupertinoIcons.chevron_up
+                              : CupertinoIcons.chevron_down,
+                          size: tokens.heights.iconSm,
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -464,75 +366,259 @@ class _CommentsBodyState extends State<_CommentsBody> {
       ),
     );
   }
+
+  Widget _replyRow(CommentReply reply, int currentYear) {
+    final tokens = NoraTokens.of(context);
+    final date = _formatCommentDate(reply.time, currentYear);
+    return Row(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: tokens.space.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${reply.userName}：',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(text: reply.text),
+                    ],
+                  ),
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.textPrimary,
+                  ),
+                ),
+                if (date.isNotEmpty)
+                  Text(
+                    date,
+                    style: tokens.typo.caption.copyWith(
+                      color: _commentsSecondaryColor(tokens),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (reply.likes > 0) ...[
+          SizedBox(width: tokens.space.xs),
+          _likeCount(reply.likes),
+        ],
+      ],
+    );
+  }
+
+  Widget _likeCount(int count) {
+    final tokens = NoraTokens.of(context);
+    final compactCount = count >= 10000
+        ? '${(count / 10000).toStringAsFixed(1)}万'
+        : '$count';
+    final secondary = _commentsSecondaryColor(tokens);
+    return Semantics(
+      label: '$count 个赞',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            CupertinoIcons.hand_thumbsup,
+            size: tokens.heights.iconSm,
+            color: secondary,
+          ),
+          SizedBox(width: tokens.space.xs),
+          Text(
+            compactCount,
+            style: tokens.typo.numeric.copyWith(color: secondary),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-/// 评论空态占位：居中柔和图标 + 主副文案 + 可选快捷切换按钮。
-class _CommentsEmptyPlaceholder extends StatelessWidget {
-  const _CommentsEmptyPlaceholder({
+String _formatCommentDate(String raw, int currentYear) {
+  final time = raw.trim();
+  // 部分音源用 0 表示缺失的回复时间。
+  if (time == '0') return '';
+  final date = DateTime.tryParse(time)?.toLocal();
+  if (date == null) return time;
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  final year = date.year.toString().padLeft(4, '0');
+  return date.year == currentYear ? '$month-$day' : '$year-$month-$day';
+}
+
+Color _commentsSecondaryColor(NoraThemeTokens tokens) =>
+    Color.lerp(tokens.colors.textSecondary, tokens.colors.textPrimary, 0.3)!;
+
+Color _commentsActionColor(NoraThemeTokens tokens) =>
+    Color.lerp(tokens.colors.accent, tokens.colors.textPrimary, 0.4)!;
+
+class _CommentsHeader extends StatelessWidget {
+  const _CommentsHeader({
+    required this.title,
+    required this.total,
+    required this.sort,
+    required this.onSort,
+  });
+
+  final String title;
+  final int? total;
+  final CommentSort sort;
+  final ValueChanged<CommentSort>? onSort;
+
+  static const _inlineWidth = 272.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final secondary = _commentsSecondaryColor(tokens);
+    final onSort = this.onSort;
+
+    Widget segment(String label) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: tokens.heights.appBarCompact),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(label, style: TextStyle(color: tokens.colors.textPrimary)),
+      ),
+    );
+
+    final labels = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: tokens.space.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              header: true,
+              namesRoute: true,
+              child: Text(
+                '歌曲评论',
+                style: tokens.typo.heading.copyWith(
+                  color: tokens.colors.textPrimary,
+                ),
+              ),
+            ),
+            if (total != null)
+              Text(
+                '$total',
+                semanticsLabel: '共 $total 条评论',
+                style: tokens.typo.numeric.copyWith(color: secondary),
+              ),
+          ],
+        ),
+        SizedBox(height: tokens.space.xxs),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tokens.typo.caption.copyWith(color: secondary),
+        ),
+      ],
+    );
+    final control = onSort == null
+        ? null
+        : CupertinoSlidingSegmentedControl<CommentSort>(
+            groupValue: sort,
+            backgroundColor: tokens.colors.textPrimary.withValues(alpha: 0.08),
+            onValueChanged: (value) {
+              if (value != null && value != sort) onSort(value);
+            },
+            children: {
+              CommentSort.hot: segment('热门'),
+              CommentSort.newest: segment('最新'),
+            },
+          );
+    final fontSize = tokens.typo.heading.fontSize ?? tokens.heights.iconMd;
+    final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+    return Padding(
+      padding: EdgeInsets.only(bottom: tokens.space.sm),
+      child: control == null
+          ? labels
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < _inlineWidth * scale) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      labels,
+                      SizedBox(height: tokens.space.sm),
+                      control,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: labels),
+                    SizedBox(width: tokens.space.md),
+                    control,
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _CommentsPlaceholder extends StatelessWidget {
+  const _CommentsPlaceholder({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.actionLabel,
     this.onAction,
   });
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
+    final secondary = _commentsSecondaryColor(tokens);
     return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: tokens.space.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tokens.colors.textPrimary.withValues(
-                  alpha: isDark ? 0.08 : 0.05,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 22, color: tokens.colors.textTertiary),
-            ),
-            const SizedBox(height: 12),
+            Icon(icon, size: tokens.heights.iconLg, color: secondary),
+            SizedBox(height: tokens.space.sm),
             Text(
               title,
-              style: tokens.typo.bodyStrong.copyWith(
-                color: tokens.colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
               textAlign: TextAlign.center,
-              style: tokens.typo.label.copyWith(
-                color: tokens.colors.textTertiary,
+              style: tokens.typo.bodyStrong.copyWith(
+                color: tokens.colors.textPrimary,
               ),
             ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 14),
-              NoraGlassPillButton(
-                label: actionLabel!,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 7,
-                ),
-                textStyle: tokens.typo.caption.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-                onTap: onAction,
+            if (subtitle != null) ...[
+              SizedBox(height: tokens.space.xs),
+              Text(
+                subtitle!,
+                textAlign: TextAlign.center,
+                style: tokens.typo.caption.copyWith(color: secondary),
               ),
             ],
+            if (actionLabel != null)
+              CupertinoButton(
+                minimumSize: Size.square(tokens.heights.touchTarget),
+                padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
+                onPressed: onAction,
+                child: Text(
+                  actionLabel!,
+                  style: tokens.typo.bodyStrong.copyWith(
+                    color: _commentsActionColor(tokens),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

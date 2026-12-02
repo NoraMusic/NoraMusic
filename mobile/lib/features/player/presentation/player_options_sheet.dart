@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 enum PlayerOptionsPane {
@@ -314,8 +315,9 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
     required BoxConstraints constraints,
     required double bottomInset,
   }) {
+    final isComments = pane == PlayerOptionsPane.comments;
     final isDownload = pane == PlayerOptionsPane.download;
-    final body = pane == PlayerOptionsPane.comments
+    final body = isComments
         ? content
         : SingleChildScrollView(
             primary: false,
@@ -347,7 +349,9 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
           padding: EdgeInsets.fromLTRB(
             tokens.space.pageH,
             _paneHandleTop +
-                _paneHandleHeight +
+                (isComments
+                    ? NoraSheetTokens.standard.handleHeight
+                    : _paneHandleHeight) +
                 (isDownload ? 14 : _paneHandleGap),
             tokens.space.pageH,
             bottomInset > 0 ? bottomInset + 12.0 : 20.0,
@@ -415,6 +419,9 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
               animation: route._paneProgress,
               builder: (context, _) {
                 final progress = route._paneProgress.value;
+                final commentsHandle =
+                    progress > 0 &&
+                    route._targetPane == PlayerOptionsPane.comments;
                 final tint = Color.lerp(
                   tokens.colors.textSecondary.withValues(alpha: 0.42),
                   (isDark
@@ -439,10 +446,18 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
                         borderRadius: tokens.shape.rPill,
                       ),
                       child: SizedBox(
-                        width: ui.lerpDouble(sheet.handleWidth, 38, progress),
+                        width: ui.lerpDouble(
+                          sheet.handleWidth,
+                          commentsHandle
+                              ? NoraSheetTokens.standard.handleWidth
+                              : 38,
+                          progress,
+                        ),
                         height: ui.lerpDouble(
                           sheet.handleHeight,
-                          _paneHandleHeight,
+                          commentsHandle
+                              ? NoraSheetTokens.standard.handleHeight
+                              : _paneHandleHeight,
                           progress,
                         ),
                       ),
@@ -504,6 +519,7 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
         bottom: false,
         child: Stack(
           children: [
+            Positioned.fill(child: handle),
             if (route.reduceMotion)
               pages
             else
@@ -514,7 +530,6 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
                 clipBehavior: Clip.none,
                 child: pages,
               ),
-            Positioned.fill(child: handle),
           ],
         ),
       ),

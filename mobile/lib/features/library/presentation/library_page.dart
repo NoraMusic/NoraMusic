@@ -46,6 +46,7 @@ import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/library/presentation/download_rules_panel.dart';
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
+import 'package:noramusic/features/library/presentation/library_playlist_menu.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
@@ -3576,6 +3577,8 @@ class _LibraryPlaylistDetailPageState
   bool _urlPrefetchScheduled = false;
   // 向下滚动超过歌单封面区后在顶栏显示歌单标题
   bool _showHeaderTitle = false;
+  final _moreButtonKey = GlobalKey();
+  bool _moreMenuOpen = false;
   // 已选中曲目的 key 集合
   final Set<String> _selected = {};
 
@@ -3704,8 +3707,9 @@ class _LibraryPlaylistDetailPageState
       trailing: playlist == null
           ? null
           : NoraGlassIconButton(
+              key: _moreButtonKey,
               tooltip: '更多操作',
-              onTap: () => _showMore(playlist),
+              onTap: () => unawaited(_showMore(playlist)),
               icon: Icons.more_vert,
               minTapSize: kMinInteractiveDimension,
             ),
@@ -3858,65 +3862,33 @@ class _LibraryPlaylistDetailPageState
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// 详情页「更多操作」底部弹层：手动同步、批量选择、删除歌单。
-  void _showMore(LibraryPlaylist playlist) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    final canSync =
-        playlist.platform != null ||
-        legacyPlaylistPlatform(playlist.id) != null;
-    final syncing = ref.read(libraryProvider.notifier).collecting(playlist.id);
-    showNoraSheet<void>(
-      context,
-      child: GlassCard(
-        intensity: GlassIntensity.light,
-        enableBlur: false,
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canSync)
-              ListTile(
-                leading: Icon(Icons.sync_rounded, color: tokens.colors.accent),
-                title: const Text('手动同步'),
-                subtitle: syncing ? const Text('正在同步歌单…') : null,
-                enabled: !syncing,
-                onTap: syncing
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        unawaited(_syncPlaylist(playlist));
-                      },
-              ),
-            if (playlist.tracks.isNotEmpty)
-              ListTile(
-                leading: Icon(
-                  Icons.checklist,
-                  color: tokens.colors.textPrimary,
-                ),
-                title: Text(
-                  '批量选择',
-                  style: TextStyle(color: tokens.colors.textPrimary),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _enterSelect(playlist.tracks.first.key.toString());
-                },
-              ),
-            ListTile(
-              leading: Icon(Icons.delete_outline, color: tokens.colors.danger),
-              title: Text(
-                '删除歌单',
-                style: TextStyle(color: tokens.colors.danger),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _confirmDelete(playlist);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  /// 等待右上角菜单收起，再执行选中的歌单操作。
+  Future<void> _showMore(LibraryPlaylist playlist) async {
+    if (_moreMenuOpen) return;
+    _moreMenuOpen = true;
+    try {
+      final action = await showLibraryPlaylistMenu(
+        context,
+        anchorKey: _moreButtonKey,
+        canSync: playlist.platform != null ||
+            legacyPlaylistPlatform(playlist.id) != null,
+        syncing: ref.read(libraryProvider.notifier).collecting(playlist.id),
+        hasTracks: playlist.tracks.isNotEmpty,
+      );
+      if (!mounted) return;
+      switch (action) {
+        case LibraryPlaylistMenuAction.sync:
+          unawaited(_syncPlaylist(playlist));
+        case LibraryPlaylistMenuAction.select:
+          _enterSelect(playlist.tracks.first.key.toString());
+        case LibraryPlaylistMenuAction.delete:
+          await _confirmDelete(playlist);
+        case null:
+          break;
+      }
+    } finally {
+      _moreMenuOpen = false;
+    }
   }
 
   /// 确认后删除当前歌单并返回曲库主页。

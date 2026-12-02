@@ -100,6 +100,12 @@ abstract final class NoraPlaylistDetailTokens {
   static const librarySecondaryFillLight = Color(0x0D000000);
   static const librarySecondaryFillDark = Color(0x14FFFFFF);
 
+  static const libraryMenuWidth = 228.0;
+  static const libraryMenuRadius = BorderRadius.all(Radius.circular(14));
+  static const libraryMenuHairline = 0.5;
+  static const libraryMenuTintOpacity = 0.82;
+  static const libraryMenuHighlightOpacity = 0.06;
+
   static const librarySelectionInset = 16.0;
   static const librarySelectionRadius = BorderRadius.all(
     Radius.circular(libraryActionSize / 2),

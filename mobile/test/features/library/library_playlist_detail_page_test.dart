@@ -1,3 +1,5 @@
+import 'package:flutter/cupertino.dart'
+    show CupertinoColors, CupertinoDynamicColor, CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,15 +21,30 @@ import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 
 class _Library extends LibraryNotifier {
-  _Library(this.playlist);
+  _Library(this.playlist, {this.syncing = false});
 
   final LibraryPlaylist playlist;
+  final bool syncing;
+  final syncRequests = <String>[];
+  final deleteRequests = <String>[];
 
   @override
   PageState<void> build() => const PageContent(null);
 
   @override
   LibraryPlaylist? byId(String id) => id == playlist.id ? playlist : null;
+
+  @override
+  bool collecting(String id) => syncing && id == playlist.id;
+
+  @override
+  Future<int?> syncPlaylist(String id) async {
+    syncRequests.add(id);
+    return playlist.tracks.length;
+  }
+
+  @override
+  void removePlaylist(String id) => deleteRequests.add(id);
 }
 
 class _Player extends PlayerNotifier {
@@ -77,6 +94,7 @@ Future<_Player> _pumpPlaylist(
   required bool dark,
   required double textScale,
   bool disableAnimations = true,
+  _Library? library,
 }) async {
   final player = _Player();
   final tokens = dark ? noraDarkTokens : noraLightTokens;
@@ -88,7 +106,7 @@ Future<_Player> _pumpPlaylist(
     ProviderScope(
       overrides: [
         playerProvider.overrideWith(() => player),
-        libraryProvider.overrideWith(() => _Library(playlist)),
+        libraryProvider.overrideWith(() => library ?? _Library(playlist)),
         catalogArtworkProvider.overrideWith((ref, request) => null),
       ],
       child: MaterialApp.router(
@@ -391,5 +409,182 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '移除'));
     await tester.pumpAndSettle();
     expect(find.text('移除歌曲？'), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'anchors the playlist menu in the ${dark ? 'dark' : 'light'} theme',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = dark
+            ? const Size(320, 568)
+            : const Size(375, 812);
+        tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+        addTearDown(tester.view.reset);
+        final playlist = _imported(_tracks);
+        await _pumpPlaylist(
+          tester,
+          playlist,
+          dark: dark,
+          textScale: dark ? 2 : 1,
+          disableAnimations: dark,
+          library: _Library(playlist, syncing: dark),
+        );
+
+        final more = find.byTooltip('更多操作');
+        final sync = find.text('手动同步');
+        final select = find.text('批量选择');
+        final delete = find.text('删除歌单');
+        final surface = find.ancestor(
+          of: sync,
+          matching: find.byType(NoraLiquidGlassSurface),
+        );
+        final scale = find.ancestor(
+          of: surface,
+          matching: find.byType(ScaleTransition),
+        );
+        await tester.tap(more);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        if (dark) {
+          expect(scale, findsNothing);
+          expect(find.text('正在同步歌单…'), findsOneWidget);
+          final syncButton = find.ancestor(
+            of: sync,
+            matching: find.byType(InkWell),
+          );
+          expect(tester.widget<InkWell>(syncButton).onTap, isNull);
+        } else {
+          final transition = tester.widget<ScaleTransition>(scale);
+          expect(transition.alignment, Alignment.topRight);
+          expect(transition.scale.value, inExclusiveRange(0.94, 1.0));
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(
+          ModalRoute.of(tester.element(sync))!.barrierColor,
+          Colors.transparent,
+        );
+        expect(tester.getRect(surface).width, 228);
+        expect(
+          tester.getTopRight(surface),
+          tester.getBottomRight(more) + const Offset(0, 8),
+        );
+        expect(
+          tester.widget<NoraLiquidGlassSurface>(surface).borderRadius,
+          const BorderRadius.all(Radius.circular(14)),
+        );
+        final tokens = dark ? noraDarkTokens : noraLightTokens;
+        expect(
+          tester.widget<Text>(select).style!.color,
+          tokens.colors.textPrimary,
+        );
+        expect(
+          tester
+              .widget<Icon>(find.byIcon(CupertinoIcons.arrow_2_circlepath))
+              .color,
+          dark ? tokens.colors.textSecondary : tokens.colors.textPrimary,
+        );
+        expect(
+          tester.getCenter(find.byIcon(CupertinoIcons.text_badge_checkmark)).dx,
+          greaterThan(tester.getCenter(select).dx),
+        );
+        final danger = CupertinoDynamicColor.resolve(
+          CupertinoColors.destructiveRed,
+          tester.element(delete),
+        );
+        expect(tester.widget<Text>(delete).style!.color, danger);
+        expect(
+          tester.widget<Icon>(find.byIcon(CupertinoIcons.trash)).color,
+          danger,
+        );
+
+        tester.view.physicalSize = const Size(812, 375);
+        tester.view.padding = const FakeViewPadding(
+          left: 44,
+          right: 25,
+          bottom: 21,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopRight(surface),
+          tester.getBottomRight(more) + const Offset(0, 8),
+        );
+        expect(tester.getRect(surface).bottom, lessThan(375 - 21));
+        final back = find.byTooltip('返回');
+        await tester.tapAt(tester.getCenter(back.last));
+        await tester.pumpAndSettle();
+        expect(surface, findsNothing);
+        expect(find.byType(LibraryPlaylistDetailPage), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'runs the existing sync and batch selection from the anchored menu',
+    (tester) async {
+      final playlist = _imported(_tracks);
+      final library = _Library(playlist);
+      await _pumpPlaylist(
+        tester,
+        playlist,
+        dark: false,
+        textScale: 1,
+        library: library,
+      );
+      final more = find.byTooltip('更多操作');
+
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('手动同步'));
+      await tester.pumpAndSettle();
+      expect(library.syncRequests, [playlist.id]);
+      expect(find.text('已同步 3 首歌曲'), findsOneWidget);
+
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('批量选择'));
+      await tester.pumpAndSettle();
+      expect(find.text('批量选择'), findsNothing);
+      expect(find.text('已选 1 首'), findsOneWidget);
+      expect(
+        tester.widget<TrackRow>(find.byType(TrackRow).first).selected,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('closes the menu before confirming playlist deletion', (
+    tester,
+  ) async {
+    final playlist = _imported(_tracks);
+    final library = _Library(playlist);
+    await _pumpPlaylist(
+      tester,
+      playlist,
+      dark: false,
+      textScale: 1,
+      disableAnimations: false,
+      library: library,
+    );
+    final more = find.byTooltip('更多操作');
+    final confirmation = find.text('删除歌单？');
+    for (final confirm in [false, true]) {
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除歌单'));
+      await tester.pump();
+      expect(confirmation, findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('删除歌单'), findsNothing);
+      expect(confirmation, findsOneWidget);
+      expect(library.deleteRequests, isEmpty);
+      await tester.tap(find.text(confirm ? '删除' : '取消'));
+      await tester.pumpAndSettle();
+      expect(confirmation, findsNothing);
+    }
+    expect(library.deleteRequests, [playlist.id]);
+    expect(find.byType(LibraryPlaylistDetailPage), findsNothing);
   });
 }
