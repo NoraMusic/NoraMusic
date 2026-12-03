@@ -2004,32 +2004,77 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// 切换收藏:同步维护收藏 key 集与曲库元数据映射;
   /// 若命中当前播放曲目,顺带把收藏态同步给资源引擎(通知栏按钮)。
   void toggleFav(String id, {Track? track}) {
-    final set = Set<String>.of(state.favorites);
+    final favorites = Set<String>.of(state.favorites);
     final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
-    if (set.contains(id)) {
-      set.remove(id);
+    if (favorites.remove(id)) {
       catalogTracks.remove(id);
     } else {
-      set.add(id);
+      favorites.add(id);
       final current = state.catalogTrack;
       final metadata =
           track ??
           (current != null && current.key.toString() == id ? current : null);
       if (metadata != null) catalogTracks[id] = metadata;
     }
+    _updateFavorites(favorites, catalogTracks);
+  }
+
+  /// 整批加入收藏并一次保存，返回新增的收藏数。
+  int addFavoriteTracks(Iterable<Track> tracks) {
+    final favorites = Set<String>.of(state.favorites);
+    final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
+    for (final track in tracks) {
+      final id = track.key.toString();
+      favorites.add(id);
+      // 旧版收藏可能只保存了歌曲 ID。补全这些条目，使它们能在收藏页显示。
+      catalogTracks.putIfAbsent(id, () => track);
+    }
+    final added = favorites.length - state.favorites.length;
+    if (added > 0 ||
+        catalogTracks.length > state.favoriteCatalogTracks.length) {
+      _updateFavorites(favorites, catalogTracks);
+    }
+    return added;
+  }
+
+  /// 整批取消收藏并一次保存，返回实际移除的数量。
+  int removeFavoriteIds(Iterable<String> ids) {
+    final targetIds = ids.toSet();
+    if (targetIds.isEmpty) return 0;
+    final favorites = Set<String>.of(state.favorites);
+    final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
+    var removed = 0;
+    for (final id in targetIds) {
+      if (favorites.remove(id)) removed += 1;
+      catalogTracks.remove(id);
+    }
+    if (removed > 0) {
+      _updateFavorites(favorites, catalogTracks);
+    }
+    return removed;
+  }
+
+  void _updateFavorites(
+    Set<String> favorites,
+    Map<String, Track> catalogTracks,
+  ) {
+    final currentId = state.catalogTrack?.key.toString();
+    final currentFavorite = favorites.contains(currentId);
+    final favoriteChanged =
+        currentFavorite != state.favorites.contains(currentId);
     state = state.copyWith(
-      favorites: set,
+      favorites: favorites,
       favoriteCatalogTracks: catalogTracks,
     );
-    try {
-      final playback = ref.read(audioPlaybackServiceProvider);
-      if (playback is ResourcePlaybackService &&
-          state.catalogTrack?.key.toString() == id) {
-        (playback as ResourcePlaybackService).setFavorite(set.contains(id));
+    if (favoriteChanged) {
+      try {
+        final playback = ref.read(audioPlaybackServiceProvider);
+        if (playback is ResourcePlaybackService) {
+          (playback as ResourcePlaybackService).setFavorite(currentFavorite);
+        }
+      } catch (_) {
+        // 音频 handler 尚未初始化时，收藏仍可保存。
       }
-    } catch (_) {
-      // 纯曲库测试与启动早期可能尚未初始化音频 handler;
-      // 此时收藏数据的持久化仍然生效。
     }
     _saveLibrary();
   }

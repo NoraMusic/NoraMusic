@@ -97,7 +97,18 @@ func sessionResponse(access, refresh string, at, rt int64) map[string]any {
 
 // accountValue 组装对外返回的账户信息视图。
 func accountValue(id, email, role string) map[string]any {
-	return map[string]any{"id": id, "email": email, "role": role, "status": "active"}
+	return accountValueWithAvatar(id, email, role, userAvatar{})
+}
+
+// accountValueWithAvatar 组装含头像元数据的账户信息视图。
+func accountValueWithAvatar(id, email, role string, avatar userAvatar) map[string]any {
+	return map[string]any{
+		"id":     id,
+		"email":  email,
+		"role":   role,
+		"status": "active",
+		"avatar": avatarValue(avatar),
+	}
 }
 
 // register 处理 POST /api/v1/auth/register：公开接口但受限流与注册开关
@@ -182,7 +193,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	defer cancel()
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	var uid, hash, role, status string
-	err := s.DB.QueryRowContext(ctx, `SELECT id,password_hash,role,status FROM users WHERE email=?`, email).Scan(&uid, &hash, &role, &status)
+	var avatar userAvatar
+	err := s.DB.QueryRowContext(
+		ctx,
+		`SELECT id,password_hash,role,status,avatar_kind,avatar_preset,avatar_hash,avatar_mime,avatar_updated_at FROM users WHERE email=?`,
+		email,
+	).Scan(&uid, &hash, &role, &status, &avatar.Kind, &avatar.PresetID, &avatar.Hash, &avatar.Mime, &avatar.UpdatedAt)
 	if err != nil || !validPassword(hash, input.Password) || status != "active" {
 		return fail(401, "AUTH_INVALID")
 	}
@@ -199,7 +215,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	respond(w, r, 200, map[string]any{"account": accountValue(uid, email, role), "session": session})
+	respond(w, r, 200, map[string]any{"account": accountValueWithAvatar(uid, email, role, avatar), "session": session})
 	return nil
 }
 
@@ -317,10 +333,14 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// account 处理 GET /api/v1/account：需登录态。返回当前用户的基本账户信息。
+// account 处理 GET /api/v1/account：需登录态。返回当前用户的基本账户信息与头像元数据。
 func (s *Server) account(w http.ResponseWriter, r *http.Request) error {
 	p := current(r)
-	respond(w, r, 200, accountValue(p.UserID, p.Email, p.Role))
+	avatar, err := s.loadUserAvatar(r.Context(), p.UserID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	respond(w, r, 200, accountValueWithAvatar(p.UserID, p.Email, p.Role, avatar))
 	return nil
 }
 

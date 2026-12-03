@@ -987,38 +987,3 @@ class DiscoverFeedMessage extends StatelessWidget {
     );
   }
 }
-
-class DiscoverFeedPageAction extends StatelessWidget {
-  const DiscoverFeedPageAction({
-    super.key,
-    required this.state,
-    required this.controller,
-  });
-
-  final CatalogFeedState state;
-  final CatalogFeedController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    if (state.loading) {
-      final tokens = NoraThemeTokens.of(context);
-      return SizedBox.square(
-        dimension: tokens.heights.iconMd,
-        child: const CircularProgressIndicator(strokeWidth: 2),
-      );
-    }
-    if (state.error case final error?) {
-      return DiscoverFeedMessage(
-        message: error.message,
-        onRetry: error.retryable ? controller.retry : null,
-      );
-    }
-    if (state.pageInfo?.hasMore == true) {
-      return TextButton(
-        onPressed: controller.loadMore,
-        child: const Text('加载更多'),
-      );
-    }
-    return const SizedBox.shrink();
-  }
-}

@@ -273,16 +273,19 @@ class _SearchPageState extends ConsumerState<SearchPage> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               child: Row(
                 children: [
-                  InlineSourceSelector(
-                    value: source,
-                    onTap: () => showSourcePickerSheet(
-                      context,
-                      sources: catalogSearchSources,
-                      current: source,
-                      onSelect: (code) {
-                        setState(() => _initialSource = null);
-                        ref.read(searchSourceProvider.notifier).set(code);
-                      },
+                  Builder(
+                    builder: (sourceContext) => InlineSourceSelector(
+                      value: source,
+                      onTap: () => showSourcePickerSheet(
+                        context,
+                        anchorContext: sourceContext,
+                        sources: catalogSearchSources,
+                        current: source,
+                        onSelect: (code) {
+                          setState(() => _initialSource = null);
+                          ref.read(searchSourceProvider.notifier).set(code);
+                        },
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),

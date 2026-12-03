@@ -9,10 +9,10 @@ import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
+import 'package:noramusic/designsystem/nora_anchored_menu.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
-import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
@@ -20,6 +20,8 @@ import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/application/offline_library.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
+import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -90,7 +92,6 @@ class _ProfileTopHeader extends ConsumerWidget {
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
     final space = tokens.space;
-    final dark = tokens.brightness == Brightness.dark;
     final cloud = ref.watch(cloudRepositoryProvider);
     final listening = ref.watch(
       listeningHistoryProvider.select(
@@ -107,14 +108,73 @@ class _ProfileTopHeader extends ConsumerWidget {
         final email = account?['email'];
         final nickname = email is String ? email.split('@').first.trim() : '';
         final name = nickname.isEmpty ? 'Nora User' : nickname;
-        final isNumericOrDefault =
-            nickname.isEmpty || RegExp(r'^\d+$').hasMatch(nickname);
         const avatarSize = 44.0;
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           spacing: space.sm,
           children: [
+            Semantics(
+              button: true,
+              label: '更换头像',
+              child: Tooltip(
+                message: '更换头像',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      showUserAvatarPickerSheet(context);
+                    },
+                    child: SizedBox.square(
+                      dimension: avatarSize,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const ExcludeSemantics(
+                            child: UserAvatarWidget(size: avatarSize),
+                          ),
+                          PositionedDirectional(
+                            bottom: -1,
+                            end: -1,
+                            child: Tooltip(
+                              message: cloud.loggedIn
+                                  ? '云同步已开启'
+                                  : '未登录云同步',
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.surface,
+                                  shape: BoxShape.circle,
+                                  border: Border.fromBorderSide(
+                                    home.cardBorder,
+                                  ),
+                                ),
+                                child: SizedBox.square(
+                                  dimension: 17,
+                                  child: Center(
+                                    child: Icon(
+                                      cloud.loggedIn
+                                          ? Icons.cloud_done_outlined
+                                          : Icons.cloud_off_outlined,
+                                      size: 11,
+                                      color: cloud.loggedIn
+                                          ? colors.success
+                                          : colors.textTertiary,
+                                      applyTextScaling: false,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Expanded(
               child: Material(
                 type: MaterialType.transparency,
@@ -122,156 +182,63 @@ class _ProfileTopHeader extends ConsumerWidget {
                   borderRadius: home.innerRadius,
                   onTap: () => _openProfileRoute(context, '/account'),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: space.xxs),
-                    child: Row(
-                      spacing: space.md,
+                    padding: EdgeInsets.symmetric(
+                      vertical: space.xxs,
+                      horizontal: space.xxs,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox.square(
-                          dimension: avatarSize,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              ExcludeSemantics(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        colors.accent.withValues(
-                                          alpha: dark ? 0.34 : 0.18,
-                                        ),
-                                        colors.surfaceVariant,
-                                      ],
-                                    ),
-                                    border: Border.all(
-                                      color: colors.accent.withValues(
-                                        alpha: dark ? 0.38 : 0.22,
-                                      ),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: isNumericOrDefault
-                                        ? Icon(
-                                            Icons.person_rounded,
-                                            size: 22,
-                                            color: colors.accent,
-                                            applyTextScaling: false,
-                                          )
-                                        : Padding(
-                                            padding: EdgeInsets.all(space.xs),
-                                            child: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Text(
-                                                name.characters.first
-                                                    .toUpperCase(),
-                                                style: tokens.typo.bodyStrong
-                                                    .copyWith(
-                                                      color: colors.accent,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                              ),
-                                            ),
-                                          ),
-                                  ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typo.heading.copyWith(
+                                  fontSize: 16,
+                                  height: 1.25,
+                                  color: colors.textPrimary,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              PositionedDirectional(
-                                bottom: -1,
-                                end: -1,
-                                child: Tooltip(
-                                  message: cloud.loggedIn
-                                      ? '云同步已开启'
-                                      : '未登录云同步',
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: colors.surface,
-                                      shape: BoxShape.circle,
-                                      border: Border.fromBorderSide(
-                                        home.cardBorder,
-                                      ),
-                                    ),
-                                    child: SizedBox.square(
-                                      dimension: 17,
-                                      child: Center(
-                                        child: Icon(
-                                          cloud.loggedIn
-                                              ? Icons.cloud_done_outlined
-                                              : Icons.cloud_off_outlined,
-                                          size: 11,
-                                          color: cloud.loggedIn
-                                              ? colors.success
-                                              : colors.textTertiary,
-                                          applyTextScaling: false,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(width: space.xxs),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: tokens.heights.iconSm,
+                              color: colors.textTertiary,
+                              applyTextScaling: false,
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: tokens.typo.heading.copyWith(
-                                        fontSize: 16,
-                                        height: 1.25,
-                                        color: colors.textPrimary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(width: space.xxs),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: tokens.heights.iconSm,
-                                    color: colors.textTertiary,
-                                    applyTextScaling: false,
-                                  ),
-                                ],
+                        SizedBox(height: space.xxs),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.headphones_rounded,
+                              size: 11.5,
+                              color: colors.textTertiary,
+                              applyTextScaling: false,
+                            ),
+                            SizedBox(width: space.xs),
+                            Flexible(
+                              child: Text(
+                                cloud.loggedIn
+                                    ? '$listening · 已同步'
+                                    : listening,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typo.label.copyWith(
+                                  color: colors.textSecondary,
+                                ),
                               ),
-                              SizedBox(height: space.xxs),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.headphones_rounded,
-                                    size: 11.5,
-                                    color: colors.textTertiary,
-                                    applyTextScaling: false,
-                                  ),
-                                  SizedBox(width: space.xs),
-                                  Flexible(
-                                    child: Text(
-                                      cloud.loggedIn
-                                          ? '$listening · 已同步'
-                                          : listening,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: tokens.typo.label.copyWith(
-                                        color: colors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

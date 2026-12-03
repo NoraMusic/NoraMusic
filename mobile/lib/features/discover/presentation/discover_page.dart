@@ -96,8 +96,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       body: NoraFloatingHeader(
         leading: _DiscoverSearch(
           source: source,
-          onSourceTap: () => showSourcePickerSheet(
+          onSourceTap: (anchorContext) => showSourcePickerSheet(
             context,
+            anchorContext: anchorContext,
             sources: catalogSearchSources,
             current: source,
             onSelect: ref.read(discoverSourceProvider.notifier).set,
@@ -108,7 +109,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
         actions: [
           NoraFloatingHeaderAction(
             icon: Icons.auto_awesome_rounded,
-            badgeLabel: 'AI',
             tooltip: 'AI 音乐助手',
             onPressed: () => context.push('/agent'),
           ),
@@ -244,7 +244,7 @@ class _DiscoverSearch extends StatelessWidget {
   });
 
   final String source;
-  final VoidCallback onSourceTap;
+  final ValueChanged<BuildContext> onSourceTap;
   final VoidCallback onSearchTap;
 
   @override
@@ -270,31 +270,33 @@ class _DiscoverSearch extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              button: true,
-              label: '切换音源，当前为${SourceChip.nameOf(source)}',
-              onTap: onSourceTap,
-              child: InkWell(
-                onTap: onSourceTap,
-                excludeFromSemantics: true,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start: outerPadding,
-                    end: dividerGap,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: sourceMaxWidth),
-                    child: FittedBox(
-                      alignment: AlignmentDirectional.centerStart,
-                      fit: BoxFit.scaleDown,
-                      child: ExcludeSemantics(
-                        child: IgnorePointer(
-                          child: MediaQuery(
-                            data: MediaQuery.of(context)
-                                .copyWith(textScaler: textScaler),
-                            child: InlineSourceSelector(
-                              value: source,
-                              onTap: onSourceTap,
+            Builder(
+              builder: (sourceContext) => Semantics(
+                button: true,
+                label: '切换音源，当前为${SourceChip.nameOf(source)}',
+                onTap: () => onSourceTap(sourceContext),
+                child: InkWell(
+                  onTap: () => onSourceTap(sourceContext),
+                  excludeFromSemantics: true,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: outerPadding,
+                      end: dividerGap,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: sourceMaxWidth),
+                      child: FittedBox(
+                        alignment: AlignmentDirectional.centerStart,
+                        fit: BoxFit.scaleDown,
+                        child: ExcludeSemantics(
+                          child: IgnorePointer(
+                            child: MediaQuery(
+                              data: MediaQuery.of(context)
+                                  .copyWith(textScaler: textScaler),
+                              child: InlineSourceSelector(
+                                value: source,
+                                onTap: () => onSourceTap(sourceContext),
+                              ),
                             ),
                           ),
                         ),
@@ -320,11 +322,11 @@ class _DiscoverSearch extends StatelessWidget {
                         if (showSearchIcon) ...[
                           Icon(
                             Icons.search_rounded,
-                            size: tokens.heights.iconMd,
-                            color: tokens.colors.textPrimary,
+                            size: tokens.heights.iconSm + 2,
+                            color: tokens.colors.textTertiary,
                             applyTextScaling: false,
                           ),
-                          SizedBox(width: space.xs),
+                          SizedBox(width: space.xs + space.xxs),
                         ],
                         Expanded(
                           child: FittedBox(
@@ -335,7 +337,9 @@ class _DiscoverSearch extends StatelessWidget {
                               maxLines: 1,
                               textScaler: textScaler,
                               style: tokens.typo.body.copyWith(
-                                color: tokens.colors.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                color: tokens.colors.textTertiary,
                               ),
                             ),
                           ),

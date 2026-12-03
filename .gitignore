@@ -48,6 +48,12 @@ reference-project/
 
 # NoraMusic Backend
 backend/data/
+/avatars/
+/backend/avatars/
+/backend.db
+/backend.db-*
+/backend/backend.db
+/backend/backend.db-*
 admin-mfa.key
 backend/logs/
 

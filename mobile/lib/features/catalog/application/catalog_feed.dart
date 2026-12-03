@@ -42,14 +42,14 @@ CatalogFeedQuery recommendationsQuery(
   maxPages: maxPages,
 );
 
-/// 构造榜单查询（每页 3 条，用于卡片预览）。
-CatalogFeedQuery chartsQuery(String source) => (
+/// 构造榜单查询，首页预览默认每页 3 条。
+CatalogFeedQuery chartsQuery(String source, {int pageSize = 3}) => (
   kind: CatalogFeedKind.charts,
   source: source,
   value: '',
   type: SearchType.track,
   sort: CatalogSort.hot,
-  pageSize: 3,
+  pageSize: pageSize,
   maxPages: null,
 );
 

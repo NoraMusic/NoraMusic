@@ -89,18 +89,20 @@ void main() {
     expect(find.text('歌单 3-8'), findsOneWidget);
     expect(find.text('加载更多'), findsNothing);
 
+    await tester.binding.setSurfaceSize(const Size(375, 650));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('推荐歌单'));
     await tester.pumpAndSettle();
     expect(find.byType(DiscoverPlaylistsPage), findsOneWidget);
+    expect(repository.requestedPages, [1, 2, 3, 1]);
     final fullPageScroll = tester
         .state<ScrollableState>(_verticalScroll)
         .position;
     for (final page in [2, 3, 4]) {
-      fullPageScroll.jumpTo(fullPageScroll.maxScrollExtent);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('加载更多'));
+      fullPageScroll.jumpTo(fullPageScroll.maxScrollExtent - 120);
       await tester.pump();
       expect(repository.requestedPages.last, page);
+      expect(find.text('加载更多'), findsNothing);
       repository.completePage(page);
       await tester.pumpAndSettle();
     }

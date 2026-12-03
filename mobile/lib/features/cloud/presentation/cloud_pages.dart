@@ -24,6 +24,8 @@ import 'package:noramusic/designsystem/download_progress_panel.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
+import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
+import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -427,13 +429,6 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   /// 昵称取邮箱用户名部分（服务端账号不含昵称字段）。
   String get _displayName => _displayEmail.split('@').first;
 
-  /// 头像占位字符：昵称首字母大写，空昵称回退到 N。
-  String get _initial {
-    final name = _displayName;
-    if (name.isEmpty) return 'N';
-    return String.fromCharCodes(name.runes.take(1)).toUpperCase();
-  }
-
   /// 账号分区：已登录显示身份卡与退出登录；未登录提供登录/注册（注册需邀请码），
   /// 登录成功后清空敏感输入并立即同步、刷新歌单列表。
   List<Widget> accountWidgets() => [
@@ -441,20 +436,57 @@ class _CloudPageState extends ActionPageState<CloudPage> {
       PanelCard(
         child: Row(
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: NoraTokens.of(context).colors.accent,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                _initial,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+            Semantics(
+              button: true,
+              label: '更换头像',
+              child: Tooltip(
+                message: '更换头像',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      showUserAvatarPickerSheet(context);
+                    },
+                    child: SizedBox.square(
+                      dimension: 56,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const ExcludeSemantics(
+                            child: UserAvatarWidget(size: 56),
+                          ),
+                          PositionedDirectional(
+                            bottom: -2,
+                            end: -2,
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: NoraTokens.of(context).colors.surface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: NoraTokens.of(context)
+                                      .colors
+                                      .textTertiary
+                                      .withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.photo_camera_outlined,
+                                size: 12,
+                                color: NoraTokens.of(context)
+                                    .colors
+                                    .textPrimary,
+                                applyTextScaling: false,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

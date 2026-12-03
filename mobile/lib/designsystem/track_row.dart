@@ -27,6 +27,7 @@ class TrackRow extends StatelessWidget {
     this.duration,
     this.onTap,
     this.onMore,
+    this.onMoreWithContext,
     this.coverSize = 52,
     this.coverRadius = 10,
     this.verticalPadding = 8.0,
@@ -76,6 +77,9 @@ class TrackRow extends StatelessWidget {
   final VoidCallback? onTap;
   /// 尾部更多操作回调，非空时显示更多按钮。
   final VoidCallback? onMore;
+
+  /// 带触发按钮上下文的尾部更多操作回调，便于就近锚点弹出菜单。
+  final ValueChanged<BuildContext>? onMoreWithContext;
   /// 封面边长。
   final double coverSize;
   /// 封面圆角半径。
@@ -304,28 +308,47 @@ class TrackRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (onMore != null && !selectMode && playlistLayout)
-              _TrackMoreButton(
-                label: '$title 更多操作',
-                onTap: onMore!,
-                centered: libraryLayout,
+            if ((onMore != null || onMoreWithContext != null) &&
+                !selectMode &&
+                playlistLayout)
+              Builder(
+                builder: (moreContext) => _TrackMoreButton(
+                  label: '$title 更多操作',
+                  onTap: () {
+                    if (onMoreWithContext != null) {
+                      onMoreWithContext!(moreContext);
+                    } else {
+                      onMore?.call();
+                    }
+                  },
+                  centered: libraryLayout,
+                ),
               )
-            else if (onMore != null && !selectMode)
-              Tooltip(
-                message: '$title 更多操作',
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onMore,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.more_vert,
-                        size: 18,
-                        color: tokens.colors.textSecondary,
+            else if ((onMore != null || onMoreWithContext != null) &&
+                !selectMode)
+              Builder(
+                builder: (moreContext) => Tooltip(
+                  message: '$title 更多操作',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (onMoreWithContext != null) {
+                        onMoreWithContext!(moreContext);
+                      } else {
+                        onMore?.call();
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.more_vert,
+                          size: 18,
+                          color: tokens.colors.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -460,6 +483,7 @@ class _SourceTag extends StatelessWidget {
       'tx' => 'QQ',
       'wy' => '网易',
       'mg' => '咪咕',
+      'qs' => '汽水',
       _ => code,
     };
   }

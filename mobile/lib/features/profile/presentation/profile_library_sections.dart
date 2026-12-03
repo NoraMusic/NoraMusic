@@ -472,7 +472,11 @@ class _RecentTrackTile extends ConsumerWidget {
                         child: CoverImage(
                           semanticLabel: track.title,
                           size: coverSize,
-                          image: catalogTrackCover(ref, track),
+                          image: catalogTrackCover(
+                            ref,
+                            track,
+                            preferHighResolution: true,
+                          ),
                           borderRadius: coverRadius,
                           shimmerWhileLoading: true,
                         ),
@@ -610,8 +614,9 @@ class _PlaylistHeading extends ConsumerWidget {
               iconColor: colors.textSecondary,
               onTap: onToggleView,
             ),
-            _PlaylistHeaderIconButton(
-              icon: Icons.file_download_outlined,
+            _PlaylistHeaderPillButton(
+              icon: Icons.link_rounded,
+              label: '导入',
               tooltip: '导入歌单',
               onTap: () =>
                   _openProfileRoute(context, '/library/playlists/import'),
@@ -675,6 +680,71 @@ class _PlaylistHeaderIconButton extends StatelessWidget {
   }
 }
 
+class _PlaylistHeaderPillButton extends StatelessWidget {
+  const _PlaylistHeaderPillButton({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: colors.surface,
+          shape: StadiumBorder(side: home.cardBorder),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 32,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.space.sm + tokens.space.xxs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: tokens.heights.iconSm - 1,
+                      color: colors.textSecondary,
+                      applyTextScaling: false,
+                    ),
+                    SizedBox(width: tokens.space.xs),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: tokens.typo.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                        height: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PlaylistRow extends ConsumerWidget {
   const _PlaylistRow({
     super.key,
@@ -694,8 +764,6 @@ class _PlaylistRow extends ConsumerWidget {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
-    final cover = playlist.coverUrl;
-    final platform = playlist.platform;
     final list = tokens.components.list;
     final coverSize = list.coverSize;
     final menuSize = math.max(44.0, tokens.heights.touchTarget);
@@ -752,13 +820,11 @@ class _PlaylistRow extends ConsumerWidget {
                       child: CoverImage(
                         semanticLabel: '${playlist.title} 封面',
                         size: coverSize,
-                        image: cover == null
-                            ? null
-                            : catalogCover(
-                                ref,
-                                cover,
-                                platform == null ? null : SourceCode(platform),
-                              ),
+                        image: libraryPlaylistCover(
+                          ref,
+                          playlist,
+                          preferHighResolution: true,
+                        ),
                         borderRadius: home.innerRadius,
                         shimmerWhileLoading: true,
                       ),
@@ -793,17 +859,24 @@ class _PlaylistRow extends ConsumerWidget {
                     ),
                     SizedBox.square(
                       dimension: menuSize,
-                      child: IconButton(
-                        tooltip: '更多操作',
-                        onPressed: () =>
-                            _showPlaylistActions(context, ref, playlist, _route),
-                        padding: EdgeInsets.zero,
-                        alignment: AlignmentDirectional.centerEnd,
-                        icon: Icon(
-                          Icons.more_vert_rounded,
-                          size: tokens.heights.iconMd,
-                          color: colors.textSecondary,
-                          applyTextScaling: false,
+                      child: Builder(
+                        builder: (menuContext) => IconButton(
+                          tooltip: '更多操作',
+                          onPressed: () => _showPlaylistActions(
+                            context,
+                            ref,
+                            playlist,
+                            _route,
+                            anchorContext: menuContext,
+                          ),
+                          padding: EdgeInsets.zero,
+                          alignment: AlignmentDirectional.centerEnd,
+                          icon: Icon(
+                            Icons.more_vert_rounded,
+                            size: tokens.heights.iconMd,
+                            color: colors.textSecondary,
+                            applyTextScaling: false,
+                          ),
                         ),
                       ),
                     ),
@@ -832,8 +905,6 @@ class _PlaylistGridCard extends ConsumerWidget {
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
     final space = tokens.space;
-    final cover = playlist.coverUrl;
-    final platform = playlist.platform;
 
     return _ProfileSurface(
       onTap: () => context.push(_route),
@@ -854,13 +925,11 @@ class _PlaylistGridCard extends ConsumerWidget {
                       child: CoverImage(
                         semanticLabel: '${playlist.title} 封面',
                         size: constraints.maxWidth,
-                        image: cover == null
-                            ? null
-                            : catalogCover(
-                                ref,
-                                cover,
-                                platform == null ? null : SourceCode(platform),
-                              ),
+                        image: libraryPlaylistCover(
+                          ref,
+                          playlist,
+                          preferHighResolution: true,
+                        ),
                         borderRadius: home.innerRadius,
                         shimmerWhileLoading: true,
                       ),
@@ -909,17 +978,24 @@ class _PlaylistGridCard extends ConsumerWidget {
                 ),
                 SizedBox.square(
                   dimension: 32,
-                  child: IconButton(
-                    tooltip: '更多操作',
-                    onPressed: () =>
-                        _showPlaylistActions(context, ref, playlist, _route),
-                    padding: EdgeInsets.zero,
-                    alignment: AlignmentDirectional.centerEnd,
-                    icon: Icon(
-                      Icons.more_vert_rounded,
-                      size: tokens.heights.iconSm + 2,
-                      color: colors.textSecondary,
-                      applyTextScaling: false,
+                  child: Builder(
+                    builder: (menuContext) => IconButton(
+                      tooltip: '更多操作',
+                      onPressed: () => _showPlaylistActions(
+                        context,
+                        ref,
+                        playlist,
+                        _route,
+                        anchorContext: menuContext,
+                      ),
+                      padding: EdgeInsets.zero,
+                      alignment: AlignmentDirectional.centerEnd,
+                      icon: Icon(
+                        Icons.more_vert_rounded,
+                        size: tokens.heights.iconSm + 2,
+                        color: colors.textSecondary,
+                        applyTextScaling: false,
+                      ),
                     ),
                   ),
                 ),
@@ -936,46 +1012,86 @@ Future<void> _showPlaylistActions(
   BuildContext context,
   WidgetRef ref,
   LibraryPlaylist playlist,
-  String route,
-) async {
-  final tokens = NoraThemeTokens.of(context);
-  final action = await showNoraSheet<_PlaylistAction>(
+  String route, {
+  required BuildContext anchorContext,
+}) async {
+  final tokens = NoraTokens.of(context);
+  final action = await showNoraAnchoredMenu<_PlaylistAction>(
     context,
-    title: playlist.title,
-    child: Builder(
-      builder: (sheetContext) {
-        final navigator = Navigator.of(sheetContext);
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: Icon(
-                Icons.queue_music,
-                color: tokens.colors.textPrimary,
-              ),
-              title: const Text('查看歌单'),
-              onTap: () => navigator.pop(_PlaylistAction.open),
+    anchorContext: anchorContext,
+    horizontalAlign: Alignment.centerRight,
+    builder: (menuContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NoraAnchoredMenuItem(
+          leading: Icon(
+            Icons.queue_music_rounded,
+            size: tokens.heights.iconMd,
+            color: tokens.colors.textPrimary,
+          ),
+          title: '查看歌单',
+          onTap: () => Navigator.of(menuContext).pop(_PlaylistAction.open),
+        ),
+        if (playlist.tracks.isNotEmpty)
+          NoraAnchoredMenuItem(
+            leading: Icon(
+              Icons.star_border_rounded,
+              size: tokens.heights.iconMd,
+              color: tokens.colors.textPrimary,
             ),
-            ListTile(
-              leading: Icon(
-                Icons.delete_outline,
-                color: tokens.colors.danger,
-              ),
-              title: Text(
-                '删除歌单',
-                style: TextStyle(color: tokens.colors.danger),
-              ),
-              onTap: () => navigator.pop(_PlaylistAction.delete),
-            ),
-          ],
-        );
-      },
+            title: '收藏全部歌曲',
+            maxLines: 2,
+            onTap: () {
+              if (ModalRoute.isCurrentOf(menuContext) == true) {
+                Navigator.of(menuContext).pop(_PlaylistAction.addToFavorites);
+              }
+            },
+          ),
+        NoraAnchoredMenuItem(
+          leading: Icon(
+            Icons.delete_outline_rounded,
+            size: tokens.heights.iconMd,
+            color: tokens.colors.danger,
+          ),
+          title: '删除歌单',
+          destructive: true,
+          onTap: () => Navigator.of(menuContext).pop(_PlaylistAction.delete),
+        ),
+      ],
     ),
   );
   if (!context.mounted || action == null) return;
   switch (action) {
     case _PlaylistAction.open:
       context.push(route);
+    case _PlaylistAction.addToFavorites:
+      final tracks = ref
+          .read(libraryProvider.notifier)
+          .byId(playlist.id)
+          ?.tracks;
+      final added = tracks == null
+          ? 0
+          : ref.read(playerProvider.notifier).addFavoriteTracks(tracks);
+      final message = switch (tracks) {
+        null => '歌单已不存在',
+        [] => '歌单暂无歌曲',
+        _ when added == 0 => '歌单里的歌曲已全部收藏',
+        _ => '已将 $added 首歌曲添加到「我的收藏」',
+      };
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(
+              tokens.space.pageH,
+              0,
+              tokens.space.pageH,
+              NoraFloatingDockClearance.of(context) + tokens.space.sm,
+            ),
+            content: Text(message),
+          ),
+        );
     case _PlaylistAction.delete:
       final confirmed = await showDialog<bool>(
         context: context,
@@ -1000,7 +1116,7 @@ Future<void> _showPlaylistActions(
   }
 }
 
-enum _PlaylistAction { open, delete }
+enum _PlaylistAction { open, addToFavorites, delete }
 
 /// 歌单来源紧凑视觉标签：优先展示平台 Logo + 简称，无平台时展示本地自建标识。
 class _PlaylistSourceBadge extends StatelessWidget {
@@ -1012,21 +1128,12 @@ class _PlaylistSourceBadge extends StatelessWidget {
   final LibraryPlaylist playlist;
   final bool elevatedOverlay;
 
-  String? _resolvedPlatform() {
-    if (playlist.platform case final code? when code.isNotEmpty) return code;
-    final trackSources = {
-      for (final track in playlist.tracks)
-        track.importSource?.value ?? track.key.sourceCode.value,
-    }..removeWhere((code) => code.isEmpty || code == 'local');
-    return trackSources.length == 1 ? trackSources.first : null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
-    final platform = _resolvedPlatform();
+    final platform = playlist.platform;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1044,7 +1151,7 @@ class _PlaylistSourceBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (platform != null) ...[
+            if (platform != null && platform.isNotEmpty) ...[
               SourceLogo(code: platform, size: 12),
               SizedBox(width: tokens.space.xs),
               Text(

@@ -264,45 +264,39 @@ class NoraFloatingHeader extends StatefulWidget {
     return EdgeInsets.only(left: left + gutter, right: right + gutter);
   }
 
-  static double _accountLineHeight(NoraThemeTokens tokens, TextScaler scaler) {
-    double height(TextStyle style) =>
-        scaler.scale(style.fontSize!) * (style.height ?? 1.2);
-    return height(tokens.typo.bodyStrong) + height(tokens.typo.label);
+  static double _singleLineHeight(NoraThemeTokens tokens, TextScaler scaler) {
+    final style = tokens.typo.body;
+    return scaler.scale(style.fontSize!) * (style.height ?? 1.4);
   }
 
-  static double _minimumHeight(NoraThemeTokens tokens) =>
-      math.max(44, tokens.heights.touchTarget);
+  static const double _baseHeight = 42.0;
 
   static double _maximumHeight(BuildContext context, NoraThemeTokens tokens) {
     final width =
         MediaQuery.sizeOf(context).width - contentInsetsOf(context).horizontal;
-    // Leave room for the account details when the two square controls grow.
-    final leadingWidth = 2 * _minimumHeight(tokens) + tokens.space.xxl;
+    final leadingWidth = 2 * _baseHeight + tokens.space.xxl;
     final actionLimit = (width - leadingWidth - 2 * tokens.space.sm) / 2;
     return actionLimit.clamp(
-      _minimumHeight(tokens),
-      math.max(
-        _minimumHeight(tokens),
-        tokens.heights.rowComfortable + tokens.space.sm,
-      ),
+      _baseHeight,
+      math.max(_baseHeight, tokens.heights.rowCompact),
     );
   }
 
   static TextScaler leadingTextScalerOf(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final available = _maximumHeight(context, tokens) - 2 * tokens.space.xs;
+    final available = _maximumHeight(context, tokens) - tokens.space.md;
     return MediaQuery.textScalerOf(context).clamp(
       maxScaleFactor:
-          available / _accountLineHeight(tokens, TextScaler.noScaling),
+          available / _singleLineHeight(tokens, TextScaler.noScaling),
     );
   }
 
   static double heightOf(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     return math.max(
-      _minimumHeight(tokens),
-      _accountLineHeight(tokens, leadingTextScalerOf(context)) +
-          2 * tokens.space.xs,
+      _baseHeight,
+      _singleLineHeight(tokens, leadingTextScalerOf(context)) +
+          tokens.space.md,
     );
   }
 
@@ -327,7 +321,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
 
   bool _handleScroll(ScrollNotification notification) {
     if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
-      final scrolled = notification.metrics.pixels > 10.0;
+      final scrolled = notification.metrics.pixels > 8.0;
       if (scrolled != _scrolled) {
         setState(() => _scrolled = scrolled);
       }
@@ -343,10 +337,9 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
     final dark = tokens.brightness == Brightness.dark;
     final top = NoraFloatingHeader._topOf(context);
     final height = NoraFloatingHeader.heightOf(context);
-    // 严格从屏幕最顶端 top: 0 包裹完整状态栏，结束于悬浮栏下方 13px 处，让胶囊投影自然落入毛玻璃内。
-    final headerBackgroundHeight = top + height + space.md + 1;
     final enableBlur = NoraFloatingGlass.blurEnabledOf(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final fadeHeight = top + height * 0.72;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -367,11 +360,13 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
             onNotification: _handleScroll,
             child: widget.body,
           ),
+          // 顶部无硬边渐进式毛玻璃羽化：仅柔和保护状态栏可读性，
+          // 让彩色内容直接滑入液态玻璃搜索胶囊后方，不出现矩形割裂边线。
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: headerBackgroundHeight,
+            height: fadeHeight,
             child: IgnorePointer(
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: _scrolled ? 1.0 : 0.0),
@@ -379,28 +374,50 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
                 curve: Curves.easeOutCubic,
                 builder: (context, t, _) {
                   if (t <= 0.001) return const SizedBox.shrink();
-                  final tintAlpha = enableBlur
-                      ? (dark ? 0.80 : 0.82) * t
-                      : 0.96 * t;
-                  final borderColor = tokens.colors.textPrimary.withValues(
-                    alpha: (dark ? 0.08 : 0.06) * t,
-                  );
-                  final surface = DecoratedBox(
+                  final canvas = tokens.colors.canvas;
+                  final gradientScrim = DecoratedBox(
                     decoration: BoxDecoration(
-                      color: tokens.colors.canvas.withValues(alpha: tintAlpha),
-                      border: Border(
-                        bottom: BorderSide(color: borderColor, width: 0.5),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          canvas.withValues(alpha: (dark ? 0.56 : 0.42) * t),
+                          canvas.withValues(alpha: (dark ? 0.24 : 0.16) * t),
+                          canvas.withValues(alpha: 0),
+                        ],
+                        stops: const [0.0, 0.58, 1.0],
                       ),
                     ),
                     child: const SizedBox.expand(),
                   );
-                  if (!enableBlur) return surface;
-                  final sigma = 20.0 * t;
-                  return ClipRect(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                      child: surface,
-                    ),
+                  if (!enableBlur) return gradientScrim;
+                  // 三段渐进模糊带（顶部最柔、向下渐弱），消除 BackdropFilter 的硬下边缘。
+                  final bands = [
+                    (top + space.sm, 1.8 * t),
+                    (top * 0.88, 3.2 * t),
+                    (top * 0.62, 5.0 * t),
+                  ];
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (final (bandHeight, sigma) in bands)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: bandHeight,
+                          child: ClipRect(
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(
+                                sigmaX: sigma,
+                                sigmaY: sigma,
+                              ),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ),
+                      gradientScrim,
+                    ],
                   );
                 },
               ),
@@ -417,12 +434,16 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
                 Expanded(
                   child: NoraFloatingGlass(
                     enableBlur: enableBlur,
+                    height: height,
                     child: widget.leading,
                   ),
                 ),
                 for (final action in widget.actions) ...[
                   SizedBox(width: space.sm),
-                  SizedBox.square(dimension: height, child: action),
+                  SizedBox.square(
+                    dimension: height,
+                    child: action._withHeight(height),
+                  ),
                 ],
               ],
             ),
@@ -441,6 +462,7 @@ class NoraFloatingHeaderAction extends StatelessWidget {
     required this.onPressed,
     this.statusColor,
     this.badgeLabel,
+    this.height,
   });
 
   final IconData icon;
@@ -448,12 +470,25 @@ class NoraFloatingHeaderAction extends StatelessWidget {
   final VoidCallback onPressed;
   final Color? statusColor;
   final String? badgeLabel;
+  final double? height;
+
+  NoraFloatingHeaderAction _withHeight(double value) =>
+      NoraFloatingHeaderAction(
+        key: key,
+        icon: icon,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        statusColor: statusColor,
+        badgeLabel: badgeLabel,
+        height: value,
+      );
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     return NoraFloatingGlass(
       enableBlur: NoraFloatingGlass.blurEnabledOf(context),
+      height: height,
       child: Tooltip(
         message: tooltip,
         child: InkWell(

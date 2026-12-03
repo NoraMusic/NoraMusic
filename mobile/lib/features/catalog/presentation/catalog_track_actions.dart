@@ -7,6 +7,7 @@ import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_anchored_menu.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
@@ -14,12 +15,119 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/library/presentation/download_quality_dialog.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 
-/// 弹出曲目操作底部弹层：加入歌单、下一首播放、加入队列、下载。
-Future<void> showCatalogTrackActions(BuildContext context, Track track) {
+/// 弹出曲目操作菜单：传入 [anchorContext] 时在触发按钮旁就近弹出，
+/// 未传入时回退为底部弹层（加入歌单、下一首播放、加入队列、下载）。
+Future<void> showCatalogTrackActions(
+  BuildContext context,
+  Track track, {
+  BuildContext? anchorContext,
+}) {
+  if (anchorContext != null) {
+    return showNoraAnchoredMenu<void>(
+      context,
+      anchorContext: anchorContext,
+      width: 176,
+      horizontalAlign: Alignment.centerRight,
+      builder: (menuContext) => _AnchoredCatalogTrackActions(
+        pageContext: context,
+        menuContext: menuContext,
+        track: track,
+      ),
+    );
+  }
   return showNoraSheet(
     context,
     child: CatalogTrackActions(track: track),
   );
+}
+
+class _AnchoredCatalogTrackActions extends ConsumerWidget {
+  const _AnchoredCatalogTrackActions({
+    required this.pageContext,
+    required this.menuContext,
+    required this.track,
+  });
+
+  final BuildContext pageContext;
+  final BuildContext menuContext;
+  final Track track;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraThemeTokens.of(context);
+    final iconColor = tokens.colors.textPrimary;
+    final iconSize = tokens.heights.iconMd;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NoraAnchoredMenuItem(
+          leading: Icon(
+            Icons.playlist_add_rounded,
+            size: iconSize,
+            color: iconColor,
+          ),
+          title: '加入歌单',
+          onTap: () {
+            Navigator.of(menuContext).pop();
+            if (!pageContext.mounted) return;
+            unawaited(
+              CatalogTrackActions.choosePlaylist(
+                pageContext,
+                ref,
+                track,
+                fromPlayerOptions: true,
+              ),
+            );
+          },
+        ),
+        NoraAnchoredMenuItem(
+          leading: Icon(
+            Icons.play_arrow_rounded,
+            size: iconSize,
+            color: iconColor,
+          ),
+          title: '下一首播放',
+          onTap: () {
+            ref.read(playerProvider.notifier).playCatalogNext(track);
+            Navigator.of(menuContext).pop();
+          },
+        ),
+        NoraAnchoredMenuItem(
+          leading: Icon(
+            Icons.queue_music_rounded,
+            size: iconSize,
+            color: iconColor,
+          ),
+          title: '加入队列',
+          onTap: () {
+            ref.read(playerProvider.notifier).enqueueCatalogTrack(track);
+            Navigator.of(menuContext).pop();
+          },
+        ),
+        if (canDownloadTrack(track))
+          NoraAnchoredMenuItem(
+            leading: Icon(
+              Icons.download_rounded,
+              size: iconSize,
+              color: iconColor,
+            ),
+            title: '下载',
+            onTap: () {
+              Navigator.of(menuContext).pop();
+              if (!pageContext.mounted) return;
+              unawaited(
+                CatalogTrackActions._downloadTrack(
+                  pageContext,
+                  ref,
+                  track,
+                  popAfter: false,
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
 }
 
 /// 曲目操作弹层内容：顶部曲目信息卡片，下方列出可执行的操作项。
@@ -144,8 +252,9 @@ class CatalogTrackActions extends ConsumerWidget {
   static Future<void> _downloadTrack(
     BuildContext context,
     WidgetRef ref,
-    Track track,
-  ) async {
+    Track track, {
+    bool popAfter = true,
+  }) async {
     final choice = await chooseDownloadQuality(context, [track]);
     if (!context.mounted || choice == null) return;
     final created = ref
@@ -153,7 +262,7 @@ class CatalogTrackActions extends ConsumerWidget {
         .createDownloadTask(track, quality: choice.quality);
     final router = GoRouter.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
+    if (popAfter) Navigator.of(context).pop();
     messenger.showSnackBar(
       SnackBar(
         content: Text(created ? '已加入下载任务' : '这首歌已在下载任务中'),

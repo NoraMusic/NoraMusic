@@ -1,17 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:noramusic/designsystem/nora_anchored_menu.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
-import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
+import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 「选择音源」底部弹层,与原型 sheetSrcPick 一致:
-/// 平台圆形 logo 行,选中项右侧 accent 对勾。
+/// 「选择音源」弹层：传入 [anchorContext] 时在触发按钮正下方就近弹出液态玻璃下拉菜单，
+/// 未传入时回退为底部抽屉。
 Future<void> showSourcePickerSheet(
   BuildContext context, {
   required List<(String, String)> sources,
   required String current,
   required ValueChanged<String> onSelect,
+  BuildContext? anchorContext,
 }) {
   var isSelecting = false;
+  if (anchorContext != null) {
+    return showNoraAnchoredMenu<void>(
+      context,
+      anchorContext: anchorContext,
+      width: 176,
+      horizontalAlign: Alignment.centerLeft,
+      builder: (menuContext) {
+        final tokens = NoraThemeTokens.of(menuContext);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final s in sources)
+              NoraAnchoredMenuItem(
+                leading: SourceLogo(code: s.$1, size: 22),
+                title: s.$2,
+                selected: current == s.$1,
+                trailing: current == s.$1
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: tokens.colors.accent,
+                      )
+                    : null,
+                onTap: () {
+                  if (isSelecting) return;
+                  isSelecting = true;
+                  onSelect(s.$1);
+                  Navigator.of(menuContext).pop();
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   return showNoraSheet(
     context,
     title: '选择音源',

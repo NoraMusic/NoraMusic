@@ -312,6 +312,7 @@ class NoraGlassDialog extends StatelessWidget {
     this.content,
     this.actions,
     this.lite = false,
+    this.equalWidthActions = false,
     this.insetPadding = const EdgeInsets.symmetric(
       horizontal: 28,
       vertical: 24,
@@ -323,6 +324,7 @@ class NoraGlassDialog extends StatelessWidget {
   final Widget? content;
   final List<Widget>? actions;
   final bool lite;
+  final bool equalWidthActions;
   final EdgeInsets insetPadding;
   final double maxWidth;
 
@@ -345,6 +347,7 @@ class NoraGlassDialog extends StatelessWidget {
           lite: lite,
           floatingShadow: true,
           excludeFromBatch: true,
+          tint: tokens.colors.canvasElevated.withAlpha(isDark ? 0xCC : 0xDC),
           padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
           child: ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
@@ -364,7 +367,7 @@ class NoraGlassDialog extends StatelessWidget {
                       child: title!,
                     ),
                     SizedBox(
-                      height: content != null ? 12 : (hasActions ? 18 : 0),
+                      height: content != null ? 14 : (hasActions ? 18 : 0),
                     ),
                   ],
                   if (content != null) ...[
@@ -386,16 +389,12 @@ class NoraGlassDialog extends StatelessWidget {
                         textButtonTheme: TextButtonThemeData(
                           style: TextButton.styleFrom(
                             backgroundColor: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Colors.white.withValues(alpha: 0.46),
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : tokens.colors.textPrimary.withValues(
+                                    alpha: 0.06,
+                                  ),
                             foregroundColor: tokens.colors.textPrimary,
-                            side: BorderSide(
-                              color: isDark
-                                  ? Colors.white.withValues(alpha: 0.14)
-                                  : tokens.colors.hairline,
-                              width: 0.8,
-                            ),
-                            minimumSize: const Size(72, 40),
+                            minimumSize: Size(72, equalWidthActions ? 44 : 40),
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                             shape: const StadiumBorder(),
                           ),
@@ -404,18 +403,30 @@ class NoraGlassDialog extends StatelessWidget {
                           style: FilledButton.styleFrom(
                             backgroundColor: tokens.colors.accent,
                             foregroundColor: tokens.colors.textOnAccent,
-                            minimumSize: const Size(76, 40),
+                            disabledBackgroundColor: tokens.colors.accent
+                                .withValues(alpha: 0.36),
+                            disabledForegroundColor: tokens.colors.textOnAccent
+                                .withValues(alpha: 0.78),
+                            minimumSize: Size(76, equalWidthActions ? 44 : 40),
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             shape: const StadiumBorder(),
                           ),
                         ),
                       ),
-                      child: OverflowBar(
-                        alignment: MainAxisAlignment.end,
-                        spacing: 10,
-                        overflowSpacing: 8,
-                        children: actions!,
-                      ),
+                      child: equalWidthActions
+                          ? Row(
+                              spacing: 10,
+                              children: [
+                                for (final action in actions!)
+                                  Expanded(child: action),
+                              ],
+                            )
+                          : OverflowBar(
+                              alignment: MainAxisAlignment.end,
+                              spacing: 10,
+                              overflowSpacing: 8,
+                              children: actions!,
+                            ),
                     ),
                 ],
               ),

@@ -333,12 +333,12 @@ class NoraLiquidGlassSurface extends StatelessWidget {
             ),
       shadow: useNativeShaderChrome
           ? LiquidGlassShadow(
-              blur: floatingShadow ? 8.0 : (isNested ? 2.5 : 3.5),
+              blur: floatingShadow ? 10.0 : (isNested ? 2.5 : 3.5),
               offset: floatingShadow
-                  ? const Offset(0, 4.0)
+                  ? const Offset(0, 3.0)
                   : (isNested ? const Offset(0, 1.5) : const Offset(0, 2.2)),
               opacity: floatingShadow
-                  ? (isDark ? 0.28 : 0.11)
+                  ? (isDark ? 0.28 : 0.075)
                   : (isNested
                         ? (isDark ? 0.18 : 0.09)
                         : (isDark ? 0.22 : 0.11)),
@@ -436,6 +436,16 @@ class NoraLiquidGlassSurface extends StatelessWidget {
           floatingShadow: floatingShadow,
           hairline: tokens.colors.hairline,
           hairlineStrong: tokens.colors.hairlineStrong,
+        ),
+        child: surface,
+      );
+    } else if (floatingShadow) {
+      // 原生着色器高光为纯白色，在纯白/浅灰底上会隐形；叠加极细方向性玻璃描边，
+      // 保证无背景色时仍具备 Apple Liquid Glass 般清脆的玻璃轮廓。
+      surface = CustomPaint(
+        foregroundPainter: _GlassFloatingEdgePainter(
+          borderRadius: lensBorderRadius,
+          isDark: isDark,
         ),
         child: surface,
       );
@@ -685,6 +695,82 @@ class _GlassOpticalRimPainter extends CustomPainter {
       floatingShadow != oldDelegate.floatingShadow ||
       hairline != oldDelegate.hairline ||
       hairlineStrong != oldDelegate.hairlineStrong;
+}
+
+/// 悬浮液态玻璃（底栏 / 迷你播放器 / 悬浮顶栏）的方向性玻璃轮廓描边：
+/// 在纯白或无彩色背景时保持清脆细腻的银灰外发丝边与内侧微高光，不破坏原生 Shader 折射。
+class _GlassFloatingEdgePainter extends CustomPainter {
+  const _GlassFloatingEdgePainter({
+    required this.borderRadius,
+    required this.isDark,
+  });
+
+  final BorderRadius borderRadius;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final rrect = borderRadius.toRRect(rect);
+
+    if (isDark) {
+      const stroke = 0.8;
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.20),
+            Colors.white.withValues(alpha: 0.06),
+            Colors.white.withValues(alpha: 0.12),
+          ],
+          stops: const [0.0, 0.50, 1.0],
+        ).createShader(rect);
+      canvas.drawRRect(rrect.deflate(stroke / 2), paint);
+      return;
+    }
+
+    // 浅色底：外侧 0.8px 方向性银灰发丝边（上轻下略稳），在纯白底上勾勒出晶莹轮廓。
+    const outerStroke = 0.8;
+    final outerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = outerStroke
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.black.withValues(alpha: 0.075),
+          Colors.black.withValues(alpha: 0.095),
+          Colors.black.withValues(alpha: 0.13),
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(rrect.deflate(outerStroke / 2), outerPaint);
+
+    // 内侧 0.9px 镜面高光细边，与外发丝边形成双层玻璃厚度感。
+    const innerStroke = 0.9;
+    final innerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = innerStroke
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.85),
+          Colors.white.withValues(alpha: 0.25),
+          Colors.white.withValues(alpha: 0.55),
+        ],
+        stops: const [0.0, 0.50, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(rrect.deflate(outerStroke + innerStroke / 2), innerPaint);
+  }
+
+  @override
+  bool shouldRepaint(_GlassFloatingEdgePainter oldDelegate) =>
+      borderRadius != oldDelegate.borderRadius || isDark != oldDelegate.isDark;
 }
 
 

@@ -769,6 +769,105 @@ class CloudRepository extends ChangeNotifier {
     await request('DELETE', ['sync', 'habits'], call, apiVersion: 'v2');
   }
 
+  /// 更新内存与安全存储中的账号快照（不改变会话令牌）。
+  Future<void> _updateCachedAccount(
+    Map<String, dynamic> nextAccount,
+    int expectedGeneration,
+  ) async {
+    checkGeneration(expectedGeneration);
+    final key = serverId == null ? null : 'session:$serverId';
+    account = nextAccount;
+    if (key != null && session != null) {
+      await _writeSecret(
+        key,
+        jsonEncode({'account': account, 'session': session}),
+      );
+    }
+    if (expectedGeneration == _generation) {
+      notifyListeners();
+    }
+  }
+
+  /// 拉取最新账号信息（含云端头像元数据），用于多设备同步刷新。
+  Future<Map<String, dynamic>> fetchAccount(ServiceCall call) async {
+    await call.wait(ready);
+    final p = requirePartition();
+    final generation = _generation;
+    final data = object(
+      await request('GET', ['account'], call, expectedPartition: p),
+    );
+    await _updateCachedAccount(data, generation);
+    return data;
+  }
+
+  /// 同步内置头像预设到云端（kind=preset）。
+  Future<Map<String, dynamic>> updateAvatarPreset(
+    String presetId,
+    ServiceCall call,
+  ) async {
+    await call.wait(ready);
+    final p = requirePartition();
+    final generation = _generation;
+    final data = object(
+      await request(
+        'PUT',
+        ['account', 'avatar'],
+        call,
+        expectedPartition: p,
+        body: {'kind': 'preset', 'presetId': presetId},
+      ),
+    );
+    if (data['account'] is Map) {
+      await _updateCachedAccount(object(data['account']), generation);
+    }
+    return data['avatar'] is Map ? object(data['avatar']) : data;
+  }
+
+  /// 上传自定义头像图片到云端（multipart/form-data）。
+  Future<Map<String, dynamic>> uploadCustomAvatar(
+    Uint8List bytes,
+    String filename,
+    ServiceCall call,
+  ) async {
+    await call.wait(ready);
+    final p = requirePartition();
+    final generation = _generation;
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+    });
+    final data = object(
+      await request(
+        'PUT',
+        ['account', 'avatar'],
+        call,
+        expectedPartition: p,
+        body: form,
+        maxBytes: 2 * 1024 * 1024,
+      ),
+    );
+    if (data['account'] is Map) {
+      await _updateCachedAccount(object(data['account']), generation);
+    }
+    return data['avatar'] is Map ? object(data['avatar']) : data;
+  }
+
+  /// 下载当前登录账号在云端保存的自定义头像图片字节。
+  Future<Uint8List> downloadCustomAvatar(ServiceCall call) async {
+    await call.wait(ready);
+    final p = requirePartition();
+    final bytes = await request(
+      'GET',
+      ['account', 'avatar'],
+      call,
+      expectedPartition: p,
+      responseType: ResponseType.bytes,
+      maxBytes: 5 * 1024 * 1024,
+    );
+    if (bytes is Uint8List) return bytes;
+    if (bytes is List<int>) return Uint8List.fromList(bytes);
+    throw const ServiceFailure('INVALID_RESPONSE');
+  }
+
   /// 释放资源：作废旧在途请求、强制关闭 HTTP 客户端并关闭云存储。
   @override
   void dispose() {

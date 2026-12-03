@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/data/cloud/cloud_repository.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
@@ -9,14 +13,23 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/offline_library.dart';
+import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/profile/presentation/profile_page.dart';
+import 'package:noramusic/features/shared/presentation/page_state.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+
+import '../player/playback_test_support.dart' show FakeCloud;
 
 final class _StubCatalogRepository implements MusicCatalogRepository {
   static final _now = DateTime.utc(2026);
@@ -161,12 +174,37 @@ class _StubPlayer extends PlayerNotifier {
   }
 }
 
-PlayerState _samplePlayerState() {
+final class _StubProfileLibrary extends LibraryNotifier {
+  _StubProfileLibrary(this.playlists);
+
+  @override
+  final List<LibraryPlaylist> playlists;
+
+  @override
+  PageState<void> build() => const PageContent(null);
+}
+
+final class _UnavailableCoverCache implements PlatformCacheRepository {
+  @override
+  Future<CacheSnapshot> get(
+    CacheIdentity identity, {
+    required RequestScope scope,
+    required CacheLoader load,
+    required void Function(String body) validate,
+    bool forceRefresh = false,
+  }) async => throw StateError('Artwork unavailable in layout test');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+PlayerState _samplePlayerState({Uri? coverUrl}) {
   final track = Track(
     key: SongKey(sourceCode: SourceCode.kw, remoteSongId: 'recent-1'),
     title: 'Dear John',
     artists: const [ArtistRef(name: 'Taylor Swift')],
     duration: const Duration(minutes: 6, seconds: 43),
+    coverUrl: coverUrl,
     sourceLabel: 'kw',
     createdAt: DateTime.utc(2026),
     updatedAt: DateTime.utc(2026),
@@ -225,7 +263,9 @@ void main() {
 
       await tester.pumpWidget(buildDock(0.0));
       await tester.pumpAndSettle();
-      final expandedHeight = tester.getSize(find.byType(NoraFloatingDock)).height;
+      final expandedHeight = tester
+          .getSize(find.byType(NoraFloatingDock))
+          .height;
       expect(find.text('发现'), findsOneWidget);
       expect(find.text('我的'), findsOneWidget);
       expect(find.byIcon(Icons.fast_forward_rounded), findsOneWidget);
@@ -240,15 +280,15 @@ void main() {
 
       await tester.pumpWidget(buildDock(1.0));
       await tester.pumpAndSettle();
-      final compactHeight = tester.getSize(find.byType(NoraFloatingDock)).height;
+      final compactHeight = tester
+          .getSize(find.byType(NoraFloatingDock))
+          .height;
       expect(compactHeight, closeTo(NoraFloatingDock.compactHeight, 0.5));
       expect(compactHeight, lessThan(expandedHeight));
 
       final discoverX = tester.getCenter(find.byIcon(Icons.explore_rounded)).dx;
       final playerX = tester.getCenter(find.byType(GlobalPlayerBar)).dx;
-      final profileX = tester
-          .getCenter(find.byIcon(Icons.person_rounded))
-          .dx;
+      final profileX = tester.getCenter(find.byIcon(Icons.person_rounded)).dx;
       expect(discoverX, lessThan(playerX));
       expect(playerX, lessThan(profileX));
       expect(find.byIcon(Icons.fast_forward_rounded), findsOneWidget);
@@ -279,7 +319,9 @@ void main() {
             musicCatalogRepositoryProvider.overrideWithValue(
               _StubCatalogRepository(),
             ),
-            playerProvider.overrideWith(() => _StubPlayer(_samplePlayerState())),
+            playerProvider.overrideWith(
+              () => _StubPlayer(_samplePlayerState()),
+            ),
           ],
           child: MaterialApp(
             theme: ThemeData(
@@ -330,6 +372,46 @@ void main() {
   testWidgets(
     'ProfilePage renders lightweight header, equal 3-column assets, recent section above playlists, and list/grid toggle in dark/light',
     (tester) async {
+      final trackCover = Uri.parse(
+        'https://img1.kuwo.cn/star/albumcover/120/cover.jpg',
+      );
+      final playlist = LibraryPlaylist(
+        id: 'sample-playlist',
+        title: '测试歌单',
+        platform: 'kw',
+        coverUrl: Uri.parse(
+          'https://img1.kuwo.cn/star/userpl2015/39/22/123_456_150.jpg',
+        ),
+      );
+      final created = LibraryPlaylist(
+        id: 'local-playlist',
+        title: '自建歌单',
+        tracks: [_samplePlayerState(coverUrl: trackCover).catalogTrack!],
+      );
+      void expectCoverVariant(String label, String original, String preferred) {
+        final cover = tester.widget<CoverImage>(
+          find.byWidgetPredicate(
+            (widget) => widget is CoverImage && widget.semanticLabel == label,
+          ),
+        );
+        final provider = cover.image! as CatalogNetworkImage;
+        expect(provider.uri.toString(), original);
+        expect(provider.highResolutionUri.toString(), preferred);
+      }
+
+      void expectPlaylistCovers() {
+        expectCoverVariant(
+          '测试歌单 封面',
+          playlist.coverUrl.toString(),
+          'https://img1.kuwo.cn/star/userpl2015/39/22/123_456_.jpg',
+        );
+        expectCoverVariant(
+          '自建歌单 封面',
+          trackCover.toString(),
+          'https://img1.kuwo.cn/star/albumcover/0/cover.jpg',
+        );
+      }
+
       for (final dark in [false, true]) {
         await tester.binding.setSurfaceSize(const Size(375, 812));
         final tokens = dark ? noraDarkTokens : noraLightTokens;
@@ -337,7 +419,13 @@ void main() {
           ProviderScope(
             overrides: [
               playerProvider.overrideWith(
-                () => _StubPlayer(_samplePlayerState()),
+                () => _StubPlayer(_samplePlayerState(coverUrl: trackCover)),
+              ),
+              libraryProvider.overrideWith(
+                () => _StubProfileLibrary([playlist, created]),
+              ),
+              platformCacheRepositoryProvider.overrideWithValue(
+                _UnavailableCoverCache(),
               ),
             ],
             child: MaterialApp(
@@ -398,12 +486,34 @@ void main() {
         final recentSectionY = tester.getTopLeft(find.text('最近常听')).dy;
         final playlistSectionY = tester.getTopLeft(find.text('我的歌单')).dy;
         expect(recentSectionY, lessThan(playlistSectionY));
+        expectCoverVariant(
+          'Dear John',
+          trackCover.toString(),
+          'https://img1.kuwo.cn/star/albumcover/0/cover.jpg',
+        );
+        expectPlaylistCovers();
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('playlist-local-playlist')),
+            matching: find.text('本地'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('酷我'), findsOneWidget);
 
         // Playlist list/grid view toggle switches icon cleanly.
         expect(find.byIcon(Icons.grid_view_rounded), findsOneWidget);
         await tester.tap(find.byIcon(Icons.grid_view_rounded));
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.view_list_rounded), findsOneWidget);
+        expectPlaylistCovers();
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('playlist-grid-local-playlist')),
+            matching: find.text('本地'),
+          ),
+          findsOneWidget,
+        );
 
         // Scroll down to bottom without errors.
         await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
@@ -415,4 +525,143 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
     },
   );
+
+  for (final grid in [false, true]) {
+    testWidgets(
+      'Profile playlist adds all songs to favorites in ${grid ? 'grid' : 'list'} view',
+      (tester) async {
+        final size = grid ? const Size(812, 375) : const Size(375, 812);
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final [existing, added, legacy] = _StubCatalogRepository._chartTracks;
+        final persistence = LibraryPersistence();
+        addTearDown(persistence.dispose);
+        final cloud = FakeCloud();
+        addTearDown(cloud.dispose);
+        persistence.save(
+          LibraryDocument(
+            playlists: [
+              StoredPlaylist(
+                id: 'batch-favorites',
+                title: '测试歌单',
+                tracks: [added, existing, added, legacy],
+              ),
+            ],
+          ),
+        );
+        persistence.savePlayer({
+          'favorites': [existing.key.toString(), legacy.key.toString()],
+          'tracks': [storeLibraryTrack(existing)],
+        });
+        final writes = <LibraryChange>[];
+        final subscription = persistence.changes.stream
+            .where((change) => change.key == 'player-library')
+            .listen(writes.add);
+        addTearDown(subscription.cancel);
+
+        const dockHeight = 90.0;
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const NoraFloatingDockClearance(
+                height: dockHeight,
+                child: ProfilePage(),
+              ),
+            ),
+            GoRoute(
+              path: '/library/favorites',
+              builder: (_, _) => const FavoritesPage(),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        final tokens = grid ? noraDarkTokens : noraLightTokens;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              cloudRepositoryProvider.overrideWithValue(cloud),
+              libraryPersistenceProvider.overrideWithValue(persistence),
+              musicCatalogRepositoryProvider.overrideWithValue(
+                _StubCatalogRepository(),
+              ),
+              offlineInventoryProvider.overrideWith((ref) async => const []),
+            ],
+            child: MaterialApp.router(
+              routerConfig: router,
+              theme: ThemeData(
+                brightness: tokens.brightness,
+                extensions: [tokens],
+              ),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(grid ? 2 : 1),
+                  disableAnimations: grid,
+                ),
+                child: child!,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        if (grid) {
+          final toggle = find.byIcon(Icons.grid_view_rounded);
+          await tester.scrollUntilVisible(toggle, 80);
+          await tester.pumpAndSettle();
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+        }
+        final more = find.widgetWithIcon(IconButton, Icons.more_vert_rounded);
+        final favoriteAll = find.text('收藏全部歌曲');
+        await tester.scrollUntilVisible(more, 80);
+        await tester.pumpAndSettle();
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(find.text('查看歌单'), findsOneWidget);
+        expect(find.text('删除歌单'), findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(favoriteAll).didExceedMaxLines,
+          isFalse,
+        );
+
+        await tester.tap(favoriteAll);
+        await tester.pumpAndSettle();
+        final feedback = find.text('已将 1 首歌曲添加到「我的收藏」');
+        expect(feedback, findsOneWidget);
+        expect(
+          tester.getBottomRight(feedback).dy,
+          lessThan(size.height - dockHeight),
+        );
+        final keys = [
+          existing,
+          legacy,
+          added,
+        ].map((track) => track.key.toString());
+        expect(writes.single.value['favorites'], orderedEquals(keys));
+        expect(
+          (writes.single.value['tracks'] as List).map((track) => track['key']),
+          unorderedEquals(keys),
+        );
+
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        await tester.tap(favoriteAll);
+        await tester.pumpAndSettle();
+        expect(find.text('歌单里的歌曲已全部收藏'), findsOneWidget);
+        expect(writes, hasLength(1));
+
+        final favorites = find.text('我的收藏');
+        await tester.scrollUntilVisible(favorites, -80);
+        await tester.pumpAndSettle();
+        await tester.tap(favorites);
+        await tester.pumpAndSettle();
+        expect(find.byType(FavoritesPage), findsOneWidget);
+        expect(find.text('共收藏 3 首'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 }

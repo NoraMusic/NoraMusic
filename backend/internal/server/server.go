@@ -124,6 +124,8 @@ func (s *Server) Handler() http.Handler {
 			r.Use(s.authorize)
 			r.Post("/auth/logout", wrap(s.logout))
 			r.Get("/account", wrap(s.account))
+			r.Get("/account/avatar", wrap(s.getAccountAvatar))
+			r.Put("/account/avatar", wrap(s.putAccountAvatar))
 			r.Get("/playlists", wrap(s.listPlaylists))
 			r.Post("/playlists", wrap(s.createPlaylist))
 			r.Put("/playlists/{id}", wrap(s.updatePlaylist))

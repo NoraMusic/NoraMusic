@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
-import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
-import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 房间点歌的个人曲库入口；只通过 provider 读取收藏和歌单。
@@ -117,15 +115,7 @@ class _RoomLibrarySongListState extends ConsumerState<RoomLibrarySongList> {
           contentPadding: tokens.space.pageInsets,
           leading: CoverImage(
             semanticLabel: '${playlist.title} 封面',
-            image: playlist.coverUrl == null
-                ? null
-                : catalogCover(
-                    ref,
-                    playlist.coverUrl!,
-                    playlist.platform == null
-                        ? null
-                        : SourceCode(playlist.platform!),
-                  ),
+            image: libraryPlaylistCover(ref, playlist),
             size: tokens.heights.touchTarget,
             shimmerWhileLoading: true,
           ),
