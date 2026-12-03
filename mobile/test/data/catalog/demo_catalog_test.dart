@@ -123,6 +123,10 @@ void main() {
         SongKey(sourceCode: SourceCode.demo, remoteSongId: 'morning'),
         scope: scope(),
       );
+      final original = await DemoCatalog().getTrack(
+        SongKey(sourceCode: SourceCode.demo, remoteSongId: 'rain'),
+        scope: scope(),
+      );
       final resolved = await DemoPlaybackResolver(
         cacheDirectory: () async => directory,
         enabled: true,
@@ -135,11 +139,18 @@ void main() {
       final lease = (await cache.cacheFile(
         song,
         resolved,
+        originalTrack: original,
         canWrite: () => true,
       ))!;
       expect((await cache.cachedTracks()).single.key, song.key);
+      expect(await cache.acquire(original, null), isNull);
+      final alias = await cache.acquire(original, null, includeOriginal: true);
+      expect(alias?.file.path, lease.file.path);
+      expect(alias?.resourceTrack?.key, song.key);
+      alias?.release();
       await cache.clear();
       expect(await cache.acquire(song, null), isNull);
+      expect(await cache.acquire(original, null, includeOriginal: true), isNull);
       expect(await lease.file.exists(), isTrue);
       lease.release();
       await cache.trim();

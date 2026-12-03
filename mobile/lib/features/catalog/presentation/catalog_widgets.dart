@@ -1337,12 +1337,16 @@ class _HeroActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NoraGlassIconButton(
-      icon: icon,
-      size: NoraPlaylistDetailTokens.actionHeight,
-      color: color,
-      tooltip: tooltip,
-      onTap: onTap,
+    // 页面转场和内容淡入会隔离背景，圆按钮使用不采样背景的轻量玻璃。
+    return NoraGlassBackdropScope(
+      enabled: false,
+      child: NoraGlassIconButton(
+        icon: icon,
+        size: NoraPlaylistDetailTokens.actionHeight,
+        color: color,
+        tooltip: tooltip,
+        onTap: onTap,
+      ),
     );
   }
 }

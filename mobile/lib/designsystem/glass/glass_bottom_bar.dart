@@ -111,19 +111,19 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
               refractionWidth: 18,
               dispersion: 1.15,
               specular: LiquidGlassLight.specular(
-                thickness: isDark ? 2.6 : 3.2,
-                sharpness: 0.54,
+                thickness: isDark ? 4.8 : 4.6,
+                sharpness: isDark ? 0.44 : 0.50,
                 angle: 39.0,
-                spread: 0.86,
-                intensity: effectsEnabled ? (isDark ? 0.92 : 1.0) : 0,
-                color: Colors.white.withValues(alpha: isDark ? 0.58 : 0.68),
+                spread: isDark ? 0.56 : 0.72,
+                intensity: effectsEnabled ? (isDark ? 0.85 : 1.0) : 0,
+                color: isDark ? null : Colors.white.withValues(alpha: 0.72),
               ),
               glow: LiquidGlassLight.glow(
-                thickness: 7.0,
+                thickness: 9.0,
                 angle: 129.0,
-                spread: 0.48,
-                intensity: effectsEnabled ? (isDark ? 0.38 : 0.48) : 0,
-                color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.34),
+                spread: 0.42,
+                intensity: effectsEnabled ? (isDark ? 0.36 : 0.48) : 0,
+                color: isDark ? null : Colors.white.withValues(alpha: 0.35),
               ),
               shadow: LiquidGlassShadow(
                 blur: 22,
@@ -379,12 +379,15 @@ class _DockTabsContent extends StatelessWidget {
                               const Color(0x0D0F172A),
                             ],
                     ),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.16)
-                          : Colors.white.withValues(alpha: 0.72),
-                      width: 0.6,
-                    ),
+                    border: isDark
+                        ? Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            width: 0.5,
+                          )
+                        : Border.all(
+                            color: Colors.white.withValues(alpha: 0.72),
+                            width: 0.6,
+                          ),
                     boxShadow: isDark
                         ? [
                             BoxShadow(

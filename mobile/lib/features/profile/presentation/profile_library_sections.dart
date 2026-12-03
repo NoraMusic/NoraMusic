@@ -1,6 +1,7 @@
 part of 'profile_page.dart';
 
-/// 三列非文字液态玻璃胶囊入口：复用全站统一的 [NoraFloatingGlass] 液态玻璃材质 + 同重量实心图标与等宽数字。
+/// 三列乐库资产入口卡：遵循 Apple iOS 26/27 层级原则——静态内容区使用干净的实色 Bento 卡片
+/// （与顶部「一起听」及下方「我的歌单」视觉统一），将液态玻璃专留给悬浮导航与播控层。
 class _LibraryAssetRow extends ConsumerWidget {
   const _LibraryAssetRow();
 
@@ -23,8 +24,9 @@ class _LibraryAssetRow extends ConsumerWidget {
       spacing: tokens.space.sm,
       children: [
         Expanded(
-          child: _LiquidGlassAssetPill(
-            label: '我的收藏',
+          child: _LibraryAssetCard(
+            title: '收藏',
+            semanticTitle: '我的收藏',
             countLabel: '$favoriteCount',
             route: '/library/favorites',
             icon: Icons.favorite_rounded,
@@ -32,8 +34,9 @@ class _LibraryAssetRow extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: _LiquidGlassAssetPill(
-            label: '最近播放',
+          child: _LibraryAssetCard(
+            title: '最近',
+            semanticTitle: '最近播放',
             countLabel: '$recentCount',
             route: '/library/recent',
             icon: Icons.watch_later_rounded,
@@ -41,8 +44,9 @@ class _LibraryAssetRow extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: _LiquidGlassAssetPill(
-            label: '离线与本地',
+          child: _LibraryAssetCard(
+            title: '离线',
+            semanticTitle: '离线与本地',
             countLabel: offlineCount == null ? null : '$offlineCount',
             loadingCount: offlineCount == null && loadingOffline,
             route: '/library/offline',
@@ -55,9 +59,10 @@ class _LibraryAssetRow extends ConsumerWidget {
   }
 }
 
-class _LiquidGlassAssetPill extends StatelessWidget {
-  const _LiquidGlassAssetPill({
-    required this.label,
+class _LibraryAssetCard extends StatelessWidget {
+  const _LibraryAssetCard({
+    required this.title,
+    required this.semanticTitle,
     required this.route,
     required this.icon,
     required this.iconColor,
@@ -65,7 +70,8 @@ class _LiquidGlassAssetPill extends StatelessWidget {
     this.loadingCount = false,
   });
 
-  final String label;
+  final String title;
+  final String semanticTitle;
   final String route;
   final IconData icon;
   final Color iconColor;
@@ -75,58 +81,117 @@ class _LiquidGlassAssetPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
-    const height = 46.0;
-    final semanticsLabel = countLabel == null ? label : '$label，$countLabel 首';
+    final isDark = tokens.brightness == Brightness.dark;
+    final radius = BorderRadius.circular(18);
+    final semanticsLabel = countLabel == null
+        ? semanticTitle
+        : '$semanticTitle，$countLabel 首';
 
     return Semantics(
       button: true,
       label: semanticsLabel,
       child: Tooltip(
-        message: label,
-        child: SizedBox(
-          height: height,
-          child: NoraFloatingGlass(
-            height: height,
-            enableBlur: NoraFloatingGlass.blurEnabledOf(context),
+        message: semanticTitle,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: radius,
+            border: Border.fromBorderSide(home.cardBorder),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.03),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
             child: InkWell(
+              borderRadius: radius,
+              splashFactory: NoSplash.splashFactory,
+              splashColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              highlightColor: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.04),
               onTap: () => _openProfileRoute(context, route),
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: tokens.space.sm),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.space.md,
+                  vertical: tokens.space.sm + 2,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      icon,
-                      size: 18,
-                      color: iconColor,
-                      applyTextScaling: false,
-                    ),
-                    SizedBox(width: tokens.space.xs + 2),
-                    if (loadingCount)
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.8,
-                          color: colors.textTertiary,
-                        ),
-                      )
-                    else if (countLabel != null)
-                      Flexible(
-                        child: Text(
-                          countLabel!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.typo.bodyStrong.copyWith(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textPrimary,
-                            height: 1.1,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: iconColor.withValues(
+                              alpha: isDark ? 0.16 : 0.10,
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 28,
+                            child: Center(
+                              child: Icon(
+                                icon,
+                                size: 15,
+                                color: iconColor,
+                                applyTextScaling: false,
+                              ),
+                            ),
                           ),
                         ),
+                        SizedBox(width: tokens.space.xs),
+                        if (loadingCount)
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: colors.textTertiary,
+                            ),
+                          )
+                        else if (countLabel != null)
+                          Flexible(
+                            child: Text(
+                              countLabel!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tokens.typo.heading.copyWith(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                                height: 1.1,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: tokens.space.xs + 2),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.label.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: colors.textSecondary,
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -286,6 +351,8 @@ class _RecentTrackTile extends ConsumerWidget {
     final playingThis = isCurrent && isPlaying;
     final artistLabel = track.artists.map((artist) => artist.name).join(' / ');
     final coverRadius = BorderRadius.circular(16);
+    final coverPixels = (coverSize * MediaQuery.devicePixelRatioOf(context))
+        .ceil();
 
     return SizedBox(
       width: coverSize,
@@ -325,6 +392,7 @@ class _RecentTrackTile extends ConsumerWidget {
                             ref,
                             track,
                             preferHighResolution: true,
+                            maxDecodeDimension: coverPixels,
                           ),
                           borderRadius: coverRadius,
                           shimmerWhileLoading: true,
@@ -578,15 +646,53 @@ class _PlaylistHeaderPillButton extends StatelessWidget {
   }
 }
 
+String _playlistTrackCountLabel(int count) => '$count 首';
+
+double _playlistTrackCountWidth(
+  BuildContext context,
+  List<LibraryPlaylist> playlists,
+  TextStyle style,
+) {
+  if (playlists.isEmpty) return 0;
+
+  final textStyle = DefaultTextStyle.of(context).style
+      .merge(style)
+      .copyWith(
+        fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+        letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+        wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+      );
+  final painter = TextPainter(
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
+    maxLines: 1,
+  );
+  var width = 0.0;
+  for (final count
+      in playlists.map((playlist) => playlist.tracks.length).toSet()) {
+    painter
+      ..text = TextSpan(text: _playlistTrackCountLabel(count), style: textStyle)
+      ..layout();
+    width = math.max(width, painter.width);
+  }
+  painter.dispose();
+  return width.ceilToDouble();
+}
+
 class _PlaylistRow extends ConsumerWidget {
   const _PlaylistRow({
     super.key,
     required this.playlist,
+    required this.trackCountWidth,
+    required this.trackCountStyle,
     required this.first,
     required this.last,
   });
 
   final LibraryPlaylist playlist;
+  final double trackCountWidth;
+  final TextStyle trackCountStyle;
   final bool first;
   final bool last;
 
@@ -675,15 +781,20 @@ class _PlaylistRow extends ConsumerWidget {
                             ),
                           ),
                           SizedBox(height: space.xxs),
-                          Row(
+                          Wrap(
+                            spacing: space.xs + space.xxs,
+                            runSpacing: space.xxs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                '${playlist.tracks.length} 首',
-                                style: tokens.typo.caption.copyWith(
-                                  color: colors.textSecondary,
+                              SizedBox(
+                                width: trackCountWidth,
+                                child: Text(
+                                  _playlistTrackCountLabel(
+                                    playlist.tracks.length,
+                                  ),
+                                  style: trackCountStyle,
                                 ),
                               ),
-                              SizedBox(width: space.xs + space.xxs),
                               _PlaylistSourceBadge(playlist: playlist),
                             ],
                           ),
@@ -846,6 +957,8 @@ class _PlaylistSourceBadge extends StatelessWidget {
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
     final platform = playlist.platform;
+    final hasPlatform = platform != null && platform.isNotEmpty;
+    const iconSize = NoraProfileTokens.playlistBadgeIconSize;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -855,44 +968,34 @@ class _PlaylistSourceBadge extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: tokens.space.xs + 2,
-          vertical: 1.5,
+          horizontal: tokens.space.xs + tokens.space.xxs,
+          vertical: tokens.space.xxs,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          spacing: tokens.space.xs,
           children: [
-            if (platform != null && platform.isNotEmpty) ...[
-              SourceLogo(code: platform, size: 12),
-              SizedBox(width: tokens.space.xs),
-              Text(
-                SourceChip.nameOf(platform),
+            ExcludeSemantics(
+              child: hasPlatform
+                  ? SourceLogo(code: platform, size: iconSize)
+                  : Icon(
+                      Icons.queue_music_rounded,
+                      size: iconSize,
+                      color: colors.textTertiary,
+                      applyTextScaling: false,
+                    ),
+            ),
+            Flexible(
+              child: Text(
+                hasPlatform ? SourceChip.nameOf(platform) : '本地',
                 maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: tokens.typo.label.copyWith(
-                  fontSize: 10.5,
-                  height: 1.15,
                   color: colors.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ] else ...[
-              Icon(
-                Icons.queue_music_rounded,
-                size: 11,
-                color: colors.textTertiary,
-                applyTextScaling: false,
-              ),
-              SizedBox(width: tokens.space.xxs + 1),
-              Text(
-                '本地',
-                maxLines: 1,
-                style: tokens.typo.label.copyWith(
-                  fontSize: 10.5,
-                  height: 1.15,
-                  color: colors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+            ),
           ],
         ),
       ),

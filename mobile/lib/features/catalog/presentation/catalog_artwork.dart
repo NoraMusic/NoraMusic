@@ -33,6 +33,7 @@ ImageProvider catalogCover(
   Uri url,
   SourceCode? source, {
   bool preferHighResolution = false,
+  int? maxDecodeDimension,
 }) {
   final uri = CatalogCoverParser.parse(url, source: source);
   return CatalogNetworkImage(
@@ -40,6 +41,7 @@ ImageProvider catalogCover(
     highResolutionUri: preferHighResolution && uri != null
         ? CatalogCoverParser.highResolutionUri(uri)
         : null,
+    maxDecodeDimension: maxDecodeDimension,
     platform: source?.value ?? 'public-image',
     scheduler: ref.read(platformRequestSchedulerProvider),
     cache: ref.read(platformCacheRepositoryProvider),
@@ -47,11 +49,13 @@ ImageProvider catalogCover(
 }
 
 /// 取曲目的封面 provider；无封面或尚不可用时返回 null，交由调用方显示占位。
+/// [maxDecodeDimension] 可为卡片限制网络封面的解码像素尺寸。
 ImageProvider? catalogTrackCover(
   WidgetRef ref,
   Track? track, {
   bool preferResolved = false,
   bool preferHighResolution = false,
+  int? maxDecodeDimension,
 }) {
   if (track == null) return null;
   var coverTrack = track;
@@ -83,6 +87,7 @@ ImageProvider? catalogTrackCover(
           uri,
           coverTrack.key.sourceCode,
           preferHighResolution: preferHighResolution,
+          maxDecodeDimension: maxDecodeDimension,
         );
 }
 

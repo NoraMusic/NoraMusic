@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
@@ -262,7 +263,21 @@ void main() {
 
       await tester.pumpWidget(_wrap(dark: true));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      for (final tooltip in ['收藏', '批量选择']) {
+        final button = find.byTooltip(tooltip);
+        final fade = tester.widget<SliverFadeTransition>(
+          find.ancestor(of: button, matching: find.byType(SliverFadeTransition)),
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+        final lens = tester.widget<LiquidGlassLens>(
+          find.descendant(of: button, matching: find.byType(LiquidGlassLens)),
+        );
+        expect(lens.style.liteGlass, isTrue);
+        expect(lens.style.blur, 0);
+      }
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('停止联系，是我们做过最默契的事'), findsWidgets);
       expect(find.text('共 237 首 · 已载入 20 首'), findsOneWidget);

@@ -14,6 +14,7 @@ abstract final class NoraProfileTokens {
     fontWeight: FontWeight.w700,
     height: 1.2,
   );
+  static const playlistBadgeIconSize = 12.0;
 
   static const shortcutHeight = 74.0;
   static const shortcutIconSize = 40.0;

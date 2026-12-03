@@ -14,16 +14,23 @@ typedef PreparePlaybackTrack = Future<PlaybackPreparation?> Function(
   CancellationSignal,
 );
 
+typedef PreloadPlaybackAudio = Future<void> Function(
+  PlaybackPreparation,
+  CancellationSignal,
+);
+
 /// 持有后台准备与自动队列交接共用的有限候选计划,自身从不触碰音频引擎。
 final class PlaybackPrefetchCoordinator {
   /// 创建协调器;[prepare] 为实际准备函数,[maxCandidates] 限制单轮预取数量。
   PlaybackPrefetchCoordinator({
     required this.prepare,
+    this.preloadAudio,
     Random? random,
     this.maxCandidates = 3,
   }) : _random = random ?? Random();
 
   final PreparePlaybackTrack prepare;
+  final PreloadPlaybackAudio? preloadAudio;
   final Random _random;
   final int maxCandidates;
   _PrefetchPlan? _plan;
@@ -170,7 +177,7 @@ final class PlaybackPrefetchCoordinator {
     });
   }
 
-  /// 领取自动播放的下一个候选;失败或暂无结果的候选会先被消耗掉再返回下一首。
+  /// 领取下一首候选及其就绪的资源，结束该轮后台准备。
   (Track, PlaybackPreparation?)? claimNext({bool skipFailed = true}) {
     final active = _plan;
     if (active == null) return null;
@@ -180,6 +187,7 @@ final class PlaybackPrefetchCoordinator {
       if (active.failed.contains(key) && skipFailed) continue;
       final prepared = active.ready.remove(key);
       active.failed.remove(key);
+      _cancelRunning();
       return (track, prepared);
     }
     return null;
@@ -192,6 +200,7 @@ final class PlaybackPrefetchCoordinator {
     final key = track.key.toString();
     final preparation = active.ready.remove(key);
     if (preparation == null) return null;
+    _cancelRunning();
     final index = active.candidates.indexWhere(
       (candidate) => candidate.key == track.key,
     );
@@ -199,42 +208,60 @@ final class PlaybackPrefetchCoordinator {
     return preparation;
   }
 
-  /// 单轮后台预取:最多准备 [maxCandidates] 首,一旦有结果就绪即停止。
-  ///
-  /// 准备超时 8 秒;取消、计划换代或结果为空时释放资源,失败候选记入
-  /// failed 并跳过,避免同一轮反复卡在无法解析的曲目上。
+  /// 最多尝试 [maxCandidates] 个地址。有结果后就能切歌，同时预热音频。
+  /// 曲库浏览时只查本地文件并解析地址。
   Future<void> _run(
     _PrefetchPlan active,
     CancellationSignal cancellation,
   ) async {
     if (active.ready.isNotEmpty) return;
     var attempted = 0;
-    while (attempted < maxCandidates && active.isCurrent(_plan)) {
+    while (attempted < maxCandidates &&
+        active.isCurrent(_plan) &&
+        !cancellation.isCancelled) {
       final candidate = active.peekUnprepared();
       if (candidate == null) return;
       attempted++;
       final key = candidate.key.toString();
+      final attempt = CancellationSignal();
+      unawaited(cancellation.whenCancelled.then((_) => attempt.cancel()));
+      PlaybackPreparation? preparation;
       try {
-        final preparation = await prepare(
-          candidate,
-          cancellation,
-        ).timeout(const Duration(seconds: 8));
-        if (cancellation.isCancelled || !active.isCurrent(_plan)) {
-          preparation?.release();
-          return;
-        }
-        if (preparation == null) {
-          active.failed.add(key);
-          active.advancePast(candidate);
-          continue;
-        }
-        active.ready[key] = preparation;
-        return;
+        final pending = prepare(candidate, attempt);
+        preparation = await pending.timeout(
+          const Duration(seconds: 8),
+          onTimeout: () {
+            unawaited(
+              pending.then<void>(
+                (lateResult) => lateResult?.release(),
+                onError: (Object _) {},
+              ),
+            );
+            return null;
+          },
+        );
       } catch (_) {
-        if (cancellation.isCancelled || !active.isCurrent(_plan)) return;
-        active.failed.add(key);
-        active.advancePast(candidate);
+        // 无法准备此候选时继续检查下一首。
+      } finally {
+        attempt.cancel();
       }
+      if (cancellation.isCancelled || !active.isCurrent(_plan)) {
+        preparation?.release();
+        return;
+      }
+      if (preparation == null) {
+        active.failed.add(key);
+        continue;
+      }
+      active.ready[key] = preparation;
+      if (active.currentKey != null) {
+        try {
+          await preloadAudio?.call(preparation, cancellation);
+        } catch (_) {
+          // 音频预热失败时仍可用已解析的地址切歌。
+        }
+      }
+      return;
     }
   }
 
@@ -296,14 +323,5 @@ final class _PrefetchPlan {
       if (!failed.contains(key) && !ready.containsKey(key)) return track;
     }
     return null;
-  }
-
-  /// 把游标推进到指定候选之后,已消费过的候选不回退游标。
-  void advancePast(Track candidate) {
-    final index = candidates.indexWhere(
-      (track) => track.key == candidate.key,
-      cursor,
-    );
-    if (index >= cursor) cursor = index + 1;
   }
 }

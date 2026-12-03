@@ -38,6 +38,11 @@ const _mediaArtworkHeaders = <String, String>{
       '(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
 };
 
+bool _isAdaptiveStream(Uri uri) {
+  final path = uri.path.toLowerCase();
+  return path.endsWith('.m3u8') || path.endsWith('.mpd');
+}
+
 /// 进程级唯一的音频 handler，由 [main] 创建，以便 Android 应用退到后台后
 /// 仍能重连到同一个 handler。
 final audioHandlerProvider = Provider<NoraAudioHandler>(
@@ -122,10 +127,9 @@ abstract interface class PlaybackService {
   Future<void> setVolume(double volume);
 }
 
-/// 在不触碰单例音频引擎的前提下预准备好的曲目标资源。
-/// 预准备结果可直接交接给前台播放操作，队列前进时无需重复解析 URL 或查询缓存。
+/// 在不触碰音频引擎的前提下准备的曲目资源，供切歌时复用。
 final class PlaybackPreparation {
-  /// 构造预准备结果；`cacheLease` 在交接前由本对象持有缓存文件租约。
+  /// 构造预准备结果；`cacheLease` 保留已定位的缓存文件。
   PlaybackPreparation({
     required this.originalTrack,
     required this.resourceTrack,
@@ -146,21 +150,11 @@ final class PlaybackPreparation {
   /// 已解析出的远端资源 URL。
   final ResolvedTrackUrl? resolvedResource;
 
-  /// 缓存文件租约，交接或释放前由本对象持有。
+  /// 缓存文件租约，预取结果释放时归还。
   AudioCacheLease? cacheLease;
-  bool _released = false;
-
-  /// 取出并清空缓存租约，把租约生命周期移交播放引擎。
-  AudioCacheLease? takeLease() {
-    final lease = cacheLease;
-    cacheLease = null;
-    return lease;
-  }
 
   /// 释放缓存租约；重复调用安全。
   void release() {
-    if (_released) return;
-    _released = true;
     cacheLease?.release();
     cacheLease = null;
   }
@@ -176,6 +170,12 @@ abstract interface class PrefetchPlaybackService {
     AudioQuality? preferred,
     CancellationSignal? cancellation,
   });
+
+  /// 当前曲目播放期间，为预取到的在线地址预热音频缓存。
+  Future<void> preloadAudio(
+    PlaybackPreparation preparation,
+    CancellationSignal cancellation,
+  );
 
   /// 使用已预准备的资源播放曲目，避免重复解析；`startPlaying` 控制是否立即开播。
   Future<void> playPrepared(
@@ -230,30 +230,6 @@ final class PlaybackEngineEvent {
 
   /// 引擎发布的播放状态快照。
   final PlaybackState state;
-}
-
-/// 本地资产查询结果之一：已下载文件的 URI（null 表示未下载）。
-final class _DownloadedAsset {
-  const _DownloadedAsset(this.uri);
-  final Uri? uri;
-}
-
-/// 本地资产查询结果之一：缓存文件租约（null 表示未命中）。
-final class _CachedAsset {
-  const _CachedAsset(this.lease);
-  final AudioCacheLease? lease;
-}
-
-/// 本地资产查询结果之一：查询在返回前已被取消。
-final class _CancelledAsset {
-  const _CancelledAsset();
-}
-
-/// 本地资产（下载/缓存）并发查询的最终结论。
-final class _AssetLookup {
-  const _AssetLookup({this.downloaded, this.cached});
-  final Uri? downloaded;
-  final AudioCacheLease? cached;
 }
 
 /// 播放资源扩展接口：暴露当前资源曲目、播放代际与事件流，并提供本地控制
@@ -371,46 +347,37 @@ final class AudioPlaybackService
         : coordinator;
   }
 
-  /// 并发查询已下载文件与缓存租约，先出结果者胜出；被取消时释放租约并返回空。
-  /// 下载命中优先于缓存，两者都未命中才需要走在线解析。
-  Future<_AssetLookup> _lookupLocalAssets(
+  /// 先查已下载文件，避免因缓存查询更快而错过用户主动完成的下载。
+  Future<Uri?> _lookupDownloaded(
+    Track track,
+    CancellationSignal cancellation,
+  ) async {
+    final resolve = resolveDownloaded;
+    if (resolve == null || cancellation.isCancelled) return null;
+    return Future.any<Uri?>([
+      Future<Uri?>.sync(() => resolve(track))
+          .timeout(const Duration(seconds: 5), onTimeout: () => null)
+          .catchError((Object _) => null),
+      cancellation.whenCancelled.then((_) => null),
+    ]);
+  }
+
+  Future<AudioCacheLease?> _lookupCached(
     Track track,
     AudioQuality? quality,
-    CancellationSignal? cancellation,
+    CancellationSignal cancellation,
   ) async {
-    final downloadFuture = resolveDownloaded == null
-        ? Future<Uri?>.value()
-        : resolveDownloaded!(track)
-              .timeout(const Duration(seconds: 5), onTimeout: () => null)
-              .catchError((_) => null);
+    if (cancellation.isCancelled) return null;
     final cacheFuture = handler.acquireCached(track, quality);
-    final futures = <Future<Object>>[
-      downloadFuture.then<Object>((uri) => _DownloadedAsset(uri)),
-      cacheFuture.then<Object>((lease) => _CachedAsset(lease)),
-    ];
-    if (cancellation != null) {
-      futures.add(
-        cancellation.whenCancelled.then<Object>((_) => const _CancelledAsset()),
-      );
-    }
-    final first = await Future.any(futures);
-    if (first is _CancelledAsset) {
+    final lease = await Future.any<AudioCacheLease?>([
+      cacheFuture,
+      cancellation.whenCancelled.then((_) => null),
+    ]);
+    if (cancellation.isCancelled) {
       unawaited(cacheFuture.then((lease) => lease?.release()));
-      return const _AssetLookup();
+      return null;
     }
-    if (first case _DownloadedAsset(:final uri)) {
-      if (uri != null) {
-        unawaited(cacheFuture.then((lease) => lease?.release()));
-        return _AssetLookup(downloaded: uri);
-      }
-      return _AssetLookup(cached: await cacheFuture);
-    }
-    final lease = (first as _CachedAsset).lease;
-    if (lease != null) {
-      unawaited(downloadFuture);
-      return _AssetLookup(cached: lease);
-    }
-    return _AssetLookup(downloaded: await downloadFuture);
+    return lease;
   }
 
   /// 当前播放状态快照。
@@ -457,20 +424,26 @@ final class AudioPlaybackService
           ? ceiling
           : preferred;
       if (track.key.sourceCode != SourceCode.local) {
-        final assets = await _lookupLocalAssets(track, quality, signal);
-        if (assets.downloaded != null) {
+        final downloaded = await _lookupDownloaded(track, signal);
+        if (signal.isCancelled) return null;
+        if (downloaded != null) {
           return PlaybackPreparation(
             originalTrack: track,
             resourceTrack: track,
-            localUri: assets.downloaded,
+            localUri: downloaded,
           );
         }
-        if (assets.cached != null) {
+        final cached = await _lookupCached(track, quality, signal);
+        if (signal.isCancelled) {
+          cached?.release();
+          return null;
+        }
+        if (cached != null) {
           return PlaybackPreparation(
             originalTrack: track,
-            resourceTrack: track,
-            localUri: assets.cached!.file.uri,
-            cacheLease: assets.cached,
+            resourceTrack: cached.resourceTrack ?? track,
+            localUri: cached.file.uri,
+            cacheLease: cached,
           );
         }
       }
@@ -488,14 +461,19 @@ final class AudioPlaybackService
         final resource = await session.run<ResolvedTrackResource>(
           (resource, _) async => resource,
         );
-        final cached = await handler.acquireCached(
+        final cached = await _lookupCached(
           resource.resourceTrack,
           quality,
+          signal,
         );
+        if (signal.isCancelled) {
+          cached?.release();
+          return null;
+        }
         if (cached != null) {
           return PlaybackPreparation(
             originalTrack: track,
-            resourceTrack: resource.resourceTrack,
+            resourceTrack: cached.resourceTrack ?? resource.resourceTrack,
             localUri: cached.file.uri,
             cacheLease: cached,
           );
@@ -558,6 +536,12 @@ final class AudioPlaybackService
     }
   }
 
+  @override
+  Future<void> preloadAudio(
+    PlaybackPreparation preparation,
+    CancellationSignal cancellation,
+  ) => handler._preloadAudio(preparation, cancellation);
+
   /// 用预准备结果播放；若准备的曲目与目标不符则释放租约并抛出参数错误。
   @override
   Future<void> playPrepared(
@@ -593,9 +577,8 @@ final class AudioPlaybackService
   @override
   void setFavorite(bool favorite) => handler.setFavorite(favorite);
 
-  /// 播放状态机核心：为新加载递增代际并取消上一次挂起请求，然后按
-  /// “预准备交接 → 下载 → 缓存 → 切换会话 → 在线解析”顺序定位资源并送入
-  /// handler；每一步都用代际+取消信号校验，过期结果直接丢弃并释放缓存租约。
+  /// 播放状态机核心：优先尝试已下载文件和完整缓存，再使用已预取的在线地址。
+  /// 每次加载递增代际并取消上一次请求，过期结果会释放持有的缓存租约。
   Future<void> _load(
     Track track, {
     AudioQuality? preferred,
@@ -621,11 +604,9 @@ final class AudioPlaybackService
         generation: generation,
       );
       await handler.localStop();
-      if (cancellation.isCancelled || generation != _generation) {
-        prepared?.release();
-        return;
-      }
+      if (cancellation.isCancelled) return;
       final mediaTrack = await mediaTrackFuture;
+      if (cancellation.isCancelled) return;
       var playable = mediaTrack;
       final ceiling = preferredQuality?.call();
       final quality =
@@ -643,120 +624,84 @@ final class AudioPlaybackService
               forceOriginal: !startPlaying,
               playbackResolver: isIOS ? resolver : null,
             );
-      if (prepared != null) {
-        var handedOff = false;
-        try {
-          final selected = prepared.resolvedResource;
-          if (isIOS &&
-              session != null &&
-              prepared.localUri == null &&
-              selected != null) {
-            _session = session;
-            await _playSession(
-              session,
-              generation,
-              startPlaying: startPlaying,
-              prepared: ResolvedTrackResource(
-                originalTrack: mediaTrack,
-                resourceTrack: prepared.resourceTrack,
-                resolvedUrl: selected,
-              ),
-            );
-            return;
-          }
-          final lease = prepared.takeLease();
-          await handler.playTrack(
-            prepared.resourceTrack,
-            preferred: quality,
-            localUri: prepared.localUri,
-            resolvedResource: prepared.resolvedResource,
-            cacheLease: lease,
-            cancellation: cancellation,
-            startPlaying: startPlaying,
-            originalTrack: mediaTrack,
-            generation: generation,
-          );
-          handedOff = true;
-          _publishResource(track, prepared.resourceTrack, generation);
-          return;
-        } finally {
-          if (!handedOff) prepared.release();
-        }
-      }
-      _AssetLookup? assets;
+      final preparedTrack = prepared?.resourceTrack;
       if (track.key.sourceCode != SourceCode.local) {
-        assets = await _lookupLocalAssets(track, quality, cancellation);
-        if (cancellation.isCancelled || generation != _generation) {
-          assets.cached?.release();
+        final downloaded = await _lookupDownloaded(track, cancellation);
+        if (cancellation.isCancelled) return;
+        if (downloaded != null &&
+            await _tryPlayLocalAsset(
+              mediaTrack,
+              mediaTrack,
+              downloaded,
+              cancellation: cancellation,
+              generation: generation,
+              startPlaying: startPlaying,
+            )) {
           return;
         }
-        if (assets.downloaded != null) {
-          await handler.playTrack(
-            mediaTrack,
-            preferred: quality,
-            localUri: assets.downloaded,
-            cancellation: cancellation,
-            startPlaying: startPlaying,
-            generation: generation,
-          );
-          _publishResource(track, track, generation);
-          return;
-        }
-      }
-      _session = session;
-      final cached = assets?.cached;
-      if (cached != null) {
-        try {
-          await handler.playTrack(
-            mediaTrack,
-            preferred: quality,
-            localUri: cached.file.uri,
-            cancellation: cancellation,
-            cacheLease: cached,
-            startPlaying: startPlaying,
-            generation: generation,
-          );
-          _publishResource(track, track, generation);
-          return;
-        } catch (_) {
-          if (cancellation.isCancelled || generation != _generation) return;
-          // 损坏的缓存文件不应禁用在线解析。
-        }
-      }
-      if (offlineOnly && track.key.sourceCode != SourceCode.local) {
-        cached?.release();
-        throw const OfflinePlaybackException();
-      }
-      if (session != null) {
-        // 匹配成功时可能已经验证过离线音频。
-        final mapped = session.allowSwitch && mediaTrack.requiresSourceMatching
+        // 已匹配的资源也可能以其自身曲目身份缓存。
+        final mapped = offlineOnly
+            ? null
+            : preparedTrack != null && preparedTrack.key != track.key
+            ? preparedTrack
+            : session?.allowSwitch == true && mediaTrack.requiresSourceMatching
             ? coordinator!.matches.get(mediaTrack)
             : null;
-        if (mapped != null) {
-          final lease = await handler.acquireCached(mapped, quality);
-          if (cancellation.isCancelled || generation != _generation) {
-            lease?.release();
+        _session = session;
+        for (final candidate in [mediaTrack, ?mapped]) {
+          final cached = await _lookupCached(candidate, quality, cancellation);
+          if (cancellation.isCancelled) {
+            cached?.release();
             return;
           }
-          if (lease != null) {
-            try {
-              await handler.playTrack(
-                mapped,
-                originalTrack: mediaTrack,
-                localUri: lease.file.uri,
-                cacheLease: lease,
+          if (cached != null &&
+              await _tryPlayLocalAsset(
+                mediaTrack,
+                cached.resourceTrack ?? candidate,
+                cached.file.uri,
                 cancellation: cancellation,
-                startPlaying: startPlaying,
                 generation: generation,
-              );
-              _publishResource(track, mapped, generation);
-              return;
-            } catch (_) {
-              if (cancellation.isCancelled || generation != _generation) return;
-            }
+                startPlaying: startPlaying,
+                cacheLease: cached,
+              )) {
+            return;
           }
         }
-        await _playSession(session, generation, startPlaying: startPlaying);
+        if (cancellation.isCancelled) return;
+        if (offlineOnly) throw const OfflinePlaybackException();
+      }
+
+      final selected = switch (prepared) {
+        PlaybackPreparation(
+          :final resourceTrack,
+          resolvedResource: final url?,
+        ) =>
+          ResolvedTrackResource(
+            originalTrack: mediaTrack,
+            resourceTrack: resourceTrack,
+            resolvedUrl: url,
+          ),
+        _ => null,
+      };
+      if (session != null && (isIOS || selected == null)) {
+        await _playSession(
+          session,
+          generation,
+          startPlaying: startPlaying,
+          prepared: selected,
+        );
+        return;
+      }
+      if (selected != null) {
+        await handler.playTrack(
+          selected.resourceTrack,
+          originalTrack: mediaTrack,
+          resolvedResource: selected.resolvedUrl,
+          cancellation: cancellation,
+          startPlaying: startPlaying,
+          generation: generation,
+        );
+        _publishResource(track, selected.resourceTrack, generation);
         return;
       }
       if (resolver?.requiresProviderPayload != false &&
@@ -780,11 +725,12 @@ final class AudioPlaybackService
       }
       if (cancellation.isCancelled || generation != _generation) return;
       final localUri = track.key.sourceCode == SourceCode.local
-          ? await (resolveLocal ??
-                    (_) => Future<Uri>.error(
-                      StateError('Local music repository unavailable'),
-                    ))(track.key)
-                .timeout(const Duration(seconds: 20))
+          ? prepared?.localUri ??
+                await (resolveLocal ??
+                        (_) => Future<Uri>.error(
+                          StateError('Local music repository unavailable'),
+                        ))(track.key)
+                    .timeout(const Duration(seconds: 20))
           : null;
       if (cancellation.isCancelled || generation != _generation) return;
       await handler.playTrack(
@@ -798,8 +744,37 @@ final class AudioPlaybackService
       );
       _publishResource(track, playable, generation);
     } finally {
+      prepared?.release();
       if (generation == _generation) _loading = false;
     }
+  }
+
+  Future<bool> _tryPlayLocalAsset(
+    Track original,
+    Track resource,
+    Uri uri, {
+    required CancellationSignal cancellation,
+    required int generation,
+    required bool startPlaying,
+    AudioCacheLease? cacheLease,
+  }) async {
+    try {
+      await handler.playTrack(
+        resource,
+        originalTrack: original,
+        localUri: uri,
+        cacheLease: cacheLease,
+        cancellation: cancellation,
+        startPlaying: startPlaying,
+        generation: generation,
+      );
+    } catch (_) {
+      cacheLease?.release();
+      // 文件被删除或无法打开时，继续检查其他资源。
+      return false;
+    }
+    _publishResource(original, resource, generation);
+    return true;
   }
 
   /// 尝试为缺少封面的曲目补齐封面 URI；封面是可选信息，
@@ -1184,6 +1159,32 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _autoCache = enabled;
   }
 
+  Future<void> _preloadAudio(
+    PlaybackPreparation preparation,
+    CancellationSignal cancellation,
+  ) async {
+    final cache = _cache;
+    final resolved = preparation.resolvedResource;
+    if (!_manageIosSession ||
+        _autoCache?.call() != true ||
+        cache == null ||
+        resolved == null) {
+      return;
+    }
+    final uri = Uri.tryParse(resolved.url);
+    if (uri == null ||
+        _isAdaptiveStream(uri) ||
+        !(uri.isScheme('http') || uri.isScheme('https'))) {
+      return;
+    }
+    await cache.cacheStream(
+      preparation.resourceTrack,
+      resolved,
+      originalTrack: preparation.originalTrack,
+      cancellation: cancellation,
+    );
+  }
+
   void _cacheCompletedIosTrack() {
     final candidate = _iosCacheCandidate;
     _iosCacheCandidate = null;
@@ -1197,7 +1198,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     // AVPlayer 继续使用原生在线音源。已播完曲目的缓存不会阻塞自动切歌。
     unawaited(
       cache
-          .cacheCompletedStream(
+          .cacheStream(
             track,
             candidate.resolvedUrl,
             originalTrack: candidate.originalTrack,
@@ -1215,7 +1216,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     AudioQuality? quality,
   ) async {
     try {
-      return await _cache?.acquire(track, quality);
+      return await _cache?.acquire(track, quality, includeOriginal: true);
     } catch (_) {
       return null;
     }
@@ -1525,8 +1526,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _publishState(forceSystem: true);
     try {
       final cache = _cache;
-      final path = uri.path.toLowerCase();
-      final isAdaptiveStream = path.endsWith('.m3u8') || path.endsWith('.mpd');
+      final isAdaptiveStream = _isAdaptiveStream(uri);
       // LX 可能返回 HTTP 音频文件。回环代理保留原始 URL，并向服务器
       // 请求未压缩的响应，以保留 AVPlayer 的字节范围读取。
       final uriSource = AudioSource.uri(

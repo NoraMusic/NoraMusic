@@ -23,6 +23,7 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
+import 'package:noramusic/theme/tokens/profile_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 part 'profile_library_sections.dart';
@@ -339,6 +340,14 @@ class _ProfileContent extends ConsumerWidget {
     final home = NoraHomeTokens.of(context);
     ref.watch(libraryProvider);
     final playlists = ref.read(libraryProvider.notifier).playlists;
+    final trackCountStyle = tokens.typo.caption.copyWith(
+      color: tokens.colors.textSecondary,
+    );
+    final trackCountWidth = _playlistTrackCountWidth(
+      context,
+      playlists,
+      trackCountStyle,
+    );
     final horizontalPadding = EdgeInsets.only(
       left: padding.left,
       right: padding.right,
@@ -392,6 +401,8 @@ class _ProfileContent extends ConsumerWidget {
                     return _PlaylistRow(
                       key: ValueKey('playlist-${playlist.id}'),
                       playlist: playlist,
+                      trackCountWidth: trackCountWidth,
+                      trackCountStyle: trackCountStyle,
                       first: index == 0,
                       last: index == playlists.length - 1,
                     );

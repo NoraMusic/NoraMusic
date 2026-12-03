@@ -30,12 +30,14 @@ class DiscoverSpotlight extends StatefulWidget {
   const DiscoverSpotlight({
     super.key,
     required this.state,
+    required this.source,
     required this.retry,
     required this.startingPlaylist,
     required this.onPlay,
   });
 
   final CatalogFeedState state;
+  final String source;
   final VoidCallback retry;
   final Playlist? startingPlaylist;
   final ValueChanged<Playlist> onPlay;
@@ -145,6 +147,9 @@ class _DiscoverSpotlightState extends State<DiscoverSpotlight> {
                       playlist: playlist,
                       padding: contentPadding,
                       playingBusy: widget.startingPlaylist == playlist,
+                      onOpen: () => context.push(
+                        _playlistLocation(playlist, widget.source),
+                      ),
                       onPlay: widget.startingPlaylist == null
                           ? () => widget.onPlay(playlist)
                           : null,
@@ -229,12 +234,14 @@ class _SpotlightCard extends ConsumerWidget {
     required this.playlist,
     required this.padding,
     required this.playingBusy,
+    required this.onOpen,
     required this.onPlay,
   });
 
   final Playlist playlist;
   final EdgeInsets padding;
   final bool playingBusy;
+  final VoidCallback onOpen;
   final VoidCallback? onPlay;
 
   @override
@@ -273,6 +280,7 @@ class _SpotlightCard extends ConsumerWidget {
       ),
     );
     return DiscoverSpotlightArtwork(
+      onTap: onOpen,
       image: coverUrl == null
           ? null
           : catalogCover(
@@ -311,30 +319,35 @@ class _SpotlightCard extends ConsumerWidget {
               ),
             ),
           ),
-          Material(
-            color: ink,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: IconButton(
-              tooltip: playingBusy
-                  ? '正在加载 ${playlist.title}'
-                  : '播放 ${playlist.title}',
-              onPressed: onPlay,
-              color: scrim.withValues(alpha: 1),
-              padding: EdgeInsets.zero,
-              constraints: BoxConstraints.tightFor(
-                width: tokens.heights.touchTarget,
-                height: tokens.heights.touchTarget,
+          GestureDetector(
+            // 播放按钮停用时，点击仍留在按钮自己的区域内。
+            onTap: onPlay == null ? () {} : null,
+            excludeFromSemantics: true,
+            child: Material(
+              color: ink,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: IconButton(
+                tooltip: playingBusy
+                    ? '正在加载 ${playlist.title}'
+                    : '播放 ${playlist.title}',
+                onPressed: onPlay,
+                color: scrim.withValues(alpha: 1),
+                padding: EdgeInsets.zero,
+                constraints: BoxConstraints.tightFor(
+                  width: tokens.heights.touchTarget,
+                  height: tokens.heights.touchTarget,
+                ),
+                icon: playingBusy
+                    ? SizedBox.square(
+                        dimension: tokens.heights.iconSm,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scrim.withValues(alpha: 1),
+                        ),
+                      )
+                    : NoraFloatingPlayIcon(size: tokens.heights.iconLg),
               ),
-              icon: playingBusy
-                  ? SizedBox.square(
-                      dimension: tokens.heights.iconSm,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: scrim.withValues(alpha: 1),
-                      ),
-                    )
-                  : NoraFloatingPlayIcon(size: tokens.heights.iconLg),
             ),
           ),
         ],

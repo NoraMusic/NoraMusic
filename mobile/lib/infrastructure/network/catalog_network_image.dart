@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -18,13 +19,17 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
     required this.scheduler,
     required this.cache,
     this.highResolutionUri,
-  });
+    this.maxDecodeDimension,
+  }) : assert(maxDecodeDimension == null || maxDecodeDimension > 0);
 
   final Uri uri;
   final Uri? highResolutionUri;
   final String platform;
   final PlatformRequestScheduler scheduler;
   final PlatformCacheRepository cache;
+
+  /// 解码后的最长边上限（像素）。磁盘缓存仍可供更大尺寸的封面复用。
+  final int? maxDecodeDimension;
 
   /// 浏览器 UA；同时作为缓存的 vary 指纹参与命中判断。
   static const userAgent =
@@ -136,7 +141,23 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
       final buffer = await ui.ImmutableBuffer.fromUint8List(
         base64Decode(result.entry!.body),
       );
-      final codec = await decode(buffer);
+      final maxDimension = maxDecodeDimension;
+      final codec = await decode(
+        buffer,
+        getTargetSize: maxDimension == null
+            ? null
+            : (width, height) {
+                final longestSide = math.max(width, height);
+                if (longestSide <= maxDimension) {
+                  return const ui.TargetImageSize();
+                }
+                final scale = maxDimension / longestSide;
+                return ui.TargetImageSize(
+                  width: math.max(1, (width * scale).round()),
+                  height: math.max(1, (height * scale).round()),
+                );
+              },
+      );
       try {
         lifetime.check();
       } catch (_) {
@@ -159,8 +180,10 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
       other is CatalogNetworkImage &&
       other.uri == uri &&
       other.highResolutionUri == highResolutionUri &&
+      other.maxDecodeDimension == maxDecodeDimension &&
       other.platform == platform;
 
   @override
-  int get hashCode => Object.hash(uri, highResolutionUri, platform);
+  int get hashCode =>
+      Object.hash(uri, highResolutionUri, maxDecodeDimension, platform);
 }

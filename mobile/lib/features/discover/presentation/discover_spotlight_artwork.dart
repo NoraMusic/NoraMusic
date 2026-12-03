@@ -13,6 +13,7 @@ class DiscoverSpotlightArtwork extends StatelessWidget {
     required this.image,
     required this.padding,
     required this.leading,
+    this.onTap,
   });
 
   static const preferredCoverSize = 112.0;
@@ -20,10 +21,51 @@ class DiscoverSpotlightArtwork extends StatelessWidget {
   final ImageProvider? image;
   final EdgeInsetsGeometry padding;
   final Widget leading;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final content = Padding(
+      padding: padding,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final coverSize = math.min(
+            preferredCoverSize,
+            constraints.maxWidth * 0.4,
+          );
+          final radius = BorderRadius.circular(
+            tokens.shape.sm + tokens.space.xxs,
+          );
+          return Row(
+            spacing: tokens.space.lg,
+            children: [
+              Expanded(child: leading),
+              ExcludeSemantics(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    boxShadow: tokens.elevation.raised,
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: tokens.colors.textOnAccent.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: CoverImage(
+                    semanticLabel: '',
+                    size: coverSize,
+                    image: image,
+                    borderRadius: radius,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -32,48 +74,17 @@ class DiscoverSpotlightArtwork extends StatelessWidget {
             child: RepaintBoundary(child: _SpotlightBackdrop(image: image)),
           ),
         ),
-        Padding(
-          padding: padding,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final coverSize = math.min(
-                preferredCoverSize,
-                constraints.maxWidth * 0.4,
-              );
-              final radius = BorderRadius.circular(
-                tokens.shape.sm + tokens.space.xxs,
-              );
-              return Row(
-                spacing: tokens.space.lg,
-                children: [
-                  Expanded(child: leading),
-                  ExcludeSemantics(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: radius,
-                        boxShadow: tokens.elevation.raised,
-                      ),
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: radius,
-                        border: Border.all(
-                          color: tokens.colors.textOnAccent.withValues(
-                            alpha: 0.18,
-                          ),
-                        ),
-                      ),
-                      child: CoverImage(
-                        semanticLabel: '',
-                        size: coverSize,
-                        image: image,
-                        borderRadius: radius,
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
+        if (onTap == null)
+          content
+        else
+          Semantics(
+            container: true,
+            button: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(onTap: onTap, child: content),
+            ),
           ),
-        ),
       ],
     );
   }

@@ -13,6 +13,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
@@ -43,8 +44,7 @@ class AudioFileCache {
   // 缓存条目按文件系统指纹只做一次完整性校验。近期播放可直接复用已校验的
   // 文件，无需每次点按都对整个音频负载重新计算哈希。
   final _verified = <String, (int, int, int)>{};
-  // 记录索引避免每次点按都扫描整个私有缓存目录。发放租约前仍会读取并校验
-  // 记录，索引只用于缩小候选文件范围。
+  // 按资源键和原曲键索引记录。发放租约前仍会读取并校验记录与文件。
   final _recordIndex = <String, Set<String>>{};
   final _pendingMetadata = <String, _PendingCacheMetadata>{};
   final _metadataHints = <String, Uri>{};
@@ -110,15 +110,12 @@ class AudioFileCache {
     }
   }
 
-  /// 首次使用时按需构建 song->记录路径 的倒排索引，避免每次点按都扫描整个目录。
+  /// 首次使用时按需构建曲目到记录路径的索引。
   Future<void> _ensureRecordIndex() async {
     if (_recordIndexReady) return;
     _recordIndex.clear();
     for (final (record, data) in await _entries()) {
-      final song = data['song'];
-      if (song is String) {
-        (_recordIndex[song] ??= <String>{}).add(record.path);
-      }
+      _indexRecord(record, data);
     }
     _recordIndexReady = true;
   }
@@ -131,31 +128,39 @@ class AudioFileCache {
 
   /// 将一条新写入/更新的记录并入索引，保持索引与实际文件一致。
   void _indexRecord(File record, Map<String, dynamic> data) {
-    final song = data['song'];
-    if (song is String) {
-      (_recordIndex[song] ??= <String>{}).add(record.path);
+    for (final field in ['song', 'originalSong']) {
+      final song = data[field];
+      if (song is String) {
+        (_recordIndex[song] ??= <String>{}).add(record.path);
+      }
     }
   }
 
   /// 为 [track] 争取一个不超过 [preferred] 音质的缓存文件租约。
-  /// 通过索引筛出候选记录后按音质等级、访问时间降序排列，优先返回最高音质。
+  /// [includeOriginal] 允许复用曾为原曲换源后保存的音频，优先同源记录。
+  /// 同类记录按音质等级、访问时间降序排列。
   /// 命中前会校验文件大小与校验和：不符则清除该记录及其孤立文件，继续尝试下一条。
   /// [preferred] 为空表示接受任意音质。无可信条目时返回 null。
   Future<AudioCacheLease?> acquire(
     Track track,
-    AudioQuality? preferred,
-  ) => _serial(() async {
+    AudioQuality? preferred, {
+    bool includeOriginal = false,
+  }) => _serial(() async {
     await _ensureRecordIndex();
+    final key = track.key.toString();
     final ceiling = preferred == null
         ? 4
         : TrackResolver.qualityRank(TrackResolver.qualityStrings[preferred]!);
     final entries = <(File, Map<String, dynamic>)>[];
-    for (final path
-        in (_recordIndex[track.key.toString()] ?? const <String>{}).toList()) {
+    for (final path in (_recordIndex[key] ?? const <String>{}).toList()) {
       final record = File(path);
       final data = await _readRecord(record);
       if (data == null) {
-        _recordIndex[track.key.toString()]?.remove(path);
+        _recordIndex[key]?.remove(path);
+        continue;
+      }
+      if (data['song'] != key &&
+          (!includeOriginal || data['originalSong'] != key)) {
         continue;
       }
       final quality = data['quality'];
@@ -166,6 +171,10 @@ class AudioFileCache {
       }
     }
     entries.sort((a, b) {
+      final sameSource = (b.$2['song'] == key ? 1 : 0).compareTo(
+        a.$2['song'] == key ? 1 : 0,
+      );
+      if (sameSource != 0) return sameSource;
       final rank = TrackResolver.qualityRank(b.$2['quality'] as String)
           .compareTo(TrackResolver.qualityRank(a.$2['quality'] as String));
       return rank != 0
@@ -181,7 +190,7 @@ class AudioFileCache {
             stat.size != data['length']) {
           _verified.remove(file.path);
           await record.delete();
-          _recordIndex[track.key.toString()]?.remove(record.path);
+          _recordIndex[key]?.remove(record.path);
           if (_leases.containsKey(file.path)) {
             _deleteOnRelease[file.path] = record;
           } else if (await file.exists()) {
@@ -200,7 +209,7 @@ class AudioFileCache {
                 data['checksum']) {
           _verified.remove(file.path);
           await record.delete();
-          _recordIndex[track.key.toString()]?.remove(record.path);
+          _recordIndex[key]?.remove(record.path);
           if (_leases.containsKey(file.path)) {
             _deleteOnRelease[file.path] = record;
           } else if (await file.exists()) {
@@ -208,12 +217,20 @@ class AudioFileCache {
           }
           continue;
         }
+        final resourceTrack = _resourceTrackFromRecord(track, data);
         _verified[file.path] = fingerprint;
         data['accessed'] = DateTime.now().millisecondsSinceEpoch;
         data['uses'] = (data['uses'] as int) + 1;
         await _writeRecord(record, data);
         _leases.update(file.path, (n) => n + 1, ifAbsent: () => 1);
-        return AudioCacheLease(file, () => release(file.path));
+        return AudioCacheLease(
+          file,
+          () => release(file.path),
+          resourceTrack: resourceTrack,
+        );
+      } on FormatException {
+        // 损坏的换源记录不影响其他缓存候选。
+        continue;
       } on FileSystemException {
         if (await record.exists()) await record.delete();
       }
@@ -375,7 +392,7 @@ class AudioFileCache {
       if (_deleteOnRelease.containsKey(file.path)) continue;
       late Track resourceTrack;
       try {
-        resourceTrack = _downloadResourceTrack(track, data);
+        resourceTrack = _resourceTrackFromRecord(track, data);
         final length = data['length'] as int;
         final ranges = data['coveredRanges'];
         if (data['status'] != 200 ||
@@ -449,7 +466,7 @@ class AudioFileCache {
 
   /// 依据缓存记录重建「资源轨」——即音频实际所属曲目的元数据视图。
   /// 记录里的歌曲键可能与请求键不同，此时需还原资源自身的身份。
-  Track _downloadResourceTrack(Track requested, Map<String, dynamic> data) {
+  Track _resourceTrackFromRecord(Track requested, Map<String, dynamic> data) {
     final key = SongKey.parse(data['song'] as String);
     if (key == requested.key) return requested;
     final title = data['title'];
@@ -623,20 +640,22 @@ class AudioFileCache {
     return source;
   }
 
-  /// 系统播放器完成远程曲目后，在后台沿用相同的暂存、校验和发布流程。
-  Future<void> cacheCompletedStream(
+  /// 在后台下载、校验并缓存在线音频。队列预热可在切歌或暂停时取消。
+  Future<void> cacheStream(
     Track track,
     ResolvedTrackUrl resolved, {
     required Track originalTrack,
-    required Duration expectedDuration,
+    Duration? expectedDuration,
+    CancellationSignal? cancellation,
   }) async {
-    if (_writers.any(
-      (writer) =>
-          writer.storeEnabled &&
-          !writer.cancelled &&
-          writer.track.key == track.key &&
-          writer.resolved.quality == resolved.quality,
-    )) {
+    if (cancellation?.isCancelled == true ||
+        _writers.any(
+          (writer) =>
+              writer.storeEnabled &&
+              !writer.cancelled &&
+              writer.track.key == track.key &&
+              writer.resolved.quality == resolved.quality,
+        )) {
       return;
     }
     final writer = CachingAudioSource(
@@ -646,10 +665,16 @@ class AudioFileCache {
       originalTrack: originalTrack,
       cacheOnly: true,
       expectedDuration: expectedDuration,
+      reportFailure: cancellation == null,
     );
     _writers.add(writer);
     try {
-      await writer._startTransfer();
+      final transfer = writer._startTransfer();
+      if (cancellation == null) {
+        await transfer;
+      } else {
+        await Future.any([transfer, cancellation.whenCancelled]);
+      }
     } finally {
       await writer.close();
     }
@@ -671,15 +696,14 @@ class AudioFileCache {
       '${source.track.key}|${source.resolved.quality}|$version',
     );
     final target = File(p.join(file.parent.path, '$id.$extension'));
-    if (_deleteOnRelease.containsKey(target.path)) return;
+    if (_leases.containsKey(target.path) ||
+        _deleteOnRelease.containsKey(target.path)) {
+      return;
+    }
     // 已打开的读取句柄在重命名后仍持有同一 inode；新的区间读取使用发布后的
     // 路径。因此无需再复制出一份重复的音频文件。
     await file.rename(target.path);
     source.file = target;
-    if (source.cancelled) {
-      await target.delete();
-      return;
-    }
     await _recordFile(
       target,
       track: source.track,
@@ -1050,8 +1074,9 @@ class CachedDownloadTransfer {
 /// 缓存文件的一次性租约：在引用计数保护下持有可播放文件，[release] 归还后才能被清理。
 class AudioCacheLease {
   /// 创建租约。[_release] 在归还时递减缓存层的引用计数。
-  AudioCacheLease(this.file, this._release);
+  AudioCacheLease(this.file, this._release, {this.resourceTrack});
   final File file;
+  final Track? resourceTrack;
   final void Function() _release;
   bool _released = false;
   /// 归还租约，重复调用无副作用，避免误减引用计数导致提前删除仍在播放的文件。
@@ -1086,6 +1111,7 @@ class CachingAudioSource extends StreamAudioSource {
     this.originalTrack,
     this.cacheOnly = false,
     this.expectedDuration,
+    this.reportFailure = true,
   });
   final AudioFileCache cache;
   final Track track;
@@ -1093,6 +1119,7 @@ class CachingAudioSource extends StreamAudioSource {
   final Track? originalTrack;
   final bool cacheOnly;
   final Duration? expectedDuration;
+  final bool reportFailure;
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
@@ -1352,8 +1379,10 @@ class CachingAudioSource extends StreamAudioSource {
           '音频缓存写入失败',
           details: '阶段=$phase; bytes=$received; error=$reason',
         );
-        cache.lastError = '音频缓存失败，可重新播放重试';
-        cache.changes.add(null);
+        if (reportFailure) {
+          cache.lastError = '音频缓存失败，可重新播放重试';
+          cache.changes.add(null);
+        }
       }
     } finally {
       finished = true;

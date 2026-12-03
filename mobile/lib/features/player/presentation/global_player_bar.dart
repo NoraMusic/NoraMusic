@@ -115,7 +115,7 @@ class GlobalPlayerBar extends ConsumerWidget {
     final space = tokens.space;
     final t = (compactProgress ?? (compact ? 1.0 : 0.0)).clamp(0.0, 1.0);
     final isCompact = t >= 0.5;
-    final coverSize = shellChrome ? lerpDouble(36.0, 32.0, t)! : dimension;
+    final coverSize = shellChrome ? lerpDouble(40.0, 36.0, t)! : dimension;
     final transportWidth = shellChrome ? lerpDouble(38.0, 34.0, t)! : 40.0;
     final transportHeight = shellChrome ? lerpDouble(40.0, 36.0, t)! : 40.0;
     final artistHeightFactor = shellChrome
@@ -149,78 +149,58 @@ class GlobalPlayerBar extends ConsumerWidget {
       },
       child: Padding(
         padding: shellChrome
-            ? EdgeInsets.symmetric(horizontal: space.sm)
+            ? EdgeInsetsDirectional.fromSTEB(
+                lerpDouble(5.0, 4.0, t)!,
+                0,
+                space.sm,
+                0,
+              )
             : const EdgeInsets.fromLTRB(7, 6, 10, 6),
         child: Row(
           children: [
-            if (shellChrome)
-              DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(tokens.shape.xs + 2),
-                  border: Border.all(
-                    color: tokens.colors.hairline,
-                    width: 0.5,
-                  ),
-                ),
-                child: CoverImage(
-                  key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
-                  semanticLabel: '$displayTitle 封面',
-                  size: coverSize,
-                  image: artwork.image,
-                  fallbackImage: artwork.fallback,
-                  gradientColors: [
-                    tokens.colors.accent,
-                    tokens.colors.accentPress,
-                  ],
-                  title: displayTitle,
-                  borderRadius: BorderRadius.circular(tokens.shape.xs + 2),
-                ),
-              )
-            else
-              Consumer(
-                key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
-                child: CoverImage(
-                  semanticLabel: '$displayTitle 封面',
-                  size: coverSize,
-                  image: artwork.image,
-                  fallbackImage: artwork.fallback,
-                  gradientColors: [
-                    tokens.colors.accent,
-                    tokens.colors.accentPress,
-                  ],
-                  title: displayTitle,
-                  borderRadius: BorderRadius.zero,
-                ),
-                builder: (context, ref, cover) {
-                  final progress = playerProvider.select(
-                    (state) => (
-                      state.playbackPosition ?? Duration(seconds: state.progress),
-                      state.duration,
-                    ),
-                  );
-                  final (position, duration) = noraIsVisible(context, ref)
-                      ? ref.watch(progress)
-                      : ref.read(progress);
-                  return _MiniPlayerArtwork(
-                    dimension: coverSize,
-                    position: position,
-                    duration: duration,
-                    rate: catalogTrack == null ? 1.0 : state.rate,
-                    animate:
-                        animate &&
-                        state.isPlaying &&
-                        !state.isLoading &&
-                        !state.hasError,
-                    spinPeriod: Duration(
-                      milliseconds: tokens.player.scene.cover.spinDuration,
-                    ),
-                    cover: cover!,
-                  );
-                },
+            Consumer(
+              key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
+              child: CoverImage(
+                semanticLabel: '$displayTitle 封面',
+                size: coverSize,
+                image: artwork.image,
+                fallbackImage: artwork.fallback,
+                gradientColors: [
+                  tokens.colors.accent,
+                  tokens.colors.accentPress,
+                ],
+                title: displayTitle,
+                borderRadius: BorderRadius.zero,
               ),
+              builder: (context, ref, cover) {
+                final progress = playerProvider.select(
+                  (state) => (
+                    state.playbackPosition ?? Duration(seconds: state.progress),
+                    state.duration,
+                  ),
+                );
+                final (position, duration) = noraIsVisible(context, ref)
+                    ? ref.watch(progress)
+                    : ref.read(progress);
+                return _MiniPlayerArtwork(
+                  dimension: coverSize,
+                  position: position,
+                  duration: duration,
+                  rate: catalogTrack == null ? 1.0 : state.rate,
+                  animate:
+                      animate &&
+                      state.isPlaying &&
+                      !state.isLoading &&
+                      !state.hasError,
+                  spinPeriod: Duration(
+                    milliseconds: tokens.player.scene.cover.spinDuration,
+                  ),
+                  cover: cover!,
+                );
+              },
+            ),
             SizedBox(
-              width: shellChrome ? lerpDouble(space.md, space.sm, t)! : 11,
+              width: shellChrome ? lerpDouble(space.sm + 2, space.sm, t)! : 11,
             ),
             Expanded(
               child: AnimatedSwitcher(

@@ -79,13 +79,15 @@ void main() {
   final original = Uri.parse('https://qpic.y.qq.com/music_cover/test/300');
   final preferred = Uri.parse('https://qpic.y.qq.com/music_cover/test/1000');
 
-  CatalogNetworkImage provider(_CoverCache cache) => CatalogNetworkImage(
-    uri: original,
-    highResolutionUri: preferred,
-    platform: 'tx',
-    scheduler: LocalRequestScheduler(),
-    cache: cache,
-  );
+  CatalogNetworkImage provider(_CoverCache cache, {int? maxDecodeDimension}) =>
+      CatalogNetworkImage(
+        uri: original,
+        highResolutionUri: preferred,
+        maxDecodeDimension: maxDecodeDimension,
+        platform: 'tx',
+        scheduler: LocalRequestScheduler(),
+        cache: cache,
+      );
 
   test('decodes the preferred cover without loading the original', () async {
     final cache = _CoverCache({
@@ -98,9 +100,47 @@ void main() {
     expect(cache.requests, [preferred]);
   });
 
+  test(
+    'reuses a thumbnail when the full cover exceeds the image cache',
+    () async {
+      final cache = _CoverCache({preferred: await _png(32, 16)});
+      final thumbnail = provider(cache, maxDecodeDimension: 8);
+      final fullCover = provider(cache);
+      final imageCache = PaintingBinding.instance.imageCache;
+      final originalBudget = imageCache.maximumSizeBytes;
+      imageCache.maximumSizeBytes = 512;
+      addTearDown(() async {
+        await thumbnail.evict();
+        await fullCover.evict();
+        imageCache.maximumSizeBytes = originalBudget;
+      });
+
+      const configuration = ImageConfiguration.empty;
+      for (var visit = 0; visit < 2; visit++) {
+        final frame = await _firstFrame(
+          thumbnail.resolve(configuration).completer!,
+        );
+        addTearDown(frame.dispose);
+        expect((frame.image.width, frame.image.height), (8, 4));
+      }
+      expect(cache.requests, [preferred]);
+
+      final frame = await _firstFrame(
+        fullCover.resolve(configuration).completer!,
+      );
+      addTearDown(frame.dispose);
+      expect((frame.image.width, frame.image.height), (32, 16));
+      expect(
+        (await fullCover.obtainCacheStatus(configuration: configuration))
+            ?.keepAlive,
+        isFalse,
+      );
+    },
+  );
+
   test('falls back when the high resolution URL is unavailable', () async {
     final cache = _CoverCache({original: await _png(4)});
-    final frame = await _readImage(provider(cache));
+    final frame = await _readImage(provider(cache, maxDecodeDimension: 8));
     addTearDown(frame.dispose);
     expect(frame.image.width, 4);
     expect(cache.requests, [preferred, original]);
@@ -131,11 +171,11 @@ void main() {
   });
 }
 
-Future<String> _png(int size) async {
+Future<String> _png(int width, [int? height]) async {
   final recorder = ui.PictureRecorder();
   ui.Canvas(recorder).drawColor(const ui.Color(0xFF112233), ui.BlendMode.src);
   final picture = recorder.endRecording();
-  final image = picture.toImageSync(size, size);
+  final image = picture.toImageSync(width, height ?? width);
   picture.dispose();
   try {
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -145,9 +185,11 @@ Future<String> _png(int size) async {
   }
 }
 
-Future<ImageInfo> _readImage(CatalogNetworkImage provider) async {
+Future<ImageInfo> _readImage(CatalogNetworkImage provider) =>
+    _firstFrame(provider.loadImage(provider, ui.instantiateImageCodecWithSize));
+
+Future<ImageInfo> _firstFrame(ImageStreamCompleter stream) async {
   final result = Completer<ImageInfo>();
-  final stream = provider.loadImage(provider, ui.instantiateImageCodecWithSize);
   final listener = ImageStreamListener(
     (image, _) => result.complete(image),
     onError: result.completeError,

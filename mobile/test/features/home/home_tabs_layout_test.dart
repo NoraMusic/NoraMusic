@@ -549,6 +549,99 @@ void main() {
     },
   );
 
+  testWidgets('Profile aligns source badges across playlist track counts', (
+    tester,
+  ) async {
+    final track = _samplePlayerState().catalogTrack!;
+    const entries = [
+      (platform: 'kw', source: '酷我', count: 125),
+      (platform: 'qs', source: '汽水', count: 437),
+      (platform: null, source: '本地', count: 3),
+    ];
+    final playlists = [
+      for (final entry in entries)
+        LibraryPlaylist(
+          id: '${entry.count}',
+          title: '${entry.source}歌单',
+          platform: entry.platform,
+          tracks: List.filled(entry.count, track),
+        ),
+    ];
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cloud = FakeCloud();
+    addTearDown(cloud.dispose);
+
+    for (final scenario in const [
+      (size: Size(375, 812), dark: false, scale: 1.0),
+      (size: Size(320, 812), dark: true, scale: 2.0),
+      (size: Size(812, 375), dark: true, scale: 2.0),
+    ]) {
+      await tester.binding.setSurfaceSize(scenario.size);
+      final tokens = scenario.dark ? noraDarkTokens : noraLightTokens;
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(scenario.size),
+          overrides: [
+            cloudRepositoryProvider.overrideWithValue(cloud),
+            musicCatalogRepositoryProvider.overrideWithValue(
+              _StubCatalogRepository(),
+            ),
+            playerProvider.overrideWith(() => _StubPlayer(const PlayerState())),
+            libraryProvider.overrideWith(() => _StubProfileLibrary(playlists)),
+            offlineInventoryProvider.overrideWith((ref) async => const []),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(
+              brightness: tokens.brightness,
+              extensions: [tokens],
+            ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scenario.scale),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: const ProfilePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final badgeStarts = <double>[];
+      final labelInsets = <double>[];
+      for (final entry in entries) {
+        final label = find.text(entry.source);
+        await tester.scrollUntilVisible(label, 80);
+        final badge = find
+            .ancestor(of: label, matching: find.byType(DecoratedBox))
+            .first;
+        final badgeRect = tester.getRect(badge);
+        final count = find.text('${entry.count} 首');
+        badgeStarts.add(badgeRect.left);
+        labelInsets.add(tester.getTopLeft(label).dx - badgeRect.left);
+        expect(
+          tester.renderObject<RenderParagraph>(count).didExceedMaxLines,
+          isFalse,
+        );
+        expect(
+          tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+          isFalse,
+        );
+        if (scenario.size.width >= 375) {
+          expect(
+            badgeRect.center.dy,
+            closeTo(tester.getCenter(count).dy, 0.01),
+          );
+        }
+      }
+      expect(badgeStarts, everyElement(closeTo(badgeStarts.first, 0.01)));
+      expect(labelInsets, everyElement(closeTo(labelInsets.first, 0.01)));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('recent downloads keep their local cover when played', (
     tester,
   ) async {

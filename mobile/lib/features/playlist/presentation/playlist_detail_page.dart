@@ -479,6 +479,7 @@ class _PlaylistSelectionBar extends StatelessWidget {
 
     return NoraLiquidGlassSurface(
       isPill: true,
+      floatingShadow: true,
       height: NoraPlaylistDetailTokens.actionHeight,
       padding: const EdgeInsets.symmetric(
         horizontal: NoraPlaylistDetailTokens.selectionInset,

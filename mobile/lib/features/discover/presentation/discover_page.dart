@@ -133,6 +133,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       child: DiscoverSpotlight(
                         key: ValueKey(spotlightQuery),
                         state: spotlight,
+                        source: feedSource,
                         retry: ref
                             .read(catalogFeedProvider(spotlightQuery).notifier)
                             .retry,

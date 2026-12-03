@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_spotlight_artwork.dart';
@@ -73,13 +75,12 @@ void main() {
   });
 
   testWidgets(
-    'keeps the text and play button beside the cover at large text sizes',
+    'opens the spotlight card and keeps play and swipe actions separate',
     (tester) async {
       final playlists = [
         _playlist('one', '从午后出发的漫长旅行，我最喜欢的夏日爵士歌单'),
-        _playlist('two', 'Evening radio'),
+        _playlist('two', 'Evening radio').copyWith(sourceCode: SourceCode('qs')),
       ];
-      final played = <Playlist>[];
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       for (final (size, dark, textScale) in [
@@ -89,9 +90,49 @@ void main() {
       ]) {
         await tester.binding.setSurfaceSize(size);
         final tokens = dark ? noraDarkTokens : noraLightTokens;
+        final played = <Playlist>[];
+        final startingPlaylist = ValueNotifier<Playlist?>(null);
+        addTearDown(startingPlaylist.dispose);
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, _) => Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
+                  child: ValueListenableBuilder(
+                    valueListenable: startingPlaylist,
+                    builder: (context, starting, _) => DiscoverSpotlight(
+                      state: CatalogFeedState(
+                        playlists: playlists,
+                        loading: false,
+                      ),
+                      source: 'kw',
+                      retry: () {},
+                      startingPlaylist: starting,
+                      onPlay: (playlist) {
+                        played.add(playlist);
+                        startingPlaylist.value = playlist;
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            GoRoute(
+              path: '/playlist/:playlistId',
+              builder: (context, state) => Scaffold(
+                body: Text(state.pathParameters['playlistId']!),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
         await tester.pumpWidget(
           ProviderScope(
-            child: MaterialApp(
+            child: MaterialApp.router(
+              routerConfig: router,
               theme: ThemeData(
                 brightness: tokens.brightness,
                 extensions: [tokens],
@@ -102,20 +143,6 @@ void main() {
                   disableAnimations: dark,
                 ),
                 child: child!,
-              ),
-              home: Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: tokens.space.lg),
-                  child: DiscoverSpotlight(
-                    state: CatalogFeedState(
-                      playlists: playlists,
-                      loading: false,
-                    ),
-                    retry: () {},
-                    startingPlaylist: null,
-                    onPlay: played.add,
-                  ),
-                ),
               ),
             ),
           ),
@@ -153,16 +180,44 @@ void main() {
         expect(tester.getSize(play).shortestSide, greaterThanOrEqualTo(48));
         expect(coverRect.bottom, lessThan(tester.getRect(indicator).top));
         expect(tester.getCenter(indicator).dx, tester.getCenter(card).dx);
+
+        for (final position in [
+          tester.getCenter(title),
+          coverRect.center,
+          tester.getTopLeft(card) + Offset(tokens.space.lg, tokens.space.sm),
+        ]) {
+          await tester.tapAt(position);
+          await tester.pumpAndSettle();
+          expect(find.text('kw:one'), findsOneWidget);
+          router.pop();
+          await tester.pumpAndSettle();
+        }
+        expect(played, isEmpty);
+
+        await tester.tap(play);
+        await tester.pump();
+        expect(played, [playlists.first]);
+        expect(router.canPop(), isFalse);
+
+        await tester.tap(find.byTooltip('正在加载 ${playlists.first.title}'));
+        await tester.pump();
+        expect(played, [playlists.first]);
+        expect(router.canPop(), isFalse);
+        startingPlaylist.value = null;
+        await tester.pumpAndSettle();
+
+        final pages = find.byType(PageView);
+        await tester.drag(pages, Offset(-tester.getSize(pages).width * 0.75, 0));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('精选歌单 2 / 2'), findsOneWidget);
+        expect(router.canPop(), isFalse);
+        await tester.tap(find.text(playlists.last.title));
+        await tester.pumpAndSettle();
+        expect(find.text('qs:two'), findsOneWidget);
+        expect(played, [playlists.first]);
         expect(tester.takeException(), isNull);
       }
-
-      await tester.tap(find.byTooltip('播放 ${playlists.first.title}'));
-      await tester.pumpAndSettle();
-      expect(played, [playlists.first]);
-      final pages = find.byType(PageView);
-      await tester.drag(pages, Offset(-tester.getSize(pages).width * 0.75, 0));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('精选歌单 2 / 2'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 }

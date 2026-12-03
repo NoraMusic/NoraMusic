@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 液态玻璃弹层与弹窗的轻柔遮罩色，避免深黑遮罩把底层插画/封面压暗发灰。
+/// 液态玻璃弹层与弹窗的轻柔遮罩色，避免深黑遮罩把底层插画/封面压暗发灰，同时足够隔离底层列表与底栏。
 Color noraGlassBarrierColor(NoraThemeTokens tokens) =>
     tokens.brightness == Brightness.dark
-    ? Colors.black.withValues(alpha: 0.34)
-    : Colors.black.withValues(alpha: 0.10);
+    ? Colors.black.withValues(alpha: 0.42)
+    : Colors.black.withValues(alpha: 0.18);
 
 /// 统一的底部弹层展开/收起动画规格（320ms 展开 / 260ms 收起，尊重减弱动态效果）。
 AnimationStyle noraSheetAnimationStyle(BuildContext context) {
@@ -105,8 +105,11 @@ Future<T?> showNoraSheet<T>(
   Widget buildSheet(BuildContext sheetContext) {
     final media = MediaQuery.of(sheetContext);
     final view = View.of(sheetContext);
-    final bottomMargin = fullBleed ? 0.0 : math.max(media.padding.bottom, 8.0);
-    final sideMargin = fullBleed ? 0.0 : 8.0;
+    // 悬浮弹层采用同心贴底外边距（iOS 约 10px 贴合屏幕圆角），不再空出 34px 把底部导航栏露在弹层下方。
+    final bottomMargin = fullBleed
+        ? 0.0
+        : math.max(media.padding.bottom * 0.30, 8.0);
+    final sideMargin = fullBleed ? 0.0 : 10.0;
     final viewTopInset = view.padding.top / view.devicePixelRatio;
     final keyboardInset = avoidKeyboard ? media.viewInsets.bottom : 0.0;
     final maxSheetHeight = math.max(
@@ -219,7 +222,13 @@ Future<T?> showNoraSheet<T>(
         );
       }
     } else {
-      const floatingPadding = EdgeInsets.fromLTRB(16, 10, 16, 14);
+      final floatingBottomPad = math.max(14.0, bottomSafeInset * 0.55);
+      final floatingPadding = EdgeInsets.fromLTRB(
+        16,
+        10,
+        16,
+        floatingBottomPad,
+      );
       body = clampedHeight != null
           ? Padding(
               padding: floatingPadding,

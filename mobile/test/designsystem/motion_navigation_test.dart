@@ -700,12 +700,12 @@ void main() {
       controller.jumpTo(20);
       await tester.pump();
       expect(tester.getTopLeft(find.byKey(rowKey)).dy, toolbarBottom - 12);
-      expect(tester.getBottomLeft(surface).dy, toolbarBottom);
-      checkGlass(7, 0.24);
+      expect(tester.getBottomLeft(surface).dy, toolbarBottom + 14);
+      checkGlass(8, 0.36);
 
       controller.jumpTo(72);
       await tester.pump();
-      checkGlass(14, 0.48);
+      checkGlass(16, 0.72);
 
       controller.jumpTo(0);
       await tester.pump();
@@ -770,10 +770,10 @@ void main() {
       final edge = tester.widget<LiquidGlassScrollEdge>(
         find.byType(LiquidGlassScrollEdge),
       );
-      expect(edge.blur, closeTo(7, 1e-6));
+      expect(edge.blur, closeTo(8, 1e-6));
       expect(
         edge.color,
-        noraDarkTokens.colors.canvasElevated.withValues(alpha: 0.28),
+        noraDarkTokens.colors.canvasElevated.withValues(alpha: 0.39),
       );
 
       final titleFinder = find.text(title);

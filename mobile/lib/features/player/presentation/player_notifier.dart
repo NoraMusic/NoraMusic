@@ -490,6 +490,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
           cancellation: cancellation,
         );
       },
+      preloadAudio: (preparation, cancellation) async {
+        final service = ref.read(audioPlaybackServiceProvider);
+        if (service is! PrefetchPlaybackService) return;
+        await (service as PrefetchPlaybackService).preloadAudio(
+          preparation,
+          cancellation,
+        );
+      },
     );
     _prefetch = created;
     if (!_prefetchDisposeHookRegistered) {
@@ -839,7 +847,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _replayCurrent() {
     final current = state.catalogTrack;
     if (current != null) {
-      unawaited(playCatalogTrack(current));
+      unawaited(playCatalogTrack(current, offlineOnly: _offlineOnly));
       return;
     }
     if (state.currentTrack != null) {
@@ -885,10 +893,17 @@ class PlayerNotifier extends Notifier<PlayerState> {
     PlaybackPreparation? prepared,
     bool offlineOnly = false,
   }) async {
-    if (_roomId != null && _roomId != roomId) return;
-    if (_pendingCatalogGeneration != null &&
-        state.catalogTrack?.key == track.key) {
+    if ((_roomId != null && _roomId != roomId) ||
+        (_pendingCatalogGeneration != null &&
+            state.catalogTrack?.key == track.key)) {
+      prepared?.release();
       return;
+    }
+    if (offlineOnly || roomId != null || _remoteOutput != null) {
+      prepared?.release();
+      prepared = null;
+    } else {
+      prepared ??= _ensurePrefetch().takePreparedFor(track);
     }
     if (roomId == null) _roomSession = false;
     _stopListening();
@@ -935,7 +950,6 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
     final remote = _remoteOutput;
     if (remote != null && !offlineOnly) {
-      prepared?.release();
       try {
         await remote.playTrack(track);
         if (ref.mounted &&
@@ -999,11 +1013,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (!offlineOnly &&
             prepared != null &&
             playback is PrefetchPlaybackService) {
+          final preparation = prepared;
+          prepared = null;
           await (playback as PrefetchPlaybackService)
-              .playPrepared(track, prepared)
+              .playPrepared(track, preparation)
               .timeout(const Duration(seconds: 35));
         } else {
-          prepared?.release();
           await playback
               .play(track, offlineOnly: offlineOnly)
               .timeout(
@@ -1022,6 +1037,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         await _finishPlaybackFailure(error, generation, service);
       }
     } finally {
+      prepared?.release();
       if (_pendingCatalogGeneration == generation) {
         _pendingCatalogGeneration = null;
       }
@@ -1747,7 +1763,14 @@ class PlayerNotifier extends Notifier<PlayerState> {
         case PlaybackMode.listLoop:
           loop = true;
         case PlaybackMode.shuffle:
-          _playRandom();
+          final claimed = _offlineOnly
+              ? null
+              : _ensurePrefetch().claimNext(skipFailed: false);
+          if (claimed case (final track, final preparation)) {
+            unawaited(playCatalogTrack(track, prepared: preparation));
+          } else {
+            _playRandom();
+          }
           return;
         case PlaybackMode.sequence:
           break;
@@ -1756,25 +1779,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
     final nextIndex = index + 1;
     if (nextIndex < queue.length) {
-      final nextItem = queue[nextIndex];
-      final nextCatalog = state.catalogTracks[nextItem.id];
-      if (nextCatalog != null) {
-        final preparation = _ensurePrefetch().takePreparedFor(nextCatalog);
-        if (preparation != null) {
-          unawaited(
-            playCatalogTrack(
-              nextCatalog,
-              continuingFailureChain: true,
-              prepared: preparation,
-            ),
-          );
-        } else {
-          _ensurePrefetch().invalidate();
-          unawaited(playCatalogTrack(nextCatalog));
-        }
-      } else {
-        playQueuedTrack(nextItem.id);
-      }
+      playQueuedTrack(queue[nextIndex].id);
     } else if (loop) {
       playQueuedTrack(queue.first.id);
     } else {
@@ -2211,6 +2216,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (_roomId != null) return;
     if (tracks.isEmpty) return;
     _roomSession = false;
+    final start =
+        startTrack != null && tracks.any((t) => t.key == startTrack.key)
+        ? startTrack
+        : tracks.first;
+    final prepared = offlineOnly
+        ? null
+        : _ensurePrefetch().takePreparedFor(start);
     _queueChanged();
     final items = [for (final track in tracks) _catalogQueueItem(track)];
     state = state.copyWith(
@@ -2221,11 +2233,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
           items[index].id: tracks[index],
       },
     );
-    final start =
-        startTrack != null && tracks.any((t) => t.key == startTrack.key)
-        ? startTrack
-        : tracks.first;
-    await playCatalogTrack(start, offlineOnly: offlineOnly);
+    await playCatalogTrack(start, prepared: prepared, offlineOnly: offlineOnly);
   }
 
   /// 插队播放:把条目移到当前曲目之后的下一位,重复条目先移除再插入。

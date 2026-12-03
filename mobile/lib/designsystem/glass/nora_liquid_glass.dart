@@ -283,8 +283,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       activeShadows = const [];
     }
 
-    // Shader 表面统一采用 Apple 连续曲率圆角（含胶囊），与 LiquidGlassTabBar.defaultStyle 一致。
-    final shape = isLite
+    // 胶囊形状（isPill）使用标准圆角矩形，确保 Shader 轮廓、LiquidGlassShadow 裁剪与 RRect 描边
+    // 在胶囊左右肩部 100% 重合，彻底消除 Android 高分屏暗色模式下的双边错位伪影。
+    final shape = (isLite || isPill)
         ? LiquidGlassShape.roundedRectangle(cornerRadius: cornerRadius)
         : LiquidGlassShape.continuousRoundedRectangle(
             cornerRadius: cornerRadius,
@@ -354,48 +355,51 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               color: Colors.white,
             )
           : LiquidGlassLight.specular(
+              // 依据 liquid_glass_border.glsl：五次方衰减需要 ~4.5~5.0px 厚度才能在 Android 上抗锯齿平滑过渡；
+              // spread 取 0.55 使高光自然集中在 45° 对角弧并向两侧渐隐，避免 360° 死板灰白边框。
               thickness: floatingShadow
-                  ? (isDark ? 2.6 : 3.4)
-                  : (isDark ? 2.2 : 2.8),
+                  ? (isDark ? 4.8 : 4.6)
+                  : (isDark ? 4.0 : 4.2),
               sharpness: floatingShadow
-                  ? (isDark ? 0.56 : 0.58)
-                  : 0.50,
+                  ? (isDark ? 0.44 : 0.50)
+                  : 0.46,
               angle: 39.0,
-              spread: floatingShadow ? 0.88 : 0.84,
+              spread: floatingShadow
+                  ? (isDark ? 0.56 : 0.72)
+                  : 0.60,
               intensity: floatingShadow
-                  ? (isDark ? 0.92 : 1.0)
-                  : (isDark ? 0.75 : 0.92),
-              // 混合固定环境白光与底层采样色：无内容纯黑/纯白底时依然保留 Apple 标志性 45° 对角镜面高光，
-              // 有彩色封面经过时同时吸收背景色泽。
-              color: Colors.white.withValues(alpha: isDark ? 0.58 : 0.85),
+                  ? (isDark ? 0.85 : 1.0)
+                  : (isDark ? 0.70 : 0.90),
+              // 不强制用高不透明白光覆盖 rimLift，让深色底自然呈现柔滑光学过渡。
+              color: isDark ? null : Colors.white.withValues(alpha: 0.72),
             ),
       glow: isLite || hasNonUniformCorners
           ? null
           : LiquidGlassLight.glow(
               thickness: floatingShadow
-                  ? (isDark ? 6.5 : 7.5)
-                  : 6.0,
+                  ? (isDark ? 9.0 : 8.5)
+                  : 7.5,
               angle: 129.0,
-              spread: floatingShadow ? 0.48 : 0.46,
+              spread: floatingShadow ? 0.42 : 0.40,
               intensity: floatingShadow
-                  ? (isDark ? 0.38 : 0.52)
-                  : (isDark ? 0.28 : 0.42),
-              color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.45),
+                  ? (isDark ? 0.36 : 0.48)
+                  : (isDark ? 0.28 : 0.40),
+              color: isDark ? null : Colors.white.withValues(alpha: 0.35),
             ),
       shadow: useNativeShaderChrome
           ? LiquidGlassShadow(
-              blur: floatingShadow ? (isDark ? 18.0 : 12.0) : (isNested ? 3.0 : 10.0),
+              blur: floatingShadow ? (isDark ? 18.0 : 14.0) : (isNested ? 3.0 : 10.0),
               offset: floatingShadow
-                  ? null
+                  ? (isDark ? const Offset(0, 4.0) : const Offset(0, 3.0))
                   : (isNested ? const Offset(0, 1.5) : const Offset(0, 3.0)),
               opacity:
                   (floatingShadow
-                      ? (isDark ? 0.34 : 0.13)
+                      ? (isDark ? 0.34 : 0.18)
                       : (isNested
                             ? (isDark ? 0.16 : 0.08)
                             : (isDark ? 0.24 : 0.09))) *
                   effectiveGlassOpacity,
-              insideGlass: floatingShadow,
+              insideGlass: false,
             )
           : null,
       liteGlass: isLite,
@@ -780,7 +784,7 @@ class _GlassFloatingEdgePainter extends CustomPainter {
     final rect = Offset.zero & size;
     final rrect = borderRadius.toRRect(rect);
 
-    // 1. 极轻曲面顶部天光反射（保持中心清澈透明，避免把玻璃糊成不透明白卡）
+    // 1. 曲面光学微光泽：顶部天光反射 + 浅色模式底部微冷灰内反射（模拟真实凸透镜厚度）
     final sheenPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
@@ -792,50 +796,57 @@ class _GlassFloatingEdgePainter extends CustomPainter {
                 Colors.transparent,
               ]
             : [
-                Colors.white.withValues(alpha: 0.16 * opacity),
+                Colors.white.withValues(alpha: 0.36 * opacity),
                 Colors.white.withValues(alpha: 0.02 * opacity),
                 Colors.transparent,
+                const Color(0xFF0F172A).withValues(alpha: 0.035 * opacity),
               ],
-        stops: const [0.0, 0.36, 1.0],
+        stops: isDark ? const [0.0, 0.36, 1.0] : const [0.0, 0.28, 0.78, 1.0],
       ).createShader(rect);
     canvas.drawRRect(rrect, sheenPaint);
 
     if (isDark) {
-      // 2. 深色底：45° 对角强弱渐变菲涅尔高光（左上/右下亮、中段极淡），取代死板均匀细框。
-      const stroke = 0.75;
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.28 * opacity),
-            Colors.white.withValues(alpha: 0.04 * opacity),
-            Colors.white.withValues(alpha: 0.16 * opacity),
-          ],
-          stops: const [0.0, 0.50, 1.0],
-        ).createShader(rect);
-      canvas.drawRRect(rrect.deflate(stroke / 2), paint);
+      // 深色底完全交由 Shader 原生 specular + glow 渲染单一平滑光学高光边，
+      // 不再叠加第二层 RRect 描边，彻底杜绝 Android 端暗色模式下的双重亮边与肩部毛刺。
       return;
     }
 
-    // 2. 浅色底：外侧极微铂银折射边 + 内侧锐利纯白对角镜面高光，在纯白底上呈现水滴玻璃倒角。
-    const stroke = 0.9;
-    final lightRimPaint = Paint()
+    // 2. 浅色底双层 3D 玻璃倒角（空白浅灰/纯白底上也具清晰水滴厚度，同时不影响深色封面上的通透折射）：
+    //    外层 0.65px 冷银菲涅尔掠射边（下略稳、上极轻）+ 内层 1.2px 纯白对角镜面高光弧。
+    const outerStroke = 0.65;
+    final outerFresnelPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
+      ..strokeWidth = outerStroke
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Colors.white.withValues(alpha: 0.95 * opacity),
-          Colors.white.withValues(alpha: 0.18 * opacity),
-          Colors.white.withValues(alpha: 0.75 * opacity),
+          const Color(0xFF0F172A).withValues(alpha: 0.055 * opacity),
+          const Color(0xFF0F172A).withValues(alpha: 0.105 * opacity),
+          const Color(0xFF0F172A).withValues(alpha: 0.135 * opacity),
         ],
-        stops: const [0.0, 0.50, 1.0],
+        stops: const [0.0, 0.55, 1.0],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(stroke / 2), lightRimPaint);
+    canvas.drawRRect(rrect.deflate(outerStroke / 2), outerFresnelPaint);
+
+    const innerStroke = 1.2;
+    final innerSpecularPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = innerStroke
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.98 * opacity),
+          Colors.white.withValues(alpha: 0.28 * opacity),
+          Colors.white.withValues(alpha: 0.85 * opacity),
+        ],
+        stops: const [0.0, 0.48, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(
+      rrect.deflate(outerStroke + innerStroke / 2),
+      innerSpecularPaint,
+    );
   }
 
   @override

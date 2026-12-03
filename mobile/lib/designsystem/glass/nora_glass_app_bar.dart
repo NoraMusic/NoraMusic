@@ -40,7 +40,7 @@ class ImmersiveGlassAppBar extends StatefulWidget {
 
 class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
   static const _fadeDistance = 40.0;
-  static const _maxBlur = 14.0;
+  static const _maxBlur = 16.0;
   final _fraction = ValueNotifier(0.0);
 
   void _updateGlass(int depth, ScrollMetrics metrics) {
@@ -106,30 +106,42 @@ class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
             child: Listener(
               behavior: HitTestBehavior.opaque,
               child: Stack(
+                clipBehavior: Clip.none,
                 fit: StackFit.expand,
                 children: [
-                  ValueListenableBuilder<double>(
-                    valueListenable: _fraction,
-                    builder: (context, fraction, _) {
-                      if (fraction == 0) return const SizedBox.expand();
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: -14,
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _fraction,
+                        builder: (context, fraction, _) {
+                          if (fraction == 0) return const SizedBox.shrink();
 
-                      final surface = widget.tint ?? tokens.colors.canvasElevated;
-                      if (!effectsEnabled) {
-                        return ColoredBox(color: surface.withValues(alpha: 1.0));
-                      }
-                      // 对齐 Apple iOS 26/27 软羽化顶栏边缘（LiquidGlassScrollEdge）：
-                      // 去除旧式整条硬分割线与厚重实色条，让滚动内容柔滑淡入悬浮玻璃控件后方。
-                      final sigma = _maxBlur * fraction;
-                      final tintAlpha = (isDark ? 0.56 : 0.48) * fraction;
-                      return LiquidGlassScrollEdge(
-                        edge: LiquidGlassEdge.top,
-                        color: surface.withValues(alpha: tintAlpha),
-                        blur: sigma,
-                        curve: Curves.easeOut,
-                        blurCurve: Curves.easeInOut,
-                        style: LiquidGlassScrollEdgeStyle.soft,
-                      );
-                    },
+                          final surface =
+                              widget.tint ?? tokens.colors.canvasElevated;
+                          if (!effectsEnabled) {
+                            return ColoredBox(
+                              color: surface.withValues(alpha: 1.0),
+                            );
+                          }
+                          // 对齐 Apple iOS 26/27 软羽化顶栏边缘（LiquidGlassScrollEdge）：
+                          // 使用 easeInQuart 保持标题区足够模糊与遮蔽，底部 14px 柔和羽化融入内容。
+                          final sigma = _maxBlur * fraction;
+                          final tintAlpha = (isDark ? 0.78 : 0.72) * fraction;
+                          return LiquidGlassScrollEdge(
+                            edge: LiquidGlassEdge.top,
+                            color: surface.withValues(alpha: tintAlpha),
+                            blur: sigma,
+                            curve: Curves.easeInCubic,
+                            blurCurve: LiquidGlassScrollEdge.defaultBlurCurve,
+                            style: LiquidGlassScrollEdgeStyle.soft,
+                          );
+                        },
+                      ),
+                    ),
                   ),
                   Padding(
                     padding: EdgeInsets.only(top: topInset),
