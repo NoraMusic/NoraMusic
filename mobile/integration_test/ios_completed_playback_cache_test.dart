@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -46,7 +47,12 @@ AudioFileCache _iosCache() => AudioFileCache(
   directory: () async => Directory(
     p.join((await getTemporaryDirectory()).path, 'NoraMusic', 'audio-cache'),
   ),
+  readAvailableBytes: _availableCacheBytes,
 );
+
+Future<int?> _availableCacheBytes() =>
+    const MethodChannel('noramusic/audio_cache')
+        .invokeMethod<int>('availableBytes');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -91,6 +97,7 @@ void main() {
       final handler = NoraAudioHandler(manageIosSession: true);
       addTearDown(handler.dispose);
       await handler.configureSession();
+      expect(await _availableCacheBytes(), greaterThan(0));
       handler.bindCache(cache, () => true);
       handler.bindResolver(resolver);
       final service = AudioPlaybackService(

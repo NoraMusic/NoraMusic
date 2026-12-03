@@ -594,19 +594,17 @@ final class AudioPlaybackService
     _room = !startPlaying;
     _session = null;
     currentResourceTrack = null;
+    final artwork = offlineOnly
+        ? null
+        : _trackWithArtwork(
+            track,
+            cancellation: cancellation,
+            generation: generation,
+          );
     try {
-      // 搜索结果和持久化历史可能缺少封面，但目录仓库仍可按 SongKey 解析。
-      // 与播放器交接并行发起该查询，让媒体会话拿到真实封面 URI，
-      // 而不是回退到应用图标。
-      final mediaTrackFuture = _trackWithArtwork(
-        track,
-        cancellation: cancellation,
-        generation: generation,
-      );
       await handler.localStop();
       if (cancellation.isCancelled) return;
-      final mediaTrack = await mediaTrackFuture;
-      if (cancellation.isCancelled) return;
+      final mediaTrack = track;
       var playable = mediaTrack;
       final ceiling = preferredQuality?.call();
       final quality =
@@ -745,7 +743,18 @@ final class AudioPlaybackService
       _publishResource(track, playable, generation);
     } finally {
       prepared?.release();
-      if (generation == _generation) _loading = false;
+      if (generation == _generation) {
+        _loading = false;
+        if (artwork != null) {
+          unawaited(
+            artwork.then((withCover) {
+              if (!cancellation.isCancelled && generation == _generation) {
+                handler._updateMediaArtwork(withCover, generation);
+              }
+            }),
+          );
+        }
+      }
     }
   }
 
@@ -1152,6 +1161,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   CachingAudioSource? _cacheSource;
   AudioCacheLease? _cacheLease;
   ResolvedTrackResource? _iosCacheCandidate;
+  int? _firstAudibleAt;
 
   /// 绑定音频文件缓存及“自动缓存”开关读取器。
   void bindCache(AudioFileCache cache, bool Function() enabled) {
@@ -1205,6 +1215,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             expectedDuration: duration > catalogDuration
                 ? duration
                 : catalogDuration,
+            playedAt: _firstAudibleAt,
           )
           .catchError((Object _) => _diagnostic('音频缓存写入失败')),
     );
@@ -1430,6 +1441,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _wantsIosPlayback = false;
     _iosFileRestart = null;
     _iosCacheCandidate = null;
+    _firstAudibleAt = null;
     _originalKey = (originalTrack ?? track).key;
     _playbackGeneration = generation;
     _resolutionCancellation?.cancel();
@@ -1566,11 +1578,19 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             source = AudioSource.uri(lease.file.uri);
           }
         } else if (!_manageIosSession && !isAdaptiveStream) {
-          source = _cacheSource = cache.source(
+          final cachedSource = _cacheSource = cache.source(
             track,
             resolved,
             originalTrack: original,
           );
+          final ready = await cachedSource.prepareForPlayback();
+          if (operation != _operation || !ready) {
+            if (identical(_cacheSource, cachedSource)) _cacheSource = null;
+            await _releaseTaken((cachedSource, null));
+            if (operation != _operation) return;
+          } else {
+            source = cachedSource;
+          }
         }
       }
       Duration? duration;
@@ -1661,6 +1681,31 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         await _releaseTaken(previousCache);
         rethrow;
       }
+    }
+  }
+
+  void _updateMediaArtwork(Track track, int generation) {
+    final item = mediaItem.value;
+    final cover = track.coverUrl;
+    if (item == null ||
+        item.id != track.key.toString() ||
+        item.extras?['playbackGeneration'] != generation ||
+        item.artUri != null ||
+        cover == null) {
+      return;
+    }
+    mediaItem.add(
+      item.copyWith(artUri: cover, artHeaders: _mediaArtworkHeaders),
+    );
+    if (_manageIosSession) {
+      unawaited(
+        _publishIosArtwork(
+          track.key,
+          _operation,
+          remoteCover: cover,
+          hasLocalAudio: _usesIosFilePlayer,
+        ),
+      );
     }
   }
 
@@ -1897,6 +1942,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _resolutionCancellation?.cancel();
     _resolutionCancellation = null;
     _iosCacheCandidate = null;
+    _firstAudibleAt = null;
     _trackLoaded = false;
     final previousCache = _takeCache();
     await _stopEngines(operation);
@@ -1967,6 +2013,18 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       ProcessingState.ready => AudioProcessingState.ready,
       ProcessingState.completed => AudioProcessingState.completed,
     };
+    if (_trackLoaded &&
+        playing &&
+        processing == AudioProcessingState.ready &&
+        _firstAudibleAt == null) {
+      final playedAt = _firstAudibleAt = DateTime.now().millisecondsSinceEpoch;
+      _cacheSource?.markPlayed(playedAt);
+      final file = _cacheLease?.file;
+      final cache = _cache;
+      if (file != null && cache != null) {
+        unawaited(cache.recordPlayed(file, playedAt).catchError((Object _) {}));
+      }
+    }
     // 包括只先发 PlaybackEvent 的引擎，在通知上层切歌之前交接缓存。
     if (_trackLoaded && processing == AudioProcessingState.completed) {
       _cacheCompletedIosTrack();

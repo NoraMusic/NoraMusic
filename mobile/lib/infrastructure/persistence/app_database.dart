@@ -65,12 +65,11 @@ class CatalogCaches extends Table {
   IntColumn get fetchedAt => integer()();
   /// 最近一次校验（命中确认仍有效）时间，UTC 毫秒。
   IntColumn get lastValidatedAt => integer()();
-  /// 写入时记录的原始 HTTP 过期时间，UTC 毫秒；v2 条目读取时按内容指纹
-  /// 复用，不再受该值约束。
+  /// 上次验证后可直接使用的期限，UTC 毫秒。仓库按资源类型计算旧条目的期限。
   IntColumn get expiresAt => integer()();
   /// 序列化字节大小，用于缓存请求预算统计。
   IntColumn get byteSize => integer().withDefault(const Constant(0))();
-  /// 累计访问次数，用于 LRU 淘汰排序。
+  /// 累计访问次数，用于诊断。
   IntColumn get accessCount => integer().withDefault(const Constant(1))();
   /// 最近访问时间，UTC 毫秒，用于 LRU 淘汰排序。
   IntColumn get lastAccessedAt => integer().withDefault(const Constant(0))();

@@ -7,15 +7,20 @@ import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/app/app.dart';
 import 'package:noramusic/app/app_container.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/data/database/dao/cache_dao.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
+import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
+import 'package:noramusic/features/settings/application/cache_storage.dart';
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
+import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
@@ -79,6 +84,49 @@ Widget _wrap({
 }
 
 void main() {
+  for (final dark in [false, true]) {
+    testWidgets('cache watermarks remain readable at large text (dark=$dark)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final tokens = dark ? noraDarkTokens : noraLightTokens;
+      final audio = AudioFileCache(
+        directory: () async => throw StateError('Unused audio directory'),
+      );
+      addTearDown(audio.changes.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            audioFileCacheProvider.overrideWithValue(audio),
+            audioCacheUsageProvider.overrideWith((_) => Stream.value(0)),
+            cacheUsageProvider.overrideWith(
+              (_) => Stream.value(CacheUsage(0, cacheLimits['4GB']!)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: tokens.brightness, extensions: [tokens]),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: const StoragePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final hint = find.textContaining('90% 时，通常回收到 75%');
+      await tester.ensureVisible(hint);
+      await tester.pumpAndSettle();
+      expect(hint.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('theme glass toggle updates shared surfaces and keeps its scroll', (
     tester,
   ) async {

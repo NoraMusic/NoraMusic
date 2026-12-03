@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/data/database/dao/cache_dao.dart';
+import 'package:noramusic/data/repositories/platform_cache_repository_impl.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/infrastructure/persistence/app_database.dart';
 
@@ -77,7 +79,7 @@ void main() {
     expect(version.read<int>('user_version'), 4);
   });
 
-  test('overwriting cached content preserves its eviction priority', () async {
+  test('eviction prefers recent accesses over lifetime usage counts', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);
     var now = date;
@@ -92,19 +94,78 @@ void main() {
     final cold = entry('cold', '较新但未访问的封面');
     await dao.write(cold);
 
+    final stored = await (database.select(
+      database.catalogCaches,
+    )..where((table) => table.cacheKey.equals(refreshed.key))).getSingle();
+    expect(stored.headersJson, jsonEncode(refreshed.headers));
+    expect(stored.accessCount, 2);
+
     final usage = await dao.usage();
     expect(usage.usedBytes, entrySize(refreshed) + entrySize(cold));
-    await dao.trimTo(entrySize(refreshed));
+    await dao.trimTo(entrySize(cold));
 
     final kept = await database.select(database.catalogCaches).getSingle();
-    expect(kept.cacheKey, refreshed.key);
-    expect(kept.body, refreshed.body);
-    expect(kept.headersJson, jsonEncode(refreshed.headers));
-    expect(kept.accessCount, 2);
+    expect(kept.cacheKey, cold.key);
+    expect(kept.body, cold.body);
     expect(
       kept.lastAccessedAt,
-      date.add(const Duration(seconds: 1)).millisecondsSinceEpoch,
+      date.add(const Duration(seconds: 2)).millisecondsSinceEpoch,
     );
-    expect((await dao.usage()).usedBytes, entrySize(refreshed));
+    expect((await dao.usage()).usedBytes, entrySize(cold));
   });
+
+  test(
+    'stale search results use a conditional request and retain their body',
+    () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      var now = date;
+      final cache = PlatformCacheRepositoryImpl(
+        store: CacheDao(database),
+        clock: () => now,
+      );
+      addTearDown(cache.dispose);
+      final identity = CacheIdentity(
+        platform: 'kw',
+        adapterVersion: '1',
+        resourceType: 'search',
+        parameters: const {'query': 'test'},
+      );
+      final requests = <Map<String, String>>[];
+      Future<CacheSnapshot> search() => cache.get(
+        identity,
+        scope: RequestScope(
+          requestId: 'test',
+          generation: 0,
+          deadline: DateTime.now().toUtc().add(const Duration(seconds: 10)),
+          cancellation: CancellationSignal(),
+        ),
+        validate: (body) => jsonDecode(body),
+        load: (headers, _) async {
+          requests.add(headers);
+          return requests.length == 1
+              ? CacheResponse(
+                  status: 200,
+                  body: '[]',
+                  headers: {'etag': 'fixture'},
+                )
+              : CacheResponse(status: 304, headers: {'etag': 'fixture'});
+        },
+      );
+      expect((await search()).entry?.body, '[]');
+      now = now.add(const Duration(minutes: 14));
+      await search();
+      expect(requests, hasLength(1));
+      now = now.add(const Duration(minutes: 1));
+      expect(
+        (await cache.watchCacheState(cache.keyFor(identity)).first).phase,
+        CachePhase.stale,
+      );
+      final refreshed = await search();
+      expect(refreshed.phase, CachePhase.fresh);
+      expect(refreshed.entry?.body, '[]');
+      expect(refreshed.entry?.expiresAt, now.add(const Duration(minutes: 15)));
+      expect(requests.last['if-none-match'], 'fixture');
+    },
+  );
 }

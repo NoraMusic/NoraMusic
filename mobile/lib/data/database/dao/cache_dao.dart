@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
+import 'package:noramusic/core/services/cache_limits.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
@@ -22,6 +24,8 @@ final class CacheDao implements PlatformCacheStore {
   final AppDatabase db;
   final DateTime Function() _clock;
   static const defaultMaxBytes = 4 * 1024 * 1024 * 1024;
+  static const _coverMaxBytes = 128 * 1024 * 1024;
+  static const _directoryMaxBytes = 64 * 1024 * 1024;
   Future<void>? _initialized;
 
   /// 首次使用时在事务中执行一次容量修剪；失败则重置以便下次重试，
@@ -66,8 +70,10 @@ final class CacheDao implements PlatformCacheStore {
           row.lastValidatedAt,
           isUtc: true,
         ),
-        // v2 条目按内容指纹复用，原 HTTP TTL 过期后仍可使用。
-        expiresAt: DateTime.utc(9999),
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(
+          row.expiresAt,
+          isUtc: true,
+        ),
       );
     });
   }
@@ -111,7 +117,7 @@ final class CacheDao implements PlatformCacheStore {
             ),
           ),
         );
-    await _trim();
+    await _trim(covers: entry.resourceType == 'coverImage');
   });
 
   /// 聚合查询：当前总用量与生效上限（未设置时用默认 4 GiB）。
@@ -134,7 +140,12 @@ final class CacheDao implements PlatformCacheStore {
   /// 订阅用量变化，供设置页实时展示。
   Stream<CacheUsage> watchUsage() async* {
     await _ensureCapacity();
-    yield* _usageQuery().watchSingle().map(_usage);
+    yield* _usageQuery()
+        .watchSingle()
+        .map(_usage)
+        .distinct(
+          (a, b) => a.usedBytes == b.usedBytes && a.maxBytes == b.maxBytes,
+        );
   }
 
   /// 修改容量上限并立即修剪；前后各查一次 [scope] 以响应取消。
@@ -161,25 +172,55 @@ final class CacheDao implements PlatformCacheStore {
   Future<void> trimTo(int bytes) =>
       db.transaction(() => _trim(targetBytes: bytes));
 
-  /// LRU 修剪：用量不足上限 90% 时直接跳过，否则按「访问次数→访问时间」
-  /// 从最冷条目删起，直到回落到目标（默认减半）。
-  Future<void> _trim({int? targetBytes}) async {
+  /// 按最近访问时间回收，正常情况下使用高低水位减少频繁清理。
+  Future<void> _trim({int? targetBytes, bool? covers}) async {
     final current = await usage();
-    if (targetBytes == null && current.usedBytes * 10 < current.maxBytes * 9) {
+    if (targetBytes != null) {
+      await _evict(current.usedBytes, targetBytes);
       return;
     }
-    final target = targetBytes ?? current.maxBytes ~/ 2;
-    var remaining = current.usedBytes;
+    var used = current.usedBytes;
+    for (final images in covers == null ? [true, false] : [covers]) {
+      final filter = images
+          ? "resource_type = 'coverImage'"
+          : "resource_type != 'coverImage'";
+      final limit = min(
+        current.maxBytes,
+        images ? _coverMaxBytes : _directoryMaxBytes,
+      );
+      final group = await db.customSelect('''
+        SELECT COALESCE(SUM(byte_size), 0) AS used_bytes
+        FROM catalog_caches WHERE $filter
+      ''').getSingle();
+      final bytes = group.read<int>('used_bytes');
+      if (CacheWatermarks.shouldTrim(bytes, limit)) {
+        used -= await _evict(
+          bytes,
+          CacheWatermarks.target(limit),
+          filter: filter,
+        );
+      }
+    }
+    if (CacheWatermarks.shouldTrim(used, current.maxBytes)) {
+      await _evict(used, CacheWatermarks.target(current.maxBytes));
+    }
+  }
+
+  Future<int> _evict(int used, int target, {String? filter}) async {
+    if (used <= target) return 0;
+    var remaining = used;
     // 只查元数据列：清理流程绝不能把所有图片正文读进内存。
     final candidates = await db.customSelect('''
       SELECT cache_key, byte_size FROM catalog_caches
-      ORDER BY access_count ASC, last_accessed_at ASC, cache_key ASC
+      ${filter == null ? '' : 'WHERE $filter'}
+      ORDER BY last_accessed_at ASC, cache_key ASC
     ''').get();
     for (final row in candidates) {
       if (remaining <= target) break;
       await remove(row.read<String>('cache_key'));
       remaining -= row.read<int>('byte_size');
     }
+    return used - remaining;
   }
 
   /// 按 key 删除单条缓存。

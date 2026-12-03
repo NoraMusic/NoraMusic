@@ -23,6 +23,7 @@ import 'package:noramusic/features/player/presentation/song_metadata.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/application/cache_storage.dart';
+import 'package:noramusic/core/services/cache_limits.dart';
 
 /// 存储与缓存页 —— 展示目录/封面与音频缓存占用,提供缓存策略开关、
 /// 分类清理入口和缓存上限调整。清理均先弹确认框,避免误删。
@@ -187,7 +188,9 @@ class StoragePage extends ConsumerWidget {
           const SizedBox(height: 12),
           const NoticeBar(
             kind: NoticeBarKind.info,
-            text: '缓存占用达上限的 90% 时清理至 50%。用户下载独立保留。',
+            text:
+                '缓存达到上限的 ${CacheWatermarks.high}% 时，通常回收到 '
+                '${CacheWatermarks.low}%。用户下载独立保留。',
           ),
         ],
       ),

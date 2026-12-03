@@ -32,6 +32,11 @@ class AudioCachePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         worker.shutdownNow()
     }
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "availableBytes") {
+            val volume = cacheRoot?.parentFile?.parentFile
+            result.success(volume?.takeIf { it.isDirectory }?.usableSpace)
+            return
+        }
         if (call.method != "validate") { result.notImplemented(); return }
         val root = cacheRoot ?: run { result.error("CACHE_UNAVAILABLE", "Cache unavailable", null); return }
         worker.execute {

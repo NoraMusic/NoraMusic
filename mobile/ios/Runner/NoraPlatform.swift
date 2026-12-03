@@ -23,6 +23,16 @@ final class NoraPlatform: NSObject, FlutterPlugin {
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any]
     switch call.method {
+    case "availableBytes":
+      Task { @MainActor in
+        let bytes = await Task.detached(priority: .utility) {
+          let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+          guard let root else { return nil as Int64? }
+          let capacity = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForOpportunisticUsageKey])
+          return capacity?.volumeAvailableCapacityForOpportunisticUsage
+        }.value
+        result(bytes.map { NSNumber(value: $0) })
+      }
     case "validate":
       guard let path = args?["path"] as? String,
         let deadline = (args?["deadline"] as? NSNumber)?.doubleValue

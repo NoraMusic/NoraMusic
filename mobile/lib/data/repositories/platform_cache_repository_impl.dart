@@ -17,7 +17,8 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     : _clock = clock ?? _utcNow;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
-  /// v2 策略：条目不过期，靠指纹与显式失效保证正确性。
+
+  /// 静态条目靠身份指纹与显式失效更新，动态榜单和搜索定期重新验证。
   static final retainedUntil = DateTime.utc(9999);
   final PlatformCacheStore store;
   final DateTime Function() _clock;
@@ -105,9 +106,26 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     };
   });
 
-  /// 把条目包装为快照：无条目即 absent，有条目即 fresh。
+  DateTime _expiresAt(String resourceType, DateTime lastValidatedAt) =>
+      switch (resourceType) {
+        'search' ||
+        'playlistSearch' ||
+        'charts' ||
+        'chartPeriods' ||
+        'chartTracks' => lastValidatedAt.add(const Duration(minutes: 15)),
+        _ => retainedUntil,
+      };
+
+  /// 旧快照可用于回源失败时的降级展示。
   CacheSnapshot _snapshot(CacheEntry? entry) => CacheSnapshot(
-    phase: entry == null ? CachePhase.absent : CachePhase.fresh,
+    phase: entry == null
+        ? CachePhase.absent
+        : _expiresAt(
+            entry.resourceType,
+            entry.lastValidatedAt,
+          ).isAfter(_clock())
+        ? CachePhase.fresh
+        : CachePhase.stale,
     entry: entry,
   );
 
@@ -143,7 +161,8 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     if (!forceRefresh && cached != null) {
       try {
         validate(cached.body);
-        return _snapshot(cached);
+        final snapshot = _snapshot(cached);
+        if (snapshot.phase == CachePhase.fresh) return snapshot;
       } catch (error) {
         if (error is! FormatException &&
             !(error is CatalogException &&
@@ -297,7 +316,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         headers: Map.unmodifiable(headers),
         fetchedAt: revalidated ? cached!.fetchedAt : now,
         lastValidatedAt: now,
-        expiresAt: retainedUntil,
+        expiresAt: _expiresAt(identity.resourceType, now),
       );
       await _serial(key, () async {
         if (!_current(key, flight)) return;

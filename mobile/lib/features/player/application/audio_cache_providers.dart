@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
@@ -16,12 +17,20 @@ final audioFileCacheProvider = Provider<AudioFileCache>((ref) {
   final cache = AudioFileCache(
     directory: ref.watch(localAudioDirectoriesProvider).cache,
     diagnostics: ref.watch(sourceDiagnosticsProvider),
+    readAvailableBytes: () =>
+        const MethodChannel('noramusic/audio_cache')
+            .invokeMethod<int>('availableBytes')
+            .timeout(const Duration(milliseconds: 500), onTimeout: () => null),
   );
   ref.listen(settingsProvider.select((s) => s.autoCache), (_, enabled) {
     if (!enabled) cache.disableWrites();
   });
   final store = ref.watch(catalogCacheStoreProvider);
-  cache.otherUsedBytes = () async => (await store.usage()).usedBytes;
+  cache.otherUsedBytes = () async {
+    final usage = await store.usage();
+    cache.maxBytes = usage.maxBytes;
+    return usage.usedBytes;
+  };
   cache.trimOtherCache = store.trimTo;
   final subscription = store.watchUsage().listen((usage) {
     cache.maxBytes = usage.maxBytes;
