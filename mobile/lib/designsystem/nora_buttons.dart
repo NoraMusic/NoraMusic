@@ -384,8 +384,12 @@ class NoraGlassIconButton extends StatelessWidget {
         : (tint ??
               (floating
                   ? (isDark
-                        ? tokens.colors.canvasElevated.withValues(alpha: 0.36)
-                        : Colors.white.withValues(alpha: 0.34))
+                        ? Color.lerp(
+                            tokens.colors.canvasElevated,
+                            Colors.white,
+                            0.14,
+                          )!.withValues(alpha: 0.34)
+                        : Colors.white.withValues(alpha: 0.22))
                   : null));
     final resolvedIconColor = color ??
         (primary

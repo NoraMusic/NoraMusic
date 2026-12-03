@@ -16,11 +16,12 @@ double noraFloatingCapsuleWidth(BuildContext context) {
   return (screenWidth - tokens.space.xl * 2).clamp(200.0, 460.0);
 }
 
-/// 底部导航与迷你播放器共用半透明的主题底色（低不透明度以呈现 Apple Liquid Glass 通透折射）。
+/// 底部导航与迷你播放器共用半透明的主题底色（高通透低不透明度，呈现真实透镜折射而非乳白卡片）。
 Color noraFloatingCapsuleTint(NoraThemeTokens tokens) =>
     tokens.brightness == Brightness.dark
-    ? tokens.colors.canvasElevated.withValues(alpha: 0.38)
-    : Colors.white.withValues(alpha: 0.38);
+    ? Color.lerp(tokens.colors.canvasElevated, Colors.white, 0.14)!
+          .withValues(alpha: 0.34)
+    : Colors.white.withValues(alpha: 0.22);
 
 /// 构建底部液态玻璃导航胶囊，按渲染能力与减弱动态效果设置启用折射滑块。
 LiquidGlassTabBar buildNoraLiquidTabBar(
@@ -110,17 +111,19 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
               refractionWidth: 18,
               dispersion: 1.15,
               specular: LiquidGlassLight.specular(
-                thickness: isDark ? 3.0 : 3.6,
-                sharpness: 0.52,
+                thickness: isDark ? 2.6 : 3.2,
+                sharpness: 0.54,
                 angle: 39.0,
-                spread: 0.90,
-                intensity: effectsEnabled ? (isDark ? 0.78 : 1.0) : 0,
+                spread: 0.86,
+                intensity: effectsEnabled ? (isDark ? 0.92 : 1.0) : 0,
+                color: Colors.white.withValues(alpha: isDark ? 0.58 : 0.68),
               ),
               glow: LiquidGlassLight.glow(
                 thickness: 7.0,
                 angle: 129.0,
-                spread: 0.50,
-                intensity: effectsEnabled ? (isDark ? 0.34 : 0.50) : 0,
+                spread: 0.48,
+                intensity: effectsEnabled ? (isDark ? 0.38 : 0.48) : 0,
+                color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.34),
               ),
               shadow: LiquidGlassShadow(
                 blur: 22,
@@ -372,25 +375,25 @@ class _DockTabsContent extends StatelessWidget {
                               Colors.white.withValues(alpha: 0.09),
                             ]
                           : [
-                              Colors.white.withValues(alpha: 0.78),
-                              Colors.white.withValues(alpha: 0.56),
+                              const Color(0x140F172A),
+                              const Color(0x0D0F172A),
                             ],
                     ),
                     border: Border.all(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.16)
-                          : Colors.white.withValues(alpha: 0.85),
+                          : Colors.white.withValues(alpha: 0.72),
                       width: 0.6,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: isDark ? 0.18 : 0.06,
-                        ),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    boxShadow: isDark
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
                   ),
                 ),
               ),

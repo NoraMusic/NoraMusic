@@ -80,8 +80,9 @@ class NoraFloatingGlass extends StatelessWidget {
         glassOpacity: glassOpacity,
         padding: EdgeInsets.zero,
         tint: dark
-            ? c.canvasElevated.withValues(alpha: 0.36)
-            : Colors.white.withValues(alpha: 0.34),
+            ? Color.lerp(c.canvasElevated, Colors.white, 0.14)!
+                  .withValues(alpha: 0.34)
+            : Colors.white.withValues(alpha: 0.22),
         child: Material(type: MaterialType.transparency, child: child),
       );
     }
