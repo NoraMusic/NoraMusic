@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
@@ -16,9 +17,11 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
     required this.platform,
     required this.scheduler,
     required this.cache,
+    this.highResolutionUri,
   });
 
   final Uri uri;
+  final Uri? highResolutionUri;
   final String platform;
   final PlatformRequestScheduler scheduler;
   final PlatformCacheRepository cache;
@@ -47,17 +50,46 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
     return completer;
   }
 
-  /// 走共享缓存拉取 base64 图片体并解码为 Codec；被取消时先释放 Codec
-  /// 再抛出。失败且并非取消时失效本次写入的缓存条目，同时保留图片加载器的
-  /// 失败结果，避免列表重建时重复请求同一张失效封面。
   Future<ui.Codec> _load(
     ImageDecoderCallback decode,
     CancellationSignal cancel,
   ) async {
+    final startedAt = DateTime.now().toUtc();
+    final preferred = highResolutionUri;
+    if (preferred != null && preferred != uri) {
+      try {
+        return await _loadUri(
+          preferred,
+          decode,
+          cancel,
+          deadline: startedAt.add(const Duration(seconds: 8)),
+        );
+      } catch (error) {
+        if (cancel.isCancelled ||
+            (error is CatalogException && error.error.code == 'Cancelled')) {
+          rethrow;
+        }
+      }
+    }
+    return _loadUri(
+      uri,
+      decode,
+      cancel,
+      deadline: startedAt.add(const Duration(seconds: 30)),
+    );
+  }
+
+  /// 共享缓存按实际地址存储每个版本。高清图失败只失效对应缓存项。
+  Future<ui.Codec> _loadUri(
+    Uri imageUri,
+    ImageDecoderCallback decode,
+    CancellationSignal cancel, {
+    required DateTime deadline,
+  }) async {
     final scope = RequestScope(
       requestId: 'catalog-image-$platform',
       generation: 0,
-      deadline: DateTime.now().toUtc().add(const Duration(seconds: 30)),
+      deadline: deadline,
       cancellation: cancel,
     );
     final lifetime = RequestLifetime(scope);
@@ -65,7 +97,7 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
       platform: platform,
       adapterVersion: '1',
       resourceType: 'coverImage',
-      parameters: {'url': uri.toString()},
+      parameters: {'url': imageUri.toString()},
       varyFingerprint: userAgent,
     );
     final attempts = HttpAttemptBudget();
@@ -82,11 +114,11 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
         load: (conditional, shared) async {
           final client = CatalogHttpClient(
             scheduler: scheduler,
-            allowedHosts: {uri.host},
+            allowedHosts: {imageUri.host},
           );
           try {
             return await client.get(
-              uri,
+              imageUri,
               platform: platform,
               scope: shared,
               attempts: attempts,
@@ -126,8 +158,9 @@ class CatalogNetworkImage extends ImageProvider<CatalogNetworkImage> {
   bool operator ==(Object other) =>
       other is CatalogNetworkImage &&
       other.uri == uri &&
+      other.highResolutionUri == highResolutionUri &&
       other.platform == platform;
 
   @override
-  int get hashCode => Object.hash(uri, platform);
+  int get hashCode => Object.hash(uri, highResolutionUri, platform);
 }

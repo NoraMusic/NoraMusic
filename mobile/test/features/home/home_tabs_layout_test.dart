@@ -9,6 +9,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
@@ -227,7 +228,15 @@ void main() {
       final expandedHeight = tester.getSize(find.byType(NoraFloatingDock)).height;
       expect(find.text('发现'), findsOneWidget);
       expect(find.text('我的'), findsOneWidget);
-      expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.fast_forward_rounded), findsOneWidget);
+      expect(
+        tester.getCenter(find.byIcon(Icons.explore_rounded)).dy,
+        lessThan(tester.getCenter(find.text('发现')).dy),
+      );
+      expect(
+        tester.getCenter(find.byIcon(Icons.person_rounded)).dy,
+        lessThan(tester.getCenter(find.text('我的')).dy),
+      );
 
       await tester.pumpWidget(buildDock(1.0));
       await tester.pumpAndSettle();
@@ -238,21 +247,21 @@ void main() {
       final discoverX = tester.getCenter(find.byIcon(Icons.explore_rounded)).dx;
       final playerX = tester.getCenter(find.byType(GlobalPlayerBar)).dx;
       final profileX = tester
-          .getCenter(find.byIcon(Icons.person_outline_rounded))
+          .getCenter(find.byIcon(Icons.person_rounded))
           .dx;
       expect(discoverX, lessThan(playerX));
       expect(playerX, lessThan(profileX));
-      expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.fast_forward_rounded), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.explore_rounded));
       await tester.pump();
       expect(expandCalls, 1);
 
-      await tester.tap(find.byIcon(Icons.person_outline_rounded));
+      await tester.tap(find.byIcon(Icons.person_rounded));
       await tester.pump();
       expect(switchedTo, 1);
 
-      await tester.tap(find.byIcon(Icons.skip_next_rounded));
+      await tester.tap(find.byIcon(Icons.fast_forward_rounded));
       await tester.pump();
       expect(player.nextCount, 1);
     },
@@ -294,15 +303,23 @@ void main() {
       await tester.pumpAndSettle();
 
       // Spotlight item p1 should not be duplicated in the horizontal rail;
-      // non-spotlight item p4 should be present.
+      // non-spotlight item p4 should be present inside a unified card.
       expect(find.text('独立民谣推荐'), findsOneWidget);
       expect(find.text('午后轻爵士'), findsNothing);
+      final playlistCard = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byType(DiscoverPlaylistCoverTile).first,
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(playlistCard.color, noraLightTokens.colors.surface);
 
-      // Scroll down to charts and verify artist metadata is rendered.
+      // Scroll down to charts and verify pure poster chart card renders cleanly.
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
       await tester.pumpAndSettle();
-      expect(find.text('周杰伦'), findsWidgets);
-      expect(find.text('Taylor Swift'), findsOneWidget);
+      expect(find.text('热歌榜'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -311,7 +328,7 @@ void main() {
   );
 
   testWidgets(
-    'ProfilePage renders 1:1 Bento grid, star favorite icon, folder offline icon, and unclipped recent title in dark/light',
+    'ProfilePage renders lightweight header, equal 3-column assets, recent section above playlists, and list/grid toggle in dark/light',
     (tester) async {
       for (final dark in [false, true]) {
         await tester.binding.setSurfaceSize(const Size(375, 812));
@@ -324,6 +341,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
+              key: ValueKey('profile-theme-$dark'),
               theme: ThemeData(
                 brightness: tokens.brightness,
                 extensions: [tokens],
@@ -344,12 +362,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Top lightweight header actions.
+        expect(find.text('一起听'), findsOneWidget);
+        expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+
+        // 3 equal-width & equal-height library asset cards.
         expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.history_rounded), findsOneWidget);
         expect(find.byIcon(Icons.folder_outlined), findsOneWidget);
         expect(find.byIcon(Icons.offline_bolt_outlined), findsNothing);
-        expect(find.text('Dear John'), findsOneWidget);
 
-        // Verify strict 1:1 Bento column width.
         final favCard = find.ancestor(
           of: find.text('我的收藏'),
           matching: find.byType(Expanded),
@@ -358,9 +380,30 @@ void main() {
           of: find.text('最近播放'),
           matching: find.byType(Expanded),
         );
-        final favWidth = tester.getSize(favCard.last).width;
-        final rightColWidth = tester.getSize(recentCard.last).width;
-        expect((favWidth - rightColWidth).abs(), lessThan(1.0));
+        final offlineCard = find.ancestor(
+          of: find.text('离线与本地'),
+          matching: find.byType(Expanded),
+        );
+        final favSize = tester.getSize(favCard.first);
+        final recentSize = tester.getSize(recentCard.first);
+        final offlineSize = tester.getSize(offlineCard.first);
+        expect((favSize.width - recentSize.width).abs(), lessThan(1.0));
+        expect((recentSize.width - offlineSize.width).abs(), lessThan(1.0));
+        expect((favSize.height - recentSize.height).abs(), lessThan(1.0));
+        expect((recentSize.height - offlineSize.height).abs(), lessThan(1.0));
+
+        // 最近常听 is above 我的歌单 and renders track + quick-play entry.
+        expect(find.text('Dear John'), findsOneWidget);
+        expect(find.text('随心播'), findsOneWidget);
+        final recentSectionY = tester.getTopLeft(find.text('最近常听')).dy;
+        final playlistSectionY = tester.getTopLeft(find.text('我的歌单')).dy;
+        expect(recentSectionY, lessThan(playlistSectionY));
+
+        // Playlist list/grid view toggle switches icon cleanly.
+        expect(find.byIcon(Icons.grid_view_rounded), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.grid_view_rounded));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.view_list_rounded), findsOneWidget);
 
         // Scroll down to bottom without errors.
         await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));

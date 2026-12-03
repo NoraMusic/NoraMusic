@@ -399,7 +399,10 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
     final space = tokens.space;
+    final colors = tokens.colors;
+    final sheetHorizontal = EdgeInsets.symmetric(horizontal: home.pageHorizontal);
     final visibleGroups = _activeGroupKey == null
         ? _groups
         : _groups.where((group) => group.key == _activeGroupKey);
@@ -410,57 +413,92 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
     final caption = tokens.typo.caption;
     final labelHeight =
         MediaQuery.textScalerOf(context).scale(caption.fontSize ?? 13) *
-        (caption.height ?? 1.4);
-    final tileHeight = (labelHeight + space.lg).clamp(
-      tokens.heights.touchTarget,
-      double.infinity,
-    );
+        (caption.height ?? 1.38);
+    final filterPillHeight = math.max(34.0, labelHeight + space.md);
+    final tileHeight = math.max(40.0, labelHeight + space.lg + 2);
     return FractionallySizedBox(
-      heightFactor: 0.75,
+      heightFactor: 0.76,
       child: Column(
         children: [
           Padding(
+            padding: EdgeInsets.only(top: space.sm + 2, bottom: space.xs),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.textTertiary.withValues(alpha: 0.35),
+                borderRadius: home.pillRadius,
+              ),
+              child: const SizedBox(width: 36, height: 4),
+            ),
+          ),
+          Padding(
             padding: EdgeInsets.fromLTRB(
-              space.pageH,
-              space.sm,
-              space.sm,
-              space.sm,
+              home.pageHorizontal,
+              space.xs,
+              home.pageHorizontal,
+              space.sm + 2,
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    '歌单分类',
-                    style: tokens.typo.title.copyWith(
-                      color: tokens.colors.textPrimary,
-                    ),
-                  ),
-                ),
-                if (selectedName != null)
+                Text('歌单分类', style: home.sectionTitleStyle),
+                if (selectedName != null) ...[
+                  SizedBox(width: space.sm),
                   Flexible(
-                    child: Text(
-                      '当前：$selectedName',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: caption.copyWith(
-                        color: tokens.colors.textSecondary,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceVariant,
+                        borderRadius: home.pillRadius,
+                        border: Border.fromBorderSide(home.cardBorder),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: space.sm + 2,
+                          vertical: space.xxs + 1,
+                        ),
+                        child: Text(
+                          '当前：$selectedName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typo.label.copyWith(
+                            color: colors.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                IconButton(
-                  tooltip: '关闭',
-                  icon: const Icon(Icons.close_rounded),
-                  color: tokens.colors.textPrimary,
-                  onPressed: () => Navigator.pop(context),
+                ] else
+                  const Spacer(),
+                if (selectedName != null) const Spacer(),
+                SizedBox(width: space.sm),
+                Tooltip(
+                  message: '关闭',
+                  child: Material(
+                    color: colors.surfaceVariant,
+                    shape: CircleBorder(side: home.cardBorder),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(context),
+                      child: SizedBox.square(
+                        dimension: 32,
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: tokens.heights.iconSm + 2,
+                          color: colors.textSecondary,
+                          applyTextScaling: false,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          if (_groups.length > 1)
+          if (_groups.length > 1) ...[
             SizedBox(
-              height: tileHeight,
+              height: filterPillHeight,
               child: ListView(
-                padding: space.pageInsets,
+                padding: sheetHorizontal,
                 primary: false,
                 scrollDirection: Axis.horizontal,
                 children: [
@@ -470,7 +508,7 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                   ])
                     Padding(
                       padding: EdgeInsets.only(right: space.sm),
-                      child: _SheetCategoryButton(
+                      child: _SheetGroupPill(
                         label: label,
                         selected: _activeGroupKey == id,
                         onTap: () => _selectGroup(id),
@@ -479,10 +517,13 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                 ],
               ),
             ),
+            SizedBox(height: space.md),
+            Divider(height: 0.5, thickness: 0.5, color: colors.hairline),
+          ],
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final scaledCellWidth = (labelHeight * 4.5).clamp(94.0, 180.0);
+                final scaledCellWidth = (labelHeight * 4.8).clamp(98.0, 180.0);
                 final columns = (constraints.maxWidth / scaledCellWidth)
                     .floor()
                     .clamp(2, 5);
@@ -491,33 +532,34 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
                   slivers: [
                     for (final group in visibleGroups) ...[
                       SliverPadding(
-                        padding: space.pageInsets.copyWith(
-                          top: space.lg,
-                          bottom: space.md,
+                        padding: sheetHorizontal.copyWith(
+                          top: space.lg + 2,
+                          bottom: space.sm + 2,
                         ),
                         sliver: SliverToBoxAdapter(
                           child: Text(
                             group.title,
-                            style: tokens.typo.bodyStrong.copyWith(
-                              color: tokens.colors.textPrimary,
+                            style: tokens.typo.caption.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.textSecondary,
                             ),
                           ),
                         ),
                       ),
                       SliverPadding(
-                        padding: space.pageInsets,
+                        padding: sheetHorizontal,
                         sliver: SliverGrid.builder(
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: columns,
-                                mainAxisSpacing: space.sm,
-                                crossAxisSpacing: space.sm,
+                                mainAxisSpacing: space.sm + 2,
+                                crossAxisSpacing: space.sm + 2,
                                 mainAxisExtent: tileHeight,
                               ),
                           itemCount: group.items.length,
                           itemBuilder: (context, index) {
                             final item = group.items[index];
-                            return _SheetCategoryButton(
+                            return _SheetCategoryTile(
                               key: ValueKey('cat-${group.key}-${item.id}'),
                               label: item.name,
                               selected: item.id == widget.selected,
@@ -547,8 +589,55 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
   }
 }
 
-class _SheetCategoryButton extends StatelessWidget {
-  const _SheetCategoryButton({
+class _SheetGroupPill extends StatelessWidget {
+  const _SheetGroupPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.textPrimary : colors.surfaceVariant,
+        shape: StadiumBorder(
+          side: selected ? BorderSide.none : home.cardBorder,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: tokens.space.md + 2),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.typo.caption.copyWith(
+                  color: selected ? colors.canvas : colors.textPrimary,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetCategoryTile extends StatelessWidget {
+  const _SheetCategoryTile({
     super.key,
     required this.label,
     required this.selected,
@@ -562,22 +651,35 @@ class _SheetCategoryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
     return Semantics(
+      button: true,
       selected: selected,
-      child: TextButton(
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
-          minimumSize: Size.square(tokens.heights.touchTarget),
-          backgroundColor: selected
-              ? tokens.colors.textPrimary
-              : tokens.colors.surfaceVariant,
-          foregroundColor: selected
-              ? tokens.colors.canvas
-              : tokens.colors.textPrimary,
-          textStyle: tokens.typo.caption,
+      child: Material(
+        color: selected ? colors.textPrimary : colors.surfaceVariant,
+        shape: RoundedRectangleBorder(
+          borderRadius: home.innerRadius,
+          side: selected ? BorderSide.none : home.cardBorder,
         ),
-        onPressed: onTap,
-        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: tokens.space.sm + 2),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.typo.caption.copyWith(
+                  color: selected ? colors.canvas : colors.textPrimary,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

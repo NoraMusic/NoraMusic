@@ -27,10 +27,18 @@ ImageProvider? localCover(Uint8List? bytes) {
 }
 
 /// 把封面地址解析为带平台调度与缓存的网络图片 provider；解析失败时回退原始地址。
-ImageProvider catalogCover(WidgetRef ref, Uri url, SourceCode? source) {
-  final uri = CatalogCoverParser.parse(url, source: source) ?? url;
+ImageProvider catalogCover(
+  WidgetRef ref,
+  Uri url,
+  SourceCode? source, {
+  bool preferHighResolution = false,
+}) {
+  final uri = CatalogCoverParser.parse(url, source: source);
   return CatalogNetworkImage(
-    uri: uri,
+    uri: uri ?? url,
+    highResolutionUri: preferHighResolution && uri != null
+        ? CatalogCoverParser.highResolutionUri(uri)
+        : null,
     platform: source?.value ?? 'public-image',
     scheduler: ref.read(platformRequestSchedulerProvider),
     cache: ref.read(platformCacheRepositoryProvider),
@@ -42,6 +50,7 @@ ImageProvider? catalogTrackCover(
   WidgetRef ref,
   Track? track, {
   bool preferResolved = false,
+  bool preferHighResolution = false,
 }) {
   if (track == null) return null;
   final uri = catalogTrackCoverUriFromProvider(
@@ -49,7 +58,14 @@ ImageProvider? catalogTrackCover(
     track,
     preferResolved: preferResolved,
   );
-  return uri == null ? null : catalogCover(ref, uri, track.key.sourceCode);
+  return uri == null
+      ? null
+      : catalogCover(
+          ref,
+          uri,
+          track.key.sourceCode,
+          preferHighResolution: preferHighResolution,
+        );
 }
 
 /// 返回与 [catalogTrackCover] 相同的、按平台能力感知解析出的封面地址。

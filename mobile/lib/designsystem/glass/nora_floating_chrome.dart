@@ -74,7 +74,7 @@ class NoraFloatingGlass extends StatelessWidget {
         floatingShadow: true,
         excludeFromBatch: true,
         padding: EdgeInsets.zero,
-        tint: c.canvasElevated.withAlpha(dark ? 0x94 : 0x8F),
+        tint: c.canvasElevated.withAlpha(dark ? 0x76 : 0x4A),
         child: Material(type: MaterialType.transparency, child: child),
       );
     }
@@ -84,7 +84,7 @@ class NoraFloatingGlass extends StatelessWidget {
       NoraFloatingGlassMode.off => (0.0, c.canvasElevated),
       NoraFloatingGlassMode.crystal => (
         20.0,
-        c.canvasElevated.withValues(alpha: dark ? 0.72 : 0.80),
+        c.canvasElevated.withValues(alpha: dark ? 0.56 : 0.50),
       ),
       NoraFloatingGlassMode.liquid => (0.0, c.canvasElevated),
     };
@@ -343,8 +343,8 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
     final dark = tokens.brightness == Brightness.dark;
     final top = NoraFloatingHeader._topOf(context);
     final height = NoraFloatingHeader.heightOf(context);
-    // 严格从屏幕最顶端 top: 0 包裹完整状态栏，结束于悬浮栏下方 9px 处。
-    final headerBackgroundHeight = top + height + space.sm + 1;
+    // 严格从屏幕最顶端 top: 0 包裹完整状态栏，结束于悬浮栏下方 13px 处，让胶囊投影自然落入毛玻璃内。
+    final headerBackgroundHeight = top + height + space.md + 1;
     final enableBlur = NoraFloatingGlass.blurEnabledOf(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 

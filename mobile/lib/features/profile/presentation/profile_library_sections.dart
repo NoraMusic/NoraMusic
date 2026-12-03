@@ -1,12 +1,14 @@
 part of 'profile_page.dart';
 
-class _LibraryBento extends ConsumerWidget {
-  const _LibraryBento();
+/// 等高三列轻卡片：我的收藏、最近播放、离线与本地。
+class _LibraryAssetRow extends ConsumerWidget {
+  const _LibraryAssetRow();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
+    final dark = tokens.brightness == Brightness.dark;
     final (favoriteIds, favoriteTracks, recentCount) = ref.watch(
       playerProvider.select(
         (player) => (
@@ -17,235 +19,54 @@ class _LibraryBento extends ConsumerWidget {
       ),
     );
     final favorites = [for (final id in favoriteIds) ?favoriteTracks[id]];
+    final favoriteCover = catalogTrackCover(
+      ref,
+      favorites.where((track) => track.coverUrl != null).firstOrNull ??
+          favorites.firstOrNull,
+    );
     final (offlineCount, loadingOffline) = ref.watch(
       offlineInventoryProvider.select(
         (inventory) => (inventory.value?.length, inventory.isLoading),
       ),
     );
 
-    return Column(
-      spacing: home.gridGap,
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            spacing: home.gridGap,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _FavoriteCard(
-                  count: favoriteIds.length,
-                  tracks: favorites,
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  spacing: home.gridGap,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _LibraryShortcut(
-                        icon: Icons.history_rounded,
-                        title: '最近播放',
-                        detail: '$recentCount 首',
-                        route: '/library/recent',
-                      ),
-                    ),
-                    Expanded(
-                      child: _LibraryShortcut(
-                        icon: Icons.folder_outlined,
-                        title: '离线与本地',
-                        detail: offlineCount == null
-                            ? null
-                            : '$offlineCount 首离线',
-                        loadingDetail: offlineCount == null && loadingOffline,
-                        route: '/library/offline',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        _ProfileSurface(
-          onTap: () => _openProfileRoute(context, '/together'),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: tokens.heights.rowCompact),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.space.lg,
-                vertical: tokens.space.sm,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.headphones_outlined,
-                    size: tokens.heights.iconMd,
-                    color: tokens.colors.textSecondary,
-                    applyTextScaling: false,
-                  ),
-                  SizedBox(width: tokens.space.md),
-                  Expanded(
-                    child: Text(
-                      '一起听',
-                      style: tokens.typo.bodyStrong.copyWith(
-                        color: tokens.colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '和好友同步听歌',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.typo.caption.copyWith(
-                      color: tokens.colors.textTertiary,
-                    ),
-                  ),
-                  SizedBox(width: tokens.space.xs),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: tokens.heights.iconSm,
-                    color: tokens.colors.textTertiary,
-                    applyTextScaling: false,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FavoriteCard extends ConsumerWidget {
-  const _FavoriteCard({required this.count, required this.tracks});
-
-  final int count;
-  final List<Track> tracks;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
-    final colors = tokens.colors;
-    final dark = tokens.brightness == Brightness.dark;
-    final foreground = dark ? colors.textPrimary : colors.canvasElevated;
-    final shade = dark ? colors.canvas : colors.textPrimary;
-    final cover = catalogTrackCover(
-      ref,
-      tracks.where((track) => track.coverUrl != null).firstOrNull ??
-          tracks.firstOrNull,
-    );
-
-    return Material(
-      color: shade,
-      shape: RoundedRectangleBorder(
-        borderRadius: home.cardRadius,
-        side: home.cardBorder,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.passthrough,
+    return IntrinsicHeight(
+      child: Row(
+        spacing: tokens.space.sm + 2,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (cover != null)
-            Positioned.fill(
-              child: Image(
-                image: cover,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-                errorBuilder: (context, error, stackTrace) =>
-                    const SizedBox.shrink(),
-              ),
+          Expanded(
+            child: _LibraryAssetCard(
+              title: '我的收藏',
+              detail: '${favoriteIds.length} 首',
+              route: '/library/favorites',
+              leading: _FavoriteAssetBadge(cover: favoriteCover),
             ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0, 0.50, 1],
-                  colors: [
-                    shade.withValues(alpha: 0.44),
-                    shade.withValues(alpha: 0.72),
-                    shade.withValues(alpha: 0.94),
-                  ],
-                ),
+          ),
+          Expanded(
+            child: _LibraryAssetCard(
+              title: '最近播放',
+              detail: '$recentCount 首',
+              route: '/library/recent',
+              leading: _TintedAssetBadge(
+                background: colors.accentSubtle,
+                icon: Icons.history_rounded,
+                iconColor: colors.accent,
               ),
             ),
           ),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: () => _openProfileRoute(context, '/library/favorites'),
-              child: Padding(
-                padding: EdgeInsets.all(tokens.space.md + 2),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: tokens.space.sm,
-                  children: [
-                    Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: Icon(
-                        Icons.star_rounded,
-                        size: tokens.heights.iconMd + 2,
-                        color: foreground,
-                        applyTextScaling: false,
-                      ),
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      spacing: tokens.space.xs,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '我的收藏',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typo.heading.copyWith(
-                                  color: foreground,
-                                ),
-                              ),
-                              Text(
-                                '$count 首',
-                                style: tokens.typo.caption.copyWith(
-                                  color: foreground.withValues(alpha: 0.85),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton.filled(
-                          tooltip: '播放我的收藏',
-                          style: IconButton.styleFrom(
-                            backgroundColor: foreground,
-                            foregroundColor: shade,
-                            disabledBackgroundColor: foreground.withValues(
-                              alpha: 0.42,
-                            ),
-                            disabledForegroundColor: shade,
-                            minimumSize: Size.square(
-                              tokens.heights.touchTarget - 4,
-                            ),
-                          ),
-                          onPressed: tracks.isEmpty
-                              ? null
-                              : () => ref
-                                    .read(playerProvider.notifier)
-                                    .playCatalogQueue(tracks),
-                          icon: NoraFloatingPlayIcon(
-                            size: tokens.heights.iconLg - 2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+          Expanded(
+            child: _LibraryAssetCard(
+              title: '离线与本地',
+              detail: offlineCount == null ? null : '$offlineCount 首',
+              loadingDetail: offlineCount == null && loadingOffline,
+              route: '/library/offline',
+              leading: _TintedAssetBadge(
+                background: dark
+                    ? colors.surfaceVariant
+                    : colors.surfaceSunken,
+                icon: Icons.folder_outlined,
+                iconColor: colors.textSecondary,
               ),
             ),
           ),
@@ -255,16 +76,100 @@ class _FavoriteCard extends ConsumerWidget {
   }
 }
 
-class _LibraryShortcut extends StatelessWidget {
-  const _LibraryShortcut({
+class _FavoriteAssetBadge extends StatelessWidget {
+  const _FavoriteAssetBadge({required this.cover});
+
+  final ImageProvider<Object>? cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final colors = tokens.colors;
+    final dark = tokens.brightness == Brightness.dark;
+    final radius = BorderRadius.circular(12);
+
+    if (cover == null) {
+      return _TintedAssetBadge(
+        background: colors.favorite.withValues(alpha: dark ? 0.22 : 0.14),
+        icon: Icons.star_rounded,
+        iconColor: colors.favorite,
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: radius,
+      child: SizedBox.square(
+        dimension: 36,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image(
+              image: cover!,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              errorBuilder: (context, error, stackTrace) => ColoredBox(
+                color: colors.favorite.withValues(alpha: dark ? 0.22 : 0.14),
+              ),
+            ),
+            ColoredBox(color: colors.scrim.withValues(alpha: 0.28)),
+            Center(
+              child: Icon(
+                Icons.star_rounded,
+                size: 16,
+                color: colors.textOnAccent,
+                applyTextScaling: false,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TintedAssetBadge extends StatelessWidget {
+  const _TintedAssetBadge({
+    required this.background,
     required this.icon,
+    required this.iconColor,
+  });
+
+  final Color background;
+  final IconData icon;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: SizedBox.square(
+        dimension: 36,
+        child: Center(
+          child: Icon(
+            icon,
+            size: 18,
+            color: iconColor,
+            applyTextScaling: false,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LibraryAssetCard extends StatelessWidget {
+  const _LibraryAssetCard({
+    required this.leading,
     required this.title,
     required this.route,
     this.detail,
     this.loadingDetail = false,
   });
 
-  final IconData icon;
+  final Widget leading;
   final String title;
   final String route;
   final String? detail;
@@ -273,41 +178,31 @@ class _LibraryShortcut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final colors = tokens.colors;
     return _ProfileSurface(
       onTap: () => _openProfileRoute(context, route),
       child: Padding(
         padding: EdgeInsets.all(tokens.space.md),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: tokens.space.xs,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(
-                  icon,
-                  size: tokens.heights.iconMd,
-                  color: tokens.colors.textSecondary,
-                  applyTextScaling: false,
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: tokens.heights.iconSm,
-                  color: tokens.colors.textSecondary,
-                  applyTextScaling: false,
-                ),
-              ],
-            ),
+            leading,
+            SizedBox(height: tokens.space.sm + 2),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: tokens.typo.bodyStrong.copyWith(
-                    color: tokens.colors.textPrimary,
+                    fontSize: 13.5,
+                    color: colors.textPrimary,
                   ),
                 ),
+                SizedBox(height: tokens.space.xxs),
                 if (loadingDetail)
                   NoraSkeletonGroup(
                     label: '加载离线歌曲数量',
@@ -320,8 +215,11 @@ class _LibraryShortcut extends StatelessWidget {
                 else if (detail case final text?)
                   Text(
                     text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: tokens.typo.caption.copyWith(
-                      color: tokens.colors.textSecondary,
+                      fontSize: 11.5,
+                      color: colors.textSecondary,
                     ),
                   ),
               ],
@@ -364,9 +262,19 @@ class _RecentTracks extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
     final tracks = ref.watch(
       playerProvider.select((player) => player.recentTracks),
     );
+    final titleStyle = tokens.typo.caption.copyWith(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+    );
+    final artistStyle = tokens.typo.label.copyWith(
+      fontSize: 11,
+      color: colors.textSecondary,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: home.sectionTitleGap,
@@ -376,39 +284,81 @@ class _RecentTracks extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text('最近常听', style: home.sectionTitleStyle),
-                ),
-              ),
-              TextButton(
-                onPressed: () => _openProfileRoute(context, '/library/recent'),
-                style: TextButton.styleFrom(
-                  alignment: AlignmentDirectional.centerEnd,
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(32, 30),
-                  padding: EdgeInsets.only(left: tokens.space.xs),
-                  foregroundColor: tokens.colors.textSecondary,
-                  textStyle: tokens.typo.caption.copyWith(
-                    fontWeight: FontWeight.w500,
+              Semantics(
+                header: true,
+                button: true,
+                label: '最近常听，查看全部',
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () => _openProfileRoute(context, '/library/recent'),
+                    borderRadius: home.innerRadius,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: tokens.space.xxs,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text('最近常听', style: home.sectionTitleStyle),
+                          SizedBox(width: tokens.space.xs),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: tokens.heights.iconMd,
+                            color: colors.textSecondary,
+                            applyTextScaling: false,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const Text('全部'),
-                    SizedBox(width: tokens.space.xxs),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: tokens.heights.iconSm,
-                      applyTextScaling: false,
-                    ),
-                  ],
-                ),
               ),
+              const Spacer(),
+              if (tracks.isNotEmpty)
+                Semantics(
+                  button: true,
+                  label: '随心播最近常听',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: home.pillRadius,
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        ref
+                            .read(playerProvider.notifier)
+                            .playCatalogQueue(tracks);
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.space.xs,
+                          vertical: tokens.space.xxs,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: tokens.space.xxs,
+                          children: [
+                            Icon(
+                              Icons.play_arrow_rounded,
+                              size: 15,
+                              color: colors.accent,
+                              applyTextScaling: false,
+                            ),
+                            Text(
+                              '随心播',
+                              style: tokens.typo.label.copyWith(
+                                fontSize: 12,
+                                color: colors.accent,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -417,9 +367,7 @@ class _RecentTracks extends ConsumerWidget {
             padding: horizontalPadding,
             child: Text(
               '还没有播放记录',
-              style: tokens.typo.caption.copyWith(
-                color: tokens.colors.textSecondary,
-              ),
+              style: tokens.typo.caption.copyWith(color: colors.textSecondary),
             ),
           )
         else
@@ -431,13 +379,15 @@ class _RecentTracks extends ConsumerWidget {
               );
               // 黄金横滑比例：首屏完整展示 3 张 + 第 4 张露出约 26%。
               final coverSize = ((viewportFromStart - 3 * home.gridGap) / 3.26)
-                  .clamp(88.0, 120.0);
+                  .clamp(96.0, 118.0);
               return SizedBox(
                 height:
                     coverSize +
-                    _lineHeight(context, tokens.typo.caption) +
+                    _lineHeight(context, titleStyle) +
+                    _lineHeight(context, artistStyle) +
                     tokens.space.sm +
-                    tokens.space.xs,
+                    tokens.space.xxs +
+                    4,
                 child: ListView.separated(
                   primary: false,
                   padding: horizontalPadding,
@@ -448,6 +398,8 @@ class _RecentTracks extends ConsumerWidget {
                   itemBuilder: (context, index) => _RecentTrackTile(
                     track: tracks[index],
                     coverSize: coverSize,
+                    titleStyle: titleStyle,
+                    artistStyle: artistStyle,
                   ),
                 ),
               );
@@ -459,22 +411,41 @@ class _RecentTracks extends ConsumerWidget {
 }
 
 class _RecentTrackTile extends ConsumerWidget {
-  const _RecentTrackTile({required this.track, required this.coverSize});
+  const _RecentTrackTile({
+    required this.track,
+    required this.coverSize,
+    required this.titleStyle,
+    required this.artistStyle,
+  });
 
   final Track track;
   final double coverSize;
+  final TextStyle titleStyle;
+  final TextStyle artistStyle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
+    final dark = tokens.brightness == Brightness.dark;
+    final (isCurrent, isPlaying) = ref.watch(
+      playerProvider.select(
+        (player) => (player.catalogTrack?.key == track.key, player.isPlaying),
+      ),
+    );
+    final playingThis = isCurrent && isPlaying;
+    final artistLabel = track.artists.map((artist) => artist.name).join(' / ');
+    final coverRadius = BorderRadius.circular(16);
+
     return SizedBox(
       width: coverSize,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: home.innerRadius,
+          borderRadius: coverRadius,
           onTap: () {
+            HapticFeedback.lightImpact();
             final player = ref.read(playerProvider);
             final notifier = ref.read(playerProvider.notifier);
             if (player.catalogTrack?.key == track.key) {
@@ -485,32 +456,84 @@ class _RecentTrackTile extends ConsumerWidget {
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: tokens.space.sm,
             children: [
               ExcludeSemantics(
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    borderRadius: home.innerRadius,
-                    border: Border.fromBorderSide(home.cardBorder),
-                  ),
-                  child: CoverImage(
-                    semanticLabel: track.title,
-                    size: coverSize,
-                    image: catalogTrackCover(ref, track),
-                    borderRadius: home.innerRadius,
-                    shimmerWhileLoading: true,
+                child: SizedBox.square(
+                  dimension: coverSize,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: coverRadius,
+                          border: Border.fromBorderSide(home.cardBorder),
+                        ),
+                        child: CoverImage(
+                          semanticLabel: track.title,
+                          size: coverSize,
+                          image: catalogTrackCover(ref, track),
+                          borderRadius: coverRadius,
+                          shimmerWhileLoading: true,
+                        ),
+                      ),
+                      PositionedDirectional(
+                        bottom: 8,
+                        end: 8,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: playingThis
+                                ? colors.accent
+                                : colors.surface.withValues(
+                                    alpha: dark ? 0.88 : 0.92,
+                                  ),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: colors.shadow.withValues(
+                                  alpha: dark ? 0.36 : 0.16,
+                                ),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: SizedBox.square(
+                            dimension: 28,
+                            child: Center(
+                              child: Icon(
+                                playingThis
+                                    ? Icons.graphic_eq_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: playingThis ? 15 : 16,
+                                color: playingThis
+                                    ? colors.textOnAccent
+                                    : colors.textPrimary,
+                                applyTextScaling: false,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+              SizedBox(height: tokens.space.sm),
               Text(
                 track.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: tokens.typo.caption.copyWith(
-                  color: tokens.colors.textPrimary,
-                  fontWeight: FontWeight.w600,
+                style: titleStyle.copyWith(
+                  color: isCurrent ? colors.accent : colors.textPrimary,
                 ),
+              ),
+              SizedBox(height: tokens.space.xxs),
+              Text(
+                artistLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: artistStyle,
               ),
             ],
           ),
@@ -521,9 +544,15 @@ class _RecentTrackTile extends ConsumerWidget {
 }
 
 class _PlaylistHeading extends ConsumerWidget {
-  const _PlaylistHeading({required this.count});
+  const _PlaylistHeading({
+    required this.count,
+    required this.gridView,
+    required this.onToggleView,
+  });
 
   final int count;
+  final bool gridView;
+  final VoidCallback onToggleView;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -571,16 +600,24 @@ class _PlaylistHeading extends ConsumerWidget {
         ),
         Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: tokens.space.xs + tokens.space.xxs,
+          spacing: tokens.space.xs + 2,
           children: [
-            _PlaylistHeaderPillButton(
-              label: '导入',
+            _PlaylistHeaderIconButton(
+              icon: gridView
+                  ? Icons.view_list_rounded
+                  : Icons.grid_view_rounded,
+              tooltip: gridView ? '切换为列表视图' : '切换为网格视图',
+              iconColor: colors.textSecondary,
+              onTap: onToggleView,
+            ),
+            _PlaylistHeaderIconButton(
+              icon: Icons.file_download_outlined,
+              tooltip: '导入歌单',
               onTap: () =>
                   _openProfileRoute(context, '/library/playlists/import'),
             ),
-            _PlaylistHeaderPillButton(
+            _PlaylistHeaderIconButton(
               icon: Icons.add_rounded,
-              label: '新建',
               tooltip: '新建歌单',
               onTap: () => showCreatePlaylistDialog(context, ref),
             ),
@@ -591,63 +628,50 @@ class _PlaylistHeading extends ConsumerWidget {
   }
 }
 
-class _PlaylistHeaderPillButton extends StatelessWidget {
-  const _PlaylistHeaderPillButton({
-    this.icon,
-    required this.label,
-    this.tooltip,
+class _PlaylistHeaderIconButton extends StatelessWidget {
+  const _PlaylistHeaderIconButton({
+    required this.icon,
+    required this.tooltip,
     required this.onTap,
+    this.iconColor,
   });
 
-  final IconData? icon;
-  final String label;
-  final String? tooltip;
+  final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
-    final button = Material(
-      color: colors.surface,
-      shape: StadiumBorder(side: home.cardBorder),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.space.sm + 3,
-            vertical: tokens.space.xs + 1,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (icon case final glyph?) ...[
-                Icon(
-                  glyph,
-                  size: tokens.heights.iconSm - 1,
-                  color: colors.textPrimary,
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: colors.surface,
+          shape: CircleBorder(side: home.cardBorder),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: Icon(
+                  icon,
+                  size: tokens.heights.iconSm + 1,
+                  color: iconColor ?? colors.textPrimary,
                   applyTextScaling: false,
                 ),
-                SizedBox(width: tokens.space.xxs),
-              ],
-              Text(
-                label,
-                style: tokens.typo.caption.copyWith(
-                  fontSize: 12.5,
-                  height: 1.2,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textPrimary,
-                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
-    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }
 
@@ -701,8 +725,8 @@ class _PlaylistRow extends ConsumerWidget {
             if (!first && list.showDividers)
               Padding(
                 padding: EdgeInsetsDirectional.only(
-                  start: space.md + coverSize + list.gap,
-                  end: space.md,
+                  start: space.md + 2 + coverSize + list.gap,
+                  end: space.md + 2,
                 ),
                 child: Divider(
                   height: list.dividerThickness,
@@ -714,9 +738,9 @@ class _PlaylistRow extends ConsumerWidget {
               onTap: () => context.push(_route),
               child: Padding(
                 padding: EdgeInsetsDirectional.fromSTEB(
-                  space.md,
+                  space.md + 2,
                   space.sm,
-                  space.md,
+                  space.md + 2,
                   space.sm,
                 ),
                 child: Row(
@@ -751,11 +775,18 @@ class _PlaylistRow extends ConsumerWidget {
                               color: colors.textPrimary,
                             ),
                           ),
-                          Text(
-                            '${playlist.tracks.length} 首',
-                            style: tokens.typo.caption.copyWith(
-                              color: colors.textSecondary,
-                            ),
+                          SizedBox(height: space.xxs),
+                          Row(
+                            children: [
+                              Text(
+                                '${playlist.tracks.length} 首',
+                                style: tokens.typo.caption.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                              SizedBox(width: space.xs + space.xxs),
+                              _PlaylistSourceBadge(playlist: playlist),
+                            ],
                           ),
                         ],
                       ),
@@ -764,7 +795,8 @@ class _PlaylistRow extends ConsumerWidget {
                       dimension: menuSize,
                       child: IconButton(
                         tooltip: '更多操作',
-                        onPressed: () => _showActions(context, ref),
+                        onPressed: () =>
+                            _showPlaylistActions(context, ref, playlist, _route),
                         padding: EdgeInsets.zero,
                         alignment: AlignmentDirectional.centerEnd,
                         icon: Icon(
@@ -784,69 +816,269 @@ class _PlaylistRow extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _showActions(BuildContext context, WidgetRef ref) async {
+/// 歌单网格卡片：保留封面、来源标签、曲目数及更多菜单操作。
+class _PlaylistGridCard extends ConsumerWidget {
+  const _PlaylistGridCard({super.key, required this.playlist});
+
+  final LibraryPlaylist playlist;
+
+  String get _route => '/library/playlists/${Uri.encodeComponent(playlist.id)}';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
-    final action = await showNoraSheet<_PlaylistAction>(
-      context,
-      title: playlist.title,
-      child: Builder(
-        builder: (sheetContext) {
-          final navigator = Navigator.of(sheetContext);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: Icon(
-                  Icons.queue_music,
-                  color: tokens.colors.textPrimary,
+    final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
+    final space = tokens.space;
+    final cover = playlist.coverUrl;
+    final platform = playlist.platform;
+
+    return _ProfileSurface(
+      onTap: () => context.push(_route),
+      child: Padding(
+        padding: EdgeInsets.all(space.sm + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    NoraHero(
+                      tag: 'library-playlist-cover:${playlist.id}',
+                      borderRadius: home.innerRadius,
+                      child: CoverImage(
+                        semanticLabel: '${playlist.title} 封面',
+                        size: constraints.maxWidth,
+                        image: cover == null
+                            ? null
+                            : catalogCover(
+                                ref,
+                                cover,
+                                platform == null ? null : SourceCode(platform),
+                              ),
+                        borderRadius: home.innerRadius,
+                        shimmerWhileLoading: true,
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 6,
+                      start: 6,
+                      child: _PlaylistSourceBadge(
+                        playlist: playlist,
+                        elevatedOverlay: true,
+                      ),
+                    ),
+                  ],
                 ),
-                title: const Text('查看歌单'),
-                onTap: () => navigator.pop(_PlaylistAction.open),
               ),
-              ListTile(
-                leading: Icon(
-                  Icons.delete_outline,
-                  color: tokens.colors.danger,
+            ),
+            SizedBox(height: space.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        playlist.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typo.bodyStrong.copyWith(
+                          fontSize: 13.5,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: space.xxs),
+                      Text(
+                        '${playlist.tracks.length} 首',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typo.caption.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                title: Text(
-                  '删除歌单',
-                  style: TextStyle(color: tokens.colors.danger),
+                SizedBox.square(
+                  dimension: 32,
+                  child: IconButton(
+                    tooltip: '更多操作',
+                    onPressed: () =>
+                        _showPlaylistActions(context, ref, playlist, _route),
+                    padding: EdgeInsets.zero,
+                    alignment: AlignmentDirectional.centerEnd,
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: tokens.heights.iconSm + 2,
+                      color: colors.textSecondary,
+                      applyTextScaling: false,
+                    ),
+                  ),
                 ),
-                onTap: () => navigator.pop(_PlaylistAction.delete),
-              ),
-            ],
-          );
-        },
+              ],
+            ),
+          ],
+        ),
       ),
     );
-    if (!context.mounted || action == null) return;
-    switch (action) {
-      case _PlaylistAction.open:
-        context.push(_route);
-      case _PlaylistAction.delete:
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => NoraGlassDialog(
-            title: const Text('删除歌单？'),
-            content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('取消'),
+  }
+}
+
+Future<void> _showPlaylistActions(
+  BuildContext context,
+  WidgetRef ref,
+  LibraryPlaylist playlist,
+  String route,
+) async {
+  final tokens = NoraThemeTokens.of(context);
+  final action = await showNoraSheet<_PlaylistAction>(
+    context,
+    title: playlist.title,
+    child: Builder(
+      builder: (sheetContext) {
+        final navigator = Navigator.of(sheetContext);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                Icons.queue_music,
+                color: tokens.colors.textPrimary,
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('删除'),
+              title: const Text('查看歌单'),
+              onTap: () => navigator.pop(_PlaylistAction.open),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline,
+                color: tokens.colors.danger,
               ),
-            ],
-          ),
+              title: Text(
+                '删除歌单',
+                style: TextStyle(color: tokens.colors.danger),
+              ),
+              onTap: () => navigator.pop(_PlaylistAction.delete),
+            ),
+          ],
         );
-        if (confirmed == true && context.mounted) {
-          ref.read(libraryProvider.notifier).removePlaylist(playlist.id);
-        }
-    }
+      },
+    ),
+  );
+  if (!context.mounted || action == null) return;
+  switch (action) {
+    case _PlaylistAction.open:
+      context.push(route);
+    case _PlaylistAction.delete:
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => NoraGlassDialog(
+          title: const Text('删除歌单？'),
+          content: Text('将删除「${playlist.title}」，不会影响收藏和播放历史。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('删除'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && context.mounted) {
+        ref.read(libraryProvider.notifier).removePlaylist(playlist.id);
+      }
   }
 }
 
 enum _PlaylistAction { open, delete }
+
+/// 歌单来源紧凑视觉标签：优先展示平台 Logo + 简称，无平台时展示本地自建标识。
+class _PlaylistSourceBadge extends StatelessWidget {
+  const _PlaylistSourceBadge({
+    required this.playlist,
+    this.elevatedOverlay = false,
+  });
+
+  final LibraryPlaylist playlist;
+  final bool elevatedOverlay;
+
+  String? _resolvedPlatform() {
+    if (playlist.platform case final code? when code.isNotEmpty) return code;
+    final trackSources = {
+      for (final track in playlist.tracks)
+        track.importSource?.value ?? track.key.sourceCode.value,
+    }..removeWhere((code) => code.isEmpty || code == 'local');
+    return trackSources.length == 1 ? trackSources.first : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
+    final colors = tokens.colors;
+    final platform = _resolvedPlatform();
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: elevatedOverlay
+            ? colors.surface.withValues(alpha: 0.90)
+            : colors.surfaceVariant,
+        borderRadius: home.pillRadius,
+        border: Border.fromBorderSide(home.cardBorder),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.space.xs + 2,
+          vertical: 1.5,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (platform != null) ...[
+              SourceLogo(code: platform, size: 12),
+              SizedBox(width: tokens.space.xs),
+              Text(
+                SourceChip.nameOf(platform),
+                maxLines: 1,
+                style: tokens.typo.label.copyWith(
+                  fontSize: 10.5,
+                  height: 1.15,
+                  color: colors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ] else ...[
+              Icon(
+                Icons.queue_music_rounded,
+                size: 11,
+                color: colors.textTertiary,
+                applyTextScaling: false,
+              ),
+              SizedBox(width: tokens.space.xxs + 1),
+              Text(
+                '本地',
+                maxLines: 1,
+                style: tokens.typo.label.copyWith(
+                  fontSize: 10.5,
+                  height: 1.15,
+                  color: colors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

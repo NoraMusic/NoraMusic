@@ -190,21 +190,24 @@ class NoraFloatingDock extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final space = tokens.space;
     final player = playerBuilder;
-    final gap = space.xs + space.xxs;
+    final gap = space.sm;
     final backdropEnabled = NoraFloatingGlass.blurEnabledOf(context);
     final t = progress.clamp(0.0, 1.0);
 
     // 无播放曲目时保持双 Tab 胶囊，仅轻微收紧高度，确保切换 Tab 始终一步直达。
     if (player == null) {
       final barHeight = lerpDouble(tabHeight, compactHeight - 4, t)!;
-      final innerPad = lerpDouble(space.xs, space.xxs + 1, t)!;
+      final horizontalPad = lerpDouble(space.xs, space.xxs + 1, t)!;
       return SizedBox(
         height: barHeight,
         child: NoraFloatingGlass(
           enableBlur: backdropEnabled,
           height: barHeight,
           child: Padding(
-            padding: EdgeInsets.all(innerPad),
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPad,
+              vertical: space.xxs,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -271,7 +274,10 @@ class NoraFloatingDock extends StatelessWidget {
                         enableBlur: backdropEnabled,
                         height: tabsHeight,
                         child: Padding(
-                          padding: EdgeInsets.all(space.xs),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: space.xs,
+                            vertical: space.xxs,
+                          ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -361,9 +367,7 @@ class _CollapsedTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final label = index == 0 ? '发现' : '我的';
-    final icon = index == 0
-        ? (selected ? Icons.explore_rounded : Icons.explore_outlined)
-        : (selected ? Icons.person_rounded : Icons.person_outline_rounded);
+    final icon = index == 0 ? Icons.explore_rounded : Icons.person_rounded;
 
     return Semantics(
       button: true,
@@ -384,7 +388,7 @@ class _CollapsedTabButton extends StatelessWidget {
                 children: [
                   Icon(
                     icon,
-                    size: tokens.heights.iconMd + 2,
+                    size: tokens.heights.iconLg,
                     color: selected
                         ? tokens.colors.accent
                         : tokens.colors.textPrimary,
@@ -499,20 +503,16 @@ class _DockTab extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final c = tokens.colors;
     final label = index == 0 ? '发现' : '我的';
-    final icon = index == 0
-        ? (selected ? Icons.explore_rounded : Icons.explore_outlined)
-        : (selected ? Icons.person_rounded : Icons.person_outline_rounded);
+    final icon = index == 0 ? Icons.explore_rounded : Icons.person_rounded;
     final iconSize = lerpDouble(
-      tokens.heights.iconMd + 2,
-      tokens.heights.iconMd,
+      tokens.heights.iconLg + 1,
+      tokens.heights.iconLg - 1,
       compactProgress,
     )!;
     final iconColor = selected ? c.accent : c.textPrimary;
     final onLongPress = onMaterialChanged == null
         ? null
         : () => _showMaterials(context);
-    final dark = tokens.brightness == Brightness.dark;
-    final highlight = dark ? c.textPrimary : c.canvasElevated;
 
     return Tooltip(
       message: label,
@@ -523,52 +523,33 @@ class _DockTab extends StatelessWidget {
         button: true,
         selected: selected,
         onLongPressHint: onLongPress == null ? null : '选择悬浮栏材质',
-        child: DecoratedBox(
-          decoration: BoxDecoration(
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
             borderRadius: tokens.shape.rPill,
-            color: selected
-                ? highlight.withValues(alpha: dark ? 0.14 : 0.86)
-                : null,
-            boxShadow: selected && !dark
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 6,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: tokens.shape.rPill,
-              onTap: onPressed,
-              onLongPress: onLongPress,
-              onSecondaryTap: onLongPress,
-              child: ExcludeSemantics(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      size: iconSize,
-                      color: iconColor,
-                      applyTextScaling: false,
-                    ),
-                    SizedBox(
-                      width: lerpDouble(
-                        tokens.space.sm,
-                        tokens.space.xs + 2,
-                        compactProgress,
-                      )!,
-                    ),
-                    Flexible(
-                      child: Text(
+            onTap: onPressed,
+            onLongPress: onLongPress,
+            onSecondaryTap: onLongPress,
+            child: ExcludeSemantics(
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: iconSize,
+                        color: iconColor,
+                        applyTextScaling: false,
+                      ),
+                      SizedBox(height: tokens.space.xxs),
+                      Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: tokens.typo.caption.copyWith(
+                        style: tokens.typo.label.copyWith(
                           color: selected
                               ? _readableAccent(tokens)
                               : c.textPrimary,
@@ -577,8 +558,8 @@ class _DockTab extends StatelessWidget {
                               : FontWeight.w600,
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

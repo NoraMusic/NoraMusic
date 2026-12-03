@@ -15,7 +15,7 @@ import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 /// 信息流加载的内容类型：推荐歌单、搜索结果、单个歌单曲目、榜单列表。
 enum CatalogFeedKind { recommendations, search, playlist, charts }
 
-/// 信息流查询参数：类型、来源、取值（关键词/分类/歌单 id）、搜索类型、排序与分页大小。
+/// 信息流查询参数：类型、来源、取值、搜索类型、排序、页大小与页数上限。
 typedef CatalogFeedQuery = ({
   CatalogFeedKind kind,
   String source,
@@ -23,13 +23,15 @@ typedef CatalogFeedQuery = ({
   SearchType type,
   CatalogSort sort,
   int pageSize,
+  int? maxPages,
 });
 
-/// 构造推荐歌单查询（每页 8 张，可带分类）。
+/// 构造推荐歌单查询（每页 8 张，可带分类与预览页数上限）。
 CatalogFeedQuery recommendationsQuery(
   String source,
   CatalogSort sort, {
   String category = '',
+  int? maxPages,
 }) => (
   kind: CatalogFeedKind.recommendations,
   source: source,
@@ -37,6 +39,7 @@ CatalogFeedQuery recommendationsQuery(
   type: SearchType.track,
   sort: sort,
   pageSize: 8,
+  maxPages: maxPages,
 );
 
 /// 构造榜单查询（每页 3 条，用于卡片预览）。
@@ -47,6 +50,7 @@ CatalogFeedQuery chartsQuery(String source) => (
   type: SearchType.track,
   sort: CatalogSort.hot,
   pageSize: 3,
+  maxPages: null,
 );
 
 /// 构造搜索查询（每页 20 条）。
@@ -57,6 +61,7 @@ CatalogFeedQuery searchQuery(String source, String query, SearchType type) => (
   type: type,
   sort: CatalogSort.hot,
   pageSize: 20,
+  maxPages: null,
 );
 
 /// 由 `source:remoteId` 形式的歌单 id 构造歌单曲目查询（每页 20 条）。
@@ -69,6 +74,7 @@ CatalogFeedQuery playlistQuery(String id) {
     type: SearchType.track,
     sort: CatalogSort.hot,
     pageSize: 20,
+    maxPages: null,
   );
 }
 
@@ -81,6 +87,7 @@ final class CatalogFeedState {
     this.playlist,
     this.pageInfo,
     this.loading = true,
+    this.loadingMore = false,
     this.error,
     this.stale = false,
     this.fetchedAt,
@@ -92,6 +99,7 @@ final class CatalogFeedState {
   final Playlist? playlist;
   final PageInfo? pageInfo;
   final bool loading;
+  final bool loadingMore;
   final AppError? error;
   final bool stale;
   final DateTime? fetchedAt;
@@ -181,6 +189,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       playlists: previous.playlists,
       playlist: previous.playlist,
       pageInfo: previous.pageInfo,
+      loadingMore: more,
       stale: previous.stale,
       fetchedAt: previous.fetchedAt,
       warnings: previous.warnings,
@@ -289,6 +298,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
                         // 较慢平台仍在返回时保持已有内容可见，由 CatalogFeedBody 渲染
                         // 底部加载态，避免整页闪回加载占位。
                         loading: true,
+                        loadingMore: more,
                         stale: previous.stale || partialPage.stale,
                         fetchedAt: partialPage.fetchedAt,
                         warnings: [
@@ -381,6 +391,10 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       if (!more) _pageFingerprints.clear();
       if (info.providerPageFingerprint case final String fingerprint) {
         _pageFingerprints.add(fingerprint);
+      }
+      final maxPages = query.maxPages;
+      if (maxPages != null && page >= maxPages && info.hasMore) {
+        info = info.copyWith(hasMore: false, nextCursor: null);
       }
       state = CatalogFeedState(
         tracks: List.unmodifiable(allTracks.values),

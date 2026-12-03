@@ -15,6 +15,7 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/album/presentation/album_page.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
+import 'package:noramusic/features/discover/presentation/discover_subpages.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/presentation/offline_page.dart';
@@ -234,6 +235,22 @@ class AppRouter {
                   path: AppRoutePaths.discover,
                   name: 'discover',
                   builder: (_, _) => const DiscoverPage(),
+                  routes: [
+                    _page(
+                      'playlists',
+                      'discoverPlaylists',
+                      '推荐歌单',
+                      AppRoutePaths.discover,
+                      builder: (_, _) => const DiscoverPlaylistsPage(),
+                    ),
+                    _page(
+                      'charts',
+                      'discoverCharts',
+                      '排行榜',
+                      AppRoutePaths.discover,
+                      builder: (_, _) => const DiscoverChartsPage(),
+                    ),
+                  ],
                 ),
                 _page(
                   '/search',
@@ -941,16 +958,18 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
     double lineHeight(TextStyle style) =>
         media.textScaler.scale(style.fontSize!) * (style.height ?? 1.2);
     final tabHeight = math.max(
-      48.0,
-      lineHeight(tokens.typo.caption) + space.md,
+      tokens.heights.navBar,
+      tokens.heights.iconLg +
+          1 +
+          space.xxs +
+          lineHeight(tokens.typo.label) +
+          space.md,
     );
     final playerHeight = math.max(
       52.0,
-      lineHeight(tokens.typo.caption) +
-          lineHeight(tokens.typo.label) +
-          space.lg,
+      lineHeight(tokens.typo.body) + space.lg,
     );
-    final dockGap = space.xs + space.xxs;
+    final dockGap = space.sm;
     final safeBottom = math.max(media.padding.bottom, media.viewPadding.bottom);
     final bottom = safeBottom > 0 ? math.max(12.0, safeBottom - 14.0) : 10.0;
     final canvas = tokens.colors.canvas;
@@ -1024,10 +1043,16 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                                     canvas.withValues(alpha: 0),
                                     canvas.withValues(
                                       alpha: tokens.brightness == Brightness.dark
-                                          ? 0.38
-                                          : 0.24,
+                                          ? 0.10
+                                          : 0.05,
+                                    ),
+                                    canvas.withValues(
+                                      alpha: tokens.brightness == Brightness.dark
+                                          ? 0.26
+                                          : 0.14,
                                     ),
                                   ],
+                                  stops: const [0, 0.45, 1],
                                 ),
                               ),
                             ),

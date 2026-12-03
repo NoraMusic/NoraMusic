@@ -280,19 +280,29 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       color: fillColor,
       refractionIndex: isLite
           ? glass.refractionIndex + refractionBoost
-          : (intensity == GlassIntensity.light ? 1.14 : 1.18) +
-              refractionBoost,
+          : (floatingShadow
+                    ? 1.12
+                    : (intensity == GlassIntensity.light ? 1.14 : 1.18)) +
+                refractionBoost,
       refractionWidth: isLite
           ? glass.refractionWidth + refractionWidthBoost
-          : (intensity == GlassIntensity.light
-                    ? 14.0
-                    : (intensity == GlassIntensity.heavy ? 22.0 : 18.0)) +
+          : (floatingShadow
+                    ? 12.0
+                    : (intensity == GlassIntensity.light
+                          ? 14.0
+                          : (intensity == GlassIntensity.heavy ? 22.0 : 18.0))) +
                 refractionWidthBoost,
       magnification: magnification,
       dispersion: isLite
           ? glass.dispersion
-          : (intensity == GlassIntensity.light ? 0.95 : 1.10),
-      saturation: isLite ? glass.saturation : (isDark ? 1.35 : 1.85),
+          : (floatingShadow
+                ? 0.55
+                : (intensity == GlassIntensity.light ? 0.95 : 1.10)),
+      saturation: isLite
+          ? glass.saturation
+          : (floatingShadow
+                ? (isDark ? 1.40 : 1.90)
+                : (isDark ? 1.35 : 1.85)),
       specular: hasNonUniformCorners
           ? const LiquidGlassLight.specular(thickness: 0)
           : isLite
@@ -305,28 +315,30 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               color: Colors.white,
             )
           : LiquidGlassLight.specular(
-              thickness: floatingShadow ? 4.2 : 3.4,
-              sharpness: 0.52,
+              thickness: floatingShadow ? 1.8 : 3.4,
+              sharpness: floatingShadow ? 0.82 : 0.52,
               angle: 39.0,
-              spread: 0.88,
-              intensity: 1.0,
+              spread: floatingShadow ? 0.90 : 0.88,
+              intensity: floatingShadow ? (isDark ? 0.65 : 0.95) : 1.0,
             ),
       glow: isLite || hasNonUniformCorners
           ? null
           : LiquidGlassLight.glow(
-              thickness: floatingShadow ? 8.0 : 6.5,
+              thickness: floatingShadow ? 4.5 : 6.5,
               angle: 129.0,
-              spread: 0.50,
-              intensity: isDark ? 0.35 : 0.52,
+              spread: floatingShadow ? 0.45 : 0.50,
+              intensity: floatingShadow
+                  ? (isDark ? 0.25 : 0.42)
+                  : (isDark ? 0.35 : 0.52),
             ),
       shadow: useNativeShaderChrome
           ? LiquidGlassShadow(
-              blur: floatingShadow ? 4.5 : (isNested ? 2.5 : 3.5),
+              blur: floatingShadow ? 8.0 : (isNested ? 2.5 : 3.5),
               offset: floatingShadow
-                  ? const Offset(0, 3.5)
+                  ? const Offset(0, 4.0)
                   : (isNested ? const Offset(0, 1.5) : const Offset(0, 2.2)),
               opacity: floatingShadow
-                  ? (isDark ? 0.28 : 0.16)
+                  ? (isDark ? 0.28 : 0.11)
                   : (isNested
                         ? (isDark ? 0.18 : 0.09)
                         : (isDark ? 0.22 : 0.11)),
@@ -442,7 +454,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
   double _shaderBlur() => switch (intensity) {
     GlassIntensity.light => 3.2,
-    GlassIntensity.medium => floatingShadow ? 4.2 : 4.5,
+    GlassIntensity.medium => floatingShadow ? 7.5 : 4.5,
     GlassIntensity.heavy => 24.0,
   };
 

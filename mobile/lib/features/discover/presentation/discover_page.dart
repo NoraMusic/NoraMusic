@@ -14,10 +14,8 @@ import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
-import 'package:noramusic/features/discover/presentation/playlist_categories.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
-import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -29,10 +27,6 @@ class DiscoverPage extends ConsumerStatefulWidget {
 }
 
 class _DiscoverPageState extends ConsumerState<DiscoverPage> {
-  String _category = '';
-  String? _categorySource;
-  CatalogSort _sort = CatalogSort.hot;
-  bool _chartsExpanded = false;
   Playlist? _startingPlaylist;
 
   Future<void> _playSpotlight(Playlist playlist, String feedSource) async {
@@ -69,36 +63,20 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final space = tokens.space;
     final source = ref.watch(discoverSourceProvider);
     final defaultPlatform = ref.watch(
       settingsProvider.select((settings) => settings.defaultPlatform),
     );
     final feedSource = discoveryCatalogSource(source, defaultPlatform);
-    final sourceReady = ref.watch(
-      sourceManagerProvider.select((state) => state.isReady),
-    );
-    ref.listen(discoverSourceProvider, (previous, next) {
-      if (previous == next) return;
-      setState(() {
-        _category = '';
-        _categorySource = null;
-        _chartsExpanded = false;
-      });
-    });
-    final category = _categorySource == feedSource ? _category : '';
-    final spotlightQuery = recommendationsQuery(feedSource, CatalogSort.hot);
-    final recommendationQuery = recommendationsQuery(
+    final spotlightQuery = recommendationsQuery(
       feedSource,
-      _sort,
-      category: category,
+      CatalogSort.hot,
+      maxPages: 3,
     );
     final chartQuery = chartsQuery(feedSource);
-    // Keep the three queries live while their sections move offscreen.
+    // Keep the feed queries live while their sections move offscreen.
     final spotlight = ref.watch(catalogFeedProvider(spotlightQuery));
-    final recommendations = ref.watch(catalogFeedProvider(recommendationQuery));
     final charts = ref.watch(catalogFeedProvider(chartQuery));
-    ref.watch(playlistCategoriesProvider(feedSource).select((_) => null));
     final home = NoraHomeTokens.of(context);
     final spotlightIds = {
       for (final item in spotlight.playlists.take(3)) item.id,
@@ -107,8 +85,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     Future<void> refresh() async {
       ref.invalidate(chartPreviewProvider);
       await Future.wait([
-        ref.read(playlistCategoriesProvider(feedSource).notifier).refresh(),
-        for (final query in {spotlightQuery, recommendationQuery, chartQuery})
+        for (final query in {spotlightQuery, chartQuery})
           ref.read(catalogFeedProvider(query).notifier).refresh(),
       ]);
     }
@@ -134,13 +111,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
             badgeLabel: 'AI',
             tooltip: 'AI 音乐助手',
             onPressed: () => context.push('/agent'),
-          ),
-          NoraFloatingHeaderAction(
-            icon: Icons.graphic_eq_rounded,
-            badgeLabel: '音源',
-            tooltip: sourceReady ? '音源管理（已就绪）' : '音源管理',
-            onPressed: () => context.push('/sources'),
-            statusColor: sourceReady ? tokens.colors.success : null,
           ),
         ],
         body: LayoutBuilder(
@@ -180,37 +150,16 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     sliver: SliverToBoxAdapter(
                       child: _DiscoverSectionHeader(
                         '推荐歌单',
-                        trailing: _SortSegmentedPill(
-                          value: _sort,
-                          onChanged: (option) => setState(() => _sort = option),
-                        ),
+                        onTap: () => context.push('/discover/playlists'),
                       ),
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: PlaylistCategories(
-                      key: ValueKey(feedSource),
-                      source: feedSource,
-                      padding: insets,
-                      selected: category,
-                      onSelected: (id) {
-                        if (ref.read(discoverSourceProvider) != source) return;
-                        setState(() {
-                          _categorySource = feedSource;
-                          _category = id;
-                        });
-                      },
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: home.sectionTitleGap),
-                  ),
-                  SliverToBoxAdapter(
                     child: DiscoverPlaylistRail(
-                      key: ValueKey(recommendationQuery),
-                      state: recommendations,
+                      key: ValueKey(spotlightQuery),
+                      state: spotlight,
                       controller: ref.read(
-                        catalogFeedProvider(recommendationQuery).notifier,
+                        catalogFeedProvider(spotlightQuery).notifier,
                       ),
                       source: feedSource,
                       padding: insets,
@@ -225,26 +174,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     sliver: SliverToBoxAdapter(
                       child: _DiscoverSectionHeader(
                         '排行榜',
-                        trailing: _DiscoverSectionAction(
-                          onPressed: () => setState(
-                            () => _chartsExpanded = !_chartsExpanded,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Text(_chartsExpanded ? '收起' : '全部'),
-                              SizedBox(width: space.xxs),
-                              Icon(
-                                _chartsExpanded
-                                    ? Icons.expand_less_rounded
-                                    : Icons.chevron_right_rounded,
-                                size: tokens.heights.iconSm,
-                                applyTextScaling: false,
-                              ),
-                            ],
-                          ),
-                        ),
+                        onTap: () => context.push('/discover/charts'),
                       ),
                     ),
                   ),
@@ -254,7 +184,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     controller: ref.read(
                       catalogFeedProvider(chartQuery).notifier,
                     ),
-                    expanded: _chartsExpanded,
                     source: feedSource,
                     padding: insets,
                   ),
@@ -270,137 +199,39 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
 }
 
 class _DiscoverSectionHeader extends StatelessWidget {
-  const _DiscoverSectionHeader(this.title, {required this.trailing});
+  const _DiscoverSectionHeader(this.title, {required this.onTap});
 
   final String title;
-  final Widget trailing;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      spacing: tokens.space.sm,
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(title, style: home.sectionTitleStyle),
+    return Semantics(
+      header: true,
+      button: true,
+      label: '$title，查看全部',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: home.innerRadius,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: tokens.space.xxs),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(title, style: home.sectionTitleStyle),
+              SizedBox(width: tokens.space.xs),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: tokens.heights.iconMd,
+                color: tokens.colors.textSecondary,
+                applyTextScaling: false,
+              ),
+            ],
           ),
         ),
-        trailing,
-      ],
-    );
-  }
-}
-
-/// 轻量液态玻璃风格分段胶囊切换器（热门 / 最新）。
-class _SortSegmentedPill extends StatelessWidget {
-  const _SortSegmentedPill({required this.value, required this.onChanged});
-
-  final CatalogSort value;
-  final ValueChanged<CatalogSort> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
-    final colors = tokens.colors;
-    final dark = tokens.brightness == Brightness.dark;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: home.pillRadius,
-        border: Border.fromBorderSide(home.cardBorder),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (option, label) in const [
-              (CatalogSort.hot, '热门'),
-              (CatalogSort.newItems, '最新'),
-            ])
-              Semantics(
-                button: true,
-                selected: value == option,
-                label: label,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(option),
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : tokens.motion.fast,
-                    curve: Curves.easeOutCubic,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: tokens.space.md - 1,
-                      vertical: tokens.space.xs + 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: value == option
-                          ? colors.surface
-                          : Colors.transparent,
-                      borderRadius: home.pillRadius,
-                      boxShadow: value == option && !dark
-                          ? [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 4,
-                                offset: const Offset(0, 1),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Text(
-                      label,
-                      style: tokens.typo.caption.copyWith(
-                        height: 1.15,
-                        fontWeight: value == option
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: value == option
-                            ? colors.textPrimary
-                            : colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DiscoverSectionAction extends StatelessWidget {
-  const _DiscoverSectionAction({
-    required this.onPressed,
-    required this.child,
-  });
-
-  final VoidCallback onPressed;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    return TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        alignment: AlignmentDirectional.centerEnd,
-        visualDensity: VisualDensity.compact,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const Size(32, 30),
-        padding: EdgeInsets.only(left: tokens.space.xs),
-        foregroundColor: tokens.colors.textSecondary,
-        textStyle: tokens.typo.caption.copyWith(fontWeight: FontWeight.w500),
-      ),
-      child: child,
     );
   }
 }
