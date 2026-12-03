@@ -38,7 +38,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   bool _selectMode = false;
   bool _searchOpen = false;
   bool _scrolled = false;
-  bool _showToolbarTitle = false;
   String _query = '';
   _FavoriteSort _sort = _FavoriteSort.recent;
 
@@ -88,14 +87,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
 
   bool _handleScroll(ScrollNotification notification) {
     if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
-      final pixels = notification.metrics.pixels;
-      final scrolled = pixels > 8.0;
-      final showTitle = pixels > 72.0;
-      if (scrolled != _scrolled || showTitle != _showToolbarTitle) {
-        setState(() {
-          _scrolled = scrolled;
-          _showToolbarTitle = showTitle;
-        });
+      final scrolled = notification.metrics.pixels > 8.0;
+      if (scrolled != _scrolled) {
+        setState(() => _scrolled = scrolled);
       }
     }
     return false;
@@ -134,12 +128,20 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     unawaited(ref.read(playerProvider.notifier).playCatalogQueue(queue));
   }
 
-  Future<void> _downloadSelected(List<Track> tracks) async {
+  Future<void> _downloadSelected(
+    List<Track> tracks, {
+    required BuildContext anchorContext,
+  }) async {
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
         .toList();
     if (chosen.isEmpty) return;
-    final choice = await chooseDownloadQuality(context, chosen);
+    final choice = await chooseDownloadQuality(
+      context,
+      chosen,
+      anchorContext: anchorContext,
+      horizontalAlign: Alignment.centerLeft,
+    );
     if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
@@ -371,7 +373,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       );
     } else {
       toolbar = _FavoritesNormalToolbar(
-        showTitle: _showToolbarTitle,
         hasTracks: allTracks.isNotEmpty,
         enableBlur: enableBlur,
         height: headerHeight,
@@ -383,6 +384,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
 
     return Scaffold(
       body: NoraPageBackdrop(
+        showGlow: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final insets = NoraFloatingHeader.contentInsetsOf(
@@ -401,8 +403,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                         _BatchActionBar(
                           horizontalPadding: insets,
                           hasSelection: _selected.isNotEmpty,
-                          onDownload: () =>
-                              unawaited(_downloadSelected(visibleTracks)),
+                          onDownload: (anchorContext) => unawaited(
+                            _downloadSelected(
+                              visibleTracks,
+                              anchorContext: anchorContext,
+                            ),
+                          ),
                           onAddToPlaylist: (anchorContext) => unawaited(
                             _addSelectedToPlaylist(
                               visibleTracks,
@@ -430,6 +436,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                                 sliver: SliverToBoxAdapter(
                                   child: _FavoritesHero(
                                     tracks: allTracks,
+                                    sort: _sort,
                                     onPlayAll: () => _playAll(allTracks),
                                     onShufflePlay: () =>
                                         _playAll(allTracks, shuffle: true),
@@ -602,7 +609,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
 
 class _FavoritesNormalToolbar extends StatelessWidget {
   const _FavoritesNormalToolbar({
-    required this.showTitle,
     required this.hasTracks,
     required this.enableBlur,
     required this.height,
@@ -611,7 +617,6 @@ class _FavoritesNormalToolbar extends StatelessWidget {
     required this.onMore,
   });
 
-  final bool showTitle;
   final bool hasTracks;
   final bool enableBlur;
   final double height;
@@ -622,7 +627,6 @@ class _FavoritesNormalToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -661,19 +665,14 @@ class _FavoritesNormalToolbar extends StatelessWidget {
           ],
         ),
         IgnorePointer(
-          child: AnimatedOpacity(
-            opacity: showTitle ? 1.0 : 0.0,
-            duration: reduceMotion ? Duration.zero : tokens.motion.fast,
-            curve: Curves.easeOutCubic,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: height * 2 + 24),
-              child: Text(
-                '我的收藏',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tokens.typo.toolbarTitle.copyWith(
-                  color: tokens.colors.textPrimary,
-                ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: height * 2 + 24),
+            child: Text(
+              '我的收藏',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.typo.toolbarTitle.copyWith(
+                color: tokens.colors.textPrimary,
               ),
             ),
           ),
@@ -730,11 +729,13 @@ class _HeaderGlassCircleButton extends StatelessWidget {
 class _FavoritesHero extends ConsumerWidget {
   const _FavoritesHero({
     required this.tracks,
+    required this.sort,
     required this.onPlayAll,
     required this.onShufflePlay,
   });
 
   final List<Track> tracks;
+  final _FavoriteSort sort;
   final VoidCallback onPlayAll;
   final VoidCallback onShufflePlay;
 
@@ -760,12 +761,13 @@ class _FavoritesHero extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '我的收藏',
+                    '共收藏 ${tracks.length} 首',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: tokens.typo.title.copyWith(
+                      fontSize: 19,
                       color: colors.textPrimary,
-                      letterSpacing: -0.3,
+                      letterSpacing: -0.2,
                     ),
                   ),
                   SizedBox(height: space.sm),
@@ -773,14 +775,16 @@ class _FavoritesHero extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.favorite_rounded,
-                        size: 13,
+                        sort == _FavoriteSort.recent
+                            ? Icons.schedule_rounded
+                            : Icons.sort_by_alpha_rounded,
+                        size: 14,
                         color: colors.accent,
                         applyTextScaling: false,
                       ),
                       SizedBox(width: space.xs),
                       Text(
-                        '共收藏 ${tracks.length} 首',
+                        sort == _FavoriteSort.recent ? '按最近收藏排序' : '按歌名排序',
                         style: tokens.typo.caption.copyWith(
                           color: colors.textSecondary,
                           fontWeight: FontWeight.w500,
@@ -1177,7 +1181,7 @@ class _BatchActionBar extends StatelessWidget {
 
   final EdgeInsets horizontalPadding;
   final bool hasSelection;
-  final VoidCallback onDownload;
+  final ValueChanged<BuildContext> onDownload;
   final ValueChanged<BuildContext> onAddToPlaylist;
   final VoidCallback onRemoveFavorites;
 
@@ -1191,13 +1195,15 @@ class _BatchActionBar extends StatelessWidget {
         spacing: tokens.space.sm,
         children: [
           Expanded(
-            child: _BatchActionChip(
-              icon: Icons.download_rounded,
-              label: '下载',
-              enabled: hasSelection,
-              primary: true,
-              border: home.cardBorder,
-              onTap: onDownload,
+            child: Builder(
+              builder: (downloadContext) => _BatchActionChip(
+                icon: Icons.download_rounded,
+                label: '下载',
+                enabled: hasSelection,
+                primary: true,
+                border: home.cardBorder,
+                onTap: () => onDownload(downloadContext),
+              ),
             ),
           ),
           Expanded(

@@ -141,7 +141,10 @@ void main() {
     return player;
   }
 
-  Finder filter(String label) => find.widgetWithText(TextButton, label);
+  Finder filter(String label) => find.ancestor(
+    of: find.textContaining(label),
+    matching: find.byType(TextButton),
+  );
   final list = find.descendant(
     of: find.byType(OfflinePage),
     matching: find.byType(CustomScrollView),
@@ -186,7 +189,8 @@ void main() {
 
       await tester.tap(find.text('离线与本地'));
       await tester.pumpAndSettle();
-      expect(find.text('离线播放不耗流量 · 18首'), findsOneWidget);
+      expect(find.text('共 18 首离线歌曲'), findsOneWidget);
+      expect(find.text('离线播放不耗流量'), findsOneWidget);
       expect(find.text('发现'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.byType(DownloadedMark), findsNothing);
@@ -228,7 +232,7 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('离线播放不耗流量 · 18首'), findsOneWidget);
+      expect(find.text('共 18 首离线歌曲'), findsOneWidget);
 
       await tester.tap(find.byTooltip('${cache.title} 更多操作'));
       await tester.pumpAndSettle();
@@ -240,18 +244,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(removed, isEmpty);
 
-      await tester.tap(find.byTooltip('批量管理'));
+      await tester.tap(find.byTooltip('更多管理'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('批量管理'));
       await tester.pumpAndSettle();
       expect(find.text('播放全部'), findsNothing);
       await tester.tap(find.text('全选'));
       await tester.pumpAndSettle();
       expect(find.text('已选 17 首'), findsOneWidget);
-      await tester.tap(find.text('移除'));
+      await tester.tap(find.text('移除离线'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '移除'));
       await tester.pumpAndSettle();
       expect(removed, entries.skip(1));
-      expect(find.text('离线播放不耗流量 · 1首'), findsOneWidget);
+      expect(find.text('共 1 首离线歌曲'), findsOneWidget);
       expect(find.text('暂无播放缓存'), findsOneWidget);
 
       await tester.tap(find.byTooltip('返回'));
@@ -269,7 +275,7 @@ void main() {
       'keeps the last row and filter labels visible at $size, ${scale}x',
       (tester) async {
         await pumpPage(tester, size: size, dark: true, scale: scale);
-        expect(find.text('离线播放不耗流量 · 18首'), findsOneWidget);
+        expect(find.text('共 18 首离线歌曲'), findsOneWidget);
         final downloadBadge = find.descendant(
           of: find.widgetWithText(TrackRow, download.title),
           matching: find.text('已下载'),
@@ -278,10 +284,10 @@ void main() {
           tester.renderObject<RenderParagraph>(downloadBadge).didExceedMaxLines,
           isFalse,
         );
-        final filterBarBottom = tester.getBottomLeft(filter('缓存')).dy;
+        final playAllBottom = tester.getBottomLeft(find.text('播放全部')).dy;
         expect(
-          filterBarBottom,
-          lessThan(tester.getTopLeft(find.text('播放全部')).dy),
+          playAllBottom,
+          lessThan(tester.getTopLeft(filter('缓存')).dy),
         );
         await tester.tap(find.text('播放全部'));
         await tester.pumpAndSettle();
@@ -298,4 +304,82 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'supports unified hero, filter, search, anchored menu and batch removal',
+    (tester) async {
+      final removed = <OfflineTrack>[];
+      final player = await pumpPage(
+        tester,
+        size: const Size(375, 812),
+        dark: false,
+        removed: removed,
+      );
+
+      expect(find.text('共 18 首离线歌曲'), findsOneWidget);
+      expect(find.text('离线播放不耗流量'), findsOneWidget);
+      expect(find.text('按歌名排序'), findsOneWidget);
+
+      await tester.tap(filter('已下载'));
+      await tester.pumpAndSettle();
+      expect(find.text(cache.title), findsNothing);
+      expect(find.text(download.title), findsOneWidget);
+      await tester.tap(find.text('播放全部'));
+      await tester.pumpAndSettle();
+      expect(player.queue, [download]);
+      expect(player.offline, isTrue);
+
+      await tester.tap(filter('缓存'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('随机播放'));
+      await tester.pumpAndSettle();
+      expect(
+        player.queue,
+        unorderedEquals(entries.skip(1).map((entry) => entry.track)),
+      );
+      expect(player.offline, isTrue);
+
+      await tester.tap(find.byTooltip('搜索离线歌曲'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'dj');
+      await tester.pumpAndSettle();
+      expect(find.byType(TrackRow), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+
+      await tester.tap(find.byTooltip('${cache.title} 更多操作'));
+      await tester.pumpAndSettle();
+      expect(find.text('加入歌单'), findsOneWidget);
+      await tester.tap(find.text('删除播放缓存'));
+      await tester.pumpAndSettle();
+      expect(find.text('移除离线歌曲？'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(removed, isEmpty);
+
+      await tester.tap(find.byTooltip('更多管理'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('已下载优先'));
+      await tester.pumpAndSettle();
+      expect(find.text('已下载优先'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('更多管理'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('批量管理'));
+      await tester.pumpAndSettle();
+      expect(find.text('播放全部'), findsNothing);
+      await tester.tap(find.text('全选'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 17 首'), findsOneWidget);
+      await tester.tap(find.text('移除离线'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '移除'));
+      await tester.pumpAndSettle();
+      expect(removed, unorderedEquals(entries.skip(1)));
+      expect(find.text('共 1 首离线歌曲'), findsOneWidget);
+      expect(find.text('暂无播放缓存'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

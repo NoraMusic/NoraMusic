@@ -216,28 +216,10 @@ class PlayerTransportControls extends StatelessWidget {
             dimension: player.playIconSize - tokens.space.xs,
             child: CircularProgressIndicator(strokeWidth: 2.5, color: onAccent),
           )
-        : AnimatedSwitcher(
-            duration: MotionDurations.resolve(context, MotionDurations.micro),
-            transitionBuilder: glassButtonSize == null
-                ? AnimatedSwitcher.defaultTransitionBuilder
-                : (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: animation.drive(
-                        Tween<double>(
-                          begin: 0.82,
-                          end: 1.0,
-                        ).chain(CurveTween(curve: MotionCurves.micro)),
-                      ),
-                      child: child,
-                    ),
-                  ),
-            child: Icon(
-              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              key: ValueKey(isPlaying),
-              size: player.playIconSize,
-              color: onAccent,
-            ),
+        : Icon(
+            isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            size: player.playIconSize,
+            color: onAccent,
           );
     final playButton = glassButtonSize == null
         ? PlayerControlButton(
@@ -324,7 +306,7 @@ class PlayerTransportControls extends StatelessWidget {
         width: layout.playButtonSize,
         height: layout.playButtonSize,
         lite: onPressed == null,
-        interactiveTouch: onPressed != null,
+        interactiveTouch: false,
         excludeFromBatch: true,
         refractionBoost: 0.03,
         tint: onPressed != null
@@ -346,12 +328,7 @@ class PlayerTransportControls extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: onPressed == null
-                ? null
-                : () {
-                    HapticFeedback.mediumImpact();
-                    onPressed();
-                  },
+            onTap: onPressed,
             child: Center(child: icon),
           ),
         ),
@@ -432,8 +409,6 @@ class PlayerControlButton extends StatelessWidget {
           : () {
               if (fill == null) {
                 HapticFeedback.lightImpact();
-              } else {
-                HapticFeedback.mediumImpact();
               }
               onTap();
             },
@@ -451,13 +426,9 @@ class PlayerControlButton extends StatelessWidget {
     );
     if (fill == null) return button;
 
-    return NoraButtonScale(
-      enabled: onTap != null,
-      pressScale: MotionTokens.of(context).iconPressScale,
-      child: DecoratedBox(
-        decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: shadows),
-        child: button,
-      ),
+    return DecoratedBox(
+      decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: shadows),
+      child: button,
     );
   }
 }

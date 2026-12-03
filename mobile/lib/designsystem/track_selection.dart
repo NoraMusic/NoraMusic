@@ -41,6 +41,7 @@ class TrackSelectionBar extends StatelessWidget {
     required this.onToggleAll,
     required this.onCancel,
     this.onDownload,
+    this.onDownloadWithContext,
     this.downloadLabel = '下载',
     this.totalCount,
     this.onAddToPlaylist,
@@ -60,6 +61,9 @@ class TrackSelectionBar extends StatelessWidget {
   final VoidCallback onToggleAll;
   /// 可选：批量下载回调。
   final VoidCallback? onDownload;
+
+  /// 可选：带下载按钮上下文的批量下载回调，用于就近弹出音质选择。
+  final ValueChanged<BuildContext>? onDownloadWithContext;
   /// 可选：批量加入歌单回调。
   final VoidCallback? onAddToPlaylist;
   /// 可选：批量移除回调。
@@ -137,17 +141,27 @@ class TrackSelectionBar extends StatelessWidget {
     );
     const actionGap = 6.0;
     final actions = [
-      if (onDownload != null)
-        _BarAction(
-          icon: Icons.download_rounded,
-          label: downloadLabel,
-          color: hasSelection
-              ? tokens.colors.textOnAccent
-              : tokens.colors.textTertiary.withValues(alpha: 0.6),
-          background: hasSelection
-              ? tokens.colors.accent
-              : tokens.colors.surfaceVariant,
-          onTap: hasSelection ? onDownload : null,
+      if (onDownload != null || onDownloadWithContext != null)
+        Builder(
+          builder: (downloadContext) => _BarAction(
+            icon: Icons.download_rounded,
+            label: downloadLabel,
+            color: hasSelection
+                ? tokens.colors.textOnAccent
+                : tokens.colors.textTertiary.withValues(alpha: 0.6),
+            background: hasSelection
+                ? tokens.colors.accent
+                : tokens.colors.surfaceVariant,
+            onTap: hasSelection
+                ? () {
+                    if (onDownloadWithContext != null) {
+                      onDownloadWithContext!(downloadContext);
+                    } else {
+                      onDownload?.call();
+                    }
+                  }
+                : null,
+          ),
         ),
       if (onAddToPlaylist != null)
         _BarAction(
@@ -302,11 +316,21 @@ class TrackSelectionBar extends StatelessWidget {
           spacing: tokens.space.sm,
           runSpacing: tokens.space.xxs,
           children: [
-            if (onDownload != null)
-              action(
-                downloadLabel,
-                icon: Icons.download_rounded,
-                onPressed: hasSelection ? onDownload : null,
+            if (onDownload != null || onDownloadWithContext != null)
+              Builder(
+                builder: (downloadContext) => action(
+                  downloadLabel,
+                  icon: Icons.download_rounded,
+                  onPressed: hasSelection
+                      ? () {
+                          if (onDownloadWithContext != null) {
+                            onDownloadWithContext!(downloadContext);
+                          } else {
+                            onDownload?.call();
+                          }
+                        }
+                      : null,
+                ),
               ),
             if (onAddToPlaylist != null)
               action(

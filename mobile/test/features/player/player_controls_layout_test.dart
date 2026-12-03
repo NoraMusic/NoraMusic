@@ -528,7 +528,7 @@ void main() {
     final tap = await tester.startGesture(tester.getCenter(icon));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    expect(tester.getRect(icon).width / restWidth, closeTo(0.94, 0.01));
+    expect(tester.getRect(icon).width / restWidth, closeTo(0.98, 0.01));
     expect(player.playToggles, 0);
 
     await tap.up();

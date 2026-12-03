@@ -31,6 +31,7 @@ Future<void> showCatalogTrackActions(
       builder: (menuContext) => _AnchoredCatalogTrackActions(
         pageContext: context,
         menuContext: menuContext,
+        anchorContext: anchorContext,
         track: track,
       ),
     );
@@ -45,11 +46,13 @@ class _AnchoredCatalogTrackActions extends ConsumerWidget {
   const _AnchoredCatalogTrackActions({
     required this.pageContext,
     required this.menuContext,
+    required this.anchorContext,
     required this.track,
   });
 
   final BuildContext pageContext;
   final BuildContext menuContext;
+  final BuildContext anchorContext;
   final Track track;
 
   @override
@@ -121,6 +124,7 @@ class _AnchoredCatalogTrackActions extends ConsumerWidget {
                   ref,
                   track,
                   popAfter: false,
+                  anchorContext: anchorContext,
                 ),
               );
             },
@@ -254,8 +258,14 @@ class CatalogTrackActions extends ConsumerWidget {
     WidgetRef ref,
     Track track, {
     bool popAfter = true,
+    BuildContext? anchorContext,
   }) async {
-    final choice = await chooseDownloadQuality(context, [track]);
+    final choice = await chooseDownloadQuality(
+      context,
+      [track],
+      anchorContext: anchorContext,
+      horizontalAlign: Alignment.centerRight,
+    );
     if (!context.mounted || choice == null) return;
     final created = ref
         .read(libraryProvider.notifier)

@@ -31,47 +31,53 @@ class NoraAmbientMotionScope extends InheritedWidget {
       enabled != oldWidget.enabled;
 }
 
-/// 页面统一背景:径向渐变底 + 可选背景图片 + 柔和氛围光斑(默认开启,低不透明度)。
+/// 页面统一背景：主题底色、可选背景图片，以及默认开启的径向渐变和氛围光斑。
 /// 替代各页散写的 Container + LinearGradient(backgroundGradient)。
 class NoraPageBackdrop extends StatelessWidget {
   /// 创建页面统一背景。
-  const NoraPageBackdrop({super.key, required this.child});
+  const NoraPageBackdrop({
+    super.key,
+    required this.child,
+    this.showGlow = true,
+  });
 
   /// 页面内容。
   final Widget child;
 
-  /// 叠放径向渐变底色、可选背景图与氛围光斑。
+  /// 是否叠加径向渐变和氛围光斑。
+  final bool showGlow;
+
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // 浅色/深色均从主题 canvas 出发，保持 Apple 极简通透底色
-    final gradientColors = isDark
-        ? [
-            tokens.colors.canvas,
-            Color.lerp(tokens.colors.canvas, tokens.colors.surface, 0.35)!,
-          ]
-        : [
-            tokens.colors.canvas,
-            Color.lerp(tokens.colors.canvas, tokens.colors.surfaceVariant, 0.45)!,
-          ];
+    final canvas = tokens.colors.canvas;
 
     return ColoredBox(
-      color: gradientColors.first,
+      color: canvas,
       child: Stack(
         fit: StackFit.expand,
         children: [
           // 柔和径向渐变从顶部中心扩散，为液态玻璃提供透射层次
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment.topCenter,
-                radius: 1.45,
-                colors: gradientColors,
+          if (showGlow)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.topCenter,
+                  radius: 1.45,
+                  colors: [
+                    canvas,
+                    isDark
+                        ? Color.lerp(canvas, tokens.colors.surface, 0.35)!
+                        : Color.lerp(
+                            canvas,
+                            tokens.colors.surfaceVariant,
+                            0.45,
+                          )!,
+                  ],
+                ),
               ),
             ),
-          ),
           // 背景图片层（如果主题指定了背景图片）
           if (tokens.backgroundImage != null)
             _BackgroundImage(
@@ -80,17 +86,20 @@ class NoraPageBackdrop extends StatelessWidget {
               blur: tokens.backgroundImageBlur,
             ),
           // 氛围光斑：无壁纸纯色主题提高光斑透明度，直接传给 AmbientBlobs 避免全屏 Opacity SaveLayer
-          Consumer(
-            builder: (context, ref, _) => AmbientBlobs(
-              animate:
-                  NoraAmbientMotionScope.enabledOf(context) &&
-                  noraAllowsMotion(context, ref) &&
-                  ref.watch(playerProvider.select((state) => state.isPlaying)),
-              opacityScale: tokens.backgroundImage == null
-                  ? (isDark ? 0.48 : 0.58)
-                  : (isDark ? 0.18 : 0.22),
+          if (showGlow)
+            Consumer(
+              builder: (context, ref, _) => AmbientBlobs(
+                animate:
+                    NoraAmbientMotionScope.enabledOf(context) &&
+                    noraAllowsMotion(context, ref) &&
+                    ref.watch(
+                      playerProvider.select((state) => state.isPlaying),
+                    ),
+                opacityScale: tokens.backgroundImage == null
+                    ? (isDark ? 0.48 : 0.58)
+                    : (isDark ? 0.18 : 0.22),
+              ),
             ),
-          ),
           ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
             child: LiquidGlassBatch(

@@ -193,6 +193,10 @@ void main() {
       expect(outcome.pendingReason, isNull);
       expect(await file.readAsBytes(), orderedEquals(audio));
       repository.invalidate();
+      expect(
+        (await repository.readArtwork(local.track.key))?.bytes,
+        orderedEquals(bytes),
+      );
       expect((await repository.readTags(local))?.artwork, orderedEquals(bytes));
 
       await repository.delete(local);

@@ -9,6 +9,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
 import 'package:noramusic/features/library/application/cover_artwork.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
@@ -53,9 +54,26 @@ ImageProvider? catalogTrackCover(
   bool preferHighResolution = false,
 }) {
   if (track == null) return null;
+  var coverTrack = track;
+  if (track.key.sourceCode == SourceCode.local) {
+    final local = ref.watch(localTrackArtworkProvider(track.key)).value;
+    final image = localCover(local?.bytes);
+    if (image != null) return image;
+    coverTrack =
+        local?.sourceTrack ??
+        ref.watch(
+          localMusicProvider.select(
+            (state) => state.files
+                .where((file) => file.track.key == track.key)
+                .firstOrNull
+                ?.sourceTrack,
+          ),
+        ) ??
+        track;
+  }
   final uri = catalogTrackCoverUriFromProvider(
     ref,
-    track,
+    coverTrack,
     preferResolved: preferResolved,
   );
   return uri == null
@@ -63,7 +81,7 @@ ImageProvider? catalogTrackCover(
       : catalogCover(
           ref,
           uri,
-          track.key.sourceCode,
+          coverTrack.key.sourceCode,
           preferHighResolution: preferHighResolution,
         );
 }

@@ -72,7 +72,6 @@ class ProfilePage extends ConsumerWidget {
               ),
               _ => _ProfileContent(
                 padding: contentPadding.copyWith(bottom: 0),
-                viewportWidth: constraints.maxWidth,
               ),
             },
           );
@@ -329,54 +328,31 @@ class _ProfileTopHeader extends ConsumerWidget {
   }
 }
 
-class _ProfileContent extends ConsumerStatefulWidget {
-  const _ProfileContent({required this.padding, required this.viewportWidth});
+class _ProfileContent extends ConsumerWidget {
+  const _ProfileContent({required this.padding});
 
   final EdgeInsets padding;
-  final double viewportWidth;
 
   @override
-  ConsumerState<_ProfileContent> createState() => _ProfileContentState();
-}
-
-class _ProfileContentState extends ConsumerState<_ProfileContent> {
-  bool _playlistGrid = false;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     ref.watch(libraryProvider);
     final playlists = ref.read(libraryProvider.notifier).playlists;
     final horizontalPadding = EdgeInsets.only(
-      left: widget.padding.left,
-      right: widget.padding.right,
+      left: padding.left,
+      right: padding.right,
     );
-    final contentWidth = math.max(
-      0.0,
-      widget.viewportWidth - widget.padding.left - widget.padding.right,
-    );
-    final gridItemWidth = math.max(0.0, (contentWidth - home.gridGap) / 2);
-    final gridCardPad = tokens.space.sm + 2;
-    final gridCoverSize = math.max(0.0, gridItemWidth - 2 * gridCardPad);
-    final gridMainAxisExtent =
-        gridCardPad * 2 +
-        gridCoverSize +
-        tokens.space.sm +
-        _lineHeight(context, tokens.typo.bodyStrong) +
-        tokens.space.xxs +
-        _lineHeight(context, tokens.typo.caption) +
-        6;
 
     return CustomScrollView(
       key: const PageStorageKey('profile-scroll'),
       slivers: [
         SliverPadding(
-          padding: horizontalPadding.copyWith(top: widget.padding.top),
+          padding: horizontalPadding.copyWith(top: padding.top),
           sliver: SliverList.list(
             children: [
               const _ProfileTopHeader(),
-              SizedBox(height: tokens.space.md + 2),
+              SizedBox(height: tokens.space.md + 4),
               const _PersistenceError(),
               const _LibraryAssetRow(),
             ],
@@ -393,14 +369,7 @@ class _ProfileContentState extends ConsumerState<_ProfileContent> {
             slivers: [
               SliverList.list(
                 children: [
-                  _PlaylistHeading(
-                    count: playlists.length,
-                    gridView: _playlistGrid,
-                    onToggleView: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _playlistGrid = !_playlistGrid);
-                    },
-                  ),
+                  _PlaylistHeading(count: playlists.length),
                   SizedBox(height: home.sectionTitleGap),
                   if (playlists.isEmpty)
                     Padding(
@@ -415,7 +384,7 @@ class _ProfileContentState extends ConsumerState<_ProfileContent> {
                     ),
                 ],
               ),
-              if (playlists.isNotEmpty && !_playlistGrid)
+              if (playlists.isNotEmpty)
                 SliverList.builder(
                   itemCount: playlists.length,
                   itemBuilder: (context, index) {
@@ -425,23 +394,6 @@ class _ProfileContentState extends ConsumerState<_ProfileContent> {
                       playlist: playlist,
                       first: index == 0,
                       last: index == playlists.length - 1,
-                    );
-                  },
-                ),
-              if (playlists.isNotEmpty && _playlistGrid)
-                SliverGrid.builder(
-                  itemCount: playlists.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: home.gridGap,
-                    crossAxisSpacing: home.gridGap,
-                    mainAxisExtent: gridMainAxisExtent,
-                  ),
-                  itemBuilder: (context, index) {
-                    final playlist = playlists[index];
-                    return _PlaylistGridCard(
-                      key: ValueKey('playlist-grid-${playlist.id}'),
-                      playlist: playlist,
                     );
                   },
                 ),
@@ -500,13 +452,13 @@ class _ProfileSkeleton extends StatelessWidget {
             children: [
               NoraSkeletonBox(height: 48, borderRadius: home.pillRadius),
               Row(
-                spacing: tokens.space.sm + 2,
+                spacing: tokens.space.sm,
                 children: [
                   for (var index = 0; index < 3; index++)
                     Expanded(
                       child: NoraSkeletonBox(
-                        height: 104,
-                        borderRadius: home.cardRadius,
+                        height: 46,
+                        borderRadius: home.pillRadius,
                       ),
                     ),
                 ],

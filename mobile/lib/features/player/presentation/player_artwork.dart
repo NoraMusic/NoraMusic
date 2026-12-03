@@ -45,28 +45,31 @@ PlayerArtwork playerArtwork(
           ),
         )
       : null;
-  final coverTrack = downloaded ?? resource ?? original;
-  final localTags = original != null
-      ? ref.watch(localEmbeddedTagsProvider(original.key))
+  final localArtwork = original != null
+      ? ref.watch(localTrackArtworkProvider(original.key))
       : null;
-  final embedded = localCover(localTags?.asData?.value?.artwork);
-  final waitingForLocalTags = localTags?.isLoading == true;
+  final downloadTrack = downloaded ?? localArtwork?.value?.sourceTrack;
+  final coverTrack = downloadTrack ?? resource ?? original;
+  final embedded = localCover(localArtwork?.value?.bytes);
+  final waitingForLocalArtwork = localArtwork?.isLoading == true;
   // 目录曲目也可能已经有下载完成的本地文件。只有合法的内嵌图片才具有
   // 决定性;空标签或被拒绝的标签要继续使用与直接播放相同的、已解析出
   // 的目录封面。
   final localOnly =
-      embedded != null || (isLocal && (!isIOS || waitingForLocalTags));
+      embedded != null ||
+      (isLocal &&
+          (!isIOS || (waitingForLocalArtwork && coverTrack?.coverUrl == null)));
   final resolvedUri = localOnly || coverTrack == null
       ? null
       : catalogTrackCoverUriFromProvider(ref, coverTrack, preferResolved: true);
   final resolved = resolvedUri == null
       ? null
       : catalogCover(ref, resolvedUri, coverTrack!.key.sourceCode);
-  final fallbackTrack = downloaded?.coverUrl != null
-      ? downloaded
+  final fallbackTrack = downloadTrack?.coverUrl != null
+      ? downloadTrack
       : (original?.coverUrl != null ? original : coverTrack);
   ImageProvider? fallback;
-  if (!localOnly && fallbackTrack?.coverUrl != null && !waitingForLocalTags) {
+  if (!localOnly && fallbackTrack?.coverUrl != null) {
     fallback = catalogCover(
       ref,
       fallbackTrack!.coverUrl!,

@@ -9,7 +9,7 @@ final class NoraPlatform: NSObject, FlutterPlugin {
     NoraLxRuntime.register(with: registrar)
     let platform = NoraPlatform()
     let messenger = registrar.messenger()
-    for name in ["noramusic/download_tags", "noramusic/system"] {
+    for name in ["noramusic/download_tags", "noramusic/system", "noramusic/audio_cache"] {
       let channel = FlutterMethodChannel(name: name, binaryMessenger: messenger)
       registrar.addMethodCallDelegate(platform, channel: channel)
     }
@@ -23,6 +23,20 @@ final class NoraPlatform: NSObject, FlutterPlugin {
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any]
     switch call.method {
+    case "validate":
+      guard let path = args?["path"] as? String,
+        let deadline = (args?["deadline"] as? NSNumber)?.doubleValue
+      else {
+        result(FlutterError(code: "CACHE_INVALID", message: nil, details: nil))
+        return
+      }
+      let expected = (args?["expectedDurationMs"] as? NSNumber)?.doubleValue ?? 0
+      Task { @MainActor in
+        let valid = await Task.detached(priority: .utility) {
+          Self.validateCachedAudio(path: path, expected: expected, deadline: deadline)
+        }.value
+        result(valid ? nil : FlutterError(code: "CACHE_INVALID", message: nil, details: nil))
+      }
     case "read":
       guard let path = args?["path"] as? String else {
         result(nil)
@@ -70,6 +84,46 @@ final class NoraPlatform: NSObject, FlutterPlugin {
     try FileManager.default.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
     ).appending(path: "NoraMusic", directoryHint: .isDirectory)
+  }
+
+  private static func validateCachedAudio(path: String, expected: Double, deadline: Double) -> Bool {
+    guard let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    else { return false }
+    let root = cache.appendingPathComponent("NoraMusic/audio-cache", isDirectory: true)
+      .resolvingSymlinksInPath()
+    let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    guard url.deletingLastPathComponent().path == root.path,
+      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    else { return false }
+
+    do {
+      let file = try AVAudioFile(forReading: url)
+      let declaredFrames = file.length
+      let rate = file.processingFormat.sampleRate
+      guard rate.isFinite, rate > 0,
+        let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8_192)
+      else { return false }
+      var decodedFrames: AVAudioFramePosition = 0
+      let chunk = AVAudioFramePosition(buffer.frameCapacity)
+      // Streaming FLAC can leave the total sample count unset in STREAMINFO.
+      while declaredFrames <= 0 || decodedFrames < declaredFrames {
+        guard Date().timeIntervalSince1970 * 1_000 < deadline else { return false }
+        let frames = declaredFrames > 0 ? min(chunk, declaredFrames - decodedFrames) : chunk
+        do {
+          try file.read(into: buffer, frameCount: AVAudioFrameCount(frames))
+        } catch let error as NSError
+          where error.domain == NSOSStatusErrorDomain && error.code == Int(kAudioFileEndOfFileError) {
+          break
+        }
+        if buffer.frameLength == 0 { break }
+        decodedFrames += AVAudioFramePosition(buffer.frameLength)
+      }
+      let requiredMs = max(expected, Double(max(0, declaredFrames)) * 1_000 / rate)
+      let decodedMs = Double(decodedFrames) * 1_000 / rate
+      return decodedFrames > 0 && decodedMs >= requiredMs - max(2_000, requiredMs / 100)
+    } catch {
+      return false
+    }
   }
 
   private static func metadata(path: String, includeArtwork: Bool) async -> [String: Any]? {

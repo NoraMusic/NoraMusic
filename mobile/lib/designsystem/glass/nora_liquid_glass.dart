@@ -268,7 +268,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       activeShadows = const [];
     }
 
-    final shape = isLite
+    // 胶囊形状（isPill）使用标准圆角矩形以与 RRect 描边/阴影的半圆端面精确重合，
+    // 避免超椭圆（squircle）与标准 RRect 在胶囊肩部错位产生双边伪影。
+    final shape = (isLite || isPill)
         ? LiquidGlassShape.roundedRectangle(cornerRadius: cornerRadius)
         : LiquidGlassShape.continuousRoundedRectangle(
             cornerRadius: cornerRadius,
@@ -315,11 +317,13 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               color: Colors.white,
             )
           : LiquidGlassLight.specular(
-              thickness: floatingShadow ? 1.8 : 3.4,
-              sharpness: floatingShadow ? 0.82 : 0.52,
+              thickness: floatingShadow ? (isDark ? 1.35 : 1.8) : 3.4,
+              sharpness: floatingShadow ? (isDark ? 0.56 : 0.72) : 0.52,
               angle: 39.0,
               spread: floatingShadow ? 0.90 : 0.88,
-              intensity: floatingShadow ? (isDark ? 0.65 : 0.95) : 1.0,
+              intensity: floatingShadow
+                  ? (isDark ? 0.28 : 0.90)
+                  : (isDark ? 0.72 : 1.0),
             ),
       glow: isLite || hasNonUniformCorners
           ? null
@@ -328,8 +332,8 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               angle: 129.0,
               spread: floatingShadow ? 0.45 : 0.50,
               intensity: floatingShadow
-                  ? (isDark ? 0.25 : 0.42)
-                  : (isDark ? 0.35 : 0.52),
+                  ? (isDark ? 0.12 : 0.40)
+                  : (isDark ? 0.30 : 0.52),
             ),
       shadow: useNativeShaderChrome
           ? LiquidGlassShadow(
@@ -715,17 +719,18 @@ class _GlassFloatingEdgePainter extends CustomPainter {
     final rrect = borderRadius.toRRect(rect);
 
     if (isDark) {
-      const stroke = 0.8;
+      // 深色底：柔和连续的顶部微光发丝边，避免对角渐变与着色器高光在胶囊两端叠成刺眼白边。
+      const stroke = 0.6;
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.20),
-            Colors.white.withValues(alpha: 0.06),
-            Colors.white.withValues(alpha: 0.12),
+            Colors.white.withValues(alpha: 0.11),
+            Colors.white.withValues(alpha: 0.07),
+            Colors.white.withValues(alpha: 0.05),
           ],
           stops: const [0.0, 0.50, 1.0],
         ).createShader(rect);

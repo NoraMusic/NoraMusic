@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,11 +16,14 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
+import 'package:noramusic/features/catalog/application/catalog_artwork.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/offline_library.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/player/application/audio_playback_service.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -171,6 +176,24 @@ class _StubPlayer extends PlayerNotifier {
   @override
   void next({bool loop = false}) {
     nextCount += 1;
+  }
+
+  @override
+  Future<void> playCatalogTrack(
+    Track track, {
+    String? roomId,
+    bool continuingFailureChain = false,
+    PlaybackPreparation? prepared,
+    bool offlineOnly = false,
+  }) async {
+    state = state.copyWith(
+      catalogTrack: track,
+      isPlaying: true,
+      recentTracks: [
+        track,
+        ...state.recentTracks.where((item) => item.key != track.key),
+      ],
+    );
   }
 }
 
@@ -525,6 +548,90 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
     },
   );
+
+  testWidgets('recent downloads keep their local cover when played', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(375, 812));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final coverBytes = (await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const Color(0xff106896), BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(600, 600);
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!
+          .buffer
+          .asUint8List();
+      image.dispose();
+      picture.dispose();
+      return bytes;
+    }))!;
+    final now = DateTime.utc(2026);
+    final localTrack = Track(
+      key: SongKey(sourceCode: SourceCode.local, remoteSongId: 'cover-fixture'),
+      title: '已下载的歌',
+      artists: const [ArtistRef(name: 'NoraMusic')],
+      sourceLabel: SourceCode.local.value,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final player = _StubPlayer(
+      PlayerState(
+        recentTracks: [_StubCatalogRepository._chartTracks.first, localTrack],
+      ),
+    );
+    final cloud = FakeCloud();
+    addTearDown(cloud.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cloudRepositoryProvider.overrideWithValue(cloud),
+          playerProvider.overrideWith(() => player),
+          libraryProvider.overrideWith(() => _StubProfileLibrary([])),
+          offlineInventoryProvider.overrideWith((ref) async => const []),
+          catalogArtworkProvider.overrideWith((ref, request) => null),
+          localTrackArtworkProvider.overrideWith(
+            (ref, key) async => key == localTrack.key
+                ? (bytes: coverBytes, sourceTrack: null)
+                : null,
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(extensions: [noraLightTokens]),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const ProfilePage(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final tile = find.byKey(ValueKey(localTrack.key));
+    final cover = find.descendant(of: tile, matching: find.byType(CoverImage));
+    final image = MemoryImage(coverBytes);
+    expect(tester.widget<CoverImage>(cover).image, image);
+    await tester.runAsync(() => precacheImage(image, tester.element(tile)));
+    await tester.pump();
+
+    await tester.tap(tile);
+    await tester.pump();
+    expect(
+      find.descendant(of: tile, matching: find.byIcon(Icons.graphic_eq_rounded)),
+      findsOneWidget,
+    );
+    expect(tester.widget<CoverImage>(cover).image, image);
+    expect(
+      tester
+          .widget<RawImage>(
+            find.descendant(of: tile, matching: find.byType(RawImage)),
+          )
+          .image
+          ?.width,
+      600,
+    );
+  });
 
   for (final grid in [false, true]) {
     testWidgets(

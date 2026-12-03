@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
+import 'package:noramusic/designsystem/nora_anchored_menu.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -27,10 +28,10 @@ String downloadQualityLabel(AudioQuality quality) => switch (quality) {
 };
 
 String _downloadQualityDescription(AudioQuality quality) => switch (quality) {
-  AudioQuality.standard => '体积小，更省流量',
-  AudioQuality.high => '音质与体积均衡',
-  AudioQuality.lossless => '无损音质，体积较大',
-  AudioQuality.hires => '录音室级音质，体积最大',
+  AudioQuality.standard => '省流量',
+  AudioQuality.high => '均衡',
+  AudioQuality.lossless => '无损',
+  AudioQuality.hires => '母带级',
 };
 
 /// 返回 [tracks] 可以请求的音质选项列表。
@@ -53,10 +54,15 @@ List<AudioQuality> downloadQualityOptions({
   return options.toList()..sort((a, b) => a.index.compareTo(b.index));
 }
 
-/// 弹出下载音质选择底部面板；返回所选音质，null 表示用户取消。
+/// 弹出下载音质选择：传入 [anchorContext] 时紧贴下载操作按钮就近弹出紧凑菜单，
+/// 未传入时回退为底部面板；返回所选音质，null 表示用户取消。
 Future<DownloadQualityChoice?> chooseDownloadQuality(
   BuildContext context,
   Iterable<Track> tracks, {
+  BuildContext? anchorContext,
+  Alignment horizontalAlign = Alignment.centerLeft,
+  AudioQuality? selectedQuality,
+  bool hasExplicitSelection = false,
   bool fullBleed = false,
   AnimationStyle? animationStyle,
   PopupRoute<dynamic>? replaces,
@@ -66,6 +72,20 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('所选曲目没有可下载的音源')));
     return Future.value();
+  }
+  if (anchorContext != null && anchorContext.mounted) {
+    return showNoraAnchoredMenu<DownloadQualityChoice>(
+      context,
+      anchorContext: anchorContext,
+      width: 248,
+      horizontalAlign: horizontalAlign,
+      builder: (menuContext) => _AnchoredDownloadQualityMenu(
+        tracks: candidates,
+        selectedQuality: selectedQuality,
+        hasExplicitSelection: hasExplicitSelection,
+        onSelected: (choice) => Navigator.of(menuContext).pop(choice),
+      ),
+    );
   }
   return showNoraSheet<DownloadQualityChoice>(
     context,
@@ -80,6 +100,94 @@ Future<DownloadQualityChoice?> chooseDownloadQuality(
       ),
     ),
   );
+}
+
+class _AnchoredDownloadQualityMenu extends ConsumerWidget {
+  const _AnchoredDownloadQualityMenu({
+    required this.tracks,
+    required this.onSelected,
+    this.selectedQuality,
+    this.hasExplicitSelection = false,
+  });
+
+  final List<Track> tracks;
+  final ValueChanged<DownloadQualityChoice> onSelected;
+  final AudioQuality? selectedQuality;
+  final bool hasExplicitSelection;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraThemeTokens.of(context);
+    final colors = tokens.colors;
+    if (isIOS &&
+        tracks.every((track) => track.key.sourceCode == SourceCode.demo)) {
+      return NoraAnchoredMenuItem(
+        leading: _QualityTierBadge.custom(
+          label: 'WAV',
+          color: colors.accent,
+          selected: true,
+        ),
+        title: '试听音频 WAV',
+        onTap: () => onSelected(const DownloadQualityChoice(null)),
+      );
+    }
+
+    final active = ref.watch(sourceManagerProvider).active;
+    final declaredQualities = <SourceCode, Set<String>>{
+      if (active.isReady)
+        for (final entry in active.capabilities.entries)
+          entry.key: entry.value.qualities,
+    };
+    final options = downloadQualityOptions(
+      tracks: tracks,
+      declaredQualities: declaredQualities,
+    );
+    final highest = options.isEmpty ? null : options.last;
+    final autoSelected = hasExplicitSelection && selectedQuality == null;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NoraAnchoredMenuItem(
+          leading: SizedBox(
+            width: 24,
+            child: Center(
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                size: tokens.heights.iconMd,
+                color: colors.accent,
+              ),
+            ),
+          ),
+          title: highest == null
+              ? '自动'
+              : '自动 · ${downloadQualityLabel(highest)}',
+          selected: autoSelected,
+          trailing: _RecommendBadge(color: colors.accent),
+          onTap: () => onSelected(const DownloadQualityChoice(null)),
+        ),
+        for (final quality in options) ...[
+          NoraAnchoredMenuItem(
+            leading: _QualityTierBadge(
+              quality: quality,
+              selected: hasExplicitSelection && selectedQuality == quality,
+            ),
+            title: downloadQualityLabel(quality),
+            selected: hasExplicitSelection && selectedQuality == quality,
+            trailing: hasExplicitSelection && selectedQuality == quality
+                ? Icon(Icons.check_rounded, size: 18, color: colors.accent)
+                : Text(
+                    _downloadQualityDescription(quality),
+                    style: tokens.typo.label.copyWith(
+                      color: colors.textTertiary,
+                    ),
+                  ),
+            onTap: () => onSelected(DownloadQualityChoice(quality)),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 /// 音质选择面板内容：列出"自动"（默认推荐）与音源声明支持的各音质选项。
@@ -99,8 +207,11 @@ final class DownloadQualityContent extends ConsumerWidget {
     if (isIOS &&
         tracks.every((track) => track.key.sourceCode == SourceCode.demo)) {
       return _QualityTile(
-        icon: Icons.high_quality_outlined,
-        color: tokens.colors.accent,
+        leading: _QualityTierBadge.custom(
+          label: 'WAV',
+          color: tokens.colors.accent,
+          selected: true,
+        ),
         title: '试听音频 WAV',
         subtitle: tracks.length == 1 ? '保存到离线随身听' : '下载 ${tracks.length} 首试听曲目',
         onTap: () => onSelected(const DownloadQualityChoice(null)),
@@ -134,19 +245,26 @@ final class DownloadQualityContent extends ConsumerWidget {
             ),
           ),
         _QualityTile(
-          icon: Icons.auto_awesome,
-          color: tokens.colors.accent,
+          leading: SizedBox(
+            width: 24,
+            child: Center(
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                size: 20,
+                color: tokens.colors.accent,
+              ),
+            ),
+          ),
           title: highest == null
               ? '自动'
               : '自动 · ${downloadQualityLabel(highest)}',
-          subtitle: '从音源最高品质开始，不支持时逐级降级',
+          subtitle: '优先最高音质',
           trailing: _RecommendBadge(color: tokens.colors.accent),
           onTap: () => onSelected(const DownloadQualityChoice(null)),
         ),
         for (final quality in options)
           _QualityTile(
-            icon: Icons.high_quality_outlined,
-            color: tokens.colors.textSecondary,
+            leading: _QualityTierBadge(quality: quality),
             title: downloadQualityLabel(quality),
             subtitle: _downloadQualityDescription(quality),
             onTap: () => onSelected(DownloadQualityChoice(quality)),
@@ -156,19 +274,94 @@ final class DownloadQualityContent extends ConsumerWidget {
   }
 }
 
-/// 单个音质选项条目：图标、标题、副标题说明与可选尾部徽标的可点击卡片。
+/// 等宽圆角细边框音质档位徽标（SD / HQ / SQ / HR），兼容深浅色与选中态。
+class _QualityTierBadge extends StatelessWidget {
+  const _QualityTierBadge({required AudioQuality this.quality, this.selected = false})
+    : _customLabel = null,
+      _customColor = null;
+
+  const _QualityTierBadge.custom({
+    required String label,
+    required Color color,
+    this.selected = false,
+  }) : quality = null,
+       _customLabel = label,
+       _customColor = color;
+
+  final AudioQuality? quality;
+  final bool selected;
+  final String? _customLabel;
+  final Color? _customColor;
+
+  String get _label =>
+      _customLabel ??
+      switch (quality!) {
+        AudioQuality.standard => 'SD',
+        AudioQuality.high => 'HQ',
+        AudioQuality.lossless => 'SQ',
+        AudioQuality.hires => 'HR',
+      };
+
+  Color _resolveColor(NoraThemeTokens tokens) {
+    if (selected) return tokens.colors.accent;
+    if (_customColor != null) return _customColor;
+    final dark = tokens.brightness == Brightness.dark;
+    return switch (quality!) {
+      AudioQuality.standard => tokens.colors.textTertiary,
+      AudioQuality.high => tokens.colors.textSecondary,
+      AudioQuality.lossless =>
+        dark ? const Color(0xFF8BA4F8) : const Color(0xFF4F64B8),
+      AudioQuality.hires =>
+        dark ? const Color(0xFFE0B24C) : const Color(0xFFC9972E),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final color = _resolveColor(tokens);
+    final dark = tokens.brightness == Brightness.dark;
+    return Container(
+      width: 24,
+      height: 18,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: selected || quality == AudioQuality.hires
+            ? color.withValues(alpha: dark ? 0.14 : 0.08)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: color.withValues(alpha: dark ? 0.85 : 0.78),
+          width: 1.1,
+        ),
+      ),
+      child: Text(
+        _label,
+        maxLines: 1,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          fontSize: _label.length > 2 ? 8.5 : 9.5,
+          fontWeight: FontWeight.w700,
+          height: 1.0,
+          letterSpacing: -0.2,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+/// 单个音质选项条目：徽标、标题、副标题说明与可选尾部徽标的可点击卡片。
 class _QualityTile extends StatelessWidget {
   const _QualityTile({
-    required this.icon,
-    required this.color,
+    required this.leading,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.trailing,
   });
 
-  final IconData icon;
-  final Color color;
+  final Widget leading;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -186,7 +379,7 @@ class _QualityTile extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          Icon(icon, size: 20, color: color),
+          leading,
           const SizedBox(width: 12),
           Expanded(
             child: Column(

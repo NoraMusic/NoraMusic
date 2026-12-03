@@ -45,6 +45,7 @@ import 'package:noramusic/features/library/application/track_download_service.da
 import 'package:noramusic/features/library/application/download_rules.dart';
 
 export 'favorites_page.dart';
+export 'recent_page.dart';
 import 'package:noramusic/features/library/application/download_metadata.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
@@ -53,7 +54,6 @@ import 'package:noramusic/features/library/presentation/download_quality_dialog.
 import 'package:noramusic/features/library/presentation/library_playlist_menu.dart';
 import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
-import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/library/application/playlist_import.dart';
 import 'package:noramusic/features/library/application/json_playlist_import.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
@@ -1110,6 +1110,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       ref.read(localMusicRepositoryProvider).invalidate();
       ref.invalidate(localAudioTagsProvider);
       ref.invalidate(localEmbeddedTagsProvider);
+      ref.invalidate(localTrackArtworkProvider);
       final localState = ref.read(localMusicProvider);
       if (localState.scanned) {
         unawaited(ref.read(localMusicProvider.notifier).refresh());
@@ -3019,198 +3020,6 @@ Future<void> _showLocalTrackActions(
   );
 }
 
-/// 最近播放页：按时间或听歌频次展示最近收听的曲目，支持多选批量下载。
-class RecentPage extends ConsumerStatefulWidget {
-  /// 创建最近播放页。
-  const RecentPage({super.key});
-
-  @override
-  ConsumerState<RecentPage> createState() => _RecentPageState();
-}
-
-/// 最近播放页状态：维护「最近/最常听」切换、多选集合与跨天刷新定时器。
-class _RecentPageState extends ConsumerState<RecentPage> {
-  // 是否按听歌频次（最常听）排序展示
-  bool _frequent = false;
-  // 每分钟检查一次的定时器，用于跨天后「今天/昨天」文案刷新
-  Timer? _dayRefresh;
-  // 是否处于多选模式
-  bool _selectMode = false;
-  // 已选中曲目的 key 集合
-  final Set<String> _selected = {};
-
-  /// 启动低频定时器，保证相对时间文案在跨天后自动更新。
-  @override
-  void initState() {
-    super.initState();
-    _dayRefresh = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  /// 销毁时停止跨天刷新定时器。
-  @override
-  void dispose() {
-    _dayRefresh?.cancel();
-    super.dispose();
-  }
-
-  /// 长按进入多选模式并选中该曲目。
-  void _enterSelect(String key) => setState(() {
-    _selectMode = true;
-    _selected.add(key);
-  });
-
-  /// 切换单个曲目的选中状态。
-  void _toggleSelect(String key) => setState(() {
-    if (!_selected.remove(key)) _selected.add(key);
-  });
-
-  /// 退出多选模式并清空选择。
-  void _cancelSelect() => setState(() {
-    _selectMode = false;
-    _selected.clear();
-  });
-
-  /// 全选/全不选当前列表中的曲目。
-  void _toggleAll(List<Track> tracks) => setState(() {
-    final keys = tracks.map((track) => track.key.toString()).toSet();
-    if (_selected.length == keys.length) {
-      _selected.clear();
-    } else {
-      _selected
-        ..clear()
-        ..addAll(keys);
-    }
-  });
-
-  /// 下载选中曲目：先弹音质选择，再批量创建下载任务并反馈新建/跳过数量。
-  Future<void> _downloadSelected(List<Track> tracks) async {
-    final chosen = tracks
-        .where((track) => _selected.contains(track.key.toString()))
-        .toList();
-    final choice = await chooseDownloadQuality(context, chosen);
-    if (!mounted || choice == null) return;
-    final result = ref
-        .read(libraryProvider.notifier)
-        .createDownloadTasks(chosen, quality: choice.quality);
-    _cancelSelect();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.skipped == 0
-              ? '已加入 ${result.created} 首下载任务'
-              : '已加入 ${result.created} 首下载任务，${result.skipped} 首已在下载或已完成',
-        ),
-      ),
-    );
-  }
-
-  /// 组装最近播放页：听歌统计、最近/最常听切换、播放全部、多选栏与曲目列表。
-  @override
-  Widget build(BuildContext context) {
-    final recent = ref.watch(playerProvider).recentTracks;
-    ref.watch(libraryProvider);
-    final now = DateTime.now();
-    final summary = ListeningSummary(ref.watch(listeningHistoryProvider), now);
-    final tracks = _frequent ? summary.frequent : recent;
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return LibraryScaffold(
-      title: '最近播放',
-      bodyBuilder: (topPadding) => ListView(
-        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
-        children: [
-          // 听歌统计指标行
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Metric(
-                listeningDuration(summary.todayMilliseconds),
-                '今日听歌',
-                tokens.colors.textPrimary,
-              ),
-              const SizedBox(width: 10),
-              _Metric(
-                listeningDuration(summary.weekMilliseconds),
-                '本周听歌',
-                tokens.colors.textPrimary,
-              ),
-              const SizedBox(width: 10),
-              _Metric(
-                summary.topArtist ?? '暂无',
-                '最常听歌手',
-                tokens.colors.textPrimary,
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('最近播放')),
-              ButtonSegment(value: true, label: Text('最常播放')),
-            ],
-            selected: {_frequent},
-            showSelectedIcon: false,
-            onSelectionChanged: (value) =>
-                setState(() => _frequent = value.single),
-          ),
-          const SizedBox(height: 16),
-          NoraPrimaryButton(
-            label: '播放全部',
-            icon: Icons.play_arrow,
-            fullWidth: true,
-            onPressed: tracks.isEmpty
-                ? null
-                : () => ref
-                      .read(playerProvider.notifier)
-                      .playCatalogQueue(tracks),
-          ),
-          const SizedBox(height: 14),
-          if (_selectMode && tracks.isNotEmpty)
-            TrackSelectionBar(
-              selectedCount: _selected.length,
-              allSelected: _selected.length == tracks.length,
-              onToggleAll: () => _toggleAll(tracks),
-              onDownload: () => unawaited(_downloadSelected(tracks)),
-              onCancel: _cancelSelect,
-            ),
-          if (tracks.isEmpty)
-            const InlineEmpty(
-              icon: Icons.history,
-              title: '还没有播放历史',
-              description: '还没有播放记录。',
-            ),
-          for (var index = 0; index < tracks.length; index++)
-            TrackRow(
-              key: ValueKey('recent-${tracks[index].key}'),
-              title: tracks[index].title,
-              artist: tracks[index].artists
-                  .map((artist) => artist.name)
-                  .join(' / '),
-              source: tracks[index].key.sourceCode.value,
-              cover: catalogTrackCover(ref, tracks[index]),
-              rank: index + 1,
-              isDownloaded: ref
-                  .read(libraryProvider.notifier)
-                  .isDownloaded(tracks[index]),
-              duration: _frequent
-                  ? '${summary.playCounts[tracks[index].key.toString()]} 次'
-                  : null,
-              selectMode: _selectMode,
-              selected: _selected.contains(tracks[index].key.toString()),
-              onLongPress: () => _enterSelect(tracks[index].key.toString()),
-              onSelectToggle: () => _toggleSelect(tracks[index].key.toString()),
-              onTap: () => ref
-                  .read(playerProvider.notifier)
-                  .playCatalogTrack(tracks[index]),
-              onMore: () => showCatalogTrackActions(context, tracks[index]),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 按创建时间倒序排列下载任务；无时间的任务以 id 倒序兜底。
 List<DownloadTask> _recentDownloads(Iterable<DownloadTask> tasks) {
   final result = tasks.toList();
@@ -3624,7 +3433,10 @@ class _LibraryPlaylistDetailPageState
   });
 
   /// 下载选中曲目：排除未匹配的导入条目，选择音质后批量创建下载任务。
-  Future<void> _downloadSelected(List<Track> tracks) async {
+  Future<void> _downloadSelected(
+    List<Track> tracks, {
+    BuildContext? anchorContext,
+  }) async {
     // 汽水元数据可按需匹配，只有其他明确不可用的导入条目被排除。
     final chosen = tracks
         .where((track) => _selected.contains(track.key.toString()))
@@ -3635,7 +3447,12 @@ class _LibraryPlaylistDetailPageState
           .showSnackBar(const SnackBar(content: Text('未匹配歌曲暂不可下载')));
       return;
     }
-    final choice = await chooseDownloadQuality(context, chosen);
+    final choice = await chooseDownloadQuality(
+      context,
+      chosen,
+      anchorContext: anchorContext,
+      horizontalAlign: Alignment.centerRight,
+    );
     if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
@@ -3767,8 +3584,12 @@ class _LibraryPlaylistDetailPageState
                           selectedCount: _selected.length,
                           allSelected: _selected.length == tracks.length,
                           onToggleAll: () => _toggleAll(tracks),
-                          onDownload: () =>
-                              unawaited(_downloadSelected(tracks)),
+                          onDownloadWithContext: (downloadContext) => unawaited(
+                            _downloadSelected(
+                              tracks,
+                              anchorContext: downloadContext,
+                            ),
+                          ),
                           onDelete: () => _removeSelected(playlist),
                           onCancel: _cancelSelect,
                           margin: EdgeInsets.zero,
@@ -4213,6 +4034,7 @@ class LibraryScaffold extends StatelessWidget {
     this.toolbar,
     this.toolbarHeight,
     this.toolbarInsets,
+    this.showBackgroundGlow = true,
   }) : child = null;
 
   const LibraryScaffold.root({super.key, required Widget this.child})
@@ -4222,6 +4044,7 @@ class LibraryScaffold extends StatelessWidget {
       toolbar = null,
       toolbarHeight = null,
       toolbarInsets = null,
+      showBackgroundGlow = true,
       bodyBuilder = null;
 
   final String? title;
@@ -4230,6 +4053,7 @@ class LibraryScaffold extends StatelessWidget {
   final Widget? toolbar;
   final double? toolbarHeight;
   final EdgeInsets? toolbarInsets;
+  final bool showBackgroundGlow;
   final Widget? child;
   final Widget Function(double topPadding)? bodyBuilder;
 
@@ -4237,6 +4061,7 @@ class LibraryScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: NoraPageBackdrop(
+        showGlow: showBackgroundGlow,
         child: Column(
           children: [
             Expanded(

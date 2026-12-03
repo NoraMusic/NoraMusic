@@ -28,12 +28,12 @@ typedef AudioFileValidator = Future<void> Function(File, Duration?);
 /// .part 临时文件和缺乏凭据的文件永远不会作为离线资产返回。
 class AudioFileCache {
   /// 创建缓存实例。[directory] 惰性提供缓存根目录；[validate] 可注入自定义
-  /// 音频校验器，缺省使用 Android 原生容器校验；[diagnostics] 用于上报诊断事件。
+  /// 音频校验器，缺省使用平台原生容器校验；[diagnostics] 用于上报诊断事件。
   AudioFileCache({
     required this.directory,
     AudioFileValidator? validate,
     this.diagnostics,
-  }) : validate = validate ?? validateAndroidAudio;
+  }) : validate = validate ?? _validateNativeAudio;
   final Future<Directory> Function() directory;
   final AudioFileValidator validate;
   final SourceDiagnosticsService? diagnostics;
@@ -623,6 +623,38 @@ class AudioFileCache {
     return source;
   }
 
+  /// 系统播放器完成远程曲目后，在后台沿用相同的暂存、校验和发布流程。
+  Future<void> cacheCompletedStream(
+    Track track,
+    ResolvedTrackUrl resolved, {
+    required Track originalTrack,
+    required Duration expectedDuration,
+  }) async {
+    if (_writers.any(
+      (writer) =>
+          writer.storeEnabled &&
+          !writer.cancelled &&
+          writer.track.key == track.key &&
+          writer.resolved.quality == resolved.quality,
+    )) {
+      return;
+    }
+    final writer = CachingAudioSource(
+      this,
+      track,
+      resolved,
+      originalTrack: originalTrack,
+      cacheOnly: true,
+      expectedDuration: expectedDuration,
+    );
+    _writers.add(writer);
+    try {
+      await writer._startTransfer();
+    } finally {
+      await writer.close();
+    }
+  }
+
   /// 发布一条下载完成的音频：把 .part 临时文件重命名为正式内容文件，写出边车
   /// 记录作为原子提交凭据，合并此前暂存的元数据，登记指纹与租约并触发容量裁剪。
   /// 若源已取消或不再允许写入则不落盘。文件身份以 (曲目键, 音质, 版本指纹) 派生的哈希命名。
@@ -801,7 +833,7 @@ class AudioFileCache {
     if (keys.isEmpty) return failures;
 
     for (final writer in _writers) {
-      if (tracks.contains(writer.track.key)) writer.storeEnabled = false;
+      if (tracks.contains(writer.track.key)) writer._disableStore();
     }
     var changed = false;
     for (final (record, data) in await _entries()) {
@@ -860,9 +892,7 @@ class AudioFileCache {
   /// 有租约的标记为释放后再删，最后重置索引与暂存元数据。
   Future<void> clear() => _serial(() async {
     // 取消发布新缓存，但允许正在播放的流继续读完。
-    for (final writer in _writers) {
-      writer.storeEnabled = false;
-    }
+    disableWrites();
     for (final (record, data) in await _entries()) {
       final file = File(p.join(record.parent.path, data['file'] as String));
       if (_leases.containsKey(file.path)) {
@@ -881,7 +911,7 @@ class AudioFileCache {
   /// 关闭所有在写源的落盘开关，用于离线模式等场景：仍可播放但不再新增缓存。
   void disableWrites() {
     for (final writer in _writers) {
-      writer.storeEnabled = false;
+      writer._disableStore();
     }
   }
 
@@ -1034,7 +1064,7 @@ class AudioCacheLease {
 }
 
 /// 通过原生方法通道校验音频文件的容器完整性与时长，30 秒超时兜底防止挂起。
-Future<void> validateAndroidAudio(File file, Duration? expected) async {
+Future<void> _validateNativeAudio(File file, Duration? expected) async {
   await const MethodChannel('noramusic/audio_cache')
       .invokeMethod<void>('validate', {
         'path': file.path,
@@ -1044,8 +1074,8 @@ Future<void> validateAndroidAudio(File file, Duration? expected) async {
       .timeout(const Duration(seconds: 30));
 }
 
-/// 单次顺序 HTTP 传输同时喂给播放器和磁盘暂存区。播放器的字节区间读取的是暂存区，
-/// 因此拖动进度条绝不会混用不同版本的资源。
+/// 单次顺序 HTTP 传输写入磁盘暂存区，可同时为播放器提供字节区间。
+/// 区间读取使用同一份暂存数据，拖动进度条不会混用不同版本的资源。
 class CachingAudioSource extends StreamAudioSource {
   /// 创建缓存音频源。[cache] 是所属缓存，[track] 为待播曲目，[resolved] 为解析出的
   /// 播放地址，[originalTrack] 记录别名曲目的原始身份。
@@ -1054,11 +1084,15 @@ class CachingAudioSource extends StreamAudioSource {
     this.track,
     this.resolved, {
     this.originalTrack,
+    this.cacheOnly = false,
+    this.expectedDuration,
   });
   final AudioFileCache cache;
   final Track track;
   final ResolvedTrackUrl resolved;
   final Track? originalTrack;
+  final bool cacheOnly;
+  final Duration? expectedDuration;
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 10),
@@ -1079,6 +1113,8 @@ class CachingAudioSource extends StreamAudioSource {
   bool cancelled = false;
   bool storeEnabled = true;
   Future<void>? _transfer;
+  Future<void> _startTransfer() => _transfer ??= _run();
+
   /// 传输完成信号：尚未开始时立即完成，否则等待实际传输结束。
   Future<void> get completion => _transfer ?? Future<void>.value();
   Timer? _deadline;
@@ -1121,7 +1157,7 @@ class CachingAudioSource extends StreamAudioSource {
             'quality=${resolved.quality}; range=${start ?? 0}-${end ?? 'eof'}',
       );
     }
-    _transfer ??= _run();
+    unawaited(_startTransfer());
     await _headers.future;
     _check();
     if (failure != null) throw failure!;
@@ -1170,13 +1206,14 @@ class CachingAudioSource extends StreamAudioSource {
 
   /// 执行核心传输：手动跟随重定向（每跳都重新校验目标 URI 防 SSRF），写入 .part
   /// 暂存文件时推进可读字节并增量计算校验和。完整落盘后探测容器扩展名并做原生
-  /// 校验，仅在允许落盘且长度已知时发布为正式缓存条目。
+  /// 校验。允许写入时，以已知字节长度或独立缓存的预期时长验证完整性再发布。
   /// 失败时记录错误并广播，供上层回退到重新解析。
   Future<void> _run() async {
     _deadline = Timer(
       const Duration(minutes: 3),
       () => _token.cancel('Audio deadline'),
     );
+    var phase = '传输';
     try {
       var uri = Uri.parse(resolved.url);
       Response<ResponseBody>? response;
@@ -1231,7 +1268,12 @@ class CachingAudioSource extends StreamAudioSource {
         ),
       );
       final digest = AccumulatorSink<Digest>();
-      final hash = storeEnabled && length != null
+      // iOS 独立缓存分块响应时，以已知的播放时长和原生解码共同校验完整性。
+      final duration = expectedDuration ?? track.duration;
+      final canVerify =
+          length != null ||
+          (cacheOnly && (duration ?? Duration.zero) > Duration.zero);
+      final hash = storeEnabled && canVerify
           ? sha256.startChunkedConversion(digest)
           : null;
       final writer = await file!.open(mode: FileMode.write);
@@ -1265,9 +1307,8 @@ class CachingAudioSource extends StreamAudioSource {
       }
       finished = true;
       _notify();
-      // 仅凭 HTTP 长度未知这一点，不足以断定这是一份完整的离线资产——因此只有
-      // 已知长度时才落盘发布。
       if (storeEnabled && hash != null) {
+        phase = '校验';
         final checksum = digest.events.single.toString();
         final reader = await file!.open();
         late String extension;
@@ -1276,20 +1317,41 @@ class CachingAudioSource extends StreamAudioSource {
         } finally {
           await reader.close();
         }
+        if (cacheOnly) {
+          // AVAudioFile 需要正确的扩展名。这仍是暂存文件，由边车记录决定是否发布。
+          await cache._serial(() async {
+            _check();
+            file = await file!.rename('${file!.path}.$extension');
+          });
+        }
         await Future.any<void>([
-          cache.validate(file!, track.duration),
+          cache.validate(file!, duration),
           _token.whenCancel.then<void>(
             (_) => throw StateError('Audio validation cancelled'),
           ),
         ]);
         _check();
         if (storeEnabled) {
+          phase = '发布';
           await cache.publish(this, file!, checksum, received, extension);
+          if (publishedPath != null) {
+            _diagnostic('音频缓存已写入', details: 'bytes=$received');
+          }
         }
       }
     } catch (error) {
       if (!finished) failure = error;
       if (!cancelled) {
+        final reason = switch (error) {
+          DioException(:final response, :final type) =>
+            response?.statusCode?.toString() ?? type.name,
+          PlatformException(:final code) => code,
+          _ => error.runtimeType.toString(),
+        };
+        _diagnostic(
+          '音频缓存写入失败',
+          details: '阶段=$phase; bytes=$received; error=$reason',
+        );
         cache.lastError = '音频缓存失败，可重新播放重试';
         cache.changes.add(null);
       }
@@ -1303,22 +1365,35 @@ class CachingAudioSource extends StreamAudioSource {
   }
 
   Future<void>? _closing;
+
+  void _disableStore() {
+    storeEnabled = false;
+    if (cacheOnly) {
+      cancelled = true;
+      _token.cancel();
+    }
+  }
+
   /// 关闭音频源，幂等：多次调用复用同一次关闭流程。
   Future<void> close() => _closing ??= _close();
+
   /// 标记取消、中断 HTTP 传输并等待其结束：若已发布则归还缓存租约，否则删除残留
   /// 暂存文件，最后把自己从缓存的在写源集合中移除。
   Future<void> _close() async {
     cancelled = true;
     _token.cancel();
     _notify();
-    await _transfer;
-    final published = publishedPath;
-    if (published != null) {
-      publishedPath = null;
-      cache.release(published);
-    } else if (file != null && await file!.exists()) {
-      await file!.delete();
+    try {
+      await _transfer;
+      final published = publishedPath;
+      if (published != null) {
+        publishedPath = null;
+        cache.release(published);
+      } else if (file != null && await file!.exists()) {
+        await file!.delete();
+      }
+    } finally {
+      cache._writers.remove(this);
     }
-    cache._writers.remove(this);
   }
 }

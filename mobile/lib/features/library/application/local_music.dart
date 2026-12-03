@@ -224,6 +224,25 @@ final localEmbeddedTagsProvider = FutureProvider.autoDispose
       return ref.watch(localMusicRepositoryProvider).readEmbeddedTags(key);
     });
 
+typedef LocalTrackArtwork = ({Uint8List? bytes, Track? sourceTrack});
+
+/// 读取本地封面，并保留下载前的曲目身份供目录封面回退。
+final localTrackArtworkProvider = FutureProvider.autoDispose
+    .family<LocalTrackArtwork?, SongKey>((ref, key) {
+      ref.watch(
+        localMusicProvider.select(
+          (state) => state.files
+              .where(
+                (file) => file.track.key == key || file.sourceTrack?.key == key,
+              )
+              .firstOrNull
+              ?.track
+              .updatedAt,
+        ),
+      );
+      return ref.watch(localMusicRepositoryProvider).readArtwork(key);
+    });
+
 /// 本地音乐仓库：扫描下载目录维护媒体库清单，以文件指纹做增量缓存，
 /// 并提供标签、歌词读取与播放文件解析。
 final class LocalMusicRepository {
@@ -271,9 +290,9 @@ final class LocalMusicRepository {
       directories.origin == LocalAudioOrigin.download &&
       (directories.imports == null || directories.preserveDownloadKeys);
 
-  /// Copy embedded artwork to an app cache for the iOS system media session.
+  /// Copy local artwork to an app cache for the iOS system media session.
   Future<Uri?> mediaArtwork(SongKey key) async {
-    final bytes = (await readEmbeddedTags(key))?.artwork;
+    final bytes = (await readArtwork(key))?.bytes;
     if (bytes == null) return null;
     final cache = await directories.cache();
     final directory = await Directory(p.join(cache.parent.path, 'now-playing'))
@@ -550,6 +569,26 @@ final class LocalMusicRepository {
     }
   }
 
+  /// 优先读取下载时保存的封面，缺失时才读取音频内嵌标签。
+  Future<LocalTrackArtwork?> readArtwork(SongKey key) async {
+    final cancellation = CancellationSignal();
+    try {
+      final file = await _find(key, cancellation);
+      if (file == null) return null;
+      final saved = file.origin == LocalAudioOrigin.download
+          ? await _readDownloadedCover(file.path)
+          : null;
+      return (
+        bytes: saved ?? (await readTags(file))?.artwork,
+        sourceTrack: file.sourceTrack,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      cancellation.cancel();
+    }
+  }
+
   /// 通过 [readTags] 的同一套文件指纹缓存读取用于播放的内嵌元数据，
   /// 让清单、播放器和歌词调用方共享封面与歌词的读取结果，并在文件变化时失效。
   Future<LocalAudioTags?> readEmbeddedTags(SongKey key) async {
@@ -708,6 +747,9 @@ final class LocalMusicRepository {
           origin,
           null,
           key: key,
+          sourceTrack: origin == LocalAudioOrigin.download
+              ? _downloadSources()[path]
+              : null,
           updatedAt: stat.modified.toUtc(),
         );
         _index[path] = _LocalIndexEntry(

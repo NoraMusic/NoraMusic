@@ -112,13 +112,21 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
   });
 
   /// 批量下载选中歌曲：先弹音质选择，再创建下载任务并用 SnackBar 汇报新建/跳过数量。
-  Future<void> _downloadSelected(CatalogFeedQuery query) async {
+  Future<void> _downloadSelected(
+    CatalogFeedQuery query, {
+    BuildContext? anchorContext,
+  }) async {
     final chosen = ref
         .read(catalogFeedProvider(query))
         .tracks
         .where((track) => _selected.contains(track.key.toString()))
         .toList();
-    final choice = await chooseDownloadQuality(context, chosen);
+    final choice = await chooseDownloadQuality(
+      context,
+      chosen,
+      anchorContext: anchorContext,
+      horizontalAlign: Alignment.centerRight,
+    );
     if (!mounted || choice == null) return;
     final result = ref
         .read(libraryProvider.notifier)
@@ -381,7 +389,9 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
                   selectedCount: _selected.length,
                   allSelected: _selected.length == tracks.length,
                   onToggleAll: () => _toggleAll(query),
-                  onDownload: () => unawaited(_downloadSelected(query)),
+                  onDownload: (downloadContext) => unawaited(
+                    _downloadSelected(query, anchorContext: downloadContext),
+                  ),
                   onCancel: _cancelSelect,
                 )
               : null,
@@ -403,7 +413,7 @@ class _PlaylistSelectionBar extends StatelessWidget {
   final int selectedCount;
   final bool allSelected;
   final VoidCallback onToggleAll;
-  final VoidCallback onDownload;
+  final ValueChanged<BuildContext> onDownload;
   final VoidCallback onCancel;
 
   @override
@@ -509,17 +519,19 @@ class _PlaylistSelectionBar extends StatelessWidget {
               ),
             ),
           ),
-          FilledButton(
-            onPressed: hasSelection ? onDownload : null,
-            style: actionStyle.merge(
-              FilledButton.styleFrom(
-                backgroundColor: NoraPlaylistDetailTokens.accent,
-                foregroundColor: colors.textOnAccent,
-                disabledBackgroundColor: colors.surfaceVariant,
-                disabledForegroundColor: colors.textTertiary,
+          Builder(
+            builder: (downloadContext) => FilledButton(
+              onPressed: hasSelection ? () => onDownload(downloadContext) : null,
+              style: actionStyle.merge(
+                FilledButton.styleFrom(
+                  backgroundColor: NoraPlaylistDetailTokens.accent,
+                  foregroundColor: colors.textOnAccent,
+                  disabledBackgroundColor: colors.surfaceVariant,
+                  disabledForegroundColor: colors.textTertiary,
+                ),
               ),
+              child: const Text('下载'),
             ),
-            child: const Text('下载'),
           ),
           TextButton(
             onPressed: onCancel,
