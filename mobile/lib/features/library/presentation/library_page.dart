@@ -30,6 +30,7 @@ import 'package:noramusic/designsystem/glass/glass_card.dart';
 import 'package:noramusic/designsystem/animations/animated_list_item.dart';
 import 'package:noramusic/designsystem/animations/pressable_widget.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -1016,7 +1017,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       );
       _updateDownload(task.id, completed);
       if (task.rules.needsMetadata) {
-        unawaited(_runMetadata(completed));
+        unawaited(_runMetadata(completed, cachedLyrics: result.cachedLyrics));
       }
     } catch (error) {
       if (!active()) return;
@@ -1072,7 +1073,10 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   }
 
   /// 为已下载文件写入音频标签与封面；结果按是否遗留待处理原因更新任务状态。
-  Future<void> _runMetadata(DownloadTask task) async {
+  Future<void> _runMetadata(
+    DownloadTask task, {
+    LyricsDocument? cachedLyrics,
+  }) async {
     if (_metadataCalls.containsKey(task.id) || task.path == null) return;
     final call = ServiceCall(timeout: const Duration(minutes: 2));
     _metadataCalls[task.id] = call;
@@ -1090,6 +1094,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               task.path!,
               task.rules,
               call,
+              cachedLyrics: cachedLyrics,
             ),
       );
       if (!active()) return;

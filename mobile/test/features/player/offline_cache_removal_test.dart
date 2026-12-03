@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
@@ -10,7 +11,7 @@ import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'playback_test_support.dart' show song;
 
 void main() {
-  test('publishes the SHA-256 of a streamed audio transfer', () async {
+  test('publishes streamed audio with its checksum and lyrics', () async {
     final root = await Directory.systemTemp.createTemp('streamed-audio-cache-');
     addTearDown(() => root.delete(recursive: true));
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -28,11 +29,13 @@ void main() {
       await response.close();
     });
     final track = song('streamed');
+    final original = song('original');
     final cache = AudioFileCache(
       directory: () async => root,
       validate: (_, _) async {},
     );
     addTearDown(cache.changes.close);
+    await cache.updateMetadata(original, lyrics: _lyrics(original));
     final source = cache.source(
       track,
       ResolvedTrackUrl(
@@ -43,6 +46,7 @@ void main() {
         fromCache: false,
         runtimeGeneration: 1,
       ),
+      originalTrack: original,
     );
     addTearDown(source.close);
 
@@ -57,6 +61,19 @@ void main() {
     final record = jsonDecode(await File(sidecar.path).readAsString()) as Map;
     expect(record['checksum'], sha256.convert(bytes).toString());
     expect(record['length'], bytes.length);
+    final reopened = AudioFileCache(directory: () async => root);
+    addTearDown(reopened.changes.close);
+    final lyrics = await reopened.cachedLyrics(original.key);
+    expect(lyrics?.lines.single.text, '播放器缓存歌词');
+    expect(lyrics?.translatedLines.single.text, '译文');
+    expect(lyrics?.romanizedLines.single.text, '音译');
+    expect((await reopened.cachedLyrics(track.key))?.lines, lyrics?.lines);
+
+    final file = File(source.publishedPath!);
+    await source.close();
+    await file.delete();
+    expect(await reopened.cachedLyrics(original.key), isNull);
+    expect(await File(sidecar.path).exists(), isFalse);
   });
 
   test(
@@ -94,10 +111,18 @@ void main() {
         );
       }
 
+      await cache.updateMetadata(selected, lyrics: _lyrics(selected, '旧歌词'));
+      await cache.updateMetadata(selected, lyrics: _lyrics(selected, '更新后的歌词'));
+      await cache.updateMetadata(other, lyrics: _lyrics(other));
+      final lyrics = await cache.cachedLyrics(selected.key);
+      expect(lyrics?.lines.single.text, '更新后的歌词');
+
       final lease = await cache.acquire(selected, null);
       expect(lease, isNotNull);
       expect(await cache.removeTracks({selected.key}), isEmpty);
       expect(await cache.acquire(selected, null), isNull);
+      expect(await cache.cachedLyrics(selected.key), isNull);
+      expect(await cache.cachedLyrics(other.key), isNotNull);
       expect((await cache.cachedTracks()).map((track) => track.key), [
         other.key,
       ]);
@@ -124,12 +149,15 @@ void main() {
 
       final lease = (await cache.acquire(track, null))!;
       try {
+        await cache.updateMetadata(track, lyrics: _lyrics(track));
+        expect(await cache.cachedLyrics(track.key), isNotNull);
         await cache.clear();
         expect(await file.exists(), isTrue);
         expect(await cache.usedBytes(), 20);
         expect(await reopened.acquire(track, null), isNull);
+        expect(await reopened.cachedLyrics(track.key), isNull);
         await reopened.cleanupInterrupted();
-        expect(await file.exists(), isFalse);
+        expect(await root.list().isEmpty, isTrue);
         expect(await reopened.usedBytes(), 0);
       } finally {
         lease.release();
@@ -154,6 +182,8 @@ void main() {
       final cache = AudioFileCache(directory: () async => root)..maxBytes = 100;
       addTearDown(cache.changes.close);
       await cache.cleanupInterrupted();
+      await cache.updateMetadata(preloaded, lyrics: _lyrics(preloaded));
+      await cache.updateMetadata(current, lyrics: _lyrics(current));
       await cache.recordPlayed(recent, 100);
       final inspected = (await cache.acquire(preloaded, null))!;
       inspected.release();
@@ -164,6 +194,8 @@ void main() {
         expect(await oldest.exists(), isFalse);
         expect(await recent.exists(), isTrue);
         expect(await leased.exists(), isTrue);
+        expect(await cache.cachedLyrics(preloaded.key), isNull);
+        expect(await cache.cachedLyrics(current.key), isNotNull);
         expect(await cache.usedBytes(), 65);
       } finally {
         lease.release();
@@ -214,6 +246,15 @@ void main() {
     },
   );
 }
+
+LyricsDocument _lyrics(Track track, [String text = '播放器缓存歌词']) =>
+    LyricsDocument(
+      trackKey: track.key,
+      lines: [LyricLine(start: Duration.zero, text: text)],
+      translatedLines: [LyricLine(start: Duration.zero, text: '译文')],
+      romanizedLines: [LyricLine(start: Duration.zero, text: '音译')],
+      fetchedAt: DateTime.utc(2026),
+    );
 
 Future<File> _seed(
   Directory root,

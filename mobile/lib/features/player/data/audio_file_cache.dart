@@ -47,6 +47,7 @@ class AudioFileCache {
   final _storedLengths = <String, int>{};
   final _reservations = <CachingAudioSource, int>{};
   static const _deleteSuffix = '.deleting';
+  static const _maxRecordBytes = 256 * 1024;
   static const _minFreeBytes = 128 * 1024 * 1024;
   static final _managedPayload = RegExp(
     r'^[a-f0-9]{64}\.(mp3|flac|m4a|ogg|wav|aac|json\.tmp|part(\.[a-z]+)?)$',
@@ -130,7 +131,7 @@ class AudioFileCache {
   /// null，视为不可信记录。长度上限是防止异常大文件拖垮解析的护栏。
   Future<Map<String, dynamic>?> _readRecord(File record) async {
     try {
-      if (await record.length() > 256 * 1024) return null;
+      if (await record.length() > _maxRecordBytes) return null;
       final data =
           jsonDecode(await record.readAsString()) as Map<String, dynamic>;
       final name = data['file'] as String;
@@ -337,25 +338,45 @@ class AudioFileCache {
     return tracks;
   });
 
-  /// 返回与已校验播放缓存条目一同保存的歌词。
-  ///
-  /// 查找同时接受请求的歌曲键与资源键，因此切换音源时仍可复用最初为目录曲目
-  /// 保存的歌词。命中多条时按最近访问优先返回首个可解码的歌词。
-  Future<LyricsDocument?> cachedLyrics(SongKey key) => _serial(() async {
-    final candidates = <(int, Map<String, dynamic>)>[];
-    for (final (_, data) in await _entries()) {
-      if (!_recordMatches(data, key)) continue;
-      final lyrics = data['lyrics'];
-      if (lyrics is! Map) continue;
-      candidates.add(((data['accessed'] as int?) ?? 0, data));
+  /// 按资源键和原曲键定位仍可用的音频记录，并清理缺少音频的记录。
+  Future<List<(File, Map<String, dynamic>)>> _metadataRecords(
+    SongKey key,
+  ) async {
+    await _ensureRecordIndex();
+    final paths = _recordIndex[key.toString()]?.toList() ?? const <String>[];
+    final records = <(File, Map<String, dynamic>)>[];
+    for (final path in paths) {
+      final record = File(path);
+      final data = await _readRecord(record);
+      if (data == null || !_recordMatches(data, key)) continue;
+      final file = _audioFile(record, data);
+      if (_pendingDeletes.containsKey(file.path)) continue;
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file ||
+          stat.size != data['length']) {
+        await _retire(record, file, data).catchError((Object _) => false);
+        continue;
+      }
+      records.add((record, data));
     }
-    candidates.sort((a, b) => b.$1.compareTo(a.$1));
-    for (final (_, data) in candidates) {
+    return records;
+  }
+
+  /// 按最近访问时间读取与音频条目一同保存的歌词。
+  Future<LyricsDocument?> cachedLyrics(SongKey key) =>
+      _serial(() => _readCachedLyrics(key));
+
+  Future<LyricsDocument?> _readCachedLyrics(SongKey key) async {
+    final records = await _metadataRecords(key);
+    records.sort(
+      (a, b) => (b.$2['accessed'] as int).compareTo(a.$2['accessed'] as int),
+    );
+    for (final (_, data) in records) {
       final result = _decodeLyrics(data['lyrics'], key);
       if (result != null) return result;
     }
     return null;
-  });
+  }
 
   /// 更新同一首歌所有音质缓存条目的元数据（封面、歌词）。
   ///
@@ -366,26 +387,29 @@ class AudioFileCache {
     LyricsDocument? lyrics,
     Uri? coverUrl,
   }) => _serial(() async {
-    if (lyrics == null &&
-        coverUrl != null &&
-        _metadataHints[track.key.toString()] == coverUrl) {
+    final key = track.key.toString();
+    final encodedLyrics = lyrics == null ? null : _safeEncodeLyrics(lyrics);
+    if (encodedLyrics == null &&
+        (coverUrl == null || _metadataHints[key] == coverUrl)) {
       return;
     }
-    final encodedLyrics = lyrics == null ? null : _safeEncodeLyrics(lyrics);
+    final lyricsJson = encodedLyrics == null ? null : jsonEncode(encodedLyrics);
+    final cover = coverUrl?.toString();
+    final records = await _metadataRecords(track.key);
     var updated = false;
-    for (final (record, data) in await _entries()) {
-      if (!_recordMatches(data, track.key)) continue;
-      final next = <String, dynamic>{...data};
-      if (coverUrl != null) next['coverUrl'] = coverUrl.toString();
-      if (encodedLyrics != null) next['lyrics'] = encodedLyrics;
-      if (next.length == data.length) continue;
-      await _writeRecord(record, next);
-      _indexRecord(record, next);
+    for (final (record, data) in records) {
+      final coverChanged = cover != null && data['coverUrl'] != cover;
+      final lyricsChanged =
+          lyricsJson != null && jsonEncode(data['lyrics']) != lyricsJson;
+      if (!coverChanged && !lyricsChanged) continue;
+      if (coverChanged) data['coverUrl'] = cover;
+      if (lyricsChanged) data['lyrics'] = encodedLyrics;
+      await _writeRecord(record, data);
       updated = true;
     }
-    if (!updated && (coverUrl != null || encodedLyrics != null)) {
-      final previous = _pendingMetadata[track.key.toString()];
-      _pendingMetadata[track.key.toString()] = _PendingCacheMetadata(
+    if (records.isEmpty) {
+      final previous = _pendingMetadata[key];
+      _pendingMetadata[key] = _PendingCacheMetadata(
         coverUrl: coverUrl ?? previous?.coverUrl,
         lyrics: encodedLyrics ?? previous?.lyrics,
       );
@@ -393,7 +417,7 @@ class AudioFileCache {
         _pendingMetadata.remove(_pendingMetadata.keys.first);
       }
     }
-    if (coverUrl != null) _metadataHints[track.key.toString()] = coverUrl;
+    if (coverUrl != null) _metadataHints[key] = coverUrl;
     if (updated) changes.add(null);
   });
 
@@ -524,8 +548,10 @@ class AudioFileCache {
           data['quality'] as String,
           resourceTrack,
           () => _serial(() async {
-            if (await record.exists()) await _retire(record, file, data);
+            final latest = await _readRecord(record);
+            if (latest != null) await _retire(record, file, latest);
           }),
+          lyrics: _decodeLyrics(data['lyrics'], resourceTrack.key),
         );
       } catch (_) {
         if (await temporary.exists()) await temporary.delete();
@@ -702,6 +728,7 @@ class AudioFileCache {
       final marker = await record.rename(_deleteMarker(record).path);
       _pendingDeletes[file.path] = marker;
       _removeRecordFromIndex(record, data);
+      _forgetPendingMetadata(_recordKeys(data));
       _verified.remove(file.path);
       changes.add(null);
     }
@@ -944,7 +971,12 @@ class AudioFileCache {
       data['originalSongs'] = (keys..remove(data['song'])).toList();
     }
     final updatedTime = _touchPlayed(data, playedAt);
-    if (hasNewAlias || updatedTime) {
+    final pending = _takePendingMetadata(data['song'] as String, original);
+    if (pending?.coverUrl case final cover?) {
+      data['coverUrl'] = cover.toString();
+    }
+    if (pending?.lyrics case final lyrics?) data['lyrics'] = lyrics;
+    if (hasNewAlias || updatedTime || pending != null) {
       await _writeRecord(record, data);
       _indexRecord(record, data);
     }
@@ -961,10 +993,21 @@ class AudioFileCache {
     int? playedAt,
   }) async {
     final providerPayload = _storeProviderPayload(track.providerPayload);
-    final pending = _takePendingMetadata(track.key, originalTrack?.key);
+    final pending = _takePendingMetadata(
+      track.key.toString(),
+      originalTrack?.key.toString(),
+    );
     final coverUrl =
         pending?.coverUrl ?? track.coverUrl ?? originalTrack?.coverUrl;
-    final lyrics = pending?.lyrics;
+    var lyrics = pending?.lyrics;
+    if (lyrics == null) {
+      final existing =
+          await _readCachedLyrics(track.key) ??
+          (originalTrack == null || originalTrack.key == track.key
+              ? null
+              : await _readCachedLyrics(originalTrack.key));
+      if (existing != null) lyrics = _safeEncodeLyrics(existing);
+    }
     final record = _recordFor(target);
     final now = DateTime.now();
     final data = <String, dynamic>{
@@ -1008,25 +1051,37 @@ class AudioFileCache {
   /// 完整写入的旧版或新版，不会读到半截 JSON。
   Future<void> _writeRecord(File record, Map<String, dynamic> data) async {
     final temp = File('${record.path}.tmp');
-    await temp.writeAsString(jsonEncode(data), flush: true);
+    var bytes = utf8.encode(jsonEncode(data));
+    if (bytes.length > _maxRecordBytes && data.containsKey('lyrics')) {
+      data.remove('lyrics');
+      bytes = utf8.encode(jsonEncode(data));
+    }
+    await temp.writeAsBytes(bytes, flush: true);
     await temp.rename(record.path);
   }
 
   /// 取出并移除某曲目的暂存元数据，资源键与原曲键二者取较完整的一份（字段级回退）。
   _PendingCacheMetadata? _takePendingMetadata(
-    SongKey resourceKey,
-    SongKey? originalKey,
+    String resourceKey,
+    String? originalKey,
   ) {
-    final resource = _pendingMetadata.remove(resourceKey.toString());
+    final resource = _pendingMetadata.remove(resourceKey);
     final original = originalKey == null
         ? null
-        : _pendingMetadata.remove(originalKey.toString());
+        : _pendingMetadata.remove(originalKey);
     if (resource == null) return original;
     if (original == null) return resource;
     return _PendingCacheMetadata(
       coverUrl: resource.coverUrl ?? original.coverUrl,
       lyrics: resource.lyrics ?? original.lyrics,
     );
+  }
+
+  void _forgetPendingMetadata(Iterable<String> keys) {
+    for (final key in keys) {
+      _pendingMetadata.remove(key);
+      _metadataHints.remove(key);
+    }
   }
 
   /// 已落盘的缓存及仍由写入任务持有的暂存字节。
@@ -1098,6 +1153,7 @@ class AudioFileCache {
     final failures = <SongKey>{};
     if (keys.isEmpty) return failures;
     await _ensureRecordIndex();
+    _forgetPendingMetadata(keys.keys);
 
     for (final writer in _writers) {
       if (tracks.contains(writer.track.key)) writer._disableStore();
@@ -1331,6 +1387,7 @@ Map<String, dynamic> _encodeLyrics(LyricsDocument lyrics) => {
 
 /// 编码歌词并在超出安全阈值时放弃，确保整条音频缓存记录仍可读。
 Map<String, dynamic>? _safeEncodeLyrics(LyricsDocument lyrics) {
+  if (lyrics.lines.isEmpty) return null;
   final encoded = _encodeLyrics(lyrics);
   // 让缓存记录保持在 _readRecord 的 256 KiB 安全上限之内。过大的译文绝不能
   // 导致整个音频条目变得不可用。
@@ -1394,11 +1451,14 @@ class CachedDownloadTransfer {
     this.file,
     this.quality,
     this.resourceTrack,
-    this._commit,
-  );
+    this._commit, {
+    this.lyrics,
+  });
   final File file;
   final String quality;
   final Track resourceTrack;
+  final LyricsDocument? lyrics;
+
   /// 资源实际所属平台的来源标识。
   String get source => resourceTrack.key.sourceCode.value;
   final Future<void> Function() _commit;

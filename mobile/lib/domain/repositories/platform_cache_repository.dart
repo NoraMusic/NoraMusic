@@ -1,5 +1,8 @@
 import 'package:noramusic/domain/models/request_scope.dart';
 
+/// 歌词请求共享在途响应，解析后的歌词随音频文件缓存持久化。
+const lyricResponseResources = {'lyrics', 'lyricsSearch', 'translatedLyrics'};
+
 /// 缓存条目所处阶段：缺失、新鲜、过期、刷新中、刷新失败。
 enum CachePhase { absent, fresh, stale, refreshing, refreshFailed }
 

@@ -45,30 +45,39 @@ void main() {
       ..writeAsBytesSync(<int>[..."ID3".codeUnits, ...List.filled(32, 0)]);
   }
 
-  test(
-    'writes the same cover and lyrics payload used by either download route',
-    () async {
-      final file = await audioFixture();
-      final writer = RecordingWriter();
-      final service = FileDownloadMetadataService(
-        loadDetails: (value, _) async => value,
-        loadLyrics: (_, _) async => lyrics,
-        loadCover: (_, _) async => Uint8List.fromList(<int>[1, 2, 3]),
-        writer: writer,
-      );
+  for (final cachedLyrics in [null, lyrics]) {
+    final source = cachedLyrics == null ? 'catalog' : 'playback cache';
+    test(
+      'writes lyrics from the $source alongside the cover tags',
+      () async {
+        final file = await audioFixture();
+        final writer = RecordingWriter();
+        var loads = 0;
+        final service = FileDownloadMetadataService(
+          loadDetails: (value, _) async => value,
+          loadLyrics: (_, _) async {
+            loads++;
+            return lyrics;
+          },
+          loadCover: (_, _) async => Uint8List.fromList(<int>[1, 2, 3]),
+          writer: writer,
+        );
 
-      final outcome = await service.process(
-        track(),
-        file.path,
-        const DownloadRules(),
-        ServiceCall(),
-      );
+        final outcome = await service.process(
+          track(),
+          file.path,
+          const DownloadRules(),
+          ServiceCall(),
+          cachedLyrics: cachedLyrics,
+        );
 
-      expect(outcome.pendingReason, isNull);
-      expect(writer.lyrics, '[00:01.00]测试歌词\n');
-      expect(writer.cover, orderedEquals(<int>[1, 2, 3]));
-    },
-  );
+        expect(outcome.pendingReason, isNull);
+        expect(loads, cachedLyrics == null ? 1 : 0);
+        expect(writer.lyrics, '[00:01.00]测试歌词\n');
+        expect(writer.cover, orderedEquals(<int>[1, 2, 3]));
+      },
+    );
+  }
 
   test('details failure does not discard cover and lyrics', () async {
     final file = await audioFixture();

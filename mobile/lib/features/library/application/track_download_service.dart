@@ -9,6 +9,7 @@ import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog_uri.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -54,10 +55,14 @@ final class TrackDownloadResult {
     required this.path,
     required this.resourceTrack,
     required this.quality,
+    this.cachedLyrics,
   });
   final String path;
   final Track resourceTrack;
   final String quality;
+
+  /// 转存音频缓存时带入歌词，供下载标签阶段保存。
+  final LyricsDocument? cachedLyrics;
 }
 
 /// 下载服务的全局 provider，装配目录仓库、解析器、输出目录与来源切换协调器。
@@ -314,6 +319,7 @@ class FileTrackDownloadService implements TrackDownloadService {
         rules: rules,
         createdAt: createdAt,
         call: call,
+        cachedLyrics: transferred.lyrics,
       );
       try {
         await transferred.commit();
@@ -415,6 +421,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     required DownloadRules rules,
     required DateTime? createdAt,
     required ServiceCall call,
+    LyricsDocument? cachedLyrics,
   }) async {
     final handle = await temporary.open();
     late List<int> header;
@@ -451,6 +458,7 @@ class FileTrackDownloadService implements TrackDownloadService {
           path: target.path,
           resourceTrack: track,
           quality: quality,
+          cachedLyrics: cachedLyrics,
         );
       } catch (_) {
         if (await target.exists() && (published || await target.length() == 0)) {

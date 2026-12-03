@@ -12,19 +12,23 @@ import 'package:noramusic/infrastructure/persistence/app_database.dart';
 void main() {
   final date = DateTime.utc(2026);
 
-  CacheEntry entry(String key, String body, {String etag = 'original'}) =>
-      CacheEntry(
-        key: key,
-        platform: 'kw',
-        adapterVersion: '1',
-        resourceType: 'coverImage',
-        varyFingerprint: 'test',
-        body: body,
-        headers: {'etag': etag},
-        fetchedAt: date,
-        lastValidatedAt: date,
-        expiresAt: date.add(const Duration(days: 1)),
-      );
+  CacheEntry entry(
+    String key,
+    String body, {
+    String etag = 'original',
+    String resourceType = 'coverImage',
+  }) => CacheEntry(
+    key: key,
+    platform: 'kw',
+    adapterVersion: '1',
+    resourceType: resourceType,
+    varyFingerprint: 'test',
+    body: body,
+    headers: {'etag': etag},
+    fetchedAt: date,
+    lastValidatedAt: date,
+    expiresAt: date.add(const Duration(days: 1)),
+  );
 
   int entrySize(CacheEntry entry) =>
       utf8.encode(entry.body).length +
@@ -75,9 +79,67 @@ void main() {
     final reopened = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(reopened.close);
     expect((await CacheDao(reopened).read('art'))?.body, '封面数据');
-    final version = await reopened.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    final version = await reopened
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), reopened.schemaVersion);
   });
+
+  test(
+    'retires standalone lyric responses on upgrade and on later fetches',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'nora-lyric-cache',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/catalog.sqlite');
+      const resources = ['lyrics', 'lyricsSearch', 'translatedLyrics'];
+      final cover = entry('cover', '封面');
+      final legacy = AppDatabase.forTesting(NativeDatabase(file));
+      try {
+        final dao = CacheDao(legacy);
+        await dao.write(cover);
+        for (final resource in resources) {
+          await dao.write(entry(resource, '旧版歌词', resourceType: resource));
+        }
+        await legacy.customStatement('PRAGMA user_version = 4');
+      } finally {
+        await legacy.close();
+      }
+
+      final database = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(database.close);
+      final dao = CacheDao(database);
+      final repository = PlatformCacheRepositoryImpl(store: dao);
+      addTearDown(repository.dispose);
+      expect((await dao.usage()).usedBytes, entrySize(cover));
+      expect((await dao.read(cover.key))?.body, cover.body);
+      for (final resource in resources) {
+        expect(await dao.read(resource), isNull);
+        final identity = CacheIdentity(
+          platform: 'kw',
+          adapterVersion: '1',
+          resourceType: resource,
+          parameters: const {'song': 'example'},
+        );
+        final scope = RequestScope(
+          requestId: resource,
+          generation: 0,
+          deadline: DateTime.now().toUtc().add(const Duration(seconds: 10)),
+          cancellation: CancellationSignal(),
+        );
+        final response = await repository.get(
+          identity,
+          scope: scope,
+          validate: (_) {},
+          load: (_, _) async =>
+              CacheResponse(status: 200, body: '实时请求的歌词', headers: const {}),
+        );
+        expect(response.entry?.body, '实时请求的歌词');
+        expect(await dao.read(repository.keyFor(identity)), isNull);
+      }
+    },
+  );
 
   test('eviction prefers recent accesses over lifetime usage counts', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());

@@ -1332,15 +1332,25 @@ class PlayerNotifier extends Notifier<PlayerState> {
 
   /// 打开歌词页时为缺少歌词的曲目补取一次，复用已有歌词和在途请求。
   Future<void> loadLyricsOnOpen() async {
-    if (state.lyrics?.lines.isNotEmpty == true) return;
-    await retryLyrics();
+    final track = state.catalogTrack;
+    if (track == null ||
+        state.lyricsLoading ||
+        state.lyrics?.lines.isNotEmpty == true) {
+      return;
+    }
+    await _loadLyrics(track, _playGeneration, forceRefresh: true);
   }
 
-  /// 强制重新加载当前曲库曲目的歌词。
+  /// 手动重试时允许为离线播放的曲库曲目联网补取歌词。
   Future<void> retryLyrics() async {
     final track = state.catalogTrack;
     if (track == null || state.lyricsLoading) return;
-    await _loadLyrics(track, _playGeneration, forceRefresh: true);
+    await _loadLyrics(
+      track,
+      _playGeneration,
+      forceRefresh: true,
+      allowNetworkWhenOffline: true,
+    );
   }
 
   /// 弹层打开时复用当前曲目的非空评论，缺失或为空时向平台刷新。
@@ -1384,6 +1394,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     Track track,
     int generation, {
     bool forceRefresh = false,
+    bool allowNetworkWhenOffline = false,
   }) async {
     _lyricsCancellation?.cancel();
     final cancellation = _lyricsCancellation = CancellationSignal();
@@ -1401,37 +1412,33 @@ class PlayerNotifier extends Notifier<PlayerState> {
         if (local != null || track.key.sourceCode == SourceCode.local) {
           return local;
         }
-        if (_offlineOnly) return null;
-        if (cancellation.isCancelled) return null;
-        // 已完成的下载可能在元数据抓取前生成、或缺少内嵌歌词,
-        // 因此仍保留目录加载器兜底,让离线播放也能显示可用歌词。
-        if (cancellation.isCancelled) return null;
+        if (cancellation.isCancelled ||
+            (_offlineOnly && !allowNetworkWhenOffline)) {
+          return null;
+        }
         return ref.read(playerLyricsLoaderProvider)(
           state.resourceTrack ?? track,
           scope,
         );
       })().timeout(const Duration(seconds: 12));
+      if (!ref.mounted ||
+          generation != _playGeneration ||
+          state.catalogTrack?.key != track.key ||
+          cancellation.isCancelled) {
+        return;
+      }
       if (track.key.sourceCode != SourceCode.local &&
           ref.read(settingsProvider).autoCache) {
-        final resourceCover = state.catalogTrack?.key == track.key
-            ? state.resourceTrack?.coverUrl
-            : null;
         unawaited(
           ref
               .read(audioFileCacheProvider)
               .updateMetadata(
                 track,
                 lyrics: lyrics,
-                coverUrl: resourceCover ?? track.coverUrl,
+                coverUrl: state.resourceTrack?.coverUrl ?? track.coverUrl,
               )
               .catchError((Object _) {}),
         );
-      }
-      if (!ref.mounted ||
-          generation != _playGeneration ||
-          state.catalogTrack?.key != track.key ||
-          cancellation.isCancelled) {
-        return;
       }
       state = state.copyWith(
         lyrics: lyrics == null

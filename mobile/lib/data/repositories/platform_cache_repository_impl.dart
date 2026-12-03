@@ -152,7 +152,9 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
     final epoch = _epoch;
     final key = keyFor(identity);
     final generation = _generations[key] ?? 0;
-    var cached = await lifetime.wait(store.read(key));
+    var cached = lyricResponseResources.contains(identity.resourceType)
+        ? null
+        : await lifetime.wait(store.read(key));
     if ((_generations[key] ?? 0) != generation ||
         _disposed ||
         epoch != _epoch) {
@@ -299,7 +301,9 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         }.contains(key),
       );
       final now = _clock();
+      final transient = lyricResponseResources.contains(identity.resourceType);
       final noStore =
+          transient ||
           (headers['cache-control'] ?? '')
               .split(',')
               .any((value) => value.trim().toLowerCase() == 'no-store') ||
@@ -318,21 +322,23 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         lastValidatedAt: now,
         expiresAt: _expiresAt(identity.resourceType, now),
       );
-      await _serial(key, () async {
-        if (!_current(key, flight)) return;
-        if (noStore) {
-          await store.remove(key);
-        } else {
-          await store.write(entry);
-          if (!_current(key, flight)) {
-            if (cached == null) {
-              await store.remove(key);
-            } else {
-              await store.write(cached);
+      if (!transient) {
+        await _serial(key, () async {
+          if (!_current(key, flight)) return;
+          if (noStore) {
+            await store.remove(key);
+          } else {
+            await store.write(entry);
+            if (!_current(key, flight)) {
+              if (cached == null) {
+                await store.remove(key);
+              } else {
+                await store.write(cached);
+              }
             }
           }
-        }
-      });
+        });
+      }
       if (!_current(key, flight)) throw requestFailure('Cancelled');
       final result = _snapshot(entry);
       _emit(

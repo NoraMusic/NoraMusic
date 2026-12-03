@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/infrastructure/persistence/nora_database_connection.dart';
 
 part 'app_database.g.dart';
@@ -101,11 +102,11 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   /// 按版本增量迁移：v2 建目录缓存表；v3 补 byteSize / accessCount /
   /// lastAccessedAt 统计列并建容量配置表，同时回填存量条目的字节与访问时间。
-  /// v4 添加覆盖索引，让容量统计只扫描索引页。
+  /// v4 添加容量统计索引。v5 清理旧版单独持久化的歌词响应。
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -130,6 +131,11 @@ class AppDatabase extends _$AppDatabase {
           CREATE INDEX IF NOT EXISTS catalog_caches_byte_size_idx
           ON catalog_caches (byte_size)
         ''');
+      }
+      if (from < 5) {
+        await (delete(
+          catalogCaches,
+        )..where((row) => row.resourceType.isIn(lyricResponseResources))).go();
       }
     },
     beforeOpen: (_) async {

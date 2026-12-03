@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/core/services/service_support.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -113,12 +114,21 @@ void main() {
 
   test('uses the selected cache tier without querying the source', () async {
     await cacheTrack(track, 'flac');
+    final lyrics = LyricsDocument(
+      trackKey: track.key,
+      lines: [LyricLine(start: Duration.zero, text: '已缓存的歌词')],
+      fetchedAt: DateTime.utc(2026),
+    );
+    await cache.updateMetadata(track, lyrics: lyrics);
     await cacheTrack(track, '320k');
 
     final result = await download(AudioQuality.high);
 
     expect(result.quality, '320k');
     expect(result.path, endsWith('.mp3'));
+    expect(result.cachedLyrics?.lines, lyrics.lines);
+    expect((await cache.cachedTracks()).map((entry) => entry.key), [track.key]);
+    expect((await cache.cachedLyrics(track.key))?.lines, lyrics.lines);
     expect(runtime.requests, isEmpty);
     expect(responses.requests, isEmpty);
   });

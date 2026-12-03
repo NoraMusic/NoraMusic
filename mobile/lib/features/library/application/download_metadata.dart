@@ -17,6 +17,7 @@ import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/features/library/application/audio_file_format.dart';
 import 'package:noramusic/features/library/application/cover_artwork.dart';
 import 'package:noramusic/features/library/application/download_rules.dart';
+import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_image.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
@@ -44,8 +45,9 @@ abstract interface class DownloadMetadataService {
     Track track,
     String path,
     DownloadRules rules,
-    ServiceCall call,
-  );
+    ServiceCall call, {
+    LyricsDocument? cachedLyrics,
+  });
 }
 
 /// 把标题/艺人/专辑/歌词/封面写入音频文件标签的抽象写入器。
@@ -106,7 +108,12 @@ final downloadMetadataServiceProvider = Provider<DownloadMetadataService>((
   return FileDownloadMetadataService(
     loadDetails: (track, scope) =>
         catalog.trackDetails(track.key, scope: scope),
-    loadLyrics: (track, scope) => catalog.lyrics(track, scope: scope),
+    loadLyrics: (track, scope) async =>
+        await ref
+            .read(audioFileCacheProvider)
+            .cachedLyrics(track.key)
+            .catchError((Object _) => null) ??
+        await catalog.lyrics(track, scope: scope),
     loadCover: (track, scope) async {
       CoverResource? resource;
       try {
@@ -206,8 +213,9 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     Track track,
     String path,
     DownloadRules rules,
-    ServiceCall call,
-  ) async {
+    ServiceCall call, {
+    LyricsDocument? cachedLyrics,
+  }) async {
     if (!rules.needsMetadata) return const MetadataOutcome();
     final writer = this.writer;
     if (writer == null) {
@@ -302,12 +310,20 @@ final class FileDownloadMetadataService implements DownloadMetadataService {
     String? lrc;
     if (rules.lyrics || rules.separateLrc) {
       try {
-        final document = await call.wait(
-          loadLyrics(
-            details,
-            scope('lyrics'),
-          ).timeout(const Duration(seconds: 25)),
-        );
+        final transferredLyrics =
+            cachedLyrics != null &&
+                cachedLyrics.trackKey == details.key &&
+                cachedLyrics.lines.isNotEmpty
+            ? cachedLyrics
+            : null;
+        final document =
+            transferredLyrics ??
+            await call.wait(
+              loadLyrics(
+                details,
+                scope('lyrics'),
+              ).timeout(const Duration(seconds: 25)),
+            );
         if (document == null || document.lines.isEmpty) {
           missing.add('歌词');
         } else {
