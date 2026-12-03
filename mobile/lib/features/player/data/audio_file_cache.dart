@@ -402,39 +402,74 @@ class AudioFileCache {
   /// 扩展名与容器头匹配、原生校验通过——只有完整、独立可校验的资产才能被提升。
   /// 复制后会再次比对长度与校验和，防止转存期间缓存被改动；成功返回待提交的
   /// [CachedDownloadTransfer]，无可用条目返回 null。[check] 用于在耗时步骤间响应取消。
+  /// 在原曲和 [matchingTracks] 中选音质最高的有效条目，同档优先原曲。
+  /// [minimumQuality] 使用音源音质代码，可限制当前下载尝试能使用的缓存档位。
   Future<CachedDownloadTransfer?> transferToDownload(
     Track track,
     AudioQuality maximum,
     Directory destination, {
+    String? minimumQuality,
+    List<Track> matchingTracks = const [],
     void Function()? check,
   }) => _serial(() async {
     check?.call();
     final ceiling = TrackResolver.qualityRank(
       TrackResolver.qualityStrings[maximum]!,
     );
+    final floor = minimumQuality == null
+        ? 1
+        : TrackResolver.qualityRank(minimumQuality);
+    if (floor == 0 || floor > ceiling) return null;
+
+    final candidates = [track, ...matchingTracks];
+    await _ensureRecordIndex();
+    final paths = <String>{
+      for (final candidate in candidates)
+        ...?_recordIndex[candidate.key.toString()],
+    };
     final entries =
-        (await _entries())
-            .where(
-              (entry) =>
-                  _recordMatches(entry.$2, track.key) &&
-                  TrackResolver.qualityRank(entry.$2['quality'] as String) >
-                      0 &&
-                  TrackResolver.qualityRank(entry.$2['quality'] as String) <=
-                      ceiling,
-            )
-            .toList()
-          ..sort(
-            (a, b) => TrackResolver.qualityRank(
-              b.$2['quality'] as String,
-            ).compareTo(TrackResolver.qualityRank(a.$2['quality'] as String)),
-          );
-    for (final (record, data) in entries) {
+        <
+          ({
+            File record,
+            Map<String, dynamic> data,
+            int rank,
+            int candidateIndex,
+          })
+        >[];
+    for (final path in paths) {
+      final record = File(path);
+      final data = await _readRecord(record);
+      if (data == null) continue;
+      final rank = TrackResolver.qualityRank(data['quality'] as String);
+      if (rank < floor || rank > ceiling) continue;
+      final candidateIndex = candidates.indexWhere(
+        (item) => _recordMatches(data, item.key),
+      );
+      if (candidateIndex < 0) continue;
+      entries.add((
+        record: record,
+        data: data,
+        rank: rank,
+        candidateIndex: candidateIndex,
+      ));
+    }
+    entries.sort((a, b) {
+      final byQuality = b.rank.compareTo(a.rank);
+      return byQuality != 0
+          ? byQuality
+          : a.candidateIndex.compareTo(b.candidateIndex);
+    });
+    for (final (:record, :data, rank: _, :candidateIndex) in entries) {
       check?.call();
       final file = _audioFile(record, data);
       if (_pendingDeletes.containsKey(file.path)) continue;
+      final matchedTrack = candidates.firstWhere(
+        (item) => item.key.toString() == data['song'],
+        orElse: () => candidates[candidateIndex],
+      );
       late Track resourceTrack;
       try {
-        resourceTrack = _resourceTrackFromRecord(track, data);
+        resourceTrack = _resourceTrackFromRecord(matchedTrack, data);
         final length = data['length'] as int;
         final ranges = data['coveredRanges'];
         if (data['status'] != 200 ||
@@ -458,7 +493,7 @@ class AudioFileCache {
           await reader.close();
         }
         if (p.extension(file.path) != '.$extension') continue;
-        await validate(file, track.duration);
+        await validate(file, matchedTrack.duration);
       } on FileSystemException {
         // 无法访问的缓存条目不应阻止重新发起一次全新下载。
         continue;

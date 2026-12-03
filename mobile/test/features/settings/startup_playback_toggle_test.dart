@@ -35,6 +35,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       expect(persistence.read('playback-settings'), {
+        'crossfade': true,
         'autoPlayOnStartup': true,
         'autoSourceSwitchEnabled': false,
         'skipOnPlaybackFailure': false,
@@ -44,6 +45,34 @@ void main() {
       );
       addTearDown(restarted.dispose);
       expect(restarted.read(settingsProvider).autoPlayOnStartup, isTrue);
+    },
+  );
+
+  test(
+    'saves fade preference independently of other playback settings',
+    () async {
+      final persistence = LibraryPersistence();
+      addTearDown(persistence.dispose);
+      await persistence.writeConfirmed('playback-settings', {
+        'autoPlayOnStartup': true,
+        'autoSourceSwitchEnabled': false,
+        'skipOnPlaybackFailure': false,
+      });
+      ProviderContainer createContainer() => ProviderContainer(
+        overrides: [libraryPersistenceProvider.overrideWithValue(persistence)],
+      );
+      final container = createContainer();
+      addTearDown(container.dispose);
+      expect(container.read(settingsProvider).crossfade, isTrue);
+      await container.read(settingsProvider.notifier).setCrossfade(false);
+
+      final restarted = createContainer();
+      addTearDown(restarted.dispose);
+      final settings = restarted.read(settingsProvider);
+      expect(settings.crossfade, isFalse);
+      expect(settings.autoPlayOnStartup, isTrue);
+      expect(settings.autoSourceSwitchEnabled, isFalse);
+      expect(settings.skipOnPlaybackFailure, isFalse);
     },
   );
 

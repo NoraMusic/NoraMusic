@@ -68,13 +68,16 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
     ref.watch(audioFileCacheProvider),
     () => ref.read(settingsProvider).autoCache,
   );
+  ref.listen(
+    settingsProvider.select((settings) => settings.crossfade),
+    (_, enabled) => handler.setTrackFadesEnabled(enabled),
+    fireImmediately: true,
+  );
   final service = AudioPlaybackService(
     handler,
     ref.watch(musicCatalogRepositoryProvider),
     resolver: resolver,
-    preferredQuality: isIOS
-        ? null
-        : () => ref.read(audioEffectsProvider).settings.quality,
+    preferredQuality: () => ref.read(audioEffectsProvider).settings.quality,
     resolveLocal: ref.watch(localMusicRepositoryProvider).resolve,
     resolveDownloaded: ref
         .watch(localMusicRepositoryProvider)
@@ -135,6 +138,7 @@ final class PlaybackPreparation {
     required this.resourceTrack,
     this.localUri,
     this.resolvedResource,
+    this.qualityCeiling,
     this.cacheLease,
   });
 
@@ -149,6 +153,9 @@ final class PlaybackPreparation {
 
   /// 已解析出的远端资源 URL。
   final ResolvedTrackUrl? resolvedResource;
+
+  /// 解析远端资源时使用的音质上限。上限变化后重新选择音质。
+  final AudioQuality? qualityCeiling;
 
   /// 缓存文件租约，预取结果释放时归还。
   AudioCacheLease? cacheLease;
@@ -482,6 +489,7 @@ final class AudioPlaybackService
           originalTrack: track,
           resourceTrack: resource.resourceTrack,
           resolvedResource: resource.resolvedUrl,
+          qualityCeiling: quality,
         );
       }
 
@@ -530,6 +538,7 @@ final class AudioPlaybackService
         originalTrack: track,
         resourceTrack: playable,
         resolvedResource: resolved,
+        qualityCeiling: quality,
       );
     } finally {
       if (cancellation == null) signal.cancel();
@@ -586,6 +595,8 @@ final class AudioPlaybackService
     PlaybackPreparation? prepared,
     bool offlineOnly = false,
   }) async {
+    final changingTrack =
+        startPlaying && !_room && (handler._trackLoaded || _loading);
     _pending?.cancel();
     final generation = ++_generation;
     final cancellation = _pending = CancellationSignal();
@@ -602,7 +613,7 @@ final class AudioPlaybackService
             generation: generation,
           );
     try {
-      await handler.localStop();
+      await handler.localStop(fadeOut: changingTrack);
       if (cancellation.isCancelled) return;
       final mediaTrack = track;
       var playable = mediaTrack;
@@ -634,6 +645,7 @@ final class AudioPlaybackService
               cancellation: cancellation,
               generation: generation,
               startPlaying: startPlaying,
+              fadeIn: changingTrack,
             )) {
           return;
         }
@@ -660,6 +672,7 @@ final class AudioPlaybackService
                 cancellation: cancellation,
                 generation: generation,
                 startPlaying: startPlaying,
+                fadeIn: changingTrack,
                 cacheLease: cached,
               )) {
             return;
@@ -673,7 +686,9 @@ final class AudioPlaybackService
         PlaybackPreparation(
           :final resourceTrack,
           resolvedResource: final url?,
-        ) =>
+          :final qualityCeiling,
+        )
+            when qualityCeiling == quality =>
           ResolvedTrackResource(
             originalTrack: mediaTrack,
             resourceTrack: resourceTrack,
@@ -686,6 +701,7 @@ final class AudioPlaybackService
           session,
           generation,
           startPlaying: startPlaying,
+          fadeIn: changingTrack,
           prepared: selected,
         );
         return;
@@ -697,6 +713,7 @@ final class AudioPlaybackService
           resolvedResource: selected.resolvedUrl,
           cancellation: cancellation,
           startPlaying: startPlaying,
+          fadeIn: changingTrack,
           generation: generation,
         );
         _publishResource(track, selected.resourceTrack, generation);
@@ -737,6 +754,7 @@ final class AudioPlaybackService
         localUri: localUri,
         cancellation: cancellation,
         startPlaying: startPlaying,
+        fadeIn: changingTrack,
         originalTrack: mediaTrack,
         generation: generation,
       );
@@ -765,6 +783,7 @@ final class AudioPlaybackService
     required CancellationSignal cancellation,
     required int generation,
     required bool startPlaying,
+    required bool fadeIn,
     AudioCacheLease? cacheLease,
   }) async {
     try {
@@ -775,6 +794,7 @@ final class AudioPlaybackService
         cacheLease: cacheLease,
         cancellation: cancellation,
         startPlaying: startPlaying,
+        fadeIn: fadeIn,
         generation: generation,
       );
     } catch (_) {
@@ -823,6 +843,7 @@ final class AudioPlaybackService
     SourceSwitchSession session,
     int generation, {
     bool startPlaying = true,
+    bool fadeIn = false,
     Duration position = Duration.zero,
     ResolvedTrackResource? prepared,
   }) async {
@@ -882,7 +903,9 @@ final class AudioPlaybackService
           generation,
         );
         if (startPlaying && !_paused) {
-          unawaited(handler.localPlay().catchError((Object _) {}));
+          unawaited(
+            handler.localPlay(fadeIn: fadeIn).catchError((Object _) {}),
+          );
         }
       } catch (_) {
         if (generation == _generation && !scope.isCancelled) {
@@ -998,6 +1021,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             handleInterruptions: !manageIosSession,
             handleAudioSessionActivation: !manageIosSession,
           ) {
+    _volume = _player.volume;
     ratingStyle.add(RatingStyle.heart);
     _subscriptions.addAll([
       _player.positionStream.listen((position) {
@@ -1105,6 +1129,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   bool get _usesIosFilePlayer => _iosFilePlayer?.active == true;
   IosFileState? get _iosFileState => _iosFilePlayer?.state;
   bool get _playing => _iosFileState?.player.playing ?? _player.playing;
+  ProcessingState get _processing =>
+      _iosFileState?.player.processingState ?? _player.processingState;
+  bool get _readyAndPlaying => _playing && _processing == ProcessingState.ready;
   PlaybackState _appState = PlaybackState();
   final _appStates = StreamController<PlaybackState>.broadcast();
   late final _appPlaybackStates = Stream<PlaybackState>.multi((listener) {
@@ -1374,7 +1401,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _publishState();
   }
 
-  Future<void> _activateAndPlay(int operation) async {
+  Future<void> _activateAndPlay(int operation, {bool fadeIn = false}) async {
     final session = _iosSession;
     final intent = ++_playIntent;
     if (session != null) {
@@ -1389,26 +1416,45 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         rethrow;
       }
     }
+    if (fadeIn && _trackFadesEnabled && roomControl == null) {
+      await _setFadeGain(0);
+      if (operation != _operation || intent != _playIntent) return;
+      _fadeInWhenReady = _trackFadesEnabled;
+    }
     unawaited(
-      (_usesIosFilePlayer ? _iosFilePlayer!.play() : _player.play()).catchError((Object error) {
-        if (operation != _operation || intent != _playIntent) return;
-        if (_manageIosSession) {
-          _wantsIosPlayback = false;
-          _diagnostic(
-            'iOS 音频引擎启动失败',
-            details: 'engine=${_usesIosFilePlayer ? 'file' : 'stream'}',
-          );
-        }
-        _playbackError = error is PlayerException
-            ? '音频播放失败（${error.code}），请重试'
-            : '音频播放失败，请重试';
-        _publishState();
-      }),
+      (_usesIosFilePlayer ? _iosFilePlayer!.play() : _player.play()).catchError(
+        (Object error) {
+          if (operation != _operation || intent != _playIntent) return;
+          _cancelTrackFades();
+          unawaited(_setFadeGain(1));
+          if (_manageIosSession) {
+            _wantsIosPlayback = false;
+            _diagnostic(
+              'iOS 音频引擎启动失败',
+              details: 'engine=${_usesIosFilePlayer ? 'file' : 'stream'}',
+            );
+          }
+          _playbackError = error is PlayerException
+              ? '音频播放失败（${error.code}），请重试'
+              : '音频播放失败，请重试';
+          _publishState();
+        },
+      ),
     );
   }
 
-  Future<void> _pauseEngine() =>
-      _usesIosFilePlayer ? _iosFilePlayer!.pause() : _player.pause();
+  Future<void> _pauseEngine() async {
+    final operation = _operation;
+    final intent = _playIntent;
+    _cancelTrackFades();
+    try {
+      await (_usesIosFilePlayer ? _iosFilePlayer!.pause() : _player.pause());
+    } finally {
+      if (operation == _operation && intent == _playIntent) {
+        await _setFadeGain(1);
+      }
+    }
+  }
 
   Future<void> _stopEngines(int operation) async {
     await Future.wait([
@@ -1428,6 +1474,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     CancellationSignal? cancellation,
     AudioCacheLease? cacheLease,
     bool startPlaying = true,
+    bool fadeIn = false,
     Track? originalTrack,
     ResolvedTrackUrl? resolvedResource,
     int? generation,
@@ -1437,6 +1484,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       throw StateError('Track resolver has not been bound');
     }
     final operation = ++_operation;
+    _cancelTrackFades();
     _interruptedOperation = null;
     _wantsIosPlayback = false;
     _iosFileRestart = null;
@@ -1466,6 +1514,11 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     try {
       await _stopEngines(operation);
       await _releaseTaken(previousCache);
+      if (operation != _operation) {
+        cacheLease?.release();
+        return;
+      }
+      await _setFadeGain(1);
       if (operation != _operation) {
         cacheLease?.release();
         return;
@@ -1671,7 +1724,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         );
       }
       if (startPlaying) {
-        await _activateAndPlay(operation);
+        await _activateAndPlay(operation, fadeIn: fadeIn);
       }
     } catch (_) {
       if (operation == _operation) {
@@ -1798,13 +1851,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   /// 直接让引擎播放；仅在曲目已加载后生效，错误写入播放状态。
-  Future<void> localPlay() async {
+  Future<void> localPlay({bool fadeIn = false}) async {
     if (!_trackLoaded) return;
     final operation = _operation;
     _interruptedOperation = null;
     _iosFileRestart = null;
     try {
-      await _activateAndPlay(operation);
+      await _activateAndPlay(operation, fadeIn: fadeIn);
     } catch (_) {
       if (operation != _operation) return;
       _playbackError = '当前无法启动音频会话，请重试';
@@ -1846,12 +1899,16 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   /// 直接让引擎跳转到指定位置。
   Future<void> localSeek(Duration position) async {
     final operation = _operation;
+    _cancelTrackFades();
+    await _setFadeGain(1);
+    if (operation != _operation) return;
     if (_usesIosFilePlayer) {
       await _iosFilePlayer!.seek(position);
     } else {
       await _player.seek(position);
     }
     if (operation != _operation) return;
+    _cancelTrackEndTimer();
     _position = _iosFileState?.position ?? _player.position;
     _publishState(forceSystem: true);
   }
@@ -1933,8 +1990,11 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   /// 停止引擎并清理：递增操作序号、取消在途解析、释放缓存并复位位置。
-  Future<void> localStop() async {
+  Future<void> localStop({bool fadeOut = false}) async {
+    final fade =
+        fadeOut && _trackFadesEnabled && _trackLoaded && _readyAndPlaying;
     final operation = ++_operation;
+    _cancelTrackFades();
     _playIntent++;
     _interruptedOperation = null;
     _wantsIosPlayback = false;
@@ -1944,9 +2004,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _iosCacheCandidate = null;
     _firstAudibleAt = null;
     _trackLoaded = false;
+    if (fade) {
+      await _rampFadeGain(0, _fadeOutDuration);
+      if (operation != _operation) return;
+    }
     final previousCache = _takeCache();
     await _stopEngines(operation);
     await _releaseTaken(previousCache);
+    if (operation != _operation) return;
+    await _setFadeGain(1);
     final session = _iosSession;
     if (session != null && operation == _operation) {
       mediaItem.add(null);
@@ -1971,14 +2037,154 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await _iosFilePlayer?.setSpeed(speed);
     await _player.setSpeed(speed);
     _position = _iosFileState?.position ?? _player.position;
+    _cancelTrackEndTimer();
     _publishState();
   }
 
   /// 设置播放音量，钳制到 0.0–1.0。
   Future<void> setVolume(double volume) async {
-    final value = volume.clamp(0.0, 1.0).toDouble();
-    await _player.setVolume(value);
-    await _iosFilePlayer?.setVolume(value);
+    _volume = volume.clamp(0.0, 1.0).toDouble();
+    await _applyVolume();
+  }
+
+  static const _fadeOutDuration = Duration(milliseconds: 250);
+  static const _fadeInDuration = Duration(milliseconds: 350);
+  static const _fadeStep = Duration(milliseconds: 20);
+  bool _trackFadesEnabled = false;
+  bool _fadeInWhenReady = false;
+  bool _fadingAtEnd = false;
+  Timer? _trackEndTimer;
+  int _fadeRevision = 0;
+  double _fadeGain = 1;
+  late double _volume;
+
+  /// 立即应用淡入淡出的本机偏好。
+  void setTrackFadesEnabled(bool enabled) {
+    if (_trackFadesEnabled == enabled) return;
+    _trackFadesEnabled = enabled;
+    if (enabled) {
+      _updateTrackFades();
+    } else {
+      _cancelTrackFades();
+      if (_trackLoaded) unawaited(_setFadeGain(1));
+    }
+  }
+
+  Future<void> _applyVolume() async {
+    final volume = _volume * _fadeGain;
+    await Future.wait([
+      _player.setVolume(volume),
+      if (_iosFilePlayer case final filePlayer?) filePlayer.setVolume(volume),
+    ]);
+  }
+
+  Future<void> _setFadeGain(double gain) async {
+    if (gain == _fadeGain) return;
+    _fadeGain = gain;
+    try {
+      await _applyVolume();
+    } catch (_) {
+      _diagnostic('切歌音量更新失败');
+    }
+  }
+
+  Future<void> _rampFadeGain(double target, Duration duration) async {
+    final revision = ++_fadeRevision;
+    final start = _fadeGain;
+    if (start == target) return;
+    final clock = Stopwatch()..start();
+    var remaining = duration;
+    while (revision == _fadeRevision) {
+      await Future<void>.delayed(remaining < _fadeStep ? remaining : _fadeStep);
+      if (revision != _fadeRevision) return;
+      remaining = duration - clock.elapsed;
+      if (remaining <= Duration.zero) {
+        await _setFadeGain(target);
+        return;
+      }
+      final fraction = 1 - remaining.inMicroseconds / duration.inMicroseconds;
+      await _setFadeGain(start + (target - start) * fraction);
+    }
+  }
+
+  void _cancelTrackEndTimer() {
+    _trackEndTimer?.cancel();
+    _trackEndTimer = null;
+  }
+
+  void _cancelTrackFades() {
+    _cancelTrackEndTimer();
+    _fadeRevision++;
+    _fadeInWhenReady = false;
+    _fadingAtEnd = false;
+  }
+
+  void _updateTrackFades() {
+    if (!_trackLoaded || !_trackFadesEnabled || roomControl != null) return;
+    if (!_readyAndPlaying) {
+      _cancelTrackEndTimer();
+      if (_fadingAtEnd && _processing != ProcessingState.completed) {
+        _cancelTrackFades();
+        unawaited(_setFadeGain(1));
+      }
+      return;
+    }
+    if (_fadeInWhenReady) {
+      _fadeInWhenReady = false;
+      unawaited(_rampFadeGain(1, _fadeInDuration));
+    }
+    if (_trackEndTimer != null || _fadingAtEnd) return;
+    final remaining = _timeToTrackEnd(
+      _iosFileState?.position ?? _player.position,
+    );
+    if (remaining != null) _scheduleTrackEndFade(remaining);
+  }
+
+  Duration? _timeToTrackEnd(Duration position) {
+    final duration = _iosFileState?.duration ?? _player.duration;
+    final speed = _player.speed;
+    if (duration == null || speed <= 0 || !speed.isFinite) return null;
+    final timeScale = 1 / speed;
+    if (duration * timeScale <= _fadeInDuration + _fadeOutDuration ||
+        position >= duration) {
+      return null;
+    }
+    return (duration - position) * timeScale;
+  }
+
+  void _scheduleTrackEndFade(Duration remaining) {
+    _trackEndTimer = Timer(remaining - _fadeOutDuration, () {
+      unawaited(_fadeAtTrackEnd());
+    });
+  }
+
+  Future<void> _fadeAtTrackEnd() async {
+    final timer = _trackEndTimer;
+    Duration? position;
+    try {
+      position = _usesIosFilePlayer
+          ? await _iosFilePlayer!.currentPosition()
+          : _player.position;
+    } catch (_) {
+      _diagnostic('读取曲尾位置失败');
+    }
+    if (timer != _trackEndTimer) return;
+    _trackEndTimer = null;
+    if (!_trackLoaded ||
+        !_readyAndPlaying ||
+        roomControl != null ||
+        position == null) {
+      return;
+    }
+    // 后台的 iOS 文件引擎不推送进度。淡出前读取实际位置，确认歌曲将结束。
+    final remaining = _timeToTrackEnd(position);
+    if (remaining == null) return;
+    if (remaining > _fadeOutDuration + _fadeStep) {
+      _scheduleTrackEndFade(remaining);
+    } else {
+      _fadingAtEnd = true;
+      await _rampFadeGain(0, remaining);
+    }
   }
 
   /// 把引擎探测到的有效时长同步到媒体条目（跳过空或非法时长）。
@@ -2006,13 +2212,14 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
     final ios = _iosFileState;
     final playing = _playing;
-    final processing = switch (ios?.player.processingState ?? _player.processingState) {
+    final processing = switch (_processing) {
       ProcessingState.idle => AudioProcessingState.idle,
       ProcessingState.loading => AudioProcessingState.loading,
       ProcessingState.buffering => AudioProcessingState.buffering,
       ProcessingState.ready => AudioProcessingState.ready,
       ProcessingState.completed => AudioProcessingState.completed,
     };
+    _updateTrackFades();
     if (_trackLoaded &&
         playing &&
         processing == AudioProcessingState.ready &&
@@ -2078,6 +2285,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   /// 销毁 handler：作废旧操作、取消全部订阅，释放引擎、事件流与缓存。
   Future<void> dispose() async {
     ++_operation;
+    _cancelTrackFades();
     _trackLoaded = false;
     _iosCacheCandidate = null;
     _resolutionCancellation?.cancel();

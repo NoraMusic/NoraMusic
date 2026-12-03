@@ -84,7 +84,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/settings/effects',
     keywords: '音质 无损 流畅 高品',
     icon: Icons.music_note_outlined,
-    iosAvailable: false,
   ),
   SettingsSearchItem(
     title: '均衡器与音效',
@@ -99,7 +98,6 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/settings',
     keywords: '淡入淡出 过渡',
     icon: Icons.graphic_eq,
-    iosAvailable: false,
   ),
   SettingsSearchItem(
     title: '打开软件自动播放',

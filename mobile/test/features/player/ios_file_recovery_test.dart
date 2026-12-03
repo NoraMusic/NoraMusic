@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -5,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+
+import 'playback_test_support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -130,6 +133,87 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(playCount, 3);
       expect(handler.playbackState.value.playing, isFalse);
+    },
+  );
+
+  test(
+    'iOS file playback fades at the end using the native position',
+    () async {
+      const methods = MethodChannel('noramusic/ios_file_player');
+      const events = EventChannel('noramusic/ios_file_player_events');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockStreamHandler(
+        events,
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
+      addTearDown(() => messenger.setMockStreamHandler(events, null));
+      addTearDown(() => messenger.setMockMethodCallHandler(methods, null));
+
+      const duration = Duration(seconds: 1);
+      const baseVolume = 0.55;
+      final volumeChanges = StreamController<double>.broadcast();
+      addTearDown(volumeChanges.close);
+      final startVolumes = <double>[];
+      var volume = 1.0;
+      var positionChecks = 0;
+      var revision = 0;
+      messenger.setMockMethodCallHandler(methods, (call) async {
+        switch (call.method) {
+          case 'volume':
+            volume = call.arguments['value'] as double;
+            volumeChanges.add(volume);
+            return null;
+          case 'position':
+            positionChecks++;
+            return (duration - const Duration(milliseconds: 200))
+                .inMicroseconds;
+          case 'stop':
+            return null;
+          case 'play':
+            startVolumes.add(volume);
+        }
+        return {
+          'operation': call.arguments['operation'],
+          'revision': ++revision,
+          'state': 'ready',
+          'playing': call.method == 'play',
+          'position': 0,
+          'duration': duration.inMicroseconds,
+        };
+      });
+
+      final dir = await Directory.systemTemp.createTemp('nora-file-fade-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = await File('${dir.path}/test.wav').writeAsString('audio');
+      final handler = NoraAudioHandler(manageIosSession: true)
+        ..setTrackFadesEnabled(true);
+      addTearDown(handler.dispose);
+      await handler.setVolume(baseVolume);
+
+      final fading = volumeChanges.stream.firstWhere(
+        (value) => value > 0 && value < baseVolume,
+      );
+      final faded = volumeChanges.stream.firstWhere((value) => value == 0);
+      await handler.playTrack(
+        song('first', source: SourceCode.local),
+        localUri: file.uri,
+      );
+      await fading.timeout(const Duration(seconds: 3));
+      await faded.timeout(const Duration(seconds: 1));
+      expect(positionChecks, 1);
+
+      await handler.localStop();
+      final restored = volumeChanges.stream.firstWhere(
+        (value) => value == baseVolume,
+      );
+      await handler.playTrack(
+        song('second', source: SourceCode.local),
+        localUri: file.uri,
+        fadeIn: true,
+      );
+      await restored.timeout(const Duration(seconds: 2));
+      expect(startVolumes, [baseVolume, 0]);
     },
   );
 }

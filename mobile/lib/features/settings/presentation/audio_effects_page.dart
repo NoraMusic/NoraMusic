@@ -104,7 +104,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     _scheduleUnknownBluetoothPrompt(state);
 
     return SubPageScaffold(
-      title: isIOS ? '均衡器与音效' : '音质与音效',
+      title: '音质与音效',
       backFallback: widget.backFallback,
       trailing: NoraGlassIconButton(
         icon: Icons.restart_alt_rounded,
@@ -146,16 +146,12 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
             ),
             const SizedBox(height: 10),
           ],
-          if (isIOS)
-            const NoticeBar(text: '均衡器适用于本地播放与已下载的音频。')
-          else ...[
-            const SettingsSectionHeader('音质'),
-            _QualitySelectorSection(
-              selected: settings.quality,
-              enabled: ready,
-              onSelect: controller.setQuality,
-            ),
-          ],
+          const SettingsSectionHeader('音质'),
+          _QualitySelectorSection(
+            selected: settings.quality,
+            enabled: ready,
+            onSelect: controller.setQuality,
+          ),
           const SizedBox(height: 14),
           _RouteBarCard(
             state: state,
@@ -172,6 +168,10 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
               hasNonZeroBands: hasNonZeroBands,
             ),
           ),
+          if (isIOS) ...[
+            const NoticeBar(text: '均衡器适用于本地播放与已下载的音频。'),
+            const SizedBox(height: 10),
+          ],
           _EffectsGlassSurface(
             padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
             child: Opacity(

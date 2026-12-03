@@ -1003,6 +1003,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         await const SystemRepository().ensureNotificationPermission();
       }
+      if (!ref.mounted || generation != _playGeneration) return;
       if (roomId != null && playback is RoomAudioService) {
         final roomAudio = playback as RoomAudioService;
         roomAudio.bindRoomControl(_roomControl);

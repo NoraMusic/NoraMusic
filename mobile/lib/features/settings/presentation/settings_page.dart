@@ -90,8 +90,8 @@ class SettingsPage extends ConsumerWidget {
                 inGroup: true,
                 icon: Icons.equalizer_rounded,
                 colors: const [Color(0xFF3B82F6), Color(0xFF22D3EE)],
-                title: isIOS ? '均衡器与音效' : '最高音质',
-                subtitle: isIOS ? '十段均衡器与预设' : '播放与下载音质上限',
+                title: '最高音质',
+                subtitle: '播放音质上限与均衡器',
                 onTap: () => context.push('/settings/effects'),
               ),
               EntryRow(
@@ -103,16 +103,15 @@ class SettingsPage extends ConsumerWidget {
                 onTap: () => context.push('/settings/sources'),
               ),
               const StartupPlaybackToggle(),
-              if (!isIOS)
-                ToggleRow(
-                  icon: Icons.graphic_eq_rounded,
-                  colors: SettingsTokens.indigoIconColors,
-                  title: '淡入淡出',
-                  description: '切歌时平滑过渡音量',
-                  value: settings.crossfade,
-                  onChanged: (v) =>
-                      ref.read(settingsProvider.notifier).setCrossfade(v),
-                ),
+              ToggleRow(
+                icon: Icons.graphic_eq_rounded,
+                colors: SettingsTokens.indigoIconColors,
+                title: '淡入淡出',
+                description: '切歌时淡出上一首，淡入下一首',
+                value: settings.crossfade,
+                enabled: !settings.savingPlaybackSettings,
+                onChanged: ref.read(settingsProvider.notifier).setCrossfade,
+              ),
               if (!isIOS)
                 ToggleRow(
                   icon: Icons.sync_rounded,

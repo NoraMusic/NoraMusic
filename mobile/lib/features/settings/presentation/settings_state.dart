@@ -41,7 +41,7 @@ class AppSettings {
   /// 预加载相邻页面。
   final bool preloadPages;
 
-  /// 切歌交叉淡入淡出。
+  /// 切换歌曲时先淡出当前曲目，再淡入下一首。
   final bool crossfade;
 
   /// 本机冷启动时从上次的歌曲开始播放；不随账号同步。
@@ -136,46 +136,24 @@ class AppSettings {
 /// 应用设置状态:内存偏好直接更新,需跨会话保留的分组异步写入本地存储。
 class SettingsNotifier extends Notifier<AppSettings> {
   @override
-  AppSettings build() => AppSettings(
-    autoPlayOnStartup:
-        ref
-            .read(libraryPersistenceProvider)
-            .read('playback-settings')?['autoPlayOnStartup'] ==
-        true,
-    autoSourceSwitchEnabled:
-        ref
-            .read(libraryPersistenceProvider)
-            .read('playback-settings')?['autoSourceSwitchEnabled'] !=
-        false,
-    skipOnPlaybackFailure:
-        ref
-            .read(libraryPersistenceProvider)
-            .read('playback-settings')?['skipOnPlaybackFailure'] !=
-        false,
-    togetherChatNotifications:
-        ref
-                .read(libraryPersistenceProvider)
-                .read('notification-settings')?['togetherChat']
-            as bool? ??
-        false,
-    togetherApprovalNotifications:
-        ref
-                .read(libraryPersistenceProvider)
-                .read('notification-settings')?['togetherApproval']
-            as bool? ??
-        true,
-    frostedGlass:
-        ref
-            .read(libraryPersistenceProvider)
-            .read('theme-effects')?['frosted'] !=
-        false,
-    autoCache:
-        ref
-                .read(libraryPersistenceProvider)
-                .read('audio-cache-settings')?['enabled']
-            as bool? ??
-        true,
-  );
+  AppSettings build() {
+    final store = ref.read(libraryPersistenceProvider);
+    final playback = store.read('playback-settings');
+    final notifications = store.read('notification-settings');
+    return AppSettings(
+      crossfade: playback?['crossfade'] != false,
+      autoPlayOnStartup: playback?['autoPlayOnStartup'] == true,
+      autoSourceSwitchEnabled: playback?['autoSourceSwitchEnabled'] != false,
+      skipOnPlaybackFailure: playback?['skipOnPlaybackFailure'] != false,
+      togetherChatNotifications:
+          notifications?['togetherChat'] as bool? ?? false,
+      togetherApprovalNotifications:
+          notifications?['togetherApproval'] as bool? ?? true,
+      frostedGlass: store.read('theme-effects')?['frosted'] != false,
+      autoCache:
+          store.read('audio-cache-settings')?['enabled'] as bool? ?? true,
+    );
+  }
 
   /// 开关磨玻璃效果并持久化到主题效果设置。
   void setFrostedGlass(bool v) {
@@ -198,8 +176,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   /// 开关相邻页面预加载;仅会话内记录偏好。
   void setPreloadPages(bool v) => state = state.copyWith(preloadPages: v);
 
-  /// 开关切歌交叉淡入淡出;仅会话内记录偏好。
-  void setCrossfade(bool v) => state = state.copyWith(crossfade: v);
+  /// 开关切歌淡入淡出并保存本机偏好。
+  Future<void> setCrossfade(bool v) => _savePlaybackSettings(crossfade: v);
 
   Future<void> setAutoPlayOnStartup(bool v) =>
       _savePlaybackSettings(autoPlayOnStartup: v);
@@ -222,12 +200,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   /// 保存播放设置分组:防重入,写入确认后才落状态,失败时提示错误。
   Future<void> _savePlaybackSettings({
+    bool? crossfade,
     bool? autoPlayOnStartup,
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
   }) async {
     if (state.savingPlaybackSettings) return;
     final next = state.copyWith(
+      crossfade: crossfade,
       autoPlayOnStartup: autoPlayOnStartup,
       autoSourceSwitchEnabled: autoSourceSwitchEnabled,
       skipOnPlaybackFailure: skipOnPlaybackFailure,
@@ -237,6 +217,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       await ref.read(libraryPersistenceProvider).writeConfirmed(
         'playback-settings',
         {
+          'crossfade': next.crossfade,
           'autoPlayOnStartup': next.autoPlayOnStartup,
           'autoSourceSwitchEnabled': next.autoSourceSwitchEnabled,
           'skipOnPlaybackFailure': next.skipOnPlaybackFailure,
@@ -244,6 +225,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       );
       if (ref.mounted) {
         state = state.copyWith(
+          crossfade: next.crossfade,
           autoPlayOnStartup: next.autoPlayOnStartup,
           autoSourceSwitchEnabled: next.autoSourceSwitchEnabled,
           skipOnPlaybackFailure: next.skipOnPlaybackFailure,

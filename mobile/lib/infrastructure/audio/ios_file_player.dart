@@ -71,6 +71,18 @@ final class IosFilePlayer {
   Future<void> setVolume(double volume) =>
       _methods.invokeMethod<void>('volume', {'value': volume});
 
+  /// 读取实时位置供曲尾淡出使用，包括后台未推送进度的场景。
+  Future<Duration?> currentPosition() async {
+    final operation = _operation;
+    if (operation == null) return null;
+    final position = await _methods.invokeMethod<int>('position', {
+      'operation': operation,
+    });
+    return position == null || operation != _operation
+        ? null
+        : Duration(microseconds: position);
+  }
+
   Future<void> _command(String method, [Map<String, Object?>? args]) async {
     if (_operation case final operation?) {
       _accept(

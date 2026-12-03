@@ -133,7 +133,7 @@ class FileTrackDownloadService implements TrackDownloadService {
   /// 释放底层 HTTP 客户端。
   void dispose() => http.close(force: true);
 
-  /// 下载曲目：优先提升已验证的播放缓存，否则经来源切换会话走网络传输。
+  /// 下载曲目：优先尝试用户指定的音质，自动档从最高可用音质开始。
   @override
   Future<TrackDownloadResult> download(
     Track track,
@@ -143,22 +143,66 @@ class FileTrackDownloadService implements TrackDownloadService {
     AudioQuality? quality,
     required void Function(int received, int total) onProgress,
   }) async {
-    // 播放清晰度与显式下载刻意互不影响：下载从请求的清晰度开始，
-    // 调用方选择自动模式时则取来源声明的最高清晰度。
     final ceiling = quality ?? AudioQuality.hires;
     final isDemo = track.key.sourceCode == SourceCode.demo;
+    // 切源会话可能因解析失败清除匹配记录。保留已有匹配供离线回退使用。
+    final matchingTracks = [?coordinator?.matches.get(track)];
     if (!isDemo) {
-      final cached = await _fromCache(track, call, rules, createdAt, ceiling);
+      final cached = await _fromCache(
+        track,
+        call,
+        rules,
+        createdAt,
+        ceiling,
+        minimumQuality: TrackResolver.qualityStrings[ceiling]!,
+        matchingTracks: matchingTracks,
+      );
       if (cached != null) return cached;
     }
+    try {
+      return await _downloadFromSource(
+        track,
+        call,
+        rules: rules,
+        createdAt: createdAt,
+        ceiling: ceiling,
+        onProgress: onProgress,
+      );
+    } catch (error) {
+      call.check();
+      final canUseCache =
+          _canSwitchDownloadSource(error) ||
+          (error is ServiceFailure && error.code == 'TIMEOUT');
+      if (isDemo || !canUseCache || isResolutionCancelled(error)) rethrow;
+      final cached = await _fromCache(
+        track,
+        call,
+        rules,
+        createdAt,
+        ceiling,
+        matchingTracks: matchingTracks,
+      );
+      if (cached != null) return cached;
+      rethrow;
+    }
+  }
+
+  Future<TrackDownloadResult> _downloadFromSource(
+    Track track,
+    ServiceCall call, {
+    required DownloadRules rules,
+    DateTime? createdAt,
+    required AudioQuality ceiling,
+    required void Function(int received, int total) onProgress,
+  }) async {
     final coordinator = this.coordinator;
-    if (coordinator == null || isDemo) {
+    if (coordinator == null || track.key.sourceCode == SourceCode.demo) {
       return _downloadDirect(
         track,
         call,
         rules: rules,
         createdAt: createdAt,
-        quality: ceiling,
+        ceiling: ceiling,
         onProgress: onProgress,
       );
     }
@@ -191,6 +235,7 @@ class FileTrackDownloadService implements TrackDownloadService {
                 transfer,
                 rules: rules,
                 createdAt: createdAt,
+                ceiling: ceiling,
                 onProgress: onProgress,
                 resource: resource,
                 cancellation: scope.cancellation,
@@ -202,14 +247,7 @@ class FileTrackDownloadService implements TrackDownloadService {
           }
         },
         consumeWithinBudget: false,
-        canFallback: (error) =>
-            error is DioException ||
-            error is SocketException ||
-            error is HttpException ||
-            error is FormatException ||
-            error is TimeoutException ||
-            error is SourceException ||
-            error is CatalogException,
+        canFallback: _canSwitchDownloadSource,
       );
     } finally {
       cancellation.cancel();
@@ -222,71 +260,71 @@ class FileTrackDownloadService implements TrackDownloadService {
     ServiceCall call,
     DownloadRules rules,
     DateTime? createdAt,
-    AudioQuality ceiling,
-  ) async {
+    AudioQuality ceiling, {
+    String? minimumQuality,
+    required List<Track> matchingTracks,
+  }) async {
     final cache = audioCache;
     if (cache == null) return null;
-    final matched = coordinator?.matches.get(track);
-    for (final candidate in [track, ?matched]) {
-      call.check();
-      final transferred = await cache.transferToDownload(
-        candidate,
-        ceiling,
-        await directory(),
-        check: call.check,
-      );
-      if (transferred == null) continue;
-      try {
-        var namedTrack = transferred.resourceTrack;
-        if (rules.namePattern.contains('%a') && namedTrack.album == null) {
-          final cancellation = CancellationSignal();
-          unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
-          try {
-            final scope = RequestScope(
-              requestId: 'download-cache-details-${namedTrack.key}',
-              generation: 0,
-              deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
-              cancellation: cancellation,
-            );
-            final details = await call.wait(
-              loadTrack(namedTrack, scope).timeout(const Duration(seconds: 12)),
-            );
-            if (details.key == namedTrack.key) {
-              // 详情接口可能丢失封面（以及歌词所需的平台载荷），
-              // 而缓存资源里本来带着这些数据。以已验证的缓存元数据
-              // 作为兜底，避免把一次成功的缓存提升变成模糊或无歌词的下载。
-              namedTrack = _mergeDownloadMetadata(namedTrack, details);
-            }
-          } on ServiceFailure {
-            rethrow;
-          } catch (_) {
-            // 专辑详情缺失不应丢弃有效的缓存音频。
-          } finally {
-            cancellation.cancel();
-          }
-        }
-        call.check();
-        final result = await _publish(
-          transferred.file,
-          track: namedTrack,
-          source: transferred.source,
-          quality: transferred.quality,
-          rules: rules,
-          createdAt: createdAt,
-          call: call,
-        );
+    call.check();
+    final transferred = await cache.transferToDownload(
+      track,
+      ceiling,
+      await directory(),
+      minimumQuality: minimumQuality,
+      matchingTracks: matchingTracks,
+      check: call.check,
+    );
+    if (transferred == null) return null;
+    try {
+      var namedTrack = transferred.resourceTrack;
+      if (rules.namePattern.contains('%a') && namedTrack.album == null) {
+        final cancellation = CancellationSignal();
+        unawaited(call.token.whenCancel.then((_) => cancellation.cancel()));
         try {
-          await transferred.commit();
-        } catch (_) {
-          await File(result.path).delete();
+          final scope = RequestScope(
+            requestId: 'download-cache-details-${namedTrack.key}',
+            generation: 0,
+            deadline: DateTime.now().toUtc().add(const Duration(seconds: 12)),
+            cancellation: cancellation,
+          );
+          final details = await call.wait(
+            loadTrack(namedTrack, scope).timeout(const Duration(seconds: 12)),
+          );
+          if (details.key == namedTrack.key) {
+            // 详情接口可能丢失封面（以及歌词所需的平台载荷），
+            // 而缓存资源里本来带着这些数据。以已验证的缓存元数据
+            // 作为兜底，避免把一次成功的缓存提升变成模糊或无歌词的下载。
+            namedTrack = _mergeDownloadMetadata(namedTrack, details);
+          }
+        } on ServiceFailure {
           rethrow;
+        } catch (_) {
+          // 专辑详情缺失不应丢弃有效的缓存音频。
+        } finally {
+          cancellation.cancel();
         }
-        return result;
-      } finally {
-        if (await transferred.file.exists()) await transferred.file.delete();
       }
+      call.check();
+      final result = await _publish(
+        transferred.file,
+        track: namedTrack,
+        source: transferred.source,
+        quality: transferred.quality,
+        rules: rules,
+        createdAt: createdAt,
+        call: call,
+      );
+      try {
+        await transferred.commit();
+      } catch (_) {
+        await File(result.path).delete();
+        rethrow;
+      }
+      return result;
+    } finally {
+      if (await transferred.file.exists()) await transferred.file.delete();
     }
-    return null;
   }
 
   /// 合并缓存元数据与详情结果：详情字段优先，缺失时回退到已验证的缓存值。
@@ -314,6 +352,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     ServiceCall call, {
     required DownloadRules rules,
     DateTime? createdAt,
+    required AudioQuality ceiling,
     required void Function(int received, int total) onProgress,
     required ResolvedTrackResource resource,
     required CancellationSignal cancellation,
@@ -326,18 +365,13 @@ class FileTrackDownloadService implements TrackDownloadService {
           call,
           rules: rules,
           createdAt: createdAt,
+          ceiling: ceiling,
           onProgress: onProgress,
           resource: current,
         );
       } catch (error) {
         call.check();
-        if (error is! DioException &&
-            error is! SocketException &&
-            error is! HttpException &&
-            error is! FormatException &&
-            error is! TimeoutException) {
-          rethrow;
-        }
+        if (!_canRetryDownloadTransfer(error)) rethrow;
         final declared =
             coordinator
                 ?.resolver
@@ -435,7 +469,7 @@ class FileTrackDownloadService implements TrackDownloadService {
     ServiceCall call, {
     required DownloadRules rules,
     DateTime? createdAt,
-    AudioQuality? quality,
+    required AudioQuality ceiling,
     required void Function(int received, int total) onProgress,
     ResolvedTrackResource? resource,
   }) async {
@@ -483,10 +517,23 @@ class FileTrackDownloadService implements TrackDownloadService {
           await call.wait<ResolvedTrackUrl>(
             resolveUrl(
               playable,
-              preferred: quality,
+              preferred: ceiling,
               cancellation: cancellation,
             ).timeout(const Duration(seconds: 20)),
           );
+      if (track.key.sourceCode != SourceCode.demo) {
+        // 音源已确认当前可用档位，可以复用同档或更高的缓存。
+        final cached = await _fromCache(
+          track,
+          call,
+          rules,
+          createdAt,
+          ceiling,
+          minimumQuality: resolved.quality,
+          matchingTracks: [?coordinator?.matches.get(track), playable],
+        );
+        if (cached != null) return cached;
+      }
       call.check();
       final dir = await directory();
       call.check();
@@ -603,3 +650,17 @@ class FileTrackDownloadService implements TrackDownloadService {
     throw const FormatException('Invalid download response');
   }
 }
+
+bool _canRetryDownloadTransfer(Object error) => switch (error) {
+  DioException() ||
+  SocketException() ||
+  HttpException() ||
+  FormatException() ||
+  TimeoutException() => true,
+  _ => false,
+};
+
+bool _canSwitchDownloadSource(Object error) =>
+    _canRetryDownloadTransfer(error) ||
+    error is SourceException ||
+    error is CatalogException;

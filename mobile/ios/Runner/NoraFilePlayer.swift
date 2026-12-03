@@ -101,6 +101,16 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
       case "volume":
         volume = (arguments["value"] as? NSNumber)?.floatValue ?? 1
         graph?.converter.outputVolume = volume
+        result(nil)
+        return
+      case "position":
+        guard (arguments["operation"] as? Int) == operation else {
+          result(nil)
+          return
+        }
+        updatePosition()
+        result(positionMicroseconds)
+        return
       default:
         guard let requested = arguments["operation"] as? Int, requested >= operation else {
           result(snapshot())
@@ -291,13 +301,18 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     graph.timePitch.bypass = speed == 1
   }
 
+  private var positionMicroseconds: Int {
+    let rate = file?.processingFormat.sampleRate ?? 1
+    return Int((Double(position) * 1_000_000 / rate).rounded())
+  }
+
   private func snapshot() -> [String: Any] {
     let rate = file?.processingFormat.sampleRate ?? 1
     return [
       "operation": operation, "revision": revision,
       "state": file == nil ? "idle" : (completed ? "completed" : "ready"),
       "playing": playing,
-      "position": Int((Double(position) * 1_000_000 / rate).rounded()),
+      "position": positionMicroseconds,
       "duration": Int((Double(file?.length ?? 0) * 1_000_000 / rate).rounded()),
     ]
   }

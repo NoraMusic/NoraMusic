@@ -23,6 +23,7 @@ import 'package:noramusic/features/settings/presentation/permission_onboarding.d
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_page.dart';
+import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/presentation/theme_about_pages.dart';
 import 'package:noramusic/infrastructure/persistence/app_database.dart';
@@ -84,6 +85,14 @@ Widget _wrap({
 }
 
 void main() {
+  test('iOS settings search exposes quality and track fades', () {
+    expect(
+      searchSettings('最高音质', onIOS: true).single.route,
+      '/settings/effects',
+    );
+    expect(searchSettings('淡入淡出', onIOS: true).single.route, '/settings');
+  });
+
   for (final dark in [false, true]) {
     testWidgets('cache watermarks remain readable at large text (dark=$dark)', (
       tester,
@@ -423,6 +432,8 @@ void main() {
 
           expect(find.text('NAS 备份'), findsOneWidget);
           expect(find.text('主题设置'), findsOneWidget);
+          expect(find.text('最高音质'), findsOneWidget);
+          expect(find.widgetWithText(ToggleRow, '淡入淡出'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
