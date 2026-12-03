@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
+import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
@@ -103,10 +104,8 @@ class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
   }
 }
 
-/// 发现页分类胶囊栏。按 id 去重合并分组与热门标签信息；
-/// 有热门分类时只取热门（上限 8 个），按分类数据的原有顺序展示。
+/// 发现页分类胶囊栏。保留源顺序，优先展示已标记为热门的分类。
 class PlaylistCategories extends ConsumerWidget {
-  /// selected 为当前分类 id（空串表示"推荐"），onSelected 回传用户的选中结果。
   const PlaylistCategories({
     super.key,
     required this.source,
@@ -114,18 +113,22 @@ class PlaylistCategories extends ConsumerWidget {
     required this.onSelected,
     this.padding = EdgeInsets.zero,
   });
+
   final String source;
   final String selected;
   final ValueChanged<String> onSelected;
   final EdgeInsetsGeometry padding;
 
+  static const _chipHeight = 34.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
+    final home = NoraHomeTokens.of(context);
+    final touchTarget = math.max(44.0, tokens.heights.touchTarget);
     final state = ref.watch(playlistCategoriesProvider(source));
-    final categories = state.categories;
     final unique = <String, PlaylistCategory>{};
-    for (final category in categories) {
+    for (final category in state.categories) {
       final previous = unique[category.id];
       unique[category.id] = PlaylistCategory(
         id: category.id,
@@ -135,114 +138,182 @@ class PlaylistCategories extends ConsumerWidget {
       );
     }
     final hot = unique.values.where((item) => item.hot).toList();
-    final visible = (hot.isEmpty ? unique.values : hot).take(8);
-    final candidates = <(String, String)>[
-      ('', '推荐'),
-      for (final item in visible)
-        if (item.id.isNotEmpty) (item.id, item.name),
-    ];
+    final visible = (hot.isEmpty ? unique.values : hot)
+        .where((item) => item.id.isNotEmpty)
+        .take(8);
 
     final resolvedPadding = padding.resolve(Directionality.of(context));
-    final textScaler = MediaQuery.textScalerOf(context);
-    final pillStyle = tokens.typo.caption.copyWith(fontWeight: FontWeight.w600);
-    final pillHorizontalPadding = (tokens.space.lg + 2) * 2 + 4;
-
-    Widget chip(String id, String name) => Padding(
-      padding: EdgeInsets.only(right: tokens.space.sm),
-      child: _CategoryPill(
-        name: name,
-        selected: selected == id,
-        onTap: () {
-          HapticFeedback.lightImpact();
-          onSelected(id);
-        },
-      ),
-    );
 
     return NoraSkeletonTransition(
-      loading: state.loading && categories.isEmpty,
+      loading: state.loading && state.categories.isEmpty,
       skeleton: Padding(
-        padding: resolvedPadding,
+        padding: padding,
         child: const ChipRowSkeleton(label: '加载歌单分类'),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final buttonSpace = categories.isEmpty ? 0.0 : 44.0 + tokens.space.xs;
-          final availableWidth =
-              constraints.maxWidth -
-              resolvedPadding.left -
-              resolvedPadding.right -
-              buttonSpace;
-
-        final fitted = <(String, String)>[];
-        var usedWidth = 0.0;
-        for (final entry in candidates) {
-          final painter = TextPainter(
-            text: TextSpan(text: entry.$2, style: pillStyle),
-            maxLines: 1,
-            textDirection: Directionality.of(context),
-            textScaler: textScaler,
-          )..layout();
-          final pillWidth =
-              painter.width + pillHorizontalPadding + tokens.space.sm;
-          if (fitted.isEmpty || usedWidth + pillWidth <= availableWidth) {
-            fitted.add(entry);
-            usedWidth += pillWidth;
-          } else {
-            break;
-          }
-        }
-
-          return Padding(
-            padding: resolvedPadding,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      if (fitted.length == 1)
-                        Flexible(child: chip(fitted.first.$1, fitted.first.$2))
-                      else
-                        for (final item in fitted) chip(item.$1, item.$2),
-                      if (state.error != null)
-                        TextButton.icon(
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: const Text('分类加载失败，重试'),
-                          onPressed: () => ref
-                              .read(playlistCategoriesProvider(source).notifier)
-                              .refresh(),
-                        ),
-                    ],
-                  ),
-                ),
-                if (categories.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(left: tokens.space.xs),
-                    child: NoraGlassIconButton(
-                      icon: Icons.grid_view_rounded,
-                      circular: true,
-                      size: 38,
-                      minTapSize: 44,
-                      iconSize: 18,
-                      tooltip: '全部分类',
-                      semanticLabel: '全部分类',
-                      onTap: () async {
-                        HapticFeedback.lightImpact();
-                        final result = await _showPlaylistCategorySheet(
-                          context,
-                          categories: unique.values.toList(),
-                          selected: selected,
-                        );
-                        if (result != null && context.mounted) {
-                          onSelected(result);
-                        }
-                      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: NoraHorizontalFadeEdge(
+                  fadeWidth: tokens.space.lg,
+                  showFade: state.categories.isNotEmpty,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.only(
+                      left: resolvedPadding.left,
+                      right: state.categories.isNotEmpty
+                          ? tokens.space.lg
+                          : resolvedPadding.right,
+                    ),
+                    child: NoraGlassEffectsScope(
+                      enabled: false,
+                      child: Row(
+                        children: [
+                          _pill(context, '', '推荐'),
+                          for (final item in visible)
+                            _pill(context, item.id, item.name),
+                        ],
+                      ),
                     ),
                   ),
+                ),
+              ),
+              if (state.categories.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: tokens.space.xs,
+                    right: resolvedPadding.right,
+                  ),
+                  child: IconButton(
+                    icon: Ink(
+                      width: _chipHeight,
+                      height: _chipHeight,
+                      decoration: ShapeDecoration(
+                        color: tokens.colors.surface,
+                        shape: CircleBorder(side: home.cardBorder),
+                      ),
+                      child: Icon(
+                        Icons.grid_view_rounded,
+                        size: tokens.heights.iconMd - 2,
+                      ),
+                    ),
+                    color: tokens.colors.textPrimary,
+                    tooltip: '全部分类',
+                    style: IconButton.styleFrom(
+                      alignment: AlignmentDirectional.centerEnd,
+                      minimumSize: Size(
+                        _chipHeight,
+                        touchTarget,
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: () async {
+                      HapticFeedback.lightImpact();
+                      final result = await _showPlaylistCategorySheet(
+                        context,
+                        categories: unique.values.toList(),
+                        selected: selected,
+                      );
+                      if (result != null && context.mounted) onSelected(result);
+                    },
+                  ),
+                ),
+            ],
+          ),
+          if (state.error?.retryable == true)
+            Padding(
+              padding: padding,
+              child: TextButton.icon(
+                icon: Icon(Icons.refresh_rounded, size: tokens.heights.iconSm),
+                label: const Text('分类加载失败，重试'),
+                onPressed: () => ref
+                    .read(playlistCategoriesProvider(source).notifier)
+                    .refresh(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pill(BuildContext context, String id, String name) {
+    final theme = Theme.of(context);
+    final tokens = NoraThemeTokens.of(context);
+    final touchTarget = math.max(44.0, tokens.heights.touchTarget);
+    final caption = tokens.typo.caption;
+    final active = selected == id;
+    final fontHeight =
+        MediaQuery.textScalerOf(context).scale(caption.fontSize!) *
+        (caption.height ?? 1.4);
+    void select() {
+      HapticFeedback.lightImpact();
+      onSelected(id);
+    }
+
+    final pill = NoraGlassPillButton(
+      label: name,
+      selected: active,
+      lite: true,
+      enableBlur: false,
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space.md,
+        vertical: tokens.space.xs,
+      ),
+      height: math.max(_chipHeight, fontHeight + tokens.space.sm),
+      textStyle: caption.copyWith(
+        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+      ),
+      onTap: () => onSelected(id),
+    );
+    final visual = active
+        ? Theme(
+            // The shared pill uses accent for its selected surface. Map it
+            // to the same neutral foreground/background pair as the sheet.
+            data: theme.copyWith(
+              extensions: [
+                for (final extension in theme.extensions.values)
+                  if (extension is! NoraThemeTokens) extension,
+                tokens.copyWith(
+                  colors: tokens.colors.copyWith(
+                    accent: tokens.colors.textPrimary,
+                    textOnAccent: tokens.colors.canvas,
+                  ),
+                ),
               ],
             ),
-          );
-        },
+            child: pill,
+          )
+        : pill;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: tokens.space.sm),
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: name,
+        onTap: select,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: select,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: touchTarget,
+              minHeight: touchTarget,
+            ),
+            // A shrink-wrapped alignment keeps the minimum touch area
+            // separate from the size of the visible pill.
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: ExcludeSemantics(child: visual),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -258,14 +329,18 @@ Future<String?> _showPlaylistCategorySheet(
     context: context,
     isScrollControlled: true,
     useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    clipBehavior: Clip.none,
+    useSafeArea: true,
+    backgroundColor: tokens.colors.surface,
     barrierColor: noraGlassBarrierColor(tokens),
     sheetAnimationStyle: noraSheetAnimationStyle(context),
-    builder: (_) => _PlaylistCategorySheet(
-      categories: categories,
-      selected: selected,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(tokens.shape.lg),
+      ),
     ),
+    clipBehavior: Clip.antiAlias,
+    builder: (_) =>
+        _PlaylistCategorySheet(categories: categories, selected: selected),
   );
 }
 
@@ -275,7 +350,6 @@ typedef _CategoryGroup = ({
   List<PlaylistCategory> items,
 });
 
-/// 歌单全部分类底部弹层：固定顶栏 + 分组快捷筛选条 + 响应式网格。
 class _PlaylistCategorySheet extends StatefulWidget {
   const _PlaylistCategorySheet({
     required this.categories,
@@ -292,23 +366,21 @@ class _PlaylistCategorySheet extends StatefulWidget {
 class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
   final ScrollController _scrollController = ScrollController();
   late final List<_CategoryGroup> _groups;
-  late final String? _selectedName;
   String? _activeGroupKey;
 
   @override
   void initState() {
     super.initState();
-    _groups = _buildGroups(widget.categories);
-    String? match;
-    if (widget.selected.isNotEmpty) {
-      for (final item in widget.categories) {
-        if (item.id == widget.selected) {
-          match = item.name;
-          break;
-        }
-      }
+    final grouped = <String, List<PlaylistCategory>>{};
+    for (final item in widget.categories) {
+      grouped.putIfAbsent(item.group, () => []).add(item);
     }
-    _selectedName = match;
+    final hotItems = grouped.remove('');
+    _groups = [
+      if (hotItems != null) (key: '', title: '热门标签', items: hotItems),
+      for (final entry in grouped.entries)
+        (key: entry.key, title: entry.key, items: entry.value),
+    ];
   }
 
   @override
@@ -317,256 +389,167 @@ class _PlaylistCategorySheetState extends State<_PlaylistCategorySheet> {
     super.dispose();
   }
 
-  List<_CategoryGroup> _buildGroups(List<PlaylistCategory> categories) {
-    final grouped = <String, List<PlaylistCategory>>{};
-    for (final item in categories) {
-      grouped.putIfAbsent(item.group, () => []).add(item);
-    }
-    final result = <_CategoryGroup>[];
-    final hotItems = grouped.remove('');
-    if (hotItems != null && hotItems.isNotEmpty) {
-      result.add((key: '', title: '热门标签', items: hotItems));
-    }
-    for (final entry in grouped.entries) {
-      result.add((key: entry.key, title: entry.key, items: entry.value));
-    }
-    return result;
-  }
-
   void _selectGroup(String? key) {
     if (_activeGroupKey == key) return;
     HapticFeedback.selectionClick();
     setState(() => _activeGroupKey = key);
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(0);
-    }
-  }
-
-  void _selectCategory(String id) {
-    HapticFeedback.lightImpact();
-    Navigator.pop(context, id);
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final sheetRadius = BorderRadius.vertical(top: Radius.circular(28));
-    final bottomSafeArea = math.max(MediaQuery.viewPaddingOf(context).bottom, 0.0);
+    final space = tokens.space;
     final visibleGroups = _activeGroupKey == null
         ? _groups
-        : _groups.where((g) => g.key == _activeGroupKey).toList();
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
-    final tileHeight = (44.0 * textScale).clamp(44.0, 66.0);
-
+        : _groups.where((group) => group.key == _activeGroupKey);
+    final selectedName = widget.categories
+        .where((category) => category.id == widget.selected)
+        .firstOrNull
+        ?.name;
+    final caption = tokens.typo.caption;
+    final labelHeight =
+        MediaQuery.textScalerOf(context).scale(caption.fontSize ?? 13) *
+        (caption.height ?? 1.4);
+    final tileHeight = (labelHeight + space.lg).clamp(
+      tokens.heights.touchTarget,
+      double.infinity,
+    );
     return FractionallySizedBox(
       heightFactor: 0.75,
-      child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.heavy,
-        borderRadius: sheetRadius,
-        floatingShadow: true,
-        excludeFromBatch: true,
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              space.pageH,
+              space.sm,
+              space.sm,
+              space.sm,
+            ),
+            child: Row(
               children: [
-                // 顶部抓手
-                Padding(
-                  padding: EdgeInsets.only(
-                    top: tokens.space.sm + 2,
-                    bottom: tokens.space.xs,
-                  ),
-                  child: Container(
-                    width: 38,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.28)
-                          : tokens.colors.textTertiary.withValues(alpha: 0.35),
-                      borderRadius: tokens.shape.rPill,
+                Expanded(
+                  child: Text(
+                    '歌单分类',
+                    style: tokens.typo.title.copyWith(
+                      color: tokens.colors.textPrimary,
                     ),
                   ),
                 ),
-                // 固定顶栏：标题 + 轻量当前状态 + 关闭按钮
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    tokens.space.xl,
-                    tokens.space.xs,
-                    tokens.space.md,
-                    tokens.space.sm,
+                if (selectedName != null)
+                  Flexible(
+                    child: Text(
+                      '当前：$selectedName',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: caption.copyWith(
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Text(
-                              '歌单分类',
-                              style: tokens.typo.title.copyWith(
-                                color: tokens.colors.textPrimary,
-                              ),
+                IconButton(
+                  tooltip: '关闭',
+                  icon: const Icon(Icons.close_rounded),
+                  color: tokens.colors.textPrimary,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+          if (_groups.length > 1)
+            SizedBox(
+              height: tileHeight,
+              child: ListView(
+                padding: space.pageInsets,
+                primary: false,
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final (id, label) in [
+                    (null, '全部'),
+                    for (final group in _groups) (group.key, group.title),
+                  ])
+                    Padding(
+                      padding: EdgeInsets.only(right: space.sm),
+                      child: _SheetCategoryButton(
+                        label: label,
+                        selected: _activeGroupKey == id,
+                        onTap: () => _selectGroup(id),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final scaledCellWidth = (labelHeight * 4.5).clamp(94.0, 180.0);
+                final columns = (constraints.maxWidth / scaledCellWidth)
+                    .floor()
+                    .clamp(2, 5);
+                return CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                    for (final group in visibleGroups) ...[
+                      SliverPadding(
+                        padding: space.pageInsets.copyWith(
+                          top: space.lg,
+                          bottom: space.md,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: Text(
+                            group.title,
+                            style: tokens.typo.bodyStrong.copyWith(
+                              color: tokens.colors.textPrimary,
                             ),
-                            SizedBox(width: tokens.space.sm),
-                            Flexible(
-                              child: Text(
-                                '当前：${_selectedName ?? '推荐'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typo.caption.copyWith(
-                                  color: tokens.colors.textSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                      NoraGlassIconButton(
-                        tooltip: '关闭',
-                        icon: Icons.close_rounded,
-                        size: 38,
-                        iconSize: tokens.heights.iconMd,
-                        onTap: () => Navigator.pop(context),
+                      SliverPadding(
+                        padding: space.pageInsets,
+                        sliver: SliverGrid.builder(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                mainAxisSpacing: space.sm,
+                                crossAxisSpacing: space.sm,
+                                mainAxisExtent: tileHeight,
+                              ),
+                          itemCount: group.items.length,
+                          itemBuilder: (context, index) {
+                            final item = group.items[index];
+                            return _SheetCategoryButton(
+                              key: ValueKey('cat-${group.key}-${item.id}'),
+                              label: item.name,
+                              selected: item.id == widget.selected,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                Navigator.pop(context, item.id);
+                              },
+                            );
+                          },
+                        ),
                       ),
                     ],
-                  ),
-                ),
-              // 分组快捷筛选条
-              if (_groups.length > 1)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    tokens.space.xl,
-                    tokens.space.xs,
-                    tokens.space.xl,
-                    tokens.space.md,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Wrap(
-                      spacing: tokens.space.sm,
-                      runSpacing: tokens.space.sm,
-                      children: [
-                        _GroupFilterTab(
-                          label: '全部',
-                          selected: _activeGroupKey == null,
-                          onTap: () => _selectGroup(null),
-                        ),
-                        for (final group in _groups)
-                          _GroupFilterTab(
-                            label: group.title,
-                            selected: _activeGroupKey == group.key,
-                            onTap: () => _selectGroup(group.key),
-                          ),
-                      ],
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height:
+                            space.xl + MediaQuery.viewPaddingOf(context).bottom,
+                      ),
                     ),
-                  ),
-                ),
-              // 响应式分类网格列表
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final crossAxisCount = constraints.maxWidth >= 680
-                        ? 5
-                        : (constraints.maxWidth >= 460 ? 4 : 3);
-                    return CustomScrollView(
-                      controller: _scrollController,
-                      slivers: [
-                        for (final group in visibleGroups) ...[
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                tokens.space.xl,
-                                tokens.space.lg,
-                                tokens.space.xl,
-                                tokens.space.md,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 3.5,
-                                    height: 15,
-                                    decoration: BoxDecoration(
-                                      color: tokens.colors.accent,
-                                      borderRadius: tokens.shape.rPill,
-                                    ),
-                                  ),
-                                  SizedBox(width: tokens.space.sm),
-                                  Flexible(
-                                    child: Text(
-                                      group.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: tokens.typo.bodyStrong.copyWith(
-                                        color: tokens.colors.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(width: tokens.space.xs + 2),
-                                  Text(
-                                    '${group.items.length}',
-                                    style: tokens.typo.numeric.copyWith(
-                                      color: tokens.colors.textTertiary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: tokens.space.xl,
-                            ),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: crossAxisCount,
-                                    mainAxisSpacing: 10,
-                                    crossAxisSpacing: 10,
-                                    mainAxisExtent: tileHeight,
-                                  ),
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  final item = group.items[index];
-                                  return _CategoryGridTile(
-                                    key: ValueKey(
-                                      'cat-${group.key}-${item.id}',
-                                    ),
-                                    name: item.name,
-                                    selected: item.id == widget.selected,
-                                    hot: item.hot,
-                                    onTap: () => _selectCategory(item.id),
-                                  );
-                                },
-                                childCount: group.items.length,
-                              ),
-                            ),
-                          ),
-                        ],
-                        // 底部留白叠加安全区，贴边后列表末尾内容不会被系统栏截断。
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: tokens.space.xl + bottomSafeArea,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ],
+                  ],
+                );
+              },
+            ),
           ),
-        ),
+        ],
       ),
-    ),
     );
   }
 }
 
-/// 分组快捷筛选标签。
-class _GroupFilterTab extends StatelessWidget {
-  const _GroupFilterTab({
+class _SheetCategoryButton extends StatelessWidget {
+  const _SheetCategoryButton({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -579,157 +562,23 @@ class _GroupFilterTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    return NoraGlassPillButton(
-      label: label,
-      selected: selected,
-      padding: EdgeInsets.symmetric(
-        horizontal: tokens.space.md,
-        vertical: tokens.space.xs + 2,
-      ),
-      textStyle: tokens.typo.caption.copyWith(
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
-/// 弹层网格中的单个分类卡片。
-class _CategoryGridTile extends StatefulWidget {
-  const _CategoryGridTile({
-    super.key,
-    required this.name,
-    required this.selected,
-    required this.hot,
-    required this.onTap,
-  });
-
-  final String name;
-  final bool selected;
-  final bool hot;
-  final VoidCallback onTap;
-
-  @override
-  State<_CategoryGridTile> createState() => _CategoryGridTileState();
-}
-
-class _CategoryGridTileState extends State<_CategoryGridTile>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
-
-    final tile = NoraLiquidGlassSurface(
-      intensity: GlassIntensity.light,
-      enableBlur: false,
-      borderRadius: tokens.shape.rMd,
-      tint: widget.selected
-          ? tokens.colors.accent.withValues(alpha: isDark ? 0.86 : 0.88)
-          : null,
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: tokens.space.sm),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.hot && !widget.selected) ...[
-                Icon(
-                  Icons.local_fire_department_rounded,
-                  size: 13,
-                  color: tokens.colors.accent.withValues(alpha: 0.88),
-                ),
-                const SizedBox(width: 3),
-              ],
-              Flexible(
-                child: Text(
-                  widget.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: tokens.typo.caption.copyWith(
-                    fontWeight:
-                        widget.selected ? FontWeight.w700 : FontWeight.w500,
-                    color: widget.selected
-                        ? tokens.colors.textOnAccent
-                        : tokens.colors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
     return Semantics(
-      button: true,
-      selected: widget.selected,
-      label: widget.name,
-      child: GestureDetector(
-        onTapDown: disableMotion ? null : (_) => _controller.forward(),
-        onTapUp: (_) {
-          if (!disableMotion) _controller.reverse();
-          widget.onTap();
-        },
-        onTapCancel: disableMotion ? null : () => _controller.reverse(),
-        child: disableMotion
-            ? tile
-            : ScaleTransition(scale: _scaleAnimation, child: tile),
-      ),
-    );
-  }
-}
-
-/// 单个分类胶囊；使用液态玻璃胶囊并带软体按压形变。
-class _CategoryPill extends StatelessWidget {
-  const _CategoryPill({
-    required this.name,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String name;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraThemeTokens.of(context);
-    return NoraGlassPillButton(
-      label: name,
       selected: selected,
-      padding: EdgeInsets.symmetric(
-        horizontal: tokens.space.lg + 2,
-        vertical: tokens.space.sm + 2,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.symmetric(horizontal: tokens.space.md),
+          minimumSize: Size.square(tokens.heights.touchTarget),
+          backgroundColor: selected
+              ? tokens.colors.textPrimary
+              : tokens.colors.surfaceVariant,
+          foregroundColor: selected
+              ? tokens.colors.canvas
+              : tokens.colors.textPrimary,
+          textStyle: tokens.typo.caption,
+        ),
+        onPressed: onTap,
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
-      textStyle: tokens.typo.caption.copyWith(
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-      ),
-      onTap: onTap,
     );
   }
 }

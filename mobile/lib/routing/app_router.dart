@@ -1,12 +1,13 @@
-import 'dart:io' show Platform;
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
+import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -15,9 +16,9 @@ import 'package:noramusic/features/album/presentation/album_page.dart';
 import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/presentation/offline_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
-import 'package:noramusic/features/player/presentation/player_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/player_queue_page.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart'
@@ -44,7 +45,8 @@ import 'package:noramusic/features/cloud/presentation/cloud_pages.dart';
 import 'package:noramusic/features/together/presentation/together_page.dart';
 import 'package:noramusic/features/together/presentation/room_pages.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
-import 'package:noramusic/designsystem/glass/ios_chrome.dart';
+import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
+import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/routing/route_pages.dart';
 
@@ -201,17 +203,11 @@ class AppRouter {
               ? (_, state, navigationShell) => NoTransitionPage<void>(
                   key: state.pageKey,
                   restorationId: state.pageKey.value,
-                  child: _IosTabShell(
-                    shell: navigationShell,
-                    hideTabBar: state.topRoute?.name == _offlineRouteName,
-                  ),
+                  child: _buildTabShell(state, navigationShell),
                 )
               : null,
-          builder: (_, state, navigationShell) => _TabShell(
-            shell: navigationShell,
-            usePlaylistGrid: state.topRoute?.name == _playlistRouteName,
-            hideTabBar: state.topRoute?.name == _offlineRouteName,
-          ),
+          builder: (_, state, navigationShell) =>
+              _buildTabShell(state, navigationShell),
           navigatorContainerBuilder: (context, navigationShell, children) {
             final rootRoute = ModalRoute.of(context);
             final coverAnimation =
@@ -653,6 +649,20 @@ class AppRouter {
     );
   }
 
+  static Widget _buildTabShell(
+    GoRouterState state,
+    StatefulNavigationShell shell,
+  ) {
+    final name = state.topRoute?.name;
+    final isHomeRoot = name == 'discover' || name == 'profile';
+    return _HomeTabShell(
+      shell: shell,
+      isHomeRoot: isHomeRoot,
+      hideTabBar: name == _offlineRouteName,
+      usePlaylistGrid: name == _playlistRouteName,
+    );
+  }
+
   /// 统一构建带滑入转场与路由参数校验的 GoRoute：
   /// ID 或音源编码非法时渲染错误页，合法时包一层返回兜底 scope。
   static GoRoute _page(
@@ -762,327 +772,311 @@ class AppRouter {
   );
 }
 
-/// 承载 shell 分支堆栈、底部导航栏和迷你播放条。
-class _TabShell extends ConsumerWidget {
-  const _TabShell({
+final _floatingGlassProvider =
+    NotifierProvider<_FloatingGlassPreference, NoraFloatingGlassMode>(
+      _FloatingGlassPreference.new,
+    );
+
+class _FloatingGlassPreference extends Notifier<NoraFloatingGlassMode> {
+  static const _key = 'home-floating-glass';
+
+  @override
+  NoraFloatingGlassMode build() {
+    final saved = ref.watch(libraryPersistenceProvider).read(_key)?['mode'];
+    return NoraFloatingGlassMode.values.firstWhere(
+      (mode) => mode.name == saved,
+      orElse: () => NoraFloatingGlassMode.liquid,
+    );
+  }
+
+  void choose(NoraFloatingGlassMode mode) {
+    if (mode == state) return;
+    state = mode;
+    unawaited(
+      ref
+          .read(libraryPersistenceProvider)
+          .write(_key, {'mode': mode.name})
+          .catchError((Object _) {}),
+    );
+  }
+}
+
+/// 全应用分支页面统一共用的液态玻璃悬浮底栏与迷你播放器壳层。
+class _HomeTabShell extends ConsumerStatefulWidget {
+  const _HomeTabShell({
     required this.shell,
-    required this.usePlaylistGrid,
-    required this.hideTabBar,
+    this.isHomeRoot = true,
+    this.hideTabBar = false,
+    this.usePlaylistGrid = false,
   });
 
   final StatefulNavigationShell shell;
-  final bool usePlaylistGrid;
+  final bool isHomeRoot;
   final bool hideTabBar;
+  final bool usePlaylistGrid;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_HomeTabShell> createState() => _HomeTabShellState();
+}
+
+class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
+  static const _collapseThreshold = 24.0;
+  static const _expandThreshold = 16.0;
+  static const _topExpandOffset = 10.0;
+  static const _toggleCooldown = Duration(milliseconds: 180);
+  static const _dockCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const _dockDuration = Duration(milliseconds: 380);
+
+  bool _compact = false;
+  double _distance = 0;
+  ScrollDirection _direction = ScrollDirection.idle;
+  ScrollDirection _lastDirection = ScrollDirection.idle;
+  DateTime? _lastToggleAt;
+
+  @override
+  void didUpdateWidget(covariant _HomeTabShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.shell.currentIndex != widget.shell.currentIndex) {
+      _compact = false;
+      _resetScroll();
+    }
+  }
+
+  void _resetScroll() {
+    _direction = ScrollDirection.idle;
+    _lastDirection = ScrollDirection.idle;
+    _distance = 0;
+  }
+
+  void _setCompact(bool next, {bool bypassCooldown = false}) {
+    if (_compact == next) return;
+    final now = DateTime.now();
+    if (!bypassCooldown &&
+        _lastToggleAt != null &&
+        now.difference(_lastToggleAt!) < _toggleCooldown) {
+      return;
+    }
+    _lastToggleAt = now;
+    _distance = 0;
+    setState(() => _compact = next);
+  }
+
+  void _expandDock() {
+    _resetScroll();
+    _setCompact(false, bypassCooldown: true);
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    switch (notification) {
+      case UserScrollNotification(:final direction):
+        _direction = direction;
+        if (direction != ScrollDirection.idle && _lastDirection != direction) {
+          _distance = 0;
+          _lastDirection = direction;
+        }
+      case ScrollUpdateNotification(:final metrics, :final scrollDelta):
+        if (_compact && metrics.pixels <= _topExpandOffset) {
+          _setCompact(false, bypassCooldown: true);
+          return false;
+        }
+        // 忽略顶部/底部回弹（Overscroll/Bounce）阶段的位移，避免底部栏抽搐。
+        if (metrics.outOfRange) return false;
+        final rawDelta = scrollDelta ?? 0;
+        if (rawDelta.abs() < 0.5) return false;
+        double withinContent(double offset) =>
+            offset.clamp(metrics.minScrollExtent, metrics.maxScrollExtent);
+        final delta =
+            withinContent(metrics.pixels) -
+            withinContent(metrics.pixels - rawDelta);
+        if (delta.abs() < 0.5) return false;
+
+        final movingUp = delta < 0;
+        final nextDirection = movingUp
+            ? ScrollDirection.forward
+            : ScrollDirection.reverse;
+        if (_lastDirection != nextDirection) {
+          _distance = 0;
+          _lastDirection = nextDirection;
+        }
+        if (_direction == ScrollDirection.idle || _direction == nextDirection) {
+          _distance += delta.abs();
+        }
+        if (_compact && movingUp && _distance >= _expandThreshold) {
+          _setCompact(false);
+        } else if (!_compact &&
+            !movingUp &&
+            metrics.pixels > _topExpandOffset &&
+            _distance >= _collapseThreshold) {
+          _setCompact(true);
+        }
+      case ScrollEndNotification():
+        _direction = ScrollDirection.idle;
+        _distance = 0;
+    }
+    return false;
+  }
+
+  void _activateTab(int index) {
+    if (_compact) _setCompact(false, bypassCooldown: true);
+    _resetScroll();
+    if (index != widget.shell.currentIndex) widget.shell.goBranch(index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final hasTrack = ref.watch(
       playerProvider.select(
         (s) => s.currentTrack != null || s.catalogTrack != null,
       ),
     );
-    if (hideTabBar) {
-      final tokens = NoraTokens.of(context);
-      final space = tokens.space;
-      final media = MediaQuery.of(context);
-      double lineHeight(TextStyle style) =>
-          media.textScaler.scale(style.fontSize!) * (style.height ?? 1.2);
-      final playerHeight = math.max(
-        tokens.heights.miniPlayer,
-        lineHeight(tokens.typo.caption) +
-            lineHeight(tokens.typo.label) +
-            space.lg,
-      );
-      return Scaffold(
-        extendBody: true,
-        resizeToAvoidBottomInset: false,
-        body: shell,
-        bottomNavigationBar: hasTrack && media.viewInsets.bottom == 0
-            ? SafeArea(
-                top: false,
-                child: Padding(
-                  padding: space.pageInsets.copyWith(
-                    top: space.sm,
-                    bottom: space.md,
-                  ),
-                  // 液态玻璃镜头需要有限的高度，滚动区会自动避让此栏。
-                  child: SizedBox(
-                    height: playerHeight,
-                    child: const GlobalPlayerBar(fillWidth: true),
-                  ),
-                ),
-              )
-            : null,
-      );
-    }
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mq = MediaQuery.of(context);
-    final padBottom = mq.viewPadding.bottom;
-    final chromeClearance = hasTrack ? 134.0 : 72.0;
-    final chromeInsets = usePlaylistGrid
-        ? NoraPlaylistDetailTokens.pageInsets +
-              EdgeInsets.only(left: mq.padding.left, right: mq.padding.right)
-        : null;
-
-    final paddedShell = MediaQuery(
-      data: mq.copyWith(
-        padding: mq.padding.copyWith(bottom: padBottom + chromeClearance),
-      ),
-      child: shell,
-    );
-
-    final tabBar = buildNoraLiquidTabBar(
-      context,
-      selectedIndex: shell.currentIndex,
-      onChanged: shell.goBranch,
-      horizontalInsets: chromeInsets,
-    );
-    final isFlutterTest =
-        !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-
-    final scrollEdge = Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      height: padBottom + (hasTrack ? 148.0 : 88.0),
-      child: IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.transparent,
-                (isDark ? const Color(0xFF090B10) : const Color(0xFFF4F6FA))
-                    .withValues(alpha: isDark ? 0.42 : 0.28),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    final bodyWithEdge = Stack(
-      fit: StackFit.expand,
-      children: [paddedShell, scrollEdge],
-    );
-
-    final playerSlot = Positioned(
-      left: chromeInsets?.left ?? 0,
-      right: chromeInsets?.right ?? 0,
-      bottom: padBottom + 56 + 10 + 8,
-      child: RepaintBoundary(
-        child: Material(
-          type: MaterialType.transparency,
-          child: GlobalPlayerBar(fillWidth: usePlaylistGrid),
-        ),
-      ),
-    );
-
-    if (!isFlutterTest && tabBar.resolveGlassPill()) {
-      return Scaffold(
-        resizeToAvoidBottomInset: false,
-        body: tabBar.buildGlassPillBar(
-          body: bodyWithEdge,
-          chromeChild: Stack(
-            fit: StackFit.expand,
-            children: [playerSlot],
-          ),
-          bottomInset: padBottom,
-          realTimeCapture: false,
-        ),
-      );
-    }
-
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          bodyWithEdge,
-          playerSlot,
-          Positioned(
-            left: chromeInsets?.left ?? 0,
-            right: chromeInsets?.right ?? 0,
-            bottom: padBottom + 10,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Center(child: tabBar),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IosTabShell extends ConsumerWidget {
-  const _IosTabShell({required this.shell, required this.hideTabBar});
-
-  final StatefulNavigationShell shell;
-  final bool hideTabBar;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final player = ref.watch(
-      playerProvider.select(
-        (state) => (
-          title: state.currentTrack?.title ?? state.catalogTrack?.title,
-          artist:
-              state.currentTrack?.artist ??
-              state.catalogTrack?.artists
-                  .map((artist) => artist.name)
-                  .join(' / '),
-          playing: state.isPlaying,
-          loading: state.isLoading,
-          hasNext: state.queue.length > 1,
-          original: state.catalogTrack,
-          resource: state.resourceTrack,
-        ),
-      ),
-    );
+    final material = ref.watch(_floatingGlassProvider);
+    final animate = noraAllowsMotion(context, ref);
+    final tokens = NoraThemeTokens.of(context);
+    final space = tokens.space;
     final media = MediaQuery.of(context);
-    final tokens = NoraTokens.of(context);
-    final labelSize = tokens.typo.caption.fontSize ?? 14;
-    final scaledLabel = media.textScaler.scale(labelSize);
-    final tabHeight = math.max(54.0, scaledLabel * 1.35 + tokens.space.xl);
-    final playerHeight = math.max(58.0, 2 * scaledLabel + tokens.space.xl);
-    final gap = tokens.space.sm;
-    final mini = tokens.components.miniPlayer;
-    final coverLeading = tokens.space.md;
-    final bottom = media.viewPadding.bottom + gap;
-    final hasTrack = player.title != null;
-    final tabClearance = hideTabBar ? 0.0 : tabHeight + gap;
-    final chromeHeight = tabClearance + (hasTrack ? playerHeight + gap : 0);
-    if (media.viewInsets.bottom > 0) return Scaffold(body: shell);
+    final showChrome = !widget.hideTabBar || hasTrack;
+    double lineHeight(TextStyle style) =>
+        media.textScaler.scale(style.fontSize!) * (style.height ?? 1.2);
+    final tabHeight = math.max(
+      48.0,
+      lineHeight(tokens.typo.caption) + space.md,
+    );
+    final playerHeight = math.max(
+      52.0,
+      lineHeight(tokens.typo.caption) +
+          lineHeight(tokens.typo.label) +
+          space.lg,
+    );
+    final dockGap = space.xs + space.xxs;
+    final safeBottom = math.max(media.padding.bottom, media.viewPadding.bottom);
+    final bottom = safeBottom > 0 ? math.max(12.0, safeBottom - 14.0) : 10.0;
+    final canvas = tokens.colors.canvas;
+    final dockInsets = widget.usePlaylistGrid
+        ? NoraPlaylistDetailTokens.pageInsets +
+              EdgeInsets.only(
+                left: media.padding.left,
+                right: media.padding.right,
+              )
+        : NoraFloatingHeader.contentInsetsOf(context);
+    final expandedClearance = !showChrome
+        ? 0.0
+        : widget.hideTabBar
+        ? bottom + playerHeight
+        : bottom +
+              NoraFloatingDock.heightAt(
+                progress: 0,
+                tabHeight: tabHeight,
+                gap: dockGap,
+                playerHeight: hasTrack ? playerHeight : null,
+              );
 
-    final route = ModalRoute.of(context);
-    final coverAnimation =
-        route?.secondaryAnimation ?? kAlwaysDismissedAnimation;
-
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      body: AnimatedBuilder(
-        animation: coverAnimation,
-        child: MediaQuery(
-          data: media.copyWith(
-            padding: media.padding.copyWith(bottom: bottom + chromeHeight),
+    return NoraFloatingGlassScope(
+      mode: material,
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: (!widget.hideTabBar && _compact) ? 1 : 0),
+          duration: animate ? _dockDuration : Duration.zero,
+          curve: _dockCurve,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: widget.shell,
           ),
-          child: shell,
-        ),
-        builder: (context, content) {
-          // Detach UIKit glass while a root route covers the shell, including
-          // the exit transition where the shell becomes current before it is visible.
-          final showChrome =
-              route?.isCurrent != false && coverAnimation.isDismissed;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              content!,
-              if (showChrome && hasTrack)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: bottom + tabClearance,
-                  child: Center(
-                    child: SizedBox(
-                      width: noraFloatingCapsuleWidth(context),
-                      height: playerHeight,
-                      child: Consumer(
-                        builder: (context, ref, _) {
-                          final artwork = playerArtwork(
-                            ref,
-                            original: player.original,
-                            resource: player.resource,
-                          );
-                          return Consumer(
-                            builder: (context, ref, _) {
-                              final playback = ref.watch(
-                                playerProvider.select(
-                                  (state) => (
-                                    trackId:
-                                        state.currentTrack?.id ??
-                                        state.catalogTrack?.key.toString(),
-                                    positionMs:
-                                        state
-                                            .playbackPosition
-                                            ?.inMilliseconds ??
-                                        state.progress * 1000,
-                                    durationMs:
-                                        state.duration?.inMilliseconds ?? 0,
-                                    rate: state.catalogTrack == null
-                                        ? 1.0
-                                        : state.rate,
-                                    moving:
-                                        state.isPlaying &&
-                                        !state.isLoading &&
-                                        state.playbackError == null,
-                                  ),
+          builder: (context, progress, content) {
+            final wrappedContent = widget.isHomeRoot || !showChrome
+                ? content!
+                : MediaQuery(
+                    data: media.copyWith(
+                      padding: media.padding.copyWith(
+                        bottom: expandedClearance + space.md,
+                      ),
+                    ),
+                    child: content!,
+                  );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                NoraFloatingDockClearance(
+                  height: expandedClearance,
+                  child: wrappedContent,
+                ),
+                if (showChrome)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Stack(
+                      alignment: Alignment.bottomCenter,
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          top: -space.xxl,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    canvas.withValues(alpha: 0),
+                                    canvas.withValues(
+                                      alpha: tokens.brightness == Brightness.dark
+                                          ? 0.38
+                                          : 0.24,
+                                    ),
+                                  ],
                                 ),
-                              );
-                              return IosChrome(
-                                key: const ValueKey('ios-player-chrome'),
-                                artwork: artwork.image,
-                                fallbackArtwork: artwork.fallback,
-                                playback: playback,
-                                data: {
-                                  'mode': 'player',
-                                  'title': player.title,
-                                  'artist': player.artist,
-                                  'playing': player.playing,
-                                  'loading': player.loading,
-                                  'hasNext': player.hasNext,
-                                  'coverLeading': coverLeading,
-                                  'coverSize': mini.coverSize,
-                                  'coverGap': mini.gap,
-                                },
-                                onAction: (action) {
-                                  switch (action) {
-                                    case 'player':
-                                      context.push('/player');
-                                    case 'toggle':
-                                      ref
-                                          .read(playerProvider.notifier)
-                                          .togglePlay();
-                                    case 'next':
-                                      ref.read(playerProvider.notifier).next();
-                                  }
-                                },
-                              );
-                            },
-                          );
-                        },
-                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: dockInsets.copyWith(bottom: bottom),
+                          child: widget.hideTabBar
+                              ? SizedBox(
+                                  height: playerHeight,
+                                  child: GlobalPlayerBar(
+                                    fillWidth: true,
+                                    shellChrome: true,
+                                    glassHeight: playerHeight,
+                                  ),
+                                )
+                              : NoraFloatingDock(
+                                  progress: progress,
+                                  tabHeight: tabHeight,
+                                  playerHeight: playerHeight,
+                                  selectedIndex: widget.shell.currentIndex,
+                                  onChanged: _activateTab,
+                                  onExpand: _expandDock,
+                                  onMaterialChanged:
+                                      NoraGlassEffectsScope.enabledOf(context)
+                                      ? ref
+                                            .read(
+                                              _floatingGlassProvider.notifier,
+                                            )
+                                            .choose
+                                      : null,
+                                  playerBuilder: hasTrack
+                                      ? (compactProgress, height) =>
+                                            GlobalPlayerBar(
+                                              fillWidth: true,
+                                              shellChrome: true,
+                                              compactProgress: compactProgress,
+                                              glassHeight: height,
+                                            )
+                                      : null,
+                                ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              if (showChrome && !hideTabBar)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: bottom,
-                  child: Center(
-                    child: SizedBox(
-                      width: noraFloatingCapsuleWidth(context),
-                      height: tabHeight,
-                      child: IosChrome(
-                        key: const ValueKey('ios-tab-chrome'),
-                        data: {
-                          'mode': 'tabs',
-                          'selected': shell.currentIndex,
-                          'showIcons': scaledLabel <= labelSize * 1.6,
-                        },
-                        onAction: (action) {
-                          if (action == 'discover') shell.goBranch(0);
-                          if (action == 'profile') shell.goBranch(1);
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

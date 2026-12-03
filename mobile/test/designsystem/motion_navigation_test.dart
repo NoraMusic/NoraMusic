@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
+import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
@@ -444,7 +444,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final tabBar = find.byType(LiquidGlassTabBar);
+      final tabBar = find.byType(NoraFloatingDock);
       final playerBar = find.byType(GlobalPlayerBar);
       final tabTop = tester.getTopLeft(tabBar);
       final playerTop = tester.getTopLeft(playerBar);

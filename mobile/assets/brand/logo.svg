@@ -2,87 +2,82 @@
      role="img" aria-label="NoraMusic">
   <title>NoraMusic</title>
   <defs>
-    <!-- 蓝色氛围光斑：取自 ambient_blobs 的 3B82F6 / 22D3EE -->
-    <radialGradient id="blobA" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0%"   stop-color="#3B82F6" stop-opacity="0.80"/>
-      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="blobB" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0%"   stop-color="#22D3EE" stop-opacity="0.70"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- 玻璃底板底色：bgGradientDark 12161D → 0B0E13 -->
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%"   stop-color="#12161D"/>
-      <stop offset="60%"  stop-color="#0B0E13"/>
-      <stop offset="100%" stop-color="#0E1626"/>
+    <!-- 哑光曜石黑底板：克制纯粹的中性暗色层次 -->
+    <linearGradient id="tile" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%"   stop-color="#222630"/>
+      <stop offset="55%"  stop-color="#13151B"/>
+      <stop offset="100%" stop-color="#0B0C10"/>
     </linearGradient>
 
-    <!-- 主标记：accentLight 2563EB → 3B82F6 → accentSecondaryDark 22D3EE。
-         userSpaceOnUse 让渐变钉在画布坐标上，符头到符尾的走向不随路径重算。 -->
-    <linearGradient id="mark" gradientUnits="userSpaceOnUse"
-                    x1="96" y1="400" x2="400" y2="120">
-      <stop offset="0%"   stop-color="#2563EB"/>
-      <stop offset="45%"  stop-color="#3B82F6"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
+    <!-- 顶部极克制中性冷白微光，无彩色霓虹雾 -->
+    <radialGradient id="topSheen" cx="0.5" cy="0.04" r="0.68">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 后层立柱：略沉的冷银灰，与前层斜带拉开景深 -->
+    <linearGradient id="pillar" gradientUnits="userSpaceOnUse"
+                    x1="142" y1="142" x2="370" y2="378">
+      <stop offset="0%"   stop-color="#DCE2EC"/>
+      <stop offset="55%"  stop-color="#C2CBD9"/>
+      <stop offset="100%" stop-color="#9CA6B8"/>
     </linearGradient>
 
-    <!-- 玻璃描边：borderDark 0x0FFFFFFF，顶部偏亮、底部带青 -->
+    <!-- 前层斜向声波丝带：明亮拉丝液态银白 -->
+    <linearGradient id="ribbon" gradientUnits="userSpaceOnUse"
+                    x1="169" y1="169" x2="343" y2="351">
+      <stop offset="0%"   stop-color="#FFFFFF"/>
+      <stop offset="58%"  stop-color="#E7ECF3"/>
+      <stop offset="100%" stop-color="#C5CEDD"/>
+    </linearGradient>
+
+    <!-- 右上节拍脉冲圆点：温润银白高光 -->
+    <linearGradient id="dot" gradientUnits="userSpaceOnUse"
+                    x1="322" y1="141" x2="364" y2="183">
+      <stop offset="0%"   stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#CFD7E5"/>
+    </linearGradient>
+
+    <!-- 玻璃极细外描边 -->
     <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.55"/>
-      <stop offset="45%"  stop-color="#FFFFFF" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.30"/>
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="50%"  stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.12"/>
     </linearGradient>
 
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="10"/>
+    <clipPath id="tileClip">
+      <rect x="24" y="24" width="464" height="464" rx="112"/>
+    </clipPath>
+
+    <!-- 自然克制的实体投影（替代霓虹外发光） -->
+    <filter id="dropShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#000000" flood-opacity="0.46"/>
     </filter>
-
-    <!-- 标记本体：顶上一道连音横梁 + 三根长短不一的符干 + 左侧符头。
-         长短差同时充当波形/EQ 的意象。
-         注意：颜色一律由引用处的 style 给出，这里不写 fill/stroke——
-         元素自身的表现属性优先级高于 <use> 继承下来的值，写了会把颜色锁死。 -->
-    <g id="glyph" stroke-linejoin="round" stroke-linecap="round">
-      <ellipse cx="143" cy="352" rx="52" ry="40" transform="rotate(-18 143 352)"/>
-      <path d="M152 176 L402 138" fill="none" stroke-width="36"/>
-      <rect x="153" y="157" width="34" height="195" rx="17"/>
-      <rect x="257" y="141" width="34" height="135" rx="17"/>
-      <rect x="355" y="127" width="34" height="193" rx="17"/>
-    </g>
-
-    <!-- 负形遮罩：同一组路径按 13px 外扩，得到一圈均匀的玻璃间隙。
-         填充图形用 stroke-width=26；横梁本身已是 36 的描边，故取 36+26=62。 -->
-    <g id="glyphCarve" stroke-linejoin="round" stroke-linecap="round">
-      <ellipse cx="143" cy="352" rx="52" ry="40" transform="rotate(-18 143 352)"/>
-      <path d="M152 176 L402 138" fill="none" stroke-width="62"/>
-      <rect x="153" y="157" width="34" height="195" rx="17"/>
-      <rect x="257" y="141" width="34" height="135" rx="17"/>
-      <rect x="355" y="127" width="34" height="193" rx="17"/>
-    </g>
-
-    <mask id="carve" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
-      <rect x="0" y="0" width="512" height="512" fill="#000"/>
-      <use href="#glyphCarve" style="fill:#FFFFFF;stroke:#FFFFFF"/>
-    </mask>
+    <filter id="layerShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000000" flood-opacity="0.38"/>
+    </filter>
   </defs>
 
-  <!-- 玻璃底板 -->
-  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#tile)"/>
-  <g style="mix-blend-mode:screen">
-    <rect x="60" y="10" width="400" height="400" rx="200" fill="url(#blobA)"/>
-    <rect x="150" y="170" width="360" height="360" rx="180" fill="url(#blobB)"/>
-  </g>
+  <!-- 曜石暗底 -->
+  <g clip-path="url(#tileClip)">
+    <rect x="24" y="24" width="464" height="464" fill="url(#tile)"/>
+    <rect x="24" y="24" width="464" height="464" fill="url(#topSheen)"/>
 
-  <!-- 玻璃里的柔光，同受负形裁剪，避免糊住玻璃间隙 -->
-  <g mask="url(#carve)">
-    <g filter="url(#glow)" opacity="0.55">
-      <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+    <!-- 音律 N · Monogram：下层左右立柱 -->
+    <g filter="url(#dropShadow)">
+      <rect x="142" y="142" width="54" height="236" rx="27" fill="url(#pillar)"/>
+      <rect x="316" y="214" width="54" height="164" rx="27" fill="url(#pillar)"/>
     </g>
-    <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+
+    <!-- 上层斜向丝带 -->
+    <path d="M169 169 L343 351" fill="none" stroke="url(#ribbon)"
+          stroke-width="54" stroke-linecap="round" filter="url(#layerShadow)"/>
+
+    <!-- 右上节拍脉冲圆点 -->
+    <circle cx="343" cy="162" r="27" fill="url(#dot)" filter="url(#dropShadow)"/>
   </g>
 
-  <!-- 玻璃描边压在最上层，保证边缘干净 -->
+  <!-- 极细玻璃边缘 -->
   <rect x="24.75" y="24.75" width="462.5" height="462.5" rx="111.25"
         fill="none" stroke="url(#rim)" stroke-width="1.5"/>
 </svg>

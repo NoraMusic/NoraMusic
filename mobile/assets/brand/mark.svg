@@ -2,32 +2,35 @@
      role="img" aria-label="NoraMusic">
   <title>NoraMusic 标记</title>
   <defs>
-    <!-- accentLight 2563EB → 3B82F6 → accentSecondaryDark 22D3EE -->
-    <linearGradient id="mark" gradientUnits="userSpaceOnUse"
-                    x1="96" y1="400" x2="400" y2="120">
-      <stop offset="0%"   stop-color="#2563EB"/>
-      <stop offset="45%"  stop-color="#3B82F6"/>
-      <stop offset="100%" stop-color="#22D3EE"/>
+    <linearGradient id="pillar" gradientUnits="userSpaceOnUse"
+                    x1="142" y1="142" x2="370" y2="378">
+      <stop offset="0%"   stop-color="#DCE2EC"/>
+      <stop offset="55%"  stop-color="#C2CBD9"/>
+      <stop offset="100%" stop-color="#9CA6B8"/>
     </linearGradient>
 
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="10"/>
-    </filter>
+    <linearGradient id="ribbon" gradientUnits="userSpaceOnUse"
+                    x1="169" y1="169" x2="343" y2="351">
+      <stop offset="0%"   stop-color="#FFFFFF"/>
+      <stop offset="58%"  stop-color="#E7ECF3"/>
+      <stop offset="100%" stop-color="#C5CEDD"/>
+    </linearGradient>
 
-    <!-- 连音横梁 + 三根长短不一的符干 + 左侧符头。
-         颜色由引用处提供，组内不写 fill/stroke。 -->
-    <g id="glyph" stroke-linejoin="round" stroke-linecap="round">
-      <ellipse cx="143" cy="352" rx="52" ry="40" transform="rotate(-18 143 352)"/>
-      <path d="M152 176 L402 138" fill="none" stroke-width="36"/>
-      <rect x="153" y="157" width="34" height="195" rx="17"/>
-      <rect x="257" y="141" width="34" height="135" rx="17"/>
-      <rect x="355" y="127" width="34" height="193" rx="17"/>
-    </g>
+    <linearGradient id="dot" gradientUnits="userSpaceOnUse"
+                    x1="322" y1="141" x2="364" y2="183">
+      <stop offset="0%"   stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#CFD7E5"/>
+    </linearGradient>
+
+    <filter id="layerShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000000" flood-opacity="0.32"/>
+    </filter>
   </defs>
 
-  <!-- 柔光叠在标记下方，给纯色背景上的标记一点体积感 -->
-  <g filter="url(#glow)" opacity="0.45">
-    <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
-  </g>
-  <use href="#glyph" style="fill:url(#mark);stroke:url(#mark)"/>
+  <!-- 音律 N · Monogram -->
+  <rect x="142" y="142" width="54" height="236" rx="27" fill="url(#pillar)"/>
+  <rect x="316" y="214" width="54" height="164" rx="27" fill="url(#pillar)"/>
+  <path d="M169 169 L343 351" fill="none" stroke="url(#ribbon)"
+        stroke-width="54" stroke-linecap="round" filter="url(#layerShadow)"/>
+  <circle cx="343" cy="162" r="27" fill="url(#dot)"/>
 </svg>

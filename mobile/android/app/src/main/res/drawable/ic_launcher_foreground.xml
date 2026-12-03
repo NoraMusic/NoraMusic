@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  NoraMusic 自适应图标 - 前景层
+  NoraMusic 自适应图标 - 前景层（音律 N · 液态银白）
   【自动生成】由 tools/gen_launcher_icon.py 从 assets/brand/logo.svg 的标记几何产出，
   请勿手改；要调形状请改脚本里的几何常量后重新生成。
 
-  标记按最小包围圆（源坐标 r=202.42）缩放 0.163027 倍并居中于 108dp 画布，
-  最短方向到画布中心的距离正好是 33dp，即圆形遮罩下保证可见的 66dp 直径圆，
+  标记按最小包围圆（源坐标 r=155.45）缩放 0.183339 倍并居中于 108dp 画布，
+  最大半径为 28.5dp（圆形遮罩安全半径 33dp 内留出 4.5dp 呼吸边距），
   因此任何遮罩形状（圆 / 方圆形 / 圆角矩形 / 方形）都不会切到笔画。
-
-  与 logo.svg 的差异仅一处：源文件的柔光层用了 feGaussianBlur + mask，
-  VectorDrawable 不支持，且小尺寸下本来也会糊，故省略。标记形状本身不做任何改动。
-  渐变起止点按标记自身范围映射，保证吃到的色带与 logo.svg 一致。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -19,66 +15,53 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <path android:pathData="M43.45,67.68 A8.48,6.52 -18 0 1 27.33,72.92 A8.48,6.52 -18 0 1 43.45,67.68 Z">
+    <path android:pathData="M38.05,33.01 a4.95,4.95 0 0 1 4.95,4.95 v33.37 a4.95,4.95 0 0 1 -4.95,4.95 a4.95,4.95 0 0 1 -4.95,-4.95 v-33.37 a4.95,4.95 0 0 1 4.95,-4.95 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="27.73" android:startY="78.13"
-                android:endX="77.29" android:endY="32.48">
-                <item android:offset="0.0" android:color="#FF2563EB"/>
-                <item android:offset="0.45" android:color="#FF3B82F6"/>
-                <item android:offset="1.0" android:color="#FF22D3EE"/>
+                android:startX="33.1" android:startY="33.01"
+                android:endX="74.9" android:endY="76.28">
+                <item android:offset="0.0" android:color="#FFDCE2EC"/>
+                <item android:offset="0.55" android:color="#FFC2CBD9"/>
+                <item android:offset="1.0" android:color="#FF9CA6B8"/>
             </gradient>
         </aapt:attr>
     </path>
-    <path android:pathData="M36.86,41.61 L77.61,35.41"
-        android:strokeWidth="5.87"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round">
+    <path android:pathData="M69.95,46.21 a4.95,4.95 0 0 1 4.95,4.95 v20.17 a4.95,4.95 0 0 1 -4.95,4.95 a4.95,4.95 0 0 1 -4.95,-4.95 v-20.17 a4.95,4.95 0 0 1 4.95,-4.95 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="33.1" android:startY="33.01"
+                android:endX="74.9" android:endY="76.28">
+                <item android:offset="0.0" android:color="#FFDCE2EC"/>
+                <item android:offset="0.55" android:color="#FFC2CBD9"/>
+                <item android:offset="1.0" android:color="#FF9CA6B8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M38.05,37.96 L69.95,71.33"
+        android:strokeWidth="9.9"
+        android:strokeLineCap="round">
         <aapt:attr name="android:strokeColor">
             <gradient
                 android:type="linear"
-                android:startX="27.73" android:startY="78.13"
-                android:endX="77.29" android:endY="32.48">
-                <item android:offset="0.0" android:color="#FF2563EB"/>
-                <item android:offset="0.45" android:color="#FF3B82F6"/>
-                <item android:offset="1.0" android:color="#FF22D3EE"/>
+                android:startX="38.05" android:startY="37.96"
+                android:endX="69.95" android:endY="71.33">
+                <item android:offset="0.0" android:color="#FFFFFFFF"/>
+                <item android:offset="0.58" android:color="#FFE7ECF3"/>
+                <item android:offset="1.0" android:color="#FFC5CEDD"/>
             </gradient>
         </aapt:attr>
     </path>
-    <path android:pathData="M39.79,38.51 a2.77,2.77 0 0 1 2.77,2.77 v26.25 a2.77,2.77 0 0 1 -2.77,2.77 a2.77,2.77 0 0 1 -2.77,2.77 v-26.25 a2.77,2.77 0 0 1 2.77,-2.77 Z">
+    <path android:pathData="M74.9,36.67 A4.95,4.95 0 1 0 65,36.67 A4.95,4.95 0 1 0 74.9,36.67 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="27.73" android:startY="78.13"
-                android:endX="77.29" android:endY="32.48">
-                <item android:offset="0.0" android:color="#FF2563EB"/>
-                <item android:offset="0.45" android:color="#FF3B82F6"/>
-                <item android:offset="1.0" android:color="#FF22D3EE"/>
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M56.75,35.9 a2.77,2.77 0 0 1 2.77,2.77 v16.47 a2.77,2.77 0 0 1 -2.77,2.77 a2.77,2.77 0 0 1 -2.77,2.77 v-16.47 a2.77,2.77 0 0 1 2.77,-2.77 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="27.73" android:startY="78.13"
-                android:endX="77.29" android:endY="32.48">
-                <item android:offset="0.0" android:color="#FF2563EB"/>
-                <item android:offset="0.45" android:color="#FF3B82F6"/>
-                <item android:offset="1.0" android:color="#FF22D3EE"/>
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M72.72,33.62 a2.77,2.77 0 0 1 2.77,2.77 v25.92 a2.77,2.77 0 0 1 -2.77,2.77 a2.77,2.77 0 0 1 -2.77,2.77 v-25.92 a2.77,2.77 0 0 1 2.77,-2.77 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="27.73" android:startY="78.13"
-                android:endX="77.29" android:endY="32.48">
-                <item android:offset="0.0" android:color="#FF2563EB"/>
-                <item android:offset="0.45" android:color="#FF3B82F6"/>
-                <item android:offset="1.0" android:color="#FF22D3EE"/>
+                android:startX="66.1" android:startY="32.82"
+                android:endX="73.8" android:endY="40.52">
+                <item android:offset="0.0" android:color="#FFFFFFFF"/>
+                <item android:offset="1.0" android:color="#FFCFD7E5"/>
             </gradient>
         </aapt:attr>
     </path>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   NoraMusic 自适应图标 - 背景层（108dp 画布）
-  深色玻璃底板，取自 NoraColors.bgGradientDark：12161D → 0B0E13 → 0E1626。
+  哑光曜石暗底：222630 → 13151B → 0B0C10，仅顶部保留极微弱中性冷白微光，无彩色霓虹光斑。
   整层铺满，让系统裁成圆形/方圆形时都不会漏出透明边。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -16,34 +16,22 @@
             <gradient
                 android:type="linear"
                 android:startX="0" android:startY="0"
-                android:endX="108" android:endY="108">
-                <item android:offset="0.0" android:color="#FF12161D"/>
-                <item android:offset="0.6" android:color="#FF0B0E13"/>
-                <item android:offset="1.0" android:color="#FF0E1626"/>
+                android:endX="43.2" android:endY="108">
+                <item android:offset="0.0" android:color="#FF222630"/>
+                <item android:offset="0.55" android:color="#FF13151B"/>
+                <item android:offset="1.0" android:color="#FF0B0C10"/>
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 左上角的蓝色氛围光斑，对应 ambient_blobs 的 3B82F6 -->
+    <!-- 顶部极克制中性冷白环境光（7% 不透明度） -->
     <path android:pathData="M0,0 h108 v108 h-108 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
-                android:centerX="26" android:centerY="22" android:gradientRadius="62">
-                <item android:offset="0.0" android:color="#663B82F6"/>
-                <item android:offset="1.0" android:color="#003B82F6"/>
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- 右下角的青色氛围光斑，对应 22D3EE -->
-    <path android:pathData="M0,0 h108 v108 h-108 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="74" android:centerY="80" android:gradientRadius="66">
-                <item android:offset="0.0" android:color="#5922D3EE"/>
-                <item android:offset="1.0" android:color="#0022D3EE"/>
+                android:centerX="54" android:centerY="4.3" android:gradientRadius="73.4">
+                <item android:offset="0.0" android:color="#12FFFFFF"/>
+                <item android:offset="1.0" android:color="#00FFFFFF"/>
             </gradient>
         </aapt:attr>
     </path>

@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/animations/nora_motion.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
+import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
@@ -33,6 +36,10 @@ class GlobalPlayerBar extends ConsumerWidget {
     super.key,
     this.dimension = 38,
     this.fillWidth = false,
+    this.shellChrome = false,
+    this.compact = false,
+    this.compactProgress,
+    this.glassHeight,
   });
 
   /// 圆形专辑封面直径。
@@ -40,6 +47,18 @@ class GlobalPlayerBar extends ConsumerWidget {
 
   /// 使用父级给定的宽度，以便播放器与页面内容对齐。
   final bool fillWidth;
+
+  /// Use the main tabs' shared floating material and control sizing.
+  final bool shellChrome;
+
+  /// Keep the primary transport and a single title when the dock is collapsed.
+  final bool compact;
+
+  /// 连续收缩进度（0 = 展开态，1 = 收缩态），用于逐帧平滑插值避免跳变。
+  final double? compactProgress;
+
+  /// 传给液态玻璃表面的精确高度，保证圆角与折射倒角在过渡中一致。
+  final double? glassHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,7 +80,7 @@ class GlobalPlayerBar extends ConsumerWidget {
     final child = hasTrack
         ? _buildMiniPlayerCapsule(context, ref, state, animate)
         : const SizedBox.shrink();
-    if (MediaQuery.disableAnimationsOf(context)) return child;
+    if (shellChrome || MediaQuery.disableAnimationsOf(context)) return child;
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 260),
@@ -93,7 +112,223 @@ class GlobalPlayerBar extends ConsumerWidget {
     final barWidth = fillWidth
         ? double.infinity
         : noraFloatingCapsuleWidth(context);
+    final space = tokens.space;
+    final t = (compactProgress ?? (compact ? 1.0 : 0.0)).clamp(0.0, 1.0);
+    final isCompact = t >= 0.5;
+    final coverSize = shellChrome ? lerpDouble(34.0, 30.0, t)! : dimension;
+    final transportWidth = shellChrome ? lerpDouble(42.0, 34.0, t)! : 40.0;
+    final transportHeight = shellChrome ? lerpDouble(42.0, 36.0, t)! : 40.0;
+    final artistHeightFactor = (1.0 - t * 1.8).clamp(0.0, 1.0);
+    final artistOpacity = (1.0 - t * 2.2).clamp(0.0, 1.0);
+    final playIconSize = shellChrome
+        ? lerpDouble(tokens.heights.iconLg + space.xxs, tokens.heights.iconLg, t)!
+        : 26.0;
+    final nextIconSize = shellChrome
+        ? lerpDouble(tokens.heights.iconLg, tokens.heights.iconMd + 2, t)!
+        : 23.0;
 
+    final content = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        context.push('/player');
+      },
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity < -260) {
+          HapticFeedback.lightImpact();
+          ref.read(playerProvider.notifier).next();
+        } else if (velocity > 260) {
+          HapticFeedback.lightImpact();
+          ref.read(playerProvider.notifier).prev();
+        }
+      },
+      child: Padding(
+        padding: shellChrome
+            ? EdgeInsets.symmetric(horizontal: space.sm)
+            : const EdgeInsets.fromLTRB(7, 6, 10, 6),
+        child: Row(
+          children: [
+            Consumer(
+              key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
+              child: CoverImage(
+                semanticLabel: '$displayTitle 封面',
+                size: coverSize,
+                image: artwork.image,
+                fallbackImage: artwork.fallback,
+                gradientColors: [
+                  tokens.colors.accent,
+                  tokens.colors.accentPress,
+                ],
+                title: displayTitle,
+                borderRadius: BorderRadius.zero,
+              ),
+              builder: (context, ref, cover) {
+                final progress = playerProvider.select(
+                  (state) => (
+                    state.playbackPosition ?? Duration(seconds: state.progress),
+                    state.duration,
+                  ),
+                );
+                final (position, duration) = noraIsVisible(context, ref)
+                    ? ref.watch(progress)
+                    : ref.read(progress);
+                return _MiniPlayerArtwork(
+                  dimension: coverSize,
+                  position: position,
+                  duration: duration,
+                  rate: catalogTrack == null ? 1.0 : state.rate,
+                  animate:
+                      animate &&
+                      state.isPlaying &&
+                      !state.isLoading &&
+                      !state.hasError,
+                  spinPeriod: Duration(
+                    milliseconds: tokens.player.scene.cover.spinDuration,
+                  ),
+                  cover: cover!,
+                );
+              },
+            ),
+            SizedBox(
+              width: shellChrome ? lerpDouble(space.md, space.sm, t)! : 11,
+            ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: !animate
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previousChildren, ?currentChild],
+                ),
+                child: Column(
+                  key: ValueKey(track?.id ?? displayTitle),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: isCompact
+                          ? MediaQuery.textScalerOf(context)
+                                .clamp(maxScaleFactor: 2.0)
+                          : null,
+                      style: tokens.typo.caption.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                    if (displayArtist.isNotEmpty && artistHeightFactor > 0)
+                      ClipRect(
+                        child: Align(
+                          alignment: AlignmentDirectional.topStart,
+                          heightFactor: artistHeightFactor,
+                          child: Opacity(
+                            opacity: artistOpacity,
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                top: shellChrome ? space.xxs : 1,
+                              ),
+                              child: Text(
+                                displayArtist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tokens.typo.label.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: tokens.colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(width: shellChrome ? space.xs : 6),
+            _MiniTransportButton(
+              width: transportWidth,
+              height: transportHeight,
+              semanticLabel: state.isPlaying ? '暂停' : '播放',
+              onTap: state.isLoading
+                  ? null
+                  : () {
+                      HapticFeedback.lightImpact();
+                      ref.read(playerProvider.notifier).togglePlay();
+                    },
+              child: state.isLoading
+                  ? SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.colors.accent,
+                      ),
+                    )
+                  : AnimatedSwitcher(
+                      duration: !animate
+                          ? Duration.zero
+                          : const Duration(milliseconds: 150),
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.82, end: 1.0).animate(
+                            CurvedAnimation(
+                              parent: animation,
+                              curve: Curves.easeOutCubic,
+                            ),
+                          ),
+                          child: child,
+                        ),
+                      ),
+                      child: shellChrome && !state.isPlaying
+                          ? NoraFloatingPlayIcon(
+                              key: const ValueKey(false),
+                              size: playIconSize,
+                              color: tokens.colors.textPrimary,
+                            )
+                          : Icon(
+                              state.isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              key: ValueKey(state.isPlaying),
+                              size: playIconSize,
+                              color: tokens.colors.textPrimary,
+                              applyTextScaling: shellChrome ? false : null,
+                            ),
+                    ),
+            ),
+            _MiniTransportButton(
+              width: shellChrome ? transportWidth : 36,
+              height: transportHeight,
+              semanticLabel: '下一首',
+              onTap: () {
+                HapticFeedback.lightImpact();
+                ref.read(playerProvider.notifier).next();
+              },
+              child: Icon(
+                Icons.skip_next_rounded,
+                size: nextIconSize,
+                color: tokens.colors.textPrimary.withValues(alpha: 0.85),
+                applyTextScaling: shellChrome ? false : null,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (shellChrome) {
+      return NoraFloatingGlass(
+        enableBlur: NoraFloatingGlass.blurEnabledOf(context),
+        interactiveTouch: animate,
+        height: glassHeight,
+        child: content,
+      );
+    }
     return Align(
       alignment: Alignment.bottomCenter,
       heightFactor: 1.0,
@@ -106,172 +341,7 @@ class GlobalPlayerBar extends ConsumerWidget {
         constraints: const BoxConstraints(minHeight: 54),
         padding: EdgeInsets.zero,
         tint: noraFloatingCapsuleTint(tokens),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            context.push('/player');
-          },
-          onHorizontalDragEnd: (details) {
-            final velocity = details.primaryVelocity ?? 0;
-            if (velocity < -260) {
-              HapticFeedback.lightImpact();
-              ref.read(playerProvider.notifier).next();
-            } else if (velocity > 260) {
-              HapticFeedback.lightImpact();
-              ref.read(playerProvider.notifier).prev();
-            }
-          },
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(7, 6, 10, 6),
-            child: Row(
-              children: [
-                Consumer(
-                  key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
-                  child: CoverImage(
-                    semanticLabel: '$displayTitle 封面',
-                    size: dimension,
-                    image: artwork.image,
-                    fallbackImage: artwork.fallback,
-                    gradientColors: [
-                      tokens.colors.accent,
-                      tokens.colors.accentPress,
-                    ],
-                    title: displayTitle,
-                    borderRadius: BorderRadius.zero,
-                  ),
-                  builder: (context, ref, cover) {
-                    final progress = playerProvider.select(
-                      (state) => (
-                        state.playbackPosition ??
-                            Duration(seconds: state.progress),
-                        state.duration,
-                      ),
-                    );
-                    final (position, duration) = noraIsVisible(context, ref)
-                        ? ref.watch(progress)
-                        : ref.read(progress);
-                    return _MiniPlayerArtwork(
-                      position: position,
-                      duration: duration,
-                      rate: catalogTrack == null ? 1.0 : state.rate,
-                      animate:
-                          animate &&
-                          state.isPlaying &&
-                          !state.isLoading &&
-                          !state.hasError,
-                      spinPeriod: Duration(
-                        milliseconds: tokens.player.scene.cover.spinDuration,
-                      ),
-                      cover: cover!,
-                    );
-                  },
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: !animate
-                        ? Duration.zero
-                        : const Duration(milliseconds: 200),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    layoutBuilder: (currentChild, previousChildren) => Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [...previousChildren, ?currentChild],
-                    ),
-                    child: Column(
-                      key: ValueKey(track?.id ?? displayTitle),
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          displayTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.typo.caption.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: tokens.colors.textPrimary,
-                          ),
-                        ),
-                        if (displayArtist.isNotEmpty) ...[
-                          const SizedBox(height: 1),
-                          Text(
-                            displayArtist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tokens.typo.label.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: tokens.colors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                _MiniTransportButton(
-                  width: 40,
-                  semanticLabel: state.isPlaying ? '暂停' : '播放',
-                  onTap: state.isLoading
-                      ? null
-                      : () {
-                          HapticFeedback.lightImpact();
-                          ref.read(playerProvider.notifier).togglePlay();
-                        },
-                  child: state.isLoading
-                      ? SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: tokens.colors.accent,
-                          ),
-                        )
-                      : AnimatedSwitcher(
-                          duration: !animate
-                              ? Duration.zero
-                              : const Duration(milliseconds: 150),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: ScaleTransition(
-                                  scale: Tween<double>(begin: 0.82, end: 1.0)
-                                      .animate(
-                                        CurvedAnimation(
-                                          parent: animation,
-                                          curve: Curves.easeOutCubic,
-                                        ),
-                                      ),
-                                  child: child,
-                                ),
-                              ),
-                          child: Icon(
-                            state.isPlaying
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            key: ValueKey(state.isPlaying),
-                            size: 26,
-                            color: tokens.colors.textPrimary,
-                          ),
-                        ),
-                ),
-                _MiniTransportButton(
-                  width: 36,
-                  semanticLabel: '下一首',
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    ref.read(playerProvider.notifier).next();
-                  },
-                  child: Icon(
-                    Icons.skip_next_rounded,
-                    size: 23,
-                    color: tokens.colors.textPrimary.withValues(alpha: 0.85),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        child: content,
       ),
     );
   }
@@ -279,6 +349,7 @@ class GlobalPlayerBar extends ConsumerWidget {
 
 class _MiniPlayerArtwork extends StatefulWidget {
   const _MiniPlayerArtwork({
+    required this.dimension,
     required this.position,
     required this.duration,
     required this.rate,
@@ -287,6 +358,7 @@ class _MiniPlayerArtwork extends StatefulWidget {
     required this.cover,
   });
 
+  final double dimension;
   final Duration position;
   final Duration? duration;
   final double rate;
@@ -364,8 +436,10 @@ class _MiniPlayerArtworkState extends State<_MiniPlayerArtwork>
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final outerDimension = widget.dimension + 4;
+    final ringDimension = widget.dimension + 3;
     return SizedBox.square(
-      dimension: 42,
+      dimension: outerDimension,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -382,7 +456,7 @@ class _MiniPlayerArtworkState extends State<_MiniPlayerArtwork>
           ),
           IgnorePointer(
             child: SizedBox.square(
-              dimension: 41,
+              dimension: ringDimension,
               child: RepaintBoundary(
                 child: AnimatedBuilder(
                   animation: _progress,
@@ -410,12 +484,14 @@ class _MiniPlayerArtworkState extends State<_MiniPlayerArtwork>
 class _MiniTransportButton extends StatelessWidget {
   const _MiniTransportButton({
     required this.width,
+    required this.height,
     required this.semanticLabel,
     required this.onTap,
     required this.child,
   });
 
   final double width;
+  final double height;
   final String semanticLabel;
   final VoidCallback? onTap;
   final Widget child;
@@ -432,7 +508,7 @@ class _MiniTransportButton extends StatelessWidget {
           radius: 20,
           child: SizedBox(
             width: width,
-            height: 40,
+            height: height,
             child: Center(child: child),
           ),
         ),
