@@ -111,9 +111,9 @@ void main() {
       of: page,
       matching: find.byType(LiquidGlassLens),
     );
-    final backdrop = find.descendant(
+    final scrollEdge = find.descendant(
       of: page,
-      matching: find.byType(BackdropFilter),
+      matching: find.byType(LiquidGlassScrollEdge),
     );
     final scroll = find.descendant(
       of: page,
@@ -129,14 +129,14 @@ void main() {
     expect(offset, greaterThan(0));
     expect(tester.widget<Switch>(control).value, isTrue);
     expect(lenses, findsWidgets);
-    expect(backdrop, findsWidgets);
+    expect(scrollEdge, findsWidgets);
 
     await tester.tap(control);
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(control).value, isFalse);
     expect(persistence.read('theme-effects')?['frosted'], isFalse);
     expect(lenses, findsNothing);
-    expect(backdrop, findsNothing);
+    expect(scrollEdge, findsNothing);
     expect(tester.state<ScrollableState>(scroll).position, same(position));
     expect(position.pixels, offset);
 
@@ -153,7 +153,7 @@ void main() {
     expect(tester.widget<Switch>(control).value, isTrue);
     expect(persistence.read('theme-effects')?['frosted'], isTrue);
     expect(lenses, findsWidgets);
-    expect(backdrop, findsWidgets);
+    expect(scrollEdge, findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -85,6 +85,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     this.magnification = 1.0,
     this.floatingShadow = false,
     this.excludeFromBatch = false,
+    this.glassOpacity = 1.0,
     this.constraints,
     this.width,
     this.height,
@@ -140,6 +141,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
   /// 是否强制退出外层页面批次（例如悬浮/叠放于其他玻璃之上的独立镜头）。
   final bool excludeFromBatch;
+
+  /// 着色器内层玻璃不透明度（`0.0..1.0`），用于动画渐隐而不触发离屏 `Opacity` SaveLayer 破坏折射。
+  final double glassOpacity;
 
   /// 可选尺寸约束，置于镜头内部以贴合内容轮廓。
   final BoxConstraints? constraints;
@@ -216,9 +220,11 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final backdropEnabled = NoraGlassBackdropScope.enabledOf(context);
     final isLite = lite || _isFlutterTest || isNested || !backdropEnabled;
     final hasArtworkBackground = tokens.backgroundImage != null;
-    final blurSigma = enableBlur && backdropEnabled
+    final effectiveGlassOpacity = glassOpacity.clamp(0.0, 1.0);
+    final rawBlurSigma = enableBlur && backdropEnabled
         ? (!isLite ? (isNested ? 0.0 : _shaderBlur()) : _blurFor(glass))
         : 0.0;
+    final blurSigma = rawBlurSigma * effectiveGlassOpacity;
     final opacity = _opacityFor(glass, isDark);
     final fillColor =
         tint ??
@@ -242,24 +248,32 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       activeShadows = floatingShadow
           ? [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
+                color: Colors.black.withValues(
+                  alpha: (isDark ? 0.24 : 0.05) * effectiveGlassOpacity,
+                ),
                 blurRadius: 4,
                 offset: const Offset(0, 1),
               ),
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.11),
-                blurRadius: 20,
+                color: Colors.black.withValues(
+                  alpha: (isDark ? 0.34 : 0.11) * effectiveGlassOpacity,
+                ),
+                blurRadius: 22,
                 offset: const Offset(0, 6),
               ),
             ]
           : [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.035),
+                color: Colors.black.withValues(
+                  alpha: (isDark ? 0.20 : 0.03) * effectiveGlassOpacity,
+                ),
                 blurRadius: 3,
                 offset: const Offset(0, 1),
               ),
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.055),
+                color: Colors.black.withValues(
+                  alpha: (isDark ? 0.26 : 0.055) * effectiveGlassOpacity,
+                ),
                 blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
@@ -268,43 +282,65 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       activeShadows = const [];
     }
 
-    // 胶囊形状（isPill）使用标准圆角矩形以与 RRect 描边/阴影的半圆端面精确重合，
-    // 避免超椭圆（squircle）与标准 RRect 在胶囊肩部错位产生双边伪影。
-    final shape = (isLite || isPill)
+    // Shader 表面统一采用 Apple 连续曲率圆角（含胶囊），与 LiquidGlassTabBar.defaultStyle 一致。
+    final shape = isLite
         ? LiquidGlassShape.roundedRectangle(cornerRadius: cornerRadius)
         : LiquidGlassShape.continuousRoundedRectangle(
             cornerRadius: cornerRadius,
           );
 
+    final resolvedRefractionIndex = isLite
+        ? glass.refractionIndex + refractionBoost
+        : ((floatingShadow
+                    ? glass.refractionIndex + 0.04
+                    : (intensity == GlassIntensity.light
+                          ? glass.refractionIndex - 0.04
+                          : glass.refractionIndex)) +
+                refractionBoost)
+            .clamp(1.0, 1.5);
+
+    final resolvedRefractionWidth = isLite
+        ? glass.refractionWidth + refractionWidthBoost
+        : (floatingShadow
+                  ? glass.refractionWidth + 2.0
+                  : (intensity == GlassIntensity.light
+                        ? math.max(10.0, glass.refractionWidth - 3.0)
+                        : (intensity == GlassIntensity.heavy
+                              ? glass.refractionWidth + 4.0
+                              : glass.refractionWidth))) +
+              refractionWidthBoost;
+
+    final resolvedMagnification =
+        !isLite && floatingShadow && magnification == 1.0
+        ? 1.018
+        : magnification;
+
+    // liquid_glass_easy 色散在 <0.66 时视觉等效关闭；使用令牌驱动并确保悬浮透镜呈现细腻边缘棱镜光。
+    final resolvedDispersion = isLite
+        ? 0.0
+        : (floatingShadow
+              ? glass.dispersion
+              : (intensity == GlassIntensity.light
+                    ? (glass.dispersion * 0.82).clamp(0.0, 2.0)
+                    : glass.dispersion));
+
+    final resolvedSaturation = isLite
+        ? glass.saturation
+        : (floatingShadow
+              ? (isDark
+                    ? math.max(glass.saturation, 1.38)
+                    : math.max(glass.saturation, 1.92))
+              : glass.saturation);
+
     final style = LiquidGlassStyle(
       shape: shape,
       blur: blurSigma,
       color: fillColor,
-      refractionIndex: isLite
-          ? glass.refractionIndex + refractionBoost
-          : (floatingShadow
-                    ? 1.12
-                    : (intensity == GlassIntensity.light ? 1.14 : 1.18)) +
-                refractionBoost,
-      refractionWidth: isLite
-          ? glass.refractionWidth + refractionWidthBoost
-          : (floatingShadow
-                    ? 12.0
-                    : (intensity == GlassIntensity.light
-                          ? 14.0
-                          : (intensity == GlassIntensity.heavy ? 22.0 : 18.0))) +
-                refractionWidthBoost,
-      magnification: magnification,
-      dispersion: isLite
-          ? glass.dispersion
-          : (floatingShadow
-                ? 0.55
-                : (intensity == GlassIntensity.light ? 0.95 : 1.10)),
-      saturation: isLite
-          ? glass.saturation
-          : (floatingShadow
-                ? (isDark ? 1.40 : 1.90)
-                : (isDark ? 1.35 : 1.85)),
+      refractionIndex: resolvedRefractionIndex,
+      refractionWidth: resolvedRefractionWidth,
+      magnification: resolvedMagnification,
+      dispersion: resolvedDispersion,
+      saturation: resolvedSaturation,
       specular: hasNonUniformCorners
           ? const LiquidGlassLight.specular(thickness: 0)
           : isLite
@@ -313,39 +349,47 @@ class NoraLiquidGlassSurface extends StatelessWidget {
               sharpness: 0.70,
               angle: 39.0,
               spread: 0.78,
-              intensity: isDark ? 0.09 : 0.20,
+              intensity: isDark ? 0.14 : 0.24,
               color: Colors.white,
             )
           : LiquidGlassLight.specular(
-              thickness: floatingShadow ? (isDark ? 1.35 : 1.8) : 3.4,
-              sharpness: floatingShadow ? (isDark ? 0.56 : 0.72) : 0.52,
+              thickness: floatingShadow
+                  ? (isDark ? 3.0 : 3.6)
+                  : (isDark ? 2.6 : 3.2),
+              sharpness: floatingShadow
+                  ? (isDark ? 0.50 : 0.54)
+                  : 0.50,
               angle: 39.0,
               spread: floatingShadow ? 0.90 : 0.88,
               intensity: floatingShadow
-                  ? (isDark ? 0.28 : 0.90)
-                  : (isDark ? 0.72 : 1.0),
+                  ? (isDark ? 0.78 : 1.0)
+                  : (isDark ? 0.68 : 0.95),
             ),
       glow: isLite || hasNonUniformCorners
           ? null
           : LiquidGlassLight.glow(
-              thickness: floatingShadow ? 4.5 : 6.5,
+              thickness: floatingShadow
+                  ? (isDark ? 6.5 : 7.5)
+                  : 6.0,
               angle: 129.0,
-              spread: floatingShadow ? 0.45 : 0.50,
+              spread: floatingShadow ? 0.50 : 0.48,
               intensity: floatingShadow
-                  ? (isDark ? 0.12 : 0.40)
-                  : (isDark ? 0.30 : 0.52),
+                  ? (isDark ? 0.34 : 0.50)
+                  : (isDark ? 0.26 : 0.45),
             ),
       shadow: useNativeShaderChrome
           ? LiquidGlassShadow(
-              blur: floatingShadow ? 10.0 : (isNested ? 2.5 : 3.5),
+              blur: floatingShadow ? 22.0 : (isNested ? 3.0 : 10.0),
               offset: floatingShadow
-                  ? const Offset(0, 3.0)
-                  : (isNested ? const Offset(0, 1.5) : const Offset(0, 2.2)),
-              opacity: floatingShadow
-                  ? (isDark ? 0.28 : 0.075)
-                  : (isNested
-                        ? (isDark ? 0.18 : 0.09)
-                        : (isDark ? 0.22 : 0.11)),
+                  ? const Offset(0, 4.0)
+                  : (isNested ? const Offset(0, 1.5) : const Offset(0, 3.0)),
+              opacity:
+                  (floatingShadow
+                      ? (isDark ? 0.32 : 0.11)
+                      : (isNested
+                            ? (isDark ? 0.16 : 0.08)
+                            : (isDark ? 0.24 : 0.09))) *
+                  effectiveGlassOpacity,
               insideGlass: false,
             )
           : null,
@@ -411,6 +455,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
     Widget surface = LiquidGlassLens(
       style: style,
+      opacity: effectiveGlassOpacity,
       touch: interactiveTouch
           ? const LiquidGlassTouch(flex: LiquidGlassFlex.subtle())
           : null,
@@ -443,13 +488,13 @@ class NoraLiquidGlassSurface extends StatelessWidget {
         ),
         child: surface,
       );
-    } else if (floatingShadow) {
-      // 原生着色器高光为纯白色，在纯白/浅灰底上会隐形；叠加极细方向性玻璃描边，
-      // 保证无背景色时仍具备 Apple Liquid Glass 般清脆的玻璃轮廓。
+    } else if (floatingShadow && effectiveGlassOpacity > 0.01) {
+      // 极轻菲涅尔发丝轮廓：在纯白浅底与 OLED 纯黑深底上维持晶莹边界，不与 Shader 折射高光冲突。
       surface = CustomPaint(
         foregroundPainter: _GlassFloatingEdgePainter(
           borderRadius: lensBorderRadius,
           isDark: isDark,
+          opacity: effectiveGlassOpacity,
         ),
         child: surface,
       );
@@ -467,9 +512,9 @@ class NoraLiquidGlassSurface extends StatelessWidget {
   }
 
   double _shaderBlur() => switch (intensity) {
-    GlassIntensity.light => 3.2,
-    GlassIntensity.medium => floatingShadow ? 7.5 : 4.5,
-    GlassIntensity.heavy => 24.0,
+    GlassIntensity.light => 2.2,
+    GlassIntensity.medium => floatingShadow ? 2.8 : 3.6,
+    GlassIntensity.heavy => 16.0,
   };
 
   double _blurFor(NoraGlassTokens glass) => switch (intensity) {
@@ -513,24 +558,24 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     }
     return switch (intensity) {
       GlassIntensity.light => isNested
-          ? (isDark ? const Color(0x22FFFFFF) : const Color(0x42FFFFFF))
+          ? (isDark ? const Color(0x1EFFFFFF) : const Color(0x38FFFFFF))
           : (isDark
-                ? const Color(0x521A1E2B)
+                ? const Color(0x38171A24)
                 : (hasArtworkBackground
-                      ? const Color(0x3DFFFFFF)
-                      : const Color(0x59FFFFFF))),
+                      ? const Color(0x2EFFFFFF)
+                      : const Color(0x42FFFFFF))),
       GlassIntensity.medium => floatingShadow
-          ? (isDark ? const Color(0x8A161922) : const Color(0x80FFFFFF))
+          ? (isDark ? const Color(0x52161922) : const Color(0x52FFFFFF))
           : (isDark
-                ? const Color(0x61171A24)
+                ? const Color(0x47171A24)
                 : (hasArtworkBackground
-                      ? const Color(0x47FFFFFF)
-                      : const Color(0x66FFFFFF))),
+                      ? const Color(0x38FFFFFF)
+                      : const Color(0x4DFFFFFF))),
       GlassIntensity.heavy => isDark
-          ? const Color(0x87161922)
+          ? const Color(0x70161922)
           : (hasArtworkBackground
-                ? const Color(0x66FFFFFF)
-                : const Color(0x70FFFFFF)),
+                ? const Color(0x57FFFFFF)
+                : const Color(0x66FFFFFF)),
     };
   }
 }
@@ -701,26 +746,28 @@ class _GlassOpticalRimPainter extends CustomPainter {
       hairlineStrong != oldDelegate.hairlineStrong;
 }
 
-/// 悬浮液态玻璃（底栏 / 迷你播放器 / 悬浮顶栏）的方向性玻璃轮廓描边：
-/// 在纯白或无彩色背景时保持清脆细腻的银灰外发丝边与内侧微高光，不破坏原生 Shader 折射。
+/// 悬浮液态玻璃（底栏 / 迷你播放器 / 悬浮顶栏）的极轻菲涅尔发丝轮廓：
+/// 避免厚重双层黑/白描边与原生 Shader 高光打架，同时保证纯白浅底与 OLED 深底上边界晶莹可辨。
 class _GlassFloatingEdgePainter extends CustomPainter {
   const _GlassFloatingEdgePainter({
     required this.borderRadius,
     required this.isDark,
+    this.opacity = 1.0,
   });
 
   final BorderRadius borderRadius;
   final bool isDark;
+  final double opacity;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
+    if (size.isEmpty || opacity <= 0.01) return;
     final rect = Offset.zero & size;
     final rrect = borderRadius.toRRect(rect);
 
     if (isDark) {
-      // 深色底：柔和连续的顶部微光发丝边，避免对角渐变与着色器高光在胶囊两端叠成刺眼白边。
-      const stroke = 0.6;
+      // 深色底：顶部微光更清晰、底部渐隐，贴合 Apple 菲涅尔顶部受光质感。
+      const stroke = 0.55;
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
@@ -728,54 +775,39 @@ class _GlassFloatingEdgePainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.11),
-            Colors.white.withValues(alpha: 0.07),
-            Colors.white.withValues(alpha: 0.05),
+            Colors.white.withValues(alpha: 0.18 * opacity),
+            Colors.white.withValues(alpha: 0.09 * opacity),
+            Colors.white.withValues(alpha: 0.05 * opacity),
           ],
-          stops: const [0.0, 0.50, 1.0],
+          stops: const [0.0, 0.45, 1.0],
         ).createShader(rect);
       canvas.drawRRect(rrect.deflate(stroke / 2), paint);
       return;
     }
 
-    // 浅色底：外侧 0.8px 方向性银灰发丝边（上轻下略稳），在纯白底上勾勒出晶莹轮廓。
-    const outerStroke = 0.8;
+    // 浅色底：极轻 0.5px 环境接触发丝边，避免老式黑灰塑料外框感。
+    const stroke = 0.5;
     final outerPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = outerStroke
+      ..strokeWidth = stroke
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Colors.black.withValues(alpha: 0.075),
-          Colors.black.withValues(alpha: 0.095),
-          Colors.black.withValues(alpha: 0.13),
+          Colors.black.withValues(alpha: 0.035 * opacity),
+          Colors.black.withValues(alpha: 0.055 * opacity),
+          Colors.black.withValues(alpha: 0.08 * opacity),
         ],
         stops: const [0.0, 0.55, 1.0],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(outerStroke / 2), outerPaint);
-
-    // 内侧 0.9px 镜面高光细边，与外发丝边形成双层玻璃厚度感。
-    const innerStroke = 0.9;
-    final innerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = innerStroke
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: 0.85),
-          Colors.white.withValues(alpha: 0.25),
-          Colors.white.withValues(alpha: 0.55),
-        ],
-        stops: const [0.0, 0.50, 1.0],
-      ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(outerStroke + innerStroke / 2), innerPaint);
+    canvas.drawRRect(rrect.deflate(stroke / 2), outerPaint);
   }
 
   @override
   bool shouldRepaint(_GlassFloatingEdgePainter oldDelegate) =>
-      borderRadius != oldDelegate.borderRadius || isDark != oldDelegate.isDark;
+      borderRadius != oldDelegate.borderRadius ||
+      isDark != oldDelegate.isDark ||
+      opacity != oldDelegate.opacity;
 }
 
 

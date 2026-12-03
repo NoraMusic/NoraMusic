@@ -183,7 +183,10 @@ void main() {
       expect(tester.getSize(miniPlayer).width, tabBar.width);
       expect(tabBar.pillStyle.animated, isTrue);
       expect(tabBar.effectiveBarStyle.blur, greaterThan(0.0));
-      expect(tabBar.effectiveBarStyle.color, const Color(0x8FFFFFFF));
+      expect(
+        tabBar.effectiveBarStyle.color,
+        noraFloatingCapsuleTint(noraLightTokens),
+      );
       expect(miniPlayerSurface.enableBlur, isTrue);
       expect(miniPlayerSurface.lite, isFalse);
       expect(miniPlayerSurface.interactiveTouch, isTrue);

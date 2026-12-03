@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -42,12 +43,14 @@ class NoraFloatingGlass extends StatelessWidget {
     this.enableBlur = true,
     this.interactiveTouch = false,
     this.height,
+    this.glassOpacity = 1.0,
     required this.child,
   });
 
   final bool enableBlur;
   final bool interactiveTouch;
   final double? height;
+  final double glassOpacity;
   final Widget child;
 
   static bool blurEnabledOf(BuildContext context) =>
@@ -59,22 +62,26 @@ class NoraFloatingGlass extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final c = tokens.colors;
     final dark = tokens.brightness == Brightness.dark;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
     final mode = enableBlur && blurEnabledOf(context)
         ? NoraFloatingGlassMode.preferredOf(context)
         : NoraFloatingGlassMode.off;
 
-    // 液态玻璃模式直接复用本项目统一的 NoraLiquidGlassSurface（真 Shader 折射 + 色散 + 边缘高光 + 接触阴影），
-    // 并传入准确 height 以确保胶囊与圆形按钮的倒角半径（height / 2）与材质完全一致。
+    // 液态玻璃模式直接复用本项目统一的 NoraLiquidGlassSurface（真 Shader 折射 + 细腻色散 + 菲涅尔高光 + 接触阴影），
+    // 并以通透低不透明度底色让底层专辑封面色彩自然透出（Apple iOS 26/27 Color Spill）。
     if (mode == NoraFloatingGlassMode.liquid) {
       return NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
         isPill: true,
         height: height,
-        interactiveTouch: interactiveTouch,
+        interactiveTouch: interactiveTouch && !disableMotion,
         floatingShadow: true,
         excludeFromBatch: true,
+        glassOpacity: glassOpacity,
         padding: EdgeInsets.zero,
-        tint: c.canvasElevated.withAlpha(dark ? 0x76 : 0x4A),
+        tint: dark
+            ? c.canvasElevated.withValues(alpha: 0.36)
+            : Colors.white.withValues(alpha: 0.34),
         child: Material(type: MaterialType.transparency, child: child),
       );
     }
@@ -84,13 +91,13 @@ class NoraFloatingGlass extends StatelessWidget {
       NoraFloatingGlassMode.off => (0.0, c.canvasElevated),
       NoraFloatingGlassMode.crystal => (
         20.0,
-        c.canvasElevated.withValues(alpha: dark ? 0.56 : 0.50),
+        c.canvasElevated.withValues(alpha: dark ? 0.52 : 0.46),
       ),
       NoraFloatingGlassMode.liquid => (0.0, c.canvasElevated),
     };
 
     final content = Material(color: fill, child: child);
-    return ClipRRect(
+    final fallback = ClipRRect(
       borderRadius: radius,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
@@ -99,8 +106,8 @@ class NoraFloatingGlass extends StatelessWidget {
           border: Border.all(
             color: dark
                 ? c.textPrimary.withValues(alpha: 0.14)
-                : c.textPrimary.withValues(alpha: 0.08),
-            width: 0.8,
+                : c.textPrimary.withValues(alpha: 0.07),
+            width: 0.7,
           ),
         ),
         child: blur == 0
@@ -111,6 +118,9 @@ class NoraFloatingGlass extends StatelessWidget {
               ),
       ),
     );
+    return glassOpacity >= 0.999
+        ? fallback
+        : Opacity(opacity: glassOpacity.clamp(0.0, 1.0), child: fallback);
   }
 }
 
@@ -360,8 +370,8 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
             onNotification: _handleScroll,
             child: widget.body,
           ),
-          // 顶部无硬边渐进式毛玻璃羽化：仅柔和保护状态栏可读性，
-          // 让彩色内容直接滑入液态玻璃搜索胶囊后方，不出现矩形割裂边线。
+          // 顶部单次羽化滚动边缘（对齐 Apple iOS 26/27 Scroll Edge Effect）：
+          // 单 Pass dstIn 渐进模糊，无阶梯接缝、降低 Android GPU 开销，同时让封面色彩流畅滑入胶囊后方。
           Positioned(
             top: 0,
             left: 0,
@@ -375,49 +385,13 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
                 builder: (context, t, _) {
                   if (t <= 0.001) return const SizedBox.shrink();
                   final canvas = tokens.colors.canvas;
-                  final gradientScrim = DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          canvas.withValues(alpha: (dark ? 0.56 : 0.42) * t),
-                          canvas.withValues(alpha: (dark ? 0.24 : 0.16) * t),
-                          canvas.withValues(alpha: 0),
-                        ],
-                        stops: const [0.0, 0.58, 1.0],
-                      ),
-                    ),
-                    child: const SizedBox.expand(),
-                  );
-                  if (!enableBlur) return gradientScrim;
-                  // 三段渐进模糊带（顶部最柔、向下渐弱），消除 BackdropFilter 的硬下边缘。
-                  final bands = [
-                    (top + space.sm, 1.8 * t),
-                    (top * 0.88, 3.2 * t),
-                    (top * 0.62, 5.0 * t),
-                  ];
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      for (final (bandHeight, sigma) in bands)
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: bandHeight,
-                          child: ClipRect(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(
-                                sigmaX: sigma,
-                                sigmaY: sigma,
-                              ),
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                        ),
-                      gradientScrim,
-                    ],
+                  return LiquidGlassScrollEdge(
+                    edge: LiquidGlassEdge.top,
+                    color: canvas.withValues(alpha: (dark ? 0.50 : 0.36) * t),
+                    blur: enableBlur ? 5.0 * t : 0.0,
+                    curve: Curves.easeOut,
+                    blurCurve: Curves.easeInOut,
+                    style: LiquidGlassScrollEdgeStyle.soft,
                   );
                 },
               ),
@@ -434,6 +408,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
                 Expanded(
                   child: NoraFloatingGlass(
                     enableBlur: enableBlur,
+                    interactiveTouch: true,
                     height: height,
                     child: widget.leading,
                   ),
@@ -486,12 +461,21 @@ class NoraFloatingHeaderAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final dark = tokens.brightness == Brightness.dark;
     return NoraFloatingGlass(
       enableBlur: NoraFloatingGlass.blurEnabledOf(context),
+      interactiveTouch: true,
       height: height,
       child: Tooltip(
         message: tooltip,
         child: InkWell(
+          splashFactory: NoSplash.splashFactory,
+          splashColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          highlightColor: dark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.05),
+          customBorder: const CircleBorder(),
           onTap: onPressed,
           child: Stack(
             alignment: Alignment.center,

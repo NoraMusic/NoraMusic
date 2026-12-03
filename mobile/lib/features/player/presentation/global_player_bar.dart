@@ -532,12 +532,19 @@ class _MiniTransportButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = NoraTokens.of(context).brightness == Brightness.dark;
     return Semantics(
       button: true,
       label: semanticLabel,
       child: Material(
         type: MaterialType.transparency,
         child: InkResponse(
+          splashFactory: NoSplash.splashFactory,
+          splashColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          highlightColor: isDark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.black.withValues(alpha: 0.06),
           onTap: onTap,
           radius: 20,
           child: SizedBox(

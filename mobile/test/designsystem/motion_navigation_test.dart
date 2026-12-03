@@ -1,10 +1,9 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
@@ -685,31 +684,28 @@ void main() {
       );
 
       const toolbarBottom = 24 + kToolbarHeight;
-      final surface = find.byType(BackdropFilter);
+      final surface = find.byType(LiquidGlassScrollEdge);
       expect(surface, findsNothing);
       expect(tester.getTopLeft(find.byType(ListView)).dy, 0);
       expect(tester.getTopLeft(find.byKey(rowKey)).dy, toolbarBottom + 8);
 
-      void checkGlass(double sigma, double tintOpacity, double borderOpacity) {
-        final filter = tester.widget<BackdropFilter>(surface);
-        final decoration =
-            (filter.child! as DecoratedBox).decoration as BoxDecoration;
-        final border = (decoration.border! as Border).bottom;
-        expect(filter.filter, ImageFilter.blur(sigmaX: sigma, sigmaY: sigma));
-        expect(decoration.color!.a, closeTo(tintOpacity, 1e-6));
-        expect(border.width, 0.5);
-        expect(border.color.a, closeTo(borderOpacity, 1e-6));
+      void checkGlass(double sigma, double tintOpacity) {
+        final edge = tester.widget<LiquidGlassScrollEdge>(surface);
+        expect(edge.edge, LiquidGlassEdge.top);
+        expect(edge.style, LiquidGlassScrollEdgeStyle.soft);
+        expect(edge.blur, closeTo(sigma, 1e-6));
+        expect(edge.color.a, closeTo(tintOpacity, 1e-6));
       }
 
       controller.jumpTo(20);
       await tester.pump();
       expect(tester.getTopLeft(find.byKey(rowKey)).dy, toolbarBottom - 12);
       expect(tester.getBottomLeft(surface).dy, toolbarBottom);
-      checkGlass(10, 0.36, 0.03);
+      checkGlass(7, 0.24);
 
       controller.jumpTo(72);
       await tester.pump();
-      checkGlass(20, 0.72, 0.06);
+      checkGlass(14, 0.48);
 
       controller.jumpTo(0);
       await tester.pump();
@@ -771,17 +767,13 @@ void main() {
       expect(region.value.statusBarColor, Colors.transparent);
       expect(region.value.statusBarIconBrightness, Brightness.light);
 
-      final halfBlur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
-      final glass = tester.widget<BackdropFilter>(
-        find.byWidgetPredicate(
-          (widget) => widget is BackdropFilter && widget.filter == halfBlur,
-        ),
+      final edge = tester.widget<LiquidGlassScrollEdge>(
+        find.byType(LiquidGlassScrollEdge),
       );
-      final decoration =
-          (glass.child! as DecoratedBox).decoration as BoxDecoration;
+      expect(edge.blur, closeTo(7, 1e-6));
       expect(
-        decoration.color,
-        noraDarkTokens.colors.canvasElevated.withValues(alpha: 0.36),
+        edge.color,
+        noraDarkTokens.colors.canvasElevated.withValues(alpha: 0.28),
       );
 
       final titleFinder = find.text(title);

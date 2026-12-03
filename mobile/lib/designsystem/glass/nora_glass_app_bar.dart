@@ -1,8 +1,8 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -40,7 +40,7 @@ class ImmersiveGlassAppBar extends StatefulWidget {
 
 class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
   static const _fadeDistance = 40.0;
-  static const _maxBlur = 20.0;
+  static const _maxBlur = 14.0;
   final _fraction = ValueNotifier(0.0);
 
   void _updateGlass(int depth, ScrollMetrics metrics) {
@@ -117,27 +117,17 @@ class _ImmersiveGlassAppBarState extends State<ImmersiveGlassAppBar> {
                       if (!effectsEnabled) {
                         return ColoredBox(color: surface.withValues(alpha: 1.0));
                       }
+                      // 对齐 Apple iOS 26/27 软羽化顶栏边缘（LiquidGlassScrollEdge）：
+                      // 去除旧式整条硬分割线与厚重实色条，让滚动内容柔滑淡入悬浮玻璃控件后方。
                       final sigma = _maxBlur * fraction;
-                      final tint = surface.withValues(alpha: 0.72 * fraction);
-                      final hairline = tokens.colors.hairline.withValues(
-                        alpha: 0.06 * fraction,
-                      );
-
-                      return ClipRect(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: sigma,
-                            sigmaY: sigma,
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: tint,
-                              border: Border(
-                                bottom: BorderSide(color: hairline, width: 0.5),
-                              ),
-                            ),
-                          ),
-                        ),
+                      final tintAlpha = (isDark ? 0.56 : 0.48) * fraction;
+                      return LiquidGlassScrollEdge(
+                        edge: LiquidGlassEdge.top,
+                        color: surface.withValues(alpha: tintAlpha),
+                        blur: sigma,
+                        curve: Curves.easeOut,
+                        blurCurve: Curves.easeInOut,
+                        style: LiquidGlassScrollEdgeStyle.soft,
                       );
                     },
                   ),
@@ -262,6 +252,7 @@ class NoraGlassToolbar extends StatelessWidget {
           size: backButtonSize,
           tooltip: '返回',
           minTapSize: kMinInteractiveDimension,
+          floating: true,
           onTap: onBack,
         ),
       ),

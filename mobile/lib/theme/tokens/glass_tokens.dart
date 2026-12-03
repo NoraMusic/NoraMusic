@@ -25,10 +25,10 @@ class NoraGlassTokens {
     this.shadowOpacityDark = 0.3,
     this.shadowOpacityLight = 0.08,
     this.pressScale = 0.96,
-    this.refractionIndex = 1.045,
+    this.refractionIndex = 1.16,
     this.refractionWidth = 16.0,
-    this.dispersion = 0.65,
-    this.saturation = 1.12,
+    this.dispersion = 1.15,
+    this.saturation = 1.45,
   });
 
   /// 轻度模糊强度。
@@ -192,9 +192,9 @@ class NoraGlassTokens {
         shadowOpacityDark: (json['shadowOpacityDark'] as num?)?.toDouble() ?? 0.3,
         shadowOpacityLight: (json['shadowOpacityLight'] as num?)?.toDouble() ?? 0.08,
         pressScale: (json['pressScale'] as num?)?.toDouble() ?? 0.96,
-        refractionIndex: (json['refractionIndex'] as num?)?.toDouble() ?? 1.045,
+        refractionIndex: (json['refractionIndex'] as num?)?.toDouble() ?? 1.16,
         refractionWidth: (json['refractionWidth'] as num?)?.toDouble() ?? 16.0,
-        dispersion: (json['dispersion'] as num?)?.toDouble() ?? 0.65,
-        saturation: (json['saturation'] as num?)?.toDouble() ?? 1.12,
+        dispersion: (json['dispersion'] as num?)?.toDouble() ?? 1.15,
+        saturation: (json['saturation'] as num?)?.toDouble() ?? 1.45,
       );
 }

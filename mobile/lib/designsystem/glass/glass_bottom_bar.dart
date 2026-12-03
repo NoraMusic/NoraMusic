@@ -16,11 +16,11 @@ double noraFloatingCapsuleWidth(BuildContext context) {
   return (screenWidth - tokens.space.xl * 2).clamp(200.0, 460.0);
 }
 
-/// 底部导航与迷你播放器共用半透明的主题底色。
-Color noraFloatingCapsuleTint(NoraThemeTokens tokens) => tokens
-    .colors
-    .canvasElevated
-    .withAlpha(tokens.brightness == Brightness.dark ? 0x94 : 0x8F);
+/// 底部导航与迷你播放器共用半透明的主题底色（低不透明度以呈现 Apple Liquid Glass 通透折射）。
+Color noraFloatingCapsuleTint(NoraThemeTokens tokens) =>
+    tokens.brightness == Brightness.dark
+    ? tokens.colors.canvasElevated.withValues(alpha: 0.38)
+    : Colors.white.withValues(alpha: 0.38);
 
 /// 构建底部液态玻璃导航胶囊，按渲染能力与减弱动态效果设置启用折射滑块。
 LiquidGlassTabBar buildNoraLiquidTabBar(
@@ -104,27 +104,27 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
               color: effectsEnabled
                   ? noraFloatingCapsuleTint(tokens)
                   : tokens.colors.canvasElevated.withValues(alpha: 1.0),
-              blur: effectsEnabled ? 3.5 : 0,
-              saturation: isDark ? 1.35 : 1.85,
-              refractionIndex: 1.18,
+              blur: effectsEnabled ? 2.8 : 0,
+              saturation: isDark ? 1.38 : 1.92,
+              refractionIndex: 1.22,
               refractionWidth: 18,
-              dispersion: 1.1,
+              dispersion: 1.15,
               specular: LiquidGlassLight.specular(
-                thickness: 4.2,
+                thickness: isDark ? 3.0 : 3.6,
                 sharpness: 0.52,
                 angle: 39.0,
-                spread: 0.88,
-                intensity: effectsEnabled ? 1.0 : 0,
+                spread: 0.90,
+                intensity: effectsEnabled ? (isDark ? 0.78 : 1.0) : 0,
               ),
               glow: LiquidGlassLight.glow(
-                thickness: 8.0,
+                thickness: 7.0,
                 angle: 129.0,
                 spread: 0.50,
-                intensity: effectsEnabled ? (isDark ? 0.35 : 0.55) : 0,
+                intensity: effectsEnabled ? (isDark ? 0.34 : 0.50) : 0,
               ),
               shadow: LiquidGlassShadow(
-                blur: 16,
-                opacity: isDark ? 0.32 : 0.20,
+                blur: 22,
+                opacity: isDark ? 0.30 : 0.12,
               ),
               liteGlass: isFlutterTest || !effectsEnabled,
             ),
@@ -208,24 +208,11 @@ class NoraFloatingDock extends StatelessWidget {
               horizontal: horizontalPad,
               vertical: space.xxs,
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < 2; i++) ...[
-                  if (i > 0) SizedBox(width: space.xs),
-                  Expanded(
-                    child: _DockTab(
-                      index: i,
-                      selected: i == selectedIndex,
-                      compactProgress: t,
-                      onPressed: () => onChanged(i),
-                      onMaterialChanged: i == selectedIndex
-                          ? onMaterialChanged
-                          : null,
-                    ),
-                  ),
-                ],
-              ],
+            child: _DockTabsContent(
+              selectedIndex: selectedIndex,
+              compactProgress: t,
+              onChanged: onChanged,
+              onMaterialChanged: onMaterialChanged,
             ),
           ),
         ),
@@ -268,34 +255,22 @@ class NoraFloatingDock extends StatelessWidget {
                   height: tabsHeight,
                   child: IgnorePointer(
                     ignoring: t >= 0.35,
-                    child: _maybeFade(
-                      expandedTabsOpacity,
-                      NoraFloatingGlass(
-                        enableBlur: backdropEnabled,
-                        height: tabsHeight,
-                        child: Padding(
+                    child: NoraFloatingGlass(
+                      enableBlur: backdropEnabled,
+                      height: tabsHeight,
+                      glassOpacity: expandedTabsOpacity,
+                      child: _maybeFade(
+                        expandedTabsOpacity,
+                        Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: space.xs,
                             vertical: space.xxs,
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = 0; i < 2; i++) ...[
-                                if (i > 0) SizedBox(width: space.xs),
-                                Expanded(
-                                  child: _DockTab(
-                                    index: i,
-                                    selected: i == selectedIndex,
-                                    compactProgress: t,
-                                    onPressed: () => onChanged(i),
-                                    onMaterialChanged: i == selectedIndex
-                                        ? onMaterialChanged
-                                        : null,
-                                  ),
-                                ),
-                              ],
-                            ],
+                          child: _DockTabsContent(
+                            selectedIndex: selectedIndex,
+                            compactProgress: t,
+                            onChanged: onChanged,
+                            onMaterialChanged: onMaterialChanged,
                           ),
                         ),
                       ),
@@ -312,22 +287,20 @@ class NoraFloatingDock extends StatelessWidget {
                     height: tabsHeight,
                     child: IgnorePointer(
                       ignoring: t < 0.35,
-                      child: _maybeFade(
-                        splitCirclesOpacity,
-                        _CollapsedTabButton(
-                          index: i,
-                          selected: i == selectedIndex,
-                          height: tabsHeight,
-                          labelOpacity: labelOpacity,
-                          enableBlur: backdropEnabled,
-                          onTap: () {
-                            if (i == selectedIndex) {
-                              onExpand?.call();
-                            } else {
-                              onChanged(i);
-                            }
-                          },
-                        ),
+                      child: _CollapsedTabButton(
+                        index: i,
+                        selected: i == selectedIndex,
+                        height: tabsHeight,
+                        glassOpacity: splitCirclesOpacity,
+                        labelOpacity: labelOpacity,
+                        enableBlur: backdropEnabled,
+                        onTap: () {
+                          if (i == selectedIndex) {
+                            onExpand?.call();
+                          } else {
+                            onChanged(i);
+                          }
+                        },
                       ),
                     ),
                   ),
@@ -346,11 +319,114 @@ class NoraFloatingDock extends StatelessWidget {
   }
 }
 
+/// 展开态双 Tab 栏内容：底层为 Apple iOS 26 风格的弹性滑动选中胶囊，上层为双 Tab 控件。
+class _DockTabsContent extends StatelessWidget {
+  const _DockTabsContent({
+    required this.selectedIndex,
+    required this.compactProgress,
+    required this.onChanged,
+    this.onMaterialChanged,
+  });
+
+  final int selectedIndex;
+  final double compactProgress;
+  final ValueChanged<int> onChanged;
+  final ValueChanged<NoraFloatingGlassMode>? onMaterialChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final space = tokens.space;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          child: AnimatedAlign(
+            alignment: selectedIndex == 0
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            duration: disableMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            child: FractionallySizedBox(
+              widthFactor: 0.5,
+              heightFactor: 1.0,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                  end: selectedIndex == 0 ? space.xxs : 0,
+                  start: selectedIndex == 1 ? space.xxs : 0,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: tokens.shape.rPill,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: isDark
+                          ? [
+                              Colors.white.withValues(alpha: 0.16),
+                              Colors.white.withValues(alpha: 0.09),
+                            ]
+                          : [
+                              Colors.white.withValues(alpha: 0.78),
+                              Colors.white.withValues(alpha: 0.56),
+                            ],
+                    ),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.16)
+                          : Colors.white.withValues(alpha: 0.85),
+                      width: 0.6,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.18 : 0.06,
+                        ),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < 2; i++) ...[
+              if (i > 0) SizedBox(width: space.xs),
+              Expanded(
+                child: _DockTab(
+                  index: i,
+                  selected: i == selectedIndex,
+                  compactProgress: compactProgress,
+                  onPressed: () => onChanged(i),
+                  onMaterialChanged: i == selectedIndex
+                      ? onMaterialChanged
+                      : null,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _CollapsedTabButton extends StatelessWidget {
   const _CollapsedTabButton({
     required this.index,
     required this.selected,
     required this.height,
+    required this.glassOpacity,
     required this.labelOpacity,
     required this.enableBlur,
     required this.onTap,
@@ -359,6 +435,7 @@ class _CollapsedTabButton extends StatelessWidget {
   final int index;
   final bool selected;
   final double height;
+  final double glassOpacity;
   final double labelOpacity;
   final bool enableBlur;
   final VoidCallback onTap;
@@ -366,8 +443,53 @@ class _CollapsedTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
     final label = index == 0 ? '发现' : '我的';
     final icon = index == 0 ? Icons.explore_rounded : Icons.person_rounded;
+
+    final innerContent = InkWell(
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      hoverColor: Colors.transparent,
+      highlightColor: isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.05),
+      borderRadius: tokens.shape.rPill,
+      onTap: onTap,
+      child: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: tokens.heights.iconLg,
+              color: selected
+                  ? tokens.colors.accent
+                  : tokens.colors.textPrimary,
+              applyTextScaling: false,
+            ),
+            if (labelOpacity > 0.01) ...[
+              SizedBox(width: tokens.space.xs * labelOpacity),
+              Opacity(
+                opacity: labelOpacity,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  style: tokens.typo.caption.copyWith(
+                    color: selected
+                        ? tokens.colors.accent
+                        : tokens.colors.textPrimary,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
 
     return Semantics(
       button: true,
@@ -377,46 +499,12 @@ class _CollapsedTabButton extends StatelessWidget {
         message: label,
         child: NoraFloatingGlass(
           enableBlur: enableBlur,
+          interactiveTouch: true,
           height: height,
-          child: InkWell(
-            borderRadius: tokens.shape.rPill,
-            onTap: onTap,
-            child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    icon,
-                    size: tokens.heights.iconLg,
-                    color: selected
-                        ? tokens.colors.accent
-                        : tokens.colors.textPrimary,
-                    applyTextScaling: false,
-                  ),
-                  if (labelOpacity > 0.01) ...[
-                    SizedBox(width: tokens.space.xs * labelOpacity),
-                    Opacity(
-                      opacity: labelOpacity,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.clip,
-                        style: tokens.typo.caption.copyWith(
-                          color: selected
-                              ? tokens.colors.accent
-                              : tokens.colors.textPrimary,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+          glassOpacity: glassOpacity,
+          child: glassOpacity >= 0.999
+              ? innerContent
+              : Opacity(opacity: glassOpacity, child: innerContent),
         ),
       ),
     );
@@ -526,6 +614,12 @@ class _DockTab extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
+            splashFactory: NoSplash.splashFactory,
+            splashColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            highlightColor: tokens.brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.black.withValues(alpha: 0.045),
             borderRadius: tokens.shape.rPill,
             onTap: onPressed,
             onLongPress: onLongPress,

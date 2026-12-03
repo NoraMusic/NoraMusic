@@ -135,7 +135,7 @@ class _NoraPrimaryButtonState extends State<NoraPrimaryButton> {
             child: InkWell(
               splashFactory: NoSplash.splashFactory,
               splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
+              highlightColor: Colors.white.withValues(alpha: 0.14),
               hoverColor: Colors.transparent,
               borderRadius: tokens.shape.rPill,
               onTap: enabled
@@ -248,7 +248,7 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
         ? tokens.colors.surfaceSunken.withValues(alpha: isDark ? 0.45 : 0.65)
         : widget.danger
             ? tokens.colors.danger.withValues(alpha: isDark ? 0.18 : 0.11)
-            : (isDark ? const Color(0x7A1E2332) : const Color(0x94FFFFFF));
+            : (isDark ? const Color(0x521E2332) : const Color(0x66FFFFFF));
 
     return Semantics(
       button: true,
@@ -270,7 +270,9 @@ class _NoraSecondaryButtonState extends State<NoraSecondaryButton> {
             child: InkWell(
               splashFactory: NoSplash.splashFactory,
               splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
+              highlightColor: isDark
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : Colors.black.withValues(alpha: 0.06),
               hoverColor: Colors.transparent,
               borderRadius: tokens.shape.rPill,
               onTap: enabled
@@ -348,6 +350,7 @@ class NoraGlassIconButton extends StatelessWidget {
     this.tooltip,
     this.semanticLabel,
     this.excludeFromBatch = false,
+    this.floating = false,
     this.shadows,
   });
 
@@ -364,6 +367,7 @@ class NoraGlassIconButton extends StatelessWidget {
   final String? tooltip;
   final String? semanticLabel;
   final bool excludeFromBatch;
+  final bool floating;
   final List<BoxShadow>? shadows;
 
   @override
@@ -371,12 +375,18 @@ class NoraGlassIconButton extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
     final enabled = onTap != null;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     final resolvedTint = primary
         ? (enabled
             ? tokens.colors.accent.withValues(alpha: isDark ? 0.80 : 0.86)
             : tokens.colors.surfaceSunken.withValues(alpha: isDark ? 0.55 : 0.75))
-        : tint;
+        : (tint ??
+              (floating
+                  ? (isDark
+                        ? tokens.colors.canvasElevated.withValues(alpha: 0.36)
+                        : Colors.white.withValues(alpha: 0.34))
+                  : null));
     final resolvedIconColor = color ??
         (primary
             ? (enabled ? tokens.colors.textOnAccent : tokens.colors.textTertiary)
@@ -386,17 +396,18 @@ class NoraGlassIconButton extends StatelessWidget {
         : (borderRadius ?? BorderRadius.circular(12));
 
     Widget button = NoraButtonScale(
-      enabled: enabled,
+      enabled: enabled && !floating,
       pressScale: 0.94,
       child: NoraLiquidGlassSurface(
-        intensity: GlassIntensity.light,
+        intensity: floating ? GlassIntensity.medium : GlassIntensity.light,
         isPill: circular,
         borderRadius: circular ? null : radius,
         width: size,
         height: size,
         lite: !enabled,
-        interactiveTouch: false,
-        excludeFromBatch: excludeFromBatch,
+        interactiveTouch: floating && enabled && !disableMotion,
+        floatingShadow: floating,
+        excludeFromBatch: excludeFromBatch || floating,
         tint: resolvedTint,
         shadows: shadows,
         child: Material(
@@ -404,7 +415,9 @@ class NoraGlassIconButton extends StatelessWidget {
           child: InkWell(
             splashFactory: NoSplash.splashFactory,
             splashColor: Colors.transparent,
-            highlightColor: Colors.transparent,
+            highlightColor: isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.black.withValues(alpha: 0.06),
             hoverColor: Colors.transparent,
             customBorder: circular ? const CircleBorder() : null,
             borderRadius: circular ? null : radius,
@@ -572,7 +585,11 @@ class NoraGlassPillButton extends StatelessWidget {
             child: InkWell(
               splashFactory: NoSplash.splashFactory,
               splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
+              highlightColor: selected
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : (isDark
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.black.withValues(alpha: 0.05)),
               hoverColor: Colors.transparent,
               borderRadius: tokens.shape.rPill,
               onTap: enabled

@@ -1031,8 +1031,10 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                       alignment: Alignment.bottomCenter,
                       clipBehavior: Clip.none,
                       children: [
+                        // 收敛底部边缘羽化（对齐 iOS 27 Scroll Edge Effect）：
+                        // 避免把滑入悬浮胶囊背后的彩色封面提前蒙灰，释放液态玻璃的折射与透色质感。
                         Positioned.fill(
-                          top: -space.xxl,
+                          top: -space.md,
                           child: IgnorePointer(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -1043,16 +1045,16 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                                     canvas.withValues(alpha: 0),
                                     canvas.withValues(
                                       alpha: tokens.brightness == Brightness.dark
-                                          ? 0.10
-                                          : 0.05,
+                                          ? 0.06
+                                          : 0.025,
                                     ),
                                     canvas.withValues(
                                       alpha: tokens.brightness == Brightness.dark
-                                          ? 0.26
-                                          : 0.14,
+                                          ? 0.18
+                                          : 0.08,
                                     ),
                                   ],
-                                  stops: const [0, 0.45, 1],
+                                  stops: const [0, 0.50, 1],
                                 ),
                               ),
                             ),
