@@ -5,10 +5,11 @@ import 'package:noramusic/features/player/application/audio_cache_providers.dart
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
-import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
+import 'package:noramusic/features/player/presentation/player_glass_panel.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_fixed_header_layout.dart';
@@ -217,8 +218,7 @@ class DriveModePage extends ConsumerWidget {
     );
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: PlayerCompanionBackdrop(
+      body: NoraPageBackdrop(
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, viewport) {
@@ -553,14 +553,8 @@ class SongInfoPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraTokens.of(context);
     final metadata = ref.watch(songMetadataProvider(trackKey));
-    final value = metadata.value;
-    final coverImage = value == null
-        ? null
-        : catalogTrackCover(ref, value.catalog);
     return Scaffold(
-      body: PlayerCompanionBackdrop(
-        overrideImage: coverImage,
-        overrideGradientColors: value?.track.coverGradient,
+      body: NoraPageBackdrop(
         child: NoraFixedHeaderLayout(
           header: const SubPageTop(
             title: '歌曲信息',

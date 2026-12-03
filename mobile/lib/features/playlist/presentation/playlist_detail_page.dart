@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -183,8 +182,6 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       _scheduleLoadMore();
     }
     final tokens = NoraTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
-    final coverUrl = feed?.playlist?.coverUrl;
 
     return PopScope(
       canPop: !_selectMode,
@@ -196,80 +193,32 @@ class _PlaylistDetailPageState extends ConsumerState<PlaylistDetailPage> {
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         body: NoraPageBackdrop(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (coverUrl != null && feed?.playlist != null)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 340,
-                  child: IgnorePointer(
-                    child: ClipRect(
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (rect) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white,
-                            Colors.white,
-                            Colors.transparent,
-                          ],
-                          stops: [0.0, 0.32, 1.0],
-                        ).createShader(rect),
-                        child: Opacity(
-                          opacity: isDark ? 0.32 : 0.18,
-                          child: ImageFiltered(
-                            imageFilter: ImageFilter.blur(
-                              sigmaX: 54,
-                              sigmaY: 54,
-                            ),
-                            child: Image(
-                              image: catalogCover(
-                                ref,
-                                coverUrl,
-                                feed!.playlist!.sourceCode,
-                              ),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ImmersiveGlassAppBar(
-                toolbarInsets: NoraPlaylistDetailTokens.pageInsets,
-                header: _buildHeader(
-                  context,
-                  tokens,
-                  query: selected,
-                  playlistTitle: feed?.playlist?.title,
-                  hasTracks: feed?.tracks.isNotEmpty ?? false,
-                ),
-                bodyBuilder: (topPadding) => RefreshIndicator(
-                  edgeOffset: topPadding,
-                  onRefresh: () async {
-                    HapticFeedback.mediumImpact();
-                    if (selected != null) {
-                      await ref
-                          .read(catalogFeedProvider(selected).notifier)
-                          .refresh();
-                    }
-                  },
-                  child: selected == null
-                      ? Padding(
-                          padding: EdgeInsets.only(top: topPadding),
-                          child: _buildLocalPlaylistView(tokens),
-                        )
-                      : _buildCatalogPlaylistView(selected, tokens, topPadding),
-                ),
-              ),
-            ],
+          child: ImmersiveGlassAppBar(
+            toolbarInsets: NoraPlaylistDetailTokens.pageInsets,
+            header: _buildHeader(
+              context,
+              tokens,
+              query: selected,
+              playlistTitle: feed?.playlist?.title,
+              hasTracks: feed?.tracks.isNotEmpty ?? false,
+            ),
+            bodyBuilder: (topPadding) => RefreshIndicator(
+              edgeOffset: topPadding,
+              onRefresh: () async {
+                HapticFeedback.mediumImpact();
+                if (selected != null) {
+                  await ref
+                      .read(catalogFeedProvider(selected).notifier)
+                      .refresh();
+                }
+              },
+              child: selected == null
+                  ? Padding(
+                      padding: EdgeInsets.only(top: topPadding),
+                      child: _buildLocalPlaylistView(tokens),
+                    )
+                  : _buildCatalogPlaylistView(selected, tokens, topPadding),
+            ),
           ),
         ),
       ),

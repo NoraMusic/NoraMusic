@@ -384,7 +384,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
 
     return Scaffold(
       body: NoraPageBackdrop(
-        showGlow: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final insets = NoraFloatingHeader.contentInsetsOf(

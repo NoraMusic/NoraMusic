@@ -38,7 +38,7 @@ abstract final class SettingsTokens {
 /// 胶囊选择器 [ChipSelector]、小胶囊按钮 [MiniPillButton]、滑杆 [NoraSlider]、
 /// 确认弹窗 [showNoraConfirmDialog]、状态点 [StatusDot]、进度条 [ProgressLine]。
 
-/// 设置/账号域子页脚手架：渐变背景与沉浸式玻璃顶栏。
+/// 设置/账号域子页脚手架：主题背景与沉浸式玻璃顶栏。
 ///
 /// 内容可用 ListView 或 CustomScrollView，底部留白避开悬浮导航和迷你播放器。
 class SubPageScaffold extends StatelessWidget {

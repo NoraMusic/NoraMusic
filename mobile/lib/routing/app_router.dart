@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/animations/nora_motion.dart';
-import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -209,23 +208,11 @@ class AppRouter {
               : null,
           builder: (_, state, navigationShell) =>
               _buildTabShell(state, navigationShell),
-          navigatorContainerBuilder: (context, navigationShell, children) {
-            final rootRoute = ModalRoute.of(context);
-            final coverAnimation =
-                rootRoute?.secondaryAnimation ?? kAlwaysDismissedAnimation;
-            return AnimatedBuilder(
-              animation: coverAnimation,
-              child: _AnimatedBranchContainer(
+          navigatorContainerBuilder: (_, navigationShell, children) =>
+              _AnimatedBranchContainer(
                 currentIndex: navigationShell.currentIndex,
                 children: children,
               ),
-              builder: (context, branches) => NoraAmbientMotionScope(
-                enabled:
-                    rootRoute?.isCurrent != false && coverAnimation.isDismissed,
-                child: branches!,
-              ),
-            );
-          },
           branches: [
             StatefulShellBranch(
               navigatorKey: discoverKey,

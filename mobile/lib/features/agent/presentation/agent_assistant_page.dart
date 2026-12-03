@@ -233,27 +233,6 @@ class _AgentAssistantPageState extends ConsumerState<AgentAssistantPage>
         ),
         bodyBuilder: (topPadding) => Stack(
           children: [
-            // 顶部环境光渐变
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 240,
-              child: IgnorePointer(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        tokens.colors.accent.withValues(alpha: 0.05),
-                        tokens.colors.accent.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
             // 消息流
             Positioned.fill(
               child: session.messages.isEmpty && session.error == null

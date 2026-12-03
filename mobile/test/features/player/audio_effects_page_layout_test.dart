@@ -6,7 +6,7 @@ import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart';
-import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
+import 'package:noramusic/features/player/presentation/player_glass_panel.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/infrastructure/audio/audio_effect_gateway.dart';

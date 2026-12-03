@@ -466,7 +466,6 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
 
     return Scaffold(
       body: NoraPageBackdrop(
-        showGlow: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final insets = NoraFloatingHeader.contentInsetsOf(

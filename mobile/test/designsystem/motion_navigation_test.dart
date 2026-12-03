@@ -1,10 +1,12 @@
+import 'dart:ui' show ImageByteFormat;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
-import 'package:noramusic/designsystem/ambient_blobs.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
@@ -13,6 +15,7 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
+import 'package:noramusic/features/player/presentation/player_backdrop.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
@@ -375,44 +378,61 @@ void main() {
     });
   });
 
-  group('Tab navigation', () {
-    testWidgets('pauses discovery glow until the root player uncovers it', (
-      tester,
-    ) async {
-      final router = _branchRouter(withAmbientBackdrop: true);
-      addTearDown(router.dispose);
+  testWidgets('page backdrop paints a uniform theme canvas during playback', (
+    tester,
+  ) async {
+    final boundaryKey = GlobalKey();
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (tokens, size) in [
+      (noraLightTokens, const Size(375, 812)),
+      (noraDarkTokens, const Size(812, 375)),
+    ]) {
+      await tester.binding.setSurfaceSize(size);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            playerProvider.overrideWith(
-              () => _MotionTestPlayer(playing: true),
-            ),
+            playerProvider.overrideWith(() => _MotionTestPlayer(playing: true)),
           ],
-          child: MaterialApp.router(
-            theme: buildThemeData(noraLightTokens),
-            routerConfig: router,
+          child: MaterialApp(
+            theme: buildThemeData(tokens),
+            themeAnimationDuration: Duration.zero,
+            home: Scaffold(
+              body: RepaintBoundary(
+                key: boundaryKey,
+                child: const NoraPageBackdrop(child: SizedBox.expand()),
+              ),
+            ),
           ),
         ),
       );
-      bool glowAnimates() =>
-          tester.widget<AmbientBlobs>(find.byType(AmbientBlobs)).animate;
-      expect(glowAnimates(), isTrue);
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(boundaryKey),
+      );
+      final pixels = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final bytes = (await image.toByteData(
+            format: ImageByteFormat.rawRgba,
+          ))!;
+          return [
+            for (final (x, y) in [
+              (image.width ~/ 2, 1),
+              (image.width ~/ 2, image.height ~/ 2),
+              (image.width - 2, image.height - 2),
+            ])
+              bytes.getUint32((y * image.width + x) * 4),
+          ];
+        } finally {
+          image.dispose();
+        }
+      });
+      final argb = tokens.colors.canvas.toARGB32();
+      final rgba = ((argb & 0x00FFFFFF) << 8) | (argb >> 24);
+      expect(pixels, everyElement(rgba));
+    }
+  });
 
-      final closed = router.push<void>('/player');
-      await tester.pump();
-      await tester.pump(MotionDurations.playerEnter);
-      expect(glowAnimates(), isFalse);
-
-      router.pop();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(glowAnimates(), isFalse);
-      await tester.pump(MotionDurations.playerExit);
-      await tester.pump();
-      expect(glowAnimates(), isTrue);
-      await closed;
-    });
-
+  group('Tab navigation', () {
     testWidgets('keeps the bottom bars anchored while the IME opens', (
       tester,
     ) async {
@@ -538,6 +558,7 @@ void main() {
         final player = find.byType(PlayerPage);
         double top() => tester.getTopLeft(player).dy;
         expect(top(), 0.0);
+        expect(find.byType(PlayerBackdrop), findsWidgets);
         expect(find.byType(VinylRecord), findsOneWidget);
         expect(
           find.descendant(of: player, matching: find.byType(Hero)),
@@ -808,10 +829,7 @@ void main() {
   });
 }
 
-GoRouter _branchRouter({
-  bool useProductionChrome = false,
-  bool withAmbientBackdrop = false,
-}) {
+GoRouter _branchRouter({bool useProductionChrome = false}) {
   final productionRouter = AppRouter.create();
   final productionShell = productionRouter.configuration.routes
       .whereType<StatefulShellRoute>()
@@ -823,10 +841,6 @@ GoRouter _branchRouter({
     routes: [
       StatefulShellRoute(
         navigatorContainerBuilder: productionShell.navigatorContainerBuilder,
-        pageBuilder: withAmbientBackdrop
-            ? (context, state, shell) =>
-                  NoTransitionPage(key: state.pageKey, child: shell)
-            : null,
         builder: useProductionChrome
             ? productionShell.builder
             : (context, state, shell) => Scaffold(
@@ -850,19 +864,14 @@ GoRouter _branchRouter({
             routes: [
               GoRoute(
                 path: '/discover',
-                builder: (context, state) {
-                  final body = Center(
+                builder: (context, state) => Scaffold(
+                  body: Center(
                     child: TextButton(
                       onPressed: () => context.push('/discover/detail'),
                       child: const Text('Open detail'),
                     ),
-                  );
-                  return Scaffold(
-                    body: withAmbientBackdrop
-                        ? NoraPageBackdrop(child: body)
-                        : body,
-                  );
-                },
+                  ),
+                ),
                 routes: [
                   GoRoute(
                     path: 'detail',
@@ -888,14 +897,6 @@ GoRouter _branchRouter({
           ),
         ],
       ),
-      if (withAmbientBackdrop)
-        GoRoute(
-          path: '/player',
-          pageBuilder: (context, state) => NoraModalSheetPage(
-            key: state.pageKey,
-            child: const Scaffold(body: Text('Player')),
-          ),
-        ),
     ],
   );
 }

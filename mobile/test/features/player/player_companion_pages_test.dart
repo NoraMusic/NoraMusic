@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
+import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/domain/models/audio_effect_settings.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
@@ -12,7 +13,7 @@ import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/presentation/audio_effects_page.dart';
 import 'package:noramusic/features/player/presentation/player_backdrop.dart';
 import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
-import 'package:noramusic/features/player/presentation/player_companion_backdrop.dart';
+import 'package:noramusic/features/player/presentation/player_glass_panel.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
 import 'package:noramusic/features/player/presentation/song_metadata.dart';
@@ -161,8 +162,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.byType(PlayerCompanionBackdrop), findsOneWidget);
-        expect(find.byType(PlayerBackdrop), findsOneWidget);
+        expect(find.byType(NoraPageBackdrop), findsOneWidget);
+        expect(find.byType(PlayerBackdrop), findsNothing);
         expect(find.byType(LiquidGlassBatch), findsWidgets);
         expect(find.byType(PlayerGlassPanel), findsWidgets);
 
@@ -213,7 +214,7 @@ void main() {
   );
 
   testWidgets(
-    'DriveModePage uses PlayerCompanionBackdrop and glass controls without overflow',
+    'DriveModePage has a standard page background and glass controls without overflow',
     (tester) async {
       for (final config in viewConfigs) {
         await tester.binding.setSurfaceSize(config.size);
@@ -229,8 +230,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.byType(PlayerCompanionBackdrop), findsOneWidget);
-        expect(find.byType(PlayerBackdrop), findsOneWidget);
+        expect(find.byType(NoraPageBackdrop), findsOneWidget);
+        expect(find.byType(PlayerBackdrop), findsNothing);
         expect(find.byType(LiquidGlassBatch), findsWidgets);
         expect(find.byType(PlayerGlassPanel), findsNWidgets(2));
         expect(find.text('驾驶模式'), findsOneWidget);
@@ -252,7 +253,7 @@ void main() {
   );
 
   testWidgets(
-    'SongInfoPage uses PlayerCompanionBackdrop and glass metadata panels without overflow',
+    'SongInfoPage has a standard page background and glass metadata panels without overflow',
     (tester) async {
       for (final config in viewConfigs) {
         await tester.binding.setSurfaceSize(config.size);
@@ -268,8 +269,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.byType(PlayerCompanionBackdrop), findsOneWidget);
-        expect(find.byType(PlayerBackdrop), findsOneWidget);
+        expect(find.byType(NoraPageBackdrop), findsOneWidget);
+        expect(find.byType(PlayerBackdrop), findsNothing);
         expect(find.byType(LiquidGlassBatch), findsWidgets);
         expect(find.byType(PlayerGlassPanel), findsNWidgets(5));
         expect(find.text('基本信息'), findsOneWidget);
@@ -322,8 +323,12 @@ void main() {
       await tester.tap(action);
       await tester.pumpAndSettle();
 
-      expect(find.byType(page), findsOneWidget);
-      expect(find.byType(PlayerCompanionBackdrop), findsOneWidget);
+      final companion = find.byType(page);
+      expect(companion, findsOneWidget);
+      expect(
+        find.descendant(of: companion, matching: find.byType(NoraPageBackdrop)),
+        findsOneWidget,
+      );
       expect(find.text('播放选项'), findsNothing);
 
       await tester.tap(find.byTooltip(back));

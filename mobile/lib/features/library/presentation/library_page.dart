@@ -4034,7 +4034,6 @@ class LibraryScaffold extends StatelessWidget {
     this.toolbar,
     this.toolbarHeight,
     this.toolbarInsets,
-    this.showBackgroundGlow = true,
   }) : child = null;
 
   const LibraryScaffold.root({super.key, required Widget this.child})
@@ -4044,7 +4043,6 @@ class LibraryScaffold extends StatelessWidget {
       toolbar = null,
       toolbarHeight = null,
       toolbarInsets = null,
-      showBackgroundGlow = true,
       bodyBuilder = null;
 
   final String? title;
@@ -4053,7 +4051,6 @@ class LibraryScaffold extends StatelessWidget {
   final Widget? toolbar;
   final double? toolbarHeight;
   final EdgeInsets? toolbarInsets;
-  final bool showBackgroundGlow;
   final Widget? child;
   final Widget Function(double topPadding)? bodyBuilder;
 
@@ -4061,7 +4058,6 @@ class LibraryScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: NoraPageBackdrop(
-        showGlow: showBackgroundGlow,
         child: Column(
           children: [
             Expanded(
