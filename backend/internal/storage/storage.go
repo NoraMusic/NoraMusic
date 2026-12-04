@@ -112,77 +112,15 @@ func Version(ctx context.Context, db *sql.DB) (string, error) {
 // 记录的最大 sequence 写入 sync_retention 作为最低支持游标，保证增量同步客户端
 // 越过保留期时能得到明确提示而不是静默丢数据。
 func PruneSyncChanges(ctx context.Context, db *sql.DB, cutoff time.Time) error {
+	cutoffMillis := cutoff.UnixMilli()
 	return WithTx(ctx, db, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT user_id,MAX(sequence) FROM sync_changes WHERE created_at<? GROUP BY user_id`, cutoff.UnixMilli())
-		if err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_retention(user_id,min_supported_cursor)
+			SELECT user_id,MAX(sequence) FROM sync_changes WHERE created_at<? GROUP BY user_id
+			ON CONFLICT(user_id) DO UPDATE SET min_supported_cursor=MAX(sync_retention.min_supported_cursor,excluded.min_supported_cursor)`,
+			cutoffMillis); err != nil {
 			return err
 		}
-		// watermark 保存单个用户在待裁剪记录中的最大同步序号。
-		type watermark struct {
-			user string
-			seq  int64
-		}
-		var watermarks []watermark
-		for rows.Next() {
-			var value watermark
-			if err := rows.Scan(&value.user, &value.seq); err != nil {
-				rows.Close()
-				return err
-			}
-			watermarks = append(watermarks, value)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		for _, value := range watermarks {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO sync_retention(user_id,min_supported_cursor) VALUES (?,?)
-				ON CONFLICT(user_id) DO UPDATE SET min_supported_cursor=MAX(sync_retention.min_supported_cursor,excluded.min_supported_cursor)`,
-				value.user, value.seq); err != nil {
-				return err
-			}
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM sync_changes WHERE created_at<?`, cutoff.UnixMilli())
-		return err
-	})
-}
-
-// PruneSyncEvents 裁剪早于 cutoff 的播放事件明细：先把这些事件按「用户+日期+曲目」
-// 聚合进 sync_daily_aggregates 日汇总表，再删除原始事件，从而保留按天统计而控制存储体积。
-func PruneSyncEvents(ctx context.Context, db *sql.DB, cutoff time.Time) error {
-	return WithTx(ctx, db, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT user_id,event_type,track_key,occurred_at,duration_ms,completion_ratio,COALESCE(source_platform,'') FROM sync_events WHERE occurred_at<?`, cutoff.UTC().Format(time.RFC3339))
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var user, eventType, track, occurred, platform string
-			var duration int64
-			var ratio float64
-			if err := rows.Scan(&user, &eventType, &track, &occurred, &duration, &ratio, &platform); err != nil {
-				return err
-			}
-			day := occurred
-			if len(day) >= 10 {
-				day = day[:10]
-			}
-			completed, skipped := 0, 0
-			if eventType == "completed" {
-				completed = 1
-			}
-			if eventType == "skipped" || eventType == "failed_skip" {
-				skipped = 1
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO sync_daily_aggregates(user_id,day,track_key,artist_key,source_platform,play_count,listened_ms,completed_count,skipped_count) VALUES(?,?,?,?,?,1,?,?,?) ON CONFLICT(user_id,day,track_key,artist_key,source_platform) DO UPDATE SET play_count=play_count+1,listened_ms=listened_ms+excluded.listened_ms,completed_count=completed_count+excluded.completed_count,skipped_count=skipped_count+excluded.skipped_count`, user, day, track, "", platform, duration, completed, skipped); err != nil {
-				return err
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM sync_events WHERE occurred_at<?`, cutoff.UTC().Format(time.RFC3339))
+		_, err := tx.ExecContext(ctx, `DELETE FROM sync_changes WHERE created_at<?`, cutoffMillis)
 		return err
 	})
 }

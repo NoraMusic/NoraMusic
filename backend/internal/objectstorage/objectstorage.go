@@ -36,13 +36,11 @@ type Object struct {
 	ETag   string
 }
 
-// Store 抽象各对象存储供应商的统一读写接口：上传、查询元数据、删除、
-// 拼接公开 URL 与连通性自检。
+// Store 抽象各对象存储供应商的上传、查询元数据、删除与连通性自检。
 type Store interface {
 	Put(context.Context, string, io.Reader, int64, string, string) error
 	Head(context.Context, string) (Object, error)
 	Delete(context.Context, string) error
-	PublicURL(string) string
 	Test(context.Context) error
 }
 

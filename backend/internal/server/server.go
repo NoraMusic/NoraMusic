@@ -12,7 +12,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -429,13 +428,4 @@ func requiredOperation(v string) error {
 		}
 	}
 	return nil
-}
-
-// positiveInt 解析分页游标参数，非数字或负数一律按非法游标拒绝。
-func positiveInt(v string) (int64, error) {
-	n, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || n < 0 {
-		return 0, fail(400, "INVALID_CURSOR")
-	}
-	return n, nil
 }

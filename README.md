@@ -77,12 +77,11 @@ PUBLIC_BASE_URL=https://music.example.com go run ./cmd/api
 
 iOS 支持 iOS 18 及以上，当前使用演示音源开发。启动、打包和配置说明见 [iOS 开发指南](docs/ios-development.md)。
 
-常用检查与测试：
+常用开发检查：
 
 ```sh
 (cd mobile && flutter analyze --no-fatal-warnings --no-fatal-infos)
-(cd mobile && flutter test)
-(cd backend && go test ./...)
+(cd backend && go build ./...)
 ```
 
 ## Fork 后配置发布

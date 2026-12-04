@@ -2,7 +2,7 @@
 
 iOS Runner 位于 Flutter 工程的 `mobile/ios`，最低支持 iOS 18。使用仓库锁定版本 Flutter 3.47.5 和 Xcode 27.2，原生依赖通过 Swift Package Manager 解析。
 
-底部导航和迷你播放器在 iOS 26 及以上使用系统 Liquid Glass，在较早的受支持版本使用系统材质。开启「降低透明度」时使用主题的纯色表面。
+底部导航和迷你播放器由 Flutter 渲染。可在应用的主题设置中调整「磨玻璃效果」。
 
 ## 启动 iOS 客户端
 
@@ -32,12 +32,10 @@ flutter run -d <iOS设备ID>
 ```sh
 cd mobile
 flutter analyze --no-fatal-warnings --no-fatal-infos
-flutter test
-flutter test integration_test/ios_playback_test.dart -d <iOS模拟器ID> --dart-define=NORA_IOS_MOCK_CATALOG=true
 flutter build ios --simulator
 flutter build ipa --no-codesign
 ```
 
-集成测试用 `NORA_IOS_MOCK_CATALOG=true` 启用内置样例。测试 HTTPS 媒体时，在可信 HTTPS 目录提供同名的 `morning.wav`、`rain.wav` 和 `evening.wav`，并添加 `--dart-define=NORA_IOS_MOCK_MEDIA_BASE=https://你的服务器/样例目录/`。链接末尾保留斜杠，使用与测试歌词匹配的 24 秒音频以检查同步。
+手动验证播放时，可在 `flutter run` 中添加 `--dart-define=NORA_IOS_MOCK_CATALOG=true` 启用内置样例。验证 HTTPS 媒体时，在可信 HTTPS 目录提供同名的 `morning.wav`、`rain.wav` 和 `evening.wav`，并添加 `--dart-define=NORA_IOS_MOCK_MEDIA_BASE=https://你的服务器/样例目录/`。链接末尾保留斜杠，使用与样例歌词匹配的 24 秒音频以检查同步。
 
 制作签名内测包时，在本地创建 `mobile/ios/Flutter/Signing.local.xcconfig`，写入 `DEVELOPMENT_TEAM = <Apple 开发团队 ID>`。Runner 的 Debug、Profile 和 Release 配置都会读取该文件，Git 会忽略它。锁屏、控制中心、灵动岛、来电、蓝牙和 AirPlay 以对应 iPhone 真机验收。

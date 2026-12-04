@@ -63,11 +63,6 @@ func newQiniu(cfg Config, client *http.Client) (Store, error) {
 	return &qiniuStore{cfg: cfg, client: client, uploadEndpoint: up, managementEndpoint: "https://rs.qiniu.com"}, nil
 }
 
-// PublicURL 基于配置的公开域名拼接对象键，生成公开访问 URL。
-func (s *qiniuStore) PublicURL(key string) string {
-	return PublicURL(s.cfg.PublicBase, Key(s.cfg, key))
-}
-
 // q64 对字符串做 base64 URL 安全编码并去掉尾部填充等号，用于构造七牛的 entry 标识。
 func q64(v string) string {
 	return strings.TrimRight(base64.URLEncoding.EncodeToString([]byte(v)), "=")

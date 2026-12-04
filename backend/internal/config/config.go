@@ -31,8 +31,6 @@ type Config struct {
 	// AccessTTL / RefreshTTL: 访问令牌与刷新令牌的有效期。
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
-	// MaxBackupBytes: 单次云备份允许的最大字节数，来自 MAX_BACKUP_BYTES，上限 16 MiB。
-	MaxBackupBytes int64
 	// InstanceID: 服务器实例标识，来自 SERVER_INSTANCE_ID，用于多实例场景区分。
 	InstanceID string
 	// DeployMode: 部署模式，仅允许 public（公网）或 lan（局域网），来自 NORA_DEPLOY_MODE。
@@ -68,13 +66,12 @@ func Load() (Config, error) {
 	if manifestPath == "" {
 		manifestPath = filepath.Join(dataDir, "releases", "manifest.json")
 	}
-	limit := int64(16 << 20)
+	// 继续校验旧部署的备份大小配置，维持启动时的配置约束。
 	if raw := os.Getenv("MAX_BACKUP_BYTES"); raw != "" {
 		n, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || n < 1 || n > 16<<20 {
 			return Config{}, errors.New("invalid MAX_BACKUP_BYTES")
 		}
-		limit = n
 	}
 	invite := os.Getenv("REGISTRATION_INVITE_CODE")
 	adminCIDRs, err := ParseCIDRs(value("ADMIN_ALLOWED_CIDRS", "127.0.0.0/8,::1/128"))
@@ -103,7 +100,6 @@ func Load() (Config, error) {
 		RegistrationOn:     invite != "",
 		AccessTTL:          15 * time.Minute,
 		RefreshTTL:         30 * 24 * time.Hour,
-		MaxBackupBytes:     limit,
 		InstanceID:         value("SERVER_INSTANCE_ID", "noramusic-local"),
 		OSSEncryptionKey:   ossKey,
 	}, nil
@@ -184,15 +180,4 @@ func ValidateBaseURL(raw string) (*url.URL, error) {
 	u.Path = strings.TrimRight(u.Path, "/") + "/"
 	u.RawPath = ""
 	return u, nil
-}
-
-// PublicURL 在基础 URL 后逐段追加并转义路径片段，拼出对外的公开资源 URL。
-func PublicURL(base *url.URL, segments ...string) string {
-	u := *base
-	for _, s := range segments {
-		u.Path += url.PathEscape(s) + "/"
-	}
-	u.Path = strings.TrimSuffix(u.Path, "/")
-	u.RawPath = u.Path
-	return u.String()
 }

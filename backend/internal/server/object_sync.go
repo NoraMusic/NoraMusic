@@ -32,16 +32,6 @@ func (s *Server) SyncObjectStorageOnStart() {
 	}
 }
 
-// QueueObjectStorageSync 对外暴露的同步入口：排队一次全量对象存储同步任务。
-func (s *Server) QueueObjectStorageSync() { s.queueObjectStorageSync() }
-
-// queueObjectStorageSync 排队 scope=all 的全量同步任务，入队失败仅记录日志、不阻塞调用方。
-func (s *Server) queueObjectStorageSync() {
-	if _, err := s.enqueueObjectSync(context.Background(), "all", "", "config", nil); err != nil {
-		log.Printf("object storage sync queue failed: %v", err)
-	}
-}
-
 // queueResourceSync 为单个刚上传的资源（主题/字体/APK）排队增量同步任务；
 // 对象存储未启用时直接跳过，入队失败则把该对象标记为 error 供后续对账重试。
 func (s *Server) queueResourceSync(kind, key, localPath, contentType, hash string, size int64) {

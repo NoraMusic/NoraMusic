@@ -18,15 +18,10 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import android.webkit.MimeTypeMap
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +32,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
@@ -49,7 +43,6 @@ class MainActivity : AudioServiceActivity() {
         const val TOGETHER_NOTIFICATION_CHANNEL_ID = "top.mynora.noramusic.together"
         const val MAX_BACKGROUND_IMAGE_BYTES = 32L * 1024L * 1024L
         const val SPEECH_TAG = "NoraSpeech"
-        const val SPEECH_TIMEOUT_MS = 8_000L
         const val AUDIO_SAMPLE_RATE = 16_000
         const val AUDIO_CHANNEL = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_ENCODING = AudioFormat.ENCODING_PCM_16BIT
@@ -59,10 +52,6 @@ class MainActivity : AudioServiceActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var pendingInstallFile: File? = null
-    private var speechRecognizer: SpeechRecognizer? = null
-    private val speechHandler = Handler(Looper.getMainLooper())
-    private var speechTimeout: Runnable? = null
-    private var speechAttemptId = 0
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
     private var audioFile: File? = null
@@ -252,42 +241,6 @@ class MainActivity : AudioServiceActivity() {
                 }
             } catch (_: Exception) {
                 result.error("SYSTEM_OPERATION_FAILED", "System operation failed", null)
-            }
-        }
-
-        MethodChannel(messenger, "noramusic/speech").setMethodCallHandler { call, result ->
-            try {
-                when (call.method) {
-                    "start" -> {
-                        if (Build.VERSION.SDK_INT >= 23 &&
-                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-                                PackageManager.PERMISSION_GRANTED) {
-                            result.error("MIC_PERMISSION_REQUIRED", "Microphone permission is required", null)
-                            return@setMethodCallHandler
-                        }
-                        startSpeechRecognizer(
-                            messenger,
-                            call.argument<String>("locale"),
-                        )
-                        result.success(null)
-                    }
-                    "stop" -> {
-                        speechAttemptId++
-                        cancelSpeechTimeout()
-                        speechRecognizer?.stopListening()
-                        result.success(null)
-                    }
-                    "dispose" -> {
-                        speechAttemptId++
-                        cancelSpeechTimeout()
-                        speechRecognizer?.destroy()
-                        speechRecognizer = null
-                        result.success(null)
-                    }
-                    else -> result.notImplemented()
-                }
-            } catch (_: Exception) {
-                result.error("SPEECH_OPERATION_FAILED", "Speech recognition is unavailable", null)
             }
         }
 
@@ -580,17 +533,6 @@ class MainActivity : AudioServiceActivity() {
         requestPermissions(permissions, PERMISSION_REQUEST_CODE)
     }
 
-    private fun startSpeechRecognizer(messenger: io.flutter.plugin.common.BinaryMessenger, locale: String?) {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            MethodChannel(messenger, "noramusic/speech").invokeMethod(
-                "error",
-                mapOf("message" to "当前设备没有可用的语音识别服务"),
-            )
-            return
-        }
-        startSpeechRecognizerAttempt(messenger, locale, onDevice = false)
-    }
-
     private fun startAudioCapture() {
         if (audioThread?.isAlive == true) {
             throw IllegalStateException("录音已经在进行中")
@@ -743,148 +685,6 @@ class MainActivity : AudioServiceActivity() {
         ))
     }
 
-    private fun startSpeechRecognizerAttempt(
-        messenger: io.flutter.plugin.common.BinaryMessenger,
-        locale: String?,
-        onDevice: Boolean,
-    ) {
-        cancelSpeechTimeout()
-        speechRecognizer?.destroy()
-        val channel = MethodChannel(messenger, "noramusic/speech")
-        if (
-            onDevice &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                !SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
-        ) {
-            channel.invokeMethod(
-                "error",
-                mapOf("message" to "设备没有可用的离线语音识别服务"),
-            )
-            return
-        }
-        val recognizer = if (onDevice) {
-            Log.i(SPEECH_TAG, "using standard on-device recognition")
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-        } else {
-            Log.i(SPEECH_TAG, "using standard system recognition")
-            SpeechRecognizer.createSpeechRecognizer(this)
-        }
-        val attemptId = ++speechAttemptId
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                Log.i(SPEECH_TAG, "onReadyForSpeech")
-            }
-            override fun onBeginningOfSpeech() {
-                Log.i(SPEECH_TAG, "onBeginningOfSpeech")
-            }
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() {
-                Log.i(SPEECH_TAG, "onEndOfSpeech")
-                cancelSpeechTimeout()
-                channel.invokeMethod("end", null)
-            }
-            override fun onError(error: Int) {
-                Log.w(SPEECH_TAG, "onError: $error")
-                cancelSpeechTimeout()
-                channel.invokeMethod(
-                    "error",
-                    mapOf("message" to speechErrorMessage(error)),
-                )
-            }
-            override fun onResults(results: Bundle?) {
-                Log.i(SPEECH_TAG, "onResults")
-                cancelSpeechTimeout()
-                val text = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull { !it.isNullOrBlank() }
-                    .orEmpty()
-                if (text.isBlank()) {
-                    channel.invokeMethod(
-                        "error",
-                        mapOf("message" to "没有识别到语音内容，请确认麦克风未被录屏或其他应用占用"),
-                    )
-                } else {
-                    channel.invokeMethod("finalResult", mapOf("text" to text))
-                }
-            }
-            override fun onPartialResults(partialResults: Bundle?) {
-                Log.i(SPEECH_TAG, "onPartialResults")
-                val text = partialResults
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull { !it.isNullOrBlank() }
-                    .orEmpty()
-                if (text.isNotBlank()) {
-                    channel.invokeMethod("partialResult", mapOf("text" to text))
-                }
-            }
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-        speechRecognizer = recognizer
-        val languageTag = locale?.takeIf { it.isNotBlank() } ?: run {
-            val systemLocale = Locale.getDefault()
-            if (systemLocale.language.equals("zh", ignoreCase = true)) {
-                "zh-CN"
-            } else {
-                systemLocale.toLanguageTag()
-            }
-        }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-            )
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
-        }
-        recognizer.startListening(intent)
-        Log.i(SPEECH_TAG, "startListening locale=$languageTag onDevice=$onDevice")
-        val timeout = Runnable {
-            if (speechRecognizer === recognizer && speechAttemptId == attemptId) {
-                Log.w(SPEECH_TAG, "recognition timed out without a callback")
-                recognizer.cancel()
-                recognizer.destroy()
-                speechRecognizer = null
-                speechTimeout = null
-                if (
-                    !onDevice &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-                ) {
-                    Log.i(SPEECH_TAG, "retrying with standard on-device recognition")
-                    startSpeechRecognizerAttempt(messenger, locale, onDevice = true)
-                } else {
-                    channel.invokeMethod(
-                        "error",
-                        mapOf("message" to "系统语音服务没有响应，请检查系统语音输入设置"),
-                    )
-                }
-            }
-        }
-        speechTimeout = timeout
-        speechHandler.postDelayed(timeout, SPEECH_TIMEOUT_MS)
-    }
-
-    private fun cancelSpeechTimeout() {
-        speechTimeout?.let(speechHandler::removeCallbacks)
-        speechTimeout = null
-    }
-
-    private fun speechErrorMessage(code: Int): String = when (code) {
-        SpeechRecognizer.ERROR_NETWORK,
-        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络不可用"
-        SpeechRecognizer.ERROR_AUDIO -> "麦克风不可用，可能被录屏、通话或其他录音应用占用"
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没有麦克风权限"
-        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "当前语音服务不支持中文识别"
-        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "中文语音模型尚未准备好，请先启用系统语音输入"
-        SpeechRecognizer.ERROR_NO_MATCH -> "没有听清，请再试一次"
-        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没有检测到语音"
-        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "系统语音服务已断开，请重试"
-        else -> "语音识别失败，请重试"
-    }
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -902,10 +702,6 @@ class MainActivity : AudioServiceActivity() {
         pendingPermissionResult = null
         pendingImagePickResult?.error("ACTIVITY_DESTROYED", "Activity was destroyed", null)
         pendingImagePickResult = null
-        speechRecognizer?.destroy()
-        speechRecognizer = null
-        speechAttemptId++
-        cancelSpeechTimeout()
         cancelAudioCapture()
         multicast?.let { if (it.isHeld) it.release() }
         multicast = null

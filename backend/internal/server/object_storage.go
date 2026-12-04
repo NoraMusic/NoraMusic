@@ -151,19 +151,6 @@ func (s *Server) buildObjectStorage(ctx context.Context, value objectStorageSett
 	return store, nil
 }
 
-// applyObjectStorage 构造新的存储实例并在写锁保护下热切换 Server 当前持有的对象存储与配置。
-func (s *Server) applyObjectStorage(ctx context.Context, value objectStorageSettings) error {
-	store, err := s.buildObjectStorage(ctx, value)
-	if err != nil {
-		return err
-	}
-	s.objectMu.Lock()
-	s.objectStore = store
-	s.objectConfig = value
-	s.objectMu.Unlock()
-	return nil
-}
-
 // InitializeObjectStorage 在服务启动时加载对象存储配置并初始化内存中的存储实例；
 // 构造失败时把错误状态写回配置，交由后续同步任务如实反映。
 func (s *Server) InitializeObjectStorage(ctx context.Context) error {
@@ -204,34 +191,6 @@ func (s *Server) currentObjectStorage() (objectstorage.Store, objectStorageSetti
 	s.objectMu.RLock()
 	defer s.objectMu.RUnlock()
 	return s.objectStore, s.objectConfig
-}
-
-// objectKey 按配置前缀换算出对象在存储中的完整 key。
-func (s *Server) objectKey(key string) string {
-	_, cfg := s.currentObjectStorage()
-	return objectstorage.Key(objectstorage.Config{Prefix: cfg.Prefix}, key)
-}
-
-// objectURL 返回对象的公开访问 URL；对象存储未启用时返回空串。
-func (s *Server) objectURL(key string) string {
-	store, _ := s.currentObjectStorage()
-	if store == nil {
-		return ""
-	}
-	return store.PublicURL(key)
-}
-
-// availableObjectURL 仅当该对象在同步表中状态为 ok 时返回公开 URL，避免下发尚未同步完成的地址。
-func (s *Server) availableObjectURL(ctx context.Context, key string) string {
-	store, _ := s.currentObjectStorage()
-	if store == nil {
-		return ""
-	}
-	var status string
-	if err := s.DB.QueryRowContext(ctx, `SELECT status FROM object_storage_sync WHERE object_key=?`, key).Scan(&status); err != nil || status != "ok" {
-		return ""
-	}
-	return store.PublicURL(key)
 }
 
 // temporaryObjectURL 为同步状态为 ok 的对象生成一小时有效期的预签名临时下载 URL；

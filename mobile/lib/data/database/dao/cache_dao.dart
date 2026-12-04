@@ -26,6 +26,7 @@ final class CacheDao implements PlatformCacheStore {
   static const defaultMaxBytes = 4 * 1024 * 1024 * 1024;
   static const _coverMaxBytes = 128 * 1024 * 1024;
   static const _directoryMaxBytes = 64 * 1024 * 1024;
+  static const _evictionBatchSize = 256;
   Future<void>? _initialized;
 
   /// 首次使用时在事务中执行一次容量修剪；失败则重置以便下次重试，
@@ -120,14 +121,15 @@ final class CacheDao implements PlatformCacheStore {
     await _trim(covers: entry.resourceType == 'coverImage');
   });
 
-  /// 聚合查询：当前总用量与生效上限（未设置时用默认 4 GiB）。
+  /// 当前总用量、分组用量和上限（未设置时用默认 4 GiB）。
   Selectable<QueryRow> _usageQuery() => db.customSelect(
     '''
-    SELECT COALESCE(SUM(byte_size), 0) AS used_bytes,
+    SELECT cover_bytes + directory_bytes AS used_bytes, cover_bytes, directory_bytes,
       COALESCE((SELECT max_bytes FROM cache_settings WHERE id = 1), $defaultMaxBytes)
         AS max_bytes
-    FROM catalog_caches
+    FROM catalog_cache_usage WHERE id = 1
   ''',
+    // 汇总表随缓存条目在同一事务内更新，订阅条目的变更即可刷新用量。
     readsFrom: {db.catalogCaches, db.cacheSettings},
   );
 
@@ -137,6 +139,7 @@ final class CacheDao implements PlatformCacheStore {
 
   /// 一次性读取当前缓存用量。
   Future<CacheUsage> usage() async => _usage(await _usageQuery().getSingle());
+
   /// 订阅用量变化，供设置页实时展示。
   Stream<CacheUsage> watchUsage() async* {
     await _ensureCapacity();
@@ -174,7 +177,8 @@ final class CacheDao implements PlatformCacheStore {
 
   /// 按最近访问时间回收，正常情况下使用高低水位减少频繁清理。
   Future<void> _trim({int? targetBytes, bool? covers}) async {
-    final current = await usage();
+    final totals = await _usageQuery().getSingle();
+    final current = _usage(totals);
     if (targetBytes != null) {
       await _evict(current.usedBytes, targetBytes);
       return;
@@ -188,11 +192,9 @@ final class CacheDao implements PlatformCacheStore {
         current.maxBytes,
         images ? _coverMaxBytes : _directoryMaxBytes,
       );
-      final group = await db.customSelect('''
-        SELECT COALESCE(SUM(byte_size), 0) AS used_bytes
-        FROM catalog_caches WHERE $filter
-      ''').getSingle();
-      final bytes = group.read<int>('used_bytes');
+      final bytes = totals.read<int>(
+        images ? 'cover_bytes' : 'directory_bytes',
+      );
       if (CacheWatermarks.shouldTrim(bytes, limit)) {
         used -= await _evict(
           bytes,
@@ -207,18 +209,45 @@ final class CacheDao implements PlatformCacheStore {
   }
 
   Future<int> _evict(int used, int target, {String? filter}) async {
-    if (used <= target) return 0;
     var remaining = used;
-    // 只查元数据列：清理流程绝不能把所有图片正文读进内存。
-    final candidates = await db.customSelect('''
-      SELECT cache_key, byte_size FROM catalog_caches
-      ${filter == null ? '' : 'WHERE $filter'}
-      ORDER BY last_accessed_at ASC, cache_key ASC
-    ''').get();
-    for (final row in candidates) {
-      if (remaining <= target) break;
-      await remove(row.read<String>('cache_key'));
-      remaining -= row.read<int>('byte_size');
+    ({int accessedAt, String key})? cursor;
+    // 只读一批元数据，再一起删除，避免读取正文或逐条往返数据库。
+    while (remaining > target) {
+      final conditions = [
+        ?filter,
+        if (cursor != null) '(last_accessed_at, cache_key) > (?, ?)',
+      ];
+      final candidates = await db
+          .customSelect(
+            '''
+          SELECT cache_key, byte_size, last_accessed_at FROM catalog_caches
+          ${conditions.isEmpty ? '' : 'WHERE ${conditions.join(' AND ')}'}
+          ORDER BY last_accessed_at ASC, cache_key ASC
+          LIMIT $_evictionBatchSize
+        ''',
+            variables: [
+              if (cursor != null) ...[
+                Variable(cursor.accessedAt),
+                Variable(cursor.key),
+              ],
+            ],
+          )
+          .get();
+      if (candidates.isEmpty) break;
+      final keys = <String>[];
+      for (final row in candidates) {
+        if (remaining <= target) break;
+        keys.add(row.read<String>('cache_key'));
+        remaining -= row.read<int>('byte_size');
+      }
+      await (db.delete(
+        db.catalogCaches,
+      )..where((table) => table.cacheKey.isIn(keys))).go();
+      final last = candidates.last;
+      cursor = (
+        accessedAt: last.read<int>('last_accessed_at'),
+        key: last.read<String>('cache_key'),
+      );
     }
     return used - remaining;
   }

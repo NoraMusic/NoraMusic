@@ -1215,14 +1215,13 @@ class CatalogCacheRow extends DataClass implements Insertable<CatalogCacheRow> {
   /// 最近一次校验（命中确认仍有效）时间，UTC 毫秒。
   final int lastValidatedAt;
 
-  /// 写入时记录的原始 HTTP 过期时间，UTC 毫秒；v2 条目读取时按内容指纹
-  /// 复用，不再受该值约束。
+  /// 上次验证后可直接使用的期限，UTC 毫秒。仓库按资源类型计算旧条目的期限。
   final int expiresAt;
 
   /// 序列化字节大小，用于缓存请求预算统计。
   final int byteSize;
 
-  /// 累计访问次数，用于 LRU 淘汰排序。
+  /// 累计访问次数，用于诊断。
   final int accessCount;
 
   /// 最近访问时间，UTC 毫秒，用于 LRU 淘汰排序。
@@ -1830,9 +1829,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SourceRecordsTable sourceRecords = $SourceRecordsTable(this);
   late final $CatalogCachesTable catalogCaches = $CatalogCachesTable(this);
   late final $CacheSettingsTable cacheSettings = $CacheSettingsTable(this);
-  late final Index catalogCachesByteSizeIdx = Index(
-    'catalog_caches_byte_size_idx',
-    'CREATE INDEX catalog_caches_byte_size_idx ON catalog_caches (byte_size)',
+  late final Index catalogCachesLruIdx = Index(
+    'catalog_caches_lru_idx',
+    'CREATE INDEX IF NOT EXISTS catalog_caches_lru_idx ON catalog_caches (last_accessed_at, cache_key, byte_size, resource_type)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -1842,7 +1841,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sourceRecords,
     catalogCaches,
     cacheSettings,
-    catalogCachesByteSizeIdx,
+    catalogCachesLruIdx,
   ];
 }
 

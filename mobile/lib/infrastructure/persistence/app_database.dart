@@ -4,6 +4,11 @@ import 'package:noramusic/infrastructure/persistence/nora_database_connection.da
 
 part 'app_database.g.dart';
 
+const _catalogCacheLruIndexSql = '''
+  CREATE INDEX IF NOT EXISTS catalog_caches_lru_idx
+  ON catalog_caches (last_accessed_at, cache_key, byte_size, resource_type)
+''';
+
 /// 已导入音源脚本的持久化表。
 ///
 /// 身份是 [id]（本机 UUID）与 [scriptSha256]（导入字节哈希）；displayName /
@@ -46,7 +51,7 @@ class SourceRecords extends Table {
 /// 由 data/database/dao/cache_dao.dart 读写，依据 byteSize 与访问统计
 /// 在容量预算内做 LRU 修剪。
 @DataClassName('CatalogCacheRow')
-@TableIndex(name: 'catalog_caches_byte_size_idx', columns: {#byteSize})
+@TableIndex.sql(_catalogCacheLruIndexSql)
 class CatalogCaches extends Table {
   /// 唯一缓存键（含平台 / 资源 / vary 维度），主键。
   TextColumn get cacheKey => text()();
@@ -102,20 +107,32 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   /// 按版本增量迁移：v2 建目录缓存表；v3 补 byteSize / accessCount /
   /// lastAccessedAt 统计列并建容量配置表，同时回填存量条目的字节与访问时间。
-  /// v4 添加容量统计索引。v5 清理旧版单独持久化的歌词响应。
+  /// v5 清理旧版单独持久化的歌词响应。v6 增加容量汇总和 LRU 索引。
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
-    onUpgrade: (m, from, to) async {
+    onCreate: (m) => transaction(() async {
+      await m.createAll();
+      await _createCatalogCacheUsage();
+    }),
+    onUpgrade: (m, from, to) => transaction(() async {
       if (from < 2) await m.createTable(catalogCaches);
       if (from == 2) {
-        await m.addColumn(catalogCaches, catalogCaches.byteSize);
-        await m.addColumn(catalogCaches, catalogCaches.accessCount);
-        await m.addColumn(catalogCaches, catalogCaches.lastAccessedAt);
+        final columns = await customSelect('PRAGMA table_info(catalog_caches)')
+            .get();
+        final existing = columns.map((row) => row.read<String>('name')).toSet();
+        for (final column in [
+          catalogCaches.byteSize,
+          catalogCaches.accessCount,
+          catalogCaches.lastAccessedAt,
+        ]) {
+          if (!existing.contains(column.name)) {
+            await m.addColumn(catalogCaches, column);
+          }
+        }
       }
       if (from < 3) {
         await m.createTable(cacheSettings);
@@ -125,20 +142,22 @@ class AppDatabase extends _$AppDatabase {
             last_accessed_at = last_validated_at
         ''');
       }
-      if (from < 4) {
-        // Drift 在迁移完成后才更新 user_version，重启可能重试这一条语句。
-        await customStatement('''
-          CREATE INDEX IF NOT EXISTS catalog_caches_byte_size_idx
-          ON catalog_caches (byte_size)
-        ''');
-      }
       if (from < 5) {
         await (delete(
           catalogCaches,
         )..where((row) => row.resourceType.isIn(lyricResponseResources))).go();
       }
-    },
+      if (from < 6) {
+        await _createCatalogCacheUsage();
+        await customStatement(_catalogCacheLruIndexSql);
+        await customStatement(
+          'DROP INDEX IF EXISTS catalog_caches_byte_size_idx',
+        );
+      }
+    }),
     beforeOpen: (_) async {
+      // SQLite 的 REPLACE 需要打开递归触发器，才会触发被替换行的删除统计。
+      await customStatement('PRAGMA recursive_triggers = ON');
       final mode = await customSelect('PRAGMA auto_vacuum').getSingle();
       if (mode.read<int>('auto_vacuum') != 1) {
         // 在提交时物理回收被删除缓存的页，而仅释放逻辑行空间不够。
@@ -147,4 +166,53 @@ class AppDatabase extends _$AppDatabase {
       }
     },
   );
+
+  /// 一次性汇总已有条目，此后在每次条目变更的同一事务里更新字节用量。
+  Future<void> _createCatalogCacheUsage() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS catalog_cache_usage (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        cover_bytes INTEGER NOT NULL,
+        directory_bytes INTEGER NOT NULL
+      )
+    ''');
+    await customStatement('''
+      INSERT OR REPLACE INTO catalog_cache_usage (id, cover_bytes, directory_bytes)
+      SELECT 1,
+        COALESCE(SUM(byte_size * (resource_type = 'coverImage')), 0),
+        COALESCE(SUM(byte_size * (resource_type <> 'coverImage')), 0)
+      FROM catalog_caches
+    ''');
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS catalog_cache_usage_insert
+      AFTER INSERT ON catalog_caches BEGIN
+        UPDATE catalog_cache_usage SET
+          cover_bytes = cover_bytes + NEW.byte_size * (NEW.resource_type = 'coverImage'),
+          directory_bytes = directory_bytes + NEW.byte_size * (NEW.resource_type <> 'coverImage')
+        WHERE id = 1;
+      END
+    ''');
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS catalog_cache_usage_update
+      AFTER UPDATE OF byte_size, resource_type ON catalog_caches
+      WHEN NEW.byte_size <> OLD.byte_size OR NEW.resource_type <> OLD.resource_type
+      BEGIN
+        UPDATE catalog_cache_usage SET
+          cover_bytes = cover_bytes - OLD.byte_size * (OLD.resource_type = 'coverImage')
+            + NEW.byte_size * (NEW.resource_type = 'coverImage'),
+          directory_bytes = directory_bytes - OLD.byte_size * (OLD.resource_type <> 'coverImage')
+            + NEW.byte_size * (NEW.resource_type <> 'coverImage')
+        WHERE id = 1;
+      END
+    ''');
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS catalog_cache_usage_delete
+      AFTER DELETE ON catalog_caches BEGIN
+        UPDATE catalog_cache_usage SET
+          cover_bytes = cover_bytes - OLD.byte_size * (OLD.resource_type = 'coverImage'),
+          directory_bytes = directory_bytes - OLD.byte_size * (OLD.resource_type <> 'coverImage')
+        WHERE id = 1;
+      END
+    ''');
+  }
 }

@@ -12,9 +12,9 @@ class CloudStore extends GeneratedDatabase {
         executor ?? LazyDatabase(() async => openNoraDatabase('nora_cloud')),
       );
 
-  /// v3 为同步队列增加服务器和账号分区。
+  /// v3 为同步队列增加服务器和账号分区，v4 按分区重建同步索引。
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
   /// 表结构由手写 SQL 管理，无 Drift 生成表。
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -24,24 +24,54 @@ class CloudStore extends GeneratedDatabase {
   /// 建表全部走手写 SQL：v1 建文档表，v2 增补同步队列结构。
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) async {
+    onCreate: (m) => transaction(() async {
       await _createDocuments();
       await _createSyncSchema();
       await _createPartitionSchema();
-    },
-    onUpgrade: (m, from, to) async {
+      await _createSyncIndexes();
+    }),
+    onUpgrade: (m, from, to) => transaction(() async {
       if (from < 1) await _createDocuments();
       if (from < 2) await _createSyncSchema();
       if (from < 3) await _createPartitionSchema();
-    },
+      if (from < 4) await _createSyncIndexes();
+    }),
   );
 
   Future<void> _createPartitionSchema() async {
     // 旧队列没有账号信息，保留在空分区而不猜测所有者，防止上传到错误账号。
-    await customStatement("ALTER TABLE sync_outbox ADD COLUMN partition_key TEXT NOT NULL DEFAULT ''");
-    await customStatement("ALTER TABLE sync_events ADD COLUMN partition_key TEXT NOT NULL DEFAULT ''");
-    await customStatement('CREATE INDEX sync_outbox_partition ON sync_outbox(partition_key,created_at)');
-    await customStatement('CREATE INDEX sync_events_partition ON sync_events(partition_key,uploaded)');
+    for (final table in const ['sync_outbox', 'sync_events']) {
+      final column = await customSelect('''
+        SELECT 1 FROM pragma_table_info('$table') WHERE name = 'partition_key'
+      ''').getSingleOrNull();
+      if (column == null) {
+        await customStatement(
+          "ALTER TABLE $table ADD COLUMN partition_key TEXT NOT NULL DEFAULT ''",
+        );
+      }
+    }
+  }
+
+  Future<void> _createSyncIndexes() async {
+    await customStatement('DROP INDEX IF EXISTS sync_outbox_ready');
+    await customStatement('DROP INDEX IF EXISTS sync_events_pending');
+    await customStatement('DROP INDEX IF EXISTS sync_events_partition');
+    await customStatement('''
+      CREATE INDEX IF NOT EXISTS sync_outbox_partition
+      ON sync_outbox(partition_key, created_at)
+    ''');
+    await customStatement('''
+      CREATE INDEX IF NOT EXISTS sync_outbox_partition_retry
+      ON sync_outbox(partition_key, next_retry_at)
+    ''');
+    await customStatement('''
+      CREATE INDEX IF NOT EXISTS sync_outbox_partition_entity
+      ON sync_outbox(partition_key, entity_type, entity_id)
+    ''');
+    await customStatement('''
+      CREATE INDEX IF NOT EXISTS sync_events_partition_pending
+      ON sync_events(partition_key, occurred_at) WHERE uploaded = 0
+    ''');
   }
 
   /// 建通用文档表（bucket+id 主键，value 存 JSON）。
@@ -61,15 +91,11 @@ class CloudStore extends GeneratedDatabase {
       operation TEXT NOT NULL CHECK(operation IN ('upsert','delete')), payload TEXT NOT NULL,
       created_at INTEGER NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0,
       next_retry_at INTEGER NOT NULL DEFAULT 0)''');
-    await customStatement('''CREATE INDEX IF NOT EXISTS sync_outbox_ready
-      ON sync_outbox(next_retry_at,created_at)''');
     await customStatement('''CREATE TABLE IF NOT EXISTS sync_events (
       event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, track_key TEXT NOT NULL,
       track_snapshot TEXT NOT NULL, occurred_at TEXT NOT NULL, duration_ms INTEGER NOT NULL,
       completion_ratio REAL NOT NULL, source_platform TEXT, device_id TEXT NOT NULL,
       uploaded INTEGER NOT NULL DEFAULT 0)''');
-    await customStatement('''CREATE INDEX IF NOT EXISTS sync_events_pending
-      ON sync_events(uploaded,occurred_at)''');
     await customStatement('''CREATE TABLE IF NOT EXISTS sync_cursor (
       id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL, updated_at INTEGER NOT NULL)''');
     await customStatement('''CREATE TABLE IF NOT EXISTS sync_tombstones (
@@ -141,28 +167,61 @@ class CloudStore extends GeneratedDatabase {
   }
 
   /// 取出已到重试时间的 outbox 操作，按入队先后排序。
-  Future<List<Map<String, dynamic>>> pendingOperations({int limit = 100, String partition = ''}) async {
-    final rows = await customSelect('SELECT * FROM sync_outbox WHERE partition_key=? AND next_retry_at<=? ORDER BY created_at,rowid LIMIT ?', variables: [Variable(partition), Variable(DateTime.now().toUtc().millisecondsSinceEpoch), Variable(limit)]).get();
+  Future<List<Map<String, dynamic>>> pendingOperations({
+    int limit = 100,
+    String partition = '',
+  }) async {
+    // 顺序读取后到达批次大小即可停止，避免先按重试时间筛选再排序。
+    final rows = await customSelect(
+      '''SELECT * FROM sync_outbox INDEXED BY sync_outbox_partition
+        WHERE partition_key=? AND next_retry_at<=? ORDER BY created_at,rowid LIMIT ?''',
+      variables: [
+        Variable(partition),
+        Variable(DateTime.now().toUtc().millisecondsSinceEpoch),
+        Variable(limit),
+      ],
+    ).get();
     return rows.map((r) => r.data).toList();
   }
+
   /// 取出尚未上传的播放事件，按发生时间先后排序。
   Future<List<Map<String, dynamic>>> pendingEvents({int limit = 500, String partition = ''}) async {
     final rows = await customSelect('SELECT * FROM sync_events WHERE uploaded=0 AND partition_key=? ORDER BY occurred_at LIMIT ?', variables: [Variable(partition), Variable(limit)]).get();
     return rows.map((r) => r.data).toList();
   }
   /// 把一次实体变更写入 outbox，等待后台同步上传。
-  Future<void> enqueueOperation({required String operationId, required String entityType, required String entityId, required String operation, required Map<String, dynamic> payload, String partition = '', bool replaceEntity = false}) async {
-    if (replaceEntity) {
-      await customStatement(
+  Future<void> enqueueOperation({
+    required String operationId,
+    required String entityType,
+    required String entityId,
+    required String operation,
+    required Map<String, dynamic> payload,
+    String partition = '',
+    bool replaceEntity = false,
+  }) async {
+    const insert = '''
+      INSERT INTO sync_outbox(operation_id,entity_type,entity_id,operation,payload,created_at,partition_key)
+      VALUES(?,?,?,?,?,?,?)
+    ''';
+    final arguments = [
+      operationId,
+      entityType,
+      entityId,
+      operation,
+      jsonEncode(payload),
+      DateTime.now().toUtc().millisecondsSinceEpoch,
+      partition,
+    ];
+    if (!replaceEntity) return customStatement(insert, arguments);
+    return batch((batch) {
+      batch.customStatement(
         'DELETE FROM sync_outbox WHERE entity_type=? AND entity_id=? AND partition_key=?',
         [entityType, entityId, partition],
       );
-    }
-    await customStatement(
-      'INSERT INTO sync_outbox(operation_id,entity_type,entity_id,operation,payload,created_at,partition_key) VALUES(?,?,?,?,?,?,?)',
-      [operationId, entityType, entityId, operation, jsonEncode(payload), DateTime.now().toUtc().millisecondsSinceEpoch, partition],
-    );
+      batch.customStatement(insert, arguments);
+    });
   }
+
   /// 记录一条播放事件；INSERT OR IGNORE 保证同一 eventId 不重复入队。
   Future<void> recordEvent({required String eventId, required String eventType, required String trackKey, required Map<String, dynamic> trackSnapshot, required DateTime occurredAt, int durationMs = 0, double completionRatio = 0, String? sourcePlatform, required String deviceId, String partition = ''}) => customStatement('INSERT OR IGNORE INTO sync_events(event_id,event_type,track_key,track_snapshot,occurred_at,duration_ms,completion_ratio,source_platform,device_id,partition_key) VALUES(?,?,?,?,?,?,?,?,?,?)', [eventId,eventType,trackKey,jsonEncode(trackSnapshot),occurredAt.toUtc().toIso8601String(),durationMs,completionRatio,sourcePlatform,deviceId,partition]);
   /// 读取增量同步游标（服务端事件位点），未设置时为 0。
@@ -170,11 +229,31 @@ class CloudStore extends GeneratedDatabase {
   /// 保存增量同步游标（单行表，upsert 语义）。
   Future<void> setCursor(int value) => customStatement('INSERT INTO sync_cursor(id,value,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at', [value, DateTime.now().toUtc().millisecondsSinceEpoch]);
   /// 服务器确认后删除对应 outbox 操作；ACK 即成功，无需保留墓碑以外的痕迹。
-  Future<void> markOperationsAcked(Iterable<String> ids) async { for (final id in ids) { await customStatement('DELETE FROM sync_outbox WHERE operation_id=?',[id]); } }
+  Future<void> markOperationsAcked(Iterable<String> ids) async {
+    if (ids.isEmpty) return;
+    await batch((batch) {
+      for (final id in ids) {
+        batch.customStatement(
+          'DELETE FROM sync_outbox WHERE operation_id=?',
+          [id],
+        );
+      }
+    });
+  }
+
   /// 标记播放事件已上传，保留行以便排查。
-  Future<void> markEventsUploaded(Iterable<String> ids) async { for (final id in ids) { await customStatement('UPDATE sync_events SET uploaded=1 WHERE event_id=?',[id]); } }
+  Future<void> markEventsUploaded(Iterable<String> ids) async {
+    if (ids.isEmpty) return;
+    await batch((batch) {
+      for (final id in ids) {
+        batch.customStatement(
+          'UPDATE sync_events SET uploaded=1 WHERE event_id=?',
+          [id],
+        );
+      }
+    });
+  }
+
   /// 记录与服务端冲突的本地操作，供后续人工或策略性合并。
   Future<void> recordConflict(String operationId, String entityId, Map<String,dynamic> payload) => customStatement('INSERT OR REPLACE INTO sync_conflicts(operation_id,entity_id,payload,created_at) VALUES(?,?,?,?)',[operationId,entityId,jsonEncode(payload),DateTime.now().toUtc().millisecondsSinceEpoch]);
-  /// 失败退避：递增尝试次数并把 next_retry_at 推迟，避免频繁重试打爆服务端。
-  Future<void> deferOperations(Iterable<String> ids, DateTime nextRetryAt) async { for (final id in ids) { await customStatement('UPDATE sync_outbox SET attempt_count=attempt_count+1,next_retry_at=? WHERE operation_id=?',[nextRetryAt.toUtc().millisecondsSinceEpoch,id]); } }
 }

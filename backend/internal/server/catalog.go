@@ -313,15 +313,24 @@ func (s *Server) replaceEntries(ctx context.Context, tx *sql.Tx, pid string, ent
 	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_entries WHERE playlist_id=?`, pid); err != nil {
 		return err
 	}
-	for i, e := range entries {
-		raw, _ := json.Marshal(e.Snapshot)
-		eid := e.ID
-		if eid == "" {
-			eid = id("entry_")
+	// 限制每条语句的参数数量，减少 SQLite 驱动的绑定开销。
+	const batchSize = 25
+	const entryValues = "(?,?,?,?,?,?)"
+	args := make([]any, 0, 6*min(len(entries), batchSize))
+	for start := 0; start < len(entries); start += batchSize {
+		end := min(start+batchSize, len(entries))
+		args = args[:0]
+		for offset, e := range entries[start:end] {
+			raw, _ := json.Marshal(e.Snapshot)
+			eid := e.ID
+			if eid == "" {
+				eid = id("entry_")
+			}
+			args = append(args, eid, pid, e.TrackKey, string(raw), start+offset, now())
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO playlist_entries(id,playlist_id,track_key,snapshot_json,position,added_at) VALUES (?,?,?,?,?,?)`,
-			eid, pid, e.TrackKey, string(raw), i, now())
-		if err != nil {
+		query := `INSERT INTO playlist_entries(id,playlist_id,track_key,snapshot_json,position,added_at) VALUES ` +
+			strings.Repeat(entryValues+",", end-start-1) + entryValues
+		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 			return err
 		}
 	}

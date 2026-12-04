@@ -75,15 +75,6 @@ func (s *aliyunStore) objectURL(key string) string {
 	return s.endpoint + "/" + prefix + strings.TrimLeft(key, "/")
 }
 
-// PublicURL 返回对象的公开访问 URL：配置了公开域名（如 CDN）时优先使用它，
-// 否则回退到 bucket 原始 endpoint。
-func (s *aliyunStore) PublicURL(key string) string {
-	if s.cfg.PublicBase != "" {
-		return PublicURL(s.cfg.PublicBase, Key(s.cfg, key))
-	}
-	return s.objectURL(Key(s.cfg, key))
-}
-
 // TemporaryURL 生成阿里云 OSS Signature V4 预签名 GET URL。
 // 这里刻意对源站 endpoint 而不是 PublicBase 签名，因为自定义 CDN 域名
 // 可能无法识别 OSS 的鉴权查询参数。

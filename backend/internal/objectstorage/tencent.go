@@ -55,15 +55,6 @@ func (s *tencentStore) objectURL(key string) string {
 	return s.endpoint + "/" + strings.TrimLeft(key, "/")
 }
 
-// PublicURL 返回对象的公开访问 URL：配置了公开域名（如 CDN）时优先使用它，
-// 否则回退到 bucket 原始 endpoint。
-func (s *tencentStore) PublicURL(key string) string {
-	if s.cfg.PublicBase != "" {
-		return PublicURL(s.cfg.PublicBase, Key(s.cfg, key))
-	}
-	return s.objectURL(Key(s.cfg, key))
-}
-
 // hmacHex 计算 value 在密钥 key 下的 HMAC-SHA1 十六进制摘要。
 func hmacHex(key, value []byte) string {
 	h := hmac.New(sha1.New, key)

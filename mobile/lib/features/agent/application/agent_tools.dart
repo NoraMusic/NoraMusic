@@ -1302,8 +1302,10 @@ final class AgentToolRegistry {
         .toSet();
     final baseAlbum = normalizeAgentText(base.album?.title ?? '');
     final localTracks = _localTracks(_source(args));
+    final localKeys = <SongKey>{};
     for (final track in localTracks) {
       if (track.key == base.key) continue;
+      localKeys.add(track.key);
       final sameArtist = track.artists.any(
         (item) => baseArtist.contains(normalizeAgentText(item.name)),
       );
@@ -1318,8 +1320,7 @@ final class AgentToolRegistry {
     for (final playlist in localPlaylists) {
       if (!playlist.tracks.any((track) => track.key == base.key)) continue;
       for (final track in playlist.tracks) {
-        if (track.key != base.key &&
-            localTracks.any((item) => item.key == track.key)) {
+        if (localKeys.contains(track.key)) {
           candidates.putIfAbsent(track, () => '同歌单「${playlist.title}」');
         }
       }

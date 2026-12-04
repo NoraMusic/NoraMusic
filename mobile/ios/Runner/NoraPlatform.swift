@@ -16,7 +16,6 @@ final class NoraPlatform: NSObject, FlutterPlugin {
     FlutterEventChannel(
       name: "noramusic/ios_audio_session", binaryMessenger: messenger
     ).setStreamHandler(NoraAudioSessionEvents())
-    registrar.register(NoraChromeFactory(messenger: messenger), withId: "noramusic/ios_chrome")
     registrar.register(NoraAirPlayFactory(), withId: "noramusic/ios_airplay")
   }
 
